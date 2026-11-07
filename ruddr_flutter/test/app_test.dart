@@ -1,19 +1,18 @@
-import 'package:command_flutter/src/app.dart';
 import 'package:command_flutter/src/shell.dart';
 import 'package:command_flutter/src/theme/palette.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app.dart';
 import 'support/motion.dart';
 import 'support/system.dart';
 
 /// The ground the window paints its content on.
 Color groundOf(WidgetTester tester) => tester
     .widget<ColoredBox>(
-      find.descendant(
-        of: find.byType(Shell),
-        matching: find.byType(ColoredBox),
-      ),
+      find
+          .descendant(of: find.byType(Shell), matching: find.byType(ColoredBox))
+          .first,
     )
     .color;
 
@@ -23,7 +22,7 @@ void main() {
       'then the window is on the light ground.', (tester) async {
     setSystemBrightness(tester, Brightness.light);
 
-    await tester.pumpWidget(const CommandApp());
+    await pumpApp(tester);
 
     expect(groundOf(tester), Palette.light.page);
   });
@@ -33,7 +32,7 @@ void main() {
       'then the window is on the dark ground.', (tester) async {
     setSystemBrightness(tester, Brightness.dark);
 
-    await tester.pumpWidget(const CommandApp());
+    await pumpApp(tester);
 
     expect(groundOf(tester), Palette.dark.page);
   });
@@ -42,7 +41,7 @@ void main() {
     testWidgets('when the system turns dark, '
         'then the colours start moving toward the dark theme.', (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await tester.pumpWidget(const CommandApp());
+      await pumpApp(tester);
 
       setSystemBrightness(tester, Brightness.dark);
       await tester.pump();
@@ -62,7 +61,7 @@ void main() {
     testWidgets('when the system turns dark, '
         'then the dark theme holds within motion.md\'s limit.', (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await tester.pumpWidget(const CommandApp());
+      await pumpApp(tester);
 
       setSystemBrightness(tester, Brightness.dark);
       await tester.pump();
@@ -81,7 +80,7 @@ void main() {
   ) async {
     setReducedMotion(tester);
     setSystemBrightness(tester, Brightness.light);
-    await tester.pumpWidget(const CommandApp());
+    await pumpApp(tester);
 
     setSystemBrightness(tester, Brightness.dark);
     await tester.pump();

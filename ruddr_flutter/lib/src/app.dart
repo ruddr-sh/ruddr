@@ -4,6 +4,9 @@ import 'shell.dart';
 import 'theme/motion.dart';
 import 'theme/theme.dart';
 
+/// The app's name, in its title bar and its runners.
+const appName = 'Command';
+
 /// The app. Its theme follows the system's, and every colour cross-fades when
 /// the system's turns.
 class CommandApp extends StatelessWidget {
@@ -12,6 +15,7 @@ class CommandApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      title: appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,

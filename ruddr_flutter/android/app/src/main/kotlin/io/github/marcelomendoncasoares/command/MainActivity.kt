@@ -1,4 +1,4 @@
-package com.example.command_flutter
+package io.github.marcelomendoncasoares.command
 
 import io.flutter.embedding.android.FlutterActivity
 

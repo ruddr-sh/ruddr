@@ -25,6 +25,19 @@ class Motion {
   /// The one curve, easing out: app.css's `--ease`, `cubic-bezier(.2, 0, 0, 1)`.
   static const Curve curve = Easing.standard;
 
+  /// The one curve for what runs backward, such as a fold or a fade out, so it
+  /// eases out too.
+  static const Curve reverseCurve = FlippedCurve(curve);
+
+  /// [parent] on the one curve both ways. Its owner disposes it.
+  static CurvedAnimation curved(Animation<double> parent) {
+    return CurvedAnimation(
+      parent: parent,
+      curve: curve,
+      reverseCurve: reverseCurve,
+    );
+  }
+
   final bool _instant;
 
   /// A small change of state: a hover, a fill, a colour.

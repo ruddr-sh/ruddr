@@ -1,0 +1,129 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app.dart';
+import '../model/chat.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/glyph.dart';
+import 'empty_states.dart';
+import 'open_chat.dart';
+import 'window_frame.dart';
+
+/// The window's own title bar, as the page draws it: the app's mark, the open
+/// chat with its project, the app's name, and the window's buttons. Dragging
+/// it moves the window, and a double click maximizes or restores it.
+class TitleBar extends ConsumerWidget {
+  const TitleBar({super.key, required this.frame});
+
+  final WindowFrame frame;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final chat = ref.watch(openChatProvider);
+    return Container(
+      height: 32,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(bottom: BorderSide(color: palette.line)),
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        child: Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanStart: (_) => frame.startDragging(),
+                onDoubleTap: frame.toggleMaximized,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Row(
+                    children: [
+                      Glyph(
+                        Glyphs.mark,
+                        color: palette.ink,
+                        ground: palette.page,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: Motion.of(context).short,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.centerLeft,
+                            children: [...previous, ?current],
+                          ),
+                          child: chat == null
+                              ? KeyedSubtree(
+                                  key: const ValueKey<ChatId?>(null),
+                                  child: EmptyStates.title(context),
+                                )
+                              : _ChatTitle(key: ValueKey(chat.id), chat: chat),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            _WindowButton(Glyphs.minimize, onTap: frame.minimize),
+            _WindowButton(Glyphs.maximize, onTap: frame.toggleMaximized),
+            _WindowButton(Glyphs.close, onTap: frame.close),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The open chat and its project, then the app's name.
+class _ChatTitle extends StatelessWidget {
+  const _ChatTitle({super.key, required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            '${chat.name} · ${chat.project}',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: Palette.of(context).ink,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        const Text(appName),
+      ],
+    );
+  }
+}
+
+/// One of the window's buttons, 46 px wide as on Windows.
+class _WindowButton extends StatelessWidget {
+  const _WindowButton(this.glyph, {required this.onTap});
+
+  final GlyphData glyph;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox(
+        width: 46,
+        child: Center(child: Glyph(glyph, color: Palette.of(context).ink2)),
+      ),
+    );
+  }
+}
