@@ -273,9 +273,14 @@ class _StatusLine extends StatelessWidget {
 
 /// Send: the icon alone, on the accent (app.css's `.btn.primary.send`).
 class SendButton extends HookWidget {
-  const SendButton({super.key, required this.onPressed});
+  const SendButton({super.key, required this.onPressed, this.size = 28});
 
   final VoidCallback onPressed;
+
+  /// Its width and height: 28 px with the small icon (`.ico.s`), or larger
+  /// with the regular one (`.ico`), as where you type to an agent's screen
+  /// on the phone draws it, 40 px.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -294,8 +299,8 @@ class SendButton extends HookWidget {
             child: StateFade(
               on: hovered.value,
               builder: (context, t, glyph) => Container(
-                width: 28,
-                height: 28,
+                width: size,
+                height: size,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   // app.css mixes in 12% of the ink on hover.
@@ -304,7 +309,11 @@ class SendButton extends HookWidget {
                 ),
                 child: glyph,
               ),
-              child: Glyph(Glyphs.send, size: 14, color: palette.onAccent),
+              child: Glyph(
+                Glyphs.send,
+                size: size > 28 ? 16 : 14,
+                color: palette.onAccent,
+              ),
             ),
           ),
         ),

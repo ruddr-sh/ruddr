@@ -95,6 +95,61 @@ class ScreenKeys extends Notifier<String> {
   }
 }
 
+/// [chat]'s agent's screen as text, read now and every second after while
+/// the widget that asks for it shows. Reads can come back out of turn, and
+/// only one newer than the text shown takes its place; one that fails leaves
+/// the text read last.
+ScreenText? useScreenText(Backend backend, ChatId chat) {
+  final screen = useState<ScreenText?>(null);
+  useEffect(() {
+    var live = true;
+    var asked = 0;
+    var shown = 0;
+    Future<void> read() async {
+      final turn = ++asked;
+      try {
+        final read = await backend.screen(chat);
+        if (!live || turn < shown) return;
+        shown = turn;
+        screen.value = read;
+      } catch (_) {
+        // The next read tries again; the text read last stays.
+      }
+    }
+
+    unawaited(read());
+    final every = Timer.periodic(screenReadEvery, (_) => read());
+    return () {
+      live = false;
+      every.cancel();
+    };
+  }, [backend, chat]);
+  return screen.value;
+}
+
+/// What you type to [chat]'s agent until you send it, which stays the
+/// chat's while you're away ([screenKeysProvider]), and into which a line
+/// that didn't go comes back.
+TextEditingController useScreenTyping(WidgetRef ref, ChatId chat) {
+  final keys = ref.read(screenKeysProvider(chat).notifier);
+  final typing = useTextEditingController(
+    text: ref.read(screenKeysProvider(chat)),
+  );
+  useEffect(() {
+    void wrote() => keys.write(typing.text);
+    typing.addListener(wrote);
+    return () => typing.removeListener(wrote);
+  }, [typing, keys]);
+  ref.listen(screenKeysProvider(chat), (_, text) {
+    if (text == typing.text) return;
+    typing.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  });
+  return typing;
+}
+
 /// The agent's screen in place of its chat (the shell page, emergency): its
 /// text from hc, read every second while it shows, for whatever its card
 /// can't answer. Click into it and your keyboard goes to the agent, one key
@@ -108,56 +163,11 @@ class ScreenView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final backend = ref.watch(backendProvider);
-    final screen = useState<ScreenText?>(null);
+    final read = useScreenText(ref.watch(backendProvider), chat.id);
     final asking = useState(false);
     final focus = useFocusNode(debugLabel: 'Screen');
     final keys = ref.read(screenKeysProvider(chat.id).notifier);
-    final typing = useTextEditingController(
-      text: ref.read(screenKeysProvider(chat.id)),
-    );
-
-    // What you type stays the chat's, and a line that didn't go comes back
-    // into it.
-    useEffect(() {
-      void wrote() => keys.write(typing.text);
-      typing.addListener(wrote);
-      return () => typing.removeListener(wrote);
-    }, [typing, keys]);
-    ref.listen(screenKeysProvider(chat.id), (_, text) {
-      if (text == typing.text) return;
-      typing.value = TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      );
-    });
-
-    // The screen as text, read now and every second after. Reads can come
-    // back out of turn, and only one newer than the text shown takes its
-    // place.
-    useEffect(() {
-      var live = true;
-      var asked = 0;
-      var shown = 0;
-      Future<void> read() async {
-        final turn = ++asked;
-        try {
-          final read = await backend.screen(chat.id);
-          if (!live || turn < shown) return;
-          shown = turn;
-          screen.value = read;
-        } catch (_) {
-          // The next read tries again; the text read last stays.
-        }
-      }
-
-      unawaited(read());
-      final every = Timer.periodic(screenReadEvery, (_) => read());
-      return () {
-        live = false;
-        every.cancel();
-      };
-    }, [backend, chat.id]);
+    final typing = useScreenTyping(ref, chat.id);
 
     void askedCtrlC(bool yes) {
       asking.value = false;
@@ -165,7 +175,6 @@ class ScreenView extends HookConsumerWidget {
       focus.requestFocus();
     }
 
-    final read = screen.value;
     final word = chat.word;
     // How long ago the text shown was read moves on while reads fail.
     final now = useTime(
@@ -269,9 +278,11 @@ class ScreenView extends HookConsumerWidget {
                             opacity: 1 - t,
                             child: IgnorePointer(
                               ignoring: asking.value,
-                              child: _TypeRow(
+                              child: ScreenTypeRow(
                                 controller: typing,
                                 onSend: keys.type,
+                                height: 28,
+                                maxWidth: 440,
                               ),
                             ),
                           ),
@@ -281,7 +292,7 @@ class ScreenView extends HookConsumerWidget {
                             opacity: t,
                             child: IgnorePointer(
                               ignoring: !asking.value,
-                              child: _AskCtrlC(onAnswer: askedCtrlC),
+                              child: AskCtrlC(onAnswer: askedCtrlC, height: 28),
                             ),
                           ),
                       ],
@@ -461,12 +472,32 @@ class _Ring extends CustomPainter {
 }
 
 /// Where you type to the agent (app.css's `.sv-type`): the field, which
-/// takes only what the terminal can press, and Send. Enter sends too.
-class _TypeRow extends StatelessWidget {
-  const _TypeRow({required this.controller, required this.onSend});
+/// takes only what the terminal can press, and Send, both [height] tall.
+/// Enter sends too.
+class ScreenTypeRow extends StatelessWidget {
+  const ScreenTypeRow({
+    super.key,
+    required this.controller,
+    required this.onSend,
+    required this.height,
+    this.maxWidth,
+    this.waiting = false,
+  });
 
   final TextEditingController controller;
   final void Function(String line) onSend;
+
+  /// How tall the field and Send are: 28 px in the window, 40 on the phone.
+  final double height;
+
+  /// How wide the field is at most, or null for all the row's width.
+  final double? maxWidth;
+
+  /// Whether it waits for an answer given elsewhere, as for Ctrl+C's
+  /// question on the phone, whose keyboard stays up meanwhile: what you
+  /// type then changes nothing, and Enter, the keyboard's action key
+  /// included, does nothing, so what you typed before stays unsent.
+  final bool waiting;
 
   @override
   Widget build(BuildContext context) {
@@ -474,7 +505,7 @@ class _TypeRow extends StatelessWidget {
 
     void send() {
       final line = controller.text;
-      if (line.isEmpty) return;
+      if (waiting || line.isEmpty) return;
       controller.clear();
       onSend(line);
     }
@@ -483,9 +514,9 @@ class _TypeRow extends StatelessWidget {
       children: [
         Flexible(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: BoxConstraints(maxWidth: maxWidth ?? double.infinity),
             child: Container(
-              height: 28,
+              height: height,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               alignment: Alignment.centerLeft,
               decoration: BoxDecoration(
@@ -502,7 +533,10 @@ class _TypeRow extends StatelessWidget {
                 child: TextField(
                   controller: controller,
                   onSubmitted: (_) => send(),
+                  // While it waits, the keyboard stays up as it is.
+                  onEditingComplete: waiting ? () {} : null,
                   inputFormatters: [
+                    if (waiting) const _Unchanged(),
                     // The terminal presses no other character.
                     FilteringTextInputFormatter.allow(
                       RegExp(r"[A-Za-z0-9 \-.,/';=\[\]`\\]"),
@@ -531,23 +565,37 @@ class _TypeRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        SendButton(onPressed: send),
+        SendButton(onPressed: send, size: height),
       ],
     );
   }
 }
 
-/// Ctrl+C asks first, in place of where you type: it stops what the agent
-/// runs.
-class _AskCtrlC extends StatelessWidget {
-  const _AskCtrlC({required this.onAnswer});
+/// Keeps what was typed as it was, whatever the keyboard types.
+class _Unchanged extends TextInputFormatter {
+  const _Unchanged();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) => oldValue;
+}
+
+/// Ctrl+C asks first, in place of where you type, [height] tall as that
+/// is: it stops what the agent runs.
+class AskCtrlC extends StatelessWidget {
+  const AskCtrlC({super.key, required this.onAnswer, required this.height});
 
   final void Function(bool send) onAnswer;
+
+  /// How tall the row where you type is, whose place it takes.
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 28,
+      height: height,
       child: Row(
         children: [
           Text(

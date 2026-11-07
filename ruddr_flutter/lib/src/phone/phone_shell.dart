@@ -10,6 +10,7 @@ import '../shell/window_frame.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import 'chat_screen.dart';
+import 'emergency_screen.dart';
 import 'home.dart';
 import 'phone_page.dart';
 
@@ -23,7 +24,8 @@ import 'phone_page.dart';
 /// too: its scrim under the status bar, its ground under the navigation bar.
 ///
 /// What is open pushes its screen: a chat whose row you tap, or the new chat
-/// that + opens. Back, from the app bar's ← or Android's, takes it off and
+/// that + opens, and over a chat its agent's screen, from Open screen on its
+/// card. Back, from the app bar's ← or Android's, takes the top one off and
 /// closes it.
 class PhoneShell extends ConsumerStatefulWidget {
   const PhoneShell({super.key});
@@ -37,6 +39,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   static const _home = ValueKey(Home);
 
+  /// The agent's screen over its chat: one at most, as on the desktop.
+  static const _screen = ValueKey(EmergencyScreen);
+
   @override
   Widget build(BuildContext context) {
     final frame = ref.watch(windowFrameProvider);
@@ -46,6 +51,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final draft = ref.watch(newChatProvider);
     final chat = ref.watch(openChatProvider);
     final keys = ref.watch(chatKeysProvider);
+    final screen = ref.watch(openScreenProvider);
     final palette = Palette.of(context);
     final icons = switch (Theme.of(context).brightness) {
       Brightness.light => Brightness.dark,
@@ -95,6 +101,15 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                           duration: Motion.of(context).long,
                           child: _Screen(child: open.screen),
                         ),
+                      if ((draft, chat) case (
+                        null,
+                        final chat?,
+                      ) when screen == chat.id)
+                        PhonePage(
+                          key: _screen,
+                          duration: Motion.of(context).long,
+                          child: _Screen(child: EmergencyScreen(chat: chat)),
+                        ),
                     ],
                     onDidRemovePage: _closed,
                   ),
@@ -107,10 +122,13 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     );
   }
 
-  /// Back took [page] off: what it showed closes, so Home holds no chat open.
+  /// Back took [page] off: what it showed closes, the agent's screen back to
+  /// its chat, and a chat so that Home holds none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
-    if (ref.read(newChatProvider) != null) {
+    if (page.key == _screen) {
+      ref.read(openScreenProvider.notifier).close();
+    } else if (ref.read(newChatProvider) != null) {
       ref.read(newChatProvider.notifier).leave();
     } else {
       ref.read(openChatIdProvider.notifier).close();
