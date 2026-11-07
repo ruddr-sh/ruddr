@@ -34,3 +34,15 @@ dart test
 ```
 
 Tests take free ports, never 8080 to 8082 or 8740 to 8742.
+
+`dart test -P hc` also runs the tests tagged `hc`, which start a scratch hc
+core of their own (`test/hc/support/scratch_core.dart`): their own
+`HC_SESSION` and XDG folders, a clean environment, and `hc server stop` at the
+end. `HC_BIN` names the `hc` to use. They never touch the owner's core.
+
+## hc
+
+`lib/src/hc/` is the HcGateway (SPEC §5.3, §7, Appendix B): one framed
+connection to an existing core, never starting one, the JSON-RPC calls of
+§7.2, and a mirror of the terminals labelled `app=command`, rebuilt from a
+fresh snapshot at every reconnect, core restart and `missed`.
