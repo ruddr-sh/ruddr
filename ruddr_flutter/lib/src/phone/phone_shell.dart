@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shell/new_chat.dart';
@@ -9,6 +8,7 @@ import '../shell/title_bar.dart';
 import '../shell/window_frame.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/system_bars.dart';
 import 'chat_screen.dart';
 import 'emergency_screen.dart';
 import 'home.dart';
@@ -16,11 +16,11 @@ import 'phone_page.dart';
 
 /// The window's content on the phone: Home, and the chat open over it, between
 /// Android's status and navigation bars, on the page's ground, which runs
-/// under the bars, whose icons take the theme's contrast. A desktop window as
-/// narrow as a phone keeps its title bar above them.
+/// under the bars (see [SystemBars]). A desktop window as narrow as a phone
+/// keeps its title bar above them.
 ///
 /// Each screen spans the whole screen, bars and all, and keeps what it shows
-/// between them (a [_Screen]), so a menu's sheet over it spans the screen
+/// between them ([BetweenBars]), so a menu's sheet over it spans the screen
 /// too: its scrim under the status bar, its ground under the navigation bar.
 ///
 /// What is open pushes its screen: a chat whose row you tap, or the new chat
@@ -53,10 +53,6 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final keys = ref.watch(chatKeysProvider);
     final screen = ref.watch(openScreenProvider);
     final palette = Palette.of(context);
-    final icons = switch (Theme.of(context).brightness) {
-      Brightness.light => Brightness.dark,
-      Brightness.dark => Brightness.light,
-    };
     // A new chat keeps its key once it starts, so its chat carries on in
     // the screen it opened in.
     final open = switch ((draft, chat)) {
@@ -70,53 +66,45 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ),
       (null, null) => null,
     };
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: const Color(0x00000000),
-        statusBarIconBrightness: icons,
-        systemNavigationBarColor: palette.page,
-        systemNavigationBarIconBrightness: icons,
-      ),
-      child: ColoredBox(
-        color: palette.page,
-        child: DefaultTextStyle(
-          style: Theme.of(context).textTheme.bodyMedium!,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (frame != null) TitleBar(frame: frame),
-              Expanded(
-                child: NavigatorPopHandler<void>(
-                  onPopWithResult: (_) => _navigator.currentState?.maybePop(),
-                  child: Navigator(
-                    key: _navigator,
-                    pages: [
-                      const PhonePage(
-                        key: _home,
-                        child: _Screen(child: Home()),
+    return ColoredBox(
+      color: palette.page,
+      child: DefaultTextStyle(
+        style: Theme.of(context).textTheme.bodyMedium!,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (frame != null) TitleBar(frame: frame),
+            Expanded(
+              child: NavigatorPopHandler<void>(
+                onPopWithResult: (_) => _navigator.currentState?.maybePop(),
+                child: Navigator(
+                  key: _navigator,
+                  pages: [
+                    const PhonePage(
+                      key: _home,
+                      child: BetweenBars(child: Home()),
+                    ),
+                    if (open != null)
+                      PhonePage(
+                        key: ValueKey<Object?>(open.known),
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(child: open.screen),
                       ),
-                      if (open != null)
-                        PhonePage(
-                          key: ValueKey<Object?>(open.known),
-                          duration: Motion.of(context).long,
-                          child: _Screen(child: open.screen),
-                        ),
-                      if ((draft, chat) case (
-                        null,
-                        final chat?,
-                      ) when screen == chat.id)
-                        PhonePage(
-                          key: _screen,
-                          duration: Motion.of(context).long,
-                          child: _Screen(child: EmergencyScreen(chat: chat)),
-                        ),
-                    ],
-                    onDidRemovePage: _closed,
-                  ),
+                    if ((draft, chat) case (
+                      null,
+                      final chat?,
+                    ) when screen == chat.id)
+                      PhonePage(
+                        key: _screen,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(child: EmergencyScreen(chat: chat)),
+                      ),
+                  ],
+                  onDidRemovePage: _closed,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -133,24 +121,5 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     } else {
       ref.read(openChatIdProvider.notifier).close();
     }
-  }
-}
-
-/// A screen in the phone's stack: the page's ground under the whole screen,
-/// which slides with it, and what it shows between Android's bars. Unlike a
-/// SafeArea, it leaves the bars' room in what the widgets under it know of
-/// the screen, for a menu's sheet, which spans the screen over it, to keep
-/// its menu out from under the bars.
-class _Screen extends StatelessWidget {
-  const _Screen({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: Palette.of(context).page,
-      child: Padding(padding: MediaQuery.paddingOf(context), child: child),
-    );
   }
 }
