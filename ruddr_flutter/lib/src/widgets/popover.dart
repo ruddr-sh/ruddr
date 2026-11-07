@@ -714,7 +714,8 @@ class MenuItem extends StatefulWidget {
 
   final String label;
 
-  /// Whether it is the choice made: checked, on the accent's tint.
+  /// Whether it is the choice made: checked, on the accent's tint, and
+  /// selected for a screen reader.
   final bool chosen;
 
   final VoidCallback? onTap;
@@ -765,10 +766,15 @@ class _MenuItemState extends State<MenuItem> {
                       : null,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  widget.label,
-                  style: TextStyle(
-                    fontWeight: widget.chosen ? FontWeight.w500 : null,
+                // The check, for a screen reader: the item reads as selected,
+                // as a chosen tab does. One without it reads as before.
+                Semantics(
+                  selected: widget.chosen ? true : null,
+                  child: Text(
+                    widget.label,
+                    style: TextStyle(
+                      fontWeight: widget.chosen ? FontWeight.w500 : null,
+                    ),
                   ),
                 ),
                 if (widget.trailing case final trailing?) ...[
