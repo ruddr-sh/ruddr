@@ -153,6 +153,7 @@ def start(role, agent, message):
     argv += ['/bin/bash', '-lic', 'exec "$0" "$@"', *command, message]
     launched = json.loads(hc(*argv).stdout)
 
+    name_tab(launched['address'], role)
     roster['coordinator'] = coordinator
     roster['members'][role] = {
         'address': launched['address'],
@@ -164,6 +165,36 @@ def start(role, agent, message):
     save(roster)
     MAIL.mkdir(parents=True, exist_ok=True)
     print(f'{role} started as {launched["address"]} ({agent})')
+
+
+def herdr_app():
+    """The herdr app's CLI, when the owner runs it: on PATH, or Windows' install seen from WSL."""
+    import glob
+    import shutil
+    found = shutil.which('kestrel-app')
+    if found:
+        return found
+    installs = glob.glob('/mnt/c/Users/*/AppData/Local/Programs/kestrel-app/kestrel-app.exe')
+    return installs[0] if installs else None
+
+
+def name_tab(address, role):
+    """Names the herdr tab that shows the member after its role. Best effort: herdr may be closed."""
+    app = herdr_app()
+    if not app:
+        return
+    for _ in range(10):
+        listed = subprocess.run([app, 'ls'], capture_output=True, text=True)
+        try:
+            spaces = json.loads(listed.stdout.replace('\r', '')).get('spaces', [])
+        except json.JSONDecodeError:
+            return
+        for space in spaces:
+            for tab in space.get('tabs', []):
+                if any(t.get('terminal', '').endswith('/' + address) for t in tab.get('terminals', [])):
+                    subprocess.run([app, 'do', 'tab.rename', '--id', tab['id'], '--name', role], capture_output=True)
+                    return
+        time.sleep(0.5)
 
 
 def send(role, message):
