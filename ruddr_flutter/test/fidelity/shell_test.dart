@@ -16,12 +16,20 @@ void main() {
       setSystemBrightness(tester, Brightness.light);
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ChatState.chats),
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
         frame: FakeFrame(),
       );
       openChat(tester, ChatState.search.id);
       // Design pages' agent works and its avatar never comes to rest, so the
       // capture waits out the rest's motion instead.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      // The page draws the run open.
+      await tester.tap(find.text('cmdr agent send reviewer'));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
@@ -37,12 +45,20 @@ void main() {
       setSystemBrightness(tester, Brightness.dark);
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ChatState.chats),
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
         frame: FakeFrame(),
       );
       openChat(tester, ChatState.search.id);
       // Design pages' agent works and its avatar never comes to rest, so the
       // capture waits out the rest's motion instead.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      // The page draws the run open.
+      await tester.tap(find.text('cmdr agent send reviewer'));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();

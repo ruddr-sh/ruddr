@@ -21,12 +21,18 @@ DateTime useTime(Clock clock, DateTime? Function(DateTime now) next) {
   return now;
 }
 
-/// When [at] was, as the rail's rows say it: now within the minute, then the
-/// time that day, Yesterday, and the date before that.
+/// When [at] was, as the rail's rows say it: now within the minute, then as
+/// [stampLabel] says it.
 String whenLabel(DateTime at, DateTime now) {
+  if (now.difference(at) < const Duration(minutes: 1)) return 'now';
+  return stampLabel(at, now);
+}
+
+/// When [at] was, as a message's label says it: the time that day, Yesterday,
+/// and the date before that.
+String stampLabel(DateTime at, DateTime now) {
   final day = at.toLocal();
   final today = now.toLocal();
-  if (now.difference(at) < const Duration(minutes: 1)) return 'now';
   if (_sameDay(day, today)) {
     String two(int n) => n.toString().padLeft(2, '0');
     return '${two(day.hour)}:${two(day.minute)}';
@@ -44,6 +50,13 @@ String whenLabel(DateTime at, DateTime now) {
 DateTime? whenLabelChanges(DateTime at, DateTime now) {
   final minute = at.add(const Duration(minutes: 1));
   if (minute.isAfter(now)) return minute;
+  return stampLabelChanges(at, now);
+}
+
+/// When [stampLabel] of [at] next changes after [now]: at midnight while it
+/// gives the time or says Yesterday, on New Year's Day when its date takes the
+/// year, and never after that.
+DateTime? stampLabelChanges(DateTime at, DateTime now) {
   final day = at.toLocal();
   final today = now.toLocal();
   final yesterday = DateTime(today.year, today.month, today.day - 1);

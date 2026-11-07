@@ -1,4 +1,5 @@
 import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/model/thread.dart';
 
 /// The shell page's chat state (`design/shell/index.html#d-chat`) in its own
 /// words, as far as this round backs it.
@@ -108,4 +109,57 @@ abstract final class ChatState {
     for (final chat in chats)
       chat == designPages ? chat.copyWith(state: AgentState.idle) : chat,
   ];
+
+  /// Search's thread as the page draws it, as far as this round backs it:
+  /// the coordinator's members start and hear from it through the agents'
+  /// CLI (SPEC §20), whose calls stand where step 2 draws their lines.
+  static final searchThread = <ThreadItem>[
+    YourMessage(
+      id: 'search-1',
+      at: DateTime(2026, 11, 6, 14, 10),
+      text: 'Next: the empty state for Search. This is how it looks today.',
+    ),
+    ToolCall(
+      id: 'search-2',
+      at: DateTime(2026, 11, 6, 14, 11),
+      name: 'Bash',
+      summary: 'cmdr agent ls',
+    ),
+    ToolCall(
+      id: 'search-3',
+      at: DateTime(2026, 11, 6, 14, 12),
+      name: 'Bash',
+      summary: 'cmdr agent start prototyper --worktree search-empty-state',
+    ),
+    ToolCall(
+      id: 'search-4',
+      at: DateTime(2026, 11, 6, 14, 12),
+      name: 'Bash',
+      summary: 'cmdr agent send prototyper',
+    ),
+    ToolCall(
+      id: 'search-5',
+      at: DateTime(2026, 11, 6, 14, 13),
+      name: 'Bash',
+      summary: 'cmdr agent start reviewer',
+    ),
+    ToolCall(
+      id: 'search-6',
+      at: DateTime(2026, 11, 6, 14, 13),
+      name: 'Bash',
+      summary: 'cmdr agent send reviewer',
+    ),
+    AgentMessage(
+      id: 'search-7',
+      at: DateTime(2026, 11, 6, 14, 29),
+      messageId: 'search-reply',
+      text: searchReply,
+    ),
+  ];
+
+  /// The agent's reply that ends Search's thread.
+  static const searchReply =
+      'Two layouts are ready, captured at both widths in light and dark. '
+      "Codex's second opinion prefers B for one-handed use, and I agree. "
+      'Your call.';
 }

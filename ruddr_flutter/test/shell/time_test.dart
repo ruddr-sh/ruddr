@@ -82,4 +82,44 @@ void main() {
 
     expect(changes, DateTime(2026, 11, 7));
   });
+
+  test('Given a message that came 30 seconds ago, '
+      'when its bubble says when it came, '
+      'then it gives the time on a 24-hour clock.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = stampLabel(DateTime(2026, 11, 6, 14, 31, 10), now);
+
+    expect(label, '14:31');
+  });
+
+  test('Given a message that came yesterday, '
+      'when its bubble asks when its label changes, '
+      'then it is midnight.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final changes = stampLabelChanges(DateTime(2026, 11, 5, 9, 5), now);
+
+    expect(changes, DateTime(2026, 11, 7));
+  });
+
+  test('Given a message that came earlier this year, '
+      'when its bubble asks when its label changes, '
+      'then it is New Year\'s Day, when the date takes the year.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final changes = stampLabelChanges(DateTime(2026, 11, 1, 9, 5), now);
+
+    expect(changes, DateTime(2027));
+  });
+
+  test('Given a message that came in another year, '
+      'when its bubble asks when its label changes, '
+      'then it never does.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final changes = stampLabelChanges(DateTime(2025, 12, 30, 8), now);
+
+    expect(changes, isNull);
+  });
 }

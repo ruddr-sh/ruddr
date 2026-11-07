@@ -104,6 +104,68 @@ abstract final class Glyphs {
 
   /// `#i-close`.
   static const close = GlyphData([PathMark('M4 4l8 8M12 4l-8 8', stroke: 1.1)]);
+
+  /// `#i-chevd`: what opens downward.
+  static const chevronDown = GlyphData([
+    PathMark(
+      'M4 6l4 4 4-4',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-chevr`: what opens.
+  static const chevronRight = GlyphData([
+    PathMark(
+      'M6 4l4 4-4 4',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-term`: a terminal.
+  static const terminal = GlyphData([
+    RectMark(2, 3, 12, 10, radius: 1.6, stroke: 1.3),
+    PathMark(
+      'M4.8 6.4l2 1.6-2 1.6M8.6 10h2.8',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-compact`: context squeezed toward its middle.
+  static const compact = GlyphData([
+    PathMark(
+      'M8 1.8v4.4M5.6 3.9L8 6.2l2.4-2.3M8 14.2V9.8M5.6 12.1L8 9.8l2.4 2.3M3 8h10',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-alert`.
+  static const alert = GlyphData([
+    PathMark('M8 2.6l5.8 10.2H2.2z', stroke: 1.4, join: StrokeJoin.round),
+    PathMark('M8 6.6v3M8 11.3v.1', stroke: 1.5, cap: StrokeCap.round),
+  ]);
+
+  /// `#i-note`.
+  static const note = GlyphData([
+    PathMark('M4 2.5h5.5L12 5v8.5H4z', stroke: 1.4, join: StrokeJoin.round),
+    PathMark('M6 8h4M6 10.5h4', stroke: 1.2, cap: StrokeCap.round),
+  ]);
+
+  /// `#i-web`.
+  static const web = GlyphData([
+    CircleMark(8, 8, 5.8, stroke: 1.4),
+    PathMark(
+      'M2.4 8h11.2M8 2.2c-2.2 2.4-2.2 9.2 0 11.6M8 2.2c2.2 2.4 2.2 9.2 0 11.6',
+      stroke: 1.2,
+    ),
+  ]);
 }
 
 /// Draws [data] at [size], in [color] or, as CSS's `currentColor`, in the

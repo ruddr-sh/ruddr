@@ -8,6 +8,7 @@ import '../theme/tokens.dart';
 import 'chat_avatar.dart';
 import 'empty_states.dart';
 import 'open_chat.dart';
+import 'thread_view.dart';
 
 /// The chat area: the open chat, which fades in as it opens, or the empty
 /// state while none is open.
@@ -33,7 +34,7 @@ class ChatArea extends ConsumerWidget {
   }
 }
 
-/// An open chat: its header over the room its thread takes.
+/// An open chat: its header over its thread.
 class _ChatView extends StatelessWidget {
   const _ChatView({super.key, required this.chat});
 
@@ -99,7 +100,7 @@ class _ChatView extends StatelessWidget {
             ],
           ),
         ),
-        const Spacer(),
+        Expanded(child: ThreadView(chat: chat)),
       ],
     );
   }

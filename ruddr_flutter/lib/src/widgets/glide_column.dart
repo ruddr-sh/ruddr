@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -22,7 +24,8 @@ class GlideColumn extends StatefulWidget {
 
   final List<Widget> children;
 
-  /// The room under each child, which folds with it.
+  /// The room between two children, which opens and folds with the child
+  /// under it.
   final double gap;
 
   /// The key of the child [selection] is drawn under.
@@ -222,7 +225,7 @@ class _GlideColumnState extends State<GlideColumn>
               sizeFactor: item.size,
               alignment: Alignment.topLeft,
               child: Padding(
-                padding: EdgeInsets.only(bottom: widget.gap),
+                padding: EdgeInsets.only(top: widget.gap),
                 child: item.child,
               ),
             ),
@@ -335,7 +338,8 @@ class _RenderGlideColumn extends RenderBox
   final Animation<double> _glide;
   final Animation<double> _select;
 
-  /// The room under each child, which the selection leaves out.
+  /// The room above each child, which the selection leaves out. The first
+  /// child's lies above the column.
   double _gap;
   set gap(double value) {
     if (value == _gap) return;
@@ -421,7 +425,7 @@ class _RenderGlideColumn extends RenderBox
     final row = _rows.where((row) => _dataOf(row).id == _selected).firstOrNull;
     final to = row == null || _dataOf(row).laidOutAt == null
         ? null
-        : _drawnAt(row) &
+        : _drawnAt(row).translate(0, _gap) &
               Size(
                 row.size.width,
                 (row.size.height - _gap).clamp(0, .infinity),
@@ -438,7 +442,7 @@ class _RenderGlideColumn extends RenderBox
     final measure = _measured != _changes;
     final progress = _glide.value;
     var moved = false;
-    var y = 0.0;
+    var y = -_gap;
     for (final row in _rows) {
       row.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
       final data = _dataOf(row);
@@ -452,7 +456,7 @@ class _RenderGlideColumn extends RenderBox
         ..offset = Offset(0, y);
       y += row.size.height;
     }
-    size = constraints.constrain(Size(width, y));
+    size = constraints.constrain(Size(width, math.max(0, y)));
     if (measure) {
       _measured = _changes;
       if (moved) onMoved();
@@ -466,11 +470,11 @@ class _RenderGlideColumn extends RenderBox
   @override
   Size computeDryLayout(BoxConstraints constraints) {
     final width = constraints.maxWidth;
-    var height = 0.0;
+    var height = -_gap;
     for (final row in _rows) {
       height += row.getDryLayout(BoxConstraints.tightFor(width: width)).height;
     }
-    return constraints.constrain(Size(width, height));
+    return constraints.constrain(Size(width, math.max(0, height)));
   }
 
   @override

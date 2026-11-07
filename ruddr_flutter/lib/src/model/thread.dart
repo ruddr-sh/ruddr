@@ -1,0 +1,180 @@
+import 'package:flutter/foundation.dart';
+
+/// An item of a chat's thread: what one line of its agent's transcript draws
+/// (SPEC §9.4, §9.5).
+@immutable
+sealed class ThreadItem {
+  const ThreadItem({required this.id, required this.at});
+
+  /// Stable across pages and the live tail, so an item that changes, such as
+  /// a call whose result came, replaces the one with its id.
+  final String id;
+
+  final DateTime at;
+}
+
+/// A message you sent.
+final class YourMessage extends ThreadItem {
+  const YourMessage({required super.id, required super.at, required this.text});
+
+  final String text;
+}
+
+/// A block of the agent's reply. The blocks of one message share
+/// [messageId].
+final class AgentMessage extends ThreadItem {
+  const AgentMessage({
+    required super.id,
+    required super.at,
+    required this.text,
+    this.messageId,
+  });
+
+  final String text;
+  final String? messageId;
+}
+
+/// What the agent thought, folded; empty when the agent keeps it to itself,
+/// as Haiku's and Codex's are.
+final class Thinking extends ThreadItem {
+  const Thinking({required super.id, required super.at, this.text = ''});
+
+  final String text;
+}
+
+/// A tool the agent called, with what it was called on.
+final class ToolCall extends ThreadItem {
+  const ToolCall({
+    required super.id,
+    required super.at,
+    required this.name,
+    this.summary,
+  });
+
+  final String name;
+  final String? summary;
+}
+
+/// Where the agent's context was compacted. The chat keeps all that came
+/// before it (shell.md, *Compaction keeps the history*).
+final class Compaction extends ThreadItem {
+  const Compaction({required super.id, required super.at, this.cause});
+
+  /// Why it ran, when the transcript says (SPEC §9.4).
+  final CompactionCause? cause;
+}
+
+/// Why a compaction ran, as Claude records it: you asked with `/compact`, or
+/// the context filled its window.
+enum CompactionCause { you, fullWindow }
+
+/// What the agent's program says outside the conversation, such as a turn
+/// cut short.
+final class Notice extends ThreadItem {
+  const Notice({required super.id, required super.at, required this.text});
+
+  final String text;
+}
+
+/// A transcript line too large to read.
+final class TooLarge extends ThreadItem {
+  const TooLarge({required super.id, required super.at});
+}
+
+/// An artifact the agent published. Opening it comes with the side panel.
+final class Artifact extends ThreadItem {
+  const Artifact({required super.id, required super.at, required this.title});
+
+  final String title;
+}
+
+/// A page of a chat's thread (SPEC §9.2).
+@immutable
+class ThreadPage {
+  const ThreadPage({required this.items, this.before});
+
+  /// Its items, the oldest first.
+  final List<ThreadItem> items;
+
+  /// Where the page before it ends, or null at the chat's start.
+  final String? before;
+}
+
+/// What the thread draws as one piece: a bubble, a run of information lines,
+/// or a line that stands alone.
+@immutable
+sealed class ThreadEntry {
+  const ThreadEntry();
+
+  /// Its first item's id.
+  String get id => items.first.id;
+
+  /// Its items, the oldest first.
+  List<ThreadItem> get items;
+}
+
+/// One message: yours, or the agent's blocks of one message.
+final class Bubble extends ThreadEntry {
+  const Bubble(this.blocks);
+
+  final List<ThreadItem> blocks;
+
+  bool get yours => blocks.first is YourMessage;
+
+  @override
+  List<ThreadItem> get items => blocks;
+}
+
+/// Information lines one after another: the agent's calls, its thinking and
+/// its program's notices (shell.md, *Information lines pass by*).
+final class Run extends ThreadEntry {
+  const Run(this.lines);
+
+  final List<ThreadItem> lines;
+
+  @override
+  List<ThreadItem> get items => lines;
+}
+
+/// A compaction, which stands alone so that it never folds out of sight.
+final class CompactionLine extends ThreadEntry {
+  const CompactionLine(this.item);
+
+  final Compaction item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
+/// [items], the oldest first, as the thread draws them: each of your messages
+/// a bubble, the blocks of one agent message one bubble, the information
+/// lines between them runs, and each compaction a line of its own.
+List<ThreadEntry> entriesOf(List<ThreadItem> items) {
+  final entries = <ThreadEntry>[];
+  for (final item in items) {
+    final last = entries.lastOrNull;
+    switch (item) {
+      case YourMessage():
+        entries.add(Bubble([item]));
+      case AgentMessage(:final messageId?)
+          when last is Bubble &&
+              switch (last.blocks.last) {
+                AgentMessage(messageId: final previous) =>
+                  previous == messageId,
+                _ => false,
+              }:
+        entries.last = Bubble([...last.blocks, item]);
+      case AgentMessage():
+        entries.add(Bubble([item]));
+      case Compaction():
+        entries.add(CompactionLine(item));
+      case Thinking() || ToolCall() || Notice() || TooLarge() || Artifact():
+        if (last is Run) {
+          entries.last = Run([...last.lines, item]);
+        } else {
+          entries.add(Run([item]));
+        }
+    }
+  }
+  return entries;
+}
