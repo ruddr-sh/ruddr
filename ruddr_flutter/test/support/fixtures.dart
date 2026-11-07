@@ -7,6 +7,11 @@ abstract final class ChatState {
   /// When the page's rows were drawn: 14:31 on 6 November 2026.
   static final drawnAt = DateTime(2026, 11, 6, 14, 31);
 
+  /// When Claude starts deleting Search's history, 12 days after the
+  /// drawing, which its thread ends with (SPEC §9.1): no state of the page
+  /// draws it.
+  static final searchExpiresAt = DateTime(2026, 11, 18, 9, 40);
+
   static final retryFix = Chat(
     id: const ChatId(1),
     name: 'Retry fix',

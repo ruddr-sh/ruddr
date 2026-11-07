@@ -136,6 +136,40 @@ void main() {
     });
   });
 
+  testWidgets('Given Retry fix ending with the day Claude deletes its '
+      'history, '
+      'when the server ends its stream as having no such chat, '
+      'then the server\'s line ends the thread, under the day.', (
+    tester,
+  ) async {
+    final api = FakeApi()..pages[(1, null)] = messages(3);
+    await openRetryFix(tester, api);
+    api.chats[1]!.last.add(
+      wire.ChatEvent(
+        kind: wire.ChatEventKind.resync,
+        historyExpiresAt: DateTime(2026, 11, 18, 9, 40),
+      ),
+    );
+    await deliver(tester);
+    await settle(tester);
+
+    await endStream(tester, api);
+    await settle(tester);
+
+    expect(
+      tester.getRect(inThread(noSuchChat)).top,
+      greaterThan(
+        tester
+            .getRect(
+              inThread(
+                "Claude deletes this chat's history from Nov 18, in 12 days",
+              ),
+            )
+            .bottom,
+      ),
+    );
+  });
+
   group('Given Retry fix open after the server ended its stream,', () {
     testWidgets('when you open it again from Search, '
         'then its thread follows a new stream.', (tester) async {

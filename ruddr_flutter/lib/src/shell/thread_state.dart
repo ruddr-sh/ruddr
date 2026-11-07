@@ -22,6 +22,7 @@ class Thread {
     this.fromQueue = const {},
     this.taken = const {},
     this.ended,
+    this.expiry,
   });
 
   final List<ThreadItem> items;
@@ -54,6 +55,10 @@ class Thread {
   /// thread until the chat opens again; null while the stream lasts.
   final String? ended;
 
+  /// When Claude starts deleting the chat's history, as its stream last said,
+  /// or null before it said.
+  final HistoryExpiry? expiry;
+
   Thread copyWith({
     List<ThreadItem>? items,
     Set<String>? arrived,
@@ -64,6 +69,7 @@ class Thread {
     Map<String, String>? fromQueue,
     Map<String, String>? taken,
     String? ended,
+    HistoryExpiry? expiry,
   }) => Thread(
     items: items ?? this.items,
     arrived: arrived ?? this.arrived,
@@ -74,6 +80,7 @@ class Thread {
     fromQueue: fromQueue ?? this.fromQueue,
     taken: taken ?? this.taken,
     ended: ended ?? this.ended,
+    expiry: expiry ?? this.expiry,
   );
 }
 
@@ -171,6 +178,9 @@ class ThreadNotifier extends Notifier<Thread> {
       {for (final item in items) item.id: item}.values;
 
   void _arrive(ThreadChange change) {
+    if (change.expiry case final expiry?) {
+      state = state.copyWith(expiry: expiry);
+    }
     if (change.ended case final ended?) {
       state = state.copyWith(ended: ended);
       return;

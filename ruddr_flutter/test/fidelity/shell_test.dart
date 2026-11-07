@@ -308,4 +308,58 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    'Given the chat drawing with Search\'s history deleted in 12 days, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: ChatState.searchThread},
+          expiries: {ChatState.search.id: ChatState.searchExpiresAt},
+        ),
+        frame: FakeFrame(),
+      );
+      openChat(tester, ChatState.search.id);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'retention.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the chat drawing with Search\'s history deleted in 12 days, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: ChatState.searchThread},
+          expiries: {ChatState.search.id: ChatState.searchExpiresAt},
+        ),
+        frame: FakeFrame(),
+      );
+      openChat(tester, ChatState.search.id);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'retention.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 }
