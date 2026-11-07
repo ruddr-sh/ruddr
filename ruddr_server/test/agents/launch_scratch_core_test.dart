@@ -34,6 +34,7 @@ void main() {
           late AgentView ready;
           late List<String> arguments;
           late Map<String, String> labels;
+          late String screen;
 
           setUpAll(() async {
             launched = await agents.launch(
@@ -61,21 +62,33 @@ void main() {
               '${core.home}/claude.args',
             ).readAsString();
             arguments = recorded.split('\x00')..removeLast();
+            screen = await _screenOnce(
+              agents,
+              launched.id,
+              'got: Say "hi there" and stop',
+            );
           });
 
           test(
-            'then the login shell found the fake on PATH and it got the recipe\'s arguments intact.',
+            'then the login shell found the fake on PATH and it got the recipe\'s arguments intact, with no task.',
             () {
               expect(arguments, [
                 '--settings',
                 '${Directory.current.path}/hooks/claude-settings.json',
                 '--model',
                 'haiku',
-                '--',
-                'Say "hi there" and stop',
               ]);
             },
           );
+
+          test('then the task was typed in once, after it was ready.', () {
+            expect(screen, contains('got: Say "hi there" and stop'));
+            expect(
+              'got: '.allMatches(screen).length,
+              1,
+              reason: screen,
+            );
+          });
 
           test('then the fleet shows it ready and not stopped.', () {
             expect(
@@ -271,33 +284,50 @@ void main() {
         (core, agents) = await scratchAgents(sessionBuilder, talking: 'codex');
       });
 
-      test(
-        'when Codex is launched with a model and a task starting with a dash, '
-        'then its argv preserves the flags and the complete task after --.',
-        () async {
-          final launched = await agents.launch(
-            LaunchRequest(
-              kind: AgentKind.codex,
-              cwd: core.home,
-              model: 'gpt-6-luna',
-              task: r'--help "a b"; $(printf unsafe)',
-            ),
-          );
-          await until(
-            () => agents.agents[launched.id]?.status?.state == AgentState.idle,
-          );
-          final recorded = await File('${core.home}/codex.args').readAsString();
-          final arguments = recorded.split('\x00')..removeLast();
+      group(
+        'when Codex is launched with a model and a task starting with a dash,',
+        () {
+          late List<String> arguments;
+          late String screen;
 
-          expect(arguments, [
-            '--no-daemon',
-            '-c',
-            'check_for_update_on_startup=false',
-            '-m',
-            'gpt-6-luna',
-            '--',
-            r'--help "a b"; $(printf unsafe)',
-          ]);
+          setUpAll(() async {
+            final launched = await agents.launch(
+              LaunchRequest(
+                kind: AgentKind.codex,
+                cwd: core.home,
+                model: 'gpt-6-luna',
+                task: r'--help "a b"; $(printf unsafe)',
+              ),
+            );
+            await until(
+              () =>
+                  agents.agents[launched.id]?.status?.state == AgentState.idle,
+            );
+            final recorded = await File(
+              '${core.home}/codex.args',
+            ).readAsString();
+            arguments = recorded.split('\x00')..removeLast();
+            screen = await _screenOnce(
+              agents,
+              launched.id,
+              r'got: --help "a b"; $(printf unsafe)',
+            );
+          });
+
+          test('then its argv holds only the launch flags.', () {
+            expect(arguments, [
+              '--no-daemon',
+              '-c',
+              'check_for_update_on_startup=false',
+              '-m',
+              'gpt-6-luna',
+            ]);
+          });
+
+          test('then the whole task is typed once after readiness.', () {
+            expect(screen, contains(r'got: --help "a b"; $(printf unsafe)'));
+            expect('got: '.allMatches(screen).length, 1, reason: screen);
+          });
         },
       );
     });
@@ -327,4 +357,19 @@ Future<(ScratchCore, AgentService)> scratchAgents(
   addTearDown(agents.close);
   await until(() => agents.gateway.connected);
   return (core, agents);
+}
+
+/// [agentId]'s screen once it shows [text], or after 30 s.
+Future<String> _screenOnce(
+  AgentService agents,
+  String agentId,
+  String text,
+) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 30));
+  var screen = (await agents.screen(agentId)).text;
+  while (!screen.contains(text) && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    screen = (await agents.screen(agentId)).text;
+  }
+  return screen;
 }

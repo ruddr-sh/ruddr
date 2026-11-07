@@ -1,12 +1,13 @@
 import 'dart:async';
 
-/// Holds a particular deadline while real sockets and database work run.
-/// The scenario fires it explicitly, without racing a short wall-clock wait.
+/// Holds one chosen deadline while real sockets and database operations run.
 final class TimerGate {
   TimerGate(this.delay);
 
   final Duration delay;
   final _timers = <_HeldTimer>[];
+
+  bool get pending => _timers.any((timer) => timer.isActive);
 
   T run<T>(T Function() body) => runZoned(
     body,

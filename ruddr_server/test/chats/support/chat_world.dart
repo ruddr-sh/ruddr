@@ -44,7 +44,6 @@ final class ChatWorld {
       gateway: gateway,
       hooksDirectory: '/srv/command/hooks',
       withSession: withSession,
-      heldRetry: const Duration(milliseconds: 50),
       home: home,
       now: now,
     );

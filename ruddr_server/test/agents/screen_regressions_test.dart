@@ -106,14 +106,14 @@ void main() {
       });
     });
 
-    group('Given a listener to key presses from a running agent service,', () {
+    group('Given a listener to live lines from a running agent service,', () {
       late ChatWorld world;
       late Completer<void> ended;
 
       setUpAll(() async {
         world = await ChatWorld.start(sessionBuilder);
         ended = Completer<void>();
-        final subscription = world.agents.keyPresses.listen(
+        final subscription = world.agents.liveLines.listen(
           (_) {},
           onDone: ended.complete,
         );
@@ -122,7 +122,7 @@ void main() {
 
       test(
         'when the service closes, '
-        'then its key press stream ends.',
+        'then its live line stream ends.',
         () async {
           await world.agents.close();
 

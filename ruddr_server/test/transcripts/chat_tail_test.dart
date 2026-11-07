@@ -45,7 +45,7 @@ void main() {
   }
 
   final enqueuedAt = DateTime.utc(2026, 11, 7, 7, 4, 45, 641);
-  final queuedId = 'q:${enqueuedAt.millisecondsSinceEpoch}';
+  final queuedId = 'live:q:${enqueuedAt.millisecondsSinceEpoch}';
 
   group('Given a tail following an empty Claude transcript,', () {
     late String path;
@@ -223,7 +223,7 @@ void main() {
 
         expect(
           [for (final item in tailItems(events)) item.id],
-          ['q:$ms', 'q:$ms:1'],
+          ['live:q:$ms', 'live:q:$ms:1'],
         );
       },
     );

@@ -97,7 +97,15 @@ shell (SPEC §8, D12), with the labels `app=command`, `command.agent` and
 `command.chat`, `COMMAND_AGENT=1`, and Claude's hooks from
 `hooks/claude-settings.json`. The `agents` endpoint streams the fleet and
 sends, interrupts and stops (SPEC §9.6, §12.3). An agent with no status 20 s
-after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3).
+after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3). A launch's
+first task isn't in argv: the server types it with `terminal.send` at the
+agent's first `idle`, trying again while hc says it's still starting, for
+up to those 20 s, so hc never refuses what you send next. It goes only into
+the chat's own agent, and waits with a chat a lost launch kept (below) until
+its terminal joins it. One that doesn't go in reaches the chat's watchers as
+an information line, live only: "Your first message didn't go in:" and hc's
+reason, or "Your first message may not have gone in: its answer was lost"
+when hc may have typed it, as the transcript then shows.
 
 Only hc's refusal removes a launch's chat row (SPEC §12.3): an error
 answer, or a call that never left for want of a connection. When hc's answer
@@ -121,7 +129,10 @@ character, or `enter`, `esc`, `tab`, `shift+tab` (Claude's mode cycle),
 `backspace`, `up`, `down`, `left`, `right` or `ctrl+c`. hc reads a letter as its key whatever its case, so a
 capital goes as `shift+` and the letter, and a space as `space`; it can't type
 `?`, `!`, `"`, `~` or `+`, which are refused. Each press reaches the chat's
-watchers as an information line, live only.
+watchers as an information line, live only. Every item only the live tail
+brings, these lines and Claude's queued messages, has an id starting with
+`live:` (`live:key:…`, `live:task:…`, `live:q:…`), which tells the app that
+no page brings it back (SPEC §12.3).
 
 Codex reads its hooks from `~/.codex/hooks.json` only:
 `dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
@@ -163,10 +174,11 @@ it, and a `historyExpiry` event follows each move: a setting changed at
 once, a transcript written or deleted within 30 s, as the followed chats'
 files are looked at again. Tests give the server a scratch `HOME`.
 
-A message hc refuses to type while a launch settles waits in the agent
-service, drawn as queued, and goes in once hc takes it (§9.6). An agent's
-messages go in in the order they were sent, each at most once: when hc's
-answer to a held one is lost, it counts as typed. A tool's text in a chat
+The server keeps no queue for a live agent (§9.6): `agents.send` types the
+message at once with `terminal.send`, and with `interrupt` presses the stop
+key first, with no wait. Claude Code queues what arrives mid-turn, and the
+chat shows that queue from the transcript. A send hc refuses, for a blocked
+agent or a launch still starting, fails as not sent. A tool's text in a chat
 item is cut at 4 KB, with `truncated` set.
 
 ## Approvals

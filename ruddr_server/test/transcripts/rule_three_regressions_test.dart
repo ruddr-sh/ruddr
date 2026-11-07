@@ -96,7 +96,7 @@ void main() {
           final queued = tail.queued;
 
           expect(queued.map((item) => item.text), ['Still waiting']);
-          expect(queued.single.id, 'q:${at.millisecondsSinceEpoch}');
+          expect(queued.single.id, 'live:q:${at.millisecondsSinceEpoch}');
         },
       );
     },

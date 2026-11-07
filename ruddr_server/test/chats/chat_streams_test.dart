@@ -173,46 +173,41 @@ void main() {
     });
 
     group(
-      'Given a chat whose agent works on its launch task, which hc will not type into yet, and a message sent to it,',
+      'Given a chat whose agent\'s launch hc says is still starting, and a message sent to it,',
       () {
         late ChatWorld world;
         late AgentView agent;
+        late Object? failure;
 
         setUpAll(() async {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch();
           world.terminals.refuseSend = 'unavailable';
-          await world.agents.send(agent.id, 'Then check the docs');
+          try {
+            await world.agents.send(agent.id, 'Then check the docs');
+            failure = null;
+          } catch (error) {
+            failure = error;
+          }
         });
 
-        group('when the chat is watched and hc takes the message,', () {
+        group('when the chat is watched,', () {
           late List<ChatEvent> events;
 
           setUpAll(() async {
             events = collect(world.streams.watch(agent.chatId));
             await until(() => events.isNotEmpty);
-            world.terminals.refuseSend = null;
-            await until(
-              () =>
-                  events.any((event) => event.removedIds?.isNotEmpty ?? false),
+          });
+
+          test('then the send failed as not sent.', () {
+            expect(
+              (failure as AgentException?)?.kind,
+              AgentErrorKind.failed,
             );
           });
 
-          test('then the resync holds the message, queued.', () {
-            expect(
-              [
-                for (final item in events.first.items!)
-                  (item.text, item.queued),
-              ],
-              [('Then check the docs', true)],
-            );
-          });
-
-          test('then the queued message goes once hc took it.', () {
-            expect(
-              [for (final event in events) ...?event.removedIds],
-              [events.first.items!.single.id],
-            );
+          test('then the resync holds no message waiting in the server.', () {
+            expect(events.first.items, isEmpty);
           });
         });
       },

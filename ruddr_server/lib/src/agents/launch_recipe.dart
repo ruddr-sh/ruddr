@@ -12,12 +12,15 @@ final class LaunchRecipe {
   /// The recipe for [kind] in chat [chatId], with the hook scripts in
   /// [hooksDirectory] (an absolute path). Throws [ArgumentError] for an
   /// unknown kind.
+  ///
+  /// A launch's first task isn't in argv: it is typed once the agent is
+  /// ready (§8.3), since hc refuses every other send while a first turn
+  /// from argv runs.
   factory LaunchRecipe.forAgent({
     required AgentKind kind,
     required int chatId,
     required String hooksDirectory,
     String? model,
-    String? task,
   }) {
     final program = switch (kind) {
       AgentKind.claude => [
@@ -36,12 +39,7 @@ final class LaunchRecipe {
       AgentKind.unknown => throw ArgumentError.value(kind, 'kind'),
     };
     return LaunchRecipe(
-      argv: [
-        ...loginShell,
-        ...program,
-        // `--` keeps a task that starts with a dash from reading as a flag.
-        if (task != null) ...['--', task],
-      ],
+      argv: [...loginShell, ...program],
       env: {'COMMAND_AGENT': '1', 'COMMAND_HOOKS': hooksDirectory},
       labels: {
         'app': 'command',

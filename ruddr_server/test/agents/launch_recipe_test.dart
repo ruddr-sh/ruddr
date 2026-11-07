@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 
 void main() {
   group('Given Claude for chat 12 with the hooks in /srv/command/hooks, '
-      'when its recipe is built with a model and a task,', () {
+      'when its recipe is built with a model,', () {
     late LaunchRecipe recipe;
 
     setUpAll(() {
@@ -13,12 +13,11 @@ void main() {
         chatId: 12,
         hooksDirectory: '/srv/command/hooks',
         model: 'haiku',
-        task: 'Say "hi", then stop',
       );
     });
 
     test(
-      'then argv runs claude through a login shell with its settings, model and task.',
+      'then argv runs claude through a login shell with its settings and model, and no task.',
       () {
         expect(recipe.argv, [
           '/bin/bash',
@@ -29,8 +28,6 @@ void main() {
           '/srv/command/hooks/claude-settings.json',
           '--model',
           'haiku',
-          '--',
-          'Say "hi", then stop',
         ]);
       },
     );
@@ -58,7 +55,7 @@ void main() {
   });
 
   test(
-    'Given Codex for chat 3 with neither model nor task, '
+    'Given Codex for chat 3 with no model, '
     'when its recipe is built, '
     'then argv runs codex through a login shell without the daemon or the update check.',
     () {
@@ -81,24 +78,18 @@ void main() {
   );
 
   test(
-    'Given Codex with the model gpt-6-luna and a task, '
+    'Given Codex with the model gpt-6-luna, '
     'when its recipe is built, '
-    'then argv ends with the model and the task after --.',
+    'then argv ends with the model.',
     () {
       final recipe = LaunchRecipe.forAgent(
         kind: AgentKind.codex,
         chatId: 3,
         hooksDirectory: '/srv/command/hooks',
         model: 'gpt-6-luna',
-        task: '--help is a task too',
       );
 
-      expect(recipe.argv.sublist(7), [
-        '-m',
-        'gpt-6-luna',
-        '--',
-        '--help is a task too',
-      ]);
+      expect(recipe.argv.sublist(7), ['-m', 'gpt-6-luna']);
     },
   );
 

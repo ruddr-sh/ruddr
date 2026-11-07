@@ -58,7 +58,7 @@ void main() {
         });
 
         test(
-          'then the core ran the §8.1 recipe in that folder, without a parent.',
+          'then the core ran the §8.1 recipe in that folder, without a parent, and no task in argv.',
           () {
             final (_, params) = core.calls.firstWhere(
               (call) => call.$1 == 'terminal.run',
@@ -74,8 +74,6 @@ void main() {
                 '$hooks/claude-settings.json',
                 '--model',
                 'haiku',
-                '--',
-                'Say hi',
               ],
               'cwd': folder.path,
               'env': {'COMMAND_AGENT': '1', 'COMMAND_HOOKS': hooks},
@@ -277,23 +275,18 @@ void main() {
             },
           );
 
-          group('and its interrupt key makes it idle after 50 ms,', () {
-            late bool idleBeforeSend;
+          group('and an interrupt that leaves it working,', () {
+            late AgentState? stateAtSend;
 
             setUp(() {
-              idleBeforeSend = false;
-              terminals
-                ..onInterrupt = ((terminal) => Future<void>.delayed(
-                  const Duration(milliseconds: 50),
-                  () => terminals.status(terminal, 'idle'),
-                ))
-                ..onSend = () => idleBeforeSend =
-                    agents.agents[agent.id]!.status?.state == AgentState.idle;
+              stateAtSend = null;
+              terminals.onSend = () =>
+                  stateAtSend = agents.agents[agent.id]!.status?.state;
             });
 
             test(
               'when a message is sent with interrupt, '
-              'then hc interrupts it and pastes the message after it stops working.',
+              'then hc presses its stop key and pastes the message at once, while it still works.',
               () async {
                 await agents.send(
                   agent.id,
@@ -310,36 +303,10 @@ void main() {
                   ],
                   ['terminal.interrupt', 'terminal.send'],
                 );
-                expect(idleBeforeSend, isTrue);
+                expect(stateAtSend, AgentState.working);
               },
             );
           });
-
-          test(
-            'when a message is sent with interrupt and the agent keeps '
-            'working, '
-            'then hc interrupts it and pastes the message anyway once the '
-            '300 ms wait ends.',
-            () async {
-              final started = DateTime.now();
-              await agents.send(agent.id, 'Anyway', interrupt: true);
-              final sentAfter = DateTime.now().difference(started);
-
-              expect(
-                [
-                  for (final (method, _) in core.calls)
-                    if (method == 'terminal.interrupt' ||
-                        method == 'terminal.send')
-                      method,
-                ],
-                ['terminal.interrupt', 'terminal.send'],
-              );
-              expect(
-                sentAfter,
-                greaterThanOrEqualTo(const Duration(milliseconds: 300)),
-              );
-            },
-          );
         });
 
         test(
@@ -556,7 +523,6 @@ Future<AgentService> startedService(
     hooksDirectory: hooks,
     withSession: <T>(action) => action(sessionBuilder.build()),
     attentionAfter: const Duration(milliseconds: 300),
-    interruptWait: const Duration(milliseconds: 300),
   );
   await agents.start();
   addTearDown(agents.close);

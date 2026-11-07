@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:command_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
@@ -98,96 +97,6 @@ void main() {
         );
       },
     );
-
-    group(
-      'Given an agent whose first send is refused while its launch settles,',
-      () {
-        late ChatWorld world;
-        late AgentView agent;
-        late List<String> accepted;
-
-        setUpAll(() async {
-          world = await ChatWorld.start(sessionBuilder);
-          agent = await world.launch();
-          accepted = [];
-          final normal = world.core.onCall;
-          var first = true;
-          world.core.onCall = (method, params) {
-            if (method != 'terminal.send') return normal(method, params);
-            if (first) {
-              first = false;
-              throw FakeHcError(
-                'unavailable',
-                'still starting; nothing was typed',
-              );
-            }
-            accepted.add(params['text'] as String);
-            return normal(method, params);
-          };
-        });
-
-        group(
-          'when two messages are sent before the first refusal returns,',
-          () {
-            setUpAll(() async {
-              final first = world.agents.send(agent.id, 'First');
-              final second = world.agents.send(agent.id, 'Second');
-              await Future.wait([first, second]);
-              await until(() => world.agents.held(agent.id).isEmpty);
-            });
-
-            test('then hc takes both messages in their original order.', () {
-              expect(accepted, ['First', 'Second']);
-            });
-          },
-        );
-      },
-    );
-
-    group('Given a held message whose next successful hc reply will be lost,', () {
-      late ChatWorld world;
-      late AgentView agent;
-      late List<String> accepted;
-
-      setUpAll(() async {
-        world = await ChatWorld.start(sessionBuilder);
-        agent = await world.launch();
-        world.terminals.refuseSend = 'unavailable';
-        await world.agents.send(agent.id, 'Run once');
-        world.terminals.refuseSend = null;
-        accepted = [];
-        final normal = world.core.onCall;
-        world.core.onCall = (method, params) {
-          if (method != 'terminal.send') return normal(method, params);
-          accepted.add(params['text'] as String);
-          if (accepted.length == 1) {
-            world.core.subscribers.single.drop();
-            return FakeHcCore.noReply;
-          }
-          return normal(method, params);
-        };
-      });
-
-      group(
-        'when hc types the message and the connection returns after losing its reply,',
-        () {
-          setUpAll(() async {
-            await until(() => accepted.isNotEmpty);
-            await until(
-              () =>
-                  world.core.connections >= 2 && world.agents.gateway.connected,
-            );
-            // Five configured retry intervals expose a retry after an ambiguous
-            // transport loss; hc already performed the first send.
-            await Future<void>.delayed(const Duration(milliseconds: 250));
-          });
-
-          test('then hc is not told to type the same message again.', () {
-            expect(accepted, ['Run once']);
-          });
-        },
-      );
-    });
 
     group(
       'Given a watched chat and a second known chat,',
