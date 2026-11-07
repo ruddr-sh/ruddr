@@ -23,9 +23,12 @@ final class ChatWorld {
     : streams = ChatStreams(agents: agents, transcripts: transcripts),
       list = ChatList(agents: agents, transcripts: transcripts);
 
+  /// Starts the services on a new fake core; [home] is the server's home,
+  /// which a leading `~` in a launch's folder names.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
+    String? home,
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -42,6 +45,7 @@ final class ChatWorld {
       hooksDirectory: '/srv/command/hooks',
       withSession: withSession,
       heldRetry: const Duration(milliseconds: 50),
+      home: home,
       now: now,
     );
     final transcripts = TranscriptService(
@@ -53,11 +57,7 @@ final class ChatWorld {
     transcripts.start();
     await agents.start();
     world.list.start();
-    addTearDown(() async {
-      await world.list.close();
-      await transcripts.close();
-      await agents.close();
-    });
+    addTearDown(world.close);
     await until(() => gateway.connected);
     return world;
   }
@@ -69,12 +69,27 @@ final class ChatWorld {
   final ChatStreams streams;
   final ChatList list;
 
-  /// Launches [kind] in a scratch folder and waits for it in the fleet.
-  Future<AgentView> launch({AgentKind kind = AgentKind.claude}) async {
+  var _closed = false;
+
+  /// Stops this server's services; its persisted chat rows remain.
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await list.close();
+    await transcripts.close();
+    await agents.close();
+  }
+
+  /// Launches [kind] in a scratch folder, its avatar drawn from
+  /// [avatarSeed], and waits for it in the fleet.
+  Future<AgentView> launch({
+    AgentKind kind = AgentKind.claude,
+    String? avatarSeed,
+  }) async {
     final folder = await Directory.systemTemp.createTemp('work.');
     addTearDown(() => folder.delete(recursive: true));
     final agent = await agents.launch(
-      LaunchRequest(kind: kind, cwd: folder.path),
+      LaunchRequest(kind: kind, cwd: folder.path, avatarSeed: avatarSeed),
     );
     await until(() => agents.agents.containsKey(agent.id));
     return agent;

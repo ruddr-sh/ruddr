@@ -5,6 +5,8 @@ fields:
   chatId: int
   ### The agent's title for the chat (Claude's latest ai-title).
   name: String?
+  ### The seed its avatar is drawn from (Chat.avatarSeed).
+  avatarSeed: String
   ### The chat's folder.
   cwd: String
   agentKind: AgentKind

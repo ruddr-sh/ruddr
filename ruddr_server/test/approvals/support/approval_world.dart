@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:command_server/src/agents/agent_service.dart';
 import 'package:command_server/src/approvals/approval_service.dart';
+import 'package:command_server/src/approvals/pending_approvals.dart';
 import 'package:command_server/src/chats/chat_streams.dart';
 import 'package:command_server/src/generated/protocol.dart';
 import 'package:command_server/src/hc/gateway.dart';
@@ -29,18 +30,30 @@ final class ApprovalWorld {
     this.transcripts,
     this.approvals,
     this.ackWait,
+    this.movedPastAfter,
+    this.now,
   ) : streams = ChatStreams(agents: agents, transcripts: transcripts);
 
   /// Starts a server on a new fake core. Claude's own dialog shows
-  /// [dialogAfter] after hc reports it, and an answer waits [ackWait] for
-  /// the hook's ack.
+  /// [dialogAfter] after hc reports it, an answer waits [ackWait] for the
+  /// hook's ack, and an agent out of `blocked` for [movedPastAfter] with no
+  /// ack moved past its ask.
   static Future<ApprovalWorld> start(
     TestSessionBuilder sessionBuilder, {
     Duration ackWait = const Duration(seconds: 2),
+    Duration movedPastAfter = defaultMovedPastAfter,
+    DateTime Function()? now,
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
-    return _on(sessionBuilder, core, FakeTerminals(core), ackWait);
+    return _on(
+      sessionBuilder,
+      core,
+      FakeTerminals(core),
+      ackWait,
+      movedPastAfter,
+      now ?? DateTime.now,
+    );
   }
 
   static Future<ApprovalWorld> _on(
@@ -48,6 +61,8 @@ final class ApprovalWorld {
     FakeHcCore core,
     FakeTerminals terminals,
     Duration ackWait,
+    Duration movedPastAfter,
+    DateTime Function() now,
   ) async {
     final gateway = HcGateway(
       socketPath: core.socketPath,
@@ -61,13 +76,19 @@ final class ApprovalWorld {
       hooksDirectory: '/srv/command/hooks',
       withSession: withSession,
       dialogAfter: dialogAfter,
+      movedPastAfter: movedPastAfter,
+      now: now,
     );
     final transcripts = TranscriptService(
       gateway: gateway,
       withSession: withSession,
       chatOf: agents.chat,
     );
-    final approvals = ApprovalService(agents: agents, ackWait: ackWait);
+    final approvals = ApprovalService(
+      agents: agents,
+      ackWait: ackWait,
+      now: now,
+    );
     final world = ApprovalWorld._(
       sessionBuilder,
       core,
@@ -76,6 +97,8 @@ final class ApprovalWorld {
       transcripts,
       approvals,
       ackWait,
+      movedPastAfter,
+      now,
     );
     transcripts.start();
     approvals.start();
@@ -96,6 +119,8 @@ final class ApprovalWorld {
   final ApprovalService approvals;
   final ChatStreams streams;
   final Duration ackWait;
+  final Duration movedPastAfter;
+  final DateTime Function() now;
   var _stopped = false;
 
   /// Stops this server's services; the core and its terminals stay.
@@ -111,7 +136,14 @@ final class ApprovalWorld {
   /// the terminals and their labels in its first snapshot.
   Future<ApprovalWorld> restart() async {
     await stop();
-    final next = await _on(sessionBuilder, core, terminals, ackWait);
+    final next = await _on(
+      sessionBuilder,
+      core,
+      terminals,
+      ackWait,
+      movedPastAfter,
+      now,
+    );
     await until(
       () => terminals.records.keys.every(
         next.agents.gateway.terminals.containsKey,
@@ -130,6 +162,10 @@ final class ApprovalWorld {
     await until(() => agents.agents.containsKey(agent.id));
     return agent;
   }
+
+  /// The status word of [agentId] as this server's mirror holds it.
+  String? stateOf(String agentId) =>
+      agents.gateway.terminals[agentId]?.status?.state;
 
   /// Blocks [agentId] on a permission at hc turn [turn], as hc reports
   /// Claude's dialog.

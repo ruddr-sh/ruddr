@@ -10,3 +10,9 @@ fields:
   createdAt: DateTime
   ### When its agent's terminal ended: finished, or gone from hc.
   endedAt: DateTime?
+  ### The seed its avatar is drawn from (SPEC §6; shell.md, Avatars): the
+  ### app's, or one the server drew at launch. A chat from before seeds were
+  ### kept has `chat <id>`, the seed the app drew it with then (the
+  ### migration's UPDATE). SQLite adds a column in place only with a default,
+  ### so it has one; a launch always sets the seed.
+  avatarSeed: String, default='chat'

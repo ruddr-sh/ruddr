@@ -21,6 +21,7 @@ abstract class LaunchRequest
     required this.cwd,
     this.model,
     this.task,
+    this.avatarSeed,
   });
 
   factory LaunchRequest({
@@ -28,6 +29,7 @@ abstract class LaunchRequest
     required String cwd,
     String? model,
     String? task,
+    String? avatarSeed,
   }) = _LaunchRequestImpl;
 
   factory LaunchRequest.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -36,18 +38,24 @@ abstract class LaunchRequest
       cwd: jsonSerialization['cwd'] as String,
       model: jsonSerialization['model'] as String?,
       task: jsonSerialization['task'] as String?,
+      avatarSeed: jsonSerialization['avatarSeed'] as String?,
     );
   }
 
   _i36msw6e.AgentKind kind;
 
-  /// A folder the agent already trusts (SPEC §8.3).
+  /// A folder the agent already trusts (SPEC §8.3): absolute, or under the
+  /// server's home with a leading ~.
   String cwd;
 
   String? model;
 
   /// The first message.
   String? task;
+
+  /// The seed the app drew the new chat's avatar with; the server picks one
+  /// when it's missing, and keeps it on the chat row (SPEC §12.2).
+  String? avatarSeed;
 
   /// Returns a shallow copy of this [LaunchRequest]
   /// with some or all fields replaced by the given arguments.
@@ -57,6 +65,7 @@ abstract class LaunchRequest
     String? cwd,
     String? model,
     String? task,
+    String? avatarSeed,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -66,6 +75,7 @@ abstract class LaunchRequest
       'cwd': cwd,
       if (model != null) 'model': model,
       if (task != null) 'task': task,
+      if (avatarSeed != null) 'avatarSeed': avatarSeed,
     };
   }
 
@@ -77,6 +87,7 @@ abstract class LaunchRequest
       'cwd': cwd,
       if (model != null) 'model': model,
       if (task != null) 'task': task,
+      if (avatarSeed != null) 'avatarSeed': avatarSeed,
     };
   }
 
@@ -94,11 +105,13 @@ class _LaunchRequestImpl extends LaunchRequest {
     required String cwd,
     String? model,
     String? task,
+    String? avatarSeed,
   }) : super._(
          kind: kind,
          cwd: cwd,
          model: model,
          task: task,
+         avatarSeed: avatarSeed,
        );
 
   /// Returns a shallow copy of this [LaunchRequest]
@@ -110,12 +123,14 @@ class _LaunchRequestImpl extends LaunchRequest {
     String? cwd,
     Object? model = _Undefined,
     Object? task = _Undefined,
+    Object? avatarSeed = _Undefined,
   }) {
     return LaunchRequest(
       kind: kind ?? this.kind,
       cwd: cwd ?? this.cwd,
       model: model is String? ? model : this.model,
       task: task is String? ? task : this.task,
+      avatarSeed: avatarSeed is String? ? avatarSeed : this.avatarSeed,
     );
   }
 }

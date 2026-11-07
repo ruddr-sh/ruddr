@@ -99,6 +99,13 @@ shell (SPEC §8, D12), with the labels `app=command`, `command.agent` and
 sends, interrupts and stops (SPEC §9.6, §12.3). An agent with no status 20 s
 after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3).
 
+A launch's folder is absolute, or starts with `~`, the server's home, as the
+app's "Another folder…" may type it; one that isn't there fails the launch as
+`invalid`, naming it. The chat row keeps the avatar seed the app drew
+(`LaunchRequest.avatarSeed`), or one the server draws as the app does, `a`
+and three letters or digits, and every rail row gives it. Chats from before
+seeds were kept have `chat <id>`, the seed the app drew them with then.
+
 The screen view (SPEC §12.3) reads an agent's screen as text with
 `agents.screen`, and presses one key per call with `agents.keys`: a
 character, or `enter`, `esc`, `tab`, `shift+tab` (Claude's mode cycle),

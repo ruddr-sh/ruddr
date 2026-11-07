@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:serverpod/serverpod.dart';
 
@@ -44,9 +45,11 @@ final class AgentService {
     this.heldRetry = const Duration(milliseconds: 500),
     this.dialogAfter = defaultDialogAfter,
     this.movedPastAfter = defaultMovedPastAfter,
+    String? home,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : home = home ?? Platform.environment['HOME'],
+       _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
   final HcGateway gateway;
@@ -75,10 +78,14 @@ final class AgentService {
   /// an ask to be one it moved past (§10, [askMovedPast]).
   final Duration movedPastAfter;
 
+  /// The server's home, which a leading `~` in a launch's folder names.
+  final String? home;
+
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
   final DateTime Function() _now;
   final void Function(String message) _log;
+  final _random = Random();
   final _chats = <int, Chat>{};
   final _views = <String, AgentView>{};
   final _fleet = StreamController<FleetEvent>.broadcast(sync: true);
@@ -177,6 +184,10 @@ final class AgentService {
 
   /// Creates the chat row and starts its agent (§8). Returns once hc runs it;
   /// readiness follows on the fleet.
+  ///
+  /// The folder is absolute, or starts with `~`, the server's [home]; one
+  /// that doesn't exist is refused as invalid. The chat keeps the request's
+  /// avatar seed, or one drawn here when it has none (§12.2).
   Future<AgentView> launch(LaunchRequest request) async {
     if (request.kind == AgentKind.unknown) {
       throw AgentException(
@@ -184,16 +195,25 @@ final class AgentService {
         message: 'unknown agent kind',
       );
     }
-    if (!request.cwd.startsWith('/') || !Directory(request.cwd).existsSync()) {
+    final cwd = _folderOf(request.cwd);
+    if (!cwd.startsWith('/') || !Directory(cwd).existsSync()) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
-        message: 'no folder at ${request.cwd}',
+        message: 'no folder at $cwd',
       );
     }
     final chat = await withSession(
       (session) => Chat.db.insertRow(
         session,
-        Chat(agentKind: request.kind, cwd: request.cwd, createdAt: _now()),
+        Chat(
+          agentKind: request.kind,
+          cwd: cwd,
+          createdAt: _now(),
+          avatarSeed: switch (request.avatarSeed) {
+            final seed? when seed.isNotEmpty => seed,
+            _ => _drawSeed(),
+          },
+        ),
       ),
     );
     _chats[chat.id!] = chat;
@@ -209,7 +229,7 @@ final class AgentService {
       terminal = await _hc(
         () => gateway.run(
           argv: recipe.argv,
-          cwd: request.cwd,
+          cwd: cwd,
           env: recipe.env,
           labels: recipe.labels,
         ),
@@ -238,6 +258,27 @@ final class AgentService {
           dialogAfter: dialogAfter,
           movedPastAfter: movedPastAfter,
         );
+  }
+
+  /// [folder] with a leading `~` read as the server's [home], as a shell
+  /// reads it; any other folder as it is.
+  String _folderOf(String folder) {
+    final home = this.home;
+    if (home == null || !(folder == '~' || folder.startsWith('~/'))) {
+      return folder;
+    }
+    final base = home.length > 1 && home.endsWith('/')
+        ? home.substring(0, home.length - 1)
+        : home;
+    final rest = folder.substring(1);
+    return base == '/' && rest.isNotEmpty ? rest : '$base$rest';
+  }
+
+  /// A new avatar's seed, drawn at random as the app draws one: `a` and
+  /// three letters or digits.
+  String _drawSeed() {
+    const digits = '0123456789abcdefghijklmnopqrstuvwxyz';
+    return 'a${[for (var i = 0; i < 3; i++) digits[_random.nextInt(digits.length)]].join()}';
   }
 
   /// Sends [text] straight in, whatever the agent is doing (D11), or with

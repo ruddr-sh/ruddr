@@ -49,7 +49,14 @@ void main() {
                     world.agents.agents[agent.id]?.status?.state ==
                     AgentState.working,
               );
-              await Future<void>.delayed(const Duration(milliseconds: 2200));
+              await until(
+                () =>
+                    world.pendingIds(agent.id).isEmpty &&
+                    world.labelsOf(agent.id, id).isEmpty &&
+                    events.any(
+                      (event) => event.kind == ChatEventKind.approvalResolved,
+                    ),
+              );
               pending = world.pendingIds(agent.id);
               labels = world.labelsOf(agent.id, id);
               lateAnswer = await world.approvals.answer(id, allow: false);
@@ -105,7 +112,11 @@ void main() {
           'then the stale request is absent from the fleet and hc.',
           () async {
             final second = await first.restart();
-            await Future<void>.delayed(const Duration(milliseconds: 2200));
+            await until(
+              () =>
+                  second.pendingIds(agent.id).isEmpty &&
+                  second.labelsOf(agent.id, id).isEmpty,
+            );
 
             expect(second.pendingIds(agent.id), isEmpty);
             expect(second.labelsOf(agent.id, id), isEmpty);
@@ -114,32 +125,56 @@ void main() {
       },
     );
 
-    group('Given an unanswered hook request whose agent remains blocked,', () {
-      late ApprovalWorld world;
-      late AgentView agent;
-      late String id;
+    group(
+      'Given an unanswered hook request whose agent remains blocked, and a 1 s window for moving past it,',
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+        late String id;
+        late DateTime now;
 
-      setUpAll(() async {
-        world = await ApprovalWorld.start(sessionBuilder);
-        agent = await world.launch();
-        world.block(agent.id, turn: 1);
-        id = await world.ask(agent.id);
-      });
+        setUpAll(() async {
+          now = DateTime.now();
+          world = await ApprovalWorld.start(
+            sessionBuilder,
+            movedPastAfter: const Duration(seconds: 1),
+            now: () => now,
+          );
+          agent = await world.launch();
+          world.block(agent.id, turn: 1);
+          id = await world.ask(agent.id);
+        });
 
-      test(
-        'when the agent briefly works and returns to blocked before two seconds, '
-        'then the request remains pending beyond the original deadline.',
-        () async {
-          world.terminals.status(agent.id, 'working');
-          await Future<void>.delayed(const Duration(milliseconds: 700));
-          world.block(agent.id, turn: 2);
-          await Future<void>.delayed(const Duration(milliseconds: 1600));
+        test(
+          'when the agent briefly works and returns to blocked at once, '
+          'then the request remains pending a second past the original deadline.',
+          () async {
+            world.terminals.status(agent.id, 'working');
+            await until(() => world.stateOf(agent.id) == 'working');
+            final workedAt =
+                world.agents.gateway.terminals[agent.id]!.statusMs!;
+            world.block(agent.id, turn: 2);
+            await until(() => world.stateOf(agent.id) == 'blocked');
+            now = DateTime.fromMillisecondsSinceEpoch(workedAt).add(
+              const Duration(seconds: 2),
+            );
+            world.terminals.label(agent.id, {'command.source': 'startup'});
+            await until(
+              () =>
+                  world
+                      .agents
+                      .gateway
+                      .terminals[agent.id]!
+                      .labels['command.source'] ==
+                  'startup',
+            );
 
-          expect(world.pendingIds(agent.id), [id]);
-          expect(world.labelsOf(agent.id, id).keys, ['command.ask.$id']);
-        },
-      );
-    });
+            expect(world.pendingIds(agent.id), [id]);
+            expect(world.labelsOf(agent.id, id).keys, ['command.ask.$id']);
+          },
+        );
+      },
+    );
 
     group(
       'Given a dialog already allowed while hc still reports the same blocked turn,',
@@ -330,44 +365,69 @@ void main() {
         },
       );
     });
-    group('Given a hook request with an Allow awaiting its ack,', () {
-      late ApprovalWorld world;
-      late AgentView agent;
-      late String id;
+    group(
+      'Given a hook request with an Allow awaiting its ack, and a 1 s window for moving past it,',
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+        late String id;
+        late DateTime now;
 
-      setUpAll(() async {
-        world = await ApprovalWorld.start(
-          sessionBuilder,
-          ackWait: const Duration(milliseconds: 50),
-        );
-        agent = await world.launch();
-        world.block(agent.id, turn: 1);
-        id = await world.ask(agent.id);
-        await world.approvals.answer(id, allow: true);
-      });
-
-      test(
-        'when the agent moves on and its successful ack arrives before the grace period ends, '
-        'then expiry does not replace the acknowledged Allow.',
-        () async {
-          world.terminals.status(agent.id, 'working');
-          await Future<void>.delayed(const Duration(milliseconds: 700));
-          world.terminals.label(agent.id, {
-            'command.ack.$id': 'allow',
-            'command.ask.$id': '',
-            'command.reply.$id': '',
-          });
-          await Future<void>.delayed(const Duration(milliseconds: 1600));
-          final later = await world.approvals.answer(id, allow: false);
-
-          expect(
-            (later.outcome, later.allow),
-            (ApprovalOutcome.alreadyAnswered, true),
+        setUpAll(() async {
+          now = DateTime.now();
+          world = await ApprovalWorld.start(
+            sessionBuilder,
+            ackWait: const Duration(milliseconds: 50),
+            movedPastAfter: const Duration(seconds: 1),
+            now: () => now,
           );
-          expect(world.pendingIds(agent.id), isEmpty);
-        },
-      );
-    });
+          agent = await world.launch();
+          world.block(agent.id, turn: 1);
+          id = await world.ask(agent.id);
+          await world.approvals.answer(id, allow: true);
+        });
+
+        test(
+          'when the agent moves on and its successful ack arrives at once, '
+          'then expiry does not replace the acknowledged Allow.',
+          () async {
+            world.terminals.status(agent.id, 'working');
+            await until(() => world.stateOf(agent.id) == 'working');
+            final workedAt =
+                world.agents.gateway.terminals[agent.id]!.statusMs!;
+            world.terminals.label(agent.id, {
+              'command.ack.$id': 'allow',
+              'command.ask.$id': '',
+              'command.reply.$id': '',
+            });
+            await until(
+              () => !world.agents.gateway.terminals[agent.id]!.labels
+                  .containsKey('command.ask.$id'),
+            );
+            now = DateTime.fromMillisecondsSinceEpoch(workedAt).add(
+              const Duration(seconds: 2),
+            );
+            world.terminals.label(agent.id, {'command.source': 'startup'});
+            await until(
+              () =>
+                  world
+                      .agents
+                      .gateway
+                      .terminals[agent.id]!
+                      .labels['command.source'] ==
+                  'startup',
+            );
+            final later = await world.approvals.answer(id, allow: false);
+
+            expect(
+              (later.outcome, later.allow),
+              (ApprovalOutcome.alreadyAnswered, true),
+            );
+            expect(world.pendingIds(agent.id), isEmpty);
+          },
+        );
+      },
+    );
 
     group('Given a hook answer waiting while hc disconnects,', () {
       late ApprovalWorld world;

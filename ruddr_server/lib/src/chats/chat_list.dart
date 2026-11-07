@@ -342,6 +342,7 @@ final class ChatList {
 
   static ChatListRow _emptyRow(Chat chat) => ChatListRow(
     chatId: chat.id!,
+    avatarSeed: chat.avatarSeed,
     cwd: chat.cwd,
     agentKind: chat.agentKind,
     pendingApprovals: [],

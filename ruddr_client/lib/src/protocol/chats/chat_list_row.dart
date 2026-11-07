@@ -24,6 +24,7 @@ abstract class ChatListRow
   ChatListRow._({
     required this.chatId,
     this.name,
+    required this.avatarSeed,
     required this.cwd,
     required this.agentKind,
     this.agentId,
@@ -41,6 +42,7 @@ abstract class ChatListRow
   factory ChatListRow({
     required int chatId,
     String? name,
+    required String avatarSeed,
     required String cwd,
     required _i36msw6e.AgentKind agentKind,
     String? agentId,
@@ -59,6 +61,7 @@ abstract class ChatListRow
     return ChatListRow(
       chatId: jsonSerialization['chatId'] as int,
       name: jsonSerialization['name'] as String?,
+      avatarSeed: jsonSerialization['avatarSeed'] as String,
       cwd: jsonSerialization['cwd'] as String,
       agentKind: _i36msw6e.AgentKind.fromJson(
         (jsonSerialization['agentKind'] as String),
@@ -106,6 +109,9 @@ abstract class ChatListRow
   /// The agent's title for the chat (Claude's latest ai-title).
   String? name;
 
+  /// The seed its avatar is drawn from (Chat.avatarSeed).
+  String avatarSeed;
+
   /// The chat's folder.
   String cwd;
 
@@ -141,6 +147,7 @@ abstract class ChatListRow
   ChatListRow copyWith({
     int? chatId,
     String? name,
+    String? avatarSeed,
     String? cwd,
     _i36msw6e.AgentKind? agentKind,
     String? agentId,
@@ -160,6 +167,7 @@ abstract class ChatListRow
       '__className__': 'ChatListRow',
       'chatId': chatId,
       if (name != null) 'name': name,
+      'avatarSeed': avatarSeed,
       'cwd': cwd,
       'agentKind': agentKind.toJson(),
       if (agentId != null) 'agentId': agentId,
@@ -183,6 +191,7 @@ abstract class ChatListRow
       '__className__': 'ChatListRow',
       'chatId': chatId,
       if (name != null) 'name': name,
+      'avatarSeed': avatarSeed,
       'cwd': cwd,
       'agentKind': agentKind.toJson(),
       if (agentId != null) 'agentId': agentId,
@@ -217,6 +226,7 @@ class _ChatListRowImpl extends ChatListRow {
   _ChatListRowImpl({
     required int chatId,
     String? name,
+    required String avatarSeed,
     required String cwd,
     required _i36msw6e.AgentKind agentKind,
     String? agentId,
@@ -232,6 +242,7 @@ class _ChatListRowImpl extends ChatListRow {
   }) : super._(
          chatId: chatId,
          name: name,
+         avatarSeed: avatarSeed,
          cwd: cwd,
          agentKind: agentKind,
          agentId: agentId,
@@ -253,6 +264,7 @@ class _ChatListRowImpl extends ChatListRow {
   ChatListRow copyWith({
     int? chatId,
     Object? name = _Undefined,
+    String? avatarSeed,
     String? cwd,
     _i36msw6e.AgentKind? agentKind,
     Object? agentId = _Undefined,
@@ -269,6 +281,7 @@ class _ChatListRowImpl extends ChatListRow {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
       name: name is String? ? name : this.name,
+      avatarSeed: avatarSeed ?? this.avatarSeed,
       cwd: cwd ?? this.cwd,
       agentKind: agentKind ?? this.agentKind,
       agentId: agentId is String? ? agentId : this.agentId,

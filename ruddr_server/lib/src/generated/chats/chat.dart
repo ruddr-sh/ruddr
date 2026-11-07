@@ -24,7 +24,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.hcAddress,
     required this.createdAt,
     this.endedAt,
-  });
+    String? avatarSeed,
+  }) : avatarSeed = avatarSeed ?? 'chat';
 
   factory Chat({
     int? id,
@@ -33,6 +34,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? hcAddress,
     required DateTime createdAt,
     DateTime? endedAt,
+    String? avatarSeed,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +51,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       endedAt: jsonSerialization['endedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
+      avatarSeed: jsonSerialization['avatarSeed'] as String?,
     );
   }
 
@@ -71,6 +74,13 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// When its agent's terminal ended: finished, or gone from hc.
   DateTime? endedAt;
 
+  /// The seed its avatar is drawn from (SPEC §6; shell.md, Avatars): the
+  /// app's, or one the server drew at launch. A chat from before seeds were
+  /// kept has `chat <id>`, the seed the app drew it with then (the
+  /// migration's UPDATE). SQLite adds a column in place only with a default,
+  /// so it has one; a launch always sets the seed.
+  String avatarSeed;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -84,6 +94,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? hcAddress,
     DateTime? createdAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
+    String? avatarSeed,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -95,6 +106,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (hcAddress != null) 'hcAddress': hcAddress,
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      'avatarSeed': avatarSeed,
     };
   }
 
@@ -108,6 +120,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (hcAddress != null) 'hcAddress': hcAddress,
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      'avatarSeed': avatarSeed,
     };
   }
 
@@ -149,6 +162,7 @@ class _ChatImpl extends Chat {
     String? hcAddress,
     required DateTime createdAt,
     DateTime? endedAt,
+    String? avatarSeed,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -156,6 +170,7 @@ class _ChatImpl extends Chat {
          hcAddress: hcAddress,
          createdAt: createdAt,
          endedAt: endedAt,
+         avatarSeed: avatarSeed,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -169,6 +184,7 @@ class _ChatImpl extends Chat {
     Object? hcAddress = _Undefined,
     DateTime? createdAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
+    String? avatarSeed,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -177,6 +193,7 @@ class _ChatImpl extends Chat {
       hcAddress: hcAddress is String? ? hcAddress : this.hcAddress,
       createdAt: createdAt ?? this.createdAt,
       endedAt: endedAt is _is.UndefinedSentinel ? this.endedAt : endedAt,
+      avatarSeed: avatarSeed ?? this.avatarSeed,
     );
   }
 }
@@ -212,6 +229,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         table.endedAt,
         value,
       );
+
+  _is.ColumnValue<String, String> avatarSeed(String value) => _is.ColumnValue(
+    table.avatarSeed,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -238,6 +260,11 @@ class ChatTable extends _is.Table<int?> {
       'endedAt',
       this,
     );
+    avatarSeed = _is.ColumnString(
+      'avatarSeed',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -254,6 +281,13 @@ class ChatTable extends _is.Table<int?> {
   /// When its agent's terminal ended: finished, or gone from hc.
   late final _is.ColumnDateTime endedAt;
 
+  /// The seed its avatar is drawn from (SPEC §6; shell.md, Avatars): the
+  /// app's, or one the server drew at launch. A chat from before seeds were
+  /// kept has `chat <id>`, the seed the app drew it with then (the
+  /// migration's UPDATE). SQLite adds a column in place only with a default,
+  /// so it has one; a launch always sets the seed.
+  late final _is.ColumnString avatarSeed;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -262,6 +296,7 @@ class ChatTable extends _is.Table<int?> {
     hcAddress,
     createdAt,
     endedAt,
+    avatarSeed,
   ];
 }
 
