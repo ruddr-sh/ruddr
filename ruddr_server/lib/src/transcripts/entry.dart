@@ -46,13 +46,22 @@ final class TitleEntry extends TranscriptEntry {
   final String title;
 }
 
-/// A message you sent while the agent works, queued (Claude's
-/// `queue-operation` `enqueue`, D11).
+/// A message sent while the agent works, queued (Claude's
+/// `queue-operation` `enqueue`, D11): yours, or one another agent sent
+/// through hc, which holds its place in the queue but never shows queued
+/// (SPEC §9.4).
 final class Enqueued extends TranscriptEntry {
-  const Enqueued({required this.text, required this.at});
+  const Enqueued({
+    required this.text,
+    required this.at,
+    this.fromAgent = false,
+  });
 
   final String text;
   final DateTime at;
+
+  /// Whether another agent sent it.
+  final bool fromAgent;
 }
 
 /// The queue's oldest message leaves it: taken mid-turn, taken at the turn's

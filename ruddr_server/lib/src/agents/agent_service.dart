@@ -194,6 +194,28 @@ final class AgentService {
   /// Every chat row of this server, by id.
   Map<int, Chat> get chats => Map.unmodifiable(_chats);
 
+  /// The chat whose agent ran in hc terminal [terminal] at [at], or null
+  /// when that terminal wasn't one of the app's (SPEC §9.4): the chat its
+  /// `command.chat` label names, else the newest chat whose row names the
+  /// terminal. Either was created by [at]: an address hc gives again, after
+  /// its state is wiped, never names an older message's sender.
+  int? chatAt(String terminal, DateTime at) {
+    bool created(Chat? chat) => chat != null && !chat.createdAt.isAfter(at);
+    final labelled = switch (gateway.terminals[terminal]) {
+      final HcTerminal found => chatIdOf(found),
+      null => null,
+    };
+    if (labelled != null && created(_chats[labelled])) return labelled;
+    Chat? newest;
+    for (final chat in _chats.values) {
+      if (chat.hcAddress != terminal || !created(chat)) continue;
+      if (newest == null || chat.createdAt.isAfter(newest.createdAt)) {
+        newest = chat;
+      }
+    }
+    return newest?.id;
+  }
+
   /// The fleet's agent of [chatId], or null when it has none now.
   AgentView? agentOf(int chatId) =>
       _views.values.where((view) => view.chatId == chatId).firstOrNull;

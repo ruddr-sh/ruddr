@@ -150,6 +150,16 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-in`: a message's way in, from another agent.
+  static const messageIn = GlyphData([
+    PathMark(
+      'M13 8H3.5M7.5 4L3.5 8l4 4',
+      stroke: 2.6,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-back`: back to where it came from.
   static const back = GlyphData([
     PathMark(

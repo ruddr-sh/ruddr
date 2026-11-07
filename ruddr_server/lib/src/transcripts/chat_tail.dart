@@ -59,7 +59,9 @@ final class TailSwitched extends TailEvent {
 /// A message sent mid-turn shows as a queued item (`queued`, id `live:q:…`,
 /// since only the live tail brings it, §12.3) from its `enqueue` until the
 /// queue's next `dequeue` or `remove`, first in, first out (§9.4); the line
-/// that draws it where it went in comes on its own, with its own id.
+/// that draws it where it went in comes on its own, with its own id. One
+/// another agent sent holds its place in the queue but never shows: it comes
+/// only where it went in.
 final class ChatTail {
   /// Follows the transcript at [path], named [key] in item ids, or nothing
   /// until [switchTo] when there is none yet.
@@ -80,7 +82,10 @@ final class ChatTail {
   /// Runs when the tail closes.
   final void Function(ChatTail tail)? onClose;
   final _events = StreamController<TailEvent>(sync: true);
-  final _queued = <ChatItem>[];
+
+  /// The queue, oldest first: each message you sent, or null for one
+  /// another agent sent.
+  final _queued = <ChatItem?>[];
   final _sameMillisecond = <int, int>{};
   FileTail? _file;
   StreamSubscription<List<TailLine>>? _lines;
@@ -93,8 +98,8 @@ final class ChatTail {
   /// The events, from where the tail started. Single-subscription.
   Stream<TailEvent> get events => _events.stream;
 
-  /// The messages queued now, oldest first.
-  List<ChatItem> get queued => List.unmodifiable(_queued);
+  /// Your messages queued now, oldest first.
+  List<ChatItem> get queued => List.unmodifiable(_queued.nonNulls);
 
   /// Resolves once the tail has found where it starts in its transcript.
   Future<void> get ready => _ready;
@@ -108,10 +113,10 @@ final class ChatTail {
         if (_closed || path == _path) return;
         await _stopFile();
         if (_closed) return;
-        if (_queued.isNotEmpty) {
-          _events.add(TailItems(const [], [for (final q in _queued) q.id]));
-          _queued.clear();
+        if (_queued.nonNulls.isNotEmpty) {
+          _events.add(TailItems(const [], [for (final q in queued) q.id]));
         }
+        _queued.clear();
         _events.add(TailSwitched(key: key, path: path));
         // A session's first transcript is read from its start: its first
         // lines may already be there when its label arrives.
@@ -160,8 +165,8 @@ final class ChatTail {
         _log('could not read $path: $error');
       }
       if (_closed) return;
-      if (announce && _queued.isNotEmpty) {
-        _events.add(TailItems(List.of(_queued), const []));
+      if (announce && _queued.nonNulls.isNotEmpty) {
+        _events.add(TailItems(queued, const []));
       }
       final file = _file = FileTail(path, from: start, log: _log);
       _lines = file.lines.listen(_onLines);
@@ -203,8 +208,8 @@ final class ChatTail {
     }
     for (final operation in operations.reversed) {
       switch (operation) {
-        case Enqueued(:final text, :final at):
-          _queued.add(_queuedItem(text, at));
+        case Enqueued(:final text, :final at, :final fromAgent):
+          _queued.add(fromAgent ? null : _queuedItem(text, at));
         case Dequeued() when _queued.isNotEmpty:
           _queued.removeAt(0);
         default:
@@ -239,12 +244,16 @@ final class ChatTail {
           items.add(item);
         case CallEnded(:final callId):
           removed.add(callId);
+        case Enqueued(fromAgent: true):
+          _queued.add(null);
         case Enqueued(:final text, :final at):
           final item = _queuedItem(text, at);
           _queued.add(item);
           items.add(item);
         case Dequeued():
-          if (_queued.isNotEmpty) removed.add(_queued.removeAt(0).id);
+          if (_queued.isNotEmpty) {
+            if (_queued.removeAt(0) case final item?) removed.add(item.id);
+          }
         case TurnFinished(:final at, :final duration):
           flush();
           _events.add(TailTurnFinished(at: at, duration: duration));

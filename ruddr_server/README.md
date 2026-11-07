@@ -212,6 +212,20 @@ into at most one chat item with a stable id; pages read newest first in
 windows from the end; the live tail follows the current transcript and moves
 with `command.transcript`.
 
+What another agent sends through hc reaches the agent wrapped, as
+`<hc from="t7 review">…</hc>` (or `from="t7"` from a terminal with no
+name), and the adapters read it as its own item, `fromAgent`, never your
+message (SPEC §9.4): the sender's terminal, its name, the text inside the
+wrapper, and `fromChatId`, the chat whose agent ran in that terminal when the
+app's did. It is never queued: Claude's queue keeps its place, so yours leave
+in order, but only where the agent takes it does it show. It is never the
+rail's latest message either. hc wraps only what a program that reports its
+status sends, so a plain shell's `hc send` stays yours, and so does a line
+that only looks like a wrapper: one that goes on after `</hc>`, or names no
+sender. Claude records a send over about 800 characters as a paste,
+`<pasted_content id="…">` around it, so the Claude adapter reads every
+message, yours too, by the text inside it, hc's wrapper included.
+
 The adapters' fixtures, in `test/transcripts/fixtures/`, are probe sessions
 cut down by `dart run tool/sanitize_transcript.dart` (its README says how
 they were recorded). Never run it on the owner's own transcripts.

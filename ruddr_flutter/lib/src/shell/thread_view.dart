@@ -478,7 +478,11 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             arrivals: widget.arrivals,
             onInterrupt: widget.onInterrupt,
           ),
-          final Run run => InfoRun(run: run, live: widget.live),
+          final Run run => InfoRun(
+            run: run,
+            project: widget.chat.project,
+            live: widget.live,
+          ),
           Attention(:final item) => AttentionPiece(
             item: item,
             chat: widget.chat,

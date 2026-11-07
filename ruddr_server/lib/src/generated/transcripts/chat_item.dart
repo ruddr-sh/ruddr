@@ -29,6 +29,9 @@ abstract class ChatItem
     this.artifactTitle,
     required this.running,
     required this.queued,
+    this.fromTerminal,
+    this.fromName,
+    this.fromChatId,
     required this.at,
   });
 
@@ -45,6 +48,9 @@ abstract class ChatItem
     String? artifactTitle,
     required bool running,
     required bool queued,
+    String? fromTerminal,
+    String? fromName,
+    int? fromChatId,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -64,6 +70,9 @@ abstract class ChatItem
       artifactTitle: jsonSerialization['artifactTitle'] as String?,
       running: _is.BoolJsonExtension.fromJson(jsonSerialization['running']),
       queued: _is.BoolJsonExtension.fromJson(jsonSerialization['queued']),
+      fromTerminal: jsonSerialization['fromTerminal'] as String?,
+      fromName: jsonSerialization['fromName'] as String?,
+      fromChatId: jsonSerialization['fromChatId'] as int?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -102,6 +111,17 @@ abstract class ChatItem
   /// only, never on a page. Its id starts with `live:q:`.
   bool queued;
 
+  /// A message from another agent ([ChatItemKind.fromAgent]): the hc
+  /// terminal that sent it, as hc wraps it (`t7`).
+  String? fromTerminal;
+
+  /// That terminal's hc name, when it has one.
+  String? fromName;
+
+  /// The chat whose agent ran in that terminal, when it was one of the
+  /// app's.
+  int? fromChatId;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -120,6 +140,9 @@ abstract class ChatItem
     String? artifactTitle,
     bool? running,
     bool? queued,
+    String? fromTerminal,
+    String? fromName,
+    int? fromChatId,
     DateTime? at,
   });
   @override
@@ -138,6 +161,9 @@ abstract class ChatItem
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
       'running': running,
       'queued': queued,
+      if (fromTerminal != null) 'fromTerminal': fromTerminal,
+      if (fromName != null) 'fromName': fromName,
+      if (fromChatId != null) 'fromChatId': fromChatId,
       'at': at.toJson(),
     };
   }
@@ -158,6 +184,9 @@ abstract class ChatItem
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
       'running': running,
       'queued': queued,
+      if (fromTerminal != null) 'fromTerminal': fromTerminal,
+      if (fromName != null) 'fromName': fromName,
+      if (fromChatId != null) 'fromChatId': fromChatId,
       'at': at.toJson(),
     };
   }
@@ -184,6 +213,9 @@ class _ChatItemImpl extends ChatItem {
     String? artifactTitle,
     required bool running,
     required bool queued,
+    String? fromTerminal,
+    String? fromName,
+    int? fromChatId,
     required DateTime at,
   }) : super._(
          id: id,
@@ -198,6 +230,9 @@ class _ChatItemImpl extends ChatItem {
          artifactTitle: artifactTitle,
          running: running,
          queued: queued,
+         fromTerminal: fromTerminal,
+         fromName: fromName,
+         fromChatId: fromChatId,
          at: at,
        );
 
@@ -218,6 +253,9 @@ class _ChatItemImpl extends ChatItem {
     Object? artifactTitle = _Undefined,
     bool? running,
     bool? queued,
+    Object? fromTerminal = _Undefined,
+    Object? fromName = _Undefined,
+    Object? fromChatId = _Undefined,
     DateTime? at,
   }) {
     return ChatItem(
@@ -235,6 +273,9 @@ class _ChatItemImpl extends ChatItem {
           : this.artifactTitle,
       running: running ?? this.running,
       queued: queued ?? this.queued,
+      fromTerminal: fromTerminal is String? ? fromTerminal : this.fromTerminal,
+      fromName: fromName is String? ? fromName : this.fromName,
+      fromChatId: fromChatId is int? ? fromChatId : this.fromChatId,
       at: at ?? this.at,
     );
   }

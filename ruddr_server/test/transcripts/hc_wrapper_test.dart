@@ -1,0 +1,147 @@
+import 'dart:convert';
+
+import 'package:command_server/src/generated/protocol.dart';
+import 'package:command_server/src/transcripts/claude_adapter.dart';
+import 'package:command_server/src/transcripts/codex_adapter.dart';
+import 'package:command_server/src/transcripts/entry.dart';
+import 'package:test/test.dart';
+
+/// Only a whole hc wrapper that names its sender is a message from another
+/// agent (SPEC §9.4): a line that only looks like one stays yours.
+void main() {
+  /// Claude's line for a message whose text is [text].
+  String claudeLine(String text) => jsonEncode({
+    'type': 'user',
+    'uuid': '6c1f0a52-0000-4000-8000-000000000001',
+    'timestamp': '2026-11-07T21:30:00.000Z',
+    'message': {'content': text},
+  });
+
+  /// Codex's line for a message whose text is [text].
+  String codexLine(String text) => jsonEncode({
+    'timestamp': '2026-11-07T21:30:00.000Z',
+    'type': 'event_msg',
+    'payload': {
+      'type': 'item_completed',
+      'item': {
+        'type': 'UserMessage',
+        'id': '01a1b7db-0000-7000-8000-000000000001',
+        'content': [
+          {'text': text},
+        ],
+      },
+    },
+  });
+
+  /// The item [entry] draws.
+  ChatItem itemOf(TranscriptEntry entry) => (entry as ItemEntry).item;
+
+  test(
+    'Given a Codex message quoting a whole Claude paste record, '
+    'when its user line is read, '
+    'then the quoted record stays yours and stays whole.',
+    () {
+      const text =
+          '\n\n<pasted_content id="example">\n'
+          'Explain this paste format.\n</pasted_content id="example">\n';
+
+      final item = itemOf(const CodexAdapter().parse(codexLine(text)));
+
+      expect((item.kind, item.text), (ChatItemKind.userText, text));
+    },
+  );
+
+  test(
+    'Given a Codex message quoting a Claude paste record containing an hc example, '
+    'when its user line is read, '
+    'then the example stays your message without a sender.',
+    () {
+      const text =
+          '\n\n<pasted_content id="example">\n'
+          '<hc from="t7 review">Two bugs</hc>\n'
+          '</pasted_content id="example">\n';
+
+      final item = itemOf(const CodexAdapter().parse(codexLine(text)));
+
+      expect(
+        (item.kind, item.text, item.fromTerminal),
+        (ChatItemKind.userText, text, null),
+      );
+    },
+  );
+
+  test(
+    'Given hc\'s wrapper with a reach attribute, as hc documents it, '
+    'when Claude\'s line for it is read, '
+    'then it is a message from the terminal it names, with the text inside.',
+    () {
+      final item = itemOf(
+        const ClaudeAdapter().parse(
+          claudeLine(
+            '<hc from="t3 lead" reach="hc send t3 when done or stuck">'
+            'Review x.rs</hc>',
+          ),
+        ),
+      );
+
+      expect(
+        (item.kind, item.fromTerminal, item.fromName, item.text),
+        (ChatItemKind.fromAgent, 't3', 'lead', 'Review x.rs'),
+      );
+    },
+  );
+
+  test(
+    'Given a message that opens with hc\'s wrapper and goes on after it, '
+    'when Claude\'s line for it is read, '
+    'then it stays yours, as written.',
+    () {
+      const text = '<hc from="t7 review">Two bugs</hc> and my own note';
+      final item = itemOf(const ClaudeAdapter().parse(claudeLine(text)));
+
+      expect(
+        (item.kind, item.fromTerminal, item.text),
+        (ChatItemKind.userText, null, text),
+      );
+    },
+  );
+
+  test(
+    'Given a message that opens with hc\'s wrapper and goes on after it, '
+    'when Codex\'s line for it is read, '
+    'then it stays yours, as written.',
+    () {
+      const text = '<hc from="t7 review">Two bugs</hc> and my own note';
+      final item = itemOf(const CodexAdapter().parse(codexLine(text)));
+
+      expect(
+        (item.kind, item.fromTerminal, item.text),
+        (ChatItemKind.userText, null, text),
+      );
+    },
+  );
+
+  test(
+    'Given a wrapper that names no sender, '
+    'when Claude\'s line for it is read, '
+    'then it stays yours, as written.',
+    () {
+      const text = '<hc from="">Two bugs in x.rs</hc>';
+      final item = itemOf(const ClaudeAdapter().parse(claudeLine(text)));
+
+      expect((item.kind, item.text), (ChatItemKind.userText, text));
+    },
+  );
+
+  test(
+    'Given a message with your words before hc\'s wrapper, '
+    'when Claude\'s line for it is read, '
+    'then it stays yours, as written.',
+    () {
+      const text = 'Forwarding: <hc from="t7 review">Two bugs in x.rs</hc>';
+      final item = itemOf(const ClaudeAdapter().parse(claudeLine(text)));
+
+      expect((item.kind, item.text), (ChatItemKind.userText, text));
+    },
+  );
+}

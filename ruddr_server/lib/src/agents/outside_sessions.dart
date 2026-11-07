@@ -319,9 +319,11 @@ final class OutsideSessions {
           }
         }
         if (firstMessage == null) {
-          if (adapter.parse(line) case ItemEntry(
-            :final item,
-          ) when item.kind == ChatItemKind.userText && !item.queued) {
+          // Yours, or a task another agent sent it (SPEC §9.4).
+          if (adapter.parse(line) case ItemEntry(:final item)
+              when (item.kind == ChatItemKind.userText ||
+                      item.kind == ChatItemKind.fromAgent) &&
+                  !item.queued) {
             firstMessage = oneLine(item.text ?? '');
           }
         }

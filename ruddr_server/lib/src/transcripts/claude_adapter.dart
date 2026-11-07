@@ -45,9 +45,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final content = message['content'];
     if (content is String) {
       if (_isLocalCommand(content)) return const Skipped();
-      return ItemEntry(
-        chatItem(id: id, kind: ChatItemKind.userText, at: at, text: content),
-      );
+      return ItemEntry(messageItem(id: id, at: at, text: sentText(content)));
     }
     if (content is! List) return const Skipped();
     final blocks = content.whereType<Map>().toList();
@@ -66,13 +64,16 @@ final class ClaudeAdapter implements TranscriptAdapter {
     }
     final images = blocks.where((b) => b['type'] == 'image').length;
     if (text.isEmpty && images == 0) return const Skipped();
+    if (images == 0) {
+      return ItemEntry(messageItem(id: id, at: at, text: sentText(text)));
+    }
     return ItemEntry(
       chatItem(
         id: id,
         kind: ChatItemKind.userText,
         at: at,
         text: [
-          text,
+          sentText(text),
           for (var i = 0; i < images; i++) '[image]',
         ].where((part) => part.isNotEmpty).join('\n'),
       ),
@@ -168,12 +169,21 @@ final class ClaudeAdapter implements TranscriptAdapter {
     );
   }
 
-  TranscriptEntry _queue(Map<String, Object?> json, DateTime at) =>
-      switch (json['operation']) {
-        'enqueue' => Enqueued(text: _promptText(json['content']), at: at),
-        'dequeue' || 'remove' => const Dequeued(),
-        _ => const Skipped(),
-      };
+  TranscriptEntry _queue(Map<String, Object?> json, DateTime at) {
+    switch (json['operation']) {
+      case 'enqueue':
+        final text = sentText(_promptText(json['content']));
+        return Enqueued(
+          text: text,
+          at: at,
+          fromAgent: hcMessageIn(text) != null,
+        );
+      case 'dequeue' || 'remove':
+        return const Dequeued();
+      default:
+        return const Skipped();
+    }
+  }
 
   TranscriptEntry _attachment(Map<String, Object?> json, DateTime at) {
     final attachment = json['attachment'];
@@ -186,11 +196,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
       return const Skipped();
     }
     return ItemEntry(
-      chatItem(
+      messageItem(
         id: id,
-        kind: ChatItemKind.userText,
         at: at,
-        text: _promptText(attachment['prompt']),
+        text: sentText(_promptText(attachment['prompt'])),
       ),
     );
   }

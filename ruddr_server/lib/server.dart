@@ -58,6 +58,7 @@ Future<Serverpod> run(List<String> args) async {
     gateway: gateway,
     withSession: withSession,
     chatOf: agents.chat,
+    senderChat: agents.chatAt,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   final approvals = CommandServices.approvals = ApprovalService(

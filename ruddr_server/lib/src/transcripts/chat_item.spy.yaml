@@ -23,4 +23,12 @@ fields:
   ### A message you sent mid-turn that the agent hasn't taken yet: live
   ### only, never on a page. Its id starts with `live:q:`.
   queued: bool
+  ### A message from another agent ([ChatItemKind.fromAgent]): the hc
+  ### terminal that sent it, as hc wraps it (`t7`).
+  fromTerminal: String?
+  ### That terminal's hc name, when it has one.
+  fromName: String?
+  ### The chat whose agent ran in that terminal, when it was one of the
+  ### app's.
+  fromChatId: int?
   at: DateTime

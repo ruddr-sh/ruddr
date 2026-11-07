@@ -1,11 +1,15 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/avatar.dart';
+import '../widgets/beam.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
@@ -18,13 +22,23 @@ const passingLines = 4;
 /// A run of information lines (shell.md, *Information lines pass by*). It
 /// rests collapsed into its last line, which opens it. Open, or while its
 /// lines arrive, it shows the last four passing by, with ⋯ above for the
-/// rest, which shows them all. Open, it closes again from its lines. While
-/// its lines pass by, a tap does nothing, and once they stop it folds into
-/// its last line, however it was opened before.
+/// rest, which shows them all. Open, it closes again from its lines, and
+/// what they opened folds away. While its lines pass by, a tap does nothing,
+/// and once they stop it folds into its last line, however it was opened
+/// before.
 class InfoRun extends StatefulWidget {
-  const InfoRun({super.key, required this.run, this.live = false});
+  const InfoRun({
+    super.key,
+    required this.run,
+    required this.project,
+    this.live = false,
+  });
 
   final Run run;
+
+  /// The project of the chat it is in, whose colours draw the face of an
+  /// agent the app didn't start.
+  final String project;
 
   /// Whether its lines are arriving: it ends the thread while the agent
   /// works.
@@ -122,6 +136,7 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
                 InfoLine(
                   key: ValueKey(line.id),
                   item: line,
+                  project: widget.project,
                   resting: resting,
                   passing: widget.live,
                 ),
@@ -229,19 +244,27 @@ class _Dots extends CustomPainter {
 
 /// An information line (app.css's `.info`) for [item]: its icon, what
 /// happened, and its detail, on one muted line. A thinking line with words
-/// to show opens them under it.
-class InfoLine extends StatefulWidget {
+/// to show opens them under it. A message from another agent leads with the
+/// sender's face and the message's way in, From, the sender and its first
+/// words, and opens the whole message under it (shell.md, *Messages from
+/// other agents*).
+class InfoLine extends ConsumerStatefulWidget {
   const InfoLine({
     super.key,
     required this.item,
+    required this.project,
     this.resting = false,
     this.passing = false,
   });
 
   final ThreadItem item;
 
+  /// The project of the chat it is in, whose colours draw the face of an
+  /// agent the app didn't start.
+  final String project;
+
   /// Whether it stands for its whole run, which it opens: a chevron takes
-  /// its icon's place.
+  /// its icon's place, and what it opened folds away.
   final bool resting;
 
   /// Whether it passes by in a run whose lines arrive, where a tap does
@@ -249,39 +272,54 @@ class InfoLine extends StatefulWidget {
   final bool passing;
 
   @override
-  State<InfoLine> createState() => _InfoLineState();
+  ConsumerState<InfoLine> createState() => _InfoLineState();
 }
 
-class _InfoLineState extends State<InfoLine> {
-  /// Whether its thinking shows.
+class _InfoLineState extends ConsumerState<InfoLine> {
+  /// Whether what it opens shows.
   var _unfolded = false;
 
   @override
+  void didUpdateWidget(InfoLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // However its run comes to rest on it, what it opened folds away, as a
+    // tap on it folds it.
+    if (widget.resting && !oldWidget.resting) _unfolded = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final thought = switch (widget.item) {
-      Thinking(:final text) when text.trim().isNotEmpty => text.trim(),
+    final item = widget.item;
+    // What opens under it: a thinking's words, or another agent's message.
+    final words = switch (item) {
+      Thinking(:final text) ||
+      FromAgent(:final text) when text.trim().isNotEmpty => text.trim(),
       _ => null,
     };
-    final line = InfoLineRow(
-      glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(widget.item),
-      what: _whatOf(widget.item),
-      detail: _detailOf(widget.item),
-    );
-    if (thought == null || widget.resting) return line;
+    final line = switch (item) {
+      FromAgent() => _fromLine(item),
+      _ => InfoLineRow(
+        glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(item),
+        what: _whatOf(item),
+        detail: _detailOf(item),
+      ),
+    };
+    if (words == null) return line;
+    // A resting line's tap opens its run, and a passing line's does nothing.
+    // Either keeps its fold, so that what it opened folds away in place.
+    final toggles = !widget.resting && !widget.passing;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TouchTarget(
-          active: !widget.passing,
+          active: toggles,
           child: MouseRegion(
-            cursor: widget.passing
-                ? MouseCursor.defer
-                : SystemMouseCursors.click,
+            cursor: toggles ? SystemMouseCursors.click : MouseCursor.defer,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: widget.passing
-                  ? null
-                  : () => setState(() => _unfolded = !_unfolded),
+              onTap: toggles
+                  ? () => setState(() => _unfolded = !_unfolded)
+                  : null,
               child: line,
             ),
           ),
@@ -290,11 +328,38 @@ class _InfoLineState extends State<InfoLine> {
           child: _unfolded
               ? Padding(
                   padding: const EdgeInsets.only(left: 22, top: 4),
-                  child: Text(thought, style: InfoLineRow.quoted(context)),
+                  child: Text(words, style: InfoLineRow.quoted(context)),
                 )
               : null,
         ),
       ],
+    );
+  }
+
+  /// [item]'s line: the sender as the app knows it, the chat whose agent sent
+  /// it, by its name and face, or else the agent by its hc name, or its
+  /// terminal, with a face drawn from that in this chat's project's colours.
+  /// A resting line keeps the face after its chevron.
+  Widget _fromLine(FromAgent item) {
+    final sender = switch (item.chat) {
+      final chat? => ref.watch(
+        chatsProvider.select(
+          (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+        ),
+      ),
+      null => null,
+    };
+    final name = sender?.name ?? item.name ?? item.terminal;
+    final text = item.text.trim();
+    return InfoLineRow(
+      glyph: widget.resting ? Glyphs.chevronRight : null,
+      face: _Face(
+        seed: sender?.avatarSeed ?? item.name ?? item.terminal,
+        colors: AvatarPalettes.of(sender?.project ?? widget.project),
+        way: Glyphs.messageIn,
+      ),
+      what: 'From $name',
+      detail: text.isEmpty ? null : InfoDetail.quote(text.split('\n').first),
     );
   }
 
@@ -313,6 +378,8 @@ class _InfoLineState extends State<InfoLine> {
     TooLarge() => 'Too large to show',
     Artifact(:final title) => title,
     Compaction() => 'Compacted',
+    // [_fromLine] draws its line, by the sender as the app knows it.
+    FromAgent(:final name, :final terminal) => 'From ${name ?? terminal}',
     YourMessage(:final text) || AgentMessage(:final text) => text,
     // Never in a run: each is a piece of its own.
     Asked() => 'Allow? sent to you',
@@ -326,6 +393,50 @@ class _InfoLineState extends State<InfoLine> {
     ),
     _ => null,
   };
+}
+
+/// The other agent's face a message's line leads with, 14 px, and the
+/// message's [way] on it (app.css's `.info .av` and `.av .dir`): a 9 px disc
+/// of the muted ink over its corner, ringed by the page, its arrow in the
+/// page's colour. The disc rests on the line's foot, 1.6 px above where
+/// app.css puts it, since the line's fold holds the line alone and would cut
+/// it.
+class _Face extends StatelessWidget {
+  const _Face({required this.seed, required this.colors, required this.way});
+
+  final String seed;
+  final List<Color> colors;
+  final GlyphData way;
+
+  static const _size = 14.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return SizedBox.square(
+      dimension: _size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Avatar(seed: seed, colors: colors, size: _size, ring: palette.page),
+          Positioned(
+            right: -4,
+            bottom: -(FontSizes.s * InfoLineRow.height - _size) / 2,
+            width: 9,
+            height: 9,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.ink3,
+                shape: BoxShape.circle,
+                boxShadow: [BoxShadow(color: palette.page, spreadRadius: 1.5)],
+              ),
+              child: Center(child: Glyph(way, size: 7, color: palette.page)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// What an information line says after what happened: code, a quote, or
@@ -343,18 +454,27 @@ class InfoDetail {
 enum _Detail { code, quote, plain }
 
 /// An information line's parts, laid out as app.css's `.info`: a 14 px icon,
-/// what happened in medium weight, and the detail, which is cut short first.
+/// the other agent's face on a message's line, what happened in medium
+/// weight, and the detail, which is cut short first.
 class InfoLineRow extends StatelessWidget {
   const InfoLineRow({
     super.key,
-    required this.glyph,
+    this.glyph,
+    this.face,
     required this.what,
     this.detail,
     this.when,
     this.warn = false,
   });
 
-  final GlyphData glyph;
+  /// How tall a line is, as a multiple of its font's size.
+  static const height = 1.35;
+
+  final GlyphData? glyph;
+
+  /// Who a message came from, 14 px, after the icon if it has one.
+  final Widget? face;
+
   final String what;
   final InfoDetail? detail;
 
@@ -378,10 +498,14 @@ class InfoLineRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final detail = this.detail;
+    final glyph = this.glyph;
+    final face = this.face;
+    // Each 14 px lead and the 8 px after it.
+    final lead = [glyph, face].nonNulls.length * 22.0;
     return DefaultTextStyle.merge(
       style: TextStyle(
         fontSize: FontSizes.s,
-        height: 1.35,
+        height: height,
         color: palette.ink3,
       ),
       maxLines: 1,
@@ -389,20 +513,23 @@ class InfoLineRow extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       child: LineBox(
         fontSize: FontSizes.s,
-        height: 1.35,
+        height: height,
         child: LayoutBuilder(
           builder: (context, constraints) => Row(
             children: [
-              Glyph(
-                glyph,
-                size: 14,
-                color: warn ? palette.accent : palette.ink4,
-              ),
-              const SizedBox(width: 8),
+              if (glyph != null) ...[
+                Glyph(
+                  glyph,
+                  size: 14,
+                  color: warn ? palette.accent : palette.ink4,
+                ),
+                const SizedBox(width: 8),
+              ],
+              if (face != null) ...[face, const SizedBox(width: 8)],
               // What happened keeps its room; the detail is cut short first.
               ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: math.max(0, constraints.maxWidth - 22),
+                  maxWidth: math.max(0, constraints.maxWidth - lead),
                 ),
                 child: Text(
                   what,
