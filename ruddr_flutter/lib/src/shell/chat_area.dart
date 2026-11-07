@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -6,6 +8,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
@@ -129,7 +132,7 @@ class _ChatOrScreen extends ConsumerWidget {
 /// An open chat: its header over its thread, and the composer under it. A
 /// new chat has its folder and what it runs on in its header, and the hint
 /// that your first message starts it in place of its thread.
-class _ChatView extends ConsumerWidget {
+class _ChatView extends StatelessWidget {
   const _ChatView({
     super.key,
     required this.known,
@@ -137,15 +140,14 @@ class _ChatView extends ConsumerWidget {
     this.draft,
   });
 
-  /// What the chat is known by, which a new chat's chat keeps, and with it
-  /// what its composer holds.
+  /// What the chat is known by, as [ChatBody.known].
   final Object? known;
 
   final Chat chat;
   final NewChat? draft;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final draft = this.draft;
     return Column(
@@ -171,10 +173,45 @@ class _ChatView extends ConsumerWidget {
           ),
         ),
         Expanded(
+          child: ChatBody(known: known, chat: chat, draft: draft),
+        ),
+      ],
+    );
+  }
+}
+
+/// An open chat's thread, or a new chat's hint that your first message
+/// starts it in its place, over the composer: what a chat holds under its
+/// header, in the window's chat area as on the phone.
+class ChatBody extends ConsumerWidget {
+  const ChatBody({
+    super.key,
+    required this.known,
+    required this.chat,
+    this.draft,
+  });
+
+  /// What the chat is known by, which a new chat's chat keeps, and with it
+  /// what its composer holds.
+  final Object? known;
+
+  final Chat chat;
+
+  /// The new chat it is, until its agent starts.
+  final NewChat? draft;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final draft = this.draft;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
           child: draft == null
               ? ThreadView(chat: chat)
               : Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
+                  padding: Sizes.of(context).threadPadding,
                   child: Align(
                     alignment: Alignment.bottomCenter,
                     child: Text(
@@ -262,18 +299,16 @@ class _Name extends StatelessWidget {
 }
 
 /// A new chat's header after its avatar (the shell page, new): New chat,
-/// muted, the chip of the folder it starts in, the chip of what starts, and
-/// how it will be named.
-class _NewChatHeader extends ConsumerWidget {
+/// muted, its chips, and how it will be named. In a narrow window how it
+/// will be named gives way first, then the folder chip.
+class _NewChatHeader extends StatelessWidget {
   const _NewChatHeader({required this.draft});
 
   final NewChat draft;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final notifier = ref.read(newChatProvider.notifier);
     return Row(
       children: [
         Text(
@@ -285,23 +320,74 @@ class _NewChatHeader extends ConsumerWidget {
           ),
         ),
         const SizedBox(width: 10),
-        Popover(
-          // It asks again each time a message waits for its folder.
-          openOn: draft.asks,
-          anchor: (context, toggle) => HeaderChip(
-            label: switch (draft.folder) {
-              final folder? => projectOf(folder),
-              null => 'Which folder?',
-            },
-            onTap: toggle,
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, room) => Row(
+              children: [
+                // The chips take what they need of the room, short of the
+                // gap after them; how it will be named, the rest.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(0.0, room.maxWidth - 10),
+                  ),
+                  child: NewChatChips(draft: draft),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'named after your first message',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          panel: (context, close) => _FolderMenu(
-            folders: foldersOf(chats),
-            chosen: draft.folder,
-            onChosen: (folder) {
-              notifier.moveTo(folder);
-              close();
-            },
+        ),
+      ],
+    );
+  }
+}
+
+/// A new chat's chips (the shell page, new): the chip of the folder it
+/// starts in, then the chip of what starts, each opening its menu. Given
+/// less room than both need, the folder chip gives way, its name ending in
+/// …, and the chip of what starts stays whole.
+class NewChatChips extends ConsumerWidget {
+  const NewChatChips({super.key, required this.draft});
+
+  final NewChat draft;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final notifier = ref.read(newChatProvider.notifier);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Popover(
+            // It asks again each time a message waits for its folder.
+            openOn: draft.asks,
+            anchor: (context, toggle) => HeaderChip(
+              label: switch (draft.folder) {
+                final folder? => projectOf(folder),
+                null => 'Which folder?',
+              },
+              onTap: toggle,
+            ),
+            panel: (context, close) => _FolderMenu(
+              folders: foldersOf(chats),
+              chosen: draft.folder,
+              onChosen: (folder) {
+                notifier.moveTo(folder);
+                close();
+              },
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -325,15 +411,6 @@ class _NewChatHeader extends ConsumerWidget {
                 ),
               ),
             ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            'named after your first message',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
           ),
         ),
       ],

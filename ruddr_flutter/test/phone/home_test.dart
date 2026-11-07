@@ -1,10 +1,10 @@
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
 import 'package:command_flutter/src/phone/app_bar.dart';
+import 'package:command_flutter/src/phone/chat_screen.dart';
 import 'package:command_flutter/src/shell/chat_list.dart';
 import 'package:command_flutter/src/widgets/buttons.dart';
 import 'package:command_flutter/src/widgets/fold.dart';
-import 'package:command_flutter/src/widgets/glyph.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -60,36 +60,6 @@ void main() {
     expect(find.text('NEEDS YOU'), findsNothing);
   });
 
-  testWidgets('Given Home, '
-      'when you tap +, '
-      'then a new chat\'s row comes into the list, selected.', (tester) async {
-    setPhoneDrawingSize(tester);
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-
-    await tester.tap(findGlyph(Glyphs.plus));
-    await settle(tester);
-
-    expect(
-      tester.getRect(find.byType(RowSelection)),
-      rectMoreOrLessEquals(tester.getRect(rowOf('New chat · pebble_sync'))),
-    );
-  });
-
-  testWidgets('Given Home, '
-      'when you tap a chat\'s row, '
-      'then the row is the one selected.', (tester) async {
-    setPhoneDrawingSize(tester);
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-
-    await tester.tap(rowOf('Search · Larch'));
-    await settle(tester);
-
-    expect(
-      tester.getRect(find.byType(RowSelection)),
-      rectMoreOrLessEquals(tester.getRect(rowOf('Search · Larch'))),
-    );
-  });
-
   testWidgets('Given twenty resting chats a minute apart on Home, '
       'when you drag the list up, '
       'then its rows go under the app bar, which stays.', (tester) async {
@@ -121,7 +91,7 @@ void main() {
 
   testWidgets('Given Home with its New chat button, '
       'when you tap just outside its drawing within its touch area, '
-      'then a new chat is selected.', (tester) async {
+      'then a new chat is pushed.', (tester) async {
     setPhoneDrawingSize(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     final button = tester.getRect(find.byType(IconButtonGhost));
@@ -130,8 +100,11 @@ void main() {
     await settle(tester);
 
     expect(
-      tester.getRect(find.byType(RowSelection)),
-      rectMoreOrLessEquals(tester.getRect(rowOf('New chat · pebble_sync'))),
+      find.descendant(
+        of: find.byType(ChatScreen),
+        matching: find.text('New chat'),
+      ),
+      findsOneWidget,
     );
   });
 

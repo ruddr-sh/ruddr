@@ -7,11 +7,8 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/phone_screen.dart';
 import '../support/system.dart';
-
-/// The phone's screen between Android's status and navigation bars, as the
-/// page draws it (app.css's `.ph-screen`).
-const phoneScreen = Size(412, 861);
 
 void main() {
   testWidgets(

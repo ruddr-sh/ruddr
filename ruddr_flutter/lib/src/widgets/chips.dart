@@ -7,7 +7,8 @@ import 'state_fade.dart';
 import 'touch_target.dart';
 
 /// A chip in a chat's header that opens a menu (app.css's `.pchip`): its
-/// choice and a chevron, on a pill.
+/// choice and a chevron, on a pill. Given less room than its choice needs,
+/// the choice ends in … and the chevron stays.
 class HeaderChip extends StatefulWidget {
   const HeaderChip({super.key, required this.label, required this.onTap});
 
@@ -47,13 +48,18 @@ class _HeaderChipState extends State<HeaderChip> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      fontWeight: FontWeight.w500,
-                      height: 1,
-                      color: palette.ink2,
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        fontWeight: FontWeight.w500,
+                        height: 1,
+                        color: palette.ink2,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 3),

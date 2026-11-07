@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -18,7 +20,8 @@ import 'touch_target.dart';
 /// On the phone it is a sheet instead, which rises from the screen's foot
 /// over the scrim, standing on the keyboard when one is up, and goes back
 /// down as it closes: on a tap outside it, a swipe down, which it follows,
-/// Back or Escape.
+/// Back or Escape. One that needs more room than it has stops 72 px under
+/// the system's bar, where the control that opened it stays in sight.
 class Popover extends StatefulWidget {
   const Popover({
     super.key,
@@ -230,16 +233,15 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     );
   }
 
+  /// The scrim a sheet that needs more room than it has leaves above it,
+  /// under the system's bar: Material's gap, which keeps the control that
+  /// opened it in sight, where a tap closes it.
+  static const _gap = 72.0;
+
   /// The phone's sheet over the scrim, at the screen's foot.
   Widget _buildSheet(BuildContext context) {
     final scrim = Palette.of(context).scrim;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    // The room above the keyboard and under the system's bar, which a panel
-    // taller than it scrolls in, as MenuPanel does.
-    final room =
-        MediaQuery.sizeOf(context).height -
-        keyboard -
-        MediaQuery.paddingOf(context).top;
     return PopScope(
       // Back closes it before it goes back.
       canPop: !_open,
@@ -253,36 +255,52 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
         // what is in here: hiding the chip hid the sheet too.
         child: Semantics(
           container: true,
-          child: Stack(
-            children: [
-              AnimatedModalBarrier(
-                color: _growth.drive(
-                  ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
-                ),
-                onDismiss: _close,
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: keyboard,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: room),
-                  child: SlideTransition(
-                    position: _rising,
-                    child: GestureDetector(
-                      onVerticalDragUpdate: _swipe,
-                      onVerticalDragEnd: _let,
-                      child: _Sheet(
-                        child: KeyedSubtree(
-                          key: _sheet,
-                          child: widget.panel(context, _close),
+          // The screen it spans, under a window's title bar when one stands
+          // above the screen.
+          child: LayoutBuilder(
+            builder: (context, screen) {
+              // The room above the keyboard and under the system's bar, less
+              // the gap, which a panel taller than it scrolls in, as
+              // MenuPanel does.
+              final room = math.max(
+                0.0,
+                screen.maxHeight -
+                    keyboard -
+                    MediaQuery.paddingOf(context).top -
+                    _gap,
+              );
+              return Stack(
+                children: [
+                  AnimatedModalBarrier(
+                    color: _growth.drive(
+                      ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
+                    ),
+                    onDismiss: _close,
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: keyboard,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: room),
+                      child: SlideTransition(
+                        position: _rising,
+                        child: GestureDetector(
+                          onVerticalDragUpdate: _swipe,
+                          onVerticalDragEnd: _let,
+                          child: _Sheet(
+                            child: KeyedSubtree(
+                              key: _sheet,
+                              child: widget.panel(context, _close),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),
