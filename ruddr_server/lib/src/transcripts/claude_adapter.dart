@@ -1,0 +1,283 @@
+import '../generated/protocol.dart';
+import 'adapter.dart';
+import 'entry.dart';
+
+/// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
+/// them: one line per message block, ids from the entries' `uuid`.
+final class ClaudeAdapter implements TranscriptAdapter {
+  const ClaudeAdapter();
+
+  /// Its queue's operations, and the turn's end, where the queue is empty:
+  /// every `system/turn_duration` of the 2.1.319 probes follows the dequeue
+  /// or remove of each message queued in its turn.
+  @override
+  List<String> get queueHints => const ['queue-operation', 'turn_duration'];
+
+  @override
+  TranscriptEntry parse(String line) {
+    final json = jsonObject(line);
+    if (json == null || json['isSidechain'] == true) return const Skipped();
+    final at = entryTime(json['timestamp']);
+    return switch (json['type']) {
+      'user' => _user(json, at),
+      'assistant' => _assistant(json, at),
+      'queue-operation' => _queue(json, at),
+      'attachment' => _attachment(json, at),
+      'frame-link' => _frameLink(json, at),
+      'ai-title' => switch (json['aiTitle']) {
+        final String title when title.isNotEmpty => TitleEntry(title),
+        _ => const Skipped(),
+      },
+      'system' => _system(json, at),
+      _ => const Skipped(),
+    };
+  }
+
+  TranscriptEntry _user(Map<String, Object?> json, DateTime at) {
+    final id = json['uuid'];
+    final message = json['message'];
+    if (id is! String || message is! Map) return const Skipped();
+    // The compaction's summary is the agent's, never your message; the
+    // compact_boundary before it draws the compaction line.
+    if (json['isMeta'] == true || json['isCompactSummary'] == true) {
+      return const Skipped();
+    }
+    final content = message['content'];
+    if (content is String) {
+      if (_isLocalCommand(content)) return const Skipped();
+      return ItemEntry(
+        chatItem(id: id, kind: ChatItemKind.userText, at: at, text: content),
+      );
+    }
+    if (content is! List) return const Skipped();
+    final blocks = content.whereType<Map>().toList();
+    final result = blocks.where((b) => b['type'] == 'tool_result').firstOrNull;
+    if (result != null) return _toolResult(id, json, result, at);
+    final text = _texts(blocks);
+    if (text.startsWith('[Request interrupted by user')) {
+      return ItemEntry(
+        chatItem(
+          id: id,
+          kind: ChatItemKind.notice,
+          at: at,
+          text: text.replaceAll(RegExp(r'^\[|\]$'), ''),
+        ),
+      );
+    }
+    final images = blocks.where((b) => b['type'] == 'image').length;
+    if (text.isEmpty && images == 0) return const Skipped();
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.userText,
+        at: at,
+        text: [
+          text,
+          for (var i = 0; i < images; i++) '[image]',
+        ].where((part) => part.isNotEmpty).join('\n'),
+      ),
+    );
+  }
+
+  TranscriptEntry _toolResult(
+    String id,
+    Map<String, Object?> json,
+    Map<dynamic, dynamic> block,
+    DateTime at,
+  ) {
+    final structured = json['toolUseResult'];
+    String? url;
+    String? title;
+    if (structured is Map) {
+      if (structured['url'] case final String value) url = value;
+      if (structured['title'] case final String value) title = value;
+    }
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.toolResult,
+        at: at,
+        toolCallId: stringOf(block['tool_use_id']),
+        text: _resultText(block['content']),
+        artifactUrl: url,
+        artifactTitle: url == null ? null : title,
+      ),
+    );
+  }
+
+  TranscriptEntry _assistant(Map<String, Object?> json, DateTime at) {
+    final id = json['uuid'];
+    final message = json['message'];
+    if (id is! String || message is! Map) return const Skipped();
+    final content = message['content'];
+    final block = content is List ? content.whereType<Map>().firstOrNull : null;
+    if (block == null) return const Skipped();
+    final messageId = stringOf(message['id']);
+    ChatItem item(ChatItemKind kind, {String? text}) =>
+        chatItem(id: id, kind: kind, at: at, messageId: messageId, text: text);
+    final type = block['type'];
+    return switch (type) {
+      'text' => ItemEntry(
+        item(ChatItemKind.assistantText, text: '${block['text'] ?? ''}'),
+      ),
+      'thinking' => ItemEntry(
+        item(ChatItemKind.thinking, text: '${block['thinking'] ?? ''}'),
+      ),
+      'redacted_thinking' => ItemEntry(item(ChatItemKind.thinking, text: '')),
+      'tool_use' || 'server_tool_use' => ItemEntry(
+        chatItem(
+          id: id,
+          kind: ChatItemKind.toolCall,
+          at: at,
+          messageId: messageId,
+          toolName: stringOf(block['name']),
+          toolCallId: stringOf(block['id']),
+          toolSummary: toolSummary(block['name'], block['input']),
+          running: true,
+        ),
+      ),
+      final String result when result.endsWith('_tool_result') => ItemEntry(
+        chatItem(
+          id: id,
+          kind: ChatItemKind.toolResult,
+          at: at,
+          messageId: messageId,
+          toolCallId: stringOf(block['tool_use_id']),
+          text: _resultText(block['content']),
+        ),
+      ),
+      _ => const Skipped(),
+    };
+  }
+
+  TranscriptEntry _queue(Map<String, Object?> json, DateTime at) =>
+      switch (json['operation']) {
+        'enqueue' => Enqueued(text: _promptText(json['content']), at: at),
+        'dequeue' || 'remove' => const Dequeued(),
+        _ => const Skipped(),
+      };
+
+  TranscriptEntry _attachment(Map<String, Object?> json, DateTime at) {
+    final attachment = json['attachment'];
+    if (attachment is! Map || attachment['type'] != 'queued_command') {
+      return const Skipped();
+    }
+    final mode = attachment['commandMode'];
+    final id = attachment['delivery_id'] ?? json['uuid'];
+    if ((mode != null && mode != 'prompt') || id is! String) {
+      return const Skipped();
+    }
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.userText,
+        at: at,
+        text: _promptText(attachment['prompt']),
+      ),
+    );
+  }
+
+  TranscriptEntry _frameLink(Map<String, Object?> json, DateTime at) {
+    final url = json['frameUrl'];
+    final id = json['uuid'];
+    if (url is! String || id is! String) return const Skipped();
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.artifact,
+        at: at,
+        artifactUrl: url,
+        artifactTitle: stringOf(json['title']),
+      ),
+    );
+  }
+
+  TranscriptEntry _system(Map<String, Object?> json, DateTime at) {
+    final id = json['uuid'];
+    switch (json['subtype']) {
+      case 'turn_duration':
+        final ms = json['durationMs'];
+        return TurnFinished(
+          at: at,
+          duration: ms is int ? Duration(milliseconds: ms) : null,
+        );
+      case 'compact_boundary':
+        if (id is! String) return const Skipped();
+        final metadata = json['compactMetadata'];
+        return ItemEntry(
+          chatItem(
+            id: id,
+            kind: ChatItemKind.compaction,
+            at: at,
+            text: metadata is Map ? stringOf(metadata['trigger']) : null,
+          ),
+        );
+      // Every turn's hook summary, and a local command's output: Claude
+      // Code's own records.
+      case 'stop_hook_summary' || 'local_command':
+        return const Skipped();
+    }
+    final content = json['content'];
+    if (id is! String || content is! String) return const Skipped();
+    final text = withoutAnsi(content).trim();
+    if (text.isEmpty) return const Skipped();
+    return ItemEntry(
+      chatItem(id: id, kind: ChatItemKind.notice, at: at, text: text),
+    );
+  }
+
+  /// A local command's echo, caveat or output, such as `/clear`'s, written
+  /// as a user line: Claude Code's own record, not your message.
+  static bool _isLocalCommand(String content) => RegExp(
+    r'^\s*<(command-name|command-message|command-args|local-command-stdout|'
+    r'local-command-stderr|local-command-caveat|bash-input|bash-stdout|'
+    r'bash-stderr)>',
+  ).hasMatch(content);
+
+  static String _texts(List<Map<dynamic, dynamic>> blocks) => [
+    for (final block in blocks)
+      if (block['type'] == 'text' && block['text'] is String) block['text'],
+  ].join('\n');
+
+  static String _resultText(Object? content) => switch (content) {
+    final String text => text,
+    final List<Object?> blocks => [
+      for (final block in blocks.whereType<Map>())
+        if (block['type'] == 'text')
+          '${block['text'] ?? ''}'
+        else if (block['type'] == 'image')
+          '[image]',
+    ].join('\n'),
+    _ => '',
+  };
+
+  static String _promptText(Object? prompt) => switch (prompt) {
+    final String text => text,
+    final List<Object?> blocks => _texts(blocks.whereType<Map>().toList()),
+    _ => '',
+  };
+}
+
+/// What a Claude tool call works on, for its card: the command's
+/// description, the file, the pattern, the URL or the query.
+String toolSummary(Object? name, Object? input) {
+  if (input is! Map) return '';
+  String? field(String key) => switch (input[key]) {
+    final String value when value.trim().isNotEmpty => value,
+    _ => null,
+  };
+  final summary = switch (name) {
+    'Bash' => field('description') ?? field('command'),
+    'Read' || 'Write' || 'Edit' || 'MultiEdit' => field('file_path'),
+    'NotebookEdit' => field('notebook_path'),
+    'Grep' || 'Glob' => field('pattern'),
+    'WebFetch' => field('url'),
+    'WebSearch' => field('query'),
+    'Task' || 'Agent' => field('description'),
+    'Skill' => field('skill') ?? field('command'),
+    _ => null,
+  };
+  return oneLine(
+    summary ?? input.values.whereType<String>().firstOrNull ?? '',
+  );
+}

@@ -1,0 +1,87 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"attachment","uuid":"9d3076b6-46f0-4cfd-a56b-8be4433df1e2","timestamp":"2026-11-07T07:04:36.076Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Run these three commands one at a time with the Bash tool, waiting for each result before the next: `ls command_server`, `ls command_server/hooks`, `ls command_server/lib`. Then reply with how many entries each listed."},"uuid":"4724202b-f52f-4480-aaea-f27318fdae2c","timestamp":"2026-11-07T07:04:40.742Z"}
+{"type":"attachment","uuid":"ccad862c-9458-4582-a213-2b1f59c9d3ce","timestamp":"2026-11-07T07:04:40.741Z","isSidechain":false,"attachment":{"type":"environment"}}
+{"type":"attachment","uuid":"d44754b2-f294-4f11-816b-0341eeb6ef20","timestamp":"2026-11-07T07:04:40.741Z","isSidechain":false,"attachment":{"type":"model"}}
+{"type":"attachment","uuid":"b0af9df0-468a-4a50-af50-22805942cd1f","timestamp":"2026-11-07T07:04:40.741Z","isSidechain":false,"attachment":{"type":"deferred_tools_delta"}}
+{"type":"attachment","uuid":"7669ef3f-3e8a-4625-837d-8724dd18cf03","timestamp":"2026-11-07T07:04:40.741Z","isSidechain":false,"attachment":{"type":"agent_listing_delta"}}
+{"type":"attachment","uuid":"af3467c3-9d43-4361-8bb9-24f0ee8c395a","timestamp":"2026-11-07T07:04:40.741Z","isSidechain":false,"attachment":{"type":"mcp_instructions_delta"}}
+{"type":"attachment","uuid":"5f748683-16bb-4e9f-a633-1151b9369761","timestamp":"2026-11-07T07:04:40.741Z","isSidechain":false,"attachment":{"type":"skill_listing"}}
+{"type":"attachment","uuid":"62d8ea4e-3768-436c-bceb-9577b85d7a5f","timestamp":"2026-11-07T07:04:40.741Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"type":"attachment","uuid":"a12e1720-ac3d-4623-9c18-6cc6fb611333","timestamp":"2026-11-07T07:04:40.797Z","isSidechain":false,"attachment":{"type":"instructions"}}
+{"type":"attachment","uuid":"0176ab00-f09e-4cb0-a3ba-87e9f9f95288","timestamp":"2026-11-07T07:04:40.797Z","isSidechain":false,"attachment":{"type":"session_context"}}
+{"type":"attachment","uuid":"531cf636-0373-41c9-ab37-b5aed85265b4","timestamp":"2026-11-07T07:04:40.797Z","isSidechain":false,"attachment":{"type":"date"}}
+{"type":"attachment","uuid":"43babc09-517d-4653-b024-4eddc396875f","timestamp":"2026-11-07T07:04:40.801Z","isSidechain":false,"attachment":{"type":"credential_org"}}
+{"type":"attachment","uuid":"2b3bfd16-ed9e-469b-98b4-cf6118617ff3","timestamp":"2026-11-07T07:04:40.802Z","isSidechain":false,"attachment":{"type":"remote_session_change"}}
+{"type":"attachment","uuid":"20e31b75-99f8-4ac4-a1a6-e465305b6796","timestamp":"2026-11-07T07:04:40.803Z","isSidechain":false,"attachment":{"type":"prompt_snapshot"}}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-shape","timestamp":"2026-11-07T07:04:41.134Z"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T07:04:41.134Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"ai-title","aiTitle":"Command_server directory entry counts"}
+{"type":"tools-used"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo9CMVJP79ZRQYabpqEt","content":[{"type":"thinking","thinking":""}]},"type":"assistant","uuid":"6007e3b1-3ec5-413d-ae8d-90461ac0ac00","timestamp":"2026-11-07T07:04:42.298Z"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo9CMVJP79ZRQYabpqEt","content":[{"type":"tool_use","id":"toolu_01FEati6STUkAgkw1QWoVDbr","name":"Bash","input":{"command":"ls command_server","description":"List entries in command_server"}}]},"type":"assistant","uuid":"a82013b4-3708-4255-ae9c-1cd2ec941d2c","timestamp":"2026-11-07T07:04:42.367Z"}
+{"type":"attachment","uuid":"f215ae4f-47bb-4149-912a-ca571a6e182a","timestamp":"2026-11-07T07:04:42.385Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"isSidechain":false,"type":"user","message":{"content":[{"tool_use_id":"toolu_01FEati6STUkAgkw1QWoVDbr","type":"tool_result","content":"README.md\nanalysis_options.yaml\nbin\nconfig\ndart_test.yaml\nhooks\nlib\nmigrations\npubspec.lock\npubspec.yaml\ntest"}]},"uuid":"5a1e5b40-0dec-4fcd-91bf-e0234dc7079c","timestamp":"2026-11-07T07:04:42.850Z"}
+{"type":"attachment","uuid":"29d2a708-f967-4d57-95ad-54f66c4fffa2","timestamp":"2026-11-07T07:04:42.849Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"attachment","uuid":"a94939d7-620e-448f-a750-c732a9ec6a29","timestamp":"2026-11-07T07:04:42.856Z","isSidechain":false,"attachment":{"type":"prompt_snapshot"}}
+{"type":"attachment","uuid":"c692c4f4-e154-4ecd-b7e7-c886fae8001c","timestamp":"2026-11-07T07:04:42.870Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Command_server directory entry counts"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T07:04:42.908Z"}
+{"type":"attachment","uuid":"96d13662-784d-4ac0-8d46-85b153f76f15","timestamp":"2026-11-07T07:04:42.876Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"isSidechain":false,"message":{"id":"msg_011Cgo9CVgBTgr89QpRPA4Cn","content":[{"type":"tool_use","id":"toolu_01PazNia7UnVFTnZaaKh1owc","name":"Bash","input":{"command":"ls command_server/hooks","description":"List entries in command_server/hooks"}}]},"type":"assistant","uuid":"e182c397-5c2a-47e1-bf1a-c98c56b69f4f","timestamp":"2026-11-07T07:04:43.850Z"}
+{"type":"attachment","uuid":"2c7afe51-5426-4872-9ed5-2597c23c09e5","timestamp":"2026-11-07T07:04:43.868Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"isSidechain":false,"type":"user","message":{"content":[{"tool_use_id":"toolu_01PazNia7UnVFTnZaaKh1owc","type":"tool_result","content":"README.md\nclaude-settings.json\non-session-start.sh"}]},"uuid":"0e2d50bc-2418-4090-bd83-6fe885539b8a","timestamp":"2026-11-07T07:04:44.350Z"}
+{"type":"attachment","uuid":"06cbd7ea-16f6-4ef5-980f-4d5a10cc14c4","timestamp":"2026-11-07T07:04:44.349Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"attachment","uuid":"6f0c3572-96fe-4f92-832a-1380cd95959f","timestamp":"2026-11-07T07:04:44.367Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T07:04:44.401Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-07T07:04:45.641Z","content":"Also end your reply with the word blue."}
+{"type":"attachment","uuid":"ec3d8307-33da-479a-823b-75468b089a20","timestamp":"2026-11-07T07:04:44.374Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"isSidechain":false,"message":{"id":"msg_011Cgo9CcgMwtXCBQzkscyRZ","content":[{"type":"tool_use","id":"toolu_01SaFDqtRFDoWRwVvfv1LmS5","name":"Bash","input":{"command":"ls command_server/lib","description":"List entries in command_server/lib"}}]},"type":"assistant","uuid":"e9134b2e-a2d1-460d-a622-fc890ecf4a27","timestamp":"2026-11-07T07:04:46.622Z"}
+{"type":"attachment","uuid":"7e338737-0b53-4c29-a902-b7ec430fc8b1","timestamp":"2026-11-07T07:04:46.640Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"isSidechain":false,"type":"user","message":{"content":[{"tool_use_id":"toolu_01SaFDqtRFDoWRwVvfv1LmS5","type":"tool_result","content":"server.dart\nsrc"}]},"uuid":"4fa6ae6a-b9d9-4e33-b57f-8cf84d76a555","timestamp":"2026-11-07T07:04:46.988Z"}
+{"type":"attachment","uuid":"de22be21-53a9-4837-a20a-f2a3235fcd03","timestamp":"2026-11-07T07:04:46.987Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"queue-operation","operation":"remove","timestamp":"2026-11-07T07:04:47.018Z","content":"Also end your reply with the word blue."}
+{"type":"attachment","uuid":"96abd65e-a2d1-4ef4-8621-3f64e06b6bbe","timestamp":"2026-11-07T07:04:47.008Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"isSidechain":false,"attachment":{"type":"queued_command","prompt":"Also end your reply with the word blue.","delivery_id":"cef7f697-0688-4247-8fab-2bc7050fc69a","commandMode":"prompt"},"type":"attachment","uuid":"32a31492-a935-4389-b98e-c87cf3b2ac7b","timestamp":"2026-11-07T07:04:45.614Z"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T07:04:47.054Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Command_server directory entry counts"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"attachment","uuid":"02bdd909-80cb-4257-802e-3bb838bfc7af","timestamp":"2026-11-07T07:04:47.017Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"isSidechain":false,"message":{"id":"msg_011Cgo9CpyXs7HAZXgVixwg9","content":[{"type":"thinking","thinking":""}]},"type":"assistant","uuid":"4b6d62b4-c7ee-41d3-a3aa-9f168298b4c0","timestamp":"2026-11-07T07:04:48.068Z"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo9CpyXs7HAZXgVixwg9","content":[{"type":"text","text":"`command_server` has 11 entries, `command_server/hooks` has 3, and `command_server/lib` has 2.\n\nblue"}]},"type":"assistant","uuid":"f21dfc42-56f3-4e6b-81de-af9676b7eaaf","timestamp":"2026-11-07T07:04:48.197Z"}
+{"type":"attachment","uuid":"9de9f975-bf01-4516-8a2d-a35d97605779","timestamp":"2026-11-07T07:04:48.224Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"system","subtype":"stop_hook_summary","uuid":"19fcb9ec-9f2f-46c4-a3b5-b83d45952ceb","timestamp":"2026-11-07T07:04:48.226Z","isSidechain":false}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":7511,"timestamp":"2026-11-07T07:04:48.232Z","uuid":"8754b97d-4309-4a45-959e-63a20bc1c4c4","isMeta":false}
+{"type":"cost-state"}
+{"type":"last-prompt"}
+{"type":"cost-state"}

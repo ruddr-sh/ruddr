@@ -1,0 +1,23 @@
+### One item of a chat, from one transcript line (SPEC §9, §12.2).
+class: ChatItem
+fields:
+  ### Stable across pages and the live tail: Claude's entry uuid (or a
+  ### queued message's delivery id), Codex's item or call id.
+  id: String
+  kind: ChatItemKind
+  ### Groups the blocks of one assistant message.
+  messageId: String?
+  text: String?
+  toolName: String?
+  ### Pairs a call with its result.
+  toolCallId: String?
+  toolSummary: String?
+  artifactUrl: String?
+  artifactTitle: String?
+  ### A call with no result in what the server read after it. A later
+  ### result with the same toolCallId ends it.
+  running: bool
+  ### A message you sent mid-turn that the agent hasn't taken yet: live
+  ### only, never on a page. Its id starts with `q:`.
+  queued: bool
+  at: DateTime

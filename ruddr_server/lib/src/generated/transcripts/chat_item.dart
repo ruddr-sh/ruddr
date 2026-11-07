@@ -1,0 +1,227 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod/serverpod.dart' as _is;
+import '../transcripts/chat_item_kind.dart' as _it44mc1y;
+
+/// One item of a chat, from one transcript line (SPEC §9, §12.2).
+abstract class ChatItem
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ChatItem._({
+    required this.id,
+    required this.kind,
+    this.messageId,
+    this.text,
+    this.toolName,
+    this.toolCallId,
+    this.toolSummary,
+    this.artifactUrl,
+    this.artifactTitle,
+    required this.running,
+    required this.queued,
+    required this.at,
+  });
+
+  factory ChatItem({
+    required String id,
+    required _it44mc1y.ChatItemKind kind,
+    String? messageId,
+    String? text,
+    String? toolName,
+    String? toolCallId,
+    String? toolSummary,
+    String? artifactUrl,
+    String? artifactTitle,
+    required bool running,
+    required bool queued,
+    required DateTime at,
+  }) = _ChatItemImpl;
+
+  factory ChatItem.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ChatItem(
+      id: jsonSerialization['id'] as String,
+      kind: _it44mc1y.ChatItemKind.fromJson(
+        (jsonSerialization['kind'] as String),
+      ),
+      messageId: jsonSerialization['messageId'] as String?,
+      text: jsonSerialization['text'] as String?,
+      toolName: jsonSerialization['toolName'] as String?,
+      toolCallId: jsonSerialization['toolCallId'] as String?,
+      toolSummary: jsonSerialization['toolSummary'] as String?,
+      artifactUrl: jsonSerialization['artifactUrl'] as String?,
+      artifactTitle: jsonSerialization['artifactTitle'] as String?,
+      running: _is.BoolJsonExtension.fromJson(jsonSerialization['running']),
+      queued: _is.BoolJsonExtension.fromJson(jsonSerialization['queued']),
+      at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+    );
+  }
+
+  /// Stable across pages and the live tail: Claude's entry uuid (or a
+  /// queued message's delivery id), Codex's item or call id.
+  String id;
+
+  _it44mc1y.ChatItemKind kind;
+
+  /// Groups the blocks of one assistant message.
+  String? messageId;
+
+  String? text;
+
+  String? toolName;
+
+  /// Pairs a call with its result.
+  String? toolCallId;
+
+  String? toolSummary;
+
+  String? artifactUrl;
+
+  String? artifactTitle;
+
+  /// A call with no result in what the server read after it. A later
+  /// result with the same toolCallId ends it.
+  bool running;
+
+  /// A message you sent mid-turn that the agent hasn't taken yet: live
+  /// only, never on a page. Its id starts with `q:`.
+  bool queued;
+
+  DateTime at;
+
+  /// Returns a shallow copy of this [ChatItem]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ChatItem copyWith({
+    String? id,
+    _it44mc1y.ChatItemKind? kind,
+    String? messageId,
+    String? text,
+    String? toolName,
+    String? toolCallId,
+    String? toolSummary,
+    String? artifactUrl,
+    String? artifactTitle,
+    bool? running,
+    bool? queued,
+    DateTime? at,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ChatItem',
+      'id': id,
+      'kind': kind.toJson(),
+      if (messageId != null) 'messageId': messageId,
+      if (text != null) 'text': text,
+      if (toolName != null) 'toolName': toolName,
+      if (toolCallId != null) 'toolCallId': toolCallId,
+      if (toolSummary != null) 'toolSummary': toolSummary,
+      if (artifactUrl != null) 'artifactUrl': artifactUrl,
+      if (artifactTitle != null) 'artifactTitle': artifactTitle,
+      'running': running,
+      'queued': queued,
+      'at': at.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ChatItem',
+      'id': id,
+      'kind': kind.toJson(),
+      if (messageId != null) 'messageId': messageId,
+      if (text != null) 'text': text,
+      if (toolName != null) 'toolName': toolName,
+      if (toolCallId != null) 'toolCallId': toolCallId,
+      if (toolSummary != null) 'toolSummary': toolSummary,
+      if (artifactUrl != null) 'artifactUrl': artifactUrl,
+      if (artifactTitle != null) 'artifactTitle': artifactTitle,
+      'running': running,
+      'queued': queued,
+      'at': at.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ChatItemImpl extends ChatItem {
+  _ChatItemImpl({
+    required String id,
+    required _it44mc1y.ChatItemKind kind,
+    String? messageId,
+    String? text,
+    String? toolName,
+    String? toolCallId,
+    String? toolSummary,
+    String? artifactUrl,
+    String? artifactTitle,
+    required bool running,
+    required bool queued,
+    required DateTime at,
+  }) : super._(
+         id: id,
+         kind: kind,
+         messageId: messageId,
+         text: text,
+         toolName: toolName,
+         toolCallId: toolCallId,
+         toolSummary: toolSummary,
+         artifactUrl: artifactUrl,
+         artifactTitle: artifactTitle,
+         running: running,
+         queued: queued,
+         at: at,
+       );
+
+  /// Returns a shallow copy of this [ChatItem]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ChatItem copyWith({
+    String? id,
+    _it44mc1y.ChatItemKind? kind,
+    Object? messageId = _Undefined,
+    Object? text = _Undefined,
+    Object? toolName = _Undefined,
+    Object? toolCallId = _Undefined,
+    Object? toolSummary = _Undefined,
+    Object? artifactUrl = _Undefined,
+    Object? artifactTitle = _Undefined,
+    bool? running,
+    bool? queued,
+    DateTime? at,
+  }) {
+    return ChatItem(
+      id: id ?? this.id,
+      kind: kind ?? this.kind,
+      messageId: messageId is String? ? messageId : this.messageId,
+      text: text is String? ? text : this.text,
+      toolName: toolName is String? ? toolName : this.toolName,
+      toolCallId: toolCallId is String? ? toolCallId : this.toolCallId,
+      toolSummary: toolSummary is String? ? toolSummary : this.toolSummary,
+      artifactUrl: artifactUrl is String? ? artifactUrl : this.artifactUrl,
+      artifactTitle: artifactTitle is String?
+          ? artifactTitle
+          : this.artifactTitle,
+      running: running ?? this.running,
+      queued: queued ?? this.queued,
+      at: at ?? this.at,
+    );
+  }
+}

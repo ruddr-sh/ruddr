@@ -25,6 +25,10 @@ import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
 import 'agents/launch_request.dart' as _i6r409nh;
 import 'chats/chat.dart' as _i9taiusw;
+import 'transcripts/chat_item.dart' as _i9o1x8ky;
+import 'transcripts/chat_item_kind.dart' as _isft1r15;
+import 'transcripts/chat_page.dart' as _imp8ll7y;
+import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 export 'agents/agent_error_kind.dart';
 export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
@@ -37,6 +41,10 @@ export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
 export 'agents/launch_request.dart';
 export 'chats/chat.dart';
+export 'transcripts/chat_item.dart';
+export 'transcripts/chat_item_kind.dart';
+export 'transcripts/chat_page.dart';
+export 'transcripts/chat_transcript.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
     implements _is.DatabaseProtocolDeserializationProvider {
@@ -63,6 +71,10 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ibwbjfb4.FleetEventKind>,
           _is.getType<_i6r409nh.LaunchRequest>,
           _is.getType<_i9taiusw.Chat>,
+          _is.getType<_i9o1x8ky.ChatItem>,
+          _is.getType<_isft1r15.ChatItemKind>,
+          _is.getType<_imp8ll7y.ChatPage>,
+          _is.getType<_i6c78sgh.ChatTranscript>,
           _is.getType<_itog65rr.AgentErrorKind?>,
           _is.getType<_i5njomxk.AgentException?>,
           _is.getType<_izkpm8ig.AgentKind?>,
@@ -75,9 +87,14 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ibwbjfb4.FleetEventKind?>,
           _is.getType<_i6r409nh.LaunchRequest?>,
           _is.getType<_i9taiusw.Chat?>,
+          _is.getType<_i9o1x8ky.ChatItem?>,
+          _is.getType<_isft1r15.ChatItemKind?>,
+          _is.getType<_imp8ll7y.ChatPage?>,
+          _is.getType<_i6c78sgh.ChatTranscript?>,
           _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _is.getType<List<_i7toboks.AgentView>>,
           _is.getType<List<_i7toboks.AgentView>?>,
+          _is.getType<List<_i9o1x8ky.ChatItem>>,
         ],
         modules: const [_isp.Protocol.new],
         classNames: const [
@@ -93,6 +110,10 @@ class Protocol extends _is.DatabaseSerializationManager
           'FleetEventKind',
           'LaunchRequest',
           'Chat',
+          'ChatItem',
+          'ChatItemKind',
+          'ChatPage',
+          'ChatTranscript',
         ],
       );
 
@@ -143,6 +164,83 @@ class Protocol extends _is.DatabaseSerializationManager
       ],
       foreignKeys: [],
       indexes: [],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'chat_transcript',
+      dartName: 'ChatTranscript',
+      schema: 'public',
+      module: 'command',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sessionId',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'path',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'source',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'chat_transcript_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'chat_transcript_session_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'sessionId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
       managed: true,
     ),
     ..._isp.Protocol.targetTableDefinitions,
@@ -208,6 +306,18 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i9taiusw.Chat) {
       return _i9taiusw.Chat.fromJson(data) as T;
     }
+    if (t == _i9o1x8ky.ChatItem) {
+      return _i9o1x8ky.ChatItem.fromJson(data) as T;
+    }
+    if (t == _isft1r15.ChatItemKind) {
+      return _isft1r15.ChatItemKind.fromJson(data) as T;
+    }
+    if (t == _imp8ll7y.ChatPage) {
+      return _imp8ll7y.ChatPage.fromJson(data) as T;
+    }
+    if (t == _i6c78sgh.ChatTranscript) {
+      return _i6c78sgh.ChatTranscript.fromJson(data) as T;
+    }
     if (t == _is.getType<_itog65rr.AgentErrorKind?>()) {
       return (data != null ? _itog65rr.AgentErrorKind.fromJson(data) : null)
           as T;
@@ -250,6 +360,19 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i9taiusw.Chat?>()) {
       return (data != null ? _i9taiusw.Chat.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i9o1x8ky.ChatItem?>()) {
+      return (data != null ? _i9o1x8ky.ChatItem.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_isft1r15.ChatItemKind?>()) {
+      return (data != null ? _isft1r15.ChatItemKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_imp8ll7y.ChatPage?>()) {
+      return (data != null ? _imp8ll7y.ChatPage.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i6c78sgh.ChatTranscript?>()) {
+      return (data != null ? _i6c78sgh.ChatTranscript.fromJson(data) : null)
+          as T;
+    }
     if (t == List<_ivp3ei8d.ApprovalRequest>) {
       return (data as List)
               .map((e) => deserialize<_ivp3ei8d.ApprovalRequest>(e))
@@ -268,6 +391,12 @@ class Protocol extends _is.DatabaseSerializationManager
                     .map((e) => deserialize<_i7toboks.AgentView>(e))
                     .toList()
               : null)
+          as T;
+    }
+    if (t == List<_i9o1x8ky.ChatItem>) {
+      return (data as List)
+              .map((e) => deserialize<_i9o1x8ky.ChatItem>(e))
+              .toList()
           as T;
     }
     final modules = deserializationMetadata.modulesForDeserialization(
@@ -297,6 +426,10 @@ class Protocol extends _is.DatabaseSerializationManager
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
       _i9taiusw.Chat => 'Chat',
+      _i9o1x8ky.ChatItem => 'ChatItem',
+      _isft1r15.ChatItemKind => 'ChatItemKind',
+      _imp8ll7y.ChatPage => 'ChatPage',
+      _i6c78sgh.ChatTranscript => 'ChatTranscript',
       _ => null,
     };
   }
@@ -335,6 +468,14 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'LaunchRequest';
       case _i9taiusw.Chat():
         return 'Chat';
+      case _i9o1x8ky.ChatItem():
+        return 'ChatItem';
+      case _isft1r15.ChatItemKind():
+        return 'ChatItemKind';
+      case _imp8ll7y.ChatPage():
+        return 'ChatPage';
+      case _i6c78sgh.ChatTranscript():
+        return 'ChatTranscript';
     }
     className = _isp.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -385,6 +526,18 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'Chat') {
       return deserialize<_i9taiusw.Chat>(data['data']);
     }
+    if (dataClassName == 'ChatItem') {
+      return deserialize<_i9o1x8ky.ChatItem>(data['data']);
+    }
+    if (dataClassName == 'ChatItemKind') {
+      return deserialize<_isft1r15.ChatItemKind>(data['data']);
+    }
+    if (dataClassName == 'ChatPage') {
+      return deserialize<_imp8ll7y.ChatPage>(data['data']);
+    }
+    if (dataClassName == 'ChatTranscript') {
+      return deserialize<_i6c78sgh.ChatTranscript>(data['data']);
+    }
     if (dataClassName.startsWith('serverpod.')) {
       return _isp.Protocol().deserializeByClassName({
         ...data,
@@ -405,6 +558,8 @@ class Protocol extends _is.DatabaseSerializationManager
     switch (t) {
       case _i9taiusw.Chat:
         return _i9taiusw.Chat.t;
+      case _i6c78sgh.ChatTranscript:
+        return _i6c78sgh.ChatTranscript.t;
     }
     return null;
   }

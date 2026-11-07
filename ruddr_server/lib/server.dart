@@ -9,6 +9,7 @@ import 'src/hc/gateway.dart';
 import 'src/hc/socket_path.dart';
 import 'src/loopback.dart';
 import 'src/services.dart';
+import 'src/transcripts/transcript_service.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
 ///
@@ -23,20 +24,30 @@ Future<Serverpod> run(List<String> args) async {
     socketPath: hcSocketPath(Platform.environment),
     log: (message) => stderr.writeln('hc: $message'),
   );
+  Future<T> withSession<T>(Future<T> Function(Session) action) async {
+    final session = await pod.createSession(enableLogging: false);
+    try {
+      return await action(session);
+    } finally {
+      await session.close();
+    }
+  }
+
   final agents = CommandServices.agents = AgentService(
     gateway: gateway,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
-    withSession: <T>(action) async {
-      final session = await pod.createSession(enableLogging: false);
-      try {
-        return await action(session);
-      } finally {
-        await session.close();
-      }
-    },
+    withSession: withSession,
     log: (message) => stderr.writeln('agents: $message'),
   );
+  final transcripts = CommandServices.transcripts = TranscriptService(
+    gateway: gateway,
+    withSession: withSession,
+    chatOf: agents.chat,
+    log: (message) => stderr.writeln('transcripts: $message'),
+  );
   await onLoopbackOnly(pod.start);
+  // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
+  transcripts.start();
   await agents.start();
   return pod;
 }

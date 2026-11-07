@@ -1,0 +1,317 @@
+import 'dart:async';
+import 'dart:convert';
+
+import '../agents/agent_service.dart';
+import '../agents/agent_views.dart';
+import '../generated/protocol.dart';
+import '../hc/gateway.dart';
+import '../hc/mirror.dart';
+import '../hc/terminal.dart';
+import 'adapter.dart';
+import 'chat_tail.dart';
+import 'pager.dart';
+
+/// One session as its `command.s.<session id>` label tells it (SPEC §9.1).
+typedef LabelledSession = ({
+  String sessionId,
+  String path,
+  String source,
+  DateTime at,
+});
+
+/// The sessions [labels] name, oldest first. A label that is not the
+/// hook's JSON is left out.
+List<LabelledSession> labelledSessions(Map<String, String> labels) {
+  final sessions = <LabelledSession>[];
+  for (final MapEntry(:key, :value) in labels.entries) {
+    if (!key.startsWith('command.s.')) continue;
+    final sessionId = key.substring('command.s.'.length);
+    try {
+      final json = jsonDecode(value);
+      if (json case {
+        'path': final String path,
+        'source': final String source,
+        'at': final int at,
+      } when sessionId.isNotEmpty) {
+        sessions.add((
+          sessionId: sessionId,
+          path: path,
+          source: source,
+          at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+        ));
+      }
+    } on FormatException {
+      // Not the hook's label.
+    }
+  }
+  return sessions..sort((a, b) => a.at.compareTo(b.at));
+}
+
+/// The chats' transcripts (SPEC §9): which files each chat's agent wrote,
+/// found from the hook's labels, its history newest first, and its live
+/// tail.
+///
+/// Every session leaves a `command.s.<id>` label, so each snapshot (a
+/// reconnect, a core restart, `missed`) brings back the transcripts made
+/// while the server was away: a `/clear`, a resume.
+final class TranscriptService {
+  TranscriptService({
+    required this.gateway,
+    required this.withSession,
+    required this.chatOf,
+    TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    void Function(String message)? log,
+  }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
+       _log = log ?? ((_) {});
+
+  final HcGateway gateway;
+  final WithSession withSession;
+
+  /// This server's chat row [chatId], or null.
+  final Chat? Function(int chatId) chatOf;
+
+  final TranscriptPager Function(TranscriptAdapter adapter) _pager;
+  final void Function(String message) _log;
+  final _rows = <int, Map<String, ChatTranscript>>{};
+  final _pending = <int, Future<void>>{};
+  final _tails = <int, Set<ChatTail>>{};
+  StreamSubscription<HcChange>? _changes;
+
+  /// Follows hc. Call it before the gateway starts, so the first snapshot
+  /// counts.
+  void start() {
+    _changes = gateway.changes.listen(_onChange);
+  }
+
+  /// Stops following hc and ends the live tails.
+  Future<void> close() async {
+    await _changes?.cancel();
+    await Future.wait(_pending.values);
+    for (final tail in _tails.values.expand((tails) => tails).toList()) {
+      await tail.close();
+    }
+    _tails.clear();
+  }
+
+  /// The chat's transcripts, oldest first; the last is its newest.
+  Future<List<ChatTranscript>> transcriptsOf(int chatId) async {
+    await _pending[chatId];
+    final rows = await _load(chatId);
+    return rows.values.toList()..sort(_order);
+  }
+
+  /// The page of [chatId]'s history ending at the cursor [before], or its
+  /// newest page (§9.2).
+  ///
+  /// Throws [FormatException] for a cursor this server did not make.
+  Future<ChatPage> page(int chatId, {String? before}) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return ChatPage(items: [], before: null);
+    final transcripts = await transcriptsOf(chatId);
+    // The cursor's path: the transcript it reads first, then those after it,
+    // in the order they had when paging began. A first page takes the order
+    // now, newest `at` first (§9.2).
+    final cursor = before == null ? null : _decode(before, transcripts);
+    final path = cursor?.path ?? transcripts.reversed.toList();
+    final files = [
+      for (final row in path.reversed)
+        TranscriptFile(key: row.sessionId, path: row.path),
+    ];
+    final page = await _pager(adapterFor(chat.agentKind)).page(
+      files,
+      before: cursor == null
+          ? null
+          : PagePosition(files.length - 1, cursor.offset),
+    );
+    return ChatPage(
+      items: page.items,
+      before: switch (page.before) {
+        final PagePosition next => _encode(
+          next.offset,
+          // What is left to read, newest first: the transcript it stopped
+          // in, then the older ones.
+          path.sublist(path.length - 1 - next.index),
+        ),
+        null => null,
+      },
+    );
+  }
+
+  /// The live tail of [chatId]'s current transcript, which moves with each
+  /// new one and closes when the agent's terminal goes. Null when the chat
+  /// has no live agent. Close it when done.
+  Future<ChatTail?> follow(int chatId) async {
+    final chat = chatOf(chatId);
+    final terminal = gateway.terminals[chat?.hcAddress];
+    if (chat == null || terminal == null || !terminal.live) return null;
+    final path = terminal.labels['command.transcript'];
+    final tail = ChatTail(
+      adapter: adapterFor(chat.agentKind),
+      key: terminal.labels['command.session'] ?? path,
+      path: path,
+      log: _log,
+      onClose: (tail) => _tails[chatId]?.remove(tail),
+    );
+    (_tails[chatId] ??= {}).add(tail);
+    await tail.ready;
+    return tail;
+  }
+
+  void _onChange(HcChange change) {
+    switch (change) {
+      case HcResync(:final terminals):
+        for (final terminal in terminals.values) {
+          _reconcile(terminal);
+        }
+        _resyncTails(terminals);
+      case HcAdded(:final terminal):
+        _reconcile(terminal);
+      case HcChanged(:final before, :final terminal):
+        _reconcile(terminal);
+        final path = terminal.labels['command.transcript'];
+        if (path != null && path != before.labels['command.transcript']) {
+          _switch(terminal, path);
+        }
+      case HcRemoved(:final terminal):
+        final chatId = chatIdOf(terminal);
+        for (final tail in _tails.remove(chatId)?.toList() ?? <ChatTail>[]) {
+          unawaited(tail.close());
+        }
+    }
+  }
+
+  /// After a snapshot, moves each live tail to its agent's transcript now,
+  /// as after a `/clear` or a resume while the server was away, and ends
+  /// the tails whose agent's terminal is gone.
+  void _resyncTails(Map<String, HcTerminal> terminals) {
+    for (final MapEntry(key: chatId, value: tails) in _tails.entries.toList()) {
+      final terminal = terminals[chatOf(chatId)?.hcAddress];
+      final path = terminal?.labels['command.transcript'];
+      for (final tail in tails.toList()) {
+        if (terminal == null) {
+          unawaited(tail.close());
+        } else if (path != null && path != tail.path) {
+          final key = terminal.labels['command.session'] ?? path;
+          unawaited(tail.switchTo(key: key, path: path));
+        }
+      }
+    }
+  }
+
+  void _switch(HcTerminal terminal, String path) {
+    final chatId = chatIdOf(terminal);
+    final key = terminal.labels['command.session'] ?? path;
+    for (final tail in _tails[chatId]?.toList() ?? <ChatTail>[]) {
+      unawaited(tail.switchTo(key: key, path: path));
+    }
+  }
+
+  /// Brings the chat's rows in line with [terminal]'s session labels, one
+  /// chat at a time.
+  void _reconcile(HcTerminal terminal) {
+    final chatId = chatIdOf(terminal);
+    if (chatId == null || chatOf(chatId) == null) return;
+    final sessions = labelledSessions(terminal.labels);
+    if (sessions.isEmpty) return;
+    final previous = _pending[chatId] ?? Future<void>.value();
+    final next = previous.then((_) => _store(chatId, sessions)).catchError((
+      Object error,
+    ) {
+      _log('could not record chat $chatId\'s transcripts: $error');
+    });
+    _pending[chatId] = next;
+    unawaited(
+      next.whenComplete(() {
+        if (identical(_pending[chatId], next)) _pending.remove(chatId);
+      }),
+    );
+  }
+
+  Future<void> _store(int chatId, List<LabelledSession> sessions) async {
+    final rows = await _load(chatId);
+    for (final session in sessions) {
+      final row = rows[session.sessionId];
+      if (row == null) {
+        rows[session.sessionId] = await withSession(
+          (db) => ChatTranscript.db.insertRow(
+            db,
+            ChatTranscript(
+              chatId: chatId,
+              sessionId: session.sessionId,
+              path: session.path,
+              source: session.source,
+              at: session.at,
+            ),
+          ),
+        );
+      } else if (row.at != session.at ||
+          row.source != session.source ||
+          row.path != session.path) {
+        final updated = row.copyWith(
+          at: session.at,
+          source: session.source,
+          path: session.path,
+        );
+        await withSession(
+          (db) => ChatTranscript.db.updateRow(
+            db,
+            updated,
+            columns: (t) => [t.at, t.source, t.path],
+          ),
+        );
+        rows[session.sessionId] = updated;
+      }
+    }
+  }
+
+  Future<Map<String, ChatTranscript>> _load(int chatId) async {
+    final cached = _rows[chatId];
+    if (cached != null) return cached;
+    final rows = await withSession(
+      (db) => ChatTranscript.db.find(
+        db,
+        where: (t) => t.chatId.equals(chatId),
+      ),
+    );
+    return _rows[chatId] ??= {for (final row in rows) row.sessionId: row};
+  }
+
+  static int _order(ChatTranscript a, ChatTranscript b) {
+    final byTime = a.at.compareTo(b.at);
+    return byTime != 0 ? byTime : a.id!.compareTo(b.id!);
+  }
+
+  /// A cursor: the offset in the first transcript of its path (`end` for
+  /// its last whole line), then the path's row ids, newest first.
+  static String _encode(int? offset, List<ChatTranscript> path) =>
+      base64Url.encode(
+        utf8.encode(
+          '${offset ?? 'end'}:${[for (final row in path) row.id].join(',')}',
+        ),
+      );
+
+  static ({int? offset, List<ChatTranscript> path}) _decode(
+    String cursor,
+    List<ChatTranscript> rows,
+  ) {
+    FormatException refused() =>
+        FormatException('not a page cursor of this chat', cursor);
+    final String text;
+    try {
+      text = utf8.decode(base64Url.decode(cursor));
+    } on FormatException {
+      throw refused();
+    }
+    final parts = text.split(':');
+    if (parts.length != 2) throw refused();
+    final offset = int.tryParse(parts[0]);
+    if (offset == null && parts[0] != 'end') throw refused();
+    final byId = {for (final row in rows) row.id: row};
+    final path = [
+      for (final id in parts[1].split(','))
+        byId[int.tryParse(id)] ?? (throw refused()),
+    ];
+    if (path.isEmpty) throw refused();
+    return (offset: offset, path: path);
+  }
+}

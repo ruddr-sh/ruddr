@@ -104,6 +104,9 @@ final class AgentService {
   /// The agents in the fleet now, by hc address.
   Map<String, AgentView> get agents => Map.unmodifiable(_views);
 
+  /// The chat row [chatId], or null when it is not one of this server's.
+  Chat? chat(int chatId) => _chats[chatId];
+
   /// The turn the last message to [agentId] went in at (SPEC §9.6).
   int? sendTurn(String agentId) => _sendTurns[agentId];
 

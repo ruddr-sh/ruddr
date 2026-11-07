@@ -59,3 +59,17 @@ after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3).
 Codex reads its hooks from `~/.codex/hooks.json` only:
 `dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
 run only with the owner's OK (`hooks/README.md`).
+
+## Transcripts
+
+`lib/src/transcripts/` reads what each chat's agent wrote (SPEC §9). The
+SessionStart hook's `command.s.<session>` labels become `chat_transcript`
+rows, brought back in line at every hc snapshot, so a `/clear` made while the
+server was away is found again. The Claude and Codex adapters turn each line
+into at most one chat item with a stable id; pages read newest first in
+windows from the end; the live tail follows the current transcript and moves
+with `command.transcript`.
+
+The adapters' fixtures, in `test/transcripts/fixtures/`, are probe sessions
+cut down by `dart run tool/sanitize_transcript.dart` (its README says how
+they were recorded). Never run it on the owner's own transcripts.

@@ -1,0 +1,7 @@
+### A page of a chat's history, newest first (SPEC §9.2).
+class: ChatPage
+fields:
+  ### Oldest to newest.
+  items: List<ChatItem>
+  ### The cursor for the next older page; null at the chat's start.
+  before: String?

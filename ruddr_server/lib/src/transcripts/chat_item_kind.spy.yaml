@@ -1,0 +1,15 @@
+### What a chat item draws (SPEC §9.4, §9.5, §12.2).
+enum: ChatItemKind
+serialized: byName
+default: unknown
+values:
+  - userText
+  - assistantText
+  - thinking
+  - toolCall
+  - toolResult
+  - artifact
+  - notice
+  - tooLarge
+  - compaction
+  - unknown

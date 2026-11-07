@@ -1,0 +1,421 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:command_server/src/generated/protocol.dart';
+import 'package:command_server/src/transcripts/chat_tail.dart';
+import 'package:command_server/src/transcripts/claude_adapter.dart';
+import 'package:command_server/src/transcripts/codex_adapter.dart';
+import 'package:command_server/src/transcripts/pager.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import 'support/fixtures.dart';
+
+void main() {
+  const claude = ClaudeAdapter();
+  const codex = CodexAdapter();
+
+  /// [tail]'s events as they come; the tail closes after the test.
+  List<TailEvent> collect(ChatTail tail) {
+    final events = <TailEvent>[];
+    final subscription = tail.events.listen(events.add);
+    addTearDown(() async {
+      await subscription.cancel();
+      await tail.close();
+    });
+    return events;
+  }
+
+  List<ChatItem> tailItems(List<TailEvent> events) => [
+    for (final event in events)
+      if (event is TailItems) ...event.items,
+  ];
+
+  List<String> removedIds(List<TailEvent> events) => [
+    for (final event in events)
+      if (event is TailItems) ...event.removedIds,
+  ];
+
+  /// Appends [lines] a few at a time, as an agent writes.
+  Future<void> appendInBursts(String path, List<String> lines) async {
+    for (var i = 0; i < lines.length; i += 7) {
+      await appendLines(path, lines.skip(i).take(7));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+
+  final enqueuedAt = DateTime.utc(2026, 11, 7, 7, 4, 45, 641);
+  final queuedId = 'q:${enqueuedAt.millisecondsSinceEpoch}';
+
+  group('Given a tail following an empty Claude transcript,', () {
+    late String path;
+    late List<TailEvent> events;
+
+    setUpAll(() async {
+      path = '${(await scratchFolder()).path}/mid.jsonl';
+      await File(path).writeAsString('');
+      final tail = ChatTail(adapter: claude, key: 'mid', path: path);
+      events = collect(tail);
+      await tail.ready;
+    });
+
+    group(
+      'when the agent writes the mid-turn probe session into it,',
+      () {
+        setUpAll(() async {
+          await appendInBursts(path, fixtureLines('claude/mid_turn.jsonl'));
+          await until(() => events.whereType<TailTurnFinished>().isNotEmpty);
+        });
+
+        test(
+          'then every item of the session comes once, in order, with the queued message after the result it was sent during.',
+          () {
+            final drawn = [
+              for (final item in itemsOf(
+                entriesOf(claude, 'claude/mid_turn.jsonl'),
+              ))
+                item.id,
+            ];
+            final queuedAfter = drawn.indexOf(
+              '0e2d50bc-2418-4090-bd83-6fe885539b8a',
+            );
+
+            expect(
+              [for (final item in tailItems(events)) item.id],
+              [
+                ...drawn.take(queuedAfter + 1),
+                queuedId,
+                ...drawn.skip(queuedAfter + 1),
+              ],
+            );
+          },
+        );
+
+        test('then the queued message shows as queued, with your text.', () {
+          final queued = tailItems(
+            events,
+          ).firstWhere((item) => item.id == queuedId);
+
+          expect(
+            (queued.queued, queued.kind, queued.text, queued.at),
+            (
+              true,
+              ChatItemKind.userText,
+              'Also end your reply with the word blue.',
+              enqueuedAt,
+            ),
+          );
+        });
+
+        test(
+          'then the queued message goes as the queue gives it up, before the item that draws it where the agent read it.',
+          () {
+            final removal = events.indexWhere(
+              (event) =>
+                  event is TailItems && event.removedIds.contains(queuedId),
+            );
+            final drawn = events.indexWhere(
+              (event) =>
+                  event is TailItems &&
+                  event.items.any(
+                    (item) => item.id == 'cef7f697-0688-4247-8fab-2bc7050fc69a',
+                  ),
+            );
+
+            expect(removedIds(events), [queuedId]);
+            expect(removal, inInclusiveRange(0, drawn));
+          },
+        );
+
+        test('then its turn finishes, with its duration.', () {
+          expect(
+            [
+              for (final event in events)
+                if (event is TailTurnFinished) event.duration?.inMilliseconds,
+            ],
+            [7511],
+          );
+        });
+
+        test('then the agent\'s title comes.', () {
+          expect(
+            events.whereType<TailTitle>().map((event) => event.title).toSet(),
+            {'Command_server directory entry counts'},
+          );
+        });
+      },
+    );
+  });
+
+  group(
+    'Given a Claude transcript that ends just after a message was queued,',
+    () {
+      late String path;
+      late List<String> rest;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/mid.jsonl';
+        final lines = fixtureLines('claude/mid_turn.jsonl');
+        final enqueue = lines.indexWhere((line) => line.contains('"enqueue"'));
+        await writeLines(path, lines.take(enqueue + 1));
+        rest = lines.skip(enqueue + 1).toList();
+      });
+
+      group('when a tail starts at its end,', () {
+        late ChatTail tail;
+        late List<TailEvent> events;
+        late List<ChatItem> queuedAtStart;
+
+        setUp(() async {
+          tail = ChatTail(adapter: claude, key: 'mid', path: path);
+          events = collect(tail);
+          await tail.ready;
+          queuedAtStart = tail.queued;
+        });
+
+        test('then the message counts as queued already.', () {
+          expect(
+            [for (final item in queuedAtStart) (item.id, item.text)],
+            [(queuedId, 'Also end your reply with the word blue.')],
+          );
+        });
+
+        test(
+          'and the rest of the session is written, '
+          'then the queued message goes and the queue is empty.',
+          () async {
+            await appendInBursts(path, rest);
+            await until(() => events.whereType<TailTurnFinished>().isNotEmpty);
+
+            expect(removedIds(events), [queuedId]);
+            expect(tail.queued, isEmpty);
+          },
+        );
+      });
+    },
+  );
+
+  group('Given a tail following an empty Claude transcript,', () {
+    late String path;
+    late List<TailEvent> events;
+
+    setUpAll(() async {
+      path = '${(await scratchFolder()).path}/twice.jsonl';
+      await File(path).writeAsString('');
+      final tail = ChatTail(adapter: claude, key: 'twice', path: path);
+      events = collect(tail);
+      await tail.ready;
+    });
+
+    test(
+      'when two messages are queued in the same millisecond, '
+      'then they stay two, the second with a counter.',
+      () async {
+        String enqueue(String text) => jsonEncode({
+          'type': 'queue-operation',
+          'operation': 'enqueue',
+          'timestamp': '2026-11-07T08:00:00.000Z',
+          'content': text,
+        });
+        await appendLines(path, [enqueue('Same'), enqueue('Same')]);
+        await until(() => tailItems(events).length == 2);
+        final ms = DateTime.utc(2026, 11, 7, 8).millisecondsSinceEpoch;
+
+        expect(
+          [for (final item in tailItems(events)) item.id],
+          ['q:$ms', 'q:$ms:1'],
+        );
+      },
+    );
+  });
+
+  group('Given a tail following an empty Codex transcript,', () {
+    late String path;
+    late List<TailEvent> events;
+
+    setUpAll(() async {
+      path = '${(await scratchFolder()).path}/codex.jsonl';
+      await File(path).writeAsString('');
+      final tail = ChatTail(adapter: codex, key: 'codex', path: path);
+      events = collect(tail);
+      await tail.ready;
+    });
+
+    test(
+      'when the agent writes the probe session into it, '
+      'then each call comes running and goes after its output lands.',
+      () async {
+        await appendInBursts(path, fixtureLines('codex/main.jsonl'));
+        await until(() => events.whereType<TailTurnFinished>().length == 5);
+        final calls = [
+          for (final item in tailItems(events))
+            if (item.id.startsWith('call_')) item,
+        ];
+
+        expect(calls.length, 5);
+        expect(calls.every((call) => call.running), isTrue);
+        expect(removedIds(events), [for (final call in calls) call.id]);
+      },
+    );
+  });
+
+  group('Given a tail at the end of the main Claude transcript,', () {
+    late String folder;
+    late List<TailEvent> events;
+    late ChatTail tail;
+
+    setUpAll(() async {
+      folder = (await scratchFolder()).path;
+      await File(fixture('claude/main.jsonl')).copy('$folder/main.jsonl');
+      tail = ChatTail(adapter: claude, key: 'main', path: '$folder/main.jsonl');
+      events = collect(tail);
+      await tail.ready;
+    });
+
+    group(
+      'when /clear starts a new transcript, the tail switches to it and the agent writes it,',
+      () {
+        setUpAll(() async {
+          await tail.switchTo(key: 'cleared', path: '$folder/cleared.jsonl');
+          await File(
+            fixture('claude/cleared.jsonl'),
+          ).copy('$folder/cleared.jsonl');
+          await until(() => events.whereType<TailTurnFinished>().isNotEmpty);
+        });
+
+        test('then the switch comes first, naming the new transcript.', () {
+          expect(
+            switch (events.first) {
+              TailSwitched(:final key, :final path) => (key, path),
+              _ => null,
+            },
+            ('cleared', '$folder/cleared.jsonl'),
+          );
+        });
+
+        test(
+          'then the new transcript\'s items come from its start, and none of the old one\'s.',
+          () {
+            expect(
+              [for (final item in tailItems(events)) item.text],
+              ['Reply with one word: cleared.', 'cleared.'],
+            );
+          },
+        );
+      },
+    );
+  });
+
+  group('Given a tail at the end of the transcript /clear started,', () {
+    late String folder;
+    late List<TailEvent> events;
+    late ChatTail tail;
+
+    setUpAll(() async {
+      folder = (await scratchFolder()).path;
+      await File(fixture('claude/cleared.jsonl')).copy('$folder/cleared.jsonl');
+      tail = ChatTail(
+        adapter: claude,
+        key: 'cleared',
+        path: '$folder/cleared.jsonl',
+      );
+      events = collect(tail);
+      await tail.ready;
+    });
+
+    test(
+      'when a resume switches it to the earlier transcript, which already exists, and the agent writes a line there, '
+      'then only that new line comes, after the switch.',
+      () async {
+        final lines = fixtureLines('claude/main.jsonl');
+        final last = lines.lastIndexWhere(
+          (line) => line.contains('"assistant"'),
+        );
+        await writeLines('$folder/main.jsonl', lines.take(last));
+        await tail.switchTo(key: 'main', path: '$folder/main.jsonl');
+        await appendLines('$folder/main.jsonl', [lines[last]]);
+        await until(() => tailItems(events).isNotEmpty);
+
+        expect(events.first, isA<TailSwitched>());
+        expect([for (final item in tailItems(events)) item.text], ['after']);
+      },
+    );
+  });
+
+  group(
+    'Given half of the main Claude transcript and a tail started at its end,',
+    () {
+      late String path;
+      late List<String> lines;
+      late List<TailEvent> events;
+
+      setUpAll(() async {
+        path = '${(await scratchFolder()).path}/main.jsonl';
+        lines = fixtureLines('claude/main.jsonl');
+        await writeLines(path, lines.take(lines.length ~/ 2));
+        final tail = ChatTail(adapter: claude, key: 'main', path: path);
+        events = collect(tail);
+        await tail.ready;
+      });
+
+      group(
+        'when the agent appends a quarter more, the newest page is read and the agent writes the rest,',
+        () {
+          late TranscriptPage page;
+
+          setUpAll(() async {
+            final half = lines.length ~/ 2;
+            final quarter = lines.length * 3 ~/ 4;
+            await appendLines(path, lines.sublist(half, quarter));
+            page = await const TranscriptPager(
+              adapter: claude,
+            ).page([TranscriptFile(key: 'main', path: path)]);
+            await appendLines(path, lines.sublist(quarter));
+            final last = itemsOf(entriesOf(claude, 'claude/main.jsonl')).last;
+            await until(
+              () => tailItems(events).any((item) => item.id == last.id),
+            );
+          });
+
+          test(
+            'then the page and the tail together hold every item of the transcript, each id once after merging, in order.',
+            () {
+              final merged = <String>[];
+              for (final item in [...page.items, ...tailItems(events)]) {
+                if (item.queued || merged.contains(item.id)) continue;
+                merged.add(item.id);
+              }
+
+              expect(merged, [
+                for (final item in itemsOf(
+                  entriesOf(claude, 'claude/main.jsonl'),
+                ))
+                  item.id,
+              ]);
+            },
+          );
+
+          test(
+            'then an item both hold is the same item in both.',
+            () {
+              final paged = {for (final item in page.items) item.id: item};
+              final both = [
+                for (final item in tailItems(events))
+                  if (paged[item.id] case final ChatItem p)
+                    (p.kind, p.text) == (item.kind, item.text),
+              ];
+
+              expect(
+                (both.isNotEmpty, both.every((same) => same)),
+                (
+                  true,
+                  true,
+                ),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+}
