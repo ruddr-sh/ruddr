@@ -82,13 +82,15 @@ class ThreadView extends HookConsumerWidget {
 
     final keyed = [for (final entry in entries) (keyOf(entry), entry)];
 
-    // The agent's bubbles are stamped with when they came.
+    // The agent's bubbles are stamped with when they came, and the days to
+    // when Claude deletes the chat's history are counted each midnight.
     final stamps = [
       for (final entry in entries)
         if (entry case Bubble(yours: false, :final blocks)) blocks.first.at,
     ];
+    final expiresAt = thread.expiry?.at;
     final now = useTime(ref.watch(clockProvider), (now) {
-      DateTime? next;
+      var next = expiresAt == null ? null : nextMidnight(now);
       for (final at in stamps) {
         final change = stampLabelChanges(at, now);
         if (change != null && (next == null || change.isBefore(next))) {
@@ -97,6 +99,14 @@ class ThreadView extends HookConsumerWidget {
       }
       return next;
     });
+
+    // The line of the day Claude starts deleting the chat's history comes,
+    // goes and changes as what arrives does: while you read further up, it
+    // waits for you to come back to the end, so nothing moves under you.
+    final notice = useRef<String?>(null);
+    if (atEnd()) {
+      notice.value = expiresAt == null ? null : expiryNotice(expiresAt, now);
+    }
 
     // What arrived and has opened in, so it doesn't open again when it is
     // built anew after scrolling far from it.
@@ -189,7 +199,8 @@ class ThreadView extends HookConsumerWidget {
                 padding: EdgeInsets.fromLTRB(side, 14, side, 12),
                 sliver: SliverMainAxisGroup(
                   slivers: [
-                    // Under everything, what you queued and the cards too.
+                    // Under everything, what you queued and the cards too,
+                    // what the server said as it ended the chat's stream.
                     SliverToBoxAdapter(
                       child: Fold(
                         child: switch (ended.value) {
@@ -201,6 +212,25 @@ class ThreadView extends HookConsumerWidget {
                         },
                       ),
                     ),
+                    // Above it, the day Claude starts deleting the chat's
+                    // history, from 15 days before (SPEC §9.1): there with
+                    // the newest page, it opens in or folds away as the day
+                    // comes near or moves off.
+                    if (thread.loaded)
+                      SliverToBoxAdapter(
+                        child: Fold(
+                          child: switch (notice.value) {
+                            final words? => Padding(
+                              padding: const EdgeInsets.only(top: _gap),
+                              child: InfoLineRow(
+                                glyph: Glyphs.alert,
+                                what: words,
+                              ),
+                            ),
+                            null => null,
+                          },
+                        ),
+                      ),
                     SliverList(
                       delegate: SliverChildBuilderDelegate(
                         (context, place) {

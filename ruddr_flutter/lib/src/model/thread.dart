@@ -160,6 +160,7 @@ class ThreadChange {
     this.resync = false,
     this.reread = false,
     this.ended,
+    this.expiry,
   });
 
   /// Each new item, and each item that changed, oldest first.
@@ -180,6 +181,22 @@ class ThreadChange {
   /// What the server said when it ended the chat's stream, such as that it
   /// has no such chat: nothing comes after it until the chat opens again.
   final String? ended;
+
+  /// When Claude starts deleting the chat's history, as the stream's start
+  /// says it, and again each time it moves; null when this change doesn't
+  /// say.
+  final HistoryExpiry? expiry;
+}
+
+/// When Claude starts deleting a chat's history (SPEC §9.1): the soonest day
+/// it deletes one of its transcripts, the file's last write plus
+/// `cleanupPeriodDays`.
+@immutable
+class HistoryExpiry {
+  const HistoryExpiry(this.at);
+
+  /// That day, or null when Claude deletes none of it, as for a Codex chat.
+  final DateTime? at;
 }
 
 /// A page of a chat's thread (SPEC §9.2).

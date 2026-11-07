@@ -17,11 +17,13 @@ class FakeBackend implements Backend {
     Map<ChatId, List<ThreadItem>> threads = const {},
     this.pageSize = 50,
     this.folders = const {},
+    Map<ChatId, DateTime> expiries = const {},
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
+       _expiries = {...expiries},
        _clock = clock ?? const Clock();
 
   /// A copy of what was set, as the server sends a list of its own each time:
@@ -32,6 +34,10 @@ class FakeBackend implements Backend {
   /// Each chat's thread, the oldest item first.
   final Map<ChatId, List<ThreadItem>> _threads;
   final _writes = StreamController<(ChatId, ThreadChange)>.broadcast();
+
+  /// When Claude starts deleting each chat's history, which its stream
+  /// starts with; a chat with none says nothing of it.
+  final Map<ChatId, DateTime?> _expiries;
 
   /// How many items a page holds.
   final int pageSize;
@@ -102,7 +108,12 @@ class FakeBackend implements Backend {
         for (final item in _threads[chat] ?? const <ThreadItem>[])
           if (item case YourMessage(queued: true)) item,
       ];
-      if (queued.isNotEmpty) listener.add(ThreadChange(items: queued));
+      final expiry = _expiries.containsKey(chat)
+          ? HistoryExpiry(_expiries[chat])
+          : null;
+      if (queued.isNotEmpty || expiry != null) {
+        listener.add(ThreadChange(items: queued, expiry: expiry));
+      }
       final writes = _writes.stream
           .where((write) => write.$1 == chat)
           .listen((write) => listener.add(write.$2));
@@ -135,6 +146,13 @@ class FakeBackend implements Backend {
         gone: List.unmodifiable(gone),
       ),
     ));
+  }
+
+  /// Moves the day Claude starts deleting [chat]'s history to [at], or to
+  /// none, as the server says when a transcript is written or deleted.
+  void expire(ChatId chat, DateTime? at) {
+    _expiries[chat] = at;
+    _writes.add((chat, ThreadChange(expiry: HistoryExpiry(at))));
   }
 
   /// Takes [text] as Claude does: queued while its agent works, else a new

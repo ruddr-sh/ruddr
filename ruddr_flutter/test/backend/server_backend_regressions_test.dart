@@ -157,13 +157,6 @@ void main() {
 
     await api.tell(
       2,
-      wire.ChatEvent.fromJson({
-        'kind': 'historyExpiry',
-        'historyExpiresAt': '2026-12-02T00:00:00.000Z',
-      }),
-    );
-    await api.tell(
-      2,
       wire.ChatEvent.fromJson({'kind': 'futureEvent', 'futureField': 'unused'}),
     );
     await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));

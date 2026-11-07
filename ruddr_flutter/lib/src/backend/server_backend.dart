@@ -128,7 +128,10 @@ final class ServerBackend implements Backend {
           items: itemsOf(event.items),
           resync: again,
           reread: again,
+          expiry: HistoryExpiry(event.historyExpiresAt),
         );
+      case wire.ChatEventKind.historyExpiry:
+        return ThreadChange(expiry: HistoryExpiry(event.historyExpiresAt));
       case wire.ChatEventKind.items:
         return ThreadChange(
           items: itemsOf(event.items),

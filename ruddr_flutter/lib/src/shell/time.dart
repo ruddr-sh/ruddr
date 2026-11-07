@@ -113,6 +113,45 @@ DateTime waitLabelChanges(DateTime at, DateTime now) {
   return at.add(step * steps);
 }
 
+/// How many of the window's days lie from [now] to [at]: 0 on its day, and
+/// fewer once it passed.
+int daysUntil(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final today = now.toLocal();
+  // Between the two dates, so that a change of summer time doesn't make a
+  // day of 23 hours.
+  return DateTime.utc(
+    day.year,
+    day.month,
+    day.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+}
+
+/// What a chat's thread ends with from 15 days before Claude starts deleting
+/// its history at [at] (SPEC §9.1): "Claude deletes this chat's history from
+/// Dec 2, in 12 days", then "in 1 day", and "today" on the day. Once the day
+/// passed, "at its next start", as Claude deletes when it next starts. Null
+/// while the day is more than 15 days away.
+String? expiryNotice(DateTime at, DateTime now) {
+  final days = daysUntil(at, now);
+  if (days > 15) return null;
+  final day = at.toLocal();
+  final when = switch (days) {
+    < 0 => 'at its next start',
+    0 => 'today',
+    1 => 'in 1 day',
+    _ => 'in $days days',
+  };
+  return "Claude deletes this chat's history from "
+      '${_months[day.month - 1]} ${day.day}, $when';
+}
+
+/// The window's next midnight after [now], when days are counted again.
+DateTime nextMidnight(DateTime now) {
+  final today = now.toLocal();
+  return DateTime(today.year, today.month, today.day + 1);
+}
+
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 

@@ -419,6 +419,68 @@ void main() {
       expect((changes.last.resync, changes.last.reread), (false, true));
     });
 
+    test('when its stream starts with when Claude deletes its history, '
+        'then the thread hears that day.', () async {
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.resync,
+          historyExpiresAt: DateTime.utc(2026, 11, 18, 9, 40),
+        ),
+      );
+
+      expect(changes.single.expiry?.at, DateTime.utc(2026, 11, 18, 9, 40));
+    });
+
+    test('when the day Claude deletes its history moves, '
+        'then the thread hears the new day.', () async {
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.resync,
+          historyExpiresAt: DateTime.utc(2026, 11, 18, 9, 40),
+        ),
+      );
+
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.historyExpiry,
+          historyExpiresAt: DateTime.utc(2026, 12, 18, 9, 40),
+        ),
+      );
+
+      expect(changes.last.expiry?.at, DateTime.utc(2026, 12, 18, 9, 40));
+    });
+
+    test('when its stream starts with no day, '
+        'then the thread hears Claude deletes none of its history.', () async {
+      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+
+      expect(
+        changes.single.expiry,
+        isA<HistoryExpiry>().having((expiry) => expiry.at, 'its day', isNull),
+      );
+    });
+
+    test('when Claude no longer deletes any of its history, '
+        'then the thread hears there is no day.', () async {
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.resync,
+          historyExpiresAt: DateTime.utc(2026, 11, 18, 9, 40),
+        ),
+      );
+
+      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.historyExpiry));
+
+      expect(
+        changes.last.expiry,
+        isA<HistoryExpiry>().having((expiry) => expiry.at, 'its day', isNull),
+      );
+    });
+
     test('when its status, an answer and the end of a turn come, '
         'then the thread changes for none of them.', () async {
       await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));

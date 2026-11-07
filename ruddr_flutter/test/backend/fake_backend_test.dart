@@ -131,4 +131,33 @@ void main() {
 
     expect(page.items, isEmpty);
   });
+
+  test('Given Search, whose history Claude deletes from Nov 18, '
+      'when its thread is watched, '
+      'then its stream starts with that day.', () async {
+    final backend = FakeBackend(
+      chats: [ChatState.search],
+      expiries: {ChatState.search.id: DateTime(2026, 11, 18, 9, 40)},
+    );
+
+    final first = await backend.watchThread(ChatState.search.id).first;
+
+    expect(first.expiry?.at, DateTime(2026, 11, 18, 9, 40));
+  });
+
+  test('Given Search\'s thread watched, '
+      'when the day Claude deletes its history moves, '
+      'then its stream says the new day.', () async {
+    final backend = FakeBackend(chats: [ChatState.search]);
+    final changes = <ThreadChange>[];
+    final watching = backend
+        .watchThread(ChatState.search.id)
+        .listen(changes.add);
+    addTearDown(watching.cancel);
+
+    backend.expire(ChatState.search.id, DateTime(2026, 12, 18, 9, 40));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(changes.single.expiry?.at, DateTime(2026, 12, 18, 9, 40));
+  });
 }

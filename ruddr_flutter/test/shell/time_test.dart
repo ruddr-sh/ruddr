@@ -242,4 +242,122 @@ void main() {
 
     expect(changes, DateTime(2026, 11, 6, 15, 28, 5));
   });
+
+  test('Given Claude deletes a chat\'s history twelve days from now, '
+      'when its thread says so, '
+      'then it says from Dec 2, in 12 days.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 2, 9, 40),
+      DateTime(2026, 11, 20, 15, 28),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Dec 2, in 12 days");
+  });
+
+  test('Given Claude deletes a chat\'s history tomorrow, '
+      'when its thread says so, '
+      'then it says in 1 day.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 2, 9, 40),
+      DateTime(2026, 12, 1, 23, 50),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Dec 2, in 1 day");
+  });
+
+  test('Given Claude deletes a chat\'s history later today, '
+      'when its thread says so, '
+      'then it says today.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 2, 9, 40),
+      DateTime(2026, 12, 2, 0, 10),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Dec 2, today");
+  });
+
+  test('Given the day Claude deletes a chat\'s history passed three days ago, '
+      'when its thread says so, '
+      'then it says from that day, at its next start.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 2, 9, 40),
+      DateTime(2026, 12, 5, 15, 28),
+    );
+
+    expect(
+      notice,
+      "Claude deletes this chat's history from Dec 2, at its next start",
+    );
+  });
+
+  test('Given Claude deletes a chat\'s history fifteen days from now, '
+      'when its thread asks what to say, '
+      'then it says in 15 days.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 5, 9, 40),
+      DateTime(2026, 11, 20, 23, 59),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Dec 5, in 15 days");
+  });
+
+  test('Given Claude deletes a chat\'s history sixteen days from now, '
+      'when its thread asks what to say, '
+      'then it says nothing yet.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 6, 0, 10),
+      DateTime(2026, 11, 20, 23, 59),
+    );
+
+    expect(notice, isNull);
+  });
+
+  test('Given 15:28 on Nov 20, '
+      'when the thread asks when the days are counted again, '
+      'then it is at midnight.', () {
+    final next = nextMidnight(DateTime(2026, 11, 20, 15, 28));
+
+    expect(next, DateTime(2026, 11, 21));
+  });
+
+  test('Given local March 7 with expiry at the same hour on March 8, '
+      'when the days to expiry are counted across the spring clock change, '
+      'then one calendar day remains.', () {
+    final days = daysUntil(
+      DateTime(2026, 3, 8, 12).toUtc(),
+      DateTime(2026, 3, 7, 12).toUtc(),
+    );
+
+    expect(days, 1);
+  });
+
+  test('Given local October 31 with expiry at the same hour on November 1, '
+      'when the days to expiry are counted across the autumn clock change, '
+      'then one calendar day remains.', () {
+    final days = daysUntil(
+      DateTime(2026, 11, 1, 12).toUtc(),
+      DateTime(2026, 10, 31, 12).toUtc(),
+    );
+
+    expect(days, 1);
+  });
+
+  test('Given two wire timestamps on opposite sides of local midnight, '
+      'when the thread names tomorrow’s expiry, '
+      'then it uses the local date and says in 1 day.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 11, 21, 0, 10).toUtc(),
+      DateTime(2026, 11, 20, 23, 50).toUtc(),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Nov 21, in 1 day");
+  });
+
+  test('Given local midnight at the start of the spring clock-change day, '
+      'when the next notice update is scheduled, '
+      'then it is at the next local midnight.', () {
+    final next = nextMidnight(DateTime(2026, 3, 8).toUtc());
+
+    expect(next, DateTime(2026, 3, 9));
+  });
 }
