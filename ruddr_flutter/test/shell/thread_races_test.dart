@@ -181,12 +181,55 @@ void main() {
     expect(idsIn(container), ['m4', 'm5']);
   });
 
-  group('Given an older page asked for while the newest page was on its way, '
-      'which came after the newest page started the thread again,', () {
+  group(
+    'Given an older page asked for while the newest page was on its way, which came after the newest page started the thread again,',
+    () {
+      late HeldPages api;
+      late ProviderContainer container;
+
+      setUp(() async {
+        api = HeldPages()
+          ..pages[(2, null)] = wire.ChatPage(
+            items: [reply(4), reply(5)],
+            before: 'before-4',
+          );
+        container = await openSearch(api);
+        api.hold = true;
+        await startOver(api);
+        final older = threadOf(container).loadOlder();
+        await api.letIn(
+          0,
+          wire.ChatPage(items: [reply(10), reply(11)], before: 'before-10'),
+        );
+        await api.letIn(
+          1,
+          wire.ChatPage(items: [reply(2), reply(3)], before: 'before-2'),
+        );
+        await older;
+      });
+
+      test('when you scroll up, '
+          'then the replies between come in.', () async {
+        api.hold = false;
+        api.pages[(2, 'before-10')] = wire.ChatPage(
+          items: [reply(8), reply(9)],
+          before: 'before-8',
+        );
+
+        await threadOf(container).loadOlder();
+
+        expect(idsIn(container), ['m8', 'm9', 'm10', 'm11']);
+      });
+    },
+  );
+
+  group('Given an older page dropped as the stream started over,', () {
     late HeldPages api;
     late ProviderContainer container;
+    late Future<void> dropped;
+    late Future<void> next;
 
-    setUp(() async {
+    setUpAll(() async {
       api = HeldPages()
         ..pages[(2, null)] = wire.ChatPage(
           items: [reply(4), reply(5)],
@@ -194,60 +237,42 @@ void main() {
         );
       container = await openSearch(api);
       api.hold = true;
+      dropped = threadOf(container).loadOlder();
       await startOver(api);
-      final older = threadOf(container).loadOlder();
-      await api.letIn(
-        0,
-        wire.ChatPage(items: [reply(10), reply(11)], before: 'before-10'),
-      );
       await api.letIn(
         1,
-        wire.ChatPage(items: [reply(2), reply(3)], before: 'before-2'),
+        wire.ChatPage(items: [reply(10), reply(11)], before: 'before-10'),
       );
-      await older;
+      next = threadOf(container).loadOlder();
     });
 
-    test('when you scroll up, '
-        'then the replies between come in.', () async {
-      api.hold = false;
-      api.pages[(2, 'before-10')] = wire.ChatPage(
-        items: [reply(8), reply(9)],
-        before: 'before-8',
-      );
+    group('when it fails while the next older page is on its way,', () {
+      late Object? failure;
+      late List<String> shown;
 
-      await threadOf(container).loadOlder();
+      setUpAll(() async {
+        final outcome = dropped.then<Object?>(
+          (_) => null,
+          onError: (Object error) => error,
+        );
+        api.waiting[0].completeError(StateError('connection reset'));
+        failure = await outcome;
+        await api.letIn(
+          2,
+          wire.ChatPage(items: [reply(8), reply(9)], before: 'before-8'),
+        );
+        await next;
+        shown = idsIn(container);
+      });
 
-      expect(idsIn(container), ['m8', 'm9', 'm10', 'm11']);
+      test('then the failed read reports its error.', () {
+        expect(failure, isA<StateError>());
+      });
+
+      test('then the next one still comes in.', () {
+        expect(shown, ['m8', 'm9', 'm10', 'm11']);
+      });
     });
-  });
-
-  test('Given an older page dropped as the stream started over, '
-      'when it fails while the next older page is on its way, '
-      'then the next one still comes in.', () async {
-    final api = HeldPages()
-      ..pages[(2, null)] = wire.ChatPage(
-        items: [reply(4), reply(5)],
-        before: 'before-4',
-      );
-    final container = await openSearch(api);
-    api.hold = true;
-    final dropped = threadOf(container).loadOlder();
-    await startOver(api);
-    await api.letIn(
-      1,
-      wire.ChatPage(items: [reply(10), reply(11)], before: 'before-10'),
-    );
-    final next = threadOf(container).loadOlder();
-
-    api.waiting[0].completeError(StateError('connection reset'));
-    await expectLater(dropped, throwsStateError);
-    await api.letIn(
-      2,
-      wire.ChatPage(items: [reply(8), reply(9)], before: 'before-8'),
-    );
-    await next;
-
-    expect(idsIn(container), ['m8', 'm9', 'm10', 'm11']);
   });
 
   group('Given a key line kept above a newest page that didn\'t reach it,', () {
@@ -279,36 +304,38 @@ void main() {
     });
   });
 
-  test('Given your message queued as more than a page comes while the '
-      'connection is down, '
-      'when the stream starts over with it still queued, '
-      'then the thread keeps it.', () async {
-    final queued = wire.ChatItem(
-      id: 'q:1',
-      kind: wire.ChatItemKind.userText,
-      text: 'And the same in dark theme.',
-      at: DateTime.utc(2026, 11, 6, 14, 30),
-      truncated: false,
-      running: false,
-      queued: true,
-    );
-    final api = FakeApi()
-      ..pages[(2, null)] = wire.ChatPage(items: [reply(1)], before: 'older');
-    final container = await openSearch(api);
-    await bring(api, [queued]);
-    api.pages[(2, null)] = wire.ChatPage(
-      items: [reply(10), reply(11)],
-      before: 'gap',
-    );
+  test(
+    'Given your message queued as more than a page comes while the connection is down, '
+    'when the stream starts over with it still queued, '
+    'then the thread keeps it.',
+    () async {
+      final queued = wire.ChatItem(
+        id: 'q:1',
+        kind: wire.ChatItemKind.userText,
+        text: 'And the same in dark theme.',
+        at: DateTime.utc(2026, 11, 6, 14, 30),
+        truncated: false,
+        running: false,
+        queued: true,
+      );
+      final api = FakeApi()
+        ..pages[(2, null)] = wire.ChatPage(items: [reply(1)], before: 'older');
+      final container = await openSearch(api);
+      await bring(api, [queued]);
+      api.pages[(2, null)] = wire.ChatPage(
+        items: [reply(10), reply(11)],
+        before: 'gap',
+      );
 
-    await api.drop();
-    await api.tell(
-      2,
-      wire.ChatEvent(kind: wire.ChatEventKind.resync, items: [queued]),
-    );
+      await api.drop();
+      await api.tell(
+        2,
+        wire.ChatEvent(kind: wire.ChatEventKind.resync, items: [queued]),
+      );
 
-    expect(idsIn(container), ['m10', 'm11', 'q:1']);
-  });
+      expect(idsIn(container), ['m10', 'm11', 'q:1']);
+    },
+  );
 
   test('Given Search read back to its start, '
       'when the stream starts over, '
@@ -333,89 +360,96 @@ void main() {
     expect(api.calls.skip(asked), isEmpty);
   });
 
-  testWidgets('Given Search open on two replies that leave the window '
-      'unfilled, '
-      'when the stream starts over onto two newer replies that don\'t reach '
-      'them, '
-      'then the window reads the page before those.', (tester) async {
-    final api = FakeApi()
-      ..pages[(2, null)] = wire.ChatPage(items: [reply(1), reply(2)]);
-    await pumpApp(
-      tester,
-      backend: ServerBackend(api, wait: (_) => Duration.zero),
-    );
-    api.lists.last.add(
-      wire.ChatListEvent(
-        kind: wire.ChatListEventKind.snapshot,
-        rows: [retryFixRow(name: 'Search').copyWith(chatId: 2, agentId: 't8')],
-      ),
-    );
-    await deliver(tester);
-    openChat(tester, search);
-    await settle(tester);
-    api.chats[2]!.last.add(wire.ChatEvent(kind: wire.ChatEventKind.resync));
-    await deliver(tester);
-    api.pages[(2, null)] = wire.ChatPage(
-      items: [reply(10), reply(11)],
-      before: 'gap',
-    );
-
-    final dropped = api.chats[2]!.last;
-    dropped.addError(const wire.WebSocketClosedException());
-    unawaited(dropped.close());
-    // The stream hears the drop, and opens again after its wait.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 1));
-    api.chats[2]!.last.add(wire.ChatEvent(kind: wire.ChatEventKind.resync));
-    await deliver(tester);
-    await settle(tester);
-
-    expect(api.calls, contains(equals(['page', 2, 'gap'])));
-  });
-
-  test('Given a notice of the agent\'s program before more than a page of '
-      'offline replies, '
-      'when the stream starts over onto a newest page that doesn\'t reach it, '
-      'then the notice goes with the older replies.', () async {
-    final api = FakeApi()
-      ..pages[(2, null)] = wire.ChatPage(
-        items: [reply(1), notice('n2', 2, 'Request interrupted by user')],
-        before: 'older',
+  testWidgets(
+    'Given Search open on two replies that leave the window unfilled, '
+    'when the stream starts over onto two newer replies that don\'t reach them, '
+    'then the window reads the page before those.',
+    (tester) async {
+      final api = FakeApi()
+        ..pages[(2, null)] = wire.ChatPage(items: [reply(1), reply(2)]);
+      await pumpApp(
+        tester,
+        backend: ServerBackend(api, wait: (_) => Duration.zero),
       );
-    final container = await openSearch(api);
-    api.pages[(2, null)] = wire.ChatPage(
-      items: [reply(10), reply(11)],
-      before: 'gap',
-    );
+      api.lists.last.add(
+        wire.ChatListEvent(
+          kind: wire.ChatListEventKind.snapshot,
+          rows: [
+            retryFixRow(name: 'Search').copyWith(chatId: 2, agentId: 't8'),
+          ],
+        ),
+      );
+      await deliver(tester);
+      openChat(tester, search);
+      await settle(tester);
+      api.chats[2]!.last.add(wire.ChatEvent(kind: wire.ChatEventKind.resync));
+      await deliver(tester);
+      api.pages[(2, null)] = wire.ChatPage(
+        items: [reply(10), reply(11)],
+        before: 'gap',
+      );
 
-    await startOver(api);
+      final dropped = api.chats[2]!.last;
+      dropped.addError(const wire.WebSocketClosedException());
+      unawaited(dropped.close());
+      // The stream hears the drop, and opens again after its wait.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      api.chats[2]!.last.add(wire.ChatEvent(kind: wire.ChatEventKind.resync));
+      await deliver(tester);
+      await settle(tester);
 
-    expect(idsIn(container), ['m10', 'm11']);
-  });
+      expect(api.calls, contains(equals(['page', 2, 'gap'])));
+    },
+  );
 
-  test('Given a resumed session, '
-      'whose page before holds the session that ran in between, '
-      'when the stream starts over, '
-      'then that session stays above the newest page.', () async {
-    final api = FakeApi()
-      ..pages[(2, null)] = wire.ChatPage(
-        items: [reply(10), reply(30)],
+  test(
+    'Given a notice of the agent\'s program before more than a page of offline replies, '
+    'when the stream starts over onto a newest page that doesn\'t reach it, '
+    'then the notice goes with the older replies.',
+    () async {
+      final api = FakeApi()
+        ..pages[(2, null)] = wire.ChatPage(
+          items: [reply(1), notice('n2', 2, 'Request interrupted by user')],
+          before: 'older',
+        );
+      final container = await openSearch(api);
+      api.pages[(2, null)] = wire.ChatPage(
+        items: [reply(10), reply(11)],
+        before: 'gap',
+      );
+
+      await startOver(api);
+
+      expect(idsIn(container), ['m10', 'm11']);
+    },
+  );
+
+  test(
+    'Given a resumed session, whose page before holds the session that ran in between, '
+    'when the stream starts over, '
+    'then that session stays above the newest page.',
+    () async {
+      final api = FakeApi()
+        ..pages[(2, null)] = wire.ChatPage(
+          items: [reply(10), reply(30)],
+          before: 'other-session',
+        )
+        ..pages[(2, 'other-session')] = wire.ChatPage(
+          items: [reply(20), reply(21)],
+        );
+      final container = await openSearch(api);
+      await threadOf(container).loadOlder();
+      api.pages[(2, null)] = wire.ChatPage(
+        items: [reply(10), reply(30), reply(40)],
         before: 'other-session',
-      )
-      ..pages[(2, 'other-session')] = wire.ChatPage(
-        items: [reply(20), reply(21)],
       );
-    final container = await openSearch(api);
-    await threadOf(container).loadOlder();
-    api.pages[(2, null)] = wire.ChatPage(
-      items: [reply(10), reply(30), reply(40)],
-      before: 'other-session',
-    );
 
-    await startOver(api);
+      await startOver(api);
 
-    expect(idsIn(container), ['m20', 'm21', 'm10', 'm30', 'm40']);
-  });
+      expect(idsIn(container), ['m20', 'm21', 'm10', 'm30', 'm40']);
+    },
+  );
 
   test('Given an opening chat, '
       'when its newest page can\'t be read, '
@@ -432,4 +466,87 @@ void main() {
 
     expect(reported, [isA<StateError>()]);
   });
+
+  test('Given two blocks sharing one reply timestamp on a pending newest page, '
+      'when the stream refreshes the first block before that page arrives, '
+      'then the blocks keep their transcript order.', () async {
+    final first = reply(1).copyWith(messageId: 'answer');
+    final second = reply(2).copyWith(at: first.at, messageId: 'answer');
+    final page = wire.ChatPage(items: [first, second]);
+    final api = HeldPages()..pages[(2, null)] = page;
+    final container = await openSearch(api);
+    api.hold = true;
+    await startOver(api);
+
+    await bring(api, [first.copyWith(text: 'Updated first block.')]);
+    await api.letIn(0, page);
+
+    expect(idsIn(container), ['m1', 'm2']);
+  });
+
+  test(
+    'Given a resumed session after a backward clock adjustment, with a running call as its only overlap, '
+    'when that call ends before the newest page arrives, '
+    'then the intervening session stays above the resumed session.',
+    () async {
+      final call = wire.ChatItem(
+        id: 'call',
+        kind: wire.ChatItemKind.toolCall,
+        toolName: 'shell',
+        toolSummary: 'cargo test',
+        at: DateTime.utc(2026, 11, 6, 14, 10),
+        truncated: false,
+        running: true,
+        queued: false,
+      );
+      final api = HeldPages()
+        ..pages[(2, null)] = wire.ChatPage(
+          items: [call],
+          before: 'other-session',
+        )
+        ..pages[(2, 'other-session')] = wire.ChatPage(
+          items: [reply(20), reply(21)],
+        );
+      final container = await openSearch(api);
+      await threadOf(container).loadOlder();
+      api.hold = true;
+      await startOver(api);
+
+      await api.tell(
+        2,
+        wire.ChatEvent(kind: wire.ChatEventKind.items, removedIds: ['call']),
+      );
+      await api.letIn(
+        0,
+        wire.ChatPage(items: [call, reply(12)], before: 'other-session'),
+      );
+
+      expect(idsIn(container), ['m20', 'm21', 'm12']);
+    },
+  );
+
+  test(
+    'Given a key line and a streamed reply retained across a history gap, '
+    'when the older page overlaps that reply and fills the gap, '
+    'then every item stays in transcript order with the key line in place.',
+    () async {
+      final api = HeldPages()
+        ..pages[(2, null)] = wire.ChatPage(items: [reply(1)], before: 'older');
+      final container = await openSearch(api);
+      await bring(api, [notice('key:5', 5, 'You pressed Esc')]);
+      api.hold = true;
+      await startOver(api);
+      await bring(api, [reply(7)]);
+      await api.letIn(0, wire.ChatPage(items: [reply(10)], before: 'gap'));
+      api.hold = false;
+      api.pages[(2, 'gap')] = wire.ChatPage(
+        items: [reply(3), reply(7), reply(9)],
+        before: 'start',
+      );
+
+      await threadOf(container).loadOlder();
+
+      expect(idsIn(container), ['m3', 'key:5', 'm7', 'm9', 'm10']);
+    },
+  );
 }

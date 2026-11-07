@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fake_api.dart';
 import '../support/motion.dart';
+import '../support/system.dart';
 import '../support/wire_fixtures.dart';
 
 /// Retry fix's chat, whose stream the server ends.
@@ -66,7 +67,10 @@ Future<void> endStream(WidgetTester tester, FakeApi api) async {
     ),
   );
   await deliver(tester);
-  tester.takeException();
+  final error = tester.takeException();
+  if (error is! wire.AgentException) {
+    throw StateError('Expected the stream refusal, received $error');
+  }
 }
 
 /// Finds [text] in the open chat's thread.
@@ -136,8 +140,7 @@ void main() {
     });
   });
 
-  testWidgets('Given Retry fix ending with the day Claude deletes its '
-      'history, '
+  testWidgets('Given Retry fix ending with the day Claude deletes its history, '
       'when the server ends its stream as having no such chat, '
       'then the server\'s line ends the thread, under the day.', (
     tester,
@@ -217,25 +220,59 @@ void main() {
     expect(tester.getRect(inThread('Message 20')), before);
   });
 
-  testWidgets('Given Retry fix scrolled up from its end as the server ended '
-      'its stream, '
-      'when you scroll back to the end, '
-      'then within the limit its line ends the thread.', (tester) async {
-    final api = FakeApi()..pages[(1, null)] = messages(40);
+  testWidgets(
+    'Given Retry fix scrolled up from its end as the server ended its stream, '
+    'when you scroll back to the end, '
+    'then within the limit its line ends the thread.',
+    (tester) async {
+      final api = FakeApi()..pages[(1, null)] = messages(40);
+      await openRetryFix(tester, api);
+      await tester.drag(find.byType(ThreadView), const Offset(0, 900));
+      await settle(tester);
+      await endStream(tester, api);
+      await settle(tester);
+
+      jumpToEnd(tester);
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(
+        tester.getRect(inThread(noSuchChat)).top,
+        greaterThan(tester.getRect(inThread('Message 40')).bottom),
+      );
+    },
+  );
+
+  testWidgets('Given Retry fix open after the server ended its stream, '
+      'when Search opens and Retry fix reopens before the fade finishes, '
+      'then Retry fix follows a new stream.', (tester) async {
+    final api = FakeApi();
     await openRetryFix(tester, api);
-    await tester.drag(find.byType(ThreadView), const Offset(0, 900));
-    await settle(tester);
     await endStream(tester, api);
     await settle(tester);
 
-    jumpToEnd(tester);
+    openChat(tester, search);
     await tester.pump();
-    final moved = await settle(tester);
+    await tester.pump(midMotion);
+    openChat(tester, retryFix);
+    await settle(tester);
 
-    expect(moved, lessThanOrEqualTo(motionLimit));
-    expect(
-      tester.getRect(inThread(noSuchChat)).top,
-      greaterThan(tester.getRect(inThread('Message 40')).bottom),
-    );
+    expect(api.chats[1], hasLength(2));
+  });
+
+  testWidgets('Given reduced motion and Retry fix open, '
+      'when the server ends its stream, '
+      'then the ended line appears immediately without an animation.', (
+    tester,
+  ) async {
+    setReducedMotion(tester);
+    final api = FakeApi();
+    await openRetryFix(tester, api);
+
+    await endStream(tester, api);
+
+    expect(inThread(noSuchChat), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 }

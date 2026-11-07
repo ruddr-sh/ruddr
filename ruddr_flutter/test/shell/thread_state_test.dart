@@ -4,6 +4,7 @@ import 'package:command_flutter/src/backend/backend.dart';
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
 import 'package:command_flutter/src/model/thread.dart';
+import 'package:command_flutter/src/shell/open_chat.dart';
 import 'package:command_flutter/src/shell/thread_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -329,6 +330,30 @@ void main() {
 
       test('then nothing opens in.', () {
         expect(threadIn(container, chat).arrived, isEmpty);
+      });
+    });
+
+    group('with the line of a key you pressed, which no page holds,', () {
+      setUp(() async {
+        container.read(openChatIdProvider.notifier).open(chat);
+        await backend.keys(chat, 'esc');
+        await pumpEventQueue();
+      });
+
+      test('when another chat opens and this chat reopens, '
+          'then the key\'s line is still in its thread.', () async {
+        container.read(openChatIdProvider.notifier)
+          ..open(const ChatId(1))
+          ..open(chat);
+        await pumpEventQueue();
+
+        expect(
+          [
+            for (final item in threadIn(container, chat).items)
+              if (item is Notice) item.text,
+          ],
+          ['You pressed Esc'],
+        );
       });
     });
   });
