@@ -1,0 +1,8 @@
+### An agent's terminal as the screen view shows it (SPEC §12.3; shell.md,
+### The screen view stays on both).
+class: ScreenView
+fields:
+  ### The screen as text (`terminal.read`).
+  text: String
+  ### When the server read it.
+  readAt: DateTime

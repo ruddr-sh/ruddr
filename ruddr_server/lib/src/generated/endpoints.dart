@@ -119,6 +119,49 @@ class Endpoints extends _is.EndpointDispatch {
                     params['agentId'],
                   ),
         ),
+        'screen': _is.MethodConnector(
+          name: 'screen',
+          params: {
+            'agentId': _is.ParameterDescription(
+              name: 'agentId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).screen(
+                    session,
+                    params['agentId'],
+                  ),
+        ),
+        'keys': _is.MethodConnector(
+          name: 'keys',
+          params: {
+            'agentId': _is.ParameterDescription(
+              name: 'agentId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'key': _is.ParameterDescription(
+              name: 'key',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).keys(
+                session,
+                params['agentId'],
+                params['key'],
+              ),
+        ),
         'stop': _is.MethodConnector(
           name: 'stop',
           params: {

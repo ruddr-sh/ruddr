@@ -19,6 +19,8 @@ import 'package:command_server/src/generated/agents/fleet_event.dart'
     as _iuyo31dr;
 import 'package:command_server/src/generated/agents/launch_request.dart'
     as _ie3a2n03;
+import 'package:command_server/src/generated/agents/screen_view.dart'
+    as _ifrnmtur;
 import 'package:command_server/src/generated/approvals/approval_answer.dart'
     as _iql0dljt;
 import 'package:command_server/src/generated/chats/chat_event.dart'
@@ -323,6 +325,72 @@ class _AgentsEndpoint {
           endpointPath: 'agents',
           methodName: 'interrupt',
           parameters: _ist.testObjectToJson({'agentId': agentId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ifrnmtur.ScreenView> screen(
+    _ist.TestSessionBuilder sessionBuilder,
+    String agentId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'screen',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'screen',
+          parameters: _ist.testObjectToJson({'agentId': agentId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ifrnmtur.ScreenView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> keys(
+    _ist.TestSessionBuilder sessionBuilder,
+    String agentId,
+    String key,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'keys',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'keys',
+          parameters: _ist.testObjectToJson({
+            'agentId': agentId,
+            'key': key,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

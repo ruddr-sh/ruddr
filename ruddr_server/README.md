@@ -56,6 +56,14 @@ shell (SPEC §8, D12), with the labels `app=command`, `command.agent` and
 sends, interrupts and stops (SPEC §9.6, §12.3). An agent with no status 20 s
 after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3).
 
+The screen view (SPEC §12.3) reads an agent's screen as text with
+`agents.screen`, and presses one key per call with `agents.keys`: a
+character, or `enter`, `esc`, `tab`, `shift+tab` (Claude's mode cycle),
+`backspace`, `up`, `down`, `left`, `right` or `ctrl+c`. hc reads a letter as its key whatever its case, so a
+capital goes as `shift+` and the letter, and a space as `space`; it can't type
+`?`, `!`, `"`, `~` or `+`, which are refused. Each press reaches the chat's
+watchers as an information line, live only.
+
 Codex reads its hooks from `~/.codex/hooks.json` only:
 `dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
 run only with the owner's OK (`hooks/README.md`).

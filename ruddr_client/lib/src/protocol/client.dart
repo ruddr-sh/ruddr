@@ -17,6 +17,8 @@ import 'package:command_client/src/protocol/agents/fleet_event.dart'
     as _i1neo7gj;
 import 'package:command_client/src/protocol/agents/launch_request.dart'
     as _ig8hkvz1;
+import 'package:command_client/src/protocol/agents/screen_view.dart'
+    as _ijahmogw;
 import 'package:command_client/src/protocol/approvals/approval_answer.dart'
     as _ikqaf2x9;
 import 'package:command_client/src/protocol/chats/chat_event.dart' as _igq66wcj;
@@ -79,6 +81,30 @@ class EndpointAgents extends _isc.EndpointRef {
         'interrupt',
         {'agentId': agentId},
       );
+
+  /// The agent's screen as text and when it was read, for the screen view;
+  /// the app asks every second while it's open.
+  _ida.Future<_ijahmogw.ScreenView> screen(String agentId) =>
+      caller.callServerEndpoint<_ijahmogw.ScreenView>(
+        'agents',
+        'screen',
+        {'agentId': agentId},
+      );
+
+  /// Presses one key in the agent's terminal: a character, or `enter`,
+  /// `esc`, `tab`, `shift+tab`, `backspace`, `up`, `down`, `left`, `right` or
+  /// `ctrl+c`. The chat shows it as a line.
+  _ida.Future<void> keys(
+    String agentId,
+    String key,
+  ) => caller.callServerEndpoint<void>(
+    'agents',
+    'keys',
+    {
+      'agentId': agentId,
+      'key': key,
+    },
+  );
 
   /// Ends the agent's program and removes its terminal.
   _ida.Future<void> stop(String agentId) => caller.callServerEndpoint<void>(

@@ -12,10 +12,15 @@ import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import 'agent_views.dart';
 import 'launch_recipe.dart';
+import 'screen_keys.dart';
 
 /// A message held for [agentId] until hc takes it ([held]), or one that went
 /// ([goneId]): taken by hc, or dropped with its agent.
 typedef HeldChange = ({String agentId, ChatItem? held, String? goneId});
+
+/// A key pressed in [agentId]'s terminal, as the information line the chat
+/// it belonged to then, [chatId], shows (SPEC §12.3).
+typedef KeyPress = ({String agentId, int chatId, ChatItem line});
 
 /// Runs [action] with a database session, and closes it if it opened one.
 typedef WithSession =
@@ -88,6 +93,11 @@ final class AgentService {
   /// Each agent's latest send, which the next one waits for.
   final _sending = <String, Completer<void>>{};
   final _heldChanges = StreamController<HeldChange>.broadcast(sync: true);
+  final _keyPresses = StreamController<KeyPress>.broadcast(sync: true);
+
+  /// Counts the key presses, so each line's id is its own even when the
+  /// clock steps back.
+  var _keySequence = 0;
   var _lastHeldMs = 0;
   var _lastHeldCount = 0;
   StreamSubscription<HcChange>? _changes;
@@ -116,6 +126,7 @@ final class AgentService {
     }
     await gateway.stop();
     await _fleet.close();
+    await _keyPresses.close();
   }
 
   /// The fleet now, then every change, and a fresh snapshot after each hc
@@ -156,6 +167,10 @@ final class AgentService {
 
   /// Each message as it is held, and as it goes.
   Stream<HeldChange> get heldChanges => _heldChanges.stream;
+
+  /// Each key the screen view pressed, as it went in; live only, since the
+  /// transcript doesn't hold it.
+  Stream<KeyPress> get keyPresses => _keyPresses.stream;
 
   /// The turn the last message to [agentId] went in at (SPEC §9.6).
   int? sendTurn(String agentId) => _sendTurns[agentId];
@@ -333,6 +348,54 @@ final class AgentService {
     for (final item in _held.remove(agentId) ?? const <ChatItem>[]) {
       _heldChanges.add((agentId: agentId, held: null, goneId: item.id));
     }
+  }
+
+  /// The agent's screen as text, and when it was read, for the screen view
+  /// (SPEC §12.3), which asks every second while it's open.
+  Future<ScreenView> screen(String agentId) async {
+    _agent(agentId);
+    final screen = await _hc(() => gateway.read(agentId));
+    return ScreenView(text: screen.text, readAt: _now().toUtc());
+  }
+
+  /// Presses one [key] in the agent's terminal (`terminal.keys`): a
+  /// character, or `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`,
+  /// `down`, `left`, `right` or `ctrl+c` (SPEC §12.3). The watchers of the
+  /// chat the agent belongs to get it as an information line.
+  ///
+  /// Throws [AgentException]: `notFound` for an agent this server doesn't
+  /// have, `stopped` for one whose terminal has finished, `invalid` for a
+  /// key hc can't press.
+  Future<void> keys(String agentId, String key) async {
+    final agent = _agent(agentId);
+    final press = pressOf(key);
+    if (press == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'hc can\'t press "$key"',
+      );
+    }
+    if (!agent.live) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: '$agentId has finished',
+      );
+    }
+    await _hc(() => gateway.keys(agentId, [press.hc]));
+    final now = _now().toUtc();
+    _keyPresses.add((
+      agentId: agentId,
+      chatId: agent.chatId,
+      line: ChatItem(
+        id: 'key:${now.millisecondsSinceEpoch}:${_keySequence++}',
+        kind: ChatItemKind.notice,
+        text: 'You pressed ${press.shown}',
+        truncated: false,
+        running: false,
+        queued: false,
+        at: now,
+      ),
+    ));
   }
 
   /// Presses the agent's stop key (`terminal.interrupt`).

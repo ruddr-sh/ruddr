@@ -23,7 +23,10 @@ final class ChatWorld {
     : streams = ChatStreams(agents: agents, transcripts: transcripts),
       list = ChatList(agents: agents, transcripts: transcripts);
 
-  static Future<ChatWorld> start(TestSessionBuilder sessionBuilder) async {
+  static Future<ChatWorld> start(
+    TestSessionBuilder sessionBuilder, {
+    DateTime Function()? now,
+  }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
     final terminals = FakeTerminals(core);
@@ -39,6 +42,7 @@ final class ChatWorld {
       hooksDirectory: '/srv/command/hooks',
       withSession: withSession,
       heldRetry: const Duration(milliseconds: 50),
+      now: now,
     );
     final transcripts = TranscriptService(
       gateway: gateway,

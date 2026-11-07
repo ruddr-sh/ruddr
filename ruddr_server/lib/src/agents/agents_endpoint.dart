@@ -30,6 +30,17 @@ class AgentsEndpoint extends Endpoint {
   Future<void> interrupt(Session session, String agentId) =>
       CommandServices.agents.interrupt(agentId);
 
+  /// The agent's screen as text and when it was read, for the screen view;
+  /// the app asks every second while it's open.
+  Future<ScreenView> screen(Session session, String agentId) =>
+      CommandServices.agents.screen(agentId);
+
+  /// Presses one key in the agent's terminal: a character, or `enter`,
+  /// `esc`, `tab`, `shift+tab`, `backspace`, `up`, `down`, `left`, `right` or
+  /// `ctrl+c`. The chat shows it as a line.
+  Future<void> keys(Session session, String agentId, String key) =>
+      CommandServices.agents.keys(agentId, key);
+
   /// Ends the agent's program and removes its terminal.
   Future<void> stop(Session session, String agentId) =>
       CommandServices.agents.stop(agentId);

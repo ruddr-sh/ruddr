@@ -172,6 +172,19 @@ final class ChatStreams {
             }),
           )
           ..add(
+            // The press goes to the chat its agent belongs to now.
+            agents.keyPresses.where((press) => press.chatId == chatId).listen(
+              (press) {
+                send(
+                  () => ChatEvent(
+                    kind: ChatEventKind.items,
+                    items: [press.line],
+                  ),
+                );
+              },
+            ),
+          )
+          ..add(
             agents.heldChanges
                 .where((change) => change.agentId == agentId)
                 .listen((change) {

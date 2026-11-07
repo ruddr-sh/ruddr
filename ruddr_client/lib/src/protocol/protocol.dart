@@ -23,6 +23,7 @@ import 'agents/approval_request.dart' as _ivp3ei8d;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
 import 'agents/launch_request.dart' as _i6r409nh;
+import 'agents/screen_view.dart' as _igpmwh8l;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
 import 'approvals/approval_kind.dart' as _i3i9x6ws;
 import 'approvals/approval_outcome.dart' as _idbe0abd;
@@ -47,6 +48,7 @@ export 'agents/approval_request.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
 export 'agents/launch_request.dart';
+export 'agents/screen_view.dart';
 export 'approvals/approval_answer.dart';
 export 'approvals/approval_kind.dart';
 export 'approvals/approval_outcome.dart';
@@ -86,6 +88,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i05vqdbu.FleetEvent>,
           _isc.getType<_ibwbjfb4.FleetEventKind>,
           _isc.getType<_i6r409nh.LaunchRequest>,
+          _isc.getType<_igpmwh8l.ScreenView>,
           _isc.getType<_ie44jpe2.ApprovalAnswer>,
           _isc.getType<_i3i9x6ws.ApprovalKind>,
           _isc.getType<_idbe0abd.ApprovalOutcome>,
@@ -110,6 +113,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i05vqdbu.FleetEvent?>,
           _isc.getType<_ibwbjfb4.FleetEventKind?>,
           _isc.getType<_i6r409nh.LaunchRequest?>,
+          _isc.getType<_igpmwh8l.ScreenView?>,
           _isc.getType<_ie44jpe2.ApprovalAnswer?>,
           _isc.getType<_i3i9x6ws.ApprovalKind?>,
           _isc.getType<_idbe0abd.ApprovalOutcome?>,
@@ -147,6 +151,7 @@ class Protocol extends _isc.SerializationManager
           'FleetEvent',
           'FleetEventKind',
           'LaunchRequest',
+          'ScreenView',
           'ApprovalAnswer',
           'ApprovalKind',
           'ApprovalOutcome',
@@ -219,6 +224,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i6r409nh.LaunchRequest) {
       return _i6r409nh.LaunchRequest.fromJson(data) as T;
+    }
+    if (t == _igpmwh8l.ScreenView) {
+      return _igpmwh8l.ScreenView.fromJson(data) as T;
     }
     if (t == _ie44jpe2.ApprovalAnswer) {
       return _ie44jpe2.ApprovalAnswer.fromJson(data) as T;
@@ -297,6 +305,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i6r409nh.LaunchRequest?>()) {
       return (data != null ? _i6r409nh.LaunchRequest.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_igpmwh8l.ScreenView?>()) {
+      return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ie44jpe2.ApprovalAnswer?>()) {
       return (data != null ? _ie44jpe2.ApprovalAnswer.fromJson(data) : null)
@@ -424,6 +435,7 @@ class Protocol extends _isc.SerializationManager
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
+      _igpmwh8l.ScreenView => 'ScreenView',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
       _i3i9x6ws.ApprovalKind => 'ApprovalKind',
       _idbe0abd.ApprovalOutcome => 'ApprovalOutcome',
@@ -473,6 +485,8 @@ class Protocol extends _isc.SerializationManager
         return 'FleetEventKind';
       case _i6r409nh.LaunchRequest():
         return 'LaunchRequest';
+      case _igpmwh8l.ScreenView():
+        return 'ScreenView';
       case _ie44jpe2.ApprovalAnswer():
         return 'ApprovalAnswer';
       case _i3i9x6ws.ApprovalKind():
@@ -541,6 +555,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'LaunchRequest') {
       return deserialize<_i6r409nh.LaunchRequest>(data['data']);
+    }
+    if (dataClassName == 'ScreenView') {
+      return deserialize<_igpmwh8l.ScreenView>(data['data']);
     }
     if (dataClassName == 'ApprovalAnswer') {
       return deserialize<_ie44jpe2.ApprovalAnswer>(data['data']);

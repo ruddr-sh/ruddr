@@ -3,6 +3,8 @@ agents:
   - launch:
   - send:
   - interrupt:
+  - screen:
+  - keys:
   - stop:
 approvals:
   - answer:
