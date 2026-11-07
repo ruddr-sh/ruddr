@@ -487,8 +487,8 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 /// A message's bubble: yours at the right, the agent's at the left under the
 /// time it came (app.css's `.msg`). A block that arrives for it opens in
 /// under the others; one from an older page is just there. A message you
-/// queued is drawn dashed until the agent takes it, with Interrupt and send
-/// under it (the shell page, team).
+/// queued is drawn dashed until the agent takes it, with Queued and
+/// Interrupt and send under it, at its right edge (the shell page, team).
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
@@ -621,12 +621,15 @@ class _BubbleViewState extends State<BubbleView> {
     );
   }
 
-  /// What a queued message says under it: Queued, and Interrupt and send.
+  /// What a queued message says under it: Queued, and Interrupt and send. It
+  /// ends where the bubble ends, at its right edge (app.css's `.msg.me`
+  /// lines its `.who` up with the bubble), and folds away there.
   Widget _queuedLine(Palette palette, TextStyle who) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 3, 4, 0),
       child: LineBox(
         fontSize: FontSizes.xs,
+        alignment: AlignmentDirectional.centerEnd,
         child: Text.rich(
           TextSpan(
             text: 'Queued · ',

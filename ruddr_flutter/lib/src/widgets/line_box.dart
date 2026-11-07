@@ -10,6 +10,7 @@ class LineBox extends StatelessWidget {
     super.key,
     required this.fontSize,
     this.height = Fonts.height,
+    this.alignment = AlignmentDirectional.centerStart,
     required this.child,
   });
 
@@ -18,6 +19,9 @@ class LineBox extends StatelessWidget {
   /// The line's height, a multiple of [fontSize]: the window's unless given.
   final double height;
 
+  /// Where its text sits in it: centred down it, at its start unless given.
+  final AlignmentDirectional alignment;
+
   final Widget child;
 
   @override
@@ -25,7 +29,7 @@ class LineBox extends StatelessWidget {
     return SizedBox(
       height: fontSize * height,
       child: OverflowBox(
-        alignment: AlignmentDirectional.centerStart,
+        alignment: alignment,
         minHeight: 0,
         maxHeight: double.infinity,
         child: child,
