@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
@@ -49,6 +50,21 @@ class _PhoneRoute extends PageRoute<void> {
 
   @override
   bool get maintainState => true;
+
+  @override
+  void didAdd() {
+    super.didAdd();
+    // Added with the rest of the stack, as when a window narrows to the
+    // phone's width or a phone turns upright with a chat or its agent's
+    // screen open, it hides what's under it from the next frame only, once
+    // that is laid out as if it had shown first: a scroll view there would
+    // have no extent yet to read. Until then its own ground covers what's
+    // under it, and its barrier keeps that from a screen reader and the touch.
+    final hiding = overlayEntries.first..opaque = false;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (isActive && animation!.isCompleted) hiding.opaque = opaque;
+    });
+  }
 
   @override
   void changedInternalState() {
