@@ -6,14 +6,15 @@ import 'glyph.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
 
-/// A small button that is its icon alone, on no ground until hovered
-/// (app.css's `.btn.sm.icon.ghost`). With nothing to do it is drawn faded
-/// (`.btn.off`).
+/// A button that is its icon alone, on no ground until hovered (app.css's
+/// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`). With nothing to do it
+/// is drawn faded (`.btn.off`).
 class IconButtonGhost extends StatefulWidget {
   const IconButtonGhost({
     super.key,
     required this.glyph,
     required this.label,
+    this.small = true,
     this.onPressed,
   });
 
@@ -21,6 +22,10 @@ class IconButtonGhost extends StatefulWidget {
 
   /// What it does, for screen readers (the page's `aria-label`).
   final String label;
+
+  /// Whether it is `.btn.sm.icon` with a small icon (`.ico.s`): 24 px with a
+  /// 14 px icon, instead of 28 px with a 16 px one.
+  final bool small;
 
   final VoidCallback? onPressed;
 
@@ -53,8 +58,8 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
               child: StateFade(
                 on: _hovered && enabled,
                 builder: (context, t, glyph) => Container(
-                  width: 24,
-                  height: 24,
+                  width: widget.small ? 24 : 28,
+                  height: widget.small ? 24 : 28,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: palette.hoverRaised.withValues(
@@ -64,7 +69,11 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
                   ),
                   child: glyph,
                 ),
-                child: Glyph(widget.glyph, size: 14, color: palette.ink2),
+                child: Glyph(
+                  widget.glyph,
+                  size: widget.small ? 14 : 16,
+                  color: palette.ink2,
+                ),
               ),
             ),
           ),

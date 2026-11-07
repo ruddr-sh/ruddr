@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'theme/form_factor.dart';
 import 'theme/motion.dart';
@@ -26,9 +27,21 @@ class CommandApp extends StatelessWidget {
       // whether to animate; the root's reads it, so it carries the turn.
       themeAnimationDuration: Duration.zero,
       builder: (context, child) => AppRoot(child: child!),
-      home: const Shell(),
+      home: const _Frame(),
     );
   }
+}
+
+/// The frame of the window's form factor: the phone's, with Home, under the
+/// phone's width, and the desktop's from it.
+class _Frame extends StatelessWidget {
+  const _Frame();
+
+  @override
+  Widget build(BuildContext context) => switch (FormFactor.of(context)) {
+    FormFactor.phone => const PhoneShell(),
+    FormFactor.desktop => const Shell(),
+  };
 }
 
 /// What the app holds over its frames: the form factor, from the window's
