@@ -46,7 +46,7 @@ YourMessage message(int n) => YourMessage(
 
 /// Your queued message, which no page holds.
 final queued = YourMessage(
-  id: 'q1',
+  id: 'live:q:1',
   at: DateTime(2026, 11, 6, 14, 30),
   text: 'And the same in dark theme.',
   queued: true,
@@ -101,8 +101,61 @@ void main() {
 
     await backend.tell(search, startedOver([queued]));
 
-    expect(idsIn(container, search), ['m1', 'q1']);
+    expect(idsIn(container, search), ['m1', 'live:q:1']);
   });
+
+  group(
+    'Given Search open with your message queued, which the agent took,',
+    () {
+      late RestartingBackend backend;
+      late ProviderContainer container;
+
+      setUpAll(() async {
+        backend = RestartingBackend(
+          threads: {
+            search: [message(1)],
+          },
+        );
+        container = await openThread(backend, search);
+        await backend.tell(search, ThreadChange(items: [queued]));
+        await backend.tell(search, ThreadChange(gone: [queued.id]));
+      });
+
+      group(
+        'when its stream starts over and a message of the same words comes,',
+        () {
+          late Thread result;
+
+          setUpAll(() async {
+            await backend.tell(search, startedOver());
+            await backend.tell(
+              search,
+              ThreadChange(
+                items: [
+                  YourMessage(
+                    id: 'm2',
+                    at: DateTime(2026, 11, 6, 14, 31),
+                    text: queued.text,
+                  ),
+                ],
+              ),
+            );
+            result = container.read(threadProvider(search));
+          });
+
+          test('then that message opens in as a new one.', () {
+            expect(result.arrived, contains('m2'));
+          });
+
+          test('then the former queue supplies no pairing for it.', () {
+            expect(result.taken, isEmpty);
+            expect(result.fromQueue, isEmpty);
+            expect(result.items.map((item) => item.id), ['m1', 'm2']);
+          });
+        },
+      );
+    },
+  );
 
   group(
     'Given Search open, as the agent replies while the connection is down,',
@@ -203,9 +256,10 @@ void main() {
       ThreadChange(
         items: [
           Notice(
-            id: 'k1',
+            id: 'live:key:1',
             at: DateTime(2026, 11, 6, 14, 20),
             text: 'You pressed Esc',
+            live: true,
           ),
         ],
       ),
@@ -213,7 +267,7 @@ void main() {
 
     await backend.tell(search, startedOver());
 
-    expect(idsIn(container, search), ['m1', 'k1']);
+    expect(idsIn(container, search), ['m1', 'live:key:1']);
   });
 
   test('Given Search open, '

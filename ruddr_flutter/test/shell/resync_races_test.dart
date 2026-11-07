@@ -110,7 +110,7 @@ void main() {
         kind: wire.ChatEventKind.items,
         items: [
           wire.ChatItem(
-            id: 'key:1',
+            id: 'live:key:1',
             kind: wire.ChatItemKind.notice,
             text: 'You pressed Esc',
             at: DateTime.utc(2026, 11, 6, 14, 2),
@@ -138,6 +138,73 @@ void main() {
       ['You pressed Esc'],
     );
   });
+
+  group(
+    'Given a live first-task refusal before more than a page of offline replies,',
+    () {
+      const chat = ChatId(2);
+      late FakeApi api;
+      late ProviderContainer container;
+
+      setUpAll(() async {
+        api = FakeApi()
+          ..pages[(2, null)] = wire.ChatPage(
+            items: [message(1)],
+            before: 'older',
+          );
+        container = await openThread(api, chat);
+        await api.tell(
+          2,
+          wire.ChatEvent(
+            kind: wire.ChatEventKind.items,
+            items: [
+              wire.ChatItem(
+                id: 'live:task:1',
+                kind: wire.ChatItemKind.notice,
+                text: "Your first message didn't go in: still starting",
+                at: DateTime.utc(2026, 11, 6, 14, 2),
+                truncated: false,
+                running: false,
+                queued: false,
+              ),
+            ],
+          ),
+        );
+        api.pages[(2, null)] = wire.ChatPage(
+          items: [message(10), message(11)],
+          before: 'gap',
+        );
+      });
+
+      group('when the stream resyncs onto a nonoverlapping newest page,', () {
+        late Thread result;
+
+        setUpAll(() async {
+          await api.drop();
+          await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+          result = container.read(threadProvider(chat));
+        });
+
+        test('then the first-task refusal remains in the thread.', () {
+          expect(
+            result.items.whereType<Notice>().single.text,
+            "Your first message didn't go in: still starting",
+          );
+        });
+
+        test(
+          'then the refusal precedes the new page without keeping obsolete history.',
+          () {
+            expect(result.items.map((item) => item.id), [
+              'live:task:1',
+              'm10',
+              'm11',
+            ]);
+          },
+        );
+      });
+    },
+  );
 
   group('Given an older page request pending during a stream reconnect,', () {
     const chat = ChatId(2);

@@ -270,6 +270,42 @@ void main() {
     expect(approval.kind, ApprovalKind.hook);
   });
 
+  test('Given a live key notice from the server, '
+      'when the app maps it, '
+      'then it is marked as absent from history pages.', () {
+    final item = itemOf(
+      itemOfKind(
+        wire.ChatItemKind.notice,
+        text: 'You pressed Esc',
+      ).copyWith(id: 'live:key:3'),
+    );
+
+    expect((item as Notice).live, isTrue);
+  });
+
+  test('Given a live notice that a first message did not go in, '
+      'when the app maps it, '
+      'then it is marked as absent from history pages.', () {
+    final item = itemOf(
+      itemOfKind(
+        wire.ChatItemKind.notice,
+        text: "Your first message didn't go in: still starting",
+      ).copyWith(id: 'live:task:1'),
+    );
+
+    expect((item as Notice).live, isTrue);
+  });
+
+  test('Given a notice written in the agent\'s transcript, '
+      'when the app maps it, '
+      'then it is marked as available on history pages.', () {
+    final item = itemOf(
+      itemOfKind(wire.ChatItemKind.notice, text: 'Compacting conversation'),
+    );
+
+    expect((item as Notice).live, isFalse);
+  });
+
   group('Given transcript items,', () {
     test('when the app maps a message of yours the agent hasn\'t taken, '
         'then it is your message, queued.', () {

@@ -274,7 +274,7 @@ void main() {
       threads: {
         ChatState.designPages.id: [
           asked('Draw the Projects view.'),
-          queued('q:1', 'And the same in dark theme.'),
+          queued('live:q:1', 'And the same in dark theme.'),
         ],
       },
     );
@@ -303,7 +303,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
       backend.write(ChatState.designPages.id, [
-        queued('q:1', 'And the same in dark theme.'),
+        queued('live:q:1', 'And the same in dark theme.'),
       ]);
       await deliver(tester);
       await tester.pump(motionLimit);
@@ -311,7 +311,7 @@ void main() {
       backend.write(
         ChatState.designPages.id,
         [taken('m:1', 'And the same in dark theme.')],
-        gone: ['q:1'],
+        gone: ['live:q:1'],
       );
       await deliver(tester);
       final first = shownOf(tester, 'And the same in dark theme.');
@@ -334,7 +334,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
       backend.write(ChatState.designPages.id, [
-        queued('q:1', 'And the same in dark theme.'),
+        queued('live:q:1', 'And the same in dark theme.'),
       ]);
       await deliver(tester);
       await tester.pump(motionLimit);
@@ -352,7 +352,7 @@ void main() {
       backend.write(
         ChatState.designPages.id,
         [taken('m:1', 'And the same in dark theme.')],
-        gone: ['q:1'],
+        gone: ['live:q:1'],
       );
       await deliver(tester);
       await tester.pump(midMotion);
@@ -387,7 +387,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
       backend.write(ChatState.designPages.id, [
-        queued('q:1', 'And the same in dark theme.'),
+        queued('live:q:1', 'And the same in dark theme.'),
       ]);
       await deliver(tester);
       await tester.pump(motionLimit);
@@ -395,7 +395,7 @@ void main() {
       backend.write(
         ChatState.designPages.id,
         [taken('m:1', 'And the same in dark theme.')],
-        gone: ['q:1'],
+        gone: ['live:q:1'],
       );
       await deliver(tester);
       await tester.pump(motionLimit);
@@ -421,12 +421,12 @@ void main() {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.designPages.id);
         backend.write(ChatState.designPages.id, [
-          queued('q:1', 'And the same in dark theme.'),
+          queued('live:q:1', 'And the same in dark theme.'),
         ]);
         await deliver(tester);
         await tester.pump(motionLimit);
 
-        backend.write(ChatState.designPages.id, const [], gone: ['q:1']);
+        backend.write(ChatState.designPages.id, const [], gone: ['live:q:1']);
         await deliver(tester);
         backend.write(ChatState.designPages.id, [
           taken('m:1', 'And the same in dark theme.'),
@@ -451,14 +451,14 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
       backend.write(ChatState.designPages.id, [
-        queued('q:1', 'And the same in dark theme.'),
+        queued('live:q:1', 'And the same in dark theme.'),
       ]);
       await deliver(tester);
       await tester.pump(motionLimit);
       backend.write(
         ChatState.designPages.id,
         [taken('m:1', 'And the same in dark theme.')],
-        gone: ['q:1'],
+        gone: ['live:q:1'],
       );
       await deliver(tester);
       await tester.pump(motionLimit);
@@ -490,13 +490,13 @@ void main() {
     'Given your message queued in Design pages, whose agent is slow to stop,',
     () {
       testWidgets('when you tap Interrupt and send twice, '
-          'then the stop key is pressed once.', (tester) async {
+          'then the stop key is pressed each time.', (tester) async {
         final backend = SlowStops(
           chats: ChatState.chats,
           threads: {
             ChatState.designPages.id: [
               asked('Draw the Projects view.'),
-              queued('q:1', 'And the same in dark theme.'),
+              queued('live:q:1', 'And the same in dark theme.'),
             ],
           },
         );
@@ -508,7 +508,10 @@ void main() {
         await tester.tap(find.text('Interrupt and send'));
         await tester.pump();
 
-        expect(backend.interrupted, [ChatState.designPages.id]);
+        expect(backend.interrupted, [
+          ChatState.designPages.id,
+          ChatState.designPages.id,
+        ]);
       });
 
       testWidgets('when you tap Interrupt and send and the agent takes it, '
@@ -520,7 +523,7 @@ void main() {
           threads: {
             ChatState.designPages.id: [
               asked('Draw the Projects view.'),
-              queued('q:1', 'And the same in dark theme.'),
+              queued('live:q:1', 'And the same in dark theme.'),
             ],
           },
         );
@@ -533,9 +536,9 @@ void main() {
           ChatState.designPages.id,
           [
             taken('m:1', 'And the same in dark theme.'),
-            queued('q:2', 'Then the phone width.'),
+            queued('live:q:2', 'Then the phone width.'),
           ],
-          gone: ['q:1'],
+          gone: ['live:q:1'],
         );
         await deliver(tester);
         await tester.pump(motionLimit);
@@ -548,47 +551,52 @@ void main() {
         ]);
       });
 
-      testWidgets('when you tap Interrupt and send, open a new chat, '
-          'come back and tap it again, '
-          'then the stop key is pressed once.', (tester) async {
-        final backend = SlowStops(
-          chats: ChatState.chats,
-          threads: {
-            ChatState.designPages.id: [
-              asked('Draw the Projects view.'),
-              queued('q:1', 'And the same in dark theme.'),
-            ],
-          },
-        );
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.designPages.id);
-        await tester.tap(find.text('Interrupt and send'));
-        await tester.pump();
-        await tapPlus(tester);
-        await tester.pump(motionLimit);
-        await tester.pump();
+      testWidgets(
+        'when you tap Interrupt and send and return from a new chat to tap it again, '
+        'then the stop key is pressed each time.',
+        (tester) async {
+          final backend = SlowStops(
+            chats: ChatState.chats,
+            threads: {
+              ChatState.designPages.id: [
+                asked('Draw the Projects view.'),
+                queued('live:q:1', 'And the same in dark theme.'),
+              ],
+            },
+          );
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          await tester.tap(find.text('Interrupt and send'));
+          await tester.pump();
+          await tapPlus(tester);
+          await tester.pump(motionLimit);
+          await tester.pump();
 
-        await showChat(tester, ChatState.designPages.id);
-        await tester.tap(find.text('Interrupt and send'));
-        await tester.pump();
+          await showChat(tester, ChatState.designPages.id);
+          await tester.tap(find.text('Interrupt and send'));
+          await tester.pump();
 
-        expect(backend.interrupted, [ChatState.designPages.id]);
-      });
+          expect(backend.interrupted, [
+            ChatState.designPages.id,
+            ChatState.designPages.id,
+          ]);
+        },
+      );
     },
   );
 
   testWidgets(
     'Given two messages queued in Design pages, whose agent is slow to stop, '
     'when you tap the Interrupt and send of each, '
-    'then the stop key is pressed once.',
+    'then the stop key is pressed for each.',
     (tester) async {
       final backend = SlowStops(
         chats: ChatState.chats,
         threads: {
           ChatState.designPages.id: [
             asked('Draw the Projects view.'),
-            queued('q:1', 'And the same in dark theme.'),
-            queued('q:2', 'Then the phone width.'),
+            queued('live:q:1', 'And the same in dark theme.'),
+            queued('live:q:2', 'Then the phone width.'),
           ],
         },
       );
@@ -600,7 +608,10 @@ void main() {
       await tester.tap(find.text('Interrupt and send').last);
       await tester.pump();
 
-      expect(backend.interrupted, [ChatState.designPages.id]);
+      expect(backend.interrupted, [
+        ChatState.designPages.id,
+        ChatState.designPages.id,
+      ]);
     },
   );
 
@@ -614,7 +625,7 @@ void main() {
           threads: {
             ChatState.designPages.id: [
               asked('Draw the Projects view.'),
-              queued('q:1', 'And the same in dark theme.'),
+              queued('live:q:1', 'And the same in dark theme.'),
             ],
           },
         );
@@ -634,7 +645,7 @@ void main() {
           threads: {
             ChatState.designPages.id: [
               asked('Draw the Projects view.'),
-              queued('q:1', 'And the same in dark theme.'),
+              queued('live:q:1', 'And the same in dark theme.'),
             ],
           },
         );
@@ -667,7 +678,7 @@ void main() {
       threads: {
         ChatState.designPages.id: [
           asked('Draw the Projects view.'),
-          queued('q:1', 'And the same in dark theme.'),
+          queued('live:q:1', 'And the same in dark theme.'),
         ],
       },
     );
@@ -677,7 +688,7 @@ void main() {
     backend.write(
       ChatState.designPages.id,
       [taken('m:1', 'And the same in dark theme.')],
-      gone: ['q:1'],
+      gone: ['live:q:1'],
     );
     await deliver(tester);
     await tester.pump();

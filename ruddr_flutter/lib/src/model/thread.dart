@@ -114,13 +114,19 @@ final class Artifact extends ThreadItem {
 /// transcript doesn't hold it: the window draws it from the chat's
 /// approvals, live only.
 final class Asked extends ThreadItem {
-  Asked(this.approval, {this.wentAt, this.unansweredSince})
+  Asked(this.approval, {this.wentAt, this.lineAt, this.unansweredSince})
     : super(id: 'ask:${approval.id}', at: approval.requestedAt);
 
   final Approval approval;
 
   /// When it went, answered or expired, or null while it waits.
   final DateTime? wentAt;
+
+  /// Once it went, the time its line takes among the transcript's items:
+  /// that of the latest line the chat had as it went, as far as the window
+  /// knew, so that the line stays where its card was, under what it asked
+  /// about.
+  final DateTime? lineAt;
 
   /// Whether it went.
   bool get went => wentAt != null;

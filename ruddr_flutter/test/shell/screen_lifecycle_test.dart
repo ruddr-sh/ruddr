@@ -68,9 +68,10 @@ class LiveKeys extends FakeBackend {
       ThreadChange(
         items: [
           Notice(
-            id: 'key:${pressed.length}',
+            id: 'live:key:${pressed.length}',
             at: FailedState.drawnAt,
             text: 'You pressed Esc',
+            live: true,
           ),
         ],
       ),

@@ -77,7 +77,18 @@ class ThreadView extends HookConsumerWidget {
       return key;
     }
 
-    final keyed = [for (final entry in entries) (keyOf(entry), entry)];
+    // A message you queued that leaves the thread without its message, such
+    // as one the agent took whose message never came, folds away where it
+    // was while what's below glides up (motion.md).
+    final drawn = useRef(const <(String, ThreadEntry)>[]);
+    final folded = useMemoized(() => <String>{});
+    final refold = useState(0);
+    final (keyed, leaving) = _withLeaving(
+      [for (final entry in entries) (keyOf(entry), entry)],
+      drawn: drawn.value,
+      folded: folded,
+    );
+    drawn.value = keyed;
 
     // The agent's bubbles are stamped with when they came, and the days to
     // when Claude deletes the chat's history are counted each midnight.
@@ -145,23 +156,13 @@ class ThreadView extends HookConsumerWidget {
     final live = working
         ? keyed.lastIndexWhere((each) => !_waits(each.$2))
         : -1;
-    // Interrupt and send presses the stop key once for what waits, set
-    // before the call: pressed twice, Claude opens its rewind. Once that has
-    // gone in, it can again.
-    final waits = {
-      for (final entry in entries)
-        if (_waits(entry)) entry.id,
-    };
-    final pressedFor = ref.watch(interruptsProvider)[chat.id] ?? const {};
-    final pressed = waits.any(pressedFor.contains);
-    final interrupts = ref.read(interruptsProvider.notifier);
+    // Interrupt and send presses the stop key each time it's tapped, as Esc
+    // does in the TUI (SPEC §9.6): Claude sends what you queued as the next
+    // turn.
     Future<void> interrupt() async {
-      if (!interrupts.press(chat.id, waits)) return;
       try {
         await ref.read(backendProvider).interrupt(chat.id);
       } catch (error, stack) {
-        // Pressed in vain, it can be pressed again.
-        interrupts.release(chat.id);
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -245,12 +246,17 @@ class ThreadView extends HookConsumerWidget {
                             key: ValueKey(key),
                             entry: entry,
                             arrived: arrived,
+                            leaving: leaving.contains(key),
                             first: place == last,
                             live: last - place == live,
                             now: now,
                             arrivals: thread.arrived,
                             chat: chat,
-                            onInterrupt: pressed ? null : interrupt,
+                            onInterrupt: interrupt,
+                            onLeft: () {
+                              folded.add(key);
+                              refold.value++;
+                            },
                           );
                         },
                         childCount: keyed.length,
@@ -272,19 +278,52 @@ class ThreadView extends HookConsumerWidget {
 /// Whether [entry] is a message you queued, which waits at the thread's foot.
 bool _waits(ThreadEntry entry) => entry is Bubble && entry.queued;
 
+/// [keyed] with each message you queued that [drawn] showed and that left
+/// since, kept where it was, after the piece it followed, until it has
+/// [folded] away, and the keys of those it keeps.
+(List<(String, ThreadEntry)>, Set<String>) _withLeaving(
+  List<(String, ThreadEntry)> keyed, {
+  required List<(String, ThreadEntry)> drawn,
+  required Set<String> folded,
+}) {
+  final shown = {for (final (key, _) in keyed) key};
+  final kept = <String?, List<(String, ThreadEntry)>>{};
+  final leaving = <String>{};
+  String? after;
+  for (final (key, entry) in drawn) {
+    if (shown.contains(key)) {
+      after = key;
+    } else if (_waits(entry) && !folded.contains(key)) {
+      leaving.add(key);
+      (kept[after] ??= []).add((key, entry));
+    }
+  }
+  folded.clear();
+  if (kept.isEmpty) return (keyed, leaving);
+  return (
+    [
+      ...?kept[null],
+      for (final each in keyed) ...[each, ...?kept[each.$1]],
+    ],
+    leaving,
+  );
+}
+
 /// One piece of the thread, which opens in when it [arrived] while the chat
-/// was open.
+/// was open, and folds away once it is [leaving].
 class _Entry extends StatefulWidget {
   const _Entry({
     super.key,
     required this.entry,
     required this.arrived,
+    required this.leaving,
     required this.first,
     required this.live,
     required this.now,
     required this.arrivals,
     required this.chat,
     this.onInterrupt,
+    this.onLeft,
   });
 
   final ThreadEntry entry;
@@ -292,6 +331,12 @@ class _Entry extends StatefulWidget {
   /// The chat it is in, whose Allow?s and stops its cards answer.
   final Chat chat;
   final bool arrived;
+
+  /// Whether it left the thread, so that it folds away where it is.
+  final bool leaving;
+
+  /// Called once it has folded away, after the frame it did.
+  final VoidCallback? onLeft;
 
   /// The items that arrived while the chat was open.
   final Set<String> arrivals;
@@ -304,8 +349,7 @@ class _Entry extends StatefulWidget {
 
   final DateTime now;
 
-  /// Ends the agent's turn, so that what you queued goes in, unless it was
-  /// just pressed.
+  /// Ends the agent's turn, so that what you queued goes in.
   final VoidCallback? onInterrupt;
 
   @override
@@ -313,17 +357,51 @@ class _Entry extends StatefulWidget {
 }
 
 class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
-  late final _open = AnimationController(
-    vsync: this,
-    value: widget.arrived ? 0 : 1,
-  );
+  late final _open =
+      AnimationController(vsync: this, value: widget.arrived ? 0 : 1)
+        ..addStatusListener((status) {
+          if (status.isDismissed) _folded();
+        });
   late final _opening = Motion.curved(_open);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _open.duration = Motion.of(context).medium;
-    if (_open.isDismissed) _open.forward();
+    if (widget.leaving) {
+      _fold();
+    } else if (_open.isDismissed) {
+      _open.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_Entry oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.leaving == oldWidget.leaving) return;
+    if (widget.leaving) {
+      _fold();
+    } else {
+      _open.forward();
+    }
+  }
+
+  /// Folds it away where it is, unless it is folding already.
+  void _fold() {
+    if (_open.status == AnimationStatus.reverse) return;
+    _open.reverse();
+    // Under reduced motion it folds at once, and one that started open never
+    // reported it, so its listener heard nothing.
+    if (_open.isDismissed) _folded();
+  }
+
+  /// Tells the thread, once it has folded away, after the frame, so that the
+  /// thread builds without it.
+  void _folded() {
+    if (!widget.leaving) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.leaving) widget.onLeft?.call();
+    });
   }
 
   @override
@@ -394,8 +472,7 @@ class BubbleView extends StatefulWidget {
   /// The items that arrived while the chat was open.
   final Set<String> arrivals;
 
-  /// Ends the agent's turn, so that a queued message goes in, unless it was
-  /// just pressed.
+  /// Ends the agent's turn, so that a queued message goes in.
   final VoidCallback? onInterrupt;
 
   @override
