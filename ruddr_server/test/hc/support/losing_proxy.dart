@@ -53,6 +53,11 @@ final class LosingProxy {
       return;
     }
     _sockets.addAll([client, core]);
+    // A write to a peer that reset fails through done: the proxy closes
+    // both ends anyway.
+    for (final socket in [client, core]) {
+      unawaited(socket.done.then<void>((_) {}, onError: (Object _) {}));
+    }
     final losing = _armed;
     _armed = false;
     if (!losing) {

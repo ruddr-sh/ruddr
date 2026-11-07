@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import 'fold.dart';
 
 /// A column whose children move from where they were to where they go
 /// (motion.md): one that changes place glides there, a new one opens in at its
@@ -223,7 +224,9 @@ class _GlideColumnState extends State<GlideColumn>
             id: item.key,
             child: SizeTransition(
               sizeFactor: item.size,
-              alignment: Alignment.topLeft,
+              // It keeps its top as it opens or folds, or its foot under a
+              // RestsOnFoot.
+              alignment: RestsOnFoot.alignmentOf(context),
               child: Padding(
                 padding: EdgeInsets.only(top: widget.gap),
                 child: item.child,

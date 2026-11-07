@@ -4,7 +4,8 @@ import '../theme/motion.dart';
 
 /// What arrives opens in place, and what leaves folds away in place, while
 /// what's below glides (motion.md). A child opens; null folds the last one
-/// away.
+/// away. It keeps its top as it opens or folds, or its foot under a
+/// [RestsOnFoot], so that what it shows stays where it is either way.
 class Fold extends StatefulWidget {
   const Fold({super.key, this.child});
 
@@ -12,6 +13,26 @@ class Fold extends StatefulWidget {
 
   @override
   State<Fold> createState() => _FoldState();
+}
+
+/// Tells what opens or folds under it that its column rests on its foot, as
+/// the thread rests on its newest line (motion.md, The thread): what's above
+/// glides as something opens or folds there, so each keeps its foot and stays
+/// where it is. Elsewhere each keeps its top.
+class RestsOnFoot extends InheritedWidget {
+  const RestsOnFoot({super.key, required super.child});
+
+  /// Whether the column [context] is in rests on its foot.
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<RestsOnFoot>() != null;
+
+  /// The edge what opens or folds at [context] keeps: its foot under a
+  /// [RestsOnFoot], its top elsewhere.
+  static Alignment alignmentOf(BuildContext context) =>
+      of(context) ? Alignment.bottomLeft : Alignment.topLeft;
+
+  @override
+  bool updateShouldNotify(RestsOnFoot oldWidget) => false;
 }
 
 class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
@@ -61,7 +82,7 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
     if (shown == null) return const SizedBox.shrink();
     return SizeTransition(
       sizeFactor: _size,
-      alignment: Alignment.topLeft,
+      alignment: RestsOnFoot.alignmentOf(context),
       child: shown,
     );
   }

@@ -25,6 +25,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.createdAt,
     this.endedAt,
     String? avatarSeed,
+    this.name,
+    this.sessionId,
   }) : avatarSeed = avatarSeed ?? 'chat';
 
   factory Chat({
@@ -35,6 +37,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required DateTime createdAt,
     DateTime? endedAt,
     String? avatarSeed,
+    String? name,
+    String? sessionId,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -52,6 +56,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
       avatarSeed: jsonSerialization['avatarSeed'] as String?,
+      name: jsonSerialization['name'] as String?,
+      sessionId: jsonSerialization['sessionId'] as String?,
     );
   }
 
@@ -81,6 +87,15 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// so it has one; a launch always sets the seed.
   String avatarSeed;
 
+  /// Its own name, which the rail shows over the agent's title: a session
+  /// brought in is named after its first message (SPEC §8.5).
+  String? name;
+
+  /// The session it brings in (SPEC §8.5), Claude's session id or Codex's
+  /// thread id: the chat holds it from the request on, until it ends
+  /// without its agent having run.
+  String? sessionId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -95,6 +110,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? createdAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
     String? avatarSeed,
+    String? name,
+    String? sessionId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -107,6 +124,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
       'avatarSeed': avatarSeed,
+      if (name != null) 'name': name,
+      if (sessionId != null) 'sessionId': sessionId,
     };
   }
 
@@ -121,6 +140,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
       'avatarSeed': avatarSeed,
+      if (name != null) 'name': name,
+      if (sessionId != null) 'sessionId': sessionId,
     };
   }
 
@@ -163,6 +184,8 @@ class _ChatImpl extends Chat {
     required DateTime createdAt,
     DateTime? endedAt,
     String? avatarSeed,
+    String? name,
+    String? sessionId,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -171,6 +194,8 @@ class _ChatImpl extends Chat {
          createdAt: createdAt,
          endedAt: endedAt,
          avatarSeed: avatarSeed,
+         name: name,
+         sessionId: sessionId,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -185,6 +210,8 @@ class _ChatImpl extends Chat {
     DateTime? createdAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
     String? avatarSeed,
+    Object? name = _Undefined,
+    Object? sessionId = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -194,6 +221,8 @@ class _ChatImpl extends Chat {
       createdAt: createdAt ?? this.createdAt,
       endedAt: endedAt is _is.UndefinedSentinel ? this.endedAt : endedAt,
       avatarSeed: avatarSeed ?? this.avatarSeed,
+      name: name is String? ? name : this.name,
+      sessionId: sessionId is String? ? sessionId : this.sessionId,
     );
   }
 }
@@ -234,6 +263,16 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.avatarSeed,
     value,
   );
+
+  _is.ColumnValue<String, String> name(String? value) => _is.ColumnValue(
+    table.name,
+    value,
+  );
+
+  _is.ColumnValue<String, String> sessionId(String? value) => _is.ColumnValue(
+    table.sessionId,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -265,6 +304,14 @@ class ChatTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    name = _is.ColumnString(
+      'name',
+      this,
+    );
+    sessionId = _is.ColumnString(
+      'sessionId',
+      this,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -288,6 +335,15 @@ class ChatTable extends _is.Table<int?> {
   /// so it has one; a launch always sets the seed.
   late final _is.ColumnString avatarSeed;
 
+  /// Its own name, which the rail shows over the agent's title: a session
+  /// brought in is named after its first message (SPEC §8.5).
+  late final _is.ColumnString name;
+
+  /// The session it brings in (SPEC §8.5), Claude's session id or Codex's
+  /// thread id: the chat holds it from the request on, until it ends
+  /// without its agent having run.
+  late final _is.ColumnString sessionId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -297,6 +353,8 @@ class ChatTable extends _is.Table<int?> {
     createdAt,
     endedAt,
     avatarSeed,
+    name,
+    sessionId,
   ];
 }
 

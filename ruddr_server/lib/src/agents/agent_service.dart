@@ -13,13 +13,15 @@ import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import 'agent_views.dart';
 import 'launch_recipe.dart';
+import 'outside_sessions.dart';
 import 'screen_keys.dart';
 
-/// An information line about [agentId] that only the live tail brings, for
-/// the watchers of [chatId], the chat the agent belonged to then (SPEC
-/// §12.3): a key pressed in its terminal, or a first task that didn't go in.
+/// An information line that only the live tail brings, for the watchers of
+/// [chatId] (SPEC §12.3): a key pressed in [agentId]'s terminal, in the chat
+/// the agent belonged to then, a first task that didn't go in, or a session
+/// coming in that waits to stop where it runs (§8.5), with no agent yet.
 /// Its id starts with `live:`.
-typedef LiveLine = ({String agentId, int chatId, ChatItem line});
+typedef LiveLine = ({String? agentId, int chatId, ChatItem line});
 
 /// Runs [action] with a database session, and closes it if it opened one.
 typedef WithSession =
@@ -43,6 +45,8 @@ final class AgentService {
     this.runTimeout = const Duration(seconds: 60),
     this.dialogAfter = defaultDialogAfter,
     this.movedPastAfter = defaultMovedPastAfter,
+    this.outside,
+    this.sessionPoll = const Duration(milliseconds: 500),
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -78,6 +82,13 @@ final class AgentService {
 
   /// The server's home, which a leading `~` in a launch's folder names.
   final String? home;
+
+  /// The sessions that ran outside the app, which can come in (§8.5); none
+  /// without it.
+  final OutsideSessions? outside;
+
+  /// How often a session coming in is looked at while it runs outside.
+  final Duration sessionPoll;
 
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
@@ -115,6 +126,14 @@ final class AgentService {
   /// Counts the live lines, so each line's id is its own even when the
   /// clock steps back.
   var _liveSequence = 0;
+
+  /// The sessions coming in whose chat row isn't written yet: from then on
+  /// the row holds each, on disk (§8.5).
+  final _bringing = <String>{};
+
+  /// The line each chat coming in shows while its session stops outside.
+  final _waiting = <int, ChatItem>{};
+  var _closed = false;
   StreamSubscription<HcChange>? _changes;
 
   /// Loads the chat rows and starts following hc.
@@ -129,6 +148,7 @@ final class AgentService {
 
   /// Stops following hc, and ends the fleet streams.
   Future<void> close() async {
+    _closed = true;
     await _changes?.cancel();
     for (final timer in _readiness.values) {
       timer.cancel();
@@ -179,9 +199,35 @@ final class AgentService {
       _views.values.where((view) => view.chatId == chatId).firstOrNull;
 
   /// Each line only the live tail brings, since the transcript doesn't hold
-  /// it: a key the screen view pressed, as it went in, and a first task
-  /// that didn't go in (§12.3).
+  /// it: a key the screen view pressed, as it went in, a first task that
+  /// didn't go in (§12.3), and a session coming in that waits to stop
+  /// outside, or didn't come in (§8.5).
   Stream<LiveLine> get liveLines => _liveLines.stream;
+
+  /// The line a chat bringing a session in shows in its `resync` (§8.5):
+  /// while the session stops outside, that it waits; once the chat ended
+  /// before its agent ran, as after a restart during the wait, that the
+  /// session can be brought in again. Null for any other chat.
+  ChatItem? bringLine(int chatId) {
+    final waiting = _waiting[chatId];
+    if (waiting != null) return waiting;
+    final chat = _chats[chatId];
+    final endedAt = chat?.endedAt;
+    if (chat?.sessionId == null || chat?.hcAddress != null || endedAt == null) {
+      return null;
+    }
+    return ChatItem(
+      id: 'live:bring:$chatId:ended',
+      kind: ChatItemKind.notice,
+      text:
+          'Bringing this session in didn\'t finish: it can be brought in '
+          'again',
+      truncated: false,
+      running: false,
+      queued: false,
+      at: endedAt.toUtc(),
+    );
+  }
 
   void _announce(Chat chat) {
     if (!_chatChanges.isClosed) _chatChanges.add(chat);
@@ -201,6 +247,14 @@ final class AgentService {
   /// that doesn't exist is refused as invalid. The chat keeps the request's
   /// avatar seed, or one drawn here when it has none (§12.2).
   ///
+  /// With a session, the agent resumes it (§8.5): one of the folder's that
+  /// no chat holds, with no first message. Refused: a session a chat holds
+  /// (`invalid`), one whose transcript isn't in the folder (`notFound`),
+  /// and a Claude session that runs, or may (`running`), unless the request
+  /// asks to stop it. Then the chat exists at once, says it waits, and the
+  /// session's process ends once its record says it's idle, before the
+  /// launch. The chat is named after the session's first message.
+  ///
   /// Only hc's refusal removes the chat row (§12.3). When its answer is
   /// lost, hc may have run the agent: the row stays, and the launch returns
   /// the agent hc already reported, or fails naming the chat its agent will
@@ -219,31 +273,81 @@ final class AgentService {
         message: 'no folder at $cwd',
       );
     }
-    final chat = await withSession(
-      (session) => Chat.db.insertRow(
-        session,
-        Chat(
-          agentKind: request.kind,
-          cwd: cwd,
-          createdAt: _now(),
-          avatarSeed: switch (request.avatarSeed) {
-            final seed? when seed.isNotEmpty => seed,
-            _ => _drawSeed(),
-          },
+    final session = request.session;
+    final stop = request.stop ?? false;
+    if (session == null && stop) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'stop is for a session coming in: name the session',
+      );
+    }
+    final coming = session == null
+        ? null
+        : await _toBringIn(request, cwd, session);
+    final Chat chat;
+    try {
+      chat = await withSession(
+        (db) => Chat.db.insertRow(
+          db,
+          Chat(
+            agentKind: request.kind,
+            cwd: cwd,
+            createdAt: _now(),
+            avatarSeed: switch (request.avatarSeed) {
+              final seed? when seed.isNotEmpty => seed,
+              _ => _drawSeed(),
+            },
+            name: coming?.found.firstMessage,
+            // The hold on the session, on disk from here (§8.5).
+            sessionId: session,
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      if (session != null) _bringing.remove(session);
+    }
     _chats[chat.id!] = chat;
     _launching.add(chat.id!);
+    final running = coming?.run;
+    if (running != null) {
+      // The chat exists from the request on, while its session stops.
+      _announce(chat);
+      try {
+        await _stopOutside(chat.id!, session!, running);
+      } on Object catch (error) {
+        _launching.remove(chat.id);
+        _didNotComeIn(chat.id!, error);
+        throw _agentError(error) ?? error;
+      }
+    }
     final recipe = LaunchRecipe.forAgent(
       kind: request.kind,
       chatId: chat.id!,
       hooksDirectory: hooksDirectory,
-      model: request.model,
+      model: _given(request.model),
+      effort: _given(request.effort),
+      session: session,
     );
     // The first task goes in once the agent is ready, not in argv (§8.3).
     if (request.task case final task? when task.isNotEmpty) {
       _firstTasks[chat.id!] = task;
+    }
+    // A label that came while the server looked, read with nothing awaited
+    // before the launch: never two agents on one session (§8.5).
+    final labelled = session == null ? null : _labelHolderOf(session);
+    if (labelled != null) {
+      _launching.remove(chat.id);
+      final error = AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'session $session is $labelled',
+      );
+      if (running != null) {
+        _didNotComeIn(chat.id!, error);
+      } else {
+        _chats.remove(chat.id);
+        await withSession((db) => Chat.db.deleteRow(db, chat));
+      }
+      throw error;
     }
     final HcTerminal terminal;
     try {
@@ -258,8 +362,14 @@ final class AgentService {
       _launching.remove(chat.id);
       if (_refused(error)) {
         _firstTasks.remove(chat.id);
-        _chats.remove(chat.id);
-        await withSession((session) => Chat.db.deleteRow(session, chat));
+        if (running != null) {
+          // Shown since the request, and its session stopped outside: it
+          // stays, ended.
+          _didNotComeIn(chat.id!, error);
+        } else {
+          _chats.remove(chat.id);
+          await withSession((db) => Chat.db.deleteRow(db, chat));
+        }
         throw _agentError(error) ?? error;
       }
       return await _lost(chat.id!, error);
@@ -268,8 +378,8 @@ final class AgentService {
     // Only the address: the terminal may have ended already, and its end
     // writes endedAt on its own.
     await withSession(
-      (session) => Chat.db.updateRow(
-        session,
+      (db) => Chat.db.updateRow(
+        db,
         chat.copyWith(hcAddress: terminal.address),
         columns: (t) => [t.hcAddress],
       ),
@@ -284,6 +394,251 @@ final class AgentService {
           dialogAfter: dialogAfter,
           movedPastAfter: movedPastAfter,
         );
+  }
+
+  /// [value], or null when it is empty.
+  static String? _given(String? value) =>
+      value == null || value.isEmpty ? null : value;
+
+  /// The checks of a session coming in (§8.5), which hold it from here:
+  /// its transcript in [cwd], and, for Claude, whether it runs.
+  Future<({FoundSession found, ClaudeRun? run})> _toBringIn(
+    LaunchRequest request,
+    String cwd,
+    String session,
+  ) async {
+    AgentException refused(AgentErrorKind kind, String message) =>
+        AgentException(kind: kind, message: message);
+    final outside = this.outside;
+    if (outside == null) {
+      throw refused(
+        AgentErrorKind.invalid,
+        'this server reads no agent\'s sessions',
+      );
+    }
+    if (request.task case final task? when task.isNotEmpty) {
+      throw refused(
+        AgentErrorKind.invalid,
+        'a session comes in without a first message',
+      );
+    }
+    if (!OutsideSessions.sessionIdPattern.hasMatch(session)) {
+      throw refused(AgentErrorKind.invalid, 'not a session id: $session');
+    }
+    final kind = request.kind;
+    if (kind == AgentKind.codex && (request.stop ?? false)) {
+      throw refused(
+        AgentErrorKind.invalid,
+        'Codex keeps no record of a running session: stop it where it '
+        'runs, then bring it in',
+      );
+    }
+    if (_bringing.contains(session)) {
+      throw refused(
+        AgentErrorKind.invalid,
+        'session $session is coming in already',
+      );
+    }
+    _bringing.add(session);
+    try {
+      final holder = await _holderOf(session);
+      if (holder != null) {
+        throw refused(AgentErrorKind.invalid, 'session $session is $holder');
+      }
+      final found = await outside.find(kind, cwd, session);
+      if (found == null) {
+        throw refused(AgentErrorKind.notFound, 'no session $session in $cwd');
+      }
+      if (kind != AgentKind.claude) return (found: found, run: null);
+      final run = (await outside.claudeRuns()).of(session);
+      switch (run.state) {
+        case SessionState.notRunning:
+          return (found: found, run: null);
+        case SessionState.runningIdle || SessionState.runningBusy
+            when request.stop ?? false:
+          return (found: found, run: run);
+        case SessionState.runningIdle || SessionState.runningBusy:
+          final doing = run.state == SessionState.runningIdle ? 'idle' : 'busy';
+          throw refused(
+            AgentErrorKind.running,
+            'session $session runs in process ${run.pid}, $doing: stop it '
+            'there, or bring it in with stop',
+          );
+        case SessionState.unknown:
+          throw refused(
+            AgentErrorKind.running,
+            'can\'t tell whether session $session runs: '
+            '${run.unknownBecause}',
+          );
+      }
+    } on Object {
+      _bringing.remove(session);
+      rethrow;
+    }
+  }
+
+  /// What holds [session] (§8.5), as "chat 12's", or null: a terminal of
+  /// the app labelled with it, a chat whose row brings it in, or a chat's
+  /// transcript row.
+  Future<String?> _holderOf(String session) async {
+    final held = _labelHolderOf(session) ?? _chatHolderOf(session);
+    if (held != null) return held;
+    final row = await withSession(
+      (db) => ChatTranscript.db.findFirstRow(
+        db,
+        where: (t) => t.sessionId.equals(session),
+      ),
+    );
+    return row == null ? null : 'chat ${row.chatId}\'s';
+  }
+
+  /// The app's terminal labelled with [session], as its holder, or null:
+  /// read from the mirror, with nothing awaited.
+  String? _labelHolderOf(String session) {
+    for (final terminal in gateway.terminals.values) {
+      if (!terminal.labels.containsKey('command.s.$session')) continue;
+      final chatId = chatIdOf(terminal);
+      return _chats.containsKey(chatId)
+          ? 'chat $chatId\'s'
+          : 'running in the app\'s terminal ${terminal.address}';
+    }
+    return null;
+  }
+
+  /// The chat whose row brings [session] in and still holds it, as its
+  /// holder, or null: "coming in already" while that chat's launch hasn't
+  /// had hc's answer, as while the session stops outside.
+  String? _chatHolderOf(String session) {
+    for (final chat in _chats.values) {
+      if (chat.sessionId != session || !_holds(chat)) continue;
+      return _launching.contains(chat.id)
+          ? 'coming in already'
+          : 'chat ${chat.id}\'s';
+    }
+    return null;
+  }
+
+  /// Whether [chat] holds the session its row names: until it ends, and
+  /// after, once its agent ran; one that ended before its agent ran, as a
+  /// failed stop or a restart during the wait leaves it, holds it no more,
+  /// unless hc reports a terminal for it.
+  bool _holds(Chat chat) =>
+      chat.endedAt == null ||
+      chat.hcAddress != null ||
+      _reportedFor(chat.id!) != null;
+
+  /// The sessions no chat holds, of [kind] in [folder] (§8.5): the newest
+  /// first, at most 20, each with its first message and when it was last
+  /// written, and for Claude whether it runs.
+  ///
+  /// Throws [AgentException] `invalid` for an unknown kind, a folder that
+  /// isn't there, or a server that reads no agent's sessions.
+  Future<List<AgentSession>> sessions(AgentKind kind, String folder) async {
+    final outside = this.outside;
+    final cwd = _folderOf(folder);
+    if (kind == AgentKind.unknown ||
+        outside == null ||
+        !cwd.startsWith('/') ||
+        !Directory(cwd).existsSync()) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: switch (kind) {
+          AgentKind.unknown => 'unknown agent kind',
+          _ when outside == null => 'this server reads no agent\'s sessions',
+          _ => 'no folder at $cwd',
+        },
+      );
+    }
+    final held = {
+      ..._bringing,
+      for (final chat in _chats.values)
+        if (chat.sessionId case final session? when _holds(chat)) session,
+      for (final terminal in gateway.terminals.values)
+        for (final label in terminal.labels.keys)
+          if (label.startsWith('command.s.'))
+            label.substring('command.s.'.length),
+      for (final row in await withSession((db) => ChatTranscript.db.find(db)))
+        row.sessionId,
+    };
+    return outside.list(kind, cwd, held: held.contains);
+  }
+
+  /// Stops [session] where it runs, as [run] first found it (§8.5): once
+  /// its record says it's idle, ends the process the record names, and
+  /// waits for it to go. Only that process, only while it is the one the
+  /// record names, and only while the record, read at once before the
+  /// signal, says it's idle; the terminal it ran in stays.
+  Future<void> _stopOutside(int chatId, String session, ClaudeRun run) async {
+    final outside = this.outside!;
+    _waiting[chatId] = _tell(
+      null,
+      chatId,
+      'bring',
+      run.state == SessionState.runningBusy
+          ? 'This session runs outside the app: it comes in here once its '
+                'turn there ends'
+          : 'This session runs outside the app: it stops there, then comes '
+                'in here',
+    );
+    try {
+      while (true) {
+        if (_closed) {
+          throw AgentException(
+            kind: AgentErrorKind.unavailable,
+            message: 'the server stopped while session $session ran outside',
+          );
+        }
+        // What the record says now, never what it said before an await.
+        final now = (await outside.claudeRuns()).of(session);
+        switch (now.state) {
+          case SessionState.notRunning:
+            return;
+          case SessionState.unknown:
+            throw AgentException(
+              kind: AgentErrorKind.running,
+              message:
+                  'can\'t tell whether session $session runs: '
+                  '${now.unknownBecause}',
+            );
+          case SessionState.runningBusy:
+            await Future<void>.delayed(sessionPoll);
+          case SessionState.runningIdle:
+            final pid = now.pid!;
+            final procStart = now.procStart!;
+            // Read again with nothing awaited before the signal: a turn
+            // that started since keeps its process.
+            if (!outside.idleNow(pid, session, procStart)) continue;
+            _log('ending process $pid, which runs session $session');
+            Process.killPid(pid, ProcessSignal.sigterm);
+            final deadline = _now().add(stopWait);
+            while (outside.startOf(pid) == procStart) {
+              if (!_now().isBefore(deadline)) {
+                throw AgentException(
+                  kind: AgentErrorKind.running,
+                  message:
+                      'process $pid, which runs session $session, didn\'t '
+                      'end within ${stopWait.inSeconds} s',
+                );
+              }
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+            }
+        }
+      }
+    } finally {
+      _waiting.remove(chatId);
+    }
+  }
+
+  /// Ends [chatId], whose session didn't come in for [error], telling its
+  /// watchers why.
+  void _didNotComeIn(int chatId, Object error) {
+    final reason = switch (error) {
+      AgentException(:final message) => message,
+      _ => _agentError(error)?.message ?? '$error',
+    };
+    _log('chat $chatId\'s session didn\'t come in: $reason');
+    _tell(null, chatId, 'bring', 'The session didn\'t come in: $reason');
+    _endChat(chatId);
   }
 
   /// Whether hc refused a launch, so it ran nothing: an error answer, or a
@@ -472,23 +827,22 @@ final class AgentService {
 
   /// Tells [chatId]'s watchers [text] about [agentId], as an information
   /// line only the live tail brings (§12.3), its id `live:`, [what], and
-  /// when.
-  void _tell(String agentId, int chatId, String what, String text) {
-    if (_liveLines.isClosed) return;
+  /// when. Returns the line.
+  ChatItem _tell(String? agentId, int chatId, String what, String text) {
     final now = _now().toUtc();
-    _liveLines.add((
-      agentId: agentId,
-      chatId: chatId,
-      line: ChatItem(
-        id: 'live:$what:${now.millisecondsSinceEpoch}:${_liveSequence++}',
-        kind: ChatItemKind.notice,
-        text: text,
-        truncated: false,
-        running: false,
-        queued: false,
-        at: now,
-      ),
-    ));
+    final line = ChatItem(
+      id: 'live:$what:${now.millisecondsSinceEpoch}:${_liveSequence++}',
+      kind: ChatItemKind.notice,
+      text: text,
+      truncated: false,
+      running: false,
+      queued: false,
+      at: now,
+    );
+    if (!_liveLines.isClosed) {
+      _liveLines.add((agentId: agentId, chatId: chatId, line: line));
+    }
+    return line;
   }
 
   /// Presses the agent's stop key (`terminal.interrupt`).

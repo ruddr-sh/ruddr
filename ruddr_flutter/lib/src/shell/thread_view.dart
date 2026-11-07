@@ -77,15 +77,18 @@ class ThreadView extends HookConsumerWidget {
       return key;
     }
 
-    // A message you queued that leaves the thread without its message, such
-    // as one the agent took whose message never came, folds away where it
-    // was while what's below glides up (motion.md).
+    // A piece that leaves the thread, such as a call the live tail takes
+    // away or a line a resync drops, folds away where it was while the rest
+    // closes in on it (motion.md). One scrolled far off goes at once.
     final drawn = useRef(const <(String, ThreadEntry)>[]);
+    final built = useMemoized(() => <String, State<_Entry>>{});
     final folded = useMemoized(() => <String>{});
     final refold = useState(0);
     final (keyed, leaving) = _withLeaving(
       [for (final entry in entries) (keyOf(entry), entry)],
       drawn: drawn.value,
+      held: {for (final item in thread.items) item.id},
+      built: built.containsKey,
       folded: folded,
     );
     drawn.value = keyed;
@@ -154,7 +157,9 @@ class ThreadView extends HookConsumerWidget {
     // What the agent works on ends the thread, above what you queued for it.
     final working = chat.state == AgentState.working;
     final live = working
-        ? keyed.lastIndexWhere((each) => !_waits(each.$2))
+        ? keyed.lastIndexWhere(
+            (each) => !_waits(each.$2) && !leaving.contains(each.$1),
+          )
         : -1;
     // Interrupt and send presses the stop key each time it's tapped, as Esc
     // does in the TUI (SPEC §9.6): Claude sends what you queued as the next
@@ -174,102 +179,111 @@ class ThreadView extends HookConsumerWidget {
       }
     }
 
-    return ShaderMask(
-      // Older messages fade out above (app.css's `.thread`).
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) => LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: const [Color(0x00000000), Color(0xFF000000)],
-        stops: [0, math.min(1, 28 / bounds.height)],
-      ).createShader(bounds),
-      child: CustomScrollView(
-        controller: scroll,
-        reverse: true,
-        slivers: [
-          SliverLayoutBuilder(
-            builder: (context, constraints) {
-              final padding = sizes.threadPadding;
-              // One column, as wide as the window lets it be (app.css's
-              // `.thread`).
-              final side = switch (sizes.threadColumn) {
-                final column? => math.max(
-                  padding.left,
-                  (constraints.crossAxisExtent - column) / 2,
-                ),
-                null => padding.left,
-              };
-              return SliverPadding(
-                padding: padding.copyWith(left: side, right: side),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    // Under everything, what you queued and the cards too,
-                    // what the server said as it ended the chat's stream.
-                    SliverToBoxAdapter(
-                      child: Fold(
-                        child: switch (ended.value) {
-                          final said? => Padding(
-                            padding: EdgeInsets.only(top: sizes.threadGap),
-                            child: InfoLineRow(glyph: Glyphs.alert, what: said),
-                          ),
-                          null => null,
-                        },
-                      ),
-                    ),
-                    // Above it, the day Claude starts deleting the chat's
-                    // history, from 15 days before (SPEC §9.1): there with
-                    // the newest page, it opens in or folds away as the day
-                    // comes near or moves off.
-                    if (thread.loaded)
+    // The thread rests on its newest line, so what opens or folds in it
+    // keeps its foot, and stays where it is as what's above glides
+    // (motion.md).
+    return RestsOnFoot(
+      child: ShaderMask(
+        // Older messages fade out above (app.css's `.thread`).
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) => LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: const [Color(0x00000000), Color(0xFF000000)],
+          stops: [0, math.min(1, 28 / bounds.height)],
+        ).createShader(bounds),
+        child: CustomScrollView(
+          controller: scroll,
+          reverse: true,
+          slivers: [
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final padding = sizes.threadPadding;
+                // One column, as wide as the window lets it be (app.css's
+                // `.thread`).
+                final side = switch (sizes.threadColumn) {
+                  final column? => math.max(
+                    padding.left,
+                    (constraints.crossAxisExtent - column) / 2,
+                  ),
+                  null => padding.left,
+                };
+                return SliverPadding(
+                  padding: padding.copyWith(left: side, right: side),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      // Under everything, what you queued and the cards too,
+                      // what the server said as it ended the chat's stream.
                       SliverToBoxAdapter(
                         child: Fold(
-                          child: switch (notice.value) {
-                            final words? => Padding(
+                          child: switch (ended.value) {
+                            final said? => Padding(
                               padding: EdgeInsets.only(top: sizes.threadGap),
                               child: InfoLineRow(
                                 glyph: Glyphs.alert,
-                                what: words,
+                                what: said,
                               ),
                             ),
                             null => null,
                           },
                         ),
                       ),
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, place) {
-                          final (key, entry) = keyed[last - place];
-                          final arrived =
-                              thread.arrived.contains(entry.id) &&
-                              opened.add(key);
-                          return _Entry(
-                            key: ValueKey(key),
-                            entry: entry,
-                            arrived: arrived,
-                            leaving: leaving.contains(key),
-                            first: place == last,
-                            live: last - place == live,
-                            now: now,
-                            arrivals: thread.arrived,
-                            chat: chat,
-                            onInterrupt: interrupt,
-                            onLeft: () {
-                              folded.add(key);
-                              refold.value++;
+                      // Above it, the day Claude starts deleting the chat's
+                      // history, from 15 days before (SPEC §9.1): there with
+                      // the newest page, it opens in or folds away as the day
+                      // comes near or moves off.
+                      if (thread.loaded)
+                        SliverToBoxAdapter(
+                          child: Fold(
+                            child: switch (notice.value) {
+                              final words? => Padding(
+                                padding: EdgeInsets.only(top: sizes.threadGap),
+                                child: InfoLineRow(
+                                  glyph: Glyphs.alert,
+                                  what: words,
+                                ),
+                              ),
+                              null => null,
                             },
-                          );
-                        },
-                        childCount: keyed.length,
-                        findChildIndexCallback: (key) =>
-                            places[(key as ValueKey<String>).value],
+                          ),
+                        ),
+                      SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, place) {
+                            final (key, entry) = keyed[last - place];
+                            final arrived =
+                                thread.arrived.contains(entry.id) &&
+                                opened.add(key);
+                            return _Entry(
+                              key: ValueKey(key),
+                              entry: entry,
+                              arrived: arrived,
+                              leaving: leaving.contains(key),
+                              built: built,
+                              first: place == last,
+                              live: last - place == live,
+                              now: now,
+                              arrivals: thread.arrived,
+                              chat: chat,
+                              onInterrupt: interrupt,
+                              onLeft: () {
+                                folded.add(key);
+                                refold.value++;
+                              },
+                            );
+                          },
+                          childCount: keyed.length,
+                          findChildIndexCallback: (key) =>
+                              places[(key as ValueKey<String>).value],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -278,12 +292,16 @@ class ThreadView extends HookConsumerWidget {
 /// Whether [entry] is a message you queued, which waits at the thread's foot.
 bool _waits(ThreadEntry entry) => entry is Bubble && entry.queued;
 
-/// [keyed] with each message you queued that [drawn] showed and that left
-/// since, kept where it was, after the piece it followed, until it has
-/// [folded] away, and the keys of those it keeps.
+/// [keyed] with each piece [drawn] showed whose items have all left the
+/// thread since, none of them [held] now, kept where it was, after the piece
+/// it followed, until it has [folded] away; and the keys of those it keeps.
+/// One that isn't [built] now, scrolled far off, goes at once, and so does
+/// one whose items another piece took in, as when two runs join.
 (List<(String, ThreadEntry)>, Set<String>) _withLeaving(
   List<(String, ThreadEntry)> keyed, {
   required List<(String, ThreadEntry)> drawn,
+  required Set<String> held,
+  required bool Function(String key) built,
   required Set<String> folded,
 }) {
   final shown = {for (final (key, _) in keyed) key};
@@ -293,7 +311,9 @@ bool _waits(ThreadEntry entry) => entry is Bubble && entry.queued;
   for (final (key, entry) in drawn) {
     if (shown.contains(key)) {
       after = key;
-    } else if (_waits(entry) && !folded.contains(key)) {
+    } else if (built(key) &&
+        !folded.contains(key) &&
+        !entry.items.any((item) => held.contains(item.id))) {
       leaving.add(key);
       (kept[after] ??= []).add((key, entry));
     }
@@ -317,6 +337,7 @@ class _Entry extends StatefulWidget {
     required this.entry,
     required this.arrived,
     required this.leaving,
+    required this.built,
     required this.first,
     required this.live,
     required this.now,
@@ -337,6 +358,9 @@ class _Entry extends StatefulWidget {
 
   /// Called once it has folded away, after the frame it did.
   final VoidCallback? onLeft;
+
+  /// The pieces built now, by key, which it joins while it is.
+  final Map<String, State<_Entry>> built;
 
   /// The items that arrived while the chat was open.
   final Set<String> arrivals;
@@ -363,6 +387,15 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           if (status.isDismissed) _folded();
         });
   late final _opening = Motion.curved(_open);
+
+  /// What the thread knows it by.
+  String get _known => (widget.key! as ValueKey<String>).value;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.built[_known] = this;
+  }
 
   @override
   void didChangeDependencies() {
@@ -406,6 +439,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    if (identical(widget.built[_known], this)) widget.built.remove(_known);
     _opening.dispose();
     _open.dispose();
     super.dispose();
@@ -415,7 +449,9 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     return SizeTransition(
       sizeFactor: _opening,
-      alignment: Alignment.topLeft,
+      // In the thread it keeps its foot as it opens or folds, so what it
+      // shows stays where it is while what's above glides (motion.md).
+      alignment: RestsOnFoot.alignmentOf(context),
       // Each piece is the column's width (app.css's `.thread > *`).
       child: Container(
         width: double.infinity,
@@ -455,8 +491,8 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 /// A message's bubble: yours at the right, the agent's at the left under the
 /// time it came (app.css's `.msg`). A block that arrives for it opens in
 /// under the others; one from an older page is just there. A message you
-/// queued is drawn dashed until the agent takes it, with Interrupt and send
-/// under it (the shell page, team).
+/// queued is drawn dashed until the agent takes it, with Queued and
+/// Interrupt and send under it, at its right edge (the shell page, team).
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
@@ -589,12 +625,15 @@ class _BubbleViewState extends State<BubbleView> {
     );
   }
 
-  /// What a queued message says under it: Queued, and Interrupt and send.
+  /// What a queued message says under it: Queued, and Interrupt and send. It
+  /// ends where the bubble ends, at its right edge (app.css's `.msg.me`
+  /// lines its `.who` up with the bubble), and folds away there.
   Widget _queuedLine(Palette palette, TextStyle who) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 3, 4, 0),
       child: LineBox(
         fontSize: FontSizes.xs,
+        alignment: AlignmentDirectional.centerEnd,
         child: Text.rich(
           TextSpan(
             text: 'Queued · ',
@@ -704,10 +743,11 @@ class _ParagraphState extends State<_Paragraph>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _opening,
-      // It grows downward at its own width, so the bubble keeps its width.
+      // It opens at its own width, so the bubble keeps its width, and in the
+      // thread it keeps its foot, drawn where it ends up.
       builder: (context, paragraph) => ClipRect(
         child: Align(
-          alignment: Alignment.topLeft,
+          alignment: RestsOnFoot.alignmentOf(context),
           widthFactor: 1,
           heightFactor: _opening.value,
           child: paragraph,

@@ -25,6 +25,8 @@ abstract class Chat
     required this.createdAt,
     this.endedAt,
     String? avatarSeed,
+    this.name,
+    this.sessionId,
   }) : avatarSeed = avatarSeed ?? 'chat';
 
   factory Chat({
@@ -35,6 +37,8 @@ abstract class Chat
     required DateTime createdAt,
     DateTime? endedAt,
     String? avatarSeed,
+    String? name,
+    String? sessionId,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -52,6 +56,8 @@ abstract class Chat
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
       avatarSeed: jsonSerialization['avatarSeed'] as String?,
+      name: jsonSerialization['name'] as String?,
+      sessionId: jsonSerialization['sessionId'] as String?,
     );
   }
 
@@ -79,6 +85,15 @@ abstract class Chat
   /// so it has one; a launch always sets the seed.
   String avatarSeed;
 
+  /// Its own name, which the rail shows over the agent's title: a session
+  /// brought in is named after its first message (SPEC §8.5).
+  String? name;
+
+  /// The session it brings in (SPEC §8.5), Claude's session id or Codex's
+  /// thread id: the chat holds it from the request on, until it ends
+  /// without its agent having run.
+  String? sessionId;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -90,6 +105,8 @@ abstract class Chat
     DateTime? createdAt,
     DateTime? endedAt = const _isc.$UndefinedDateTime(),
     String? avatarSeed,
+    String? name,
+    String? sessionId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -102,6 +119,8 @@ abstract class Chat
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
       'avatarSeed': avatarSeed,
+      if (name != null) 'name': name,
+      if (sessionId != null) 'sessionId': sessionId,
     };
   }
 
@@ -116,6 +135,8 @@ abstract class Chat
       'createdAt': createdAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
       'avatarSeed': avatarSeed,
+      if (name != null) 'name': name,
+      if (sessionId != null) 'sessionId': sessionId,
     };
   }
 
@@ -136,6 +157,8 @@ class _ChatImpl extends Chat {
     required DateTime createdAt,
     DateTime? endedAt,
     String? avatarSeed,
+    String? name,
+    String? sessionId,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -144,6 +167,8 @@ class _ChatImpl extends Chat {
          createdAt: createdAt,
          endedAt: endedAt,
          avatarSeed: avatarSeed,
+         name: name,
+         sessionId: sessionId,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -158,6 +183,8 @@ class _ChatImpl extends Chat {
     DateTime? createdAt,
     DateTime? endedAt = const _isc.$UndefinedDateTime(),
     String? avatarSeed,
+    Object? name = _Undefined,
+    Object? sessionId = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -167,6 +194,8 @@ class _ChatImpl extends Chat {
       createdAt: createdAt ?? this.createdAt,
       endedAt: endedAt is _isc.UndefinedSentinel ? this.endedAt : endedAt,
       avatarSeed: avatarSeed ?? this.avatarSeed,
+      name: name is String? ? name : this.name,
+      sessionId: sessionId is String? ? sessionId : this.sessionId,
     );
   }
 }

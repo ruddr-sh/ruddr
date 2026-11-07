@@ -10,6 +10,8 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:command_server/src/generated/agents/agent_kind.dart'
+    as _i41zq3mi;
 import 'package:command_server/src/generated/agents/launch_request.dart'
     as _ie3a2n03;
 import 'package:serverpod/serverpod.dart' as _is;
@@ -68,6 +70,31 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).launch(
                     session,
                     params['request'],
+                  ),
+        ),
+        'sessions': _is.MethodConnector(
+          name: 'sessions',
+          params: {
+            'kind': _is.ParameterDescription(
+              name: 'kind',
+              type: _is.getType<_i41zq3mi.AgentKind>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).sessions(
+                    session,
+                    params['kind'],
+                    params['folder'],
                   ),
         ),
         'send': _is.MethodConnector(

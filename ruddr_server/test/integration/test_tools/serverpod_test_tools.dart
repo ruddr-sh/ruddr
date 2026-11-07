@@ -13,6 +13,10 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'dart:io' as _idi;
+import 'package:command_server/src/generated/agents/agent_kind.dart'
+    as _i41zq3mi;
+import 'package:command_server/src/generated/agents/agent_session.dart'
+    as _ig0kdj1f;
 import 'package:command_server/src/generated/agents/agent_view.dart'
     as _il5qgntz;
 import 'package:command_server/src/generated/agents/fleet_event.dart'
@@ -265,6 +269,41 @@ class _AgentsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_il5qgntz.AgentView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ig0kdj1f.AgentSession>> sessions(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i41zq3mi.AgentKind kind,
+    String folder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'sessions',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'sessions',
+          parameters: _ist.testObjectToJson({
+            'kind': kind,
+            'folder': folder,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ig0kdj1f.AgentSession>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

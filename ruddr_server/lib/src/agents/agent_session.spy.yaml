@@ -1,0 +1,12 @@
+### A session of a folder that no chat holds, which can come in (SPEC §8.5).
+class: AgentSession
+fields:
+  ### Claude's session id, or Codex's thread id.
+  id: String
+  ### Its first message, on one line, at most 200 characters.
+  firstMessage: String?
+  ### When its transcript was last written.
+  lastActivityAt: DateTime
+  ### Whether it runs outside the app, for Claude; null for Codex, which
+  ### keeps no record of it.
+  state: SessionState?

@@ -137,8 +137,12 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
         final shown = _framing.value;
         return CustomPaint(
           painter: _Side(line.withValues(alpha: line.a * shown)),
+          // Its frame takes room above and beside its lines only, so that
+          // nothing under them changes height and they keep their foot in
+          // the thread (motion.md). Open, it sits 4 px closer to what follows
+          // than app.css's `.info-run`.
           child: Padding(
-            padding: EdgeInsets.fromLTRB(12 * shown, 4 * shown, 0, 4 * shown),
+            padding: EdgeInsets.fromLTRB(12 * shown, 4 * shown, 0, 0),
             child: column,
           ),
         );

@@ -131,8 +131,70 @@ capital goes as `shift+` and the letter, and a space as `space`; it can't type
 `?`, `!`, `"`, `~` or `+`, which are refused. Each press reaches the chat's
 watchers as an information line, live only. Every item only the live tail
 brings, these lines and Claude's queued messages, has an id starting with
-`live:` (`live:key:…`, `live:task:…`, `live:q:…`), which tells the app that
-no page brings it back (SPEC §12.3).
+`live:` (`live:key:…`, `live:task:…`, `live:bring:…`, `live:q:…`), which
+tells the app that no page brings it back (SPEC §12.3).
+
+Every launch passes the model and effort it's given: Claude's `--model` and
+`--effort`, Codex's `-m` and `-c model_reasoning_effort=`.
+
+### Bringing a session in
+
+A session that ran outside the app comes in by resuming it under the app's
+launch (SPEC §8.5): `--resume <session>` for Claude, `resume <thread id>`
+for Codex, in its folder, as a new chat named after its first message, with
+no first message of its own. The app has no button for it: you ask an agent
+to run the script, mostly for the first migration. From `command_client/`:
+
+```
+dart run bin/bring_in.dart --list ~/Codes/project            # Claude's
+dart run bin/bring_in.dart --list ~/Codes/project --codex
+dart run bin/bring_in.dart ~/Codes/project <session> [--codex] \
+    [--model <model>] [--effort <effort>] [--stop]
+```
+
+It calls `COMMAND_SERVER`, else `http://localhost:8740/`, and prints the
+folder's sessions no chat holds, newest first, at most 20 (id, last
+activity, whether a Claude one runs, first message), or the new chat's id,
+or the server's refusal (exit 1). `agents.sessions(kind, folder)` serves the
+list; `LaunchRequest.session`, `.effort` and `.stop` the rest.
+
+The server reads the agents' homes, never writes them: `CLAUDE_CONFIG_DIR`,
+else `~/.claude`, and `CODEX_HOME`, else `~/.codex`; tests give it scratch
+ones. Claude keeps a folder's sessions in `projects/<folder>`, the folder
+with every character but an ASCII letter or digit as `-` (as its
+directories' names show), and the server checks the transcript's own `cwd`;
+Codex's rollouts are under `sessions/`, the folder in their `session_meta`.
+
+Never two agents on one session. Refused: a session with a first message;
+one a chat holds (`invalid`): a `command.s.<session>` label in hc, a chat's
+transcript row, or the row of the chat that brings it in, which names it
+(`Chat.sessionId`) from the request on, across restarts, until that chat
+ends without its agent having run; one whose transcript isn't in the folder
+(`notFound`); and a Claude session that runs (`running`). The labels are
+read again with nothing awaited before the launch, so one that came while
+the server looked still refuses it. It runs while a record in
+`~/.claude/sessions/<pid>.json` names it and a process whose start, from
+`/proc/<pid>/stat`, is the record's `procStart`, so a reused pid doesn't
+count. A live process whose record can't be read, or doesn't say which
+session it runs, makes every session's state unknown, and the server
+refuses rather than guess. A rollout or transcript that doesn't read as
+expected is left out of the list.
+
+With `--stop`, the chat exists from the request on and its stream says it
+waits (a `live:bring:` line, in its `resync` too). The server reads the
+record anew each time, and once it says `idle` reads it again, with nothing
+awaited, right before it sends SIGTERM to that pid only, never by pattern,
+so a turn that started meanwhile keeps its process. It waits for the
+process to go (10 s), then launches. The terminal it ran in stays yours. A
+process that doesn't end leaves the chat ended, with the reason, and the
+session free. A restart during the wait loses the request: the chat ends,
+its `resync` says the bring-in didn't finish and the session can be brought
+in again, and if the signal already went, the session no longer runs, so no
+stop is needed. Codex keeps no record, so you stop a Codex agent where it
+runs first. A probe on Claude Code 2.1.319 (`haiku`, a scratch folder, a
+core of its own) showed an idle session ended so keeps its transcript whole,
+adds its exit lines, and resumes with `source=resume`, the same id and file,
+and its history.
 
 Codex reads its hooks from `~/.codex/hooks.json` only:
 `dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
@@ -162,7 +224,11 @@ pending approvals and the messages queued now, and `chats.watchList`, the
 rail's rows, kept in memory from each transcript's end and a live tail per
 live agent. A row's transcripts are read once, at most 4 MiB of them; a
 snapshot reads again only those whose length or modification time changed,
-and an ended chat's once per server start.
+and an ended chat's once per server start. A chat's own name, which a
+session brought in takes from its first message, wins over the agent's
+title. A chat watched before its agent comes (a session waiting to stop
+outside, a launch whose answer hc lost) has its stream end when the agent
+comes, so the app watches it again with its agent.
 
 `lib/src/chats/history_expiry.dart` tells each Claude chat when Claude
 starts deleting its history (SPEC §9.1): the soonest of its transcripts'

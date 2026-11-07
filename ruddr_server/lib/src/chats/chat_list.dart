@@ -247,7 +247,7 @@ final class ChatList {
         _setRunning(chatId);
       case TailTitle(:final title):
         _titles[chatId] = (_titles[chatId] ?? 0) + 1;
-        _update(chatId, row.copyWith(name: title));
+        _update(chatId, row.copyWith(name: agents.chat(chatId)?.name ?? title));
       case TailWrote(:final at):
         _update(chatId, row.copyWith(latestLineAt: at));
     }
@@ -309,11 +309,13 @@ final class ChatList {
       final row = _rows[chat.id];
       if (row == null || _closed) return;
       _readFrom[chat.id!] = mark;
-      // The newest title wins: the summary's, unless the tail told one
-      // while it was read.
-      final title = summary.title != null && (_titles[chat.id] ?? 0) == titles
-          ? summary.title
-          : row.name;
+      // The chat's own name wins; else the newest title: the summary's,
+      // unless the tail told one while it was read.
+      final title =
+          chat.name ??
+          (summary.title != null && (_titles[chat.id] ?? 0) == titles
+              ? summary.title
+              : row.name);
       final message = summary.latestMessage;
       final newer =
           message != null &&
@@ -371,6 +373,7 @@ final class ChatList {
 
   static ChatListRow _emptyRow(Chat chat) => ChatListRow(
     chatId: chat.id!,
+    name: chat.name,
     avatarSeed: chat.avatarSeed,
     cwd: chat.cwd,
     agentKind: chat.agentKind,

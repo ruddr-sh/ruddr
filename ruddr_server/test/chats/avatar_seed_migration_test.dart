@@ -48,11 +48,16 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
         oldChats = await _sqlite(database, _chatFields);
         oldTranscripts = await _sqlite(database, _transcriptFields);
         final fresh = '${scratch.path}/fresh.db';
+        // The latest migration's schema, which the server migrates to.
+        final latest = File('migrations/migration_registry.txt')
+            .readAsLinesSync()
+            .lastWhere(
+              (line) => line.trim().isNotEmpty && !line.startsWith('#'),
+            )
+            .trim();
         await _sqlite(
           fresh,
-          File(
-            'migrations/20261107110855657/definition.sql',
-          ).readAsStringSync(),
+          File('migrations/$latest/definition.sql').readAsStringSync(),
         );
         expectedColumns = await _sqlite(fresh, _columns);
       });
@@ -155,7 +160,10 @@ Future<(int, String)> _startAndStop(String directory) async {
     workingDirectory: directory,
     environment: {
       for (final entry in Platform.environment.entries)
-        if (!entry.key.startsWith('SERVERPOD_')) entry.key: entry.value,
+        if (!entry.key.startsWith('SERVERPOD_') &&
+            entry.key != 'CLAUDE_CONFIG_DIR' &&
+            entry.key != 'CODEX_HOME')
+          entry.key: entry.value,
       'SERVERPOD_API_SERVER_PORT': '$port',
       'SERVERPOD_SERVICE_SECRET': 'command-test-only-service-secret',
       // A scratch HOME: the server reads Claude's settings there, never

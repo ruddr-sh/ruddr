@@ -145,11 +145,14 @@ class StartedServer {
   /// What the server printed so far, for failure messages.
   String get output => _output.toString();
 
+  /// Starts the server on [port]; [environment] adds to its environment,
+  /// or replaces a variable of it, such as `HC_SOCKET`.
   static Future<StartedServer> start({
     required int port,
     String entrypoint = 'bin/main.dart',
     List<int> additionalPorts = const [],
     String extraConfiguration = '',
+    Map<String, String> environment = const {},
   }) async {
     final package = Directory.current.path;
     final directory = await Directory.systemTemp.createTemp('command_server.');
@@ -175,7 +178,11 @@ class StartedServer {
         workingDirectory: directory.path,
         environment: {
           for (final entry in Platform.environment.entries)
-            if (!entry.key.startsWith('SERVERPOD_')) entry.key: entry.value,
+            // Nor the agents' homes: the server would read them (§8.5).
+            if (!entry.key.startsWith('SERVERPOD_') &&
+                entry.key != 'CLAUDE_CONFIG_DIR' &&
+                entry.key != 'CODEX_HOME')
+              entry.key: entry.value,
           'SERVERPOD_API_SERVER_PORT': '$port',
           'SERVERPOD_SERVICE_SECRET': 'command-test-only-service-secret',
           // A scratch HOME: the server reads Claude's settings there, never
@@ -183,6 +190,7 @@ class StartedServer {
           'HOME': '${directory.path}/home',
           // No core answers here, so the server never reaches the owner's.
           'HC_SOCKET': '${directory.path}/no-core.sock',
+          ...environment,
         },
         includeParentEnvironment: false,
       );

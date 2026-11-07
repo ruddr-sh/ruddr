@@ -268,6 +268,13 @@ def news(roster):
 
 def await_mail(minutes):
     deadline = time.time() + minutes * 60
+    here = os.environ.get('HC_TERMINAL_ID')
+    roster = load()
+    if here and roster.get('coordinator') != here:
+        # The coordinator moved to another terminal, such as a chat of the
+        # app's: the members' mail lines reach it there from now on.
+        roster['coordinator'] = here
+        save(roster)
     while True:
         roster = load()
         if not roster['members']:
@@ -318,7 +325,11 @@ def rest(role):
     state, _ = status_of(terminal(found['address']))
     if state in ('working', 'blocked'):
         fail(f'{role} is {state}; rest it once its turn ends')
-    hc('send', found['address'], '/compact')
+    # Typed key by key: a send from an agent's terminal reaches the member as a
+    # message, which Claude Code doesn't run as a command.
+    hc('keys', found['address'], *'/compact')
+    time.sleep(1)
+    hc('keys', found['address'], 'enter')
     found['line'] = time.time()
     save(roster)
     print(f'{role} compacts now; name its role file and task file in your next line to it')
