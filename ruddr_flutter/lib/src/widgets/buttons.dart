@@ -4,6 +4,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'glyph.dart';
 import 'state_fade.dart';
+import 'touch_target.dart';
 
 /// A small button that is its icon alone, on no ground until hovered
 /// (app.css's `.btn.sm.icon.ghost`). With nothing to do it is drawn faded
@@ -34,35 +35,37 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final enabled = widget.onPressed != null;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: widget.label,
-      child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          onTap: widget.onPressed,
-          // Whether it has anything to do is known with the first list, and
-          // shows at once, as that list does.
-          child: Opacity(
-            opacity: enabled ? 1 : .45,
-            child: StateFade(
-              on: _hovered && enabled,
-              builder: (context, t, glyph) => Container(
-                width: 24,
-                height: 24,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: palette.hoverRaised.withValues(
-                    alpha: palette.hoverRaised.a * t,
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: widget.label,
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTap: widget.onPressed,
+            // Whether it has anything to do is known with the first list, and
+            // shows at once, as that list does.
+            child: Opacity(
+              opacity: enabled ? 1 : .45,
+              child: StateFade(
+                on: _hovered && enabled,
+                builder: (context, t, glyph) => Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.hoverRaised.withValues(
+                      alpha: palette.hoverRaised.a * t,
+                    ),
+                    borderRadius: BorderRadius.circular(Radii.control),
                   ),
-                  borderRadius: BorderRadius.circular(Radii.control),
+                  child: glyph,
                 ),
-                child: glyph,
+                child: Glyph(widget.glyph, size: 14, color: palette.ink2),
               ),
-              child: Glyph(widget.glyph, size: 14, color: palette.ink2),
             ),
           ),
         ),
@@ -135,47 +138,49 @@ class _ButtonState extends State<Button> {
       ),
     };
     final fontSize = widget.small ? FontSizes.s : FontSizes.m;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          onTap: widget.onPressed,
-          child: Opacity(
-            opacity: enabled ? 1 : .45,
-            child: StateFade(
-              on: _hovered && enabled,
-              builder: (context, t, row) => Container(
-                height: widget.small ? 24 : 28,
-                padding: EdgeInsets.symmetric(
-                  horizontal: widget.small ? 9 : 12,
-                ),
-                decoration: BoxDecoration(
-                  color: Color.lerp(ground, hover, t),
-                  borderRadius: BorderRadius.circular(Radii.control),
-                ),
-                child: row,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.glyph case final glyph?) ...[
-                    Glyph(glyph, size: 14, color: ink),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: fontSize,
-                      fontWeight: FontWeight.w500,
-                      height: 1,
-                      color: ink,
-                    ),
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTap: widget.onPressed,
+            child: Opacity(
+              opacity: enabled ? 1 : .45,
+              child: StateFade(
+                on: _hovered && enabled,
+                builder: (context, t, row) => Container(
+                  height: widget.small ? 24 : 28,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.small ? 9 : 12,
                   ),
-                ],
+                  decoration: BoxDecoration(
+                    color: Color.lerp(ground, hover, t),
+                    borderRadius: BorderRadius.circular(Radii.control),
+                  ),
+                  child: row,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.glyph case final glyph?) ...[
+                      Glyph(glyph, size: 14, color: ink),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      widget.label,
+                      style: TextStyle(
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.w500,
+                        height: 1,
+                        color: ink,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

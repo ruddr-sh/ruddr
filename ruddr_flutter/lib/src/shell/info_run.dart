@@ -10,6 +10,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/touch_target.dart';
 
 /// How many lines a run shows while open, or while its lines arrive.
 const passingLines = 4;
@@ -96,33 +97,36 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
     // closes from its lines. The column stays put either way, so that its
     // lines fold and open as the run does.
     final toggles = !widget.live && lines.length > 1;
-    final column = MouseRegion(
-      cursor: toggles ? SystemMouseCursors.click : MouseCursor.defer,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: toggles
-            ? () => setState(() {
-                _open = !_open;
-                _all = false;
-                _frameIt();
-              })
-            : null,
-        child: GlideColumn(
-          gap: 5,
-          children: [
-            if (expanded && shown.length < lines.length)
-              _Rest(
-                key: const ValueKey(_Rest),
-                onTap: widget.live ? null : () => setState(() => _all = true),
-              ),
-            for (final line in shown)
-              InfoLine(
-                key: ValueKey(line.id),
-                item: line,
-                resting: resting,
-                passing: widget.live,
-              ),
-          ],
+    final column = TouchTarget(
+      active: toggles,
+      child: MouseRegion(
+        cursor: toggles ? SystemMouseCursors.click : MouseCursor.defer,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: toggles
+              ? () => setState(() {
+                  _open = !_open;
+                  _all = false;
+                  _frameIt();
+                })
+              : null,
+          child: GlideColumn(
+            gap: 5,
+            children: [
+              if (expanded && shown.length < lines.length)
+                _Rest(
+                  key: const ValueKey(_Rest),
+                  onTap: widget.live ? null : () => setState(() => _all = true),
+                ),
+              for (final line in shown)
+                InfoLine(
+                  key: ValueKey(line.id),
+                  item: line,
+                  resting: resting,
+                  passing: widget.live,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -173,24 +177,27 @@ class _Rest extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Tooltip(
-      message: 'Show the rest',
-      child: MouseRegion(
-        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Row(
-            children: [
-              Glyph(Glyphs.chevronDown, size: 12, color: palette.ink4),
-              const SizedBox(width: 6),
-              // The page's ⋯ at 15 px, drawn: the app's fonts have no such
-              // character.
-              CustomPaint(
-                size: const Size(16, 15),
-                painter: _Dots(palette.ink3),
-              ),
-            ],
+    return TouchTarget(
+      active: onTap != null,
+      child: Tooltip(
+        message: 'Show the rest',
+        child: MouseRegion(
+          cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Row(
+              children: [
+                Glyph(Glyphs.chevronDown, size: 12, color: palette.ink4),
+                const SizedBox(width: 6),
+                // The page's ⋯ at 15 px, drawn: the app's fonts have no such
+                // character.
+                CustomPaint(
+                  size: const Size(16, 15),
+                  painter: _Dots(palette.ink3),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -260,14 +267,19 @@ class _InfoLineState extends State<InfoLine> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        MouseRegion(
-          cursor: widget.passing ? MouseCursor.defer : SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.passing
-                ? null
-                : () => setState(() => _unfolded = !_unfolded),
-            child: line,
+        TouchTarget(
+          active: !widget.passing,
+          child: MouseRegion(
+            cursor: widget.passing
+                ? MouseCursor.defer
+                : SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.passing
+                  ? null
+                  : () => setState(() => _unfolded = !_unfolded),
+              child: line,
+            ),
           ),
         ),
         Fold(

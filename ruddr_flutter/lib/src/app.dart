@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'shell.dart';
+import 'theme/form_factor.dart';
 import 'theme/motion.dart';
+import 'theme/sizes.dart';
 import 'theme/theme.dart';
+import 'widgets/touch_target.dart';
 
 /// The app's name, in its title bar and its runners.
 const appName = 'Command';
@@ -20,15 +23,48 @@ class CommandApp extends StatelessWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       // MaterialApp's own cross-fade is set above the MediaQuery that says
-      // whether to animate; the builder's reads it, so it carries the turn.
+      // whether to animate; the root's reads it, so it carries the turn.
       themeAnimationDuration: Duration.zero,
-      builder: (context, child) => AnimatedTheme(
-        data: Theme.of(context),
-        duration: Motion.of(context).short,
-        curve: Motion.curve,
-        child: child!,
-      ),
+      builder: (context, child) => AppRoot(child: child!),
       home: const Shell(),
+    );
+  }
+}
+
+/// What the app holds over its frames: the form factor, from the window's
+/// width, so that a narrow desktop window gets the phone's too; the touch
+/// the phone's controls take; and the theme, which cross-fades as the
+/// system's turns, and whose type is a little larger on the phone.
+class AppRoot extends StatelessWidget {
+  const AppRoot({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final formFactor = FormFactor.ofWidth(MediaQuery.sizeOf(context).width);
+    final theme = Theme.of(context);
+    return FormFactorScope(
+      formFactor: formFactor,
+      child: TouchTargets(
+        enabled: formFactor == FormFactor.phone,
+        child: AnimatedTheme(
+          data: switch (formFactor) {
+            FormFactor.desktop => theme,
+            // What sets no size of its own takes the phone's.
+            FormFactor.phone => theme.copyWith(
+              textTheme: theme.textTheme.copyWith(
+                bodyMedium: theme.textTheme.bodyMedium!.copyWith(
+                  fontSize: Sizes.phone.base,
+                ),
+              ),
+            ),
+          },
+          duration: Motion.of(context).short,
+          curve: Motion.curve,
+          child: child,
+        ),
+      ),
     );
   }
 }

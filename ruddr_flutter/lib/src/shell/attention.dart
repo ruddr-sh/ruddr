@@ -5,6 +5,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
@@ -248,7 +249,8 @@ class _AskCard extends StatelessWidget {
     return Align(
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 470),
+        // As wide as the thread on the phone (app.css's `.phone .card`).
+        constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: palette.surface,

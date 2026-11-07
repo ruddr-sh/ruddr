@@ -9,21 +9,17 @@ import '../model/chat.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import 'attention.dart';
 import 'info_run.dart';
 import 'thread_state.dart';
 import 'time.dart';
-
-/// The room between two pieces of the thread.
-const _gap = 12.0;
-
-/// The thread column's width at most (app.css's `.thread`).
-const _column = 760.0;
 
 /// How near the top of what's read the page before it is read.
 const _reach = 600.0;
@@ -40,6 +36,7 @@ class ThreadView extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final sizes = Sizes.of(context);
     final thread = ref.watch(threadProvider(chat.id));
     final scroll = useScrollController();
     bool atEnd() =>
@@ -191,12 +188,18 @@ class ThreadView extends HookConsumerWidget {
         slivers: [
           SliverLayoutBuilder(
             builder: (context, constraints) {
-              final side = math.max(
-                24.0,
-                (constraints.crossAxisExtent - _column) / 2,
-              );
+              final padding = sizes.threadPadding;
+              // One column, as wide as the window lets it be (app.css's
+              // `.thread`).
+              final side = switch (sizes.threadColumn) {
+                final column? => math.max(
+                  padding.left,
+                  (constraints.crossAxisExtent - column) / 2,
+                ),
+                null => padding.left,
+              };
               return SliverPadding(
-                padding: EdgeInsets.fromLTRB(side, 14, side, 12),
+                padding: padding.copyWith(left: side, right: side),
                 sliver: SliverMainAxisGroup(
                   slivers: [
                     // Under everything, what you queued and the cards too,
@@ -205,7 +208,7 @@ class ThreadView extends HookConsumerWidget {
                       child: Fold(
                         child: switch (ended.value) {
                           final said? => Padding(
-                            padding: const EdgeInsets.only(top: _gap),
+                            padding: EdgeInsets.only(top: sizes.threadGap),
                             child: InfoLineRow(glyph: Glyphs.alert, what: said),
                           ),
                           null => null,
@@ -221,7 +224,7 @@ class ThreadView extends HookConsumerWidget {
                         child: Fold(
                           child: switch (notice.value) {
                             final words? => Padding(
-                              padding: const EdgeInsets.only(top: _gap),
+                              padding: EdgeInsets.only(top: sizes.threadGap),
                               child: InfoLineRow(
                                 glyph: Glyphs.alert,
                                 what: words,
@@ -338,7 +341,9 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
       // Each piece is the column's width (app.css's `.thread > *`).
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.only(top: widget.first ? 0 : _gap),
+        padding: EdgeInsets.only(
+          top: widget.first ? 0 : Sizes.of(context).threadGap,
+        ),
         child: switch (widget.entry) {
           final Bubble bubble => BubbleView(
             bubble: bubble,
@@ -407,9 +412,10 @@ class _BubbleViewState extends State<BubbleView> {
     final bubble = widget.bubble;
     final yours = bubble.yours;
     final queued = bubble.queued;
+    final sizes = Sizes.of(context);
     const round = Radius.circular(14);
     const tail = Radius.circular(4);
-    const text = TextStyle(fontSize: FontSizes.m, height: 1.5);
+    final text = TextStyle(fontSize: sizes.bubbleText, height: 1.5);
     final shape = BorderRadius.only(
       topLeft: round,
       topRight: round,
@@ -453,7 +459,9 @@ class _BubbleViewState extends State<BubbleView> {
             const SizedBox(height: 3),
           ],
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth * .78),
+            constraints: BoxConstraints(
+              maxWidth: constraints.maxWidth * sizes.bubbleWidth,
+            ),
             // app.css's `.pending .bubble`: no ground, and a dashed edge,
             // which gives way to its ground once the agent takes it.
             child: StateFade(
@@ -517,18 +525,20 @@ class _BubbleViewState extends State<BubbleView> {
               WidgetSpan(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
-                child: MouseRegion(
-                  cursor: widget.onInterrupt == null
-                      ? MouseCursor.defer
-                      : SystemMouseCursors.click,
-                  child: GestureDetector(
-                    onTap: widget.onInterrupt,
-                    child: Text(
-                      'Interrupt and send',
-                      style: who.copyWith(
-                        color: palette.ink,
-                        decoration: TextDecoration.underline,
-                        decorationColor: palette.accent,
+                child: TouchTarget(
+                  child: MouseRegion(
+                    cursor: widget.onInterrupt == null
+                        ? MouseCursor.defer
+                        : SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: widget.onInterrupt,
+                      child: Text(
+                        'Interrupt and send',
+                        style: who.copyWith(
+                          color: palette.ink,
+                          decoration: TextDecoration.underline,
+                          decorationColor: palette.accent,
+                        ),
                       ),
                     ),
                   ),
