@@ -11,13 +11,34 @@ class OpenChat extends Notifier<ChatId?> {
   @override
   ChatId? build() => null;
 
-  /// Opens [chat] in the window, leaving a new chat.
+  /// Opens [chat] in the window, leaving a new chat and a screen.
   void open(ChatId chat) {
     ref.read(newChatProvider.notifier).leave();
+    ref.read(openScreenProvider.notifier).close();
     state = chat;
   }
 
   /// Opens none, as a new chat takes the chat area.
+  void close() {
+    ref.read(openScreenProvider.notifier).close();
+    state = null;
+  }
+}
+
+/// The chat whose agent's screen the chat area shows in place of its thread
+/// (the shell page, emergency), or null while none is.
+final openScreenProvider = NotifierProvider<OpenScreen, ChatId?>(
+  OpenScreen.new,
+);
+
+class OpenScreen extends Notifier<ChatId?> {
+  @override
+  ChatId? build() => null;
+
+  /// Shows [chat]'s agent's screen, as Open screen on its card does.
+  void open(ChatId chat) => state = chat;
+
+  /// Goes back to the chat.
   void close() => state = null;
 }
 

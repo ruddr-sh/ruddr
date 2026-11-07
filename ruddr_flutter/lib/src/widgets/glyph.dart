@@ -150,6 +150,16 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-back`: back to where it came from.
+  static const back = GlyphData([
+    PathMark(
+      'M10 3.5L5.5 8l4.5 4.5',
+      stroke: 1.6,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-term`: a terminal.
   static const terminal = GlyphData([
     RectMark(2, 3, 12, 10, radius: 1.6, stroke: 1.3),

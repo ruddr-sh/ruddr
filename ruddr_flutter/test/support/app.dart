@@ -60,6 +60,14 @@ void openChat(WidgetTester tester, ChatId chat) {
   ).read(openChatIdProvider.notifier).open(chat);
 }
 
+/// Taps + above the list, and lets the frame after it come, in which the
+/// new chat's composer takes the focus.
+Future<void> tapPlus(WidgetTester tester) async {
+  await tester.tap(findGlyph(Glyphs.plus));
+  await tester.pump();
+  await tester.pump();
+}
+
 /// Finds where [data] is drawn.
 Finder findGlyph(GlyphData data) =>
     find.byWidgetPredicate((widget) => widget is Glyph && widget.data == data);

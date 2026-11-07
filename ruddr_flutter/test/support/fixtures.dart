@@ -13,10 +13,12 @@ abstract final class ChatState {
     project: 'pebble_sync',
     folder: '~/code/pebble_sync',
     approvals: [
+      // Six minutes before the page's rows were drawn, as Needs you says.
       Approval(
         id: 'push',
         summary: 'git push origin fix/sync-retry',
-        requestedAt: DateTime(2026, 11, 6, 14, 24),
+        requestedAt: DateTime(2026, 11, 6, 14, 25),
+        tool: 'Bash',
       ),
     ],
     latest: 'The push needs your OK, since it goes to a PR branch.',
@@ -170,4 +172,122 @@ abstract final class ChatState {
       'Two layouts are ready, captured at both widths in light and dark. '
       "Codex's second opinion prefers B for one-handed use, and I agree. "
       'Your call.';
+}
+
+/// The shell page's failed and emergency states
+/// (`design/shell/index.html#d-failed`, `#d-emergency`) in their own words,
+/// as far as this round backs them: Retry fix's agent asked to push at 14:30,
+/// had no answer for 58 minutes, and stopped at Claude's own dialog.
+abstract final class FailedState {
+  /// When the hook's Allow? came.
+  static final askedAt = DateTime(2026, 11, 6, 14, 30);
+
+  /// When Claude showed its own dialog, at which the page is drawn.
+  static final drawnAt = DateTime(2026, 11, 6, 15, 28);
+
+  static const push = 'git push origin fix/sync-retry';
+
+  /// Claude's own dialog, as its card shows it.
+  static const dialog =
+      ' Do you want to proceed?\n'
+      ' ❯ 1. Yes\n'
+      "   2. Yes, and don't ask again for git push commands in …\n"
+      '   3. No, and tell Claude what to do differently (esc)';
+
+  /// The agent's screen, as the screen view shows it.
+  static const screen =
+      '⏺ The retry fix is in, and its tests pass. Pushing so the PR can '
+      'open.\n'
+      '\n'
+      '⏺ Bash(git push origin fix/sync-retry)\n'
+      '  ⎿  Waiting for permission…\n'
+      '\n'
+      '────────────────────────────────────────────────────────────────'
+      '──────────────\n'
+      ' Bash command\n'
+      '\n'
+      '   git push origin fix/sync-retry\n'
+      '   Push the retry fix to its PR branch\n'
+      '\n'
+      ' Do you want to proceed?\n'
+      ' ❯ 1. Yes\n'
+      "   2. Yes, and don't ask again for git push commands in\n"
+      '      /home/you/code/pebble_sync_server\n'
+      '   3. No, and tell Claude what to do differently (esc)\n'
+      '\n'
+      '────────────────────────────────────────────────────────────────'
+      '──────────────\n'
+      '  ⏵⏵ auto mode on (shift+tab to cycle)';
+
+  /// Retry fix while its hook's Allow? waits on you.
+  static final asking = _retryFix(
+    approvals: [
+      Approval(id: 'push', summary: push, requestedAt: askedAt, tool: 'Bash'),
+    ],
+  );
+
+  /// Retry fix stopped at Claude's own dialog, once the hook gave up.
+  static final blocked = _retryFix(
+    state: AgentState.stopped,
+    stop: AgentStop.ownDialog,
+    word: 'blocked',
+    since: drawnAt,
+    approvals: [
+      Approval(
+        id: 'dialog',
+        summary: push,
+        requestedAt: drawnAt,
+        kind: ApprovalKind.dialog,
+        tool: 'Bash',
+        screen: dialog,
+      ),
+    ],
+  );
+
+  static Chat _retryFix({
+    AgentState state = AgentState.idle,
+    AgentStop? stop,
+    String? word,
+    DateTime? since,
+    required List<Approval> approvals,
+  }) => Chat(
+    id: ChatState.retryFix.id,
+    name: ChatState.retryFix.name,
+    project: ChatState.retryFix.project,
+    folder: ChatState.retryFix.folder,
+    seed: ChatState.retryFix.seed,
+    latest: ChatState.retryFix.latest,
+    latestAt: ChatState.retryFix.latestAt,
+    agentId: 't7',
+    state: state,
+    stop: stop,
+    word: word,
+    since: since,
+    approvals: approvals,
+  );
+
+  /// Every chat, with Retry fix as [retryFix].
+  static List<Chat> chats(Chat retryFix) => [
+    for (final chat in ChatState.chats)
+      chat.id == retryFix.id ? retryFix : chat,
+  ];
+
+  /// Every chat, with Retry fix as [retryFix] and Design pages' agent done,
+  /// so that the window can come to rest.
+  static List<Chat> atRest(Chat retryFix) => [
+    for (final chat in ChatState.atRest)
+      chat.id == retryFix.id ? retryFix : chat,
+  ];
+
+  /// Retry fix's thread as the page draws it before its Allow?.
+  static final thread = <ThreadItem>[
+    AgentMessage(
+      id: 'retry-1',
+      at: DateTime(2026, 11, 6, 14, 29),
+      messageId: 'retry-reply',
+      text:
+          'The retry fix is in and its tests pass locally. The push needs '
+          'your OK, since it goes to a PR branch.',
+    ),
+  ];
 }

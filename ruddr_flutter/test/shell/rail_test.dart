@@ -1,9 +1,13 @@
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/shell/chat_list.dart';
+import 'package:command_flutter/src/shell/rail.dart';
 import 'package:command_flutter/src/widgets/fold.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
@@ -15,7 +19,70 @@ double needsYouHeight(WidgetTester tester) => tester
     )
     .height;
 
+/// Where Needs you is in the rail.
+Rect needsYouRect(WidgetTester tester) => tester.getRect(
+  find.ancestor(of: find.text('NEEDS YOU'), matching: find.byType(Fold)),
+);
+
+/// Twenty chats whose agents stopped on an error, a minute apart, Check 1
+/// the longest ago.
+List<Chat> twentyStopped() => [
+  for (var index = 1; index <= 20; index++)
+    Chat(
+      id: ChatId(index),
+      name: 'Check $index',
+      project: 'herdr',
+      folder: '~/code/herdr',
+      seed: 'check-$index',
+      state: AgentState.stopped,
+      stop: AgentStop.error,
+      since: ChatState.drawnAt.subtract(Duration(minutes: 21 - index)),
+    ),
+];
+
 void main() {
+  group('Given twenty agents stopped in a desktop window,', () {
+    testWidgets('when the rail shows, '
+        'then Needs you takes half of it at most.', (tester) async {
+      setDesktopDrawingSize(tester);
+
+      await pumpApp(tester, backend: FakeBackend(chats: twentyStopped()));
+
+      expect(
+        needsYouHeight(tester),
+        lessThanOrEqualTo(tester.getSize(find.byType(Rail)).height / 2),
+      );
+    });
+
+    testWidgets('when you scroll Needs you to its end, '
+        'then its last row shows in it.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: twentyStopped()));
+
+      await tester.drag(find.text('Stopped · Check 1'), const Offset(0, -2000));
+      await tester.pump();
+
+      final last = tester.getRect(find.text('Stopped · Check 20'));
+      final needsYou = needsYouRect(tester);
+      expect(last.top, greaterThanOrEqualTo(needsYou.top));
+      expect(last.bottom, lessThanOrEqualTo(needsYou.bottom));
+    });
+
+    testWidgets('when the rail shows, '
+        'then the chats\' first row shows under Needs you.', (tester) async {
+      setDesktopDrawingSize(tester);
+
+      await pumpApp(tester, backend: FakeBackend(chats: twentyStopped()));
+
+      final first = tester.getRect(find.byType(ChatRow).first);
+      expect(first.top, greaterThanOrEqualTo(needsYouRect(tester).bottom));
+      expect(
+        first.bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(Rail)).bottom),
+      );
+    });
+  });
+
   testWidgets('Given a chat whose agent asks an Allow?, '
       'when the app starts, '
       'then the rail shows Needs you under its header.', (tester) async {

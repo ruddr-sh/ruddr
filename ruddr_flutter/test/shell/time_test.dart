@@ -122,4 +122,124 @@ void main() {
 
     expect(changes, isNull);
   });
+
+  test('Given an Allow? asked 30 seconds ago, '
+      'when Needs you says how long it has waited, '
+      'then it says now.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = waitLabel(DateTime(2026, 11, 6, 14, 31, 10), now);
+
+    expect(label, 'now');
+  });
+
+  test('Given an Allow? asked six minutes ago, '
+      'when Needs you says how long it has waited, '
+      'then it says 6 min.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = waitLabel(DateTime(2026, 11, 6, 14, 25, 10), now);
+
+    expect(label, '6 min');
+  });
+
+  test('Given an Allow? asked two and a half hours ago, '
+      'when Needs you says how long it has waited, '
+      'then it says 2 h.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = waitLabel(DateTime(2026, 11, 6, 12, 1, 40), now);
+
+    expect(label, '2 h');
+  });
+
+  test('Given an Allow? asked three days ago, '
+      'when Needs you says how long it has waited, '
+      'then it says 3 d.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = waitLabel(DateTime(2026, 11, 3, 14, 31, 40), now);
+
+    expect(label, '3 d');
+  });
+
+  test('Given a span of 20 seconds, '
+      'when a line says how long it was, '
+      'then it says 1 min.', () {
+    final label = spanLabel(const Duration(seconds: 20));
+
+    expect(label, '1 min');
+  });
+
+  test('Given an Allow? that has waited 6 minutes and 30 seconds, '
+      'when Needs you asks when its label next changes, '
+      'then it is at 7 minutes.', () {
+    final at = DateTime(2026, 11, 6, 14, 25);
+
+    final changes = waitLabelChanges(at, DateTime(2026, 11, 6, 14, 31, 30));
+
+    expect(changes, DateTime(2026, 11, 6, 14, 32));
+  });
+
+  test('Given an Allow? that has waited 2 hours and 10 minutes, '
+      'when Needs you asks when its label next changes, '
+      'then it is at 3 hours.', () {
+    final at = DateTime(2026, 11, 6, 12);
+
+    final changes = waitLabelChanges(at, DateTime(2026, 11, 6, 14, 10));
+
+    expect(changes, DateTime(2026, 11, 6, 15));
+  });
+
+  test('Given an Allow? asked a little after now, as another clock had it, '
+      'when Needs you asks when its label next changes, '
+      'then it is a minute after it was asked.', () {
+    final at = DateTime(2026, 11, 6, 14, 31, 50);
+
+    final changes = waitLabelChanges(at, DateTime(2026, 11, 6, 14, 31, 40));
+
+    expect(changes, DateTime(2026, 11, 6, 14, 32, 50));
+  });
+
+  test('Given a screen read 4.5 seconds ago, '
+      'when the screen view says how long ago it was read, '
+      'then it says 4 s ago.', () {
+    final label = agoLabel(
+      DateTime(2026, 11, 6, 15, 28),
+      DateTime(2026, 11, 6, 15, 28, 4, 500),
+    );
+
+    expect(label, '4 s ago');
+  });
+
+  test('Given a screen read half a second ago, '
+      'when the screen view says how long ago it was read, '
+      'then it says 1 s ago.', () {
+    final label = agoLabel(
+      DateTime(2026, 11, 6, 15, 28),
+      DateTime(2026, 11, 6, 15, 28, 0, 500),
+    );
+
+    expect(label, '1 s ago');
+  });
+
+  test('Given a screen read 4.5 seconds ago, '
+      'when the screen view asks when its age next changes, '
+      'then it is 5 seconds after the read.', () {
+    final at = DateTime(2026, 11, 6, 15, 28);
+
+    final changes = agoLabelChanges(at, DateTime(2026, 11, 6, 15, 28, 4, 500));
+
+    expect(changes, DateTime(2026, 11, 6, 15, 28, 5));
+  });
+
+  test('Given a screen read a little after now, as the server\'s clock had it, '
+      'when the screen view asks when its age next changes, '
+      'then it is 2 seconds after the read, as it says 1 s until then.', () {
+    final at = DateTime(2026, 11, 6, 15, 28, 3);
+
+    final changes = agoLabelChanges(at, DateTime(2026, 11, 6, 15, 28));
+
+    expect(changes, DateTime(2026, 11, 6, 15, 28, 5));
+  });
 }

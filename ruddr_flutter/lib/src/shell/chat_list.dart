@@ -8,6 +8,7 @@ import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
+import 'attention.dart';
 import 'chat_avatar.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -49,6 +50,13 @@ class ChatList extends ConsumerWidget {
     );
   }
 }
+
+/// What a chat's row says under its name: why its agent stopped, while it
+/// is stopped, else its latest message.
+String latestOf(Chat chat) => switch (chat) {
+  Chat(state: AgentState.stopped, stop: final stop?) => '${stopReason(stop)}.',
+  _ => chat.latest ?? '',
+};
 
 /// The selected row's ground, drawn under it.
 class RowSelection extends StatelessWidget {
@@ -175,7 +183,7 @@ class ChatRow extends HookConsumerWidget {
                           child: LineBox(
                             fontSize: FontSizes.s,
                             child: Text(
-                              chat.latest ?? '',
+                              latestOf(chat),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: muted.copyWith(fontSize: FontSizes.s),

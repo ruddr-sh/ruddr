@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'new_chat_test.dart' as new_chat;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -565,7 +564,7 @@ void main() {
         await showChat(tester, ChatState.designPages.id);
         await tester.tap(find.text('Interrupt and send'));
         await tester.pump();
-        await new_chat.tapPlus(tester);
+        await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
 

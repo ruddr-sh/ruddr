@@ -30,8 +30,10 @@ flutter:
     - assets/fonts/geist/OFL.txt
     - assets/fonts/geist_mono/OFL.txt
     - assets/fonts/literata/OFL.txt
+    - assets/fonts/juliamono/OFL.txt
 
-  # app.css's three families, at the weights it sets (assets/fonts/README.md).
+  # app.css's three families, at the weights it sets, and the glyphs the
+  # agents' terminals draw that they lack (assets/fonts/README.md).
   fonts:
     - family: Geist
       fonts:
@@ -51,3 +53,6 @@ flutter:
       fonts:
         - asset: assets/fonts/literata/Literata-Italic.ttf
           style: italic
+    - family: JuliaMono
+      fonts:
+        - asset: assets/fonts/juliamono/JuliaMono-Regular.ttf

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
 import 'package:command_flutter/src/shell/composer.dart';
@@ -172,6 +173,138 @@ void main() {
     await pumpApp(tester, frame: FakeFrame());
 
     final size = await captureWindow(tester, 'empty.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the failed drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    var now = FailedState.askedAt;
+    final backend = FakeBackend(
+      chats: FailedState.chats(FailedState.asking),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(
+      tester,
+      backend: backend,
+      frame: FakeFrame(),
+      clock: Clock(() => now),
+    );
+    openChat(tester, ChatState.retryFix.id);
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    now = FailedState.drawnAt;
+    backend.chats = FailedState.chats(FailedState.blocked);
+    await deliver(tester);
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'failed.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the failed drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    var now = FailedState.askedAt;
+    final backend = FakeBackend(
+      chats: FailedState.chats(FailedState.asking),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(
+      tester,
+      backend: backend,
+      frame: FakeFrame(),
+      clock: Clock(() => now),
+    );
+    openChat(tester, ChatState.retryFix.id);
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    now = FailedState.drawnAt;
+    backend.chats = FailedState.chats(FailedState.blocked);
+    await deliver(tester);
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'failed.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the emergency drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    var now = FailedState.askedAt;
+    final backend = FakeBackend(
+      chats: FailedState.chats(FailedState.asking),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(
+      tester,
+      backend: backend,
+      frame: FakeFrame(),
+      clock: Clock(() => now),
+    );
+    openChat(tester, ChatState.retryFix.id);
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    now = FailedState.drawnAt;
+    backend.chats = FailedState.chats(FailedState.blocked);
+    await deliver(tester);
+    await tester.pump(motionLimit);
+    await tester.pump();
+    await tester.tap(find.text('Open screen'));
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'emergency.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the emergency drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    var now = FailedState.askedAt;
+    final backend = FakeBackend(
+      chats: FailedState.chats(FailedState.asking),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(
+      tester,
+      backend: backend,
+      frame: FakeFrame(),
+      clock: Clock(() => now),
+    );
+    openChat(tester, ChatState.retryFix.id);
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    now = FailedState.drawnAt;
+    backend.chats = FailedState.chats(FailedState.blocked);
+    await deliver(tester);
+    await tester.pump(motionLimit);
+    await tester.pump();
+    await tester.tap(find.text('Open screen'));
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'emergency.dark');
 
     expect(size, desktopDrawing);
   });

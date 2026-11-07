@@ -8,8 +8,9 @@ import '../model/thread.dart';
 import 'backend.dart';
 
 /// A backend held in memory, whose chats are whatever was last set and whose
-/// threads hold whatever was written to them. What you send, interrupt and
-/// start goes in as the server's agents would take it, and stays on record.
+/// threads hold whatever was written to them. What you send, interrupt,
+/// start, answer and press goes in as the server's agents would take it, and
+/// stays on record.
 class FakeBackend implements Backend {
   FakeBackend({
     List<Chat> chats = const [],
@@ -48,6 +49,18 @@ class FakeBackend implements Backend {
 
   /// What started, in order: its kind, folder, task and seed.
   final launched = <(AgentKind, String, String, String)>[];
+
+  /// The Allow?s answered, in order: their ids, and whether you allowed.
+  final answered = <(String, bool)>[];
+
+  /// The keys pressed, in order, as [keys] took them.
+  final pressed = <(ChatId, String)>[];
+
+  /// What each chat's agent's screen shows, which [screen] reads.
+  final screens = <ChatId, String>{};
+
+  /// How many times a screen was read.
+  var screenReads = 0;
 
   /// Numbers the items this backend makes up.
   var _made = 0;
@@ -160,6 +173,78 @@ class FakeBackend implements Backend {
       ],
       gone: [for (final item in queued) item.id],
     );
+  }
+
+  /// Takes your answer as the agent does: the Allow? leaves its chat, and an
+  /// agent stopped at Claude's own dialog works again.
+  @override
+  Future<void> answer(
+    ChatId chat,
+    Approval approval, {
+    required bool allow,
+  }) async {
+    answered.add((approval.id, allow));
+    chats = [
+      for (final each in _chats)
+        if (each.id != chat)
+          each
+        else
+          switch (each.copyWith(
+            approvals: [
+              for (final asked in each.approvals)
+                if (asked.id != approval.id) asked,
+            ],
+          )) {
+            final left
+                when approval.kind == ApprovalKind.dialog &&
+                    each.stop == AgentStop.ownDialog =>
+              left.resumed(),
+            final left => left,
+          },
+    ];
+  }
+
+  /// Reads what [screens] holds for [chat], as read now.
+  @override
+  Future<ScreenText> screen(ChatId chat) async {
+    screenReads++;
+    return ScreenText(text: screens[chat] ?? '', readAt: _clock.now());
+  }
+
+  /// Presses [key] as the server does: one the terminal can't take fails,
+  /// and each press comes back as a line to whoever watches the chat's
+  /// thread then, never on a page, since the transcript doesn't hold it
+  /// (SPEC §12.3).
+  @override
+  Future<void> keys(ChatId chat, String key) async {
+    if (!canPress(key)) throw ArgumentError.value(key, 'key', "can't press");
+    pressed.add((chat, key));
+    final shown = switch (key) {
+      'enter' => 'Enter',
+      'esc' => 'Esc',
+      'tab' => 'Tab',
+      'shift+tab' => 'Shift+Tab',
+      'backspace' => 'Backspace',
+      'up' => 'Up',
+      'down' => 'Down',
+      'left' => 'Left',
+      'right' => 'Right',
+      'ctrl+c' => 'Ctrl+C',
+      ' ' => 'Space',
+      _ => '"$key"',
+    };
+    _writes.add((
+      chat,
+      ThreadChange(
+        items: [
+          Notice(
+            id: 'k:${_made++}',
+            at: _clock.now(),
+            text: 'You pressed $shown',
+          ),
+        ],
+      ),
+    ));
   }
 
   /// Starts a chat as the server does: its row says New chat until the agent

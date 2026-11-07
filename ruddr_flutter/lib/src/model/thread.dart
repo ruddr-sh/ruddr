@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'chat.dart';
+
 /// An item of a chat's thread: what one line of its agent's transcript draws
 /// (SPEC §9.4, §9.5).
 @immutable
@@ -98,6 +100,48 @@ final class Artifact extends ThreadItem {
   final String title;
 }
 
+/// An Allow? the agent waits on, drawn as its card at the end of the thread,
+/// and, once it [went], as its information line (motion.md, *Cards*). The
+/// transcript doesn't hold it: the window draws it from the chat's
+/// approvals, live only.
+final class Asked extends ThreadItem {
+  Asked(this.approval, {this.wentAt, this.unansweredSince})
+    : super(id: 'ask:${approval.id}', at: approval.requestedAt);
+
+  final Approval approval;
+
+  /// When it went, answered or expired, or null while it waits.
+  final DateTime? wentAt;
+
+  /// Whether it went.
+  bool get went => wentAt != null;
+
+  /// For Claude's own dialog, when the Allow? its hook asked before it was
+  /// asked, which went without an answer.
+  final DateTime? unansweredSince;
+}
+
+/// A stop of the agent, drawn as its card at the end of the thread while it
+/// lasts, and then as its information line. Like [Asked], it is the window's
+/// own, live only.
+final class Stopped extends ThreadItem {
+  const Stopped({
+    required super.id,
+    required super.at,
+    required this.stop,
+    this.screen,
+    this.went = false,
+  });
+
+  final AgentStop stop;
+
+  /// What the agent's screen showed.
+  final String? screen;
+
+  /// Whether the agent runs again, whoever restarted it.
+  final bool went;
+}
+
 /// What a chat's thread gains and loses at once (SPEC §12.4).
 @immutable
 class ThreadChange {
@@ -174,10 +218,21 @@ final class CompactionLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// An Allow? or a stop of the agent: a card, then a line of its own.
+final class Attention extends ThreadEntry {
+  const Attention(this.item);
+
+  /// An [Asked] or a [Stopped].
+  final ThreadItem item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// [items], the oldest first, as the thread draws them: each of your messages
 /// a bubble, the blocks of one agent message one bubble, the information
-/// lines between them runs, and each compaction a line of its own. Your
-/// queued messages wait at the end, as the agent's queue does.
+/// lines between them runs, and each compaction, Allow? and stop a piece of
+/// its own. Your queued messages wait at the end, as the agent's queue does.
 List<ThreadEntry> entriesOf(List<ThreadItem> items) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
@@ -200,6 +255,8 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items) {
         entries.add(Bubble([item]));
       case Compaction():
         entries.add(CompactionLine(item));
+      case Asked() || Stopped():
+        entries.add(Attention(item));
       case Thinking() || ToolCall() || Notice() || TooLarge() || Artifact():
         if (last is Run) {
           entries.last = Run([...last.lines, item]);

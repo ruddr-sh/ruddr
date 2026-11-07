@@ -1,13 +1,16 @@
+import 'package:command_flutter/src/model/chat.dart';
 import 'package:command_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
-/// agent's, a run of information lines, or a compaction line.
+/// agent's, a run of information lines, a compaction line, or an Allow? or a
+/// stop.
 String shapeOf(ThreadEntry entry) => switch (entry) {
   Bubble(yours: true, :final blocks) => 'yours: ${idsOf(blocks)}',
   Bubble(:final blocks) => 'agent: ${idsOf(blocks)}',
   Run(:final lines) => 'run: ${idsOf(lines)}',
   CompactionLine(:final item) => 'compaction: ${item.id}',
+  Attention(:final item) => 'attention: ${item.id}',
 };
 
 String idsOf(List<ThreadItem> items) => items.map((item) => item.id).join(' ');
@@ -147,6 +150,32 @@ void main() {
       'run: ls',
       'compaction: compact',
       'run: send',
+    ]);
+  });
+
+  test('Given an Allow? between calls, '
+      'when the thread is drawn, '
+      'then it is a piece of its own between two runs.', () {
+    final at = DateTime(2026, 11, 6, 14, 30);
+
+    final items = [
+      ToolCall(id: 'test', at: at, name: 'Bash', summary: 'dart test'),
+      Asked(
+        Approval(
+          id: 'push',
+          summary: 'git push origin fix/sync-retry',
+          requestedAt: at,
+        ),
+      ),
+      ToolCall(id: 'log', at: at, name: 'Bash', summary: 'git log'),
+    ];
+
+    final entries = entriesOf(items);
+
+    expect(entries.map(shapeOf), [
+      'run: test',
+      'attention: ask:push',
+      'run: log',
     ]);
   });
 

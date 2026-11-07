@@ -27,6 +27,17 @@ enum AgentKind {
   final String label;
 }
 
+/// Where an Allow? comes from (SPEC §10).
+enum ApprovalKind {
+  /// The agent's permission hook, which waits for your answer.
+  hook,
+
+  /// Claude's own dialog, shown when the hook gave up or never ran: Allow
+  /// presses its Enter, and Deny its Esc (shell.md, *Claude's dialog on its
+  /// card*).
+  dialog,
+}
+
 /// An Allow?: the agent asks to run something and waits for your answer
 /// (SPEC §10).
 @immutable
@@ -35,6 +46,9 @@ class Approval {
     required this.id,
     required this.summary,
     required this.requestedAt,
+    this.kind = ApprovalKind.hook,
+    this.tool,
+    this.screen,
   });
 
   final String id;
@@ -43,6 +57,41 @@ class Approval {
   final String summary;
 
   final DateTime requestedAt;
+
+  final ApprovalKind kind;
+
+  /// The tool it asks for, such as Bash.
+  final String? tool;
+
+  /// What the agent's screen shows for Claude's own dialog, which its card
+  /// shows.
+  final String? screen;
+}
+
+/// Why an agent stopped (the shell page, failed).
+enum AgentStop {
+  /// An error ended it.
+  error,
+
+  /// Its program exited.
+  exited,
+
+  /// It reported no status 20 s after its launch.
+  noStatus,
+
+  /// Claude showed its own dialog after an Allow? went unanswered.
+  ownDialog,
+}
+
+/// An agent's terminal as text, as the screen view shows it (SPEC §12.3).
+@immutable
+class ScreenText {
+  const ScreenText({required this.text, required this.readAt});
+
+  final String text;
+
+  /// When the server read it.
+  final DateTime readAt;
 }
 
 /// A chat with its agent.
@@ -60,6 +109,13 @@ class Chat {
     this.running = false,
     this.seed,
     this.folder,
+    this.kind = AgentKind.claude,
+    this.agentId,
+    this.stop,
+    this.word,
+    this.status,
+    this.since,
+    this.attention,
   });
 
   /// How long a working agent goes without anything new, and with nothing
@@ -104,9 +160,39 @@ class Chat {
   /// The folder its agent works in, which a new chat can start in too.
   final String? folder;
 
+  /// The program its agent runs.
+  final AgentKind kind;
+
+  /// Its agent's terminal in hc, such as t7, while it has one.
+  final String? agentId;
+
+  /// Why its agent stopped, while it is [AgentState.stopped].
+  final AgentStop? stop;
+
+  /// The agent's own status word, as hc reports it, such as blocked.
+  final String? word;
+
+  /// What the agent says it is doing, as hc reports it, which the composer
+  /// shows while it works (SPEC §9.6, *Between blocks*).
+  final String? status;
+
+  /// When the agent's status word last changed.
+  final DateTime? since;
+
+  /// What the agent's screen shows while it needs you for something no
+  /// Allow? answers, such as a stop (SPEC §8.3).
+  final String? attention;
+
   /// Whether its agent waits on you: it stopped, or it asks an Allow?
   /// (shell.md, *Needs you is what blocks*).
   bool get needsYou => state == AgentState.stopped || approvals.isNotEmpty;
+
+  /// Whether its agent's stop needs you on its own: it stopped, and not at
+  /// Claude's own dialog, whose Allow? stands for the stop it caused.
+  bool get stopNeedsYou =>
+      state == AgentState.stopped &&
+      !(stop == AgentStop.ownDialog &&
+          approvals.any((approval) => approval.kind == ApprovalKind.dialog));
 
   /// When its agent shows quiet unless something new comes first: null while
   /// it isn't working, runs a command or has no activity yet.
@@ -124,14 +210,16 @@ class Chat {
     null => false,
   };
 
-  /// This chat with what [state], [approvals], [latest], [latestAt] or
-  /// [running] says changed.
+  /// This chat with what [state], [approvals], [latest], [latestAt],
+  /// [running], [stop] or [status] says changed.
   Chat copyWith({
     AgentState? state,
     List<Approval>? approvals,
     String? latest,
     DateTime? latestAt,
     bool? running,
+    AgentStop? stop,
+    String? status,
   }) => Chat(
     id: id,
     name: name,
@@ -144,6 +232,32 @@ class Chat {
     running: running ?? this.running,
     seed: seed,
     folder: folder,
+    kind: kind,
+    agentId: agentId,
+    stop: stop ?? this.stop,
+    word: word,
+    status: status ?? this.status,
+    since: since,
+    attention: attention,
+  );
+
+  /// This chat with its agent at work again, as after you answered what
+  /// stopped it: no stop, and nothing on its screen for you.
+  Chat resumed() => Chat(
+    id: id,
+    name: name,
+    titled: titled,
+    project: project,
+    state: AgentState.working,
+    approvals: approvals,
+    latest: latest,
+    latestAt: latestAt,
+    running: running,
+    seed: seed,
+    folder: folder,
+    kind: kind,
+    agentId: agentId,
+    word: 'working',
   );
 }
 

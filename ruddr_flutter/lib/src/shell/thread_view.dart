@@ -14,6 +14,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
+import 'attention.dart';
 import 'info_run.dart';
 import 'thread_state.dart';
 import 'time.dart';
@@ -194,6 +195,7 @@ class ThreadView extends HookConsumerWidget {
                         live: last - place == live,
                         now: now,
                         arrivals: thread.arrived,
+                        chat: chat,
                         onInterrupt: pressed ? null : interrupt,
                       );
                     },
@@ -225,10 +227,14 @@ class _Entry extends StatefulWidget {
     required this.live,
     required this.now,
     required this.arrivals,
+    required this.chat,
     this.onInterrupt,
   });
 
   final ThreadEntry entry;
+
+  /// The chat it is in, whose Allow?s and stops its cards answer.
+  final Chat chat;
   final bool arrived;
 
   /// The items that arrived while the chat was open.
@@ -288,6 +294,11 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             onInterrupt: widget.onInterrupt,
           ),
           final Run run => InfoRun(run: run, live: widget.live),
+          Attention(:final item) => AttentionPiece(
+            item: item,
+            chat: widget.chat,
+            now: widget.now,
+          ),
           CompactionLine(:final item) => InfoLineRow(
             glyph: Glyphs.compact,
             // Why it ran, as the page's line says (shell page, compaction).

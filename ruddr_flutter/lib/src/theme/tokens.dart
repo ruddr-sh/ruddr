@@ -13,6 +13,12 @@ abstract final class Fonts {
   static const mono = 'Geist Mono';
   static const read = 'Literata';
 
+  /// Where each family finds the glyphs it lacks that the agents' terminals
+  /// draw, such as Claude's ❯ ⏺ ⎿ ⏵ and its spinner's ✻ ✽ ✶ ✳ ✢: in
+  /// JuliaMono, whose every glyph takes one of Geist Mono's cells, so a
+  /// screen's columns hold.
+  static const fallback = ['JuliaMono'];
+
   /// The window's line height, a multiple of the font size.
   static const height = 1.45;
 }

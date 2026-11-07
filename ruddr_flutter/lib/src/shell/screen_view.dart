@@ -1,0 +1,577 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
+import '../widgets/state_fade.dart';
+import 'chat_avatar.dart';
+import 'composer.dart';
+import 'open_chat.dart';
+import 'time.dart';
+
+/// How often the screen view reads the agent's screen while it is open.
+const screenReadEvery = Duration(seconds: 1);
+
+/// What each chat's screen sends its agent, and what you type there until
+/// you send it, which stays while you're away. Keys go out one at a time, in
+/// the order pressed, whether or not the screen still shows: what you type
+/// waits for the keys before it. One that fails stops what waits behind it,
+/// which would go in after only a part of what came before, and the lines
+/// typed among them come back to where you type, in their order, ahead of
+/// what you typed since.
+final screenKeysProvider = NotifierProvider.family<ScreenKeys, String, ChatId>(
+  ScreenKeys.new,
+);
+
+class ScreenKeys extends Notifier<String> {
+  ScreenKeys(this.chat);
+
+  final ChatId chat;
+
+  /// The keys that wait to go out, done once the last of them went.
+  Future<void> _out = Future.value();
+
+  /// Moves on with each key that fails, which drops whatever waited behind
+  /// it.
+  var _drops = 0;
+
+  /// The lines typed whose keys haven't all gone, the oldest first.
+  var _lines = <String>[];
+
+  /// What you're typing to the agent.
+  @override
+  String build() => '';
+
+  /// Keeps [text] as what you're typing.
+  void write(String text) {
+    if (state != text) state = text;
+  }
+
+  /// Presses [key] in the agent, once the keys before it went.
+  void press(String key) => _send([key]);
+
+  /// Types [line] in the agent, then Enter, once the keys before it went.
+  void type(String line) => _send([...line.characters, 'enter'], line: line);
+
+  void _send(List<String> presses, {String? line}) {
+    final backend = ref.read(backendProvider);
+    final drop = _drops;
+    if (line != null) _lines.add(line);
+    _out = _out.then((_) async {
+      if (drop != _drops) return;
+      try {
+        for (final key in presses) {
+          await backend.keys(chat, key);
+        }
+        if (line != null) _lines.removeAt(0);
+      } catch (error, stack) {
+        _failed(error, stack);
+      }
+    });
+  }
+
+  void _failed(Object error, StackTrace stack) {
+    _drops++;
+    if (ref.mounted) {
+      state = [..._lines, state].where((line) => line.isNotEmpty).join(' ');
+    }
+    _lines = [];
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'command',
+        context: ErrorDescription('while pressing a key in the agent'),
+      ),
+    );
+  }
+}
+
+/// The agent's screen in place of its chat (the shell page, emergency): its
+/// text from hc, read every second while it shows, for whatever its card
+/// can't answer. Click into it and your keyboard goes to the agent, one key
+/// per press; Ctrl+C asks first. Typed text goes in with Enter. Both go out
+/// in turn ([screenKeysProvider]).
+class ScreenView extends HookConsumerWidget {
+  const ScreenView({super.key, required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final backend = ref.watch(backendProvider);
+    final screen = useState<ScreenText?>(null);
+    final asking = useState(false);
+    final focus = useFocusNode(debugLabel: 'Screen');
+    final keys = ref.read(screenKeysProvider(chat.id).notifier);
+    final typing = useTextEditingController(
+      text: ref.read(screenKeysProvider(chat.id)),
+    );
+
+    // What you type stays the chat's, and a line that didn't go comes back
+    // into it.
+    useEffect(() {
+      void wrote() => keys.write(typing.text);
+      typing.addListener(wrote);
+      return () => typing.removeListener(wrote);
+    }, [typing, keys]);
+    ref.listen(screenKeysProvider(chat.id), (_, text) {
+      if (text == typing.text) return;
+      typing.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    });
+
+    // The screen as text, read now and every second after. Reads can come
+    // back out of turn, and only one newer than the text shown takes its
+    // place.
+    useEffect(() {
+      var live = true;
+      var asked = 0;
+      var shown = 0;
+      Future<void> read() async {
+        final turn = ++asked;
+        try {
+          final read = await backend.screen(chat.id);
+          if (!live || turn < shown) return;
+          shown = turn;
+          screen.value = read;
+        } catch (_) {
+          // The next read tries again; the text read last stays.
+        }
+      }
+
+      unawaited(read());
+      final every = Timer.periodic(screenReadEvery, (_) => read());
+      return () {
+        live = false;
+        every.cancel();
+      };
+    }, [backend, chat.id]);
+
+    void askedCtrlC(bool yes) {
+      asking.value = false;
+      if (yes) keys.press('ctrl+c');
+      focus.requestFocus();
+    }
+
+    final read = screen.value;
+    final word = chat.word;
+    // How long ago the text shown was read moves on while reads fail.
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => read == null ? null : agoLabelChanges(read.readAt, now),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 49,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: palette.page,
+            border: Border(bottom: BorderSide(color: palette.line)),
+          ),
+          child: Row(
+            children: [
+              Button(
+                label: 'Chat',
+                glyph: Glyphs.back,
+                look: ButtonLook.ghost,
+                small: true,
+                onPressed: ref.read(openScreenProvider.notifier).close,
+              ),
+              const SizedBox(width: 8),
+              ChatAvatar(chat: chat, size: 24, ring: palette.page),
+              const SizedBox(width: 10),
+              Text(
+                chat.kind.label,
+                style: const TextStyle(
+                  fontSize: FontSizes.l,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  [
+                    chat.name,
+                    chat.project,
+                    ?word,
+                    if (read != null)
+                      'screen text from ${agoLabel(read.readAt, now)}',
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                ),
+              ),
+              // For anything more, the agent's terminal in a terminal of
+              // your own.
+              if (chat.agentId case final agent?) ...[
+                const SizedBox(width: 8),
+                Button(
+                  label: 'Copy hc attach',
+                  glyph: Glyphs.terminal,
+                  small: true,
+                  onPressed: () => unawaited(
+                    Clipboard.setData(ClipboardData(text: 'hc attach $agent')),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _Screen(
+                    text: read?.text ?? '',
+                    focus: focus,
+                    onKey: (key) {
+                      if (key == 'ctrl+c') {
+                        asking.value = true;
+                      } else {
+                        keys.press(key);
+                      }
+                    },
+                    asking: asking.value,
+                    onAnswer: askedCtrlC,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // Ctrl+C's question takes the place where you type, which
+                // keeps what you typed under it.
+                SizedBox(
+                  height: 28,
+                  child: StateFade(
+                    on: asking.value,
+                    builder: (context, t, _) => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Offstage(
+                          offstage: t == 1,
+                          child: Opacity(
+                            opacity: 1 - t,
+                            child: IgnorePointer(
+                              ignoring: asking.value,
+                              child: _TypeRow(
+                                controller: typing,
+                                onSend: keys.type,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (asking.value || t > 0)
+                          Opacity(
+                            opacity: t,
+                            child: IgnorePointer(
+                              ignoring: !asking.value,
+                              child: _AskCtrlC(onAnswer: askedCtrlC),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// An agent's screen as text, as its terminal shows it: the line its cursor
+/// marks (❯), the option Enter takes, in the terminal's selection colour, and
+/// the rest in its ink.
+TextSpan screenSpan(String text, Palette palette) {
+  final lines = text.split('\n');
+  return TextSpan(
+    children: [
+      for (final (index, line) in lines.indexed)
+        TextSpan(
+          text: index == lines.length - 1 ? line : '$line\n',
+          style: line.trimLeft().startsWith('❯')
+              ? TextStyle(color: palette.screenSel)
+              : null,
+        ),
+    ],
+  );
+}
+
+/// The key [Backend.keys] presses for [event], with Shift held as
+/// [shifted]: a named key, or the character it types. Null for one it can't
+/// press, or one held with Ctrl other than Ctrl+C.
+String? keyOf(KeyEvent event, {required bool shifted, required bool ctrl}) {
+  final key = event.logicalKey;
+  if (ctrl) return key == LogicalKeyboardKey.keyC ? 'ctrl+c' : null;
+  if (key == LogicalKeyboardKey.enter ||
+      key == LogicalKeyboardKey.numpadEnter) {
+    return 'enter';
+  }
+  if (key == LogicalKeyboardKey.escape) return 'esc';
+  if (key == LogicalKeyboardKey.tab) return shifted ? 'shift+tab' : 'tab';
+  if (key == LogicalKeyboardKey.backspace) return 'backspace';
+  if (key == LogicalKeyboardKey.arrowUp) return 'up';
+  if (key == LogicalKeyboardKey.arrowDown) return 'down';
+  if (key == LogicalKeyboardKey.arrowLeft) return 'left';
+  if (key == LogicalKeyboardKey.arrowRight) return 'right';
+  final character = event.character;
+  if (character != null && canPress(character)) return character;
+  return null;
+}
+
+/// The screen's text on the terminal's ground (app.css's `.screen`). It
+/// takes the focus when clicked, and then each key goes to the agent; its
+/// lines never wrap, and it scrolls both ways.
+class _Screen extends HookWidget {
+  const _Screen({
+    required this.text,
+    required this.focus,
+    required this.onKey,
+    required this.asking,
+    required this.onAnswer,
+  });
+
+  final String text;
+  final FocusNode focus;
+  final void Function(String key) onKey;
+
+  /// Whether Ctrl+C waits for your yes, which Enter gives and Esc takes back.
+  final bool asking;
+  final void Function(bool send) onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final focused = useListenable(focus).hasFocus;
+    final across = useScrollController();
+    final down = useScrollController();
+    return Focus(
+      focusNode: focus,
+      onKeyEvent: (node, event) {
+        if (event is KeyUpEvent) return KeyEventResult.ignored;
+        final keyboard = HardwareKeyboard.instance;
+        // The terminal presses no key with Alt or Meta, and one held with
+        // them never goes without them.
+        if (keyboard.isAltPressed || keyboard.isMetaPressed) {
+          return KeyEventResult.ignored;
+        }
+        final key = keyOf(
+          event,
+          shifted: keyboard.isShiftPressed,
+          ctrl: keyboard.isControlPressed,
+        );
+        if (asking) {
+          if (key == 'enter') onAnswer(true);
+          if (key == 'esc') onAnswer(false);
+          return KeyEventResult.handled;
+        }
+        if (key == null) return KeyEventResult.ignored;
+        onKey(key);
+        return KeyEventResult.handled;
+      },
+      child: GestureDetector(
+        onTap: focus.requestFocus,
+        child: StateFade(
+          on: focused,
+          // app.css's focus ring: 2 px of the ink, 2 px outside.
+          builder: (context, t, screen) => CustomPaint(
+            foregroundPainter: _Ring(
+              color: palette.ink.withValues(alpha: palette.ink.a * t),
+            ),
+            child: screen,
+          ),
+          child: Container(
+            clipBehavior: Clip.hardEdge,
+            decoration: BoxDecoration(
+              color: palette.screenBg,
+              borderRadius: BorderRadius.circular(Radii.card),
+            ),
+            child: Scrollbar(
+              controller: down,
+              child: SingleChildScrollView(
+                controller: down,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: SingleChildScrollView(
+                  controller: across,
+                  scrollDirection: Axis.horizontal,
+                  child: Text.rich(
+                    screenSpan(text, palette),
+                    softWrap: false,
+                    style: TextStyle(
+                      fontFamily: Fonts.mono,
+                      fontSize: 12.5,
+                      height: 1.45,
+                      color: palette.screenInk,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A focus ring around a [Radii.card] box, 2 px outside it.
+class _Ring extends CustomPainter {
+  _Ring({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (color.a == 0) return;
+    final ring = BorderRadius.circular(
+      Radii.card + 3,
+    ).toRRect((Offset.zero & size).inflate(3));
+    canvas.drawRRect(
+      ring,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Ring old) => old.color != color;
+}
+
+/// Where you type to the agent (app.css's `.sv-type`): the field, which
+/// takes only what the terminal can press, and Send. Enter sends too.
+class _TypeRow extends StatelessWidget {
+  const _TypeRow({required this.controller, required this.onSend});
+
+  final TextEditingController controller;
+  final void Function(String line) onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+
+    void send() {
+      final line = controller.text;
+      if (line.isEmpty) return;
+      controller.clear();
+      onSend(line);
+    }
+
+    return Row(
+      children: [
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Container(
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              alignment: Alignment.centerLeft,
+              decoration: BoxDecoration(
+                color: palette.well,
+                borderRadius: BorderRadius.circular(Radii.control),
+              ),
+              // app.css's `.inp`: a line inside its edge.
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Radii.control),
+                border: Border.all(color: palette.line),
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: TextField(
+                  controller: controller,
+                  onSubmitted: (_) => send(),
+                  inputFormatters: [
+                    // The terminal presses no other character.
+                    FilteringTextInputFormatter.allow(
+                      RegExp(r"[A-Za-z0-9 \-.,/';=\[\]`\\]"),
+                    ),
+                  ],
+                  cursorColor: palette.ink,
+                  style: TextStyle(
+                    fontSize: FontSizes.m,
+                    fontWeight: FontWeight.w400,
+                    letterSpacing: 0,
+                    height: 1.2,
+                    color: palette.ink,
+                  ),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    floatingLabelBehavior: FloatingLabelBehavior.never,
+                    hintText: 'Type to the agent',
+                    hintStyle: TextStyle(color: palette.ink3),
+                    hintFadeDuration: Duration.zero,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SendButton(onPressed: send),
+      ],
+    );
+  }
+}
+
+/// Ctrl+C asks first, in place of where you type: it stops what the agent
+/// runs.
+class _AskCtrlC extends StatelessWidget {
+  const _AskCtrlC({required this.onAnswer});
+
+  final void Function(bool send) onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 28,
+      child: Row(
+        children: [
+          Text(
+            'Send Ctrl+C to the agent?',
+            style: TextStyle(
+              fontSize: FontSizes.m,
+              color: Palette.of(context).ink2,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Button(
+            label: 'Send',
+            look: ButtonLook.primary,
+            small: true,
+            onPressed: () => onAnswer(true),
+          ),
+          const SizedBox(width: 8),
+          Button(
+            label: 'Cancel',
+            small: true,
+            onPressed: () => onAnswer(false),
+          ),
+        ],
+      ),
+    );
+  }
+}

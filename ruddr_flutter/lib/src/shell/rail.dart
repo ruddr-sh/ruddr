@@ -11,6 +11,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import 'chat_list.dart';
 import 'empty_states.dart';
+import 'needs_you.dart';
 import 'new_chat.dart';
 
 /// The rail: its header, then Needs you, then every chat. This round's header
@@ -31,45 +32,53 @@ class Rail extends ConsumerWidget {
         color: palette.surface,
         border: Border(right: BorderSide(color: palette.line)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 40,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Chats',
-                      style: TextStyle(
-                        fontSize: FontSizes.m,
-                        fontWeight: FontWeight.w600,
-                        color: palette.ink,
+      child: LayoutBuilder(
+        builder: (context, rail) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 40,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Chats',
+                        style: TextStyle(
+                          fontSize: FontSizes.m,
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButtonGhost(
-                    glyph: Glyphs.plus,
-                    label: 'New chat',
-                    onPressed: ref.read(newChatProvider.notifier).open,
-                  ),
-                ],
+                    IconButtonGhost(
+                      glyph: Glyphs.plus,
+                      label: 'New chat',
+                      onPressed: ref.read(newChatProvider.notifier).open,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 2),
-          if (chats != null) ...[
-            Fold(
-              child: chats.any((chat) => chat.needsYou)
-                  ? const _NeedsYou()
-                  : EmptyStates.needsYou(context),
-            ),
-            Expanded(child: _Chats(chats: chats)),
-          ] else
-            const Spacer(),
-        ],
+            const SizedBox(height: 2),
+            if (chats != null) ...[
+              // Needs you takes half the rail at most, and the chats keep
+              // the rest.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: rail.maxHeight / 2),
+                child: Fold(
+                  child: switch (needsOf(chats)) {
+                    [] => EmptyStates.needsYou(context),
+                    final needs => NeedsYou(needs: needs),
+                  },
+                ),
+              ),
+              Expanded(child: _Chats(chats: chats)),
+            ] else
+              const Spacer(),
+          ],
+        ),
       ),
     );
   }
@@ -103,42 +112,6 @@ class _Chats extends StatelessWidget {
                 )
               : const SizedBox.shrink(),
         ),
-      ],
-    );
-  }
-}
-
-/// Needs you: what blocks an agent until you answer, set off from the chats
-/// below by a line.
-class _NeedsYou extends StatelessWidget {
-  const _NeedsYou();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
-          child: Text(
-            'Needs you'.toUpperCase(),
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
-              letterSpacing: .08 * FontSizes.xs,
-              color: palette.ink3,
-            ),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Container(
-          height: 1,
-          margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-          color: palette.line,
-        ),
-        const SizedBox(height: 2),
       ],
     );
   }

@@ -7,7 +7,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
@@ -43,6 +45,7 @@ class Composer extends HookConsumerWidget {
     required this.hint,
     required this.onSend,
     this.ready,
+    this.status,
     this.autofocus = false,
   });
 
@@ -60,6 +63,11 @@ class Composer extends HookConsumerWidget {
   /// Whether what you wrote can go now. When it can't, it stays, as while a
   /// new chat asks for its folder.
   final bool Function()? ready;
+
+  /// What the agent says it is doing while it works, where a spinner would
+  /// be (SPEC §9.6, *Between blocks*). It changes in place, and the line
+  /// opens and folds as the work starts and ends.
+  final String? status;
 
   final bool autofocus;
 
@@ -142,6 +150,12 @@ class Composer extends HookConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Fold(
+                    child: switch (status) {
+                      final status? => _StatusLine(status: status),
+                      null => null,
+                    },
+                  ),
                   Focus(
                     canRequestFocus: false,
                     skipTraversal: true,
@@ -210,6 +224,46 @@ class Composer extends HookConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The agent's status in the composer (app.css's `.cmp-status`): a dot,
+/// then what it says it is doing, muted, above the field.
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: palette.ink4,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: LineBox(
+              fontSize: FontSizes.s,
+              child: Text(
+                status,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

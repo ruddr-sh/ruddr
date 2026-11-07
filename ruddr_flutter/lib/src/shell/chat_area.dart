@@ -15,6 +15,8 @@ import 'composer.dart';
 import 'empty_states.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'screen_view.dart';
+import 'thread_state.dart';
 import 'thread_view.dart';
 
 /// The chat area: the open chat, which fades in as it opens, a new chat, or
@@ -36,13 +38,13 @@ class ChatArea extends ConsumerWidget {
       // A new chat keeps its key once it starts, so its chat carries on in
       // place: the same key, of the same type.
       child: switch ((draft, chat)) {
-        (final draft?, _) => _ChatView(
+        (final draft?, _) => _ChatOrScreen(
           key: ValueKey<Object?>(draft.key),
           known: draft.key,
           chat: draft.chat,
           draft: draft,
         ),
-        (null, final chat?) => _ChatView(
+        (null, final chat?) => _ChatOrScreen(
           key: ValueKey<Object?>(keys[chat.id] ?? chat.id),
           known: keys[chat.id] ?? chat.id,
           chat: chat,
@@ -52,6 +54,74 @@ class ChatArea extends ConsumerWidget {
           child: EmptyStates.chat(context),
         ),
       },
+    );
+  }
+}
+
+/// An open chat, or its agent's screen in its place: another view, which
+/// fades in from below as you open it, and from above as you go back
+/// (motion.md).
+class _ChatOrScreen extends ConsumerWidget {
+  const _ChatOrScreen({
+    super.key,
+    required this.known,
+    required this.chat,
+    this.draft,
+  });
+
+  /// What the chat is known by, as [_ChatView.known].
+  final Object? known;
+
+  final Chat chat;
+
+  /// The new chat it is, until its agent starts, which has no screen yet.
+  final NewChat? draft;
+
+  /// How far a view that comes rises or comes down, as a share of its
+  /// height.
+  static const _rise = .02;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The chat's thread holds while its screen shows in its place, so the
+    // lines of the keys you press there, which come only to whoever watches
+    // then (SPEC §12.3), are in it when you come back.
+    if (draft == null) ref.listen(threadProvider(chat.id), (_, _) {});
+    final screen = draft == null && ref.watch(openScreenProvider) == chat.id;
+    final Widget view = screen
+        ? ScreenView(key: const ValueKey(ScreenView), chat: chat)
+        : _ChatView(
+            key: const ValueKey(_ChatView),
+            known: known,
+            chat: chat,
+            draft: draft,
+          );
+    return AnimatedSwitcher(
+      duration: Motion.of(context).medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      // The view that comes moves too; the one that goes only fades. Each
+      // keeps its shape, so neither is built anew as the other comes.
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: Offset(
+              0,
+              child.key != view.key
+                  ? 0
+                  : screen
+                  ? _rise
+                  : -_rise,
+            ),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: view,
     );
   }
 }
@@ -132,6 +202,12 @@ class _ChatView extends ConsumerWidget {
           ready: draft == null
               ? null
               : ref.read(newChatProvider.notifier).ready,
+          status: switch (chat) {
+            Chat(state: AgentState.working, :final status?)
+                when draft == null =>
+              '${chat.kind.label} is working: $status',
+            _ => null,
+          },
         ),
       ],
     );

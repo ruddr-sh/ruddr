@@ -1,6 +1,15 @@
+import 'package:command_flutter/src/theme/theme.dart';
 import 'package:command_flutter/src/theme/tokens.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fonts.dart';
+
+/// The glyphs Claude's terminal draws that Geist Mono lacks: ❯ marks the
+/// line its cursor is on, ⏺ a step, ⎿ its output, ⏵⏵ its mode, and the rest
+/// its spinner's frames.
+const claudeGlyphs = '❯⏺⎿⏵✻✽✶✳✢';
 
 /// The width [text] takes in [style].
 double widthOf(String text, TextStyle style) {
@@ -68,6 +77,35 @@ void main() {
       final wide = widthOf('MMMM', read);
 
       expect(narrow, lessThan(wide));
+    });
+
+    test(
+      'when the fallback\'s character map is read, '
+      'then it has a glyph for each of Claude\'s ❯ ⏺ ⎿ ⏵ and its spinner\'s ✻ ✽ ✶ ✳ ✢.',
+      () async {
+        final fallback = await rootBundle.load(
+          (await fontAssetsOf(Fonts.fallback.single)).single,
+        );
+
+        final missing = [
+          for (final glyph in claudeGlyphs.runes)
+            if (glyphOf(fallback, glyph) == 0) String.fromCharCode(glyph),
+        ];
+
+        expect(missing, isEmpty);
+      },
+    );
+
+    test('when Claude\'s glyphs are set in the window\'s mono style, '
+        'then each takes one cell of it, as a letter does.', () {
+      final mono = AppTheme.light.textTheme.bodyMedium!.merge(
+        const TextStyle(fontFamily: Fonts.mono, fontSize: FontSizes.s),
+      );
+
+      final glyphs = widthOf(claudeGlyphs, mono);
+      final letters = widthOf('M' * claudeGlyphs.runes.length, mono);
+
+      expect(glyphs, moreOrLessEquals(letters, epsilon: .01));
     });
   });
 }

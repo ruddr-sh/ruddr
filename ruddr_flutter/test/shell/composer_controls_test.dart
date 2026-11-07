@@ -88,7 +88,7 @@ void main() {
     final backend = fresh.SlowStarts(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend, seeds: () => 'as56');
     await composer.showChat(tester, ChatState.search.id);
-    await fresh.tapPlus(tester);
+    await tapPlus(tester);
     await tester.pump(motionLimit);
     await fresh.sendFromComposer(tester, 'Next: the empty state for Search.');
     await tester.pump();
@@ -121,7 +121,7 @@ void main() {
     setReducedMotion(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await composer.showChat(tester, ChatState.search.id);
-    await fresh.tapPlus(tester);
+    await tapPlus(tester);
     await tester.tap(fresh.chip('Larch'));
     await tester.pump();
 
@@ -138,7 +138,7 @@ void main() {
     setReducedMotion(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await composer.showChat(tester, ChatState.search.id);
-    await fresh.tapPlus(tester);
+    await tapPlus(tester);
     await tester.pump();
 
     await tester.tap(fresh.rowOf('Search · Larch'));

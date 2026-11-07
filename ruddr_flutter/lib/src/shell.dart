@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shell/chat_area.dart';
 import 'shell/rail.dart';
+import 'shell/thread_state.dart';
 import 'shell/title_bar.dart';
 import 'shell/window_frame.dart';
 import 'theme/palette.dart';
@@ -15,6 +16,9 @@ class Shell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final frame = ref.watch(windowFrameProvider);
+    // Each chat's Allow?s and stops are kept from the start, whether or not
+    // its chat is open as they come and go.
+    ref.listen(attentionsProvider, (_, _) {});
     return ColoredBox(
       color: Palette.of(context).page,
       child: DefaultTextStyle(

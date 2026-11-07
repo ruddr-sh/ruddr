@@ -298,6 +298,9 @@ class _InfoLineState extends State<InfoLine> {
     Artifact(:final title) => title,
     Compaction() => 'Compacted',
     YourMessage(:final text) || AgentMessage(:final text) => text,
+    // Never in a run: each is a piece of its own.
+    Asked() => 'Allow? sent to you',
+    Stopped() => 'Stopped',
   };
 
   static InfoDetail? _detailOf(ThreadItem item) => switch (item) {
@@ -309,18 +312,19 @@ class _InfoLineState extends State<InfoLine> {
   };
 }
 
-/// What an information line says after what happened: code, or a quote
-/// (app.css's `.info code` and `q`).
+/// What an information line says after what happened: code, a quote, or
+/// plain words (app.css's `.info code`, `q` and `span`).
 @immutable
 class InfoDetail {
   const InfoDetail.code(this.text) : _kind = _Detail.code;
   const InfoDetail.quote(this.text) : _kind = _Detail.quote;
+  const InfoDetail.plain(this.text) : _kind = _Detail.plain;
 
   final String text;
   final _Detail _kind;
 }
 
-enum _Detail { code, quote }
+enum _Detail { code, quote, plain }
 
 /// An information line's parts, laid out as app.css's `.info`: a 14 px icon,
 /// what happened in medium weight, and the detail, which is cut short first.
@@ -330,11 +334,20 @@ class InfoLineRow extends StatelessWidget {
     required this.glyph,
     required this.what,
     this.detail,
+    this.when,
+    this.warn = false,
   });
 
   final GlyphData glyph;
   final String what;
   final InfoDetail? detail;
+
+  /// When it happened, after the detail.
+  final String? when;
+
+  /// Whether it is a line about something that needed you (app.css's
+  /// `.info.warn`): its icon on the accent, and what happened darker.
+  final bool warn;
 
   /// The style of quoted words: Literata, italic (app.css's `.info q`).
   static TextStyle quoted(BuildContext context) => TextStyle(
@@ -364,7 +377,11 @@ class InfoLineRow extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) => Row(
             children: [
-              Glyph(glyph, size: 14, color: palette.ink4),
+              Glyph(
+                glyph,
+                size: 14,
+                color: warn ? palette.accent : palette.ink4,
+              ),
               const SizedBox(width: 8),
               // What happened keeps its room; the detail is cut short first.
               ConstrainedBox(
@@ -373,7 +390,10 @@ class InfoLineRow extends StatelessWidget {
                 ),
                 child: Text(
                   what,
-                  style: const TextStyle(fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    color: warn ? palette.ink2 : null,
+                  ),
                 ),
               ),
               if (detail != null)
@@ -388,9 +408,15 @@ class InfoLineRow extends StatelessWidget {
                           fontSize: 11.5,
                         ),
                         _Detail.quote => quoted(context),
+                        _Detail.plain => null,
                       },
                     ),
                   ),
+                ),
+              if (when case final time?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(time),
                 ),
             ],
           ),

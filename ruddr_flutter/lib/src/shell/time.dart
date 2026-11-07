@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -64,6 +65,52 @@ DateTime? stampLabelChanges(DateTime at, DateTime now) {
     return DateTime(today.year, today.month, today.day + 1);
   }
   return day.year == today.year ? DateTime(today.year + 1) : null;
+}
+
+/// How long [span] is, as a wait says it: in minutes, at least one, then in
+/// hours and in days.
+String spanLabel(Duration span) {
+  if (span < const Duration(hours: 1)) {
+    return '${span.inMinutes < 1 ? 1 : span.inMinutes} min';
+  }
+  if (span < const Duration(days: 1)) return '${span.inHours} h';
+  return '${span.inDays} d';
+}
+
+/// How long ago [at] was, in whole seconds and at least one, as the screen
+/// view says when its text was read.
+String agoLabel(DateTime at, DateTime now) => '${_secondsSince(at, now)} s ago';
+
+/// When [agoLabel] of [at] next changes after [now]: at its next whole
+/// second.
+DateTime agoLabelChanges(DateTime at, DateTime now) =>
+    at.add(Duration(seconds: _secondsSince(at, now) + 1));
+
+int _secondsSince(DateTime at, DateTime now) =>
+    math.max(1, now.difference(at).inSeconds);
+
+/// How long what came at [at] has waited, as Needs you says it: now within
+/// the minute, then as [spanLabel] says it.
+String waitLabel(DateTime at, DateTime now) {
+  final waited = now.difference(at);
+  if (waited < const Duration(minutes: 1)) return 'now';
+  return spanLabel(waited);
+}
+
+/// When [waitLabel] of [at] next changes after [now]: at the next whole
+/// minute it has waited within the hour, then at the next whole hour, then
+/// at the next whole day.
+DateTime waitLabelChanges(DateTime at, DateTime now) {
+  final waited = now.difference(at);
+  final step = waited < const Duration(hours: 1)
+      ? const Duration(minutes: 1)
+      : waited < const Duration(days: 1)
+      ? const Duration(hours: 1)
+      : const Duration(days: 1);
+  final steps = waited.isNegative
+      ? 1
+      : waited.inMicroseconds ~/ step.inMicroseconds + 1;
+  return at.add(step * steps);
 }
 
 bool _sameDay(DateTime a, DateTime b) =>

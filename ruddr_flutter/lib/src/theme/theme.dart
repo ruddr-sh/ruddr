@@ -26,6 +26,7 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: palette.page,
       canvasColor: palette.page,
       fontFamily: Fonts.ui,
+      fontFamilyFallback: Fonts.fallback,
       // The window's text, app.css's `.win`. CSS sets a line's extra height
       // evenly above and below its glyphs.
       textTheme: TextTheme(

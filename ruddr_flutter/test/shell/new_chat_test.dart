@@ -84,14 +84,6 @@ Future<void> showChat(WidgetTester tester, ChatId chat) async {
   await tester.pump();
 }
 
-/// Taps + above the list, and lets the frame after it come, in which the
-/// new chat's composer takes the focus.
-Future<void> tapPlus(WidgetTester tester) async {
-  await tester.tap(findGlyph(Glyphs.plus));
-  await tester.pump();
-  await tester.pump();
-}
-
 /// Writes [text] in the composer and presses Enter.
 Future<void> sendFromComposer(WidgetTester tester, String text) async {
   await tester.enterText(field, text);
