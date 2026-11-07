@@ -268,6 +268,13 @@ def news(roster):
 
 def await_mail(minutes):
     deadline = time.time() + minutes * 60
+    here = os.environ.get('HC_TERMINAL_ID')
+    roster = load()
+    if here and roster.get('coordinator') != here:
+        # The coordinator moved to another terminal, such as a chat of the
+        # app's: the members' mail lines reach it there from now on.
+        roster['coordinator'] = here
+        save(roster)
     while True:
         roster = load()
         if not roster['members']:
