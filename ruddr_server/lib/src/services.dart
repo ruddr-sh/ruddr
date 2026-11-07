@@ -1,4 +1,5 @@
 import 'agents/agent_service.dart';
+import 'approvals/approval_service.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
 import 'transcripts/transcript_service.dart';
@@ -39,4 +40,12 @@ abstract final class CommandServices {
       _chatList ?? (throw StateError('the chat list is not running'));
 
   static set chatList(ChatList? service) => _chatList = service;
+
+  static ApprovalService? _approvals;
+
+  /// The approvals' answers. Throws [StateError] before `run` set it up.
+  static ApprovalService get approvals =>
+      _approvals ?? (throw StateError('the approval service is not running'));
+
+  static set approvals(ApprovalService? service) => _approvals = service;
 }

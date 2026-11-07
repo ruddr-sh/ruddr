@@ -9,6 +9,11 @@ launched, which carry `COMMAND_AGENT=1`; every other session ignores them.
 - `on-session-start.sh` publishes the session's transcript to hc as labels:
   `command.session`, `command.transcript`, `command.source` and one
   `command.s.<session id>` per session (SPEC §7.4, §9.1).
+- `on-permission.sh`, Claude's `PermissionRequest` hook, asks the chat
+  through labels (SPEC §8.4, §10): it sets `command.ask.<id>`, waits for the
+  server's `command.reply.<id>`, then sets `command.ack.<id>` to the answer it
+  took and clears both. After 3500 s (`COMMAND_APPROVAL_TIMEOUT`) it acks
+  `expired` and gives no decision, so Claude shows its own dialog.
 - Codex reads hooks from `~/.codex/hooks.json` only:
   `dart run bin/install_codex_hooks.dart` adds the `SessionStart` entry there.
   Run it only with the owner's OK.

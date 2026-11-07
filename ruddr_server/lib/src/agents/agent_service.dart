@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:serverpod/serverpod.dart';
 
+import '../approvals/pending_approvals.dart';
 import '../generated/protocol.dart';
 import '../hc/errors.dart';
 import '../hc/gateway.dart';
@@ -36,6 +37,8 @@ final class AgentService {
     this.interruptWait = const Duration(seconds: 10),
     this.stopWait = const Duration(seconds: 10),
     this.heldRetry = const Duration(milliseconds: 500),
+    this.dialogAfter = defaultDialogAfter,
+    this.movedPastAfter = defaultMovedPastAfter,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
@@ -59,6 +62,14 @@ final class AgentService {
   /// How often a held message is offered to hc again (§9.6).
   final Duration heldRetry;
 
+  /// How long hc must report Claude blocked on a permission with no ask
+  /// before the fleet shows its own dialog (§10, [dialogFrom]).
+  final Duration dialogAfter;
+
+  /// How long an agent must have been out of `blocked`, with no ack, for
+  /// an ask to be one it moved past (§10, [askMovedPast]).
+  final Duration movedPastAfter;
+
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
   final DateTime Function() _now;
@@ -67,6 +78,7 @@ final class AgentService {
   final _views = <String, AgentView>{};
   final _fleet = StreamController<FleetEvent>.broadcast(sync: true);
   final _readiness = <String, Timer>{};
+  final _dialogs = <String, ({DateTime at, Timer timer})>{};
   final _sendTurns = <String, int>{};
   final _strangers = <String>{};
   final _held = <String, List<ChatItem>>{};
@@ -95,6 +107,9 @@ final class AgentService {
     await _changes?.cancel();
     for (final timer in _readiness.values) {
       timer.cancel();
+    }
+    for (final dialog in _dialogs.values) {
+      dialog.timer.cancel();
     }
     for (final agentId in _held.keys.toList()) {
       _dropHeld(agentId);
@@ -205,6 +220,8 @@ final class AgentService {
           chatId: chat.id!,
           now: _now(),
           attentionAfter: attentionAfter,
+          dialogAfter: dialogAfter,
+          movedPastAfter: movedPastAfter,
         );
   }
 
@@ -423,6 +440,7 @@ final class AgentService {
   /// Takes [address] out of the fleet, telling the apps if it was in it.
   void _drop(String address) {
     _readiness.remove(address)?.cancel();
+    _dialogs.remove(address)?.timer.cancel();
     _dropHeld(address);
     _sendTurns.remove(address);
     if (_views.remove(address) != null) {
@@ -443,11 +461,41 @@ final class AgentService {
       return null;
     }
     _watchReadiness(terminal);
+    _watchDialog(terminal);
     return agentViewOf(
       terminal,
       chatId: chatId,
       now: _now(),
       attentionAfter: attentionAfter,
+      dialogAfter: dialogAfter,
+      movedPastAfter: movedPastAfter,
+    );
+  }
+
+  /// Rechecks [terminal] when its approvals change with time alone: Claude's
+  /// own dialog showing, or an ask the agent moved past going (§10).
+  void _watchDialog(HcTerminal terminal) {
+    final address = terminal.address;
+    final at = approvalsChangeAt(
+      terminal,
+      now: _now(),
+      dialogAfter: dialogAfter,
+      movedPastAfter: movedPastAfter,
+    );
+    if (at == null) {
+      _dialogs.remove(address)?.timer.cancel();
+      return;
+    }
+    if (_dialogs[address]?.at == at) return;
+    _dialogs.remove(address)?.timer.cancel();
+    final due = at.difference(_now()) + const Duration(milliseconds: 1);
+    _dialogs[address] = (
+      at: at,
+      timer: Timer(due, () {
+        _dialogs.remove(address);
+        final now = gateway.terminals[address];
+        if (now != null) _update(now);
+      }),
     );
   }
 

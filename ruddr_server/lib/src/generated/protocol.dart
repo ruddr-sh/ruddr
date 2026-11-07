@@ -24,6 +24,9 @@ import 'agents/approval_request.dart' as _ivp3ei8d;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
 import 'agents/launch_request.dart' as _i6r409nh;
+import 'approvals/approval_answer.dart' as _ie44jpe2;
+import 'approvals/approval_kind.dart' as _i3i9x6ws;
+import 'approvals/approval_outcome.dart' as _idbe0abd;
 import 'chats/chat.dart' as _i9taiusw;
 import 'chats/chat_event.dart' as _ixhji1eo;
 import 'chats/chat_event_kind.dart' as _ieicy4bv;
@@ -45,6 +48,9 @@ export 'agents/approval_request.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
 export 'agents/launch_request.dart';
+export 'approvals/approval_answer.dart';
+export 'approvals/approval_kind.dart';
+export 'approvals/approval_outcome.dart';
 export 'chats/chat.dart';
 export 'chats/chat_event.dart';
 export 'chats/chat_event_kind.dart';
@@ -80,6 +86,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i05vqdbu.FleetEvent>,
           _is.getType<_ibwbjfb4.FleetEventKind>,
           _is.getType<_i6r409nh.LaunchRequest>,
+          _is.getType<_ie44jpe2.ApprovalAnswer>,
+          _is.getType<_i3i9x6ws.ApprovalKind>,
+          _is.getType<_idbe0abd.ApprovalOutcome>,
           _is.getType<_i9taiusw.Chat>,
           _is.getType<_ixhji1eo.ChatEvent>,
           _is.getType<_ieicy4bv.ChatEventKind>,
@@ -101,6 +110,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i05vqdbu.FleetEvent?>,
           _is.getType<_ibwbjfb4.FleetEventKind?>,
           _is.getType<_i6r409nh.LaunchRequest?>,
+          _is.getType<_ie44jpe2.ApprovalAnswer?>,
+          _is.getType<_i3i9x6ws.ApprovalKind?>,
+          _is.getType<_idbe0abd.ApprovalOutcome?>,
           _is.getType<_i9taiusw.Chat?>,
           _is.getType<_ixhji1eo.ChatEvent?>,
           _is.getType<_ieicy4bv.ChatEventKind?>,
@@ -135,6 +147,9 @@ class Protocol extends _is.DatabaseSerializationManager
           'FleetEvent',
           'FleetEventKind',
           'LaunchRequest',
+          'ApprovalAnswer',
+          'ApprovalKind',
+          'ApprovalOutcome',
           'Chat',
           'ChatEvent',
           'ChatEventKind',
@@ -334,6 +349,15 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i6r409nh.LaunchRequest) {
       return _i6r409nh.LaunchRequest.fromJson(data) as T;
     }
+    if (t == _ie44jpe2.ApprovalAnswer) {
+      return _ie44jpe2.ApprovalAnswer.fromJson(data) as T;
+    }
+    if (t == _i3i9x6ws.ApprovalKind) {
+      return _i3i9x6ws.ApprovalKind.fromJson(data) as T;
+    }
+    if (t == _idbe0abd.ApprovalOutcome) {
+      return _idbe0abd.ApprovalOutcome.fromJson(data) as T;
+    }
     if (t == _i9taiusw.Chat) {
       return _i9taiusw.Chat.fromJson(data) as T;
     }
@@ -401,6 +425,17 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i6r409nh.LaunchRequest?>()) {
       return (data != null ? _i6r409nh.LaunchRequest.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ie44jpe2.ApprovalAnswer?>()) {
+      return (data != null ? _ie44jpe2.ApprovalAnswer.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i3i9x6ws.ApprovalKind?>()) {
+      return (data != null ? _i3i9x6ws.ApprovalKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_idbe0abd.ApprovalOutcome?>()) {
+      return (data != null ? _idbe0abd.ApprovalOutcome.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_i9taiusw.Chat?>()) {
@@ -528,6 +563,9 @@ class Protocol extends _is.DatabaseSerializationManager
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
+      _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
+      _i3i9x6ws.ApprovalKind => 'ApprovalKind',
+      _idbe0abd.ApprovalOutcome => 'ApprovalOutcome',
       _i9taiusw.Chat => 'Chat',
       _ixhji1eo.ChatEvent => 'ChatEvent',
       _ieicy4bv.ChatEventKind => 'ChatEventKind',
@@ -574,6 +612,12 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FleetEventKind';
       case _i6r409nh.LaunchRequest():
         return 'LaunchRequest';
+      case _ie44jpe2.ApprovalAnswer():
+        return 'ApprovalAnswer';
+      case _i3i9x6ws.ApprovalKind():
+        return 'ApprovalKind';
+      case _idbe0abd.ApprovalOutcome():
+        return 'ApprovalOutcome';
       case _i9taiusw.Chat():
         return 'Chat';
       case _ixhji1eo.ChatEvent():
@@ -640,6 +684,15 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'LaunchRequest') {
       return deserialize<_i6r409nh.LaunchRequest>(data['data']);
+    }
+    if (dataClassName == 'ApprovalAnswer') {
+      return deserialize<_ie44jpe2.ApprovalAnswer>(data['data']);
+    }
+    if (dataClassName == 'ApprovalKind') {
+      return deserialize<_i3i9x6ws.ApprovalKind>(data['data']);
+    }
+    if (dataClassName == 'ApprovalOutcome') {
+      return deserialize<_idbe0abd.ApprovalOutcome>(data['data']);
     }
     if (dataClassName == 'Chat') {
       return deserialize<_i9taiusw.Chat>(data['data']);

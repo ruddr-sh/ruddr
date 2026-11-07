@@ -19,6 +19,8 @@ import 'package:command_server/src/generated/agents/fleet_event.dart'
     as _iuyo31dr;
 import 'package:command_server/src/generated/agents/launch_request.dart'
     as _ie3a2n03;
+import 'package:command_server/src/generated/approvals/approval_answer.dart'
+    as _iql0dljt;
 import 'package:command_server/src/generated/chats/chat_event.dart'
     as _iahxu33a;
 import 'package:command_server/src/generated/chats/chat_list_event.dart'
@@ -162,6 +164,8 @@ void withServerpod(
 class TestEndpoints {
   late final _AgentsEndpoint agents;
 
+  late final _ApprovalsEndpoint approvals;
+
   late final _ChatEndpoint chat;
 
   late final _ChatsEndpoint chats;
@@ -175,6 +179,10 @@ class _InternalTestEndpoints extends TestEndpoints
     _is.EndpointDispatch endpoints,
   ) {
     agents = _AgentsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    approvals = _ApprovalsEndpoint(
       endpoints,
       serializationManager,
     );
@@ -354,6 +362,54 @@ class _AgentsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _ApprovalsEndpoint {
+  _ApprovalsEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_iql0dljt.ApprovalAnswer> answer(
+    _ist.TestSessionBuilder sessionBuilder,
+    String approvalId,
+    bool allow, {
+    String? message,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'approvals',
+            method: 'answer',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'approvals',
+          methodName: 'answer',
+          parameters: _ist.testObjectToJson({
+            'approvalId': approvalId,
+            'allow': allow,
+            'message': message,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iql0dljt.ApprovalAnswer>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

@@ -1,7 +1,8 @@
 import '../../hc/support/fake_core.dart';
 
 /// Terminals on a [FakeHcCore]: `terminal.run`, `send`, `interrupt`, `kill`,
-/// `rm` and `get` act on them and push the events a core would.
+/// `rm`, `get`, `label`, `read` and `keys` act on them and push the events a
+/// core would.
 final class FakeTerminals {
   FakeTerminals(this.core) {
     core.onCall = _onCall;
@@ -26,6 +27,17 @@ final class FakeTerminals {
   /// Runs after `terminal.interrupt` answers.
   void Function(String terminal)? onInterrupt;
 
+  /// Runs after `terminal.label` set its labels, before it answers, with
+  /// the labels it was asked to set.
+  void Function(String terminal, Map<String, String> labels)? onLabel;
+
+  /// What `terminal.read` answers, by terminal.
+  final screens = <String, String>{};
+
+  /// The keys `terminal.keys` pressed, in order, as their terminal and
+  /// names: `t1 enter`.
+  final pressed = <String>[];
+
   /// The seq of the next event this fake pushes.
   int get seq => core.seq;
 
@@ -35,16 +47,48 @@ final class FakeTerminals {
     core.push(event(core.seq, type, terminal, data));
   }
 
-  /// Pushes a status event saying [state] for [terminal].
-  void status(String terminal, String state, {String? kind}) {
-    final status = {'state': state, 'kind': ?kind};
-    records[terminal]!['status'] = status;
-    records[terminal]!['reported'] = true;
+  /// Pushes a status event saying [state] for [terminal], with its [kind]
+  /// and [msg]. With [turn], a `turn` event first, as hc's counter moves
+  /// when the status leaves `working`.
+  void status(
+    String terminal,
+    String state, {
+    String? kind,
+    String? msg,
+    int? turn,
+  }) {
+    final record = records[terminal]!;
+    if (turn != null) {
+      record['turn'] = turn;
+      push(terminal, 'turn', {'turn': turn, 'state': state});
+    }
+    final status = {'state': state, 'kind': ?kind, 'msg': ?msg};
+    if ((record['status'] as Map?)?['state'] != state) {
+      record['status_ms'] = DateTime.now().millisecondsSinceEpoch;
+    }
+    record['status'] = status;
+    record['reported'] = true;
     push(terminal, 'status', {
       'status': status,
       'records': <String, Object?>{},
       'reported': true,
     });
+  }
+
+  /// Sets [labels] on [terminal] as `hc label` does, an empty value removing
+  /// one, and pushes the `labels` event.
+  void label(String terminal, Map<String, String> labels) {
+    final record = records[terminal]!;
+    final now = {...(record['labels'] as Map).cast<String, String>()};
+    for (final MapEntry(:key, :value) in labels.entries) {
+      if (value.isEmpty) {
+        now.remove(key);
+      } else {
+        now[key] = value;
+      }
+    }
+    record['labels'] = now;
+    push(terminal, 'labels', {'labels': now});
   }
 
   Object? _onCall(String method, Map<String, Object?> params) {
@@ -97,6 +141,33 @@ final class FakeTerminals {
         final record = records[terminal];
         if (record == null) throw FakeHcError('not_found', 'no $terminal');
         return record;
+      case 'terminal.label':
+        if (!records.containsKey(terminal)) {
+          throw FakeHcError('not_found', 'no $terminal');
+        }
+        final labels = (params['labels'] as Map).cast<String, String>();
+        label(terminal!, labels);
+        onLabel?.call(terminal, labels);
+        return records[terminal];
+      case 'terminal.read':
+        if (!records.containsKey(terminal)) {
+          throw FakeHcError('not_found', 'no $terminal');
+        }
+        return {
+          'text': screens[terminal] ?? '',
+          'complete': true,
+          'how': 'screen',
+        };
+      case 'terminal.keys':
+        final record = records[terminal];
+        if (record == null) throw FakeHcError('not_found', 'no $terminal');
+        pressed.add(
+          [terminal!, ...(params['keys'] as List).cast<String>()].join(' '),
+        );
+        return {
+          'turn': record['turn'],
+          'status': (record['status'] as Map?)?['state'],
+        };
     }
     throw FakeHcError('unknown_method', method);
   }

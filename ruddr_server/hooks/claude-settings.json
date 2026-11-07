@@ -9,6 +9,18 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$COMMAND_HOOKS\"/on-permission.sh",
+            "timeout": 3600
+          }
+        ]
+      }
     ]
   }
 }

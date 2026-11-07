@@ -16,9 +16,12 @@ fields:
   approvals: List<ApprovalRequest>?
   ### approval: the new one.
   approval: ApprovalRequest?
-  ### approvalResolved: the one that went.
+  ### approvalResolved: the one that went: answered, expired, or no longer
+  ### shown.
   approvalId: String?
-  ### needsAttention: what the agent's screen shows.
+  ### What the agent's screen shows (`terminal.read`): in needsAttention,
+  ### for a block other than a permission; in approval, for Claude's own
+  ### dialog; in resync, for either, while it lasts.
   screenText: String?
   ### turnFinished: how long the turn took, when the transcript says.
   duration: Duration?

@@ -14,6 +14,7 @@ import 'package:command_server/src/generated/agents/launch_request.dart'
     as _ie3a2n03;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
+import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 
@@ -25,6 +26,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'agents',
+          null,
+        ),
+      'approvals': _is1nt0q3.ApprovalsEndpoint()
+        ..initialize(
+          server,
+          'approvals',
           null,
         ),
       'chat': _islzekqx.ChatEndpoint()
@@ -143,6 +150,43 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).watchFleet(
                 session,
               ),
+        ),
+      },
+    );
+    connectors['approvals'] = _is.EndpointConnector(
+      name: 'approvals',
+      endpoint: endpoints['approvals']!,
+      methodConnectors: {
+        'answer': _is.MethodConnector(
+          name: 'answer',
+          params: {
+            'approvalId': _is.ParameterDescription(
+              name: 'approvalId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'allow': _is.ParameterDescription(
+              name: 'allow',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+            'message': _is.ParameterDescription(
+              name: 'message',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['approvals'] as _is1nt0q3.ApprovalsEndpoint)
+                  .answer(
+                    session,
+                    params['approvalId'],
+                    params['allow'],
+                    message: params['message'],
+                  ),
         ),
       },
     );

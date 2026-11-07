@@ -8,12 +8,21 @@ import '../transcripts/transcript_service.dart';
 
 /// One chat as the app reads it (SPEC §12.3, §12.4): its history in pages,
 /// and its live stream: `resync` first, then the transcript's new items,
-/// the agent's status and the turns it finishes.
+/// the agent's status, its approvals, what else blocks it, and the turns it
+/// finishes.
 final class ChatStreams {
-  ChatStreams({required this.agents, required this.transcripts});
+  ChatStreams({
+    required this.agents,
+    required this.transcripts,
+    this.screenWait = const Duration(seconds: 2),
+  });
 
   final AgentService agents;
   final TranscriptService transcripts;
+
+  /// How long an event waits for the agent's screen text before it goes
+  /// without it.
+  final Duration screenWait;
 
   /// The page of [chatId]'s history ending at the cursor [before], or its
   /// newest.
@@ -34,7 +43,11 @@ final class ChatStreams {
 
   /// [chatId]'s live stream. Its `resync` holds the agent's status, its
   /// pending approvals and the messages queued now; items come as the
-  /// agent writes them, and every id matches the pages'.
+  /// agent writes them, and every id matches the pages'. Each approval
+  /// comes as `approval` and goes as `approvalResolved`; Claude's own
+  /// dialog brings its screen's text, and so does `needsAttention`, sent
+  /// when the agent blocks on anything but a permission, or when an agent
+  /// other than Claude blocks on one (§10).
   ///
   /// Throws [AgentException] `notFound` for a chat this server doesn't have.
   Stream<ChatEvent> watch(int chatId) {
@@ -43,6 +56,16 @@ final class ChatStreams {
     ChatTail? tail;
     var cancelled = false;
     late final StreamController<ChatEvent> controller;
+    // Events go out in the order they happen, an event that reads the
+    // screen holding back those after it.
+    var sent = Future<void>.value();
+    void send(FutureOr<ChatEvent> Function() event) {
+      sent = sent.then((_) async {
+        final out = await event();
+        if (!cancelled) controller.add(out);
+      });
+    }
+
     controller = StreamController<ChatEvent>(
       onListen: () async {
         try {
@@ -55,48 +78,105 @@ final class ChatStreams {
           return;
         }
         final agentId = agents.agentOf(chatId)?.id ?? chat.hcAddress;
-        AgentStatusView? lastStatus = agents.agents[agentId]?.status;
-        controller.add(
-          ChatEvent(
+        final view = agents.agents[agentId];
+        AgentStatusView? lastStatus = view?.status;
+        var shown = {
+          for (final approval in view?.pendingApprovals ?? <ApprovalRequest>[])
+            approval.id: approval,
+        };
+        var attention = _attentionOf(view);
+        final queued = [
+          if (agentId != null) ...agents.held(agentId),
+          ...?tail?.queued,
+        ];
+        send(
+          () async => ChatEvent(
             kind: ChatEventKind.resync,
             status: lastStatus,
-            approvals: agents.agents[agentId]?.pendingApprovals ?? [],
-            items: [
-              if (agentId != null) ...agents.held(agentId),
-              ...?tail?.queued,
-            ],
+            approvals: shown.values.toList(),
+            items: queued,
+            screenText:
+                attention != null ||
+                    shown.values.any((a) => a.kind == ApprovalKind.dialog)
+                ? await _screenOf(agentId!)
+                : null,
           ),
         );
         if (agentId == null) return;
         subscriptions
           ..add(
             agents.watchFleet().listen((event) {
-              final AgentStatusView? status = switch (event.kind) {
-                FleetEventKind.snapshot =>
+              final (ours, agent) = switch (event.kind) {
+                FleetEventKind.snapshot => (
+                  true,
                   event.agents
                       ?.where((agent) => agent.id == agentId)
-                      .firstOrNull
-                      ?.status,
+                      .firstOrNull,
+                ),
                 // An agent that moved to another chat is gone from this one.
                 FleetEventKind.added || FleetEventKind.changed
                     when event.agent?.id == agentId =>
-                  event.agent!.chatId == chatId ? event.agent!.status : null,
-                FleetEventKind.removed when event.agentId == agentId => null,
-                _ => lastStatus,
+                  (true, event.agent!.chatId == chatId ? event.agent : null),
+                FleetEventKind.removed when event.agentId == agentId => (
+                  true,
+                  null,
+                ),
+                _ => (false, null),
               };
-              if (_same(status, lastStatus)) return;
-              lastStatus = status;
-              controller.add(
-                ChatEvent(kind: ChatEventKind.status, status: status),
-              );
+              if (!ours) return;
+              final status = agent?.status;
+              if (!_same(status, lastStatus)) {
+                lastStatus = status;
+                send(
+                  () => ChatEvent(kind: ChatEventKind.status, status: status),
+                );
+              }
+              final now = {
+                for (final approval
+                    in agent?.pendingApprovals ?? <ApprovalRequest>[])
+                  approval.id: approval,
+              };
+              for (final id in shown.keys) {
+                if (!now.containsKey(id)) {
+                  send(
+                    () => ChatEvent(
+                      kind: ChatEventKind.approvalResolved,
+                      approvalId: id,
+                    ),
+                  );
+                }
+              }
+              for (final approval in now.values) {
+                if (shown.containsKey(approval.id)) continue;
+                send(
+                  () async => ChatEvent(
+                    kind: ChatEventKind.approval,
+                    approval: approval,
+                    screenText: approval.kind == ApprovalKind.dialog
+                        ? await _screenOf(agentId)
+                        : null,
+                  ),
+                );
+              }
+              shown = now;
+              final blocked = _attentionOf(agent);
+              if (blocked != null && blocked != attention) {
+                send(
+                  () async => ChatEvent(
+                    kind: ChatEventKind.needsAttention,
+                    screenText: await _screenOf(agentId),
+                  ),
+                );
+              }
+              attention = blocked;
             }),
           )
           ..add(
             agents.heldChanges
                 .where((change) => change.agentId == agentId)
                 .listen((change) {
-                  controller.add(
-                    ChatEvent(
+                  send(
+                    () => ChatEvent(
                       kind: ChatEventKind.items,
                       items: [?change.held],
                       removedIds: [?change.goneId],
@@ -123,7 +203,7 @@ final class ChatStreams {
               ),
               TailTitle() || TailWrote() => null,
             };
-            if (out != null) controller.add(out);
+            if (out != null) send(() => out);
           }),
         );
       },
@@ -133,6 +213,7 @@ final class ChatStreams {
           await subscription.cancel();
         }
         await tail?.close();
+        await sent;
       },
     );
     return controller.stream;
@@ -144,6 +225,30 @@ final class ChatStreams {
         kind: AgentErrorKind.notFound,
         message: 'no chat $chatId',
       ));
+
+  /// What [agentId]'s screen shows now, or null when hc can't say within
+  /// [screenWait].
+  Future<String?> _screenOf(String agentId) async {
+    try {
+      return (await agents.gateway.read(agentId).timeout(screenWait)).text;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The block of [agent] that needs you outside an approval card, told
+  /// apart by its kind and since when: `blocked` on anything but a
+  /// permission, and a permission of an agent other than Claude, whose
+  /// prompt and keys the card doesn't know (§10, §17.1).
+  static String? _attentionOf(AgentView? agent) {
+    final status = agent?.status;
+    if (status == null ||
+        status.state != AgentState.blocked ||
+        (status.blockKind == 'permission' && agent!.kind == AgentKind.claude)) {
+      return null;
+    }
+    return '${status.blockKind} ${status.since?.microsecondsSinceEpoch}';
+  }
 
   static bool _same(AgentStatusView? a, AgentStatusView? b) =>
       jsonEncode(a?.toJson()) == jsonEncode(b?.toJson());

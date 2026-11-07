@@ -1,3 +1,4 @@
+import '../approvals/pending_approvals.dart';
 import '../generated/protocol.dart';
 import '../hc/terminal.dart';
 
@@ -6,12 +7,17 @@ int? chatIdOf(HcTerminal terminal) =>
     int.tryParse(terminal.labels['command.chat'] ?? '');
 
 /// [terminal] as the fleet shows it, in chat [chatId], at [now]. An agent
-/// with no status [attentionAfter] after launch has stopped (SPEC §8.3).
+/// with no status [attentionAfter] after launch has stopped (SPEC §8.3);
+/// Claude's own dialog shows [dialogAfter] after it blocked, and an ask
+/// goes once the agent has been out of `blocked` for [movedPastAfter]
+/// (§10).
 AgentView agentViewOf(
   HcTerminal terminal, {
   required int chatId,
   required DateTime now,
   required Duration attentionAfter,
+  Duration dialogAfter = defaultDialogAfter,
+  Duration movedPastAfter = defaultMovedPastAfter,
 }) => AgentView(
   id: terminal.address,
   chatId: chatId,
@@ -32,7 +38,12 @@ AgentView agentViewOf(
       },
     ),
   },
-  pendingApprovals: const [],
+  pendingApprovals: approvalsOf(
+    terminal,
+    now: now,
+    dialogAfter: dialogAfter,
+    movedPastAfter: movedPastAfter,
+  ),
   stopped: stopOf(terminal, now: now, attentionAfter: attentionAfter),
 );
 

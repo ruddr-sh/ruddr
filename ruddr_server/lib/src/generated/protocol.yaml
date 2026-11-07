@@ -4,6 +4,8 @@ agents:
   - send:
   - interrupt:
   - stop:
+approvals:
+  - answer:
 chat:
   - page:
   - watch:

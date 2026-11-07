@@ -11,6 +11,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../approvals/approval_kind.dart' as _i0hur6u6;
 
 /// A pending approval (SPEC §10).
 abstract class ApprovalRequest
@@ -18,6 +19,7 @@ abstract class ApprovalRequest
   ApprovalRequest._({
     required this.id,
     required this.agentId,
+    required this.kind,
     required this.tool,
     required this.summary,
     required this.requestedAt,
@@ -26,6 +28,7 @@ abstract class ApprovalRequest
   factory ApprovalRequest({
     required String id,
     required String agentId,
+    required _i0hur6u6.ApprovalKind kind,
     required String tool,
     required String summary,
     required DateTime requestedAt,
@@ -35,6 +38,9 @@ abstract class ApprovalRequest
     return ApprovalRequest(
       id: jsonSerialization['id'] as String,
       agentId: jsonSerialization['agentId'] as String,
+      kind: _i0hur6u6.ApprovalKind.fromJson(
+        (jsonSerialization['kind'] as String),
+      ),
       tool: jsonSerialization['tool'] as String,
       summary: jsonSerialization['summary'] as String,
       requestedAt: _isc.DateTimeJsonExtension.fromJson(
@@ -43,9 +49,13 @@ abstract class ApprovalRequest
     );
   }
 
+  /// The hook's request id, or `dialog:<agent>:<turn>` for Claude's own
+  /// dialog, which a new dialog changes.
   String id;
 
   String agentId;
+
+  _i0hur6u6.ApprovalKind kind;
 
   String tool;
 
@@ -59,6 +69,7 @@ abstract class ApprovalRequest
   ApprovalRequest copyWith({
     String? id,
     String? agentId,
+    _i0hur6u6.ApprovalKind? kind,
     String? tool,
     String? summary,
     DateTime? requestedAt,
@@ -69,6 +80,7 @@ abstract class ApprovalRequest
       '__className__': 'ApprovalRequest',
       'id': id,
       'agentId': agentId,
+      'kind': kind.toJson(),
       'tool': tool,
       'summary': summary,
       'requestedAt': requestedAt.toJson(),
@@ -81,6 +93,7 @@ abstract class ApprovalRequest
       '__className__': 'ApprovalRequest',
       'id': id,
       'agentId': agentId,
+      'kind': kind.toJson(),
       'tool': tool,
       'summary': summary,
       'requestedAt': requestedAt.toJson(),
@@ -97,12 +110,14 @@ class _ApprovalRequestImpl extends ApprovalRequest {
   _ApprovalRequestImpl({
     required String id,
     required String agentId,
+    required _i0hur6u6.ApprovalKind kind,
     required String tool,
     required String summary,
     required DateTime requestedAt,
   }) : super._(
          id: id,
          agentId: agentId,
+         kind: kind,
          tool: tool,
          summary: summary,
          requestedAt: requestedAt,
@@ -115,6 +130,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
   ApprovalRequest copyWith({
     String? id,
     String? agentId,
+    _i0hur6u6.ApprovalKind? kind,
     String? tool,
     String? summary,
     DateTime? requestedAt,
@@ -122,6 +138,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
     return ApprovalRequest(
       id: id ?? this.id,
       agentId: agentId ?? this.agentId,
+      kind: kind ?? this.kind,
       tool: tool ?? this.tool,
       summary: summary ?? this.summary,
       requestedAt: requestedAt ?? this.requestedAt,

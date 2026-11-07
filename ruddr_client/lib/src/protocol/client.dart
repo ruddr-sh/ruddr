@@ -17,6 +17,8 @@ import 'package:command_client/src/protocol/agents/fleet_event.dart'
     as _i1neo7gj;
 import 'package:command_client/src/protocol/agents/launch_request.dart'
     as _ig8hkvz1;
+import 'package:command_client/src/protocol/approvals/approval_answer.dart'
+    as _ikqaf2x9;
 import 'package:command_client/src/protocol/chats/chat_event.dart' as _igq66wcj;
 import 'package:command_client/src/protocol/chats/chat_list_event.dart'
     as _i91qt07x;
@@ -83,6 +85,34 @@ class EndpointAgents extends _isc.EndpointRef {
     'agents',
     'stop',
     {'agentId': agentId},
+  );
+}
+
+/// The chats' Allow? cards (SPEC §10, §12.3). Errors are [AgentException]s.
+/// {@category Endpoint}
+class EndpointApprovals extends _isc.EndpointRef {
+  EndpointApprovals(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'approvals';
+
+  /// Answers the approval [approvalId] with Allow or Deny. The first answer
+  /// wins: a later one gets `alreadyAnswered`, with the first.
+  ///
+  /// [message] is for a deny's reason; the hook gives Claude its own, "Denied
+  /// from the chat" (§8.4), so it isn't used yet.
+  _ida.Future<_ikqaf2x9.ApprovalAnswer> answer(
+    String approvalId,
+    bool allow, {
+    String? message,
+  }) => caller.callServerEndpoint<_ikqaf2x9.ApprovalAnswer>(
+    'approvals',
+    'answer',
+    {
+      'approvalId': approvalId,
+      'allow': allow,
+      'message': message,
+    },
   );
 }
 
@@ -170,11 +200,14 @@ class Client extends _isc.ServerpodClientShared {
          httpClientOverride: httpClientOverride,
        ) {
     agents = EndpointAgents(this);
+    approvals = EndpointApprovals(this);
     chat = EndpointChat(this);
     chats = EndpointChats(this);
   }
 
   late final EndpointAgents agents;
+
+  late final EndpointApprovals approvals;
 
   late final EndpointChat chat;
 
@@ -183,6 +216,7 @@ class Client extends _isc.ServerpodClientShared {
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'agents': agents,
+    'approvals': approvals,
     'chat': chat,
     'chats': chats,
   };

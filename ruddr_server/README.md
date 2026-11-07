@@ -89,3 +89,31 @@ service, drawn as queued, and goes in once hc takes it (§9.6). An agent's
 messages go in in the order they were sent, each at most once: when hc's
 answer to a held one is lost, it counts as typed. A tool's text in a chat
 item is cut at 4 KB, with `truncated` set.
+
+## Approvals
+
+`lib/src/approvals/` holds the Allow? cards (SPEC §10). An agent's pending
+approvals are read from its terminal: one per `command.ask.<id>` the hook
+set, and, for Claude only, its own dialog while hc reports it blocked on a
+permission with no ask, 2 s after it blocked (hc names the action before the
+hook's ask lands). A dialog's id is `dialog:<terminal>:<turn>`. A Codex
+agent blocked on a permission needs you through its screen instead.
+
+`approvals.answer` answers each at most once. The request must exist: an
+answer to one that's gone is expired. Then the first answer writes the
+reply, and a later one gets `alreadyAnswered` with the first. It is `done`
+once the hook's ack names it, and `expired` when the hook gave up or the ask
+is gone. A dialog is answered with Enter or Esc, only while hc still reports
+it blocked at its turn, and its answer goes in `command.dialog.<turn>` before
+the key, so a second answer to that turn finds it. The labels hold the
+state, so a restarted server finds it again.
+
+The server removes an ack once recorded (an answer's once Claude moved on
+from it), a reply whose ask is gone, a dialog's answer once the turn
+changed, and an ask the agent moved past, with its reply: once the agent has
+been out of `blocked` for 2 s with no ack, the request expires, as when an
+answer typed in Claude's TUI kills the hook.
+
+The chat stream sends each card as `approval` and its end as
+`approvalResolved`; Claude's own dialog brings its screen's text, and so does
+`needsAttention`, for any other block.

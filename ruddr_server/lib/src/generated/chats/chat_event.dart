@@ -103,10 +103,13 @@ abstract class ChatEvent
   /// approval: the new one.
   _icl7p5qt.ApprovalRequest? approval;
 
-  /// approvalResolved: the one that went.
+  /// approvalResolved: the one that went: answered, expired, or no longer
+  /// shown.
   String? approvalId;
 
-  /// needsAttention: what the agent's screen shows.
+  /// What the agent's screen shows (`terminal.read`): in needsAttention,
+  /// for a block other than a permission; in approval, for Claude's own
+  /// dialog; in resync, for either, while it lasts.
   String? screenText;
 
   /// turnFinished: how long the turn took, when the transcript says.

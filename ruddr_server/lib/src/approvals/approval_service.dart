@@ -1,0 +1,515 @@
+import 'dart:async';
+
+import '../agents/agent_service.dart';
+import '../agents/agent_views.dart';
+import '../generated/protocol.dart';
+import '../hc/errors.dart';
+import '../hc/gateway.dart';
+import '../hc/mirror.dart';
+import '../hc/terminal.dart';
+import 'pending_approvals.dart';
+
+/// Answers the chats' approvals (SPEC §10), each at most once.
+///
+/// A hook's request is pending while its `command.ask.<id>` label is in hc,
+/// answering once the server wrote its `command.reply.<id>`, and settled
+/// when the hook's `command.ack.<id>` says what it did. The state lives in
+/// those labels, so a restarted server finds it again in the snapshot; this
+/// service keeps in memory only the answers in flight and the outcomes it
+/// saw, for the answers that come after.
+///
+/// Claude's own dialog is answered with its keys, Enter or Esc, only while
+/// hc reports the agent still blocked at the turn the card showed. Its
+/// answer is a label first, `command.dialog.<turn>`, so a second answer to
+/// that turn finds it, after a restart or a lost reply too.
+///
+/// It tidies the labels of the fleet's terminals: an ack once recorded (an
+/// answer's only once Claude has moved on, since it holds the dialog card
+/// back until then), a reply whose ask is gone, an ask the agent moved past
+/// with any reply (§10), and a dialog's answer once the turn changed.
+final class ApprovalService {
+  ApprovalService({
+    required this.agents,
+    this.ackWait = const Duration(seconds: 10),
+    DateTime Function()? now,
+    void Function(String message)? log,
+  }) : _now = now ?? DateTime.now,
+       _log = log ?? ((_) {});
+
+  final AgentService agents;
+
+  /// How long an answer waits for the hook's ack before it says
+  /// `answering`. The hook reads replies every 300 ms.
+  final Duration ackWait;
+  final DateTime Function() _now;
+  final void Function(String message) _log;
+
+  /// The answers in flight, by approval id: the first one's.
+  final _answering = <String, bool>{};
+
+  /// What each approval this server saw end came to, by id: its answer,
+  /// or null when it expired. The newest [_settledKept] only.
+  final _settled = <String, bool?>{};
+  static const _settledKept = 4096;
+  final _waiters = <String, _Waiter>{};
+
+  /// The labels a tidy call is removing now, as `address key`.
+  final _tidying = <String>{};
+
+  /// When each terminal's next ask expires as one its agent moved past.
+  final _expiries = <String, ({DateTime at, Timer timer})>{};
+  StreamSubscription<HcChange>? _changes;
+
+  HcGateway get gateway => agents.gateway;
+
+  /// Follows hc's labels, from the mirror as it is now.
+  void start() {
+    _changes = gateway.changes.listen(_onChange);
+    _onChange(HcResync(gateway.terminals));
+  }
+
+  /// Stops following hc. Answers still waiting for their ack say
+  /// `answering`.
+  Future<void> close() async {
+    await _changes?.cancel();
+    for (final expiry in _expiries.values) {
+      expiry.timer.cancel();
+    }
+    _expiries.clear();
+    for (final waiter in _waiters.values.toList()) {
+      waiter.finish(ApprovalOutcome.answering, waiter.allow);
+    }
+  }
+
+  /// Answers the approval [approvalId] with [allow]: Allow or Deny.
+  ///
+  /// The request must exist first: one that's gone is expired, however
+  /// many answer it. Then the first answer wins: one that comes later, or
+  /// while the first is in flight, gets `alreadyAnswered` with the first's.
+  /// An answer is `done` once the hook's ack names it or the dialog's key
+  /// went in, and `expired` when the hook gave up, the request is gone or
+  /// moved past, or the dialog moved on. When the ack hasn't come after
+  /// [ackWait] it is `answering`, and the chat stream tells when the
+  /// request goes.
+  ///
+  /// Throws [AgentException] `unavailable` when hc can't be reached; the
+  /// reply may have gone in, and the next answer finds it.
+  Future<ApprovalAnswer> answer(
+    String approvalId, {
+    required bool allow,
+  }) async {
+    if (_settled.containsKey(approvalId)) return _later(_settled[approvalId]);
+    final dialog = dialogOf(approvalId);
+    final (:told, :open) = dialog == null
+        ? _askState(approvalId)
+        : _dialogState(approvalId, dialog.address, dialog.turn);
+    if (told != null) return told;
+    if (_answering[approvalId] case final first?) {
+      return ApprovalAnswer(
+        outcome: ApprovalOutcome.alreadyAnswered,
+        allow: first,
+      );
+    }
+    _answering[approvalId] = allow;
+    try {
+      return dialog == null
+          ? await _answerHook(approvalId, open!, allow)
+          : await _answerDialog(approvalId, dialog.address, dialog.turn, allow);
+    } on HcUnavailableException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: error.message,
+      );
+    } finally {
+      _answering.remove(approvalId);
+    }
+  }
+
+  /// What hc's labels already tell of the hook's request [id]: how it came
+  /// out, or else the terminal whose ask waits for an answer.
+  ({ApprovalAnswer? told, HcTerminal? open}) _askState(String id) {
+    final terminal = _holderOf(id);
+    if (terminal == null) return (told: _expired, open: null);
+    final labels = terminal.labels;
+    if (labels['$ackPrefix$id'] case final ack?) {
+      return (told: _later(_settle(id, _answerOf(ack))), open: null);
+    }
+    if (!terminal.live ||
+        !labels.containsKey('$askPrefix$id') ||
+        _movedPast(terminal, id)) {
+      return (told: _expired, open: null);
+    }
+    if (labels['$replyPrefix$id'] case final reply?) {
+      return (
+        told: ApprovalAnswer(
+          outcome: ApprovalOutcome.alreadyAnswered,
+          allow: reply == 'allow',
+        ),
+        open: null,
+      );
+    }
+    return (told: null, open: terminal);
+  }
+
+  /// What hc's labels already tell of Claude's dialog [id] on [address] at
+  /// [turn]: its answer, or that it's gone; null while its card shows.
+  ({ApprovalAnswer? told, HcTerminal? open}) _dialogState(
+    String id,
+    String address,
+    int turn,
+  ) {
+    final terminal = gateway.terminals[address];
+    if (terminal == null || !_ours(terminal)) {
+      return (told: _expired, open: null);
+    }
+    if (terminal.labels['$dialogPrefix$turn'] case final answer?) {
+      return (told: _later(_settle(id, answer == 'allow')), open: null);
+    }
+    if (!_showing(terminal, id)) return (told: _expired, open: null);
+    return (told: null, open: terminal);
+  }
+
+  Future<ApprovalAnswer> _answerHook(
+    String id,
+    HcTerminal terminal,
+    bool allow,
+  ) async {
+    final waiter = _waiters[id] = _Waiter(id, terminal.address, allow);
+    try {
+      final HcTerminal after;
+      try {
+        after = await gateway.label(terminal.address, {
+          '$replyPrefix$id': allow ? 'allow' : 'deny',
+        });
+      } on HcException catch (error) {
+        if (error.kind == 'not_found') return _expired;
+        throw AgentException(
+          kind: AgentErrorKind.failed,
+          message: error.message,
+        );
+      }
+      // The call's answer may be ahead of the events: check it too.
+      _check(waiter, after);
+      return await waiter.answer.timeout(
+        ackWait,
+        onTimeout: () => ApprovalAnswer(
+          outcome: ApprovalOutcome.answering,
+          allow: allow,
+        ),
+      );
+    } finally {
+      _waiters.remove(id);
+    }
+  }
+
+  Future<ApprovalAnswer> _answerDialog(
+    String id,
+    String address,
+    int turn,
+    bool allow,
+  ) async {
+    // What hc says now: whose terminal it is, and whether the same dialog
+    // still shows, before any key.
+    final HcTerminal terminal;
+    try {
+      terminal = await gateway.get(address);
+    } on HcException {
+      return _expired;
+    }
+    if (!_ours(terminal)) return _expired;
+    if (terminal.labels['$dialogPrefix$turn'] case final answer?) {
+      return _later(_settle(id, answer == 'allow'));
+    }
+    if (!_showing(terminal, id)) return _expired;
+    try {
+      // The answer goes in a label before its key: a second answer to this
+      // turn finds it, after a restart or a lost reply too.
+      await gateway.label(address, {
+        '$dialogPrefix$turn': allow ? 'allow' : 'deny',
+      });
+      _settle(id, allow);
+      final keys = await gateway.keys(address, [allow ? 'enter' : 'esc']);
+      if (keys.turn != turn) {
+        _log(
+          '$address: the dialog of turn $turn was answered at turn '
+          '${keys.turn}',
+        );
+      }
+    } on HcException catch (error) {
+      if (error.kind == 'not_found' || error.kind == 'finished') {
+        return _expired;
+      }
+      throw AgentException(kind: AgentErrorKind.failed, message: error.message);
+    }
+    return ApprovalAnswer(outcome: ApprovalOutcome.done, allow: allow);
+  }
+
+  void _onChange(HcChange change) {
+    switch (change) {
+      case HcResync(:final terminals):
+        for (final terminal in terminals.values) {
+          _record(terminal);
+        }
+        for (final waiter in _waiters.values.toList()) {
+          _check(waiter, terminals[waiter.address]);
+        }
+        for (final terminal in terminals.values) {
+          _tidy(terminal);
+        }
+        for (final address in _expiries.keys.toList()) {
+          if (!terminals.containsKey(address)) {
+            _expiries.remove(address)?.timer.cancel();
+          }
+        }
+      case HcAdded(:final terminal) || HcChanged(:final terminal):
+        _record(terminal);
+        for (final waiter in _waiters.values.toList()) {
+          if (waiter.address == terminal.address) _check(waiter, terminal);
+        }
+        _tidy(terminal);
+      case HcRemoved(:final terminal):
+        _expiries.remove(terminal.address)?.timer.cancel();
+        for (final waiter in _waiters.values.toList()) {
+          if (waiter.address == terminal.address) _check(waiter, null);
+        }
+    }
+  }
+
+  /// Settles each request whose ack [terminal] carries, and each dialog
+  /// whose answer it carries.
+  void _record(HcTerminal terminal) {
+    if (!_ours(terminal)) return;
+    for (final MapEntry(:key, :value) in terminal.labels.entries) {
+      if (key.startsWith(ackPrefix)) {
+        _settle(key.substring(ackPrefix.length), _answerOf(value));
+      } else if (key.startsWith(dialogPrefix)) {
+        final turn = int.tryParse(key.substring(dialogPrefix.length));
+        if (turn != null) {
+          _settle(dialogId(terminal.address, turn), value == 'allow');
+        }
+      }
+    }
+  }
+
+  /// Finishes [waiter] if [terminal], as it is now, tells how its reply
+  /// ended. An ack settles it first, whatever became of the terminal.
+  void _check(_Waiter waiter, HcTerminal? terminal) {
+    final labels = terminal?.labels ?? const <String, String>{};
+    if (labels['$ackPrefix${waiter.id}'] case final ack?) {
+      final taken = _answerOf(ack);
+      _settle(waiter.id, taken);
+      return switch (taken) {
+        null => waiter.finish(ApprovalOutcome.expired, null),
+        _ when taken == waiter.allow => waiter.finish(
+          ApprovalOutcome.done,
+          taken,
+        ),
+        _ => waiter.finish(ApprovalOutcome.alreadyAnswered, taken),
+      };
+    }
+    if (terminal == null ||
+        !terminal.live ||
+        !labels.containsKey('$askPrefix${waiter.id}') ||
+        _movedPast(terminal, waiter.id)) {
+      _settle(waiter.id, null);
+      waiter.finish(ApprovalOutcome.expired, null);
+    }
+  }
+
+  /// Removes [terminal]'s approval labels whose work is done:
+  ///
+  /// - an expired ack, and an answer's ack once Claude moved on from it:
+  ///   the status left `blocked`, the hook asked or acked again since, or
+  ///   the blocked stretch began after its ask, as a snapshot can show;
+  /// - an ask the agent moved past, which expires, with its reply (§10);
+  /// - a reply whose ask is gone;
+  /// - a dialog's answer once the turn changed.
+  void _tidy(HcTerminal terminal) {
+    if (!_ours(terminal) || !terminal.live) {
+      _expiries.remove(terminal.address)?.timer.cancel();
+      return;
+    }
+    final labels = terminal.labels;
+    String? idOf(String key, String prefix) =>
+        key.startsWith(prefix) ? key.substring(prefix.length) : null;
+    final newest =
+        [
+          for (final key in labels.keys)
+            ?idOf(key, askPrefix) ?? idOf(key, ackPrefix),
+        ].fold<String?>(
+          null,
+          (newest, id) =>
+              newest == null || compareRequestIds(id, newest) > 0 ? id : newest,
+        );
+    final blocked = terminal.status?.state == 'blocked';
+    final since = terminal.statusMs;
+    bool before(String id) {
+      final asked = askedAtMs(id);
+      return asked != null && since != null && asked < since - 1000;
+    }
+
+    final movedPast = {
+      for (final key in labels.keys)
+        if (idOf(key, askPrefix) case final id? when _movedPast(terminal, id))
+          id,
+    };
+    bool done(String key) {
+      if (idOf(key, ackPrefix) case final id?) {
+        return labels[key] == 'expired' ||
+            !blocked ||
+            id != newest ||
+            before(id);
+      }
+      if (idOf(key, askPrefix) case final id?) return movedPast.contains(id);
+      if (idOf(key, replyPrefix) case final id?) {
+        return !labels.containsKey('$askPrefix$id') || movedPast.contains(id);
+      }
+      if (idOf(key, dialogPrefix) case final turn?) {
+        return turn != '${terminal.turn}';
+      }
+      return false;
+    }
+
+    for (final id in movedPast) {
+      _settle(id, null);
+    }
+    _watchExpiry(terminal);
+    final address = terminal.address;
+    final removing = [
+      for (final key in labels.keys)
+        if (done(key) && _tidying.add('$address $key')) key,
+    ];
+    if (removing.isEmpty) return;
+    unawaited(
+      gateway
+          .label(address, {for (final key in removing) key: ''})
+          .then<void>(
+            (_) {},
+            onError: (Object error) {
+              _log('could not remove $removing from $address: $error');
+            },
+          )
+          .whenComplete(() {
+            for (final key in removing) {
+              _tidying.remove('$address $key');
+            }
+          }),
+    );
+  }
+
+  /// Tidies [terminal] again when its next ask expires as one its agent
+  /// moved past.
+  void _watchExpiry(HcTerminal terminal) {
+    final address = terminal.address;
+    final now = _now();
+    final at =
+        [
+              for (final key in terminal.labels.keys)
+                if (key.startsWith(askPrefix))
+                  ?askExpiresAt(
+                    terminal,
+                    key.substring(askPrefix.length),
+                    agents.movedPastAfter,
+                  ),
+            ]
+            .where((at) => at.isAfter(now))
+            .fold<DateTime?>(
+              null,
+              (soonest, at) =>
+                  soonest == null || at.isBefore(soonest) ? at : soonest,
+            );
+    if (at == null) {
+      _expiries.remove(address)?.timer.cancel();
+      return;
+    }
+    if (_expiries[address]?.at == at) return;
+    _expiries.remove(address)?.timer.cancel();
+    _expiries[address] = (
+      at: at,
+      timer: Timer(at.difference(now) + const Duration(milliseconds: 1), () {
+        _expiries.remove(address);
+        final terminal = gateway.terminals[address];
+        if (terminal == null) return;
+        for (final waiter in _waiters.values.toList()) {
+          if (waiter.address == address) _check(waiter, terminal);
+        }
+        _tidy(terminal);
+      }),
+    );
+  }
+
+  /// Whether Claude's dialog [id] shows on [terminal] now.
+  bool _showing(HcTerminal terminal, String id) => approvalsOf(
+    terminal,
+    now: _now(),
+    dialogAfter: agents.dialogAfter,
+    movedPastAfter: agents.movedPastAfter,
+  ).any((approval) => approval.id == id);
+
+  /// Whether the agent of [terminal] moved past the ask [id] (§10).
+  bool _movedPast(HcTerminal terminal, String id) =>
+      askMovedPast(terminal, id, now: _now(), after: agents.movedPastAfter);
+
+  /// The terminal of this server's chats whose labels name the request
+  /// [id].
+  HcTerminal? _holderOf(String id) {
+    for (final terminal in gateway.terminals.values) {
+      if (!_ours(terminal)) continue;
+      final labels = terminal.labels;
+      if (labels.containsKey('$askPrefix$id') ||
+          labels.containsKey('$ackPrefix$id') ||
+          labels.containsKey('$replyPrefix$id')) {
+        return terminal;
+      }
+    }
+    return null;
+  }
+
+  /// Whether [terminal] belongs to a chat of this server: another server's
+  /// approvals on the same core are its own.
+  bool _ours(HcTerminal terminal) =>
+      agents.chat(chatIdOf(terminal) ?? -1) != null;
+
+  /// Records that [id] came to [allow] (null: expired), unless it already
+  /// had, and returns what it came to first.
+  bool? _settle(String id, bool? allow) {
+    if (_settled.containsKey(id)) return _settled[id];
+    _settled[id] = allow;
+    while (_settled.length > _settledKept) {
+      _settled.remove(_settled.keys.first);
+    }
+    return allow;
+  }
+
+  /// An ack's answer: Allow, Deny, or null when the hook gave up. The hook
+  /// denies anything but `allow`.
+  static bool? _answerOf(String ack) => switch (ack) {
+    'expired' => null,
+    'allow' => true,
+    _ => false,
+  };
+
+  /// What an answer gets after the request came to [first].
+  static ApprovalAnswer _later(bool? first) => first == null
+      ? _expired
+      : ApprovalAnswer(outcome: ApprovalOutcome.alreadyAnswered, allow: first);
+
+  static final _expired = ApprovalAnswer(outcome: ApprovalOutcome.expired);
+}
+
+/// An answer whose reply is written, waiting for the hook's ack.
+final class _Waiter {
+  _Waiter(this.id, this.address, this.allow);
+
+  final String id;
+  final String address;
+  final bool allow;
+  final _done = Completer<ApprovalAnswer>();
+
+  Future<ApprovalAnswer> get answer => _done.future;
+
+  void finish(ApprovalOutcome outcome, bool? allow) {
+    if (_done.isCompleted) return;
+    _done.complete(ApprovalAnswer(outcome: outcome, allow: allow));
+  }
+}
