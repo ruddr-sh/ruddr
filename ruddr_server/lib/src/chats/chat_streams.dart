@@ -34,8 +34,10 @@ final class ChatStreams {
   /// newest.
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
-  /// have, `invalid` for a cursor it didn't make.
+  /// have, `invalid` for a cursor it didn't make. While the server starts,
+  /// it waits for the chat rows.
   Future<ChatPage> page(int chatId, {String? before}) async {
+    if (!agents.isLoaded) await agents.loaded;
     _chat(chatId);
     try {
       return await transcripts.page(chatId, before: before);
@@ -64,7 +66,11 @@ final class ChatStreams {
   /// stream that began with no live agent to follow, once one is live.
   ///
   /// Throws [AgentException] `notFound` for a chat this server doesn't have.
+  /// While the server starts, the stream waits for the chat rows; if the
+  /// server stops first, it ends with no error, as when its connection
+  /// drops, for the app to open it again.
   Stream<ChatEvent> watch(int chatId) {
+    if (!agents.isLoaded) return _onceLoaded(() => watch(chatId));
     final chat = _chat(chatId);
     final subscriptions = <StreamSubscription<Object?>>[];
     ChatTail? tail;
@@ -308,6 +314,17 @@ final class ChatStreams {
       },
     );
     return controller.stream;
+  }
+
+  /// The stream [open] opens once the chat rows are read.
+  Stream<ChatEvent> _onceLoaded(Stream<ChatEvent> Function() open) async* {
+    try {
+      await agents.loaded;
+    } on AgentException {
+      // The server stopped before it read the rows.
+      return;
+    }
+    yield* open();
   }
 
   Chat _chat(int chatId) =>

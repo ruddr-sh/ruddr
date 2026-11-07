@@ -132,15 +132,38 @@ final class AgentService {
 
   /// The line each chat coming in shows while its session stops outside.
   final _waiting = <int, ChatItem>{};
+
+  /// The chat rows [start] reads, which the server can serve before:
+  /// [loaded] waits for them.
+  final _loaded = Completer<void>()..future.ignore();
+  var _isLoaded = false;
   var _closed = false;
   StreamSubscription<HcChange>? _changes;
 
+  /// Completes once [start] has read the chat rows: until then [chat] and
+  /// [chats] know none of them, as while the server starts. Fails with the
+  /// read's error, or as `unavailable` when the service closes first.
+  Future<void> get loaded => _loaded.future;
+
+  /// Whether [start] has read the chat rows.
+  bool get isLoaded => _isLoaded;
+
   /// Loads the chat rows and starts following hc.
   Future<void> start() async {
-    final chats = await withSession((session) => Chat.db.find(session));
+    final List<Chat> chats;
+    try {
+      chats = await withSession((session) => Chat.db.find(session));
+    } on Object catch (error, stack) {
+      if (!_loaded.isCompleted) _loaded.completeError(error, stack);
+      rethrow;
+    }
     for (final chat in chats) {
       _chats[chat.id!] = chat;
     }
+    _isLoaded = true;
+    if (!_loaded.isCompleted) _loaded.complete();
+    // Closed while it read: nothing more starts.
+    if (_closed) return;
     _changes = gateway.changes.listen(_onChange);
     gateway.start();
   }
@@ -148,6 +171,14 @@ final class AgentService {
   /// Stops following hc, and ends the fleet streams.
   Future<void> close() async {
     _closed = true;
+    if (!_loaded.isCompleted) {
+      _loaded.completeError(
+        AgentException(
+          kind: AgentErrorKind.unavailable,
+          message: 'the server stopped before it read its chats',
+        ),
+      );
+    }
     await _changes?.cancel();
     for (final timer in _readiness.values) {
       timer.cancel();
@@ -279,8 +310,10 @@ final class AgentService {
   /// Only hc's refusal removes the chat row (§12.3). When its answer is
   /// lost, hc may have run the agent: the row stays, and the launch returns
   /// the agent hc already reported, or fails naming the chat its agent will
-  /// join.
+  /// join. While the server starts, it waits for the chat rows, so a
+  /// session a chat holds is never taken for a free one.
   Future<AgentView> launch(LaunchRequest request) async {
+    if (!_isLoaded) await loaded;
     if (request.kind == AgentKind.unknown) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
@@ -601,8 +634,10 @@ final class AgentService {
   /// written, and for Claude whether it runs.
   ///
   /// Throws [AgentException] `invalid` for an unknown kind, a folder that
-  /// isn't there, or a server that reads no agent's sessions.
+  /// isn't there, or a server that reads no agent's sessions. While the
+  /// server starts, it waits for the chat rows.
   Future<List<AgentSession>> sessions(AgentKind kind, String folder) async {
+    if (!_isLoaded) await loaded;
     final outside = this.outside;
     final cwd = _folderOf(folder);
     if (kind == AgentKind.unknown ||
@@ -878,8 +913,9 @@ final class AgentService {
   /// chat the agent belongs to get it as an information line.
   ///
   /// Throws [AgentException]: `notFound` for an agent this server doesn't
-  /// have, `stopped` for one whose terminal has finished, `invalid` for a
-  /// key hc can't press.
+  /// have (`unavailable` before hc first told it its terminals), `stopped`
+  /// for one whose terminal has finished, `invalid` for a key hc can't
+  /// press.
   Future<void> keys(String agentId, String key) async {
     final agent = _agent(agentId);
     final press = pressOf(key);
@@ -937,12 +973,20 @@ final class AgentService {
     await _hc(() => gateway.rm(agentId));
   }
 
+  /// [agentId]'s view. Throws [AgentException]: `unavailable` until hc
+  /// first told the server its terminals, as while the server starts, then
+  /// `notFound` for an agent this server doesn't have.
   AgentView _agent(String agentId) =>
       _views[agentId] ??
-      (throw AgentException(
-        kind: AgentErrorKind.notFound,
-        message: 'no agent $agentId',
-      ));
+      (throw gateway.synced
+          ? AgentException(
+              kind: AgentErrorKind.notFound,
+              message: 'no agent $agentId',
+            )
+          : AgentException(
+              kind: AgentErrorKind.unavailable,
+              message: 'hc hasn\'t told this server its terminals yet',
+            ));
 
   /// Runs an hc call, turning hc's errors into [AgentException]s.
   Future<T> _hc<T>(Future<T> Function() call) async {

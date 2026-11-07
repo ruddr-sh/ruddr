@@ -49,6 +49,11 @@ final class ChatList {
   var _summarizeAgain = false;
   var _closed = false;
 
+  /// The rows [start] builds, which the server can serve before:
+  /// [watchList] waits for them, or for [close].
+  final _started = Completer<void>();
+  var _isStarted = false;
+
   /// Builds the rows and starts following the fleet. Call it after the
   /// agent service started.
   void start() {
@@ -57,10 +62,13 @@ final class ChatList {
     }
     _fleet = agents.watchFleet().listen(_onFleet);
     _chatChanges = agents.chatChanges.listen(_onChat);
+    _isStarted = true;
+    if (!_started.isCompleted) _started.complete();
   }
 
   Future<void> close() async {
     _closed = true;
+    if (!_started.isCompleted) _started.complete();
     await _fleet?.cancel();
     await _chatChanges?.cancel();
     for (final tail in _tails.values.toList()) {
@@ -70,21 +78,36 @@ final class ChatList {
     await _changes.close();
   }
 
-  /// The rows now, the most recently active first, then each change.
+  /// The rows now, the most recently active first, then each change. While
+  /// the server starts, the snapshot waits for the rows; if the server stops
+  /// first, the stream ends with no error, as when its connection drops, for
+  /// the app to open it again.
   Stream<ChatListEvent> watchList() {
     StreamSubscription<ChatListEvent>? changes;
+    var cancelled = false;
     late final StreamController<ChatListEvent> controller;
+    void follow() {
+      controller.add(
+        ChatListEvent(kind: ChatListEventKind.snapshot, rows: rows),
+      );
+      changes = _changes.stream.listen(
+        controller.add,
+        onDone: controller.close,
+      );
+    }
+
     controller = StreamController<ChatListEvent>(
-      onListen: () {
-        controller.add(
-          ChatListEvent(kind: ChatListEventKind.snapshot, rows: rows),
-        );
-        changes = _changes.stream.listen(
-          controller.add,
-          onDone: controller.close,
-        );
+      onListen: () async {
+        if (_isStarted) return follow();
+        await _started.future;
+        if (cancelled) return;
+        if (_isStarted) return follow();
+        await controller.close();
       },
-      onCancel: () => changes?.cancel(),
+      onCancel: () {
+        cancelled = true;
+        return changes?.cancel();
+      },
     );
     return controller.stream;
   }

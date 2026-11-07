@@ -108,11 +108,19 @@ final class ApprovalService {
   /// request goes.
   ///
   /// Throws [AgentException] `unavailable` when hc can't be reached; the
-  /// reply may have gone in, and the next answer finds it.
+  /// reply may have gone in, and the next answer finds it. So it does until
+  /// hc first told the server its terminals, as while the server starts:
+  /// no request is gone before then.
   Future<ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,
   }) async {
+    if (!agents.gateway.synced) {
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'hc hasn\'t told this server its terminals yet',
+      );
+    }
     if (_settled.containsKey(approvalId)) return _later(_settled[approvalId]);
     final dialog = dialogOf(approvalId);
     final (:told, :open) = dialog == null
