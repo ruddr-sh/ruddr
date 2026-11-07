@@ -1,0 +1,47 @@
+name: command_flutter
+description: "The app: chats with agents, decisions, GitHub and review in one place."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  # The fonts' licenses ship beside them (SIL Open Font License 1.1).
+  assets:
+    - assets/fonts/geist/OFL.txt
+    - assets/fonts/geist_mono/OFL.txt
+    - assets/fonts/literata/OFL.txt
+
+  # app.css's three families, at the weights it sets (assets/fonts/README.md).
+  fonts:
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/geist/Geist-Regular.ttf
+        - asset: assets/fonts/geist/Geist-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/geist/Geist-SemiBold.ttf
+          weight: 600
+    - family: Geist Mono
+      fonts:
+        - asset: assets/fonts/geist_mono/GeistMono-Regular.ttf
+        - asset: assets/fonts/geist_mono/GeistMono-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/geist_mono/GeistMono-SemiBold.ttf
+          weight: 600
+    - family: Literata
+      fonts:
+        - asset: assets/fonts/literata/Literata-Italic.ttf
+          style: italic
