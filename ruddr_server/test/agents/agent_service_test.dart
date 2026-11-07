@@ -1,0 +1,590 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:command_server/src/agents/agent_service.dart';
+import 'package:command_server/src/generated/protocol.dart';
+import 'package:command_server/src/hc/gateway.dart';
+import 'package:command_server/src/services.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/fake_core.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/fake_terminals.dart';
+
+const hooks = '/srv/command/hooks';
+
+void main() {
+  withServerpod(
+    'Given the agent service following a fake hc core,',
+    (
+      sessionBuilder,
+      endpoints,
+    ) {
+      late FakeHcCore core;
+      late FakeTerminals terminals;
+      late AgentService agents;
+      late List<FleetEvent> fleet;
+      late Directory folder;
+
+      setUp(() async {
+        core = await FakeHcCore.start();
+        addTearDown(core.stop);
+        terminals = FakeTerminals(core);
+        folder = await Directory.systemTemp.createTemp('work.');
+        addTearDown(() => folder.delete(recursive: true));
+        agents = await startedService(core, sessionBuilder);
+        fleet = await watchedFleet(agents);
+      });
+
+      group('when Claude is launched in a folder with a model and a task,', () {
+        late AgentView launched;
+        late Chat launchedChat;
+
+        setUp(() async {
+          launched = await agents.launch(
+            LaunchRequest(
+              kind: AgentKind.claude,
+              cwd: folder.path,
+              model: 'haiku',
+              task: 'Say hi',
+            ),
+          );
+          await until(() => fleet.any((e) => e.agent?.id == launched.id));
+          launchedChat = (await Chat.db.findById(
+            sessionBuilder.build(),
+            launched.chatId,
+          ))!;
+        });
+
+        test(
+          'then the core ran the §8.1 recipe in that folder, without a parent.',
+          () {
+            final (_, params) = core.calls.firstWhere(
+              (call) => call.$1 == 'terminal.run',
+            );
+
+            expect(params, {
+              'argv': [
+                '/bin/bash',
+                '-lic',
+                r'exec "$0" "$@"',
+                'claude',
+                '--settings',
+                '$hooks/claude-settings.json',
+                '--model',
+                'haiku',
+                '--',
+                'Say hi',
+              ],
+              'cwd': folder.path,
+              'env': {'COMMAND_AGENT': '1', 'COMMAND_HOOKS': hooks},
+              'labels': {
+                'app': 'command',
+                'command.agent': 'claude',
+                'command.chat': '${launched.chatId}',
+              },
+              'no_parent': true,
+            });
+          },
+        );
+
+        test(
+          'then its chat row holds Claude, the folder and its hc address.',
+          () {
+            expect(
+              (
+                launchedChat.agentKind,
+                launchedChat.cwd,
+                launchedChat.hcAddress,
+                launchedChat.endedAt,
+              ),
+              (AgentKind.claude, folder.path, launched.id, null),
+            );
+          },
+        );
+
+        test('then it returns the live Claude agent of that chat.', () {
+          expect(
+            (launched.kind, launched.live, launched.cwd),
+            (
+              AgentKind.claude,
+              true,
+              folder.path,
+            ),
+          );
+        });
+
+        test('then the fleet adds it.', () {
+          expect(
+            fleet.where((e) => e.kind == FleetEventKind.added).single.agent!.id,
+            launched.id,
+          );
+        });
+      });
+
+      test(
+        'when an agent is launched in a folder that does not exist, '
+        'then it fails as invalid and leaves no chat row.',
+        () async {
+          final chats = await Chat.db.count(sessionBuilder.build());
+
+          await expectLater(
+            agents.launch(
+              LaunchRequest(kind: AgentKind.codex, cwd: '${folder.path}/gone'),
+            ),
+            throwsA(isAgentException(AgentErrorKind.invalid)),
+          );
+          expect(await Chat.db.count(sessionBuilder.build()), chats);
+        },
+      );
+
+      test(
+        'when hc cannot spawn the agent, '
+        'then the launch fails as invalid and leaves no chat row.',
+        () async {
+          terminals.refuseRun = 'spawn_failed';
+          final chats = await Chat.db.count(sessionBuilder.build());
+
+          await expectLater(
+            agents.launch(
+              LaunchRequest(kind: AgentKind.codex, cwd: folder.path),
+            ),
+            throwsA(isAgentException(AgentErrorKind.invalid)),
+          );
+          expect(await Chat.db.count(sessionBuilder.build()), chats);
+        },
+      );
+
+      group('and a launched Claude agent,', () {
+        late AgentView agent;
+
+        setUp(() async {
+          agent = await agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: folder.path),
+          );
+          await until(() => agents.agents.containsKey(agent.id));
+        });
+
+        test(
+          'when it reports being blocked on a permission, '
+          'then the fleet shows it blocked on a permission.',
+          () async {
+            terminals.status(agent.id, 'blocked', kind: 'permission');
+            await until(
+              () =>
+                  agents.agents[agent.id]!.status?.state == AgentState.blocked,
+            );
+
+            final changed = fleet.last.agent!.status!;
+            expect(
+              (changed.state, changed.blockKind),
+              (
+                AgentState.blocked,
+                'permission',
+              ),
+            );
+          },
+        );
+
+        test(
+          'when it reports nothing for the 300 ms it has to start, '
+          'then the fleet shows it stopped with no status.',
+          () async {
+            await until(
+              () => fleet.any((e) => e.agent?.stopped == AgentStop.noStatus),
+            );
+
+            expect(agents.agents[agent.id]!.stopped, AgentStop.noStatus);
+          },
+        );
+
+        test(
+          'when it reports idle after stopping with no status, '
+          'then it no longer counts as stopped.',
+          () async {
+            await until(
+              () => agents.agents[agent.id]!.stopped == AgentStop.noStatus,
+            );
+
+            terminals.status(agent.id, 'idle');
+            await until(() => agents.agents[agent.id]!.status != null);
+
+            expect(agents.agents[agent.id]!.stopped, isNull);
+          },
+        );
+
+        test(
+          'when a message is sent, '
+          'then hc pastes it into the agent and the turn it went in at is kept.',
+          () async {
+            terminals.records[agent.id]!['turn'] = 3;
+
+            await agents.send(agent.id, 'Also check the docs');
+
+            final (method, params) = core.calls.last;
+            expect(method, 'terminal.send');
+            expect(params, {
+              'terminal': agent.id,
+              'text': 'Also check the docs',
+            });
+            expect(agents.sendTurn(agent.id), 3);
+          },
+        );
+
+        test(
+          'when a message is sent while hc refuses it as blocked, '
+          'then the send fails as blocked.',
+          () async {
+            terminals.refuseSend = 'blocked';
+
+            await expectLater(
+              agents.send(agent.id, 'Go on'),
+              throwsA(isAgentException(AgentErrorKind.blocked)),
+            );
+          },
+        );
+
+        group('and it is working,', () {
+          setUp(() async {
+            terminals.status(agent.id, 'working');
+            await until(
+              () =>
+                  agents.agents[agent.id]!.status?.state == AgentState.working,
+            );
+          });
+
+          test(
+            'when a message is sent without interrupt, '
+            'then it goes straight to hc while the agent still works.',
+            () async {
+              await agents.send(agent.id, 'Also check the docs');
+              final sentWhile = agents.agents[agent.id]!.status?.state;
+              final calls = core.calls
+                  .where(
+                    (call) =>
+                        call.$1 == 'terminal.send' ||
+                        call.$1 == 'terminal.interrupt',
+                  )
+                  .toList();
+
+              expect(calls.map((call) => call.$1), ['terminal.send']);
+              expect(calls.single.$2, {
+                'terminal': agent.id,
+                'text': 'Also check the docs',
+              });
+              expect(sentWhile, AgentState.working);
+            },
+          );
+
+          group('and its interrupt key makes it idle after 50 ms,', () {
+            late bool idleBeforeSend;
+
+            setUp(() {
+              idleBeforeSend = false;
+              terminals
+                ..onInterrupt = ((terminal) => Future<void>.delayed(
+                  const Duration(milliseconds: 50),
+                  () => terminals.status(terminal, 'idle'),
+                ))
+                ..onSend = () => idleBeforeSend =
+                    agents.agents[agent.id]!.status?.state == AgentState.idle;
+            });
+
+            test(
+              'when a message is sent with interrupt, '
+              'then hc interrupts it and pastes the message after it stops working.',
+              () async {
+                await agents.send(
+                  agent.id,
+                  'Stop and do this',
+                  interrupt: true,
+                );
+
+                expect(
+                  [
+                    for (final (method, _) in core.calls)
+                      if (method == 'terminal.interrupt' ||
+                          method == 'terminal.send')
+                        method,
+                  ],
+                  ['terminal.interrupt', 'terminal.send'],
+                );
+                expect(idleBeforeSend, isTrue);
+              },
+            );
+          });
+
+          test(
+            'when a message is sent with interrupt and the agent keeps '
+            'working, '
+            'then hc interrupts it and pastes the message anyway once the '
+            '300 ms wait ends.',
+            () async {
+              final started = DateTime.now();
+              await agents.send(agent.id, 'Anyway', interrupt: true);
+              final sentAfter = DateTime.now().difference(started);
+
+              expect(
+                [
+                  for (final (method, _) in core.calls)
+                    if (method == 'terminal.interrupt' ||
+                        method == 'terminal.send')
+                      method,
+                ],
+                ['terminal.interrupt', 'terminal.send'],
+              );
+              expect(
+                sentAfter,
+                greaterThanOrEqualTo(const Duration(milliseconds: 300)),
+              );
+            },
+          );
+        });
+
+        test(
+          'when it is interrupted, '
+          'then hc presses its stop key.',
+          () async {
+            await agents.interrupt(agent.id);
+
+            final (method, params) = core.calls.last;
+            expect(method, 'terminal.interrupt');
+            expect(params, {'terminal': agent.id});
+          },
+        );
+
+        group('when it is stopped,', () {
+          late Chat endedChat;
+
+          setUp(() async {
+            await agents.stop(agent.id);
+            await until(() => fleet.last.kind == FleetEventKind.removed);
+            endedChat = (await eventually(
+              () => Chat.db.findById(sessionBuilder.build(), agent.chatId),
+              (chat) => chat?.endedAt != null,
+            ))!;
+          });
+
+          test('then hc killed its program and removed its terminal.', () {
+            expect(
+              [
+                for (final (method, _) in core.calls)
+                  if (method == 'terminal.kill' || method == 'terminal.rm')
+                    method,
+              ],
+              ['terminal.kill', 'terminal.rm'],
+            );
+          });
+
+          test('then the fleet removes it.', () {
+            expect(fleet.last.agentId, agent.id);
+          });
+
+          test('then its chat row stays, ended.', () {
+            expect(endedChat.endedAt, isNotNull);
+          });
+        });
+      });
+
+      test(
+        'when a message is sent to an agent the fleet does not hold, '
+        'then it fails as not found.',
+        () async {
+          await expectLater(
+            agents.send('t99', 'Hello'),
+            throwsA(isAgentException(AgentErrorKind.notFound)),
+          );
+        },
+      );
+
+      test(
+        'when the fleet is watched through the endpoint, '
+        'then a snapshot comes first.',
+        () async {
+          CommandServices.agents = agents;
+          addTearDown(() => CommandServices.agents = null);
+
+          final first = await endpoints.agents.watchFleet(sessionBuilder).first;
+
+          expect(first.kind, FleetEventKind.snapshot);
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+
+  withServerpod(
+    'Given a core with a command terminal in chat 999 which no chat row names,',
+    (sessionBuilder, endpoints) {
+      late FakeHcCore core;
+
+      setUp(() async {
+        core = await FakeHcCore.start();
+        addTearDown(core.stop);
+        core.terminals = [
+          terminalRecord(
+            't1',
+            labels: {
+              'app': 'command',
+              'command.agent': 'claude',
+              'command.chat': '999',
+            },
+          ),
+        ];
+      });
+
+      group('when the agent service starts,', () {
+        late List<FleetEvent> fleet;
+
+        setUp(() async {
+          final agents = await startedService(core, sessionBuilder);
+          fleet = await watchedFleet(agents);
+          await until(() => agents.gateway.connected);
+        });
+
+        test('then the fleet leaves it out.', () {
+          expect(fleet.last.agents, isEmpty);
+        });
+
+        test('then the service never kills or removes it.', () {
+          expect(
+            [
+              for (final (method, _) in core.calls)
+                if (method != 'events.subscribe') method,
+            ],
+            isEmpty,
+          );
+        });
+      });
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+
+  withServerpod(
+    'Given chat rows whose agents t1 and t9 were live and a core where only t1 still runs,',
+    (sessionBuilder, endpoints) {
+      late FakeHcCore core;
+      late Chat stillRunning;
+      late Chat gone;
+
+      setUp(() async {
+        core = await FakeHcCore.start();
+        addTearDown(core.stop);
+        final session = sessionBuilder.build();
+        stillRunning = await Chat.db.insertRow(
+          session,
+          Chat(
+            agentKind: AgentKind.claude,
+            cwd: '/work/demo',
+            hcAddress: 't1',
+            createdAt: DateTime.utc(2026, 11, 7),
+          ),
+        );
+        gone = await Chat.db.insertRow(
+          session,
+          Chat(
+            agentKind: AgentKind.codex,
+            cwd: '/work/demo',
+            hcAddress: 't9',
+            createdAt: DateTime.utc(2026, 11, 7),
+          ),
+        );
+        core.terminals = [
+          terminalRecord(
+            't1',
+            labels: {
+              'app': 'command',
+              'command.agent': 'claude',
+              'command.chat': '${stillRunning.id}',
+            },
+          ),
+        ];
+      });
+
+      group('when the agent service starts and syncs with the core,', () {
+        late List<FleetEvent> fleet;
+        late Chat endedChat;
+        late Chat liveChat;
+
+        setUp(() async {
+          final agents = await startedService(core, sessionBuilder);
+          fleet = await watchedFleet(agents);
+          await until(() => agents.agents.isNotEmpty);
+          endedChat = (await eventually(
+            () => Chat.db.findById(sessionBuilder.build(), gone.id!),
+            (chat) => chat?.endedAt != null,
+          ))!;
+          liveChat = (await Chat.db.findById(
+            sessionBuilder.build(),
+            stillRunning.id!,
+          ))!;
+        });
+
+        test('then the fleet holds t1 in its chat.', () {
+          expect(
+            [for (final agent in fleet.last.agents!) (agent.id, agent.chatId)],
+            [('t1', stillRunning.id)],
+          );
+        });
+
+        test('then t9\'s chat is marked ended.', () {
+          expect(endedChat.endedAt, isNotNull);
+        });
+
+        test('then t1\'s chat is not ended.', () {
+          expect(liveChat.endedAt, isNull);
+        });
+      });
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}
+
+/// An agent service on [core], quick to retry and to give up on a start,
+/// with its chat rows in the test database; closed after the test.
+Future<AgentService> startedService(
+  FakeHcCore core,
+  TestSessionBuilder sessionBuilder,
+) async {
+  final agents = AgentService(
+    gateway: HcGateway(
+      socketPath: core.socketPath,
+      minBackoff: const Duration(milliseconds: 10),
+      maxBackoff: const Duration(milliseconds: 40),
+    ),
+    hooksDirectory: hooks,
+    withSession: <T>(action) => action(sessionBuilder.build()),
+    attentionAfter: const Duration(milliseconds: 300),
+    interruptWait: const Duration(milliseconds: 300),
+  );
+  await agents.start();
+  addTearDown(agents.close);
+  await until(() => agents.gateway.connected);
+  return agents;
+}
+
+/// The events of a fleet watch on [agents], from its first snapshot.
+Future<List<FleetEvent>> watchedFleet(AgentService agents) async {
+  final events = <FleetEvent>[];
+  final watch = agents.watchFleet().listen(events.add);
+  addTearDown(watch.cancel);
+  await until(() => events.isNotEmpty);
+  return events;
+}
+
+Matcher isAgentException(AgentErrorKind kind) =>
+    isA<AgentException>().having((error) => error.kind, 'kind', kind);
+
+/// [read]'s value once it passes [done], checking every 20 ms for 5 s.
+Future<T> eventually<T>(
+  Future<T> Function() read,
+  bool Function(T value) done,
+) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (true) {
+    final value = await read();
+    if (done(value) || DateTime.now().isAfter(deadline)) return value;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}

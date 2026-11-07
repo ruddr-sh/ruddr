@@ -178,6 +178,8 @@ class StartedServer {
             if (!entry.key.startsWith('SERVERPOD_')) entry.key: entry.value,
           'SERVERPOD_API_SERVER_PORT': '$port',
           'SERVERPOD_SERVICE_SECRET': 'command-test-only-service-secret',
+          // No core answers here, so the server never reaches the owner's.
+          'HC_SOCKET': '${directory.path}/no-core.sock',
         },
         includeParentEnvironment: false,
       );

@@ -1,0 +1,155 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/agent_kind.dart' as _i36msw6e;
+
+/// A chat: one agent's conversation (SPEC §6). Its content stays in the
+/// agent's transcripts; the row holds pointers only.
+abstract class Chat
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  Chat._({
+    this.id,
+    required this.agentKind,
+    required this.cwd,
+    this.hcAddress,
+    required this.createdAt,
+    this.endedAt,
+  });
+
+  factory Chat({
+    int? id,
+    required _i36msw6e.AgentKind agentKind,
+    required String cwd,
+    String? hcAddress,
+    required DateTime createdAt,
+    DateTime? endedAt,
+  }) = _ChatImpl;
+
+  factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
+    return Chat(
+      id: jsonSerialization['id'] as int?,
+      agentKind: _i36msw6e.AgentKind.fromJson(
+        (jsonSerialization['agentKind'] as String),
+      ),
+      cwd: jsonSerialization['cwd'] as String,
+      hcAddress: jsonSerialization['hcAddress'] as String?,
+      createdAt: _isc.DateTimeJsonExtension.fromJson(
+        jsonSerialization['createdAt'],
+      ),
+      endedAt: jsonSerialization['endedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
+    );
+  }
+
+  /// The database id, set if the object has been inserted into the
+  /// database or if it has been fetched from the database. Otherwise,
+  /// the id will be null.
+  int? id;
+
+  _i36msw6e.AgentKind agentKind;
+
+  String cwd;
+
+  /// The hc address of its agent's terminal, once launched.
+  String? hcAddress;
+
+  DateTime createdAt;
+
+  /// When its agent's terminal ended: finished, or gone from hc.
+  DateTime? endedAt;
+
+  /// Returns a shallow copy of this [Chat]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  Chat copyWith({
+    int? id,
+    _i36msw6e.AgentKind? agentKind,
+    String? cwd,
+    String? hcAddress,
+    DateTime? createdAt,
+    DateTime? endedAt = const _isc.$UndefinedDateTime(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'Chat',
+      if (id != null) 'id': id,
+      'agentKind': agentKind.toJson(),
+      'cwd': cwd,
+      if (hcAddress != null) 'hcAddress': hcAddress,
+      'createdAt': createdAt.toJson(),
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'Chat',
+      if (id != null) 'id': id,
+      'agentKind': agentKind.toJson(),
+      'cwd': cwd,
+      if (hcAddress != null) 'hcAddress': hcAddress,
+      'createdAt': createdAt.toJson(),
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ChatImpl extends Chat {
+  _ChatImpl({
+    int? id,
+    required _i36msw6e.AgentKind agentKind,
+    required String cwd,
+    String? hcAddress,
+    required DateTime createdAt,
+    DateTime? endedAt,
+  }) : super._(
+         id: id,
+         agentKind: agentKind,
+         cwd: cwd,
+         hcAddress: hcAddress,
+         createdAt: createdAt,
+         endedAt: endedAt,
+       );
+
+  /// Returns a shallow copy of this [Chat]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  Chat copyWith({
+    Object? id = _Undefined,
+    _i36msw6e.AgentKind? agentKind,
+    String? cwd,
+    Object? hcAddress = _Undefined,
+    DateTime? createdAt,
+    DateTime? endedAt = const _isc.$UndefinedDateTime(),
+  }) {
+    return Chat(
+      id: id is int? ? id : this.id,
+      agentKind: agentKind ?? this.agentKind,
+      cwd: cwd ?? this.cwd,
+      hcAddress: hcAddress is String? ? hcAddress : this.hcAddress,
+      createdAt: createdAt ?? this.createdAt,
+      endedAt: endedAt is _isc.UndefinedSentinel ? this.endedAt : endedAt,
+    );
+  }
+}

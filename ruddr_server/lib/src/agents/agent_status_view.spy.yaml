@@ -1,0 +1,12 @@
+### What the agent says it is doing (SPEC §12.2).
+class: AgentStatusView
+fields:
+  state: AgentState
+  ### The agent's own word.
+  word: String
+  ### permission, question or auth, when blocked says why.
+  blockKind: String?
+  message: String?
+  progress: int?
+  ### When the word last changed.
+  since: DateTime?

@@ -1,0 +1,6 @@
+agents:
+  - watchFleet:
+  - launch:
+  - send:
+  - interrupt:
+  - stop:

@@ -1,0 +1,190 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:command_server/src/agents/codex_hooks.dart';
+import 'package:test/test.dart';
+
+const command = '/srv/command/hooks/on-session-start.sh';
+
+/// Another tool's entry, as herdr's or Orca's would be.
+const otherTools = '''
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "/opt/other/start.sh"}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "/opt/other/stop.sh"}]}
+    ]
+  }
+}
+''';
+
+void main() {
+  group('Given a Codex home without hooks.json,', () {
+    late Directory codexHome;
+
+    setUpAll(() async {
+      codexHome = await Directory.systemTemp.createTemp('codex.');
+      addTearDown(() => codexHome.delete(recursive: true));
+    });
+
+    group('when the hook is installed,', () {
+      late CodexHookInstall result;
+      late Object? installed;
+
+      setUpAll(() async {
+        result = await installCodexSessionStartHook(
+          codexHome: codexHome.path,
+          command: command,
+        );
+        installed = jsonDecode(
+          await File('${codexHome.path}/hooks.json').readAsString(),
+        );
+      });
+
+      test('then it reports installed.', () {
+        expect(result, CodexHookInstall.installed);
+      });
+
+      test('then hooks.json holds one SessionStart entry running it.', () {
+        expect(installed, {
+          'hooks': {
+            'SessionStart': [
+              {
+                'hooks': [
+                  {'type': 'command', 'command': command},
+                ],
+              },
+            ],
+          },
+        });
+      });
+    });
+  });
+
+  group('Given a hooks.json with other tools\' entries,', () {
+    late Directory codexHome;
+
+    setUpAll(() async {
+      codexHome = await Directory.systemTemp.createTemp('codex.');
+      addTearDown(() => codexHome.delete(recursive: true));
+      await File('${codexHome.path}/hooks.json').writeAsString(otherTools);
+    });
+
+    group('when the hook is installed,', () {
+      late CodexHookInstall result;
+      late Map installedHooks;
+      late String backup;
+
+      setUpAll(() async {
+        result = await installCodexSessionStartHook(
+          codexHome: codexHome.path,
+          command: command,
+          now: () => DateTime.fromMillisecondsSinceEpoch(1794031257032),
+        );
+        installedHooks =
+            jsonDecode(
+                  await File('${codexHome.path}/hooks.json').readAsString(),
+                )['hooks']
+                as Map;
+        backup = await File(
+          '${codexHome.path}/hooks.json.bak-1794031257032',
+        ).readAsString();
+      });
+
+      test('then it follows theirs and their entries stay as they were.', () {
+        expect(installedHooks, {
+          'SessionStart': [
+            {
+              'hooks': [
+                {'type': 'command', 'command': '/opt/other/start.sh'},
+              ],
+            },
+            {
+              'hooks': [
+                {'type': 'command', 'command': command},
+              ],
+            },
+          ],
+          'Stop': [
+            {
+              'hooks': [
+                {'type': 'command', 'command': '/opt/other/stop.sh'},
+              ],
+            },
+          ],
+        });
+      });
+
+      test('then the file as it was is kept beside it.', () {
+        expect(backup, otherTools);
+      });
+
+      test('then it reports installed.', () {
+        expect(result, CodexHookInstall.installed);
+      });
+    });
+  });
+
+  group('Given a hooks.json with this hook installed beside other tools,', () {
+    late Directory codexHome;
+    late String before;
+
+    setUpAll(() async {
+      codexHome = await Directory.systemTemp.createTemp('codex.');
+      addTearDown(() => codexHome.delete(recursive: true));
+      await File('${codexHome.path}/hooks.json').writeAsString(otherTools);
+      await installCodexSessionStartHook(
+        codexHome: codexHome.path,
+        command: command,
+      );
+      before = await File('${codexHome.path}/hooks.json').readAsString();
+    });
+
+    test(
+      'when the hook is installed again, '
+      'then it reports already installed and changes nothing.',
+      () async {
+        final again = await installCodexSessionStartHook(
+          codexHome: codexHome.path,
+          command: command,
+        );
+        final after = await File('${codexHome.path}/hooks.json').readAsString();
+
+        expect(again, CodexHookInstall.alreadyInstalled);
+        expect(after, before);
+      },
+    );
+  });
+
+  group('Given a hooks.json that is a JSON list,', () {
+    late Directory codexHome;
+
+    setUpAll(() async {
+      codexHome = await Directory.systemTemp.createTemp('codex.');
+      addTearDown(() => codexHome.delete(recursive: true));
+      await File('${codexHome.path}/hooks.json').writeAsString('[]');
+    });
+
+    test(
+      'when the hook is installed, '
+      'then it is refused and the file is untouched.',
+      () async {
+        Object? failure;
+        try {
+          await installCodexSessionStartHook(
+            codexHome: codexHome.path,
+            command: command,
+          );
+        } on FormatException catch (error) {
+          failure = error;
+        }
+        final after = await File('${codexHome.path}/hooks.json').readAsString();
+
+        expect(failure, isA<FormatException>());
+        expect(after, '[]');
+      },
+    );
+  });
+}

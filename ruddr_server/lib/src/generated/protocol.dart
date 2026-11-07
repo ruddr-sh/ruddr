@@ -13,6 +13,30 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
+import 'agents/agent_error_kind.dart' as _itog65rr;
+import 'agents/agent_exception.dart' as _i5njomxk;
+import 'agents/agent_kind.dart' as _izkpm8ig;
+import 'agents/agent_state.dart' as _iqpmy2uf;
+import 'agents/agent_status_view.dart' as _i78drb9x;
+import 'agents/agent_stop.dart' as _iezswjo8;
+import 'agents/agent_view.dart' as _i7toboks;
+import 'agents/approval_request.dart' as _ivp3ei8d;
+import 'agents/fleet_event.dart' as _i05vqdbu;
+import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
+import 'agents/launch_request.dart' as _i6r409nh;
+import 'chats/chat.dart' as _i9taiusw;
+export 'agents/agent_error_kind.dart';
+export 'agents/agent_exception.dart';
+export 'agents/agent_kind.dart';
+export 'agents/agent_state.dart';
+export 'agents/agent_status_view.dart';
+export 'agents/agent_stop.dart';
+export 'agents/agent_view.dart';
+export 'agents/approval_request.dart';
+export 'agents/fleet_event.dart';
+export 'agents/fleet_event_kind.dart';
+export 'agents/launch_request.dart';
+export 'chats/chat.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
     implements _is.DatabaseProtocolDeserializationProvider {
@@ -26,12 +50,101 @@ class Protocol extends _is.DatabaseSerializationManager
   _is.ProtocolDeserialization get deserializationMetadata =>
       _is.ProtocolDeserialization.cached(
         this,
-        types: const [],
+        types: const [
+          _is.getType<_itog65rr.AgentErrorKind>,
+          _is.getType<_i5njomxk.AgentException>,
+          _is.getType<_izkpm8ig.AgentKind>,
+          _is.getType<_iqpmy2uf.AgentState>,
+          _is.getType<_i78drb9x.AgentStatusView>,
+          _is.getType<_iezswjo8.AgentStop>,
+          _is.getType<_i7toboks.AgentView>,
+          _is.getType<_ivp3ei8d.ApprovalRequest>,
+          _is.getType<_i05vqdbu.FleetEvent>,
+          _is.getType<_ibwbjfb4.FleetEventKind>,
+          _is.getType<_i6r409nh.LaunchRequest>,
+          _is.getType<_i9taiusw.Chat>,
+          _is.getType<_itog65rr.AgentErrorKind?>,
+          _is.getType<_i5njomxk.AgentException?>,
+          _is.getType<_izkpm8ig.AgentKind?>,
+          _is.getType<_iqpmy2uf.AgentState?>,
+          _is.getType<_i78drb9x.AgentStatusView?>,
+          _is.getType<_iezswjo8.AgentStop?>,
+          _is.getType<_i7toboks.AgentView?>,
+          _is.getType<_ivp3ei8d.ApprovalRequest?>,
+          _is.getType<_i05vqdbu.FleetEvent?>,
+          _is.getType<_ibwbjfb4.FleetEventKind?>,
+          _is.getType<_i6r409nh.LaunchRequest?>,
+          _is.getType<_i9taiusw.Chat?>,
+          _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
+          _is.getType<List<_i7toboks.AgentView>>,
+          _is.getType<List<_i7toboks.AgentView>?>,
+        ],
         modules: const [_isp.Protocol.new],
-        classNames: const [],
+        classNames: const [
+          'AgentErrorKind',
+          'AgentException',
+          'AgentKind',
+          'AgentState',
+          'AgentStatusView',
+          'AgentStop',
+          'AgentView',
+          'ApprovalRequest',
+          'FleetEvent',
+          'FleetEventKind',
+          'LaunchRequest',
+          'Chat',
+        ],
       );
 
   static List<_isp.TableDefinition> get targetTableDefinitions => [
+    _isp.TableDefinition(
+      name: 'chat',
+      dartName: 'Chat',
+      schema: 'public',
+      module: 'command',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agentKind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:AgentKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'cwd',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'hcAddress',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [],
+      managed: true,
+    ),
     ..._isp.Protocol.targetTableDefinitions,
   ];
 
@@ -59,6 +172,104 @@ class Protocol extends _is.DatabaseSerializationManager
       }
     }
 
+    if (t == _itog65rr.AgentErrorKind) {
+      return _itog65rr.AgentErrorKind.fromJson(data) as T;
+    }
+    if (t == _i5njomxk.AgentException) {
+      return _i5njomxk.AgentException.fromJson(data) as T;
+    }
+    if (t == _izkpm8ig.AgentKind) {
+      return _izkpm8ig.AgentKind.fromJson(data) as T;
+    }
+    if (t == _iqpmy2uf.AgentState) {
+      return _iqpmy2uf.AgentState.fromJson(data) as T;
+    }
+    if (t == _i78drb9x.AgentStatusView) {
+      return _i78drb9x.AgentStatusView.fromJson(data) as T;
+    }
+    if (t == _iezswjo8.AgentStop) {
+      return _iezswjo8.AgentStop.fromJson(data) as T;
+    }
+    if (t == _i7toboks.AgentView) {
+      return _i7toboks.AgentView.fromJson(data) as T;
+    }
+    if (t == _ivp3ei8d.ApprovalRequest) {
+      return _ivp3ei8d.ApprovalRequest.fromJson(data) as T;
+    }
+    if (t == _i05vqdbu.FleetEvent) {
+      return _i05vqdbu.FleetEvent.fromJson(data) as T;
+    }
+    if (t == _ibwbjfb4.FleetEventKind) {
+      return _ibwbjfb4.FleetEventKind.fromJson(data) as T;
+    }
+    if (t == _i6r409nh.LaunchRequest) {
+      return _i6r409nh.LaunchRequest.fromJson(data) as T;
+    }
+    if (t == _i9taiusw.Chat) {
+      return _i9taiusw.Chat.fromJson(data) as T;
+    }
+    if (t == _is.getType<_itog65rr.AgentErrorKind?>()) {
+      return (data != null ? _itog65rr.AgentErrorKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i5njomxk.AgentException?>()) {
+      return (data != null ? _i5njomxk.AgentException.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_izkpm8ig.AgentKind?>()) {
+      return (data != null ? _izkpm8ig.AgentKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iqpmy2uf.AgentState?>()) {
+      return (data != null ? _iqpmy2uf.AgentState.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i78drb9x.AgentStatusView?>()) {
+      return (data != null ? _i78drb9x.AgentStatusView.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iezswjo8.AgentStop?>()) {
+      return (data != null ? _iezswjo8.AgentStop.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i7toboks.AgentView?>()) {
+      return (data != null ? _i7toboks.AgentView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ivp3ei8d.ApprovalRequest?>()) {
+      return (data != null ? _ivp3ei8d.ApprovalRequest.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i05vqdbu.FleetEvent?>()) {
+      return (data != null ? _i05vqdbu.FleetEvent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ibwbjfb4.FleetEventKind?>()) {
+      return (data != null ? _ibwbjfb4.FleetEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i6r409nh.LaunchRequest?>()) {
+      return (data != null ? _i6r409nh.LaunchRequest.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i9taiusw.Chat?>()) {
+      return (data != null ? _i9taiusw.Chat.fromJson(data) : null) as T;
+    }
+    if (t == List<_ivp3ei8d.ApprovalRequest>) {
+      return (data as List)
+              .map((e) => deserialize<_ivp3ei8d.ApprovalRequest>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i7toboks.AgentView>) {
+      return (data as List)
+              .map((e) => deserialize<_i7toboks.AgentView>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i7toboks.AgentView>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i7toboks.AgentView>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     final modules = deserializationMetadata.modulesForDeserialization(
       t,
       className: rawDataClassName,
@@ -74,6 +285,18 @@ class Protocol extends _is.DatabaseSerializationManager
 
   static String? getClassNameForType(Type type) {
     return switch (type) {
+      _itog65rr.AgentErrorKind => 'AgentErrorKind',
+      _i5njomxk.AgentException => 'AgentException',
+      _izkpm8ig.AgentKind => 'AgentKind',
+      _iqpmy2uf.AgentState => 'AgentState',
+      _i78drb9x.AgentStatusView => 'AgentStatusView',
+      _iezswjo8.AgentStop => 'AgentStop',
+      _i7toboks.AgentView => 'AgentView',
+      _ivp3ei8d.ApprovalRequest => 'ApprovalRequest',
+      _i05vqdbu.FleetEvent => 'FleetEvent',
+      _ibwbjfb4.FleetEventKind => 'FleetEventKind',
+      _i6r409nh.LaunchRequest => 'LaunchRequest',
+      _i9taiusw.Chat => 'Chat',
       _ => null,
     };
   }
@@ -87,6 +310,32 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data['__className__'] as String).replaceFirst('command.', '');
     }
 
+    switch (data) {
+      case _itog65rr.AgentErrorKind():
+        return 'AgentErrorKind';
+      case _i5njomxk.AgentException():
+        return 'AgentException';
+      case _izkpm8ig.AgentKind():
+        return 'AgentKind';
+      case _iqpmy2uf.AgentState():
+        return 'AgentState';
+      case _i78drb9x.AgentStatusView():
+        return 'AgentStatusView';
+      case _iezswjo8.AgentStop():
+        return 'AgentStop';
+      case _i7toboks.AgentView():
+        return 'AgentView';
+      case _ivp3ei8d.ApprovalRequest():
+        return 'ApprovalRequest';
+      case _i05vqdbu.FleetEvent():
+        return 'FleetEvent';
+      case _ibwbjfb4.FleetEventKind():
+        return 'FleetEventKind';
+      case _i6r409nh.LaunchRequest():
+        return 'LaunchRequest';
+      case _i9taiusw.Chat():
+        return 'Chat';
+    }
     className = _isp.Protocol().getClassNameForObject(data);
     if (className != null) {
       return className.contains('.') ? className : 'serverpod.$className';
@@ -99,6 +348,42 @@ class Protocol extends _is.DatabaseSerializationManager
     var dataClassName = data['className'];
     if (dataClassName is! String) {
       return super.deserializeByClassName(data);
+    }
+    if (dataClassName == 'AgentErrorKind') {
+      return deserialize<_itog65rr.AgentErrorKind>(data['data']);
+    }
+    if (dataClassName == 'AgentException') {
+      return deserialize<_i5njomxk.AgentException>(data['data']);
+    }
+    if (dataClassName == 'AgentKind') {
+      return deserialize<_izkpm8ig.AgentKind>(data['data']);
+    }
+    if (dataClassName == 'AgentState') {
+      return deserialize<_iqpmy2uf.AgentState>(data['data']);
+    }
+    if (dataClassName == 'AgentStatusView') {
+      return deserialize<_i78drb9x.AgentStatusView>(data['data']);
+    }
+    if (dataClassName == 'AgentStop') {
+      return deserialize<_iezswjo8.AgentStop>(data['data']);
+    }
+    if (dataClassName == 'AgentView') {
+      return deserialize<_i7toboks.AgentView>(data['data']);
+    }
+    if (dataClassName == 'ApprovalRequest') {
+      return deserialize<_ivp3ei8d.ApprovalRequest>(data['data']);
+    }
+    if (dataClassName == 'FleetEvent') {
+      return deserialize<_i05vqdbu.FleetEvent>(data['data']);
+    }
+    if (dataClassName == 'FleetEventKind') {
+      return deserialize<_ibwbjfb4.FleetEventKind>(data['data']);
+    }
+    if (dataClassName == 'LaunchRequest') {
+      return deserialize<_i6r409nh.LaunchRequest>(data['data']);
+    }
+    if (dataClassName == 'Chat') {
+      return deserialize<_i9taiusw.Chat>(data['data']);
     }
     if (dataClassName.startsWith('serverpod.')) {
       return _isp.Protocol().deserializeByClassName({
@@ -116,6 +401,10 @@ class Protocol extends _is.DatabaseSerializationManager
       if (table != null) {
         return table;
       }
+    }
+    switch (t) {
+      case _i9taiusw.Chat:
+        return _i9taiusw.Chat.t;
     }
     return null;
   }

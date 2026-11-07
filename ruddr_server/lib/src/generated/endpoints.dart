@@ -10,9 +10,127 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:command_server/src/generated/agents/launch_request.dart'
+    as _ie3a2n03;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/agents_endpoint.dart' as _i8yc5wb0;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
-  void initializeEndpoints(_is.Server server) {}
+  void initializeEndpoints(_is.Server server) {
+    var endpoints = <String, _is.Endpoint>{
+      'agents': _i8yc5wb0.AgentsEndpoint()
+        ..initialize(
+          server,
+          'agents',
+          null,
+        ),
+    };
+    connectors['agents'] = _is.EndpointConnector(
+      name: 'agents',
+      endpoint: endpoints['agents']!,
+      methodConnectors: {
+        'launch': _is.MethodConnector(
+          name: 'launch',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_ie3a2n03.LaunchRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).launch(
+                    session,
+                    params['request'],
+                  ),
+        ),
+        'send': _is.MethodConnector(
+          name: 'send',
+          params: {
+            'agentId': _is.ParameterDescription(
+              name: 'agentId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'interrupt': _is.ParameterDescription(
+              name: 'interrupt',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).send(
+                session,
+                params['agentId'],
+                params['text'],
+                interrupt: params['interrupt'],
+              ),
+        ),
+        'interrupt': _is.MethodConnector(
+          name: 'interrupt',
+          params: {
+            'agentId': _is.ParameterDescription(
+              name: 'agentId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).interrupt(
+                    session,
+                    params['agentId'],
+                  ),
+        ),
+        'stop': _is.MethodConnector(
+          name: 'stop',
+          params: {
+            'agentId': _is.ParameterDescription(
+              name: 'agentId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).stop(
+                session,
+                params['agentId'],
+              ),
+        ),
+        'watchFleet': _is.MethodStreamConnector(
+          name: 'watchFleet',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).watchFleet(
+                session,
+              ),
+        ),
+      },
+    );
+  }
 }

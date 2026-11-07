@@ -1,0 +1,11 @@
+### Why an agent stopped (shell page, failed): an error, an exit, no status
+### 20 s after launch, or Claude's own dialog after an Allow? went unanswered.
+enum: AgentStop
+serialized: byName
+default: unknown
+values:
+  - error
+  - exited
+  - noStatus
+  - ownDialog
+  - unknown

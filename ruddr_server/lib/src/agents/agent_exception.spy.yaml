@@ -1,0 +1,5 @@
+### An agents call that failed, and why.
+exception: AgentException
+fields:
+  kind: AgentErrorKind
+  message: String

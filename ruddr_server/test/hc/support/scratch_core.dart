@@ -77,6 +77,9 @@ final class ScratchCore {
   String get socketPath =>
       '${_environment['XDG_RUNTIME_DIR']}/herdr-core/$_session.sock';
 
+  /// The `hc` this core runs.
+  String get hcBinary => _hc;
+
   /// A folder of this core's own, for terminals to run in.
   String get home => _environment['HOME']!;
 

@@ -1,0 +1,11 @@
+### The fleet stream's one envelope (SPEC §12.1): a snapshot first, and again
+### after every resync, then changes.
+class: FleetEvent
+fields:
+  kind: FleetEventKind
+  ### snapshot: every agent.
+  agents: List<AgentView>?
+  ### added and changed: the agent as it is now.
+  agent: AgentView?
+  ### removed: the agent that left.
+  agentId: String?

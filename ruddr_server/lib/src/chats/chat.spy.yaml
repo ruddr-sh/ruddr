@@ -1,0 +1,12 @@
+### A chat: one agent's conversation (SPEC §6). Its content stays in the
+### agent's transcripts; the row holds pointers only.
+class: Chat
+table: chat
+fields:
+  agentKind: AgentKind
+  cwd: String
+  ### The hc address of its agent's terminal, once launched.
+  hcAddress: String?
+  createdAt: DateTime
+  ### When its agent's terminal ended: finished, or gone from hc.
+  endedAt: DateTime?

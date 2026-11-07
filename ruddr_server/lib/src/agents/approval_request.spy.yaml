@@ -1,0 +1,8 @@
+### A pending approval (SPEC §10).
+class: ApprovalRequest
+fields:
+  id: String
+  agentId: String
+  tool: String
+  summary: String
+  requestedAt: DateTime

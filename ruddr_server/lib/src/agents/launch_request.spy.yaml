@@ -1,0 +1,9 @@
+### A new chat's agent (SPEC §12.2).
+class: LaunchRequest
+fields:
+  kind: AgentKind
+  ### A folder the agent already trusts (SPEC §8.3).
+  cwd: String
+  model: String?
+  ### The first message.
+  task: String?

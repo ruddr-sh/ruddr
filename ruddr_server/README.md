@@ -46,3 +46,16 @@ end. `HC_BIN` names the `hc` to use. They never touch the owner's core.
 connection to an existing core, never starting one, the JSON-RPC calls of
 §7.2, and a mirror of the terminals labelled `app=command`, rebuilt from a
 fresh snapshot at every reconnect, core restart and `missed`.
+
+## Agents
+
+`lib/src/agents/` launches each chat's Claude or Codex in hc through a login
+shell (SPEC §8, D12), with the labels `app=command`, `command.agent` and
+`command.chat`, `COMMAND_AGENT=1`, and Claude's hooks from
+`hooks/claude-settings.json`. The `agents` endpoint streams the fleet and
+sends, interrupts and stops (SPEC §9.6, §12.3). An agent with no status 20 s
+after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3).
+
+Codex reads its hooks from `~/.codex/hooks.json` only:
+`dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
+run only with the owner's OK (`hooks/README.md`).
