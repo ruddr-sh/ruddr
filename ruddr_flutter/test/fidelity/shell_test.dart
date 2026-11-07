@@ -1,4 +1,8 @@
 import 'package:command_flutter/src/backend/fake_backend.dart';
+import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/shell/composer.dart';
+import 'package:command_flutter/src/widgets/chips.dart';
+import 'package:command_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,88 +12,167 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 
+/// Writes [text] in the open chat's composer.
+Future<void> writeInComposer(WidgetTester tester, String text) =>
+    tester.enterText(
+      find.descendant(
+        of: find.byType(Composer),
+        matching: find.byType(EditableText),
+      ),
+      text,
+    );
+
+/// Opens a new chat from Search with + and opens its role chip, as the page
+/// draws the new state.
+Future<void> openNewChatsRoles(
+  WidgetTester tester, {
+  required ChatId from,
+  required String role,
+}) async {
+  openChat(tester, from);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+  await tester.tap(findGlyph(Glyphs.plus));
+  await tester.pump();
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.tap(find.widgetWithText(HeaderChip, role));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
 void main() {
-  group('Given the chat state,', () {
-    testWidgets('when it is captured in the light theme, '
-        'then the capture is the size of a desktop drawing.', (tester) async {
-      setDesktopDrawingSize(tester);
-      setSystemBrightness(tester, Brightness.light);
-      await pumpApp(
-        tester,
-        backend: FakeBackend(
-          chats: ChatState.chats,
-          threads: {ChatState.search.id: ChatState.searchThread},
-        ),
-        frame: FakeFrame(),
-      );
-      openChat(tester, ChatState.search.id);
-      // Design pages' agent works and its avatar never comes to rest, so the
-      // capture waits out the rest's motion instead.
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.pump();
-      // The page draws the run open.
-      await tester.tap(find.text('cmdr agent send reviewer'));
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.pump();
+  testWidgets('Given the chat drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      ),
+      frame: FakeFrame(),
+    );
+    openChat(tester, ChatState.search.id);
+    // Design pages' agent works and its avatar never comes to rest, so the
+    // capture waits out the rest's motion instead.
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    // The page draws the run open.
+    await tester.tap(find.text('cmdr agent send reviewer'));
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    // And what you are writing, with the focus elsewhere.
+    await writeInComposer(tester, 'Same screen in dark theme, for comparison.');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
 
-      final size = await captureWindow(tester, 'chat.light');
+    final size = await captureWindow(tester, 'chat.light');
 
-      expect(size, desktopDrawing);
-    });
-
-    testWidgets('when it is captured in the dark theme, '
-        'then the capture is the size of a desktop drawing.', (tester) async {
-      setDesktopDrawingSize(tester);
-      setSystemBrightness(tester, Brightness.dark);
-      await pumpApp(
-        tester,
-        backend: FakeBackend(
-          chats: ChatState.chats,
-          threads: {ChatState.search.id: ChatState.searchThread},
-        ),
-        frame: FakeFrame(),
-      );
-      openChat(tester, ChatState.search.id);
-      // Design pages' agent works and its avatar never comes to rest, so the
-      // capture waits out the rest's motion instead.
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.pump();
-      // The page draws the run open.
-      await tester.tap(find.text('cmdr agent send reviewer'));
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.pump();
-
-      final size = await captureWindow(tester, 'chat.dark');
-
-      expect(size, desktopDrawing);
-    });
+    expect(size, desktopDrawing);
   });
 
-  group('Given an empty window, with no chats and none open,', () {
-    testWidgets('when it is captured in the light theme, '
-        'then the capture is the size of a desktop drawing.', (tester) async {
-      setDesktopDrawingSize(tester);
-      setSystemBrightness(tester, Brightness.light);
-      await pumpApp(tester, frame: FakeFrame());
+  testWidgets('Given the chat drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      ),
+      frame: FakeFrame(),
+    );
+    openChat(tester, ChatState.search.id);
+    // Design pages' agent works and its avatar never comes to rest, so the
+    // capture waits out the rest's motion instead.
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    // The page draws the run open.
+    await tester.tap(find.text('cmdr agent send reviewer'));
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    // And what you are writing, with the focus elsewhere.
+    await writeInComposer(tester, 'Same screen in dark theme, for comparison.');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
 
-      final size = await captureWindow(tester, 'empty.light');
+    final size = await captureWindow(tester, 'chat.dark');
 
-      expect(size, desktopDrawing);
-    });
+    expect(size, desktopDrawing);
+  });
 
-    testWidgets('when it is captured in the dark theme, '
-        'then the capture is the size of a desktop drawing.', (tester) async {
-      setDesktopDrawingSize(tester);
-      setSystemBrightness(tester, Brightness.dark);
-      await pumpApp(tester, frame: FakeFrame());
+  testWidgets('Given the new-chat drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.chats),
+      frame: FakeFrame(),
+      seeds: () => 'as56',
+    );
+    await openNewChatsRoles(tester, from: ChatState.search.id, role: 'No role');
 
-      final size = await captureWindow(tester, 'empty.dark');
+    final size = await captureWindow(tester, 'new.light');
 
-      expect(size, desktopDrawing);
-    });
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the new-chat drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.chats),
+      frame: FakeFrame(),
+      seeds: () => 'as56',
+    );
+    await openNewChatsRoles(tester, from: ChatState.search.id, role: 'No role');
+
+    final size = await captureWindow(tester, 'new.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given an empty window in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    await pumpApp(tester, frame: FakeFrame());
+
+    final size = await captureWindow(tester, 'empty.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given an empty window in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    await pumpApp(tester, frame: FakeFrame());
+
+    final size = await captureWindow(tester, 'empty.dark');
+
+    expect(size, desktopDrawing);
   });
 }

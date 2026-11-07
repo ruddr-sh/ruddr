@@ -6,13 +6,16 @@ import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
+import '../widgets/glyph.dart';
 import 'chat_list.dart';
 import 'empty_states.dart';
+import 'new_chat.dart';
 
 /// The rail: its header, then Needs you, then every chat. This round's header
-/// holds Chats alone: Projects, the bell and the filter come with what backs
-/// them.
+/// holds Chats and + for a new chat: Projects, the bell and the filter come
+/// with what backs them.
 class Rail extends ConsumerWidget {
   const Rail({super.key});
 
@@ -35,16 +38,24 @@ class Rail extends ConsumerWidget {
             height: 40,
             child: Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Chats',
-                  style: TextStyle(
-                    fontSize: FontSizes.m,
-                    fontWeight: FontWeight.w600,
-                    color: palette.ink,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Chats',
+                      style: TextStyle(
+                        fontSize: FontSizes.m,
+                        fontWeight: FontWeight.w600,
+                        color: palette.ink,
+                      ),
+                    ),
                   ),
-                ),
+                  IconButtonGhost(
+                    glyph: Glyphs.plus,
+                    label: 'New chat',
+                    onPressed: ref.read(newChatProvider.notifier).open,
+                  ),
+                ],
               ),
             ),
           ),

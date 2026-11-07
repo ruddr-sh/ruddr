@@ -15,9 +15,19 @@ sealed class ThreadItem {
 
 /// A message you sent.
 final class YourMessage extends ThreadItem {
-  const YourMessage({required super.id, required super.at, required this.text});
+  const YourMessage({
+    required super.id,
+    required super.at,
+    required this.text,
+    this.queued = false,
+  });
 
   final String text;
+
+  /// Whether it waits for the agent to take it: you sent it while the agent
+  /// worked (shell.md, *Send as in the TUI*). It goes, and the message comes
+  /// again where the agent took it.
+  final bool queued;
 }
 
 /// A block of the agent's reply. The blocks of one message share
@@ -88,6 +98,18 @@ final class Artifact extends ThreadItem {
   final String title;
 }
 
+/// What a chat's thread gains and loses at once (SPEC §12.4).
+@immutable
+class ThreadChange {
+  const ThreadChange({this.items = const [], this.gone = const []});
+
+  /// Each new item, and each item that changed, oldest first.
+  final List<ThreadItem> items;
+
+  /// The ids of the items that went: queued messages the agent took.
+  final List<String> gone;
+}
+
 /// A page of a chat's thread (SPEC §9.2).
 @immutable
 class ThreadPage {
@@ -121,6 +143,12 @@ final class Bubble extends ThreadEntry {
 
   bool get yours => blocks.first is YourMessage;
 
+  /// Whether it is a message of yours that waits for the agent to take it.
+  bool get queued => switch (blocks.first) {
+    YourMessage(:final queued) => queued,
+    _ => false,
+  };
+
   @override
   List<ThreadItem> get items => blocks;
 }
@@ -148,12 +176,16 @@ final class CompactionLine extends ThreadEntry {
 
 /// [items], the oldest first, as the thread draws them: each of your messages
 /// a bubble, the blocks of one agent message one bubble, the information
-/// lines between them runs, and each compaction a line of its own.
+/// lines between them runs, and each compaction a line of its own. Your
+/// queued messages wait at the end, as the agent's queue does.
 List<ThreadEntry> entriesOf(List<ThreadItem> items) {
   final entries = <ThreadEntry>[];
+  final queued = <ThreadEntry>[];
   for (final item in items) {
     final last = entries.lastOrNull;
     switch (item) {
+      case YourMessage(queued: true):
+        queued.add(Bubble([item]));
       case YourMessage():
         entries.add(Bubble([item]));
       case AgentMessage(:final messageId?)
@@ -176,5 +208,5 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items) {
         }
     }
   }
-  return entries;
+  return [...entries, ...queued];
 }

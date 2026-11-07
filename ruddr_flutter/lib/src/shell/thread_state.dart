@@ -18,6 +18,8 @@ class Thread {
     this.atStart = false,
     this.loadingOlder = false,
     this.pages = 0,
+    this.fromQueue = const {},
+    this.taken = const {},
   });
 
   final List<ThreadItem> items;
@@ -38,6 +40,14 @@ class Thread {
   /// nothing new.
   final int pages;
 
+  /// The queued message that each message the agent took was, by id: it is
+  /// drawn where that one was, and doesn't open in again.
+  final Map<String, String> fromQueue;
+
+  /// The queued messages the agent took whose message hasn't come yet, by id,
+  /// with their text, the oldest first: it can come in a later change.
+  final Map<String, String> taken;
+
   Thread copyWith({
     List<ThreadItem>? items,
     Set<String>? arrived,
@@ -45,6 +55,8 @@ class Thread {
     bool? atStart,
     bool? loadingOlder,
     int? pages,
+    Map<String, String>? fromQueue,
+    Map<String, String>? taken,
   }) => Thread(
     items: items ?? this.items,
     arrived: arrived ?? this.arrived,
@@ -52,6 +64,8 @@ class Thread {
     atStart: atStart ?? this.atStart,
     loadingOlder: loadingOlder ?? this.loadingOlder,
     pages: pages ?? this.pages,
+    fromQueue: fromQueue ?? this.fromQueue,
+    taken: taken ?? this.taken,
   );
 }
 
@@ -100,19 +114,54 @@ class ThreadNotifier extends Notifier<Thread> {
   static Iterable<ThreadItem> _once(List<ThreadItem> items) =>
       {for (final item in items) item.id: item}.values;
 
-  void _arrive(List<ThreadItem> items) {
-    final next = [...state.items];
+  void _arrive(ThreadChange change) {
+    final gone = change.gone.toSet();
+    // The queued messages that went, which come again where the agent took
+    // them, in this change or a later one.
+    final taken = <String, String>{
+      ...state.taken,
+      for (final item in state.items)
+        if (item case YourMessage(
+          queued: true,
+          :final id,
+          :final text,
+        ) when gone.contains(id))
+          id: text,
+    };
+    // A queued message the agent took stays queued until its message comes,
+    // which then takes its place.
+    final next = [
+      for (final item in state.items)
+        if (!gone.contains(item.id) || taken.containsKey(item.id)) item,
+    ];
     final arrived = {...state.arrived};
-    for (final item in items) {
+    final fromQueue = {...state.fromQueue};
+    for (final item in change.items) {
       final at = next.indexWhere((old) => old.id == item.id);
       if (at >= 0) {
         next[at] = item;
-      } else {
-        next.add(item);
-        if (state.loaded) arrived.add(item.id);
+        continue;
+      }
+      next.add(item);
+      final took = switch (item) {
+        YourMessage(queued: false, :final text) =>
+          taken.entries.where((queued) => queued.value == text).firstOrNull,
+        _ => null,
+      };
+      if (took != null) {
+        taken.remove(took.key);
+        next.removeWhere((old) => old.id == took.key);
+        fromQueue[item.id] = took.key;
+      } else if (state.loaded) {
+        arrived.add(item.id);
       }
     }
-    state = state.copyWith(items: next, arrived: arrived);
+    state = state.copyWith(
+      items: next,
+      arrived: arrived,
+      fromQueue: fromQueue,
+      taken: taken,
+    );
   }
 
   /// Reads the page before the oldest item, unless the thread reaches the
@@ -142,4 +191,26 @@ class ThreadNotifier extends Notifier<Thread> {
       pages: state.pages + 1,
     );
   }
+}
+
+/// The queued messages whose chat's stop key was pressed, by chat. Interrupt
+/// and send presses it once while they wait (SPEC §9.6): a second Esc would
+/// open Claude's rewind. It holds while the chat is closed, too.
+final interruptsProvider =
+    NotifierProvider<Interrupts, Map<ChatId, Set<String>>>(Interrupts.new);
+
+class Interrupts extends Notifier<Map<ChatId, Set<String>>> {
+  @override
+  Map<ChatId, Set<String>> build() => const {};
+
+  /// Takes a press of [chat]'s stop key for the messages [waiting]: false
+  /// when it was already pressed for one of them.
+  bool press(ChatId chat, Set<String> waiting) {
+    if (waiting.any((state[chat] ?? const {}).contains)) return false;
+    state = {...state, chat: waiting};
+    return true;
+  }
+
+  /// Gives [chat]'s press back, as when pressing failed.
+  void release(ChatId chat) => state = {...state}..remove(chat);
 }

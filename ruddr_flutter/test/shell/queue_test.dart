@@ -1,0 +1,693 @@
+import 'package:command_flutter/src/backend/fake_backend.dart';
+import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/model/thread.dart';
+import 'package:command_flutter/src/shell/composer.dart';
+import 'package:command_flutter/src/shell/thread_view.dart';
+import 'package:command_flutter/src/theme/palette.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'new_chat_test.dart' as new_chat;
+import '../support/app.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/system.dart';
+
+/// Finds [text] in the open chat's thread.
+Finder inThread(String text) =>
+    find.descendant(of: find.byType(ThreadView), matching: find.text(text));
+
+/// The ground of the bubble that holds [text].
+Finder groundOf(String text) => find.descendant(
+  of: find.ancestor(of: inThread(text), matching: find.byType(BubbleView)),
+  matching: find.byType(DecoratedBox),
+);
+
+/// Where the bubble that holds [text] is drawn.
+Rect bubbleRect(WidgetTester tester, String text) =>
+    tester.getRect(groundOf(text));
+
+/// The colour the bubble that holds [text] is drawn on.
+Color groundColour(WidgetTester tester, String text) =>
+    (tester.widget<DecoratedBox>(groundOf(text)).decoration as BoxDecoration)
+        .color!;
+
+/// How tall the piece of the thread that holds [text] shows as it opens or
+/// as what is under its bubble folds.
+double shownOf(WidgetTester tester, String text) => tester
+    .getSize(
+      find
+          .ancestor(of: inThread(text), matching: find.byType(SizeTransition))
+          .first,
+    )
+    .height;
+
+/// Opens [chat] and waits for its thread to come in and the chat to fade in.
+Future<void> showChat(WidgetTester tester, ChatId chat) async {
+  openChat(tester, chat);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// Writes [text] in the composer and presses Enter.
+Future<void> sendFromComposer(WidgetTester tester, String text) async {
+  await tester.enterText(
+    find.descendant(
+      of: find.byType(Composer),
+      matching: find.byType(EditableText),
+    ),
+    text,
+  );
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+}
+
+/// Your message to Design pages' agent, waiting in its queue.
+YourMessage queued(String id, String text) => YourMessage(
+  id: id,
+  at: DateTime(2026, 11, 6, 14, 30),
+  text: text,
+  queued: true,
+);
+
+/// Your message as the agent took it.
+YourMessage taken(String id, String text) =>
+    YourMessage(id: id, at: DateTime(2026, 11, 6, 14, 32), text: text);
+
+/// What you asked Design pages' agent before it set to work.
+YourMessage asked(String text) =>
+    YourMessage(id: 'ask', at: DateTime(2026, 11, 6, 14, 10), text: text);
+
+/// A call the agent made with Bash, at 14:12.
+ToolCall bash(String id, String command) => ToolCall(
+  id: id,
+  at: DateTime(2026, 11, 6, 14, 12),
+  name: 'Bash',
+  summary: command,
+);
+
+/// A backend whose agents take a while to stop: the stop key is on record,
+/// and what you queued stays queued.
+class SlowStops extends FakeBackend {
+  SlowStops({super.chats, super.threads});
+
+  @override
+  Future<void> interrupt(ChatId chat) async => interrupted.add(chat);
+}
+
+/// A backend that fails to press the stop key, as a server that is down
+/// does.
+class FailingStops extends FakeBackend {
+  FailingStops({super.chats, super.threads});
+
+  @override
+  Future<void> interrupt(ChatId chat) async {
+    interrupted.add(chat);
+    throw StateError('The server is down.');
+  }
+}
+
+void main() {
+  group('Given Search open with its agent done,', () {
+    testWidgets('when you send a message, '
+        'then it goes in at once, not queued.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.search.id);
+
+      await sendFromComposer(tester, 'B it is.');
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      expect(find.textContaining('Queued'), findsNothing);
+      expect(groundColour(tester, 'B it is.'), Palette.light.me);
+    });
+
+    testWidgets('when you send a message, '
+        'then it ends the thread, under the agent\'s reply.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.search.id);
+
+      await sendFromComposer(tester, 'B it is.');
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      expect(
+        bubbleRect(tester, 'B it is.').top,
+        greaterThan(bubbleRect(tester, ChatState.searchReply).bottom),
+      );
+    });
+  });
+
+  group('Given Design pages open while its agent works,', () {
+    testWidgets('when you send a message, '
+        'then it goes straight to the agent.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [asked('Draw the Projects view.')],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      await sendFromComposer(tester, 'And the same in dark theme.');
+      await tester.pump();
+
+      expect(backend.sent, [
+        (ChatState.designPages.id, 'And the same in dark theme.'),
+      ]);
+    });
+
+    testWidgets(
+      'when you send a message, '
+      'then it waits on no ground, Queued with Interrupt and send under it.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [asked('Draw the Projects view.')],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        await sendFromComposer(tester, 'And the same in dark theme.');
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        final bubble = bubbleRect(tester, 'And the same in dark theme.');
+        expect(groundColour(tester, 'And the same in dark theme.').a, 0);
+        expect(find.textContaining('Queued · '), findsOneWidget);
+        expect(
+          tester.getRect(find.text('Interrupt and send')).top,
+          greaterThanOrEqualTo(bubble.bottom),
+        );
+      },
+    );
+
+    testWidgets('when you send a message and the agent goes on, '
+        'then your message waits at the end.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [asked('Draw the Projects view.')],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      await sendFromComposer(tester, 'And the same in dark theme.');
+      await deliver(tester);
+
+      backend.write(ChatState.designPages.id, [bash('ls', 'cmdr agent ls')]);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      expect(
+        bubbleRect(tester, 'And the same in dark theme.').top,
+        greaterThan(tester.getRect(inThread('cmdr agent ls')).bottom),
+      );
+    });
+
+    testWidgets('when you send a message and tap Interrupt and send, '
+        'then the agent\'s stop key is pressed.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [asked('Draw the Projects view.')],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      await sendFromComposer(tester, 'And the same in dark theme.');
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      await tester.tap(find.text('Interrupt and send'));
+      await tester.pump();
+
+      expect(backend.interrupted, [ChatState.designPages.id]);
+    });
+  });
+
+  testWidgets('Given an agent at work whose run of four calls ends the thread, '
+      'when you queue a message, '
+      'then the run still shows its four lines.', (tester) async {
+    final backend = FakeBackend(
+      chats: ChatState.chats,
+      threads: {
+        ChatState.designPages.id: [
+          asked('Draw the Projects view.'),
+          bash('ls', 'cmdr agent ls'),
+          bash('start', 'cmdr agent start prototyper'),
+          bash('send', 'cmdr agent send prototyper'),
+          bash('status', 'cmdr agent status prototyper'),
+        ],
+      },
+    );
+    await pumpApp(tester, backend: backend);
+    await showChat(tester, ChatState.designPages.id);
+
+    await sendFromComposer(tester, 'And the same in dark theme.');
+    await deliver(tester);
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    expect(inThread('cmdr agent ls'), findsOneWidget);
+    expect(inThread('cmdr agent start prototyper'), findsOneWidget);
+    expect(inThread('cmdr agent send prototyper'), findsOneWidget);
+    expect(inThread('cmdr agent status prototyper'), findsOneWidget);
+  });
+
+  testWidgets('Given your message queued in Design pages before you open it, '
+      'when the chat opens, '
+      'then the message waits queued at the end.', (tester) async {
+    final backend = FakeBackend(
+      chats: ChatState.chats,
+      threads: {
+        ChatState.designPages.id: [
+          asked('Draw the Projects view.'),
+          queued('q:1', 'And the same in dark theme.'),
+        ],
+      },
+    );
+    await pumpApp(tester, backend: backend);
+
+    await showChat(tester, ChatState.designPages.id);
+
+    expect(find.textContaining('Queued · '), findsOneWidget);
+    expect(
+      bubbleRect(tester, 'And the same in dark theme.').top,
+      greaterThan(bubbleRect(tester, 'Draw the Projects view.').bottom),
+    );
+  });
+
+  group('Given your message queued in Design pages,', () {
+    testWidgets('when the agent takes it, '
+        'then it shows in full at once, without opening in again.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [asked('Draw the Projects view.')],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      backend.write(ChatState.designPages.id, [
+        queued('q:1', 'And the same in dark theme.'),
+      ]);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      backend.write(
+        ChatState.designPages.id,
+        [taken('m:1', 'And the same in dark theme.')],
+        gone: ['q:1'],
+      );
+      await deliver(tester);
+      final first = shownOf(tester, 'And the same in dark theme.');
+      await tester.pump(motionLimit);
+      final full = shownOf(tester, 'And the same in dark theme.');
+
+      expect(first, greaterThanOrEqualTo(full));
+    });
+
+    testWidgets('when the agent takes it, '
+        'then Queued starts folding away as its ground fills in.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [asked('Draw the Projects view.')],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      backend.write(ChatState.designPages.id, [
+        queued('q:1', 'And the same in dark theme.'),
+      ]);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      final line = tester
+          .getSize(
+            find
+                .ancestor(
+                  of: find.text('Interrupt and send'),
+                  matching: find.byType(SizeTransition),
+                )
+                .first,
+          )
+          .height;
+
+      backend.write(
+        ChatState.designPages.id,
+        [taken('m:1', 'And the same in dark theme.')],
+        gone: ['q:1'],
+      );
+      await deliver(tester);
+      await tester.pump(midMotion);
+
+      final folding = tester
+          .getSize(
+            find
+                .ancestor(
+                  of: find.text('Interrupt and send'),
+                  matching: find.byType(SizeTransition),
+                )
+                .first,
+          )
+          .height;
+      expect(folding, inExclusiveRange(0, line));
+      expect(
+        groundColour(tester, 'And the same in dark theme.').a,
+        inExclusiveRange(0, Palette.light.me.a),
+      );
+    });
+
+    testWidgets('when the agent takes it, '
+        'then within motion.md\'s limit Queued is gone and its ground is in.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [asked('Draw the Projects view.')],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      backend.write(ChatState.designPages.id, [
+        queued('q:1', 'And the same in dark theme.'),
+      ]);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      backend.write(
+        ChatState.designPages.id,
+        [taken('m:1', 'And the same in dark theme.')],
+        gone: ['q:1'],
+      );
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(find.textContaining('Queued'), findsNothing);
+      expect(
+        groundColour(tester, 'And the same in dark theme.'),
+        Palette.light.me,
+      );
+    });
+
+    testWidgets(
+      'when the agent takes it in one change and its message comes in the next, '
+      'then the message shows in full at once.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [asked('Draw the Projects view.')],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        backend.write(ChatState.designPages.id, [
+          queued('q:1', 'And the same in dark theme.'),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        backend.write(ChatState.designPages.id, const [], gone: ['q:1']);
+        await deliver(tester);
+        backend.write(ChatState.designPages.id, [
+          taken('m:1', 'And the same in dark theme.'),
+        ]);
+        await deliver(tester);
+        final first = shownOf(tester, 'And the same in dark theme.');
+        await tester.pump(motionLimit);
+        final full = shownOf(tester, 'And the same in dark theme.');
+
+        expect(first, greaterThanOrEqualTo(full));
+      },
+    );
+
+    testWidgets('when the agent takes it and you later send the same words, '
+        'then those open in as a message of their own.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [asked('Draw the Projects view.')],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      backend.write(ChatState.designPages.id, [
+        queued('q:1', 'And the same in dark theme.'),
+      ]);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      backend.write(
+        ChatState.designPages.id,
+        [taken('m:1', 'And the same in dark theme.')],
+        gone: ['q:1'],
+      );
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      backend.write(ChatState.designPages.id, [
+        taken('m:2', 'And the same in dark theme.'),
+      ]);
+      await deliver(tester);
+      await tester.pump(midMotion);
+
+      final copies = inThread('And the same in dark theme.');
+      // The newer of the two is drawn lower.
+      final newer =
+          tester.getTopLeft(copies.first).dy > tester.getTopLeft(copies.last).dy
+          ? copies.first
+          : copies.last;
+      final entry = find
+          .ancestor(of: newer, matching: find.byType(SizeTransition))
+          .first;
+      final shown = tester.getSize(entry).height;
+      await tester.pump(motionLimit);
+      final full = tester.getSize(entry).height;
+
+      expect(shown, inExclusiveRange(0, full));
+    });
+  });
+
+  group(
+    'Given your message queued in Design pages, whose agent is slow to stop,',
+    () {
+      testWidgets('when you tap Interrupt and send twice, '
+          'then the stop key is pressed once.', (tester) async {
+        final backend = SlowStops(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [
+              asked('Draw the Projects view.'),
+              queued('q:1', 'And the same in dark theme.'),
+            ],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        await tester.tap(find.text('Interrupt and send'));
+        await tester.pump();
+        await tester.tap(find.text('Interrupt and send'));
+        await tester.pump();
+
+        expect(backend.interrupted, [ChatState.designPages.id]);
+      });
+
+      testWidgets('when you tap Interrupt and send and the agent takes it, '
+          'then a message queued after it can press the stop key again.', (
+        tester,
+      ) async {
+        final backend = SlowStops(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [
+              asked('Draw the Projects view.'),
+              queued('q:1', 'And the same in dark theme.'),
+            ],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        await tester.tap(find.text('Interrupt and send'));
+        await tester.pump();
+
+        backend.write(
+          ChatState.designPages.id,
+          [
+            taken('m:1', 'And the same in dark theme.'),
+            queued('q:2', 'Then the phone width.'),
+          ],
+          gone: ['q:1'],
+        );
+        await deliver(tester);
+        await tester.pump(motionLimit);
+        await tester.tap(find.text('Interrupt and send'));
+        await tester.pump();
+
+        expect(backend.interrupted, [
+          ChatState.designPages.id,
+          ChatState.designPages.id,
+        ]);
+      });
+
+      testWidgets('when you tap Interrupt and send, open a new chat, '
+          'come back and tap it again, '
+          'then the stop key is pressed once.', (tester) async {
+        final backend = SlowStops(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [
+              asked('Draw the Projects view.'),
+              queued('q:1', 'And the same in dark theme.'),
+            ],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        await tester.tap(find.text('Interrupt and send'));
+        await tester.pump();
+        await new_chat.tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        await showChat(tester, ChatState.designPages.id);
+        await tester.tap(find.text('Interrupt and send'));
+        await tester.pump();
+
+        expect(backend.interrupted, [ChatState.designPages.id]);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given two messages queued in Design pages, whose agent is slow to stop, '
+    'when you tap the Interrupt and send of each, '
+    'then the stop key is pressed once.',
+    (tester) async {
+      final backend = SlowStops(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [
+            asked('Draw the Projects view.'),
+            queued('q:1', 'And the same in dark theme.'),
+            queued('q:2', 'Then the phone width.'),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      await tester.tap(find.text('Interrupt and send').first);
+      await tester.pump();
+      await tester.tap(find.text('Interrupt and send').last);
+      await tester.pump();
+
+      expect(backend.interrupted, [ChatState.designPages.id]);
+    },
+  );
+
+  group(
+    'Given your message queued in Design pages, and a server that fails to press the stop key,',
+    () {
+      testWidgets('when you tap Interrupt and send, '
+          'then the failure is reported.', (tester) async {
+        final backend = FailingStops(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [
+              asked('Draw the Projects view.'),
+              queued('q:1', 'And the same in dark theme.'),
+            ],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        await tester.tap(find.text('Interrupt and send'));
+        await tester.pump();
+
+        expect(tester.takeException(), isA<StateError>());
+      });
+
+      testWidgets('when you tap Interrupt and send twice, '
+          'then the stop key is tried each time.', (tester) async {
+        final backend = FailingStops(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [
+              asked('Draw the Projects view.'),
+              queued('q:1', 'And the same in dark theme.'),
+            ],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        await tester.tap(find.text('Interrupt and send'));
+        await tester.pump();
+        tester.takeException();
+        await tester.tap(find.text('Interrupt and send'));
+        await tester.pump();
+        tester.takeException();
+
+        expect(backend.interrupted, [
+          ChatState.designPages.id,
+          ChatState.designPages.id,
+        ]);
+      });
+    },
+  );
+
+  testWidgets('Given reduced motion and your message queued in Design pages, '
+      'when the agent takes it, '
+      'then the next frame shows it on its ground without Queued.', (
+    tester,
+  ) async {
+    setReducedMotion(tester);
+    final backend = FakeBackend(
+      chats: ChatState.chats,
+      threads: {
+        ChatState.designPages.id: [
+          asked('Draw the Projects view.'),
+          queued('q:1', 'And the same in dark theme.'),
+        ],
+      },
+    );
+    await pumpApp(tester, backend: backend);
+    await showChat(tester, ChatState.designPages.id);
+
+    backend.write(
+      ChatState.designPages.id,
+      [taken('m:1', 'And the same in dark theme.')],
+      gone: ['q:1'],
+    );
+    await deliver(tester);
+    await tester.pump();
+
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(find.textContaining('Queued'), findsNothing);
+    expect(
+      groundColour(tester, 'And the same in dark theme.'),
+      Palette.light.me,
+    );
+  });
+}

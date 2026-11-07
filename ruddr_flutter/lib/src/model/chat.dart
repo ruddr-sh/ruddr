@@ -16,6 +16,17 @@ enum AgentState {
   stopped,
 }
 
+/// The program a chat's agent runs (SPEC §8).
+enum AgentKind {
+  claude('Claude'),
+  codex('Codex');
+
+  const AgentKind(this.label);
+
+  /// Its name as the window writes it.
+  final String label;
+}
+
 /// An Allow?: the agent asks to run something and waits for your answer
 /// (SPEC §10).
 @immutable
@@ -40,6 +51,7 @@ class Chat {
   const Chat({
     required this.id,
     required this.name,
+    this.titled = true,
     required this.project,
     this.state = AgentState.idle,
     this.approvals = const [],
@@ -47,6 +59,7 @@ class Chat {
     this.latestAt,
     this.running = false,
     this.seed,
+    this.folder,
   });
 
   /// How long a working agent goes without anything new, and with nothing
@@ -57,6 +70,10 @@ class Chat {
 
   /// Claude's title for the session, until you rename it.
   final String name;
+
+  /// Whether its agent titled it yet. Until then its [name] says New chat,
+  /// muted (the shell page, new).
+  final bool titled;
 
   /// The project it works in: this round, its folder's repository name.
   final String project;
@@ -83,6 +100,9 @@ class Chat {
 
   /// The seed its avatar is drawn from.
   String get avatarSeed => seed ?? 'chat ${id.value}';
+
+  /// The folder its agent works in, which a new chat can start in too.
+  final String? folder;
 
   /// Whether its agent waits on you: it stopped, or it asks an Allow?
   /// (shell.md, *Needs you is what blocks*).
@@ -115,6 +135,7 @@ class Chat {
   }) => Chat(
     id: id,
     name: name,
+    titled: titled,
     project: project,
     state: state ?? this.state,
     approvals: approvals ?? this.approvals,
@@ -122,6 +143,7 @@ class Chat {
     latestAt: latestAt ?? this.latestAt,
     running: running ?? this.running,
     seed: seed,
+    folder: folder,
   );
 }
 

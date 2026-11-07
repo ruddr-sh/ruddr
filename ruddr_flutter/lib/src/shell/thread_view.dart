@@ -4,13 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/state_fade.dart';
 import 'info_run.dart';
 import 'thread_state.dart';
 import 'time.dart';
@@ -55,12 +58,15 @@ class ThreadView extends HookConsumerWidget {
 
     // What each piece is known by: the key it was first drawn with, which it
     // keeps as older items join it from a page or newer ones arrive, and with
-    // it what it shows, such as an open run.
+    // it what it shows, such as an open run. A message the agent took from
+    // your queue keeps the queued one's.
     final keys = useMemoized(() => <String, String>{});
     String keyOf(ThreadEntry entry) {
-      final key =
-          entry.items.map((item) => keys[item.id]).nonNulls.firstOrNull ??
-          entry.id;
+      String? known(ThreadItem item) => switch (thread.fromQueue[item.id]) {
+        final queued? => keys[queued] ?? queued,
+        null => keys[item.id],
+      };
+      final key = entry.items.map(known).nonNulls.firstOrNull ?? entry.id;
       for (final item in entry.items) {
         keys[item.id] = key;
       }
@@ -120,7 +126,39 @@ class ThreadView extends HookConsumerWidget {
     final places = {
       for (final (index, (key, _)) in keyed.indexed) key: last - index,
     };
+    // What the agent works on ends the thread, above what you queued for it.
     final working = chat.state == AgentState.working;
+    final live = working
+        ? keyed.lastIndexWhere((each) => !_waits(each.$2))
+        : -1;
+    // Interrupt and send presses the stop key once for what waits, set
+    // before the call: pressed twice, Claude opens its rewind. Once that has
+    // gone in, it can again.
+    final waits = {
+      for (final entry in entries)
+        if (_waits(entry)) entry.id,
+    };
+    final pressedFor = ref.watch(interruptsProvider)[chat.id] ?? const {};
+    final pressed = waits.any(pressedFor.contains);
+    final interrupts = ref.read(interruptsProvider.notifier);
+    Future<void> interrupt() async {
+      if (!interrupts.press(chat.id, waits)) return;
+      try {
+        await ref.read(backendProvider).interrupt(chat.id);
+      } catch (error, stack) {
+        // Pressed in vain, it can be pressed again.
+        interrupts.release(chat.id);
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'command',
+            context: ErrorDescription('while pressing the stop key'),
+          ),
+        );
+      }
+    }
+
     return ShaderMask(
       // Older messages fade out above (app.css's `.thread`).
       blendMode: BlendMode.dstIn,
@@ -153,9 +191,10 @@ class ThreadView extends HookConsumerWidget {
                         entry: entry,
                         arrived: arrived,
                         first: place == last,
-                        live: place == 0 && working,
+                        live: last - place == live,
                         now: now,
                         arrivals: thread.arrived,
+                        onInterrupt: pressed ? null : interrupt,
                       );
                     },
                     childCount: keyed.length,
@@ -172,6 +211,9 @@ class ThreadView extends HookConsumerWidget {
   }
 }
 
+/// Whether [entry] is a message you queued, which waits at the thread's foot.
+bool _waits(ThreadEntry entry) => entry is Bubble && entry.queued;
+
 /// One piece of the thread, which opens in when it [arrived] while the chat
 /// was open.
 class _Entry extends StatefulWidget {
@@ -183,6 +225,7 @@ class _Entry extends StatefulWidget {
     required this.live,
     required this.now,
     required this.arrivals,
+    this.onInterrupt,
   });
 
   final ThreadEntry entry;
@@ -198,6 +241,10 @@ class _Entry extends StatefulWidget {
   final bool live;
 
   final DateTime now;
+
+  /// Ends the agent's turn, so that what you queued goes in, unless it was
+  /// just pressed.
+  final VoidCallback? onInterrupt;
 
   @override
   State<_Entry> createState() => _EntryState();
@@ -238,6 +285,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             bubble: bubble,
             now: widget.now,
             arrivals: widget.arrivals,
+            onInterrupt: widget.onInterrupt,
           ),
           final Run run => InfoRun(run: run, live: widget.live),
           CompactionLine(:final item) => InfoLineRow(
@@ -259,13 +307,16 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 
 /// A message's bubble: yours at the right, the agent's at the left under the
 /// time it came (app.css's `.msg`). A block that arrives for it opens in
-/// under the others; one from an older page is just there.
+/// under the others; one from an older page is just there. A message you
+/// queued is drawn dashed until the agent takes it, with Interrupt and send
+/// under it (the shell page, team).
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
     required this.bubble,
     required this.now,
     this.arrivals = const {},
+    this.onInterrupt,
   });
 
   final Bubble bubble;
@@ -273,6 +324,10 @@ class BubbleView extends StatefulWidget {
 
   /// The items that arrived while the chat was open.
   final Set<String> arrivals;
+
+  /// Ends the agent's turn, so that a queued message goes in, unless it was
+  /// just pressed.
+  final VoidCallback? onInterrupt;
 
   @override
   State<BubbleView> createState() => _BubbleViewState();
@@ -287,9 +342,16 @@ class _BubbleViewState extends State<BubbleView> {
     final palette = Palette.of(context);
     final bubble = widget.bubble;
     final yours = bubble.yours;
+    final queued = bubble.queued;
     const round = Radius.circular(14);
     const tail = Radius.circular(4);
     const text = TextStyle(fontSize: FontSizes.m, height: 1.5);
+    final shape = BorderRadius.only(
+      topLeft: round,
+      topRight: round,
+      bottomLeft: yours ? round : tail,
+      bottomRight: yours ? tail : round,
+    );
     final paragraphs = [
       for (final (index, block) in bubble.blocks.indexed)
         _Paragraph(
@@ -305,6 +367,7 @@ class _BubbleViewState extends State<BubbleView> {
         ),
     ];
     _shown.addAll(bubble.blocks.map((block) => block.id));
+    final who = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return LayoutBuilder(
       builder: (context, constraints) => Column(
         crossAxisAlignment: yours
@@ -319,7 +382,7 @@ class _BubbleViewState extends State<BubbleView> {
                 fontSize: FontSizes.xs,
                 child: Text(
                   stampLabel(bubble.blocks.first.at, widget.now),
-                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+                  style: who,
                 ),
               ),
             ),
@@ -327,23 +390,41 @@ class _BubbleViewState extends State<BubbleView> {
           ],
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: constraints.maxWidth * .78),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: yours ? palette.me : palette.surface,
-                borderRadius: BorderRadius.only(
-                  topLeft: round,
-                  topRight: round,
-                  bottomLeft: yours ? round : tail,
-                  bottomRight: yours ? tail : round,
-                ),
-              ),
+            // app.css's `.pending .bubble`: no ground, and a dashed edge,
+            // which gives way to its ground once the agent takes it.
+            child: StateFade(
+              on: queued,
+              builder: (context, t, content) {
+                final ground = yours ? palette.me : palette.surface;
+                final edge = palette.ink4;
+                return CustomPaint(
+                  foregroundPainter: t == 0
+                      ? null
+                      : _DashedEdge(
+                          shape: shape,
+                          color: edge.withValues(alpha: edge.a * t),
+                        ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: ground.withValues(alpha: ground.a * (1 - t)),
+                      borderRadius: shape,
+                    ),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(
+                        color: Color.lerp(palette.ink, palette.ink2, t),
+                      ),
+                      child: content!,
+                    ),
+                  ),
+                );
+              },
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 8,
                 ),
                 child: DefaultTextStyle.merge(
-                  style: text.copyWith(color: palette.ink),
+                  style: text,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,10 +434,76 @@ class _BubbleViewState extends State<BubbleView> {
               ),
             ),
           ),
+          Fold(child: queued ? _queuedLine(palette, who) : null),
         ],
       ),
     );
   }
+
+  /// What a queued message says under it: Queued, and Interrupt and send.
+  Widget _queuedLine(Palette palette, TextStyle who) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 3, 4, 0),
+      child: LineBox(
+        fontSize: FontSizes.xs,
+        child: Text.rich(
+          TextSpan(
+            text: 'Queued · ',
+            children: [
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: MouseRegion(
+                  cursor: widget.onInterrupt == null
+                      ? MouseCursor.defer
+                      : SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: widget.onInterrupt,
+                    child: Text(
+                      'Interrupt and send',
+                      style: who.copyWith(
+                        color: palette.ink,
+                        decoration: TextDecoration.underline,
+                        decorationColor: palette.accent,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          style: who,
+        ),
+      ),
+    );
+  }
+}
+
+/// A dashed edge around [shape], drawn inside the box as a CSS border is.
+class _DashedEdge extends CustomPainter {
+  _DashedEdge({required this.shape, required this.color});
+
+  final BorderRadius shape;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const dash = 3.0;
+    final edge = shape.toRRect(Offset.zero & size).deflate(.5);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final metric in (Path()..addRRect(edge)).computeMetrics()) {
+      for (var at = 0.0; at < metric.length; at += 2 * dash) {
+        canvas.drawPath(metric.extractPath(at, at + dash), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedEdge old) =>
+      old.shape != shape || old.color != color;
 }
 
 /// A block of a message, which opens in when it [joins] a bubble already

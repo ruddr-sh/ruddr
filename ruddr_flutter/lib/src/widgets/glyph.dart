@@ -105,6 +105,31 @@ abstract final class Glyphs {
   /// `#i-close`.
   static const close = GlyphData([PathMark('M4 4l8 8M12 4l-8 8', stroke: 1.1)]);
 
+  /// `#i-plus`: a new chat.
+  static const plus = GlyphData([
+    PathMark('M8 3.5v9M3.5 8h9', stroke: 1.5, cap: StrokeCap.round),
+  ]);
+
+  /// `#i-send`: Send.
+  static const send = GlyphData([
+    PathMark(
+      'M8 12.5V3.8M4.3 7.4L8 3.7l3.7 3.7',
+      stroke: 1.7,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-check`: the choice made.
+  static const check = GlyphData([
+    PathMark(
+      'M3.6 8.4l2.9 2.9 5.9-6.3',
+      stroke: 1.8,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chevd`: what opens downward.
   static const chevronDown = GlyphData([
     PathMark(

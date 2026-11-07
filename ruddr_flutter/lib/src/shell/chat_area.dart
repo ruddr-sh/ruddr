@@ -1,48 +1,83 @@
-import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/chips.dart';
+import '../widgets/fold.dart';
+import '../widgets/popover.dart';
 import 'chat_avatar.dart';
+import 'composer.dart';
 import 'empty_states.dart';
+import 'new_chat.dart';
 import 'open_chat.dart';
 import 'thread_view.dart';
 
-/// The chat area: the open chat, which fades in as it opens, or the empty
-/// state while none is open.
+/// The chat area: the open chat, which fades in as it opens, a new chat, or
+/// the empty state while none is open.
 class ChatArea extends ConsumerWidget {
   const ChatArea({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final draft = ref.watch(newChatProvider);
     final chat = ref.watch(openChatProvider);
+    final keys = ref.watch(chatKeysProvider);
     return AnimatedSwitcher(
       duration: Motion.of(context).medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      child: chat == null
-          ? KeyedSubtree(
-              key: const ValueKey<ChatId?>(null),
-              child: EmptyStates.chat(context),
-            )
-          : _ChatView(key: ValueKey(chat.id), chat: chat),
+      // A new chat keeps its key once it starts, so its chat carries on in
+      // place: the same key, of the same type.
+      child: switch ((draft, chat)) {
+        (final draft?, _) => _ChatView(
+          key: ValueKey<Object?>(draft.key),
+          known: draft.key,
+          chat: draft.chat,
+          draft: draft,
+        ),
+        (null, final chat?) => _ChatView(
+          key: ValueKey<Object?>(keys[chat.id] ?? chat.id),
+          known: keys[chat.id] ?? chat.id,
+          chat: chat,
+        ),
+        (null, null) => KeyedSubtree(
+          key: const ValueKey<ChatId?>(null),
+          child: EmptyStates.chat(context),
+        ),
+      },
     );
   }
 }
 
-/// An open chat: its header over its thread.
-class _ChatView extends StatelessWidget {
-  const _ChatView({super.key, required this.chat});
+/// An open chat: its header over its thread, and the composer under it. A
+/// new chat has its folder and what it runs on in its header, and the hint
+/// that your first message starts it in place of its thread.
+class _ChatView extends ConsumerWidget {
+  const _ChatView({
+    super.key,
+    required this.known,
+    required this.chat,
+    this.draft,
+  });
+
+  /// What the chat is known by, which a new chat's chat keeps, and with it
+  /// what its composer holds.
+  final Object? known;
 
   final Chat chat;
+  final NewChat? draft;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final draft = this.draft;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -57,51 +92,284 @@ class _ChatView extends StatelessWidget {
             children: [
               ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
               const SizedBox(width: 10),
-              // The name takes the room it needs and the project the rest, so
-              // a long project is cut short before the name is.
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth,
-                        ),
-                        child: Text(
-                          chat.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: FontSizes.l,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                child: draft == null
+                    ? _Name(chat: chat)
+                    : _NewChatHeader(draft: draft),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: draft == null
+              ? ThreadView(chat: chat)
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Text(
+                      // The page's hint names the coordinator; roles come
+                      // with step 2.
+                      "Your first message starts this chat's agent.",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        color: palette.ink3,
                       ),
-                      Flexible(
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: Text(
-                            chat.project,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: FontSizes.s,
-                              color: palette.ink3,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
+                ),
+        ),
+        Composer(
+          draft: known,
+          hint: draft == null
+              ? 'Message ${chat.name}…'
+              : 'What should this chat work on?',
+          autofocus: draft != null,
+          onSend: draft == null
+              ? (text) => ref.read(backendProvider).send(chat.id, text)
+              : ref.read(newChatProvider.notifier).send,
+          ready: draft == null
+              ? null
+              : ref.read(newChatProvider.notifier).ready,
+        ),
+      ],
+    );
+  }
+}
+
+/// A chat's name, and its project muted after it.
+class _Name extends StatelessWidget {
+  const _Name({required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    // The name takes the room it needs and the project the rest, so a long
+    // project is cut short before the name is.
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: Text(
+              chat.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.l,
+                fontWeight: FontWeight.w600,
+                // Muted until its agent titles it.
+                color: chat.titled ? null : palette.ink3,
+              ),
+            ),
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text(
+                chat.project,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A new chat's header after its avatar (the shell page, new): New chat,
+/// muted, the chip of the folder it starts in, the chip of what starts, and
+/// how it will be named.
+class _NewChatHeader extends ConsumerWidget {
+  const _NewChatHeader({required this.draft});
+
+  final NewChat draft;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final notifier = ref.read(newChatProvider.notifier);
+    return Row(
+      children: [
+        Text(
+          'New chat',
+          style: TextStyle(
+            fontSize: FontSizes.l,
+            fontWeight: FontWeight.w600,
+            color: palette.ink3,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Popover(
+          // It asks again each time a message waits for its folder.
+          openOn: draft.asks,
+          anchor: (context, toggle) => HeaderChip(
+            label: switch (draft.folder) {
+              final folder? => projectOf(folder),
+              null => 'Which folder?',
+            },
+            onTap: toggle,
+          ),
+          panel: (context, close) => _FolderMenu(
+            folders: foldersOf(chats),
+            chosen: draft.folder,
+            onChosen: (folder) {
+              notifier.moveTo(folder);
+              close();
+            },
+          ),
+        ),
+        const SizedBox(width: 10),
+        Popover(
+          // What starts: no role this round, on Claude or Codex. The roles
+          // come with step 2.
+          anchor: (context, toggle) =>
+              HeaderChip(label: 'No role', onTap: toggle),
+          panel: (context, close) => MenuPanel(
+            width: 232,
+            children: [
+              const MenuItem(label: 'No role', chosen: true),
+              const MenuDivider(),
+              MenuItem(
+                label: 'Runs on',
+                trailing: Tabs<AgentKind>(
+                  values: AgentKind.values,
+                  chosen: draft.kind,
+                  labelOf: (kind) => kind.label,
+                  onChosen: notifier.runOn,
                 ),
               ),
             ],
           ),
         ),
-        Expanded(child: ThreadView(chat: chat)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            'named after your first message',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          ),
+        ),
       ],
+    );
+  }
+}
+
+/// The folder chip's menu: the chats' folders, the latest first, then
+/// Another folder…, a path you type, `~` for your home. With no folder known
+/// it is the path at once.
+class _FolderMenu extends StatefulWidget {
+  const _FolderMenu({
+    required this.folders,
+    required this.chosen,
+    required this.onChosen,
+  });
+
+  final List<String> folders;
+  final String? chosen;
+  final ValueChanged<String> onChosen;
+
+  @override
+  State<_FolderMenu> createState() => _FolderMenuState();
+}
+
+class _FolderMenuState extends State<_FolderMenu> {
+  late var _typing = widget.folders.isEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuPanel(
+      // As wide as a path needs, so that Another folder… gives way to its
+      // field in place.
+      width: 300,
+      children: [
+        for (final folder in widget.folders)
+          MenuItem(
+            label: projectOf(folder),
+            chosen: folder == widget.chosen,
+            onTap: () => widget.onChosen(folder),
+          ),
+        if (widget.folders.isNotEmpty) const MenuDivider(),
+        Fold(
+          child: _typing
+              ? null
+              : MenuItem(
+                  label: 'Another folder…',
+                  onTap: () => setState(() => _typing = true),
+                ),
+        ),
+        Fold(child: _typing ? _PathField(onChosen: widget.onChosen) : null),
+      ],
+    );
+  }
+}
+
+/// Where you type a folder's path (app.css's `.inp`), which Enter takes.
+class _PathField extends HookWidget {
+  const _PathField({required this.onChosen});
+
+  final ValueChanged<String> onChosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(4),
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        alignment: Alignment.centerLeft,
+        decoration: BoxDecoration(
+          color: palette.well,
+          borderRadius: BorderRadius.circular(Radii.control),
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Radii.control),
+          border: Border.all(color: palette.line),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: TextField(
+            autofocus: true,
+            onSubmitted: (path) {
+              final folder = path.trim();
+              if (folder.isNotEmpty) onChosen(folder);
+            },
+            cursorColor: palette.ink,
+            style: TextStyle(
+              fontFamily: Fonts.mono,
+              fontSize: FontSizes.s,
+              fontWeight: FontWeight.w400,
+              letterSpacing: 0,
+              height: 1.2,
+              color: palette.ink,
+            ),
+            decoration: InputDecoration(
+              isCollapsed: true,
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              floatingLabelBehavior: FloatingLabelBehavior.never,
+              hintText: "A folder's path, ~ for your home",
+              hintStyle: TextStyle(
+                fontFamily: Fonts.ui,
+                fontSize: FontSizes.s,
+                color: palette.ink3,
+              ),
+              hintFadeDuration: Duration.zero,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

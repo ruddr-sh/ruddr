@@ -4,6 +4,7 @@ import 'package:command_flutter/src/backend/backend.dart';
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
 import 'package:command_flutter/src/shell.dart';
+import 'package:command_flutter/src/shell/new_chat.dart';
 import 'package:command_flutter/src/shell/open_chat.dart';
 import 'package:command_flutter/src/shell/time.dart';
 import 'package:command_flutter/src/shell/window_frame.dart';
@@ -14,12 +15,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fixtures.dart';
 
 /// Starts the app on [backend], in a desktop window when it has a [frame],
-/// telling the time by [clock], or by the page's when none is given.
+/// telling the time by [clock], or by the page's when none is given, and
+/// drawing new avatars from [seeds] when given.
 Future<void> pumpApp(
   WidgetTester tester, {
   Backend? backend,
   WindowFrame? frame,
   Clock? clock,
+  String Function()? seeds,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -27,6 +30,7 @@ Future<void> pumpApp(
         backendProvider.overrideWithValue(backend ?? FakeBackend()),
         windowFrameProvider.overrideWithValue(frame),
         clockProvider.overrideWithValue(clock ?? drawingClock()),
+        if (seeds != null) seedProvider.overrideWithValue(seeds),
       ],
       child: const CommandApp(),
     ),

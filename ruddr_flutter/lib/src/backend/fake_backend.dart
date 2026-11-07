@@ -1,21 +1,27 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
+
 import '../model/chat.dart';
 import '../model/thread.dart';
 import 'backend.dart';
 
 /// A backend held in memory, whose chats are whatever was last set and whose
-/// threads hold whatever was written to them.
+/// threads hold whatever was written to them. What you send, interrupt and
+/// start goes in as the server's agents would take it, and stays on record.
 class FakeBackend implements Backend {
   FakeBackend({
     List<Chat> chats = const [],
     Map<ChatId, List<ThreadItem>> threads = const {},
     this.pageSize = 50,
+    this.folders = const {},
+    Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
-       };
+       },
+       _clock = clock ?? const Clock();
 
   /// A copy of what was set, as the server sends a list of its own each time:
   /// the caller's list can change later without changing this one.
@@ -24,10 +30,27 @@ class FakeBackend implements Backend {
 
   /// Each chat's thread, the oldest item first.
   final Map<ChatId, List<ThreadItem>> _threads;
-  final _writes = StreamController<(ChatId, List<ThreadItem>)>.broadcast();
+  final _writes = StreamController<(ChatId, ThreadChange)>.broadcast();
 
   /// How many items a page holds.
   final int pageSize;
+
+  /// The folders that are there besides the chats', where an agent can start.
+  final Set<String> folders;
+
+  final Clock _clock;
+
+  /// What was sent, in order.
+  final sent = <(ChatId, String)>[];
+
+  /// The chats whose agents' stop key was pressed, in order.
+  final interrupted = <ChatId>[];
+
+  /// What started, in order: its kind, folder, task and seed.
+  final launched = <(AgentKind, String, String, String)>[];
+
+  /// Numbers the items this backend makes up.
+  var _made = 0;
 
   @override
   Stream<List<Chat>> watchChats() {
@@ -46,7 +69,11 @@ class FakeBackend implements Backend {
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async {
-    final items = _threads[chat] ?? const [];
+    // Queued messages are live only, never on a page.
+    final items = [
+      for (final item in _threads[chat] ?? const <ThreadItem>[])
+        if (item is! YourMessage || !item.queued) item,
+    ];
     final end = before == null ? items.length : int.parse(before);
     final start = math.max(0, end - pageSize);
     return ThreadPage(
@@ -56,14 +83,30 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Stream<List<ThreadItem>> watchThread(ChatId chat) => _writes.stream
-      .where((write) => write.$1 == chat)
-      .map((write) => write.$2);
+  Stream<ThreadChange> watchThread(ChatId chat) {
+    return Stream.multi((listener) {
+      final queued = [
+        for (final item in _threads[chat] ?? const <ThreadItem>[])
+          if (item case YourMessage(queued: true)) item,
+      ];
+      if (queued.isNotEmpty) listener.add(ThreadChange(items: queued));
+      final writes = _writes.stream
+          .where((write) => write.$1 == chat)
+          .listen((write) => listener.add(write.$2));
+      listener.onCancel = writes.cancel;
+    });
+  }
 
   /// Writes [items] to [chat]'s thread, as its agent's transcript grows: each
-  /// replaces the item with its id, or follows the rest.
-  void write(ChatId chat, List<ThreadItem> items) {
-    final thread = _threads.putIfAbsent(chat, () => []);
+  /// replaces the item with its id, or follows the rest. The items [gone]
+  /// names leave it first.
+  void write(
+    ChatId chat,
+    List<ThreadItem> items, {
+    List<String> gone = const [],
+  }) {
+    final thread = _threads.putIfAbsent(chat, () => [])
+      ..removeWhere((item) => gone.contains(item.id));
     for (final item in items) {
       final at = thread.indexWhere((old) => old.id == item.id);
       if (at < 0) {
@@ -72,6 +115,85 @@ class FakeBackend implements Backend {
         thread[at] = item;
       }
     }
-    _writes.add((chat, List.unmodifiable(items)));
+    _writes.add((
+      chat,
+      ThreadChange(
+        items: List.unmodifiable(items),
+        gone: List.unmodifiable(gone),
+      ),
+    ));
+  }
+
+  /// Takes [text] as Claude does: queued while its agent works, else a new
+  /// turn.
+  @override
+  Future<void> send(ChatId chat, String text) async {
+    sent.add((chat, text));
+    final working = _chats.any(
+      (each) => each.id == chat && each.state == AgentState.working,
+    );
+    write(chat, [
+      YourMessage(
+        id: working ? 'q:${_made++}' : 'm:${_made++}',
+        at: _clock.now(),
+        text: text,
+        queued: working,
+      ),
+    ]);
+  }
+
+  /// Ends the turn as Claude's Esc does: what was queued goes in as the next
+  /// one.
+  @override
+  Future<void> interrupt(ChatId chat) async {
+    interrupted.add(chat);
+    final queued = [
+      for (final item in _threads[chat] ?? const <ThreadItem>[])
+        if (item case YourMessage(queued: true)) item,
+    ];
+    if (queued.isEmpty) return;
+    write(
+      chat,
+      [
+        for (final item in queued)
+          YourMessage(id: 'm:${_made++}', at: _clock.now(), text: item.text),
+      ],
+      gone: [for (final item in queued) item.id],
+    );
+  }
+
+  /// Starts a chat as the server does: its row says New chat until the agent
+  /// names it, and your task is its first message.
+  @override
+  Future<ChatId> launch({
+    required AgentKind kind,
+    required String folder,
+    required String task,
+    required String seed,
+  }) async {
+    if (!folders.contains(folder) && !_chats.any((c) => c.folder == folder)) {
+      throw StateError('no folder at $folder');
+    }
+    launched.add((kind, folder, task, seed));
+    final id = ChatId(
+      _chats.fold(0, (last, chat) => math.max(last, chat.id.value)) + 1,
+    );
+    final now = _clock.now();
+    chats = [
+      ..._chats,
+      Chat(
+        id: id,
+        name: 'New chat',
+        titled: false,
+        project: folder.split('/').where((part) => part.isNotEmpty).last,
+        folder: folder,
+        state: AgentState.working,
+        latest: task,
+        latestAt: now,
+        seed: seed,
+      ),
+    ];
+    write(id, [YourMessage(id: 'm:${_made++}', at: now, text: task)]);
+    return id;
   }
 }

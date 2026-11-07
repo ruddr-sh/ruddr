@@ -3,12 +3,13 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/line_box.dart';
+import '../widgets/state_fade.dart';
 import 'chat_avatar.dart';
+import 'new_chat.dart';
 import 'open_chat.dart';
 import 'time.dart';
 
@@ -23,16 +24,26 @@ class ChatList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final open = ref.watch(openChatIdProvider);
+    final draft = ref.watch(newChatProvider);
+    final keys = ref.watch(chatKeysProvider);
+    // A new chat has a row of its own until its chat comes, which carries on
+    // in it.
+    Key keyOf(Chat chat) => ValueKey<Object?>(
+      chat.id == NewChat.id ? draft!.key : keys[chat.id] ?? chat.id,
+    );
+    final drafted = draft?.chat;
+    final selected =
+        drafted ?? chats.where((chat) => chat.id == open).firstOrNull;
     return GlideColumn(
       gap: 2,
-      selected: open == null ? null : ValueKey(open),
+      selected: selected == null ? null : keyOf(selected),
       selection: const RowSelection(),
       children: [
-        for (final chat in byActivity(chats))
+        for (final chat in byActivity([...chats, ?drafted]))
           ChatRow(
-            key: ValueKey(chat.id),
+            key: keyOf(chat),
             chat: chat,
-            selected: chat.id == open,
+            selected: identical(chat, selected),
           ),
       ],
     );
@@ -79,14 +90,21 @@ class ChatRow extends HookConsumerWidget {
       onExit: (_) => hovered.value = false,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
-        child: AnimatedContainer(
-          duration: Motion.of(context).short,
-          curve: Motion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-          decoration: BoxDecoration(
-            color: palette.hoverRaised.withValues(alpha: hovered.value ? 1 : 0),
-            borderRadius: BorderRadius.circular(Radii.control),
+        // A new chat's row is the open chat's already.
+        onTap: chat.id == NewChat.id
+            ? null
+            : () => ref.read(openChatIdProvider.notifier).open(chat.id),
+        child: StateFade(
+          on: hovered.value,
+          builder: (context, t, row) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            decoration: BoxDecoration(
+              color: palette.hoverRaised.withValues(
+                alpha: palette.hoverRaised.a * t,
+              ),
+              borderRadius: BorderRadius.circular(Radii.control),
+            ),
+            child: row,
           ),
           child: Row(
             children: [
@@ -114,16 +132,20 @@ class ChatRow extends HookConsumerWidget {
                           child: Text.rich(
                             TextSpan(
                               text: '${chat.name} ',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w500,
+                                // Muted until its agent titles it.
+                                color: chat.titled ? null : palette.ink3,
                               ),
                               children: [
-                                TextSpan(
-                                  text: '· ${chat.project}',
-                                  style: muted.copyWith(
-                                    fontWeight: FontWeight.w400,
+                                // A new chat with no folder yet has none.
+                                if (chat.project.isNotEmpty)
+                                  TextSpan(
+                                    text: '· ${chat.project}',
+                                    style: muted.copyWith(
+                                      fontWeight: FontWeight.w400,
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                             maxLines: 1,

@@ -1,0 +1,256 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/glyph.dart';
+import '../widgets/state_fade.dart';
+
+/// What each chat's composer holds, by the key its chat is drawn with: each
+/// chat keeps its own, while it is closed too.
+final composerDraftsProvider =
+    NotifierProvider<ComposerDrafts, Map<Object?, String>>(ComposerDrafts.new);
+
+class ComposerDrafts extends Notifier<Map<Object?, String>> {
+  @override
+  Map<Object?, String> build() => const {};
+
+  /// Keeps [text] as what [chat]'s composer holds.
+  void write(Object? chat, String text) {
+    if ((state[chat] ?? '') == text) return;
+    state = {...state, chat: text};
+  }
+
+  /// Puts [failed], a message that didn't go, back into [chat]'s composer,
+  /// ahead of what you wrote since, with a blank line between.
+  void restore(Object? chat, String failed) {
+    final since = state[chat] ?? '';
+    write(chat, since.isEmpty ? failed : '$failed\n\n$since');
+  }
+}
+
+/// The composer under a chat's thread (app.css's `.composer`): what you
+/// write, and Send as an icon (shell.md, *The composer*). Enter sends, and
+/// Shift+Enter starts a new line.
+class Composer extends HookConsumerWidget {
+  const Composer({
+    super.key,
+    required this.draft,
+    required this.hint,
+    required this.onSend,
+    this.ready,
+    this.autofocus = false,
+  });
+
+  /// What the chat it writes to is known by, which keeps what it holds in
+  /// [composerDraftsProvider].
+  final Object? draft;
+
+  /// What the empty field says.
+  final String hint;
+
+  /// Sends what you wrote, which leaves the field at once and comes back if
+  /// sending fails, so nothing you wrote is lost.
+  final Future<void> Function(String text) onSend;
+
+  /// Whether what you wrote can go now. When it can't, it stays, as while a
+  /// new chat asks for its folder.
+  final bool Function()? ready;
+
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final drafts = ref.read(composerDraftsProvider.notifier);
+    final controller = useTextEditingController(
+      text: ref.read(composerDraftsProvider)[draft] ?? '',
+    );
+    final focus = useFocusNode();
+    final focused = useListenable(focus).hasFocus;
+
+    // What you write is the chat's, and what comes back to the chat, such
+    // as a message that didn't go, comes into the field.
+    useEffect(() {
+      void wrote() => drafts.write(draft, controller.text);
+      controller.addListener(wrote);
+      return () => controller.removeListener(wrote);
+    }, [controller, draft]);
+    ref.listen(composerDraftsProvider.select((all) => all[draft] ?? ''), (
+      _,
+      text,
+    ) {
+      if (text == controller.text) return;
+      controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    });
+
+    Future<void> send() async {
+      final text = controller.text.trim();
+      if (text.isEmpty || !(ready?.call() ?? true)) return;
+      // The chat the message is from, whichever is open when it fails.
+      final from = draft;
+      controller.clear();
+      try {
+        await onSend(text);
+      } catch (error, stack) {
+        drafts.restore(from, text);
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'command',
+            context: ErrorDescription('while sending a message'),
+          ),
+        );
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: GestureDetector(
+            // The whole box is the field's.
+            onTap: focus.requestFocus,
+            child: StateFade(
+              on: focused,
+              builder: (context, t, column) => Container(
+                padding: const EdgeInsets.fromLTRB(13, 9, 10, 9),
+                decoration: BoxDecoration(
+                  color: palette.well,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                // app.css's `.composer.focus`: a line inside its edge, drawn
+                // over it as an inset shadow is, so it takes no room.
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: palette.line2.withValues(alpha: palette.line2.a * t),
+                  ),
+                ),
+                child: column,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: (node, event) {
+                      final enter =
+                          event.logicalKey == LogicalKeyboardKey.enter ||
+                          event.logicalKey == LogicalKeyboardKey.numpadEnter;
+                      if (event is KeyUpEvent ||
+                          !enter ||
+                          HardwareKeyboard.instance.isShiftPressed ||
+                          // Enter that ends a word an input method is
+                          // composing isn't a send.
+                          controller.value.composing.isValid) {
+                        return KeyEventResult.ignored;
+                      }
+                      unawaited(send());
+                      return KeyEventResult.handled;
+                    },
+                    // Material's field asks for a Material over it; the
+                    // composer draws its own ground.
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: TextField(
+                        controller: controller,
+                        focusNode: focus,
+                        autofocus: autofocus,
+                        minLines: 1,
+                        maxLines: 10,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: TextInputAction.newline,
+                        cursorColor: palette.ink,
+                        cursorWidth: 1.5,
+                        cursorHeight: 17,
+                        // Material's field starts from its own type, so
+                        // the window's is set again in full.
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                          letterSpacing: 0,
+                          height: Fonts.height,
+                          leadingDistribution: TextLeadingDistribution.even,
+                          color: palette.ink,
+                        ),
+                        // No label, so nothing floats as it takes the
+                        // focus, and the hint goes as a page's placeholder
+                        // does, at the first key.
+                        decoration: InputDecoration(
+                          isCollapsed: true,
+                          contentPadding: EdgeInsets.zero,
+                          border: InputBorder.none,
+                          floatingLabelBehavior: FloatingLabelBehavior.never,
+                          hintText: hint,
+                          hintStyle: TextStyle(color: palette.ink3),
+                          hintFadeDuration: Duration.zero,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: SendButton(onPressed: send),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Send: the icon alone, on the accent (app.css's `.btn.primary.send`).
+class SendButton extends HookWidget {
+  const SendButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return Semantics(
+      button: true,
+      label: 'Send',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          onTap: onPressed,
+          child: StateFade(
+            on: hovered.value,
+            builder: (context, t, glyph) => Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                // app.css mixes in 12% of the ink on hover.
+                color: Color.lerp(palette.accent, palette.ink, .12 * t),
+                shape: BoxShape.circle,
+              ),
+              child: glyph,
+            ),
+            child: Glyph(Glyphs.send, size: 14, color: palette.onAccent),
+          ),
+        ),
+      ),
+    );
+  }
+}
