@@ -26,8 +26,11 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);
+      // Back reaches the phone's navigator a few microtasks after the
+      // platform's pop is handled. A pump that elapses time, even none, lets
+      // it in before the frame; a bare pump draws none unless one is due.
       await tester.binding.handlePopRoute();
-      await tester.pump();
+      await tester.pump(Duration.zero);
       await tester.pump(midMotion);
 
       await tester.tap(onChat(find.text('Open screen')));
@@ -35,7 +38,7 @@ void main() {
       await tester.pump(motionLimit);
       final opened = find.byType(EmergencyScreen).evaluate().length;
       await tester.binding.handlePopRoute();
-      await tester.pump();
+      await tester.pump(Duration.zero);
       await tester.pump(motionLimit);
 
       expect(opened, 1);

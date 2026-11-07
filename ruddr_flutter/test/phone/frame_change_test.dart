@@ -34,6 +34,15 @@ String typedOn(WidgetTester tester, Type view) =>
 double screenLeft(WidgetTester tester) =>
     tester.getTopLeft(find.byType(EmergencyScreen)).dx;
 
+/// Finds the agent's screen as [text] on [view]: the agent's screen on the
+/// phone, or the desktop's screen view.
+Finder screenTextOn(Type view, String text) => find.descendant(
+  of: find.byType(view),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is RichText && widget.text.toPlainText() == text,
+  ),
+);
+
 void main() {
   testWidgets('Given Retry fix\'s agent\'s screen open in a desktop window, '
       'when the window narrows to a phone\'s width, '
@@ -352,6 +361,86 @@ void main() {
       expect(find.byType(Home), findsOneWidget);
       expect(rowOf('New chat · pebble_sync'), findsNothing);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix\'s agent\'s screen open in a desktop window, showing its text, '
+    'when the window narrows to a phone\'s width, '
+    'then the phone\'s screen shows that text from its first frame.',
+    (tester) async {
+      setWindowSize(tester, desktopWindow);
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await tester.tap(rowOf('Retry fix · pebble_sync'));
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await settle(tester);
+
+      tester.view.physicalSize = phoneDrawing;
+      await tester.pump();
+
+      expect(screenTextOn(EmergencyScreen, FailedState.screen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix\'s agent\'s screen open in a window as narrow as a phone, showing its text, '
+    'when the window widens to a desktop\'s width, '
+    'then the screen view shows that text from its first frame.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await tester.tap(rowOf('Retry fix · pebble_sync'));
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await settle(tester);
+
+      tester.view.physicalSize = desktopWindow;
+      await tester.pump();
+
+      expect(screenTextOn(ScreenView, FailedState.screen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix\'s agent\'s screen open in a desktop window, showing its text, and the agent\'s screen since changed, '
+    'when the window narrows to a phone\'s width, '
+    'then the phone\'s screen shows the text read last until its own read shows the new one in its place.',
+    (tester) async {
+      setWindowSize(tester, desktopWindow);
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await tester.tap(rowOf('Retry fix · pebble_sync'));
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await settle(tester);
+      backend.screens[ChatState.retryFix.id] = 'The push went through.';
+
+      tester.view.physicalSize = phoneDrawing;
+      await tester.pump();
+      final first = screenTextOn(
+        EmergencyScreen,
+        FailedState.screen,
+      ).evaluate().length;
+      await tester.pump();
+
+      expect(first, 1);
+      expect(
+        screenTextOn(EmergencyScreen, 'The push went through.'),
+        findsOneWidget,
+      );
+      expect(screenTextOn(EmergencyScreen, FailedState.screen), findsNothing);
     },
   );
 }

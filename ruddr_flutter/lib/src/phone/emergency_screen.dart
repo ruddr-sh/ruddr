@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../shell/screen_view.dart';
 import '../shell/time.dart';
@@ -41,7 +40,7 @@ class EmergencyScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final read = useScreenText(ref.watch(backendProvider), chat.id);
+    final read = useScreenText(ref, chat.id);
     final typing = useScreenTyping(ref, chat.id);
     final keys = ref.read(screenKeysProvider(chat.id).notifier);
     final asking = useState(false);

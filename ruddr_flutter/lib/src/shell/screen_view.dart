@@ -95,12 +95,35 @@ class ScreenKeys extends Notifier<String> {
   }
 }
 
+/// Each chat's agent's screen as read last, while a view shows it. The view
+/// that takes its place as the window crosses the phone's width, from one
+/// frame to the other, shows it from its first frame, until its own read
+/// comes: nothing blinks.
+final lastScreenTextProvider = NotifierProvider.autoDispose
+    .family<LastScreenText, ScreenText?, ChatId>(LastScreenText.new);
+
+class LastScreenText extends Notifier<ScreenText?> {
+  LastScreenText(this.chat);
+
+  final ChatId chat;
+
+  @override
+  ScreenText? build() => null;
+
+  /// Keeps [screen] as the one read last.
+  void keep(ScreenText screen) => state = screen;
+}
+
 /// [chat]'s agent's screen as text, read now and every second after while
-/// the widget that asks for it shows. Reads can come back out of turn, and
-/// only one newer than the text shown takes its place; one that fails leaves
-/// the text read last.
-ScreenText? useScreenText(Backend backend, ChatId chat) {
-  final screen = useState<ScreenText?>(null);
+/// the widget that asks for it shows, starting from the text read last
+/// while another view showed it ([lastScreenTextProvider]). Reads can come
+/// back out of turn, and only one newer than the text shown takes its
+/// place; one that fails leaves the text read last.
+ScreenText? useScreenText(WidgetRef ref, ChatId chat) {
+  final backend = ref.watch(backendProvider);
+  final last = lastScreenTextProvider(chat);
+  ref.listen(last, (_, _) {});
+  final screen = useState<ScreenText?>(ref.read(last));
   useEffect(() {
     var live = true;
     var asked = 0;
@@ -112,6 +135,7 @@ ScreenText? useScreenText(Backend backend, ChatId chat) {
         if (!live || turn < shown) return;
         shown = turn;
         screen.value = read;
+        ref.read(last.notifier).keep(read);
       } catch (_) {
         // The next read tries again; the text read last stays.
       }
@@ -163,7 +187,7 @@ class ScreenView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final read = useScreenText(ref.watch(backendProvider), chat.id);
+    final read = useScreenText(ref, chat.id);
     final asking = useState(false);
     final focus = useFocusNode(debugLabel: 'Screen');
     final keys = ref.read(screenKeysProvider(chat.id).notifier);
