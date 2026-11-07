@@ -1,0 +1,6 @@
+# Round scratch: briefs, patches, logs, captures and mail
+.fidelity/
+# Reviewers' repro probes
+**/.qa/
+.dart_tool/
+build/

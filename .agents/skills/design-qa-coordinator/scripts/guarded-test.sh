@@ -1,0 +1,444 @@
+#!/usr/bin/env bash
+# Runs a test command with a run-scoped TMPDIR, inside a cgroup that caps its memory and CPUs, as soon as the machine
+# has the memory, CPUs and disk for it.
+# Usage: guarded-test.sh <log-file> <command...>
+# Env: GUARD_PROFILE (default suite) - the run's hard caps, a cgroup with no swap:
+#        small  6G,  4 CPUs - a few test files at -j 4 or less;
+#        suite  12G, 8 CPUs - the Flutter suite at -j 8;
+#        server 16G, 8 CPUs - the server suite, with its TMPDIR in RAM under /dev/shm.
+#      MAX_MEMORY (e.g. 8G or 512M), MAX_CPUS - override the profile's caps.
+#      MIN_AVAILABLE_MB (default 6144) - the free memory the machine always keeps. A run is killed when MemAvailable
+#        drops below it.
+#      MIN_DISK_MB (default 10240) - the disk room the machine always keeps. A run is killed when the room drops below
+#        it.
+#      SAMPLE_SECONDS (default 5) - how often a run checks the machine and takes its measures.
+#      GUARD_CACHE_DAYS (default 3) - after each run, the Flutter test cache files of its working directory that no run
+#        used for this many days are deleted (see below).
+#      GUARD_TMP_ROOT (default <repo>/.fidelity, or /dev/shm/guarded-test-<uid> for server) - parent of the TMPDIR.
+#      GUARD_STATE (default /tmp/guarded-test-<uid>) - the ledger of the guarded runs going on the machine and the
+#        history of their memory and disk peaks, shared by every guarded run of this user.
+#      GUARD_IMAGE (default ~/.config/guarded-test/image) - a file whose one line, `<max bytes> <path>`, names the disk
+#        image the disk lives in, such as WSL's ext4.vhdx, and the size it must never pass.
+# A run starts on the machine's resources alone:
+#   memory - it expects the highest peak its profile and command reached in their last five runs, and a quarter more,
+#     or its cap while it has no history. It starts when MemAvailable covers that, what the runs already going may
+#     still grow into (their expected peak less their cgroup's use now) and MIN_AVAILABLE_MB.
+#   CPUs - it starts when at least half its CPUs are idle on the machine, over two seconds, less the CPUs of the runs
+#     started in the last 30 seconds, which may not show yet. Its CPU cap starts at what is free, up to its own, and
+#     rises as CPUs free up.
+#   disk - its disk is its TMPDIR, when not in RAM, and what the build and .dart_tool folders of its working directory
+#     grew. It expects the highest its profile and command took in their last five runs, and a quarter more, or its
+#     profile's default while it has no history: 4G for small and server, 16G for suite. It starts when the room on the
+#     disk of its working directory covers that, what the runs going may still write (their expected disk less what
+#     they took so far) and MIN_DISK_MB. The room is the disk's free space and, with GUARD_IMAGE, at most the image's
+#     max less the disk's used space. While the image is past its max, no run starts and every run is killed.
+# Flutter keeps one incremental test cache file, about the size of the app's dill, per set of dart-defines under
+# build/test_cache/build and never deletes one; each run rewrites the one of its own defines. A deleted one costs the
+# next run with those defines one full compile.
+# A failed run prints a digest of its failures after its summary: each test, its message without the stack, and
+# where the expectation failed.
+# Never edit this file in place while a run uses it: bash reads it by offset. Replace it with a rename.
+set -uo pipefail
+log=${1:?log file}; shift
+mkdir -p "$(dirname "$log")"
+profile=${GUARD_PROFILE:-suite}
+case $profile in
+  small) default_memory=6G; default_cpus=4; default_disk_mb=4096 ;;
+  suite) default_memory=12G; default_cpus=8; default_disk_mb=16384 ;;
+  server) default_memory=16G; default_cpus=8; default_disk_mb=4096; default_tmp_root=/dev/shm/guarded-test-$(id -u) ;;
+  *) echo "GUARD: unknown GUARD_PROFILE '${profile}' (small, suite or server)" >&2; exit 2 ;;
+esac
+max_memory=${MAX_MEMORY:-$default_memory}
+cpus=${MAX_CPUS:-$default_cpus}
+cores=$(nproc)
+min_mb=${MIN_AVAILABLE_MB:-6144}
+min_disk_mb=${MIN_DISK_MB:-10240}
+sample=${SAMPLE_SECONDS:-5}
+cache_days=${GUARD_CACHE_DAYS:-3}
+top=$(git rev-parse --show-toplevel 2>/dev/null)
+tmp_root=${GUARD_TMP_ROOT:-${default_tmp_root:-${top:-$PWD}/.fidelity}}
+state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
+image_config=${GUARD_IMAGE:-$HOME/.config/guarded-test/image}
+lease_seconds=60
+ramp_seconds=30
+cpu_cap=$cpus
+
+to_mb() {
+  case ${1^^} in
+    *G) echo $(( ${1%[gG]} * 1024 )) ;;
+    *M) echo $(( ${1%[mM]} )) ;;
+    *) echo "GUARD: memory sizes need a G or M suffix, got '$1'" >&2; return 1 ;;
+  esac
+}
+
+cap_mb=$(to_mb "$max_memory") || exit 2
+if ! [[ $cpus =~ ^[1-9][0-9]*$ ]] || (( cpus > cores )); then
+  echo "GUARD: MAX_CPUS must be a whole number from 1 to the machine's ${cores} CPUs, got '${cpus}'" >&2
+  exit 2
+fi
+if ! [[ $sample =~ ^[1-9][0-9]*$ && $cache_days =~ ^[1-9][0-9]*$ ]]; then
+  echo "GUARD: SAMPLE_SECONDS and GUARD_CACHE_DAYS must be whole numbers from 1, got '${sample}' and '${cache_days}'" >&2
+  exit 2
+fi
+image_max=0; image_path=""
+if [[ -r $image_config ]]; then
+  read -r image_max image_path < "$image_config"
+  if ! [[ $image_max =~ ^[1-9][0-9]*$ && -n $image_path ]]; then
+    echo "GUARD: ${image_config} needs one line, <max bytes> <path>" >&2
+    exit 2
+  fi
+fi
+
+mkdir -p "$tmp_root" "$state/disk"
+ledger_file=$state/ledger
+history_file=$state/history
+id="$(date +%s%N).$$"
+label=${log##*/}
+scope="guarded-test-${id}.scope"
+disk_file=$state/disk/$id
+# The command's history key: its repository, its folder there and its words without the worktree's path, so the suite
+# learns from the suite's runs in every worktree.
+words="$*"
+[[ -n $top ]] && words=${words//"$top"/}
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+key=$(printf '%s|%s|%s|%s' "$profile" "$common" "${PWD#"$top"}" "$words" | cksum | cut -d' ' -f1)
+min_cpus=$(( (cpus + 1) / 2 ))
+
+available_mb() { awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo; }
+
+# The idle and total jiffies of the machine's CPUs.
+cpu_ticks() { awk '/^cpu / {print $5 + $6, $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9}' /proc/stat; }
+
+# The CPUs idle between two cpu_ticks readings, in hundredths.
+idle_between() {
+  awk -v a="$1" -v b="$2" -v n="$cores" 'BEGIN {
+    split(a, x, " "); split(b, y, " "); d = y[2] - x[2]
+    print (d > 0 ? int(100 * n * (y[1] - x[1]) / d) : 100 * n)
+  }'
+}
+
+# What a cgroup holds that the machine cannot reclaim, in MB: its anonymous, shared and kernel memory. Its page
+# cache is left out, as MemAvailable counts it as free.
+held_mb() {
+  [[ -r /sys/fs/cgroup$1/memory.stat ]] || { echo 0; return; }
+  awk '$1 == "anon" || $1 == "shmem" || $1 == "kernel" {s += $2} END {print int(s / 1048576)}' "/sys/fs/cgroup$1/memory.stat"
+}
+
+# What a guarded run holds now, in MB; 0 while its scope has not started.
+scope_mb() {
+  local cg
+  cg=$(systemctl --user show "$1" -p ControlGroup --value 2>/dev/null)
+  [[ -n $cg ]] || { echo 0; return; }
+  held_mb "$cg"
+}
+
+# What this run expects of the history's <field>: the highest of its last five peaks and a quarter more, from <floor>
+# to <cap>, or <default> without history. History lines are `profile key memory_mb time disk_mb`; guards that predate
+# the disk rule wrote no disk.
+expected() {
+  [[ -r $history_file ]] || { echo "$4"; return; }
+  awk -v p="$profile" -v k="$key" -v f="$1" -v floor="$2" -v cap="$3" -v none="$4" '
+    $1 == p && $2 == k && NF >= f { peaks[++n] = $f }
+    END {
+      if (!n) { print none; exit }
+      m = 0; for (i = (n > 5 ? n - 4 : 1); i <= n; i++) if (peaks[i] > m) m = peaks[i]
+      e = int(m * 1.25 + 0.5); if (e < floor) e = floor; if (cap && e > cap) e = cap
+      print e
+    }' "$history_file"
+}
+
+expect_mb=$(expected 3 512 "$cap_mb" "$cap_mb")
+expect_disk_mb=$(expected 5 256 0 "$default_disk_mb")
+
+# The disk room of the working directory, in MB: its free space and, with an image, at most the image's max less the
+# disk's used space. A disk df cannot read has room.
+disk_room_mb() {
+  local avail="" used=""
+  read -r used avail < <(df -Pm -- "$PWD" 2>/dev/null | awk 'NR == 2 {print $3, $4}')
+  [[ $used =~ ^[0-9]+$ && $avail =~ ^[0-9]+$ ]] || { echo 999999999; return; }
+  if [[ -n $image_path ]] && (( image_max / 1048576 - used < avail )); then
+    avail=$(( image_max / 1048576 - used ))
+  fi
+  echo "$avail"
+}
+
+# The disk image's size in bytes; fails without an image or when it cannot be read.
+image_size() { [[ -n $image_path ]] && stat -c %s -- "$image_path" 2>/dev/null; }
+
+# Why no run may start or go on for the disk image, or nothing.
+image_over() {
+  [[ -n $image_path ]] || return 0
+  local size
+  if ! size=$(image_size); then
+    echo "cannot read the disk image ${image_path}"
+  elif (( size > image_max )); then
+    echo "the disk image ${image_path} is ${size} bytes, past its ${image_max} max"
+  fi
+}
+
+# What the build and .dart_tool folders of the working directory hold, in MB.
+builds_mb() { du -sm -- "$PWD/build" "$PWD/.dart_tool" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
+
+# Deletes the working directory's test cache files that no run used for cache_days.
+prune_test_cache() {
+  local cache=$PWD/build/test_cache/build stale
+  [[ -d $cache ]] || return 0
+  stale=$(find "$cache" -maxdepth 1 -type f -name '*.dill' -mmin +$(( cache_days * 1440 )) -printf '%s\n' -delete 2>/dev/null \
+    | awk '{n++; s += $1} END {if (n) printf "%d files, %d MB", n, s / 1048576}')
+  [[ -n $stale ]] && echo "GUARD: deleted the test cache files no run used for ${cache_days} days: ${stale}" | tee -a "$log" >&2
+  return 0
+}
+
+# Prints each failure in a test log: its test, its message without the stack, and where the expectation failed.
+# A widget test's exception block comes before its failing line, so that line is not reported twice.
+digest() {
+  awk -v max=8 '
+    function header(line) { sub(/^[0-9]+:[0-9]+ [^:]*: /, "", line); sub(/ \[E\]$/, "", line); return line }
+    /EXCEPTION CAUGHT BY/ { reported = 1; exc = 1; n = 0; if (++failures <= max) print "--- " header(test); next }
+    exc && /^When the exception was thrown/ { exc = 0; next }
+    exc { if (failures <= max && n++ < 8) print "  " $0; next }
+    /^This was caught by the test expectation/ { getline; sub(/^ +/, ""); if (failures <= max) print "  at " $0; next }
+    /^[0-9]+:[0-9]+ \+[0-9]+.*\[E\]$/ {
+      test = $0; err = 0
+      if (reported) { reported = 0; next }
+      err = 1; n = 0
+      if (++failures <= max) print "--- " header($0)
+      next
+    }
+    /^[0-9]+:[0-9]+ \+[0-9]+/ { test = $0; err = 0; next }
+    /^Failing tests:/ { listing = 1; err = 0; print; next }
+    listing && /^  / { if (++listed <= 30) print; next }
+    listing { listing = 0 }
+    err && failures <= max && n < 8 && !/^ *(#[0-9]|package:|dart:|<asynchronous|\(elided)|^ *$/ { n++; print }
+    END { if (failures > max) print "... " failures - max " more failures in the log" }
+  ' "$1"
+}
+
+# Rewrites the ledger under its lock, dropping expired leases. Each line is
+# `id expected_mb expiry cpu_cap 0 label started`; guards that predate the machine-resource rule read the fifth field
+# as a full suite that runs alone, and wrote no `started`. Each run also keeps `expected_disk_mb disk_mb` in
+# $state/disk/<id>. `reserve <idle hundredths>` adds this run when the machine has room for it and prints its starting
+# CPU cap, `renew` refreshes its lease and `release` removes it.
+ledger() {
+  (
+    flock 8
+    touch "$ledger_file"
+    now=$(date +%s)
+    others=$(awk -v now="$now" -v id="$id" '$3 >= now && $1 != id' "$ledger_file")
+    if [[ $1 == reserve ]]; then
+      growth=0
+      writing=0
+      ramping=0
+      while read -r oid oexpect _ ocpus _ _ ostarted; do
+        [[ -z $oid ]] && continue
+        used=$(scope_mb "guarded-test-${oid}.scope")
+        (( oexpect > used )) && growth=$(( growth + oexpect - used ))
+        [[ -n ${ostarted:-} ]] && (( now - ostarted < ramp_seconds )) && ramping=$(( ramping + ocpus ))
+        if read -r odisk otaken 2>/dev/null < "$state/disk/$oid"; then
+          (( odisk > otaken )) && writing=$(( writing + odisk - otaken ))
+        fi
+      done <<< "$others"
+      for file in "$state"/disk/*; do
+        [[ -e $file ]] || continue
+        grep -q "^${file##*/} " <<< "$others" || rm -f -- "$file"
+      done
+      avail=$(available_mb)
+      free=$(( $2 - ramping * 100 ))
+      room=$(disk_room_mb)
+      over=$(image_over)
+      if (( avail < expect_mb + growth + min_mb || free < min_cpus * 100 \
+        || room < expect_disk_mb + writing + min_disk_mb )) || [[ -n $over ]]; then
+        echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; needs ${min_cpus} of ${cpus} CPUs with $(( $2 / 100 )) idle, ${ramping} starting; needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}"
+        exit 1
+      fi
+      start_cpus=$(( free / 100 ))
+      (( start_cpus > cpus )) && start_cpus=$cpus
+      echo "$start_cpus"
+      cpu_cap=$start_cpus
+      echo "$expect_disk_mb 0" > "$disk_file"
+    fi
+    {
+      [[ -n $others ]] && printf '%s\n' "$others"
+      [[ $1 != release ]] && echo "$id $expect_mb $((now + lease_seconds)) $cpu_cap 0 $label ${started:-$now}"
+    } > "$ledger_file.tmp"
+    mv "$ledger_file.tmp" "$ledger_file"
+    if [[ $1 == release ]]; then
+      rm -f -- "$disk_file"
+    fi
+  ) 8>"$state/ledger.lock"
+}
+
+# Records what this run has taken of the disk so far.
+took_disk() {
+  echo "$expect_disk_mb $1" > "$disk_file.tmp" && mv -- "$disk_file.tmp" "$disk_file"
+}
+
+# Appends this run's memory and disk peaks to the history, keeping its last 500 lines.
+remember() {
+  (( ${1:-0} > 0 )) || return 0
+  (
+    flock 8
+    { [[ -r $history_file ]] && tail -n 499 "$history_file"; echo "$profile $key $1 $(date +%s) $2"; } > "$history_file.tmp"
+    mv "$history_file.tmp" "$history_file"
+  ) 8>"$state/ledger.lock"
+}
+
+: > "$log"
+next_note=0
+while :; do
+  before=$(cpu_ticks); sleep 2; idle=$(idle_between "$before" "$(cpu_ticks)")
+  note=$(ledger reserve "$idle") && break
+  if (( SECONDS >= next_note )); then
+    echo "GUARD: waiting for room: ${note}" | tee -a "$log" >&2
+    next_note=$((SECONDS + 60))
+  fi
+  sleep 3
+done
+cpu_cap=$note
+started=$(date +%s)
+waited=$SECONDS
+
+run_tmp=$(mktemp -d "$tmp_root/tmp-run.XXXXXX")
+tmp_on_disk=1
+[[ $(stat -f -c %T -- "$run_tmp") == tmpfs ]] && tmp_on_disk=0
+mem_log="${log%.log}.mem.tsv"
+peak_rss=0; low_avail=999999; peak_tmp=0; peak_load=0; peak_run=0; first_cap=$cpu_cap
+peak_disk=0; low_room=999999999; killed=0
+
+stop_scope() {
+  [[ -z "${pid:-}" ]] && return 0
+
+  local load_state
+  while :; do
+    load_state=$(systemctl --user show "$scope" -p LoadState --value) || return 1
+    [[ $load_state != not-found ]] && break
+    kill -0 "$pid" 2>/dev/null || return 0
+    sleep 0.1
+  done
+
+  # stop waits for every member, including detached children, before returning.
+  if ! systemctl --user stop "$scope"; then
+    load_state=$(systemctl --user show "$scope" -p LoadState --value) || return 1
+    [[ $load_state == not-found ]] || return 1
+  fi
+  wait "$pid" 2>/dev/null || true
+}
+
+cleanup() {
+  local status=$?
+  trap - EXIT
+  trap '' INT TERM
+
+  if stop_scope; then
+    rm -rf -- "$run_tmp"
+  else
+    echo "GUARD: could not stop ${scope}; keeping ${run_tmp}" | tee -a "$log" >&2
+    status=1
+  fi
+  ledger release
+  # A run cut short would teach the next ones too little.
+  (( killed || status == 130 || status == 143 )) || remember "$peak_run" "$peak_disk"
+  prune_test_cache
+
+  echo "GUARD SUMMARY: exit=${status} profile=${profile} cap_mb=${cap_mb} expected_mb=${expect_mb} peak_run_mb=${peak_run} cpus=${cpus} cpu_cap=${first_cap}-${cpu_cap} waited_s=${waited} peak_tester_rss_mb=${peak_rss} lowest_available_mb=${low_avail} peak_run_tmp_mb=${peak_tmp} peak_load1=${peak_load} expected_disk_mb=${expect_disk_mb} peak_disk_mb=${peak_disk} lowest_disk_room_mb=${low_room}" | tee -a "$log"
+  (( status != 0 )) && digest "$log"
+  exit "$status"
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+printf 'time\tavailable_mb\ttester_rss_mb\ttesters\trun_tmp_mb\tload1\trun_mb\tcpu_cap\tdisk_mb\tdisk_room_mb\n' > "$mem_log"
+cap=()
+if systemd-run --user --scope --quiet true 2>/dev/null; then
+  cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%")
+  echo "GUARD: ${profile} run, hard memory cap ${max_memory} (cgroup, no swap), expecting ${expect_mb} MB; CPU cap ${cpu_cap} of ${cpus} on ${cores}; expecting ${expect_disk_mb} MB of disk; waited ${waited} s" | tee -a "$log" >&2
+else
+  echo "GUARD: systemd user scopes unavailable; refusing to start an uncontained run" | tee -a "$log" >&2
+  exit 2
+fi
+builds_start=$(builds_mb)
+builds_now=$builds_start
+# Record the launcher before an interruption can enter cleanup.
+interrupted=0
+trap 'interrupted=130' INT
+trap 'interrupted=143' TERM
+TMPDIR="$run_tmp" setsid "${cap[@]}" "$@" >> "$log" 2>&1 &
+pid=$!
+trap 'exit 130' INT
+trap 'exit 143' TERM
+(( interrupted != 0 )) && exit "$interrupted"
+
+# Kills the run for the reason given.
+kill_run() {
+  echo "GUARD: $1, killing the run" | tee -a "$log" >&2
+  killed=1
+  kill -TERM -- "-$pid" 2>/dev/null; sleep 5; kill -KILL -- "-$pid" 2>/dev/null
+}
+
+cgroup=""
+ticks=$(cpu_ticks)
+next_renewal=$((SECONDS + 15))
+while kill -0 "$pid" 2>/dev/null; do
+  avail=$(available_mb)
+  [[ -z $cgroup ]] && cgroup=$(systemctl --user show "$scope" -p ControlGroup --value 2>/dev/null)
+  rss=0; count=0
+  if [[ -n $cgroup && -r /sys/fs/cgroup$cgroup/cgroup.procs ]]; then
+    procs=$(paste -sd, "/sys/fs/cgroup$cgroup/cgroup.procs")
+    [[ -n $procs ]] && read -r rss count < <(ps -o rss=,comm= -p "$procs" 2>/dev/null | awk '$2 == "flutter_tester" {s+=$1; n++} END {print int(s/1024), n+0}')
+  fi
+  tmp_mb=$(du -sm "$run_tmp" 2>/dev/null | cut -f1)
+  read -r load _ < /proc/loadavg
+  run_mb=0
+  [[ -n $cgroup ]] && run_mb=$(held_mb "$cgroup")
+  disk_mb=$(( tmp_on_disk * ${tmp_mb:-0} + (builds_now > builds_start ? builds_now - builds_start : 0) ))
+  room=$(disk_room_mb)
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%T)" "$avail" "${rss:-0}" "${count:-0}" "${tmp_mb:-0}" "$load" "$run_mb" "$cpu_cap" "$disk_mb" "$room" >> "$mem_log"
+  (( ${rss:-0} > peak_rss )) && peak_rss=${rss:-0}
+  (( avail < low_avail )) && low_avail=$avail
+  (( ${tmp_mb:-0} > peak_tmp )) && peak_tmp=${tmp_mb:-0}
+  (( run_mb > peak_run )) && peak_run=$run_mb
+  (( disk_mb > peak_disk )) && peak_disk=$disk_mb
+  (( room < low_room )) && low_room=$room
+  awk -v a="$load" -v b="$peak_load" 'BEGIN {exit !(a > b)}' && peak_load=$load
+  if (( avail < min_mb )); then
+    kill_run "MemAvailable ${avail} MB < ${min_mb} MB"
+    break
+  fi
+  if (( room < min_disk_mb )); then
+    kill_run "disk room ${room} MB < ${min_disk_mb} MB"
+    break
+  fi
+  if size=$(image_size) && (( size > image_max )); then
+    kill_run "the disk image ${image_path} is ${size} bytes, past its ${image_max} max"
+    break
+  fi
+  if (( SECONDS >= next_renewal )); then
+    ledger renew
+    builds_now=$(builds_mb)
+    took_disk "$disk_mb"
+    # A cap below the run's own rises by the CPUs idle since the last renewal.
+    now_ticks=$(cpu_ticks)
+    if (( cpu_cap < cpus )); then
+      spare=$(( $(idle_between "$ticks" "$now_ticks") / 100 ))
+      if (( spare >= 1 )); then
+        cpu_cap=$(( cpu_cap + spare > cpus ? cpus : cpu_cap + spare ))
+        systemctl --user set-property --runtime "$scope" "CPUQuota=$((cpu_cap * 100))%" 2>/dev/null
+      fi
+    fi
+    ticks=$now_ticks
+    next_renewal=$((SECONDS + 15))
+  fi
+  sleep "$sample"
+done
+wait "$pid"; status=$?
+builds_now=$(builds_mb)
+disk_mb=$(( tmp_on_disk * ${tmp_mb:-0} + (builds_now > builds_start ? builds_now - builds_start : 0) ))
+(( disk_mb > peak_disk )) && peak_disk=$disk_mb
+if (( status == 137 && ${#cap[@]} > 0 )); then
+  echo "GUARD: exit 137 usually means the run hit its ${max_memory} cap; rerun with a larger GUARD_PROFILE or MAX_MEMORY" | tee -a "$log" >&2
+fi
+if (( status != 0 )) && awk -v a="$peak_load" -v b="$cores" 'BEGIN {exit !(a > b)}'; then
+  echo "GUARD WARNING: the load reached ${peak_load} on ${cores} CPUs; the failure may come from the load, not the code" | tee -a "$log" >&2
+fi
+exit "$status"
