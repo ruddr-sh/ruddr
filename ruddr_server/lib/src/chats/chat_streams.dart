@@ -60,7 +60,8 @@ final class ChatStreams {
   ///
   /// A chat whose agent hasn't come, as a session coming in waits to stop
   /// outside, has its line in the `resync` (§8.5); its stream ends when the
-  /// agent comes, for the app to watch it again with its agent.
+  /// agent comes, for the app to watch it again with its agent. So does a
+  /// stream that began with no live agent to follow, once one is live.
   ///
   /// Throws [AgentException] `notFound` for a chat this server doesn't have.
   Stream<ChatEvent> watch(int chatId) {
@@ -237,27 +238,63 @@ final class ChatStreams {
             }),
           )
           ..add(liveLines());
+        // With no transcript to follow, the stream ends once its chat's
+        // agent is live, for the app to watch it again and follow it: it
+        // never stays open without following its transcript.
+        void endOnceLive() {
+          subscriptions.add(
+            agents.watchFleet().listen((event) {
+              final live = switch (event.kind) {
+                FleetEventKind.snapshot =>
+                  event.agents?.any(
+                        (agent) => agent.chatId == chatId && agent.live,
+                      ) ??
+                      false,
+                FleetEventKind.added || FleetEventKind.changed =>
+                  event.agent?.chatId == chatId && event.agent!.live,
+                _ => false,
+              };
+              if (!live) return;
+              sent = sent.then((_) {
+                if (!cancelled && !controller.isClosed) controller.close();
+              });
+            }),
+          );
+        }
+
         final events = tail?.events;
-        if (events == null) return;
+        if (events == null) {
+          // No live agent when the tail was asked for: an ended chat, or an
+          // agent that came while the stream opened.
+          endOnceLive();
+          return;
+        }
         subscriptions.add(
-          events.listen((event) {
-            final out = switch (event) {
-              TailItems(:final items, :final removedIds) => ChatEvent(
-                kind: ChatEventKind.items,
-                items: items,
-                removedIds: removedIds,
-              ),
-              TailTurnFinished(:final duration) => ChatEvent(
-                kind: ChatEventKind.turnFinished,
-                duration: duration,
-              ),
-              TailSwitched() => ChatEvent(
-                kind: ChatEventKind.transcriptSwitched,
-              ),
-              TailTitle() || TailWrote() => null,
-            };
-            if (out != null) send(() => out);
-          }),
+          events.listen(
+            (event) {
+              final out = switch (event) {
+                TailItems(:final items, :final removedIds) => ChatEvent(
+                  kind: ChatEventKind.items,
+                  items: items,
+                  removedIds: removedIds,
+                ),
+                TailTurnFinished(:final duration) => ChatEvent(
+                  kind: ChatEventKind.turnFinished,
+                  duration: duration,
+                ),
+                TailSwitched() => ChatEvent(
+                  kind: ChatEventKind.transcriptSwitched,
+                ),
+                TailTitle() || TailWrote() => null,
+              };
+              if (out != null) send(() => out);
+            },
+            onDone: () {
+              // The tail ended, its terminal gone from the chat, before or
+              // after the stream began to listen to it.
+              if (!cancelled) endOnceLive();
+            },
+          ),
         );
       },
       onCancel: () async {

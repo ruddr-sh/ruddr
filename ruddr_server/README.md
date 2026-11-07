@@ -169,7 +169,12 @@ Never two agents on one session. Refused: a session with a first message;
 one a chat holds (`invalid`): a `command.s.<session>` label in hc, a chat's
 transcript row, or the row of the chat that brings it in, which names it
 (`Chat.sessionId`) from the request on, across restarts, until that chat
-ends without its agent having run; one whose transcript isn't in the folder
+ends without its agent having run, though one whose launch hc has yet to
+answer (`Chat.launchUnanswered`, set before `terminal.run`) holds it,
+across restarts, until hc answers or reports its terminal, since hc may
+still run it (upgrade the service with no bring-in running: a launch in
+flight across an upgrade isn't held, its row coming in with the flag
+unset); one whose transcript isn't in the folder
 (`notFound`); and a Claude session that runs (`running`). The labels are
 read again with nothing awaited before the launch, so one that came while
 the server looked still refuses it. It runs while a record in
@@ -242,7 +247,10 @@ and an ended chat's once per server start. A chat's own name, which a
 session brought in takes from its first message, wins over the agent's
 title. A chat watched before its agent comes (a session waiting to stop
 outside, a launch whose answer hc lost) has its stream end when the agent
-comes, so the app watches it again with its agent.
+comes, so the app watches it again with its agent; so does one that began
+with no live agent to follow, or whose tail ended, once its chat's agent is
+live, so every open stream follows its transcript or ends. A watch cancelled while it opens leaves nothing
+running.
 
 `lib/src/chats/history_expiry.dart` tells each Claude chat when Claude
 starts deleting its history (SPEC §9.1): the soonest of its transcripts'
@@ -272,11 +280,18 @@ agent blocked on a permission needs you through its screen instead.
 
 `approvals.answer` answers each at most once. The request must exist: an
 answer to one that's gone is expired. Then the first answer writes the
-reply, and a later one gets `alreadyAnswered` with the first. It is `done`
+reply, taken from the moment the write goes to hc (one whose reply is lost
+may have landed, so only hc's refusal frees it, and it stays until hc's
+label for it comes or the approval ends, as it does with its terminal),
+and a later one gets
+`alreadyAnswered` with the first. It is `done`
 once the hook's ack names it, and `expired` when the hook gave up or the ask
 is gone. A dialog is answered with Enter or Esc, only while hc still reports
 it blocked at its turn, and its answer goes in `command.dialog.<turn>` before
-the key, so a second answer to that turn finds it. The labels hold the
+the key, so a second answer to that turn finds it; the turn and the
+terminal's chat are checked again after that write, right before the key,
+and a dialog that moved on, or a terminal no longer this server's, gets no
+key, its answer expired. The labels hold the
 state, so a restarted server finds it again.
 
 The server removes an ack once recorded (an answer's once Claude moved on

@@ -133,7 +133,11 @@ final class ChatTail {
     onClose?.call(this);
     await _switching;
     await _stopFile();
-    await _events.close();
+    // A stream no one listened to never delivers its end: waiting for it
+    // would hold up whatever closes after the tail.
+    final heard = _events.hasListener;
+    final ended = _events.close();
+    if (heard) await ended;
   }
 
   Future<void> _stopFile() async {

@@ -6,6 +6,8 @@ environment:
   sdk: ^3.12.2
 
 dependencies:
+  # @visibleForTesting, for what only a test reads.
+  meta: ^1.19.0
   serverpod: 4.1.1
 
 dev_dependencies:
