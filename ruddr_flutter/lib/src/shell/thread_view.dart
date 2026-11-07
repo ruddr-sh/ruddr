@@ -77,15 +77,18 @@ class ThreadView extends HookConsumerWidget {
       return key;
     }
 
-    // A message you queued that leaves the thread without its message, such
-    // as one the agent took whose message never came, folds away where it
-    // was while what's below glides up (motion.md).
+    // A piece that leaves the thread, such as a call the live tail takes
+    // away or a line a resync drops, folds away where it was while the rest
+    // closes in on it (motion.md). One scrolled far off goes at once.
     final drawn = useRef(const <(String, ThreadEntry)>[]);
+    final built = useMemoized(() => <String, State<_Entry>>{});
     final folded = useMemoized(() => <String>{});
     final refold = useState(0);
     final (keyed, leaving) = _withLeaving(
       [for (final entry in entries) (keyOf(entry), entry)],
       drawn: drawn.value,
+      held: {for (final item in thread.items) item.id},
+      built: built.containsKey,
       folded: folded,
     );
     drawn.value = keyed;
@@ -154,7 +157,9 @@ class ThreadView extends HookConsumerWidget {
     // What the agent works on ends the thread, above what you queued for it.
     final working = chat.state == AgentState.working;
     final live = working
-        ? keyed.lastIndexWhere((each) => !_waits(each.$2))
+        ? keyed.lastIndexWhere(
+            (each) => !_waits(each.$2) && !leaving.contains(each.$1),
+          )
         : -1;
     // Interrupt and send presses the stop key each time it's tapped, as Esc
     // does in the TUI (SPEC §9.6): Claude sends what you queued as the next
@@ -247,6 +252,7 @@ class ThreadView extends HookConsumerWidget {
                             entry: entry,
                             arrived: arrived,
                             leaving: leaving.contains(key),
+                            built: built,
                             first: place == last,
                             live: last - place == live,
                             now: now,
@@ -278,12 +284,16 @@ class ThreadView extends HookConsumerWidget {
 /// Whether [entry] is a message you queued, which waits at the thread's foot.
 bool _waits(ThreadEntry entry) => entry is Bubble && entry.queued;
 
-/// [keyed] with each message you queued that [drawn] showed and that left
-/// since, kept where it was, after the piece it followed, until it has
-/// [folded] away, and the keys of those it keeps.
+/// [keyed] with each piece [drawn] showed whose items have all left the
+/// thread since, none of them [held] now, kept where it was, after the piece
+/// it followed, until it has [folded] away; and the keys of those it keeps.
+/// One that isn't [built] now, scrolled far off, goes at once, and so does
+/// one whose items another piece took in, as when two runs join.
 (List<(String, ThreadEntry)>, Set<String>) _withLeaving(
   List<(String, ThreadEntry)> keyed, {
   required List<(String, ThreadEntry)> drawn,
+  required Set<String> held,
+  required bool Function(String key) built,
   required Set<String> folded,
 }) {
   final shown = {for (final (key, _) in keyed) key};
@@ -293,7 +303,9 @@ bool _waits(ThreadEntry entry) => entry is Bubble && entry.queued;
   for (final (key, entry) in drawn) {
     if (shown.contains(key)) {
       after = key;
-    } else if (_waits(entry) && !folded.contains(key)) {
+    } else if (built(key) &&
+        !folded.contains(key) &&
+        !entry.items.any((item) => held.contains(item.id))) {
       leaving.add(key);
       (kept[after] ??= []).add((key, entry));
     }
@@ -317,6 +329,7 @@ class _Entry extends StatefulWidget {
     required this.entry,
     required this.arrived,
     required this.leaving,
+    required this.built,
     required this.first,
     required this.live,
     required this.now,
@@ -337,6 +350,9 @@ class _Entry extends StatefulWidget {
 
   /// Called once it has folded away, after the frame it did.
   final VoidCallback? onLeft;
+
+  /// The pieces built now, by key, which it joins while it is.
+  final Map<String, State<_Entry>> built;
 
   /// The items that arrived while the chat was open.
   final Set<String> arrivals;
@@ -364,6 +380,20 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
         });
   late final _opening = Motion.curved(_open);
 
+  /// Whether it folds away in place, as one that had opened does: the thread
+  /// rests on its newest line, so it keeps its foot where it was while what's
+  /// above closes in on it. One still opening folds back the way it came.
+  var _inPlace = false;
+
+  /// What the thread knows it by.
+  String get _known => (widget.key! as ValueKey<String>).value;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.built[_known] = this;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -389,6 +419,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   /// Folds it away where it is, unless it is folding already.
   void _fold() {
     if (_open.status == AnimationStatus.reverse) return;
+    if (_open.isCompleted) _inPlace = true;
     _open.reverse();
     // Under reduced motion it folds at once, and one that started open never
     // reported it, so its listener heard nothing.
@@ -406,6 +437,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    if (identical(widget.built[_known], this)) widget.built.remove(_known);
     _opening.dispose();
     _open.dispose();
     super.dispose();
@@ -415,7 +447,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     return SizeTransition(
       sizeFactor: _opening,
-      alignment: Alignment.topLeft,
+      alignment: _inPlace ? Alignment.bottomLeft : Alignment.topLeft,
       // Each piece is the column's width (app.css's `.thread > *`).
       child: Container(
         width: double.infinity,
