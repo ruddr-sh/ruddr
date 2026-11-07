@@ -9,12 +9,16 @@ environment:
 
 dependencies:
   clock: ^1.1.2
+  # The server's generated client (SPEC §12.3), and the runtime it calls with.
+  command_client:
+    path: ../command_client
   flutter:
     sdk: flutter
   flutter_hooks: ^0.21.3+1
   flutter_riverpod: ^3.5.0
   hooks_riverpod: ^3.5.0
   path_parsing: ^1.1.0
+  serverpod_client: 4.1.1
   window_manager: ^0.5.2
 
 dev_dependencies:

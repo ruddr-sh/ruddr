@@ -1,0 +1,218 @@
+import 'dart:async';
+
+import 'package:command_client/command_client.dart' as wire;
+
+import '../model/chat.dart';
+import '../model/thread.dart';
+import 'backend.dart';
+import 'reconnecting.dart';
+import 'server_api.dart';
+import 'wire.dart';
+
+/// The backend over the app's server (SPEC §12.3): the rail's rows, each
+/// chat's thread, and what you do in a chat, through [ServerApi]. Its
+/// streams open again after the WebSocket drops, waiting longer after each
+/// try that brings nothing, and start over from the server's snapshot and
+/// `resync`, after which a chat reads its newest page again (SPEC §12.4).
+final class ServerBackend implements Backend {
+  ServerBackend(this._api, {this.wait = backoff});
+
+  /// The backend over the server at [uri].
+  ServerBackend.at(Uri uri) : this(ClientApi.at(uri));
+
+  final ServerApi _api;
+
+  /// How long it waits before it opens a dropped stream again.
+  final Duration Function(int attempt) wait;
+
+  /// The rows as the server last listed them, by chat: what each chat's
+  /// agent is, for what you do in it.
+  final _rows = <int, wire.ChatListRow>{};
+
+  /// The agents launched here whose chats the rows don't list yet, by chat:
+  /// a message that waited for a launch goes to its agent before the rail's
+  /// event comes.
+  final _launched = <int, String>{};
+
+  /// What each chat's agent's screen showed when its chat's stream last sent
+  /// it: Claude's own dialog, or a block no Allow? answers (SPEC §10).
+  final _screens = <int, String>{};
+
+  /// Tells the rail's rows that a screen changed.
+  final _screensChanged = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Stream<List<Chat>> watchChats() => Stream.multi((listener) {
+    final rows = <int, wire.ChatListRow>{};
+    var listed = false;
+    void list() {
+      if (!listed) return;
+      listener.add([
+        for (final row in rows.values)
+          chatOf(row, screen: _screens[row.chatId]),
+      ]);
+    }
+
+    final changes = reconnecting(_api.watchList, wait: wait).listen((event) {
+      switch (event.kind) {
+        case wire.ChatListEventKind.snapshot:
+          rows
+            ..clear()
+            ..addAll({
+              for (final row in event.rows ?? const <wire.ChatListRow>[])
+                row.chatId: row,
+            });
+        case wire.ChatListEventKind.added || wire.ChatListEventKind.changed:
+          final row = event.row;
+          if (row == null) return;
+          rows[row.chatId] = row;
+        case wire.ChatListEventKind.removed:
+          rows.remove(event.chatId);
+        case wire.ChatListEventKind.unknown:
+          return;
+      }
+      _rows
+        ..clear()
+        ..addAll(rows);
+      _launched.removeWhere((chat, _) => rows.containsKey(chat));
+      listed = true;
+      list();
+    }, onError: listener.addError);
+    final screens = _screensChanged.stream.listen((_) => list());
+    listener.onCancel = () async {
+      await screens.cancel();
+      await changes.cancel();
+    };
+  });
+
+  @override
+  Future<ThreadPage> page(ChatId chat, {String? before}) async =>
+      pageOf(await _api.page(chat.value, before: before));
+
+  /// The server's answer that ends the stream, such as that it has no such
+  /// chat, comes as the stream's last change, then as its error.
+  @override
+  Stream<ThreadChange> watchThread(ChatId chat) {
+    var opened = 0;
+    return reconnecting(() {
+      // The first opening's resync is the thread's start; each later one
+      // follows a drop, after which the thread reads its newest page again.
+      final again = opened++ > 0;
+      return _api
+          .watchChat(chat.value)
+          .expand((event) => [?_changeOf(chat.value, event, again: again)]);
+    }, wait: wait).transform(
+      StreamTransformer.fromHandlers(
+        handleError: (error, stack, sink) {
+          if (error is wire.AgentException) {
+            sink.add(ThreadChange(ended: refusalOf(error)));
+          }
+          sink.addError(error, stack);
+        },
+      ),
+    );
+  }
+
+  /// What [event] of [chat]'s stream changes in its thread, if anything. Its
+  /// status and Allow?s come with the rail's rows; the screen text it brings
+  /// goes to them too.
+  ThreadChange? _changeOf(
+    int chat,
+    wire.ChatEvent event, {
+    required bool again,
+  }) {
+    switch (event.kind) {
+      case wire.ChatEventKind.resync:
+        _screen(chat, event.screenText);
+        return ThreadChange(
+          items: itemsOf(event.items),
+          resync: again,
+          reread: again,
+        );
+      case wire.ChatEventKind.items:
+        return ThreadChange(
+          items: itemsOf(event.items),
+          gone: event.removedIds ?? const [],
+        );
+      case wire.ChatEventKind.approval || wire.ChatEventKind.needsAttention:
+        if (event.screenText case final text?) _screen(chat, text);
+        return null;
+      case wire.ChatEventKind.transcriptSwitched:
+        return const ThreadChange(reread: true);
+      // Its status and Allow?s come with the rail's rows; a turn's end, an
+      // Allow? that went, and a kind the app doesn't know yet change nothing
+      // in it.
+      default:
+        return null;
+    }
+  }
+
+  /// Keeps [text] as what [chat]'s agent's screen shows, or forgets it.
+  void _screen(int chat, String? text) {
+    if (_screens[chat] == text) return;
+    if (text == null) {
+      _screens.remove(chat);
+    } else {
+      _screens[chat] = text;
+    }
+    _screensChanged.add(null);
+  }
+
+  /// [chat]'s agent's terminal, as the rows last named it, or as its launch
+  /// answered until they list it.
+  String _agentOf(ChatId chat) =>
+      _rows[chat.value]?.agentId ??
+      _launched[chat.value] ??
+      (throw StateError('chat ${chat.value} has no agent'));
+
+  @override
+  Future<void> send(ChatId chat, String text) async =>
+      _api.send(_agentOf(chat), text);
+
+  @override
+  Future<void> interrupt(ChatId chat) async => _api.interrupt(_agentOf(chat));
+
+  /// The first answer counts, from any device: one that comes too late, or
+  /// after another, leaves the Allow? as the server settled it.
+  @override
+  Future<void> answer(
+    ChatId chat,
+    Approval approval, {
+    required bool allow,
+  }) async {
+    await _api.answer(approval.id, allow: allow);
+  }
+
+  @override
+  Future<ScreenText> screen(ChatId chat) async {
+    final view = await _api.screen(_agentOf(chat));
+    return ScreenText(text: view.text, readAt: view.readAt);
+  }
+
+  @override
+  Future<void> keys(ChatId chat, String key) async {
+    if (!canPress(key)) {
+      throw ArgumentError.value(key, 'key', "can't press");
+    }
+    return _api.keys(_agentOf(chat), key);
+  }
+
+  @override
+  Future<ChatId> launch({
+    required AgentKind kind,
+    required String folder,
+    required String task,
+    required String seed,
+  }) async {
+    final agent = await _api.launch(
+      wire.LaunchRequest(
+        kind: wireKindOf(kind),
+        cwd: folder,
+        task: task,
+        avatarSeed: seed,
+      ),
+    );
+    if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
+    return ChatId(agent.chatId);
+  }
+}

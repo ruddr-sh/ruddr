@@ -241,6 +241,7 @@ class FakeBackend implements Backend {
             id: 'k:${_made++}',
             at: _clock.now(),
             text: 'You pressed $shown',
+            live: true,
           ),
         ],
       ),

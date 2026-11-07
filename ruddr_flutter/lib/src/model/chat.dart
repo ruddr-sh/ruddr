@@ -94,6 +94,10 @@ class ScreenText {
   final DateTime readAt;
 }
 
+/// The project a folder holds: this round, its repository's name.
+String projectOf(String folder) =>
+    folder.split('/').where((part) => part.isNotEmpty).lastOrNull ?? folder;
+
 /// A chat with its agent.
 @immutable
 class Chat {

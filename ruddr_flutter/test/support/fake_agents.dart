@@ -1,0 +1,47 @@
+import 'dart:io';
+
+import 'scratch_core.dart';
+
+/// A stand-in for `claude` on the PATH of [core]'s login shells, as the
+/// server's tests install one: the scratch HOME's `.profile` puts `$HOME/bin`
+/// first, as the owner's puts `~/.local/bin`.
+///
+/// It runs the SessionStart hook its `--settings` names, as Claude Code
+/// does, with a transcript of its own in the folder it starts in, whose path
+/// it leaves in that folder's `transcript.path`. It reports `idle` through
+/// OSC 7501, then works on each line it reads, says it got it, and reports
+/// `done`.
+Future<void> installFakeClaude(ScratchCore core) async {
+  final bin = await Directory('${core.home}/bin').create();
+  await File('${core.home}/.profile').writeAsString(
+    'PATH="\$HOME/bin:${File(core.hcBinary).parent.path}:\$PATH"\n',
+  );
+  final claude = File('${bin.path}/claude');
+  await claude.writeAsString(r'''
+#!/bin/sh
+session="s-$$"
+transcript="$PWD/$session.jsonl"
+: > "$transcript"
+printf '%s' "$transcript" > "$PWD/transcript.path"
+settings=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --settings) settings="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ -n "$settings" ]; then
+  hook=$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$settings")
+  printf '{"session_id":"%s","transcript_path":"%s","source":"startup"}' \
+    "$session" "$transcript" | sh -c "$hook"
+fi
+printf '\033]7501;state=idle\007'
+while IFS= read -r line; do
+  printf '\033]7501;state=working\007'
+  sleep 0.3
+  printf 'got: %s\n' "$line"
+  printf '\033]7501;state=done\007'
+done
+''');
+  await Process.run('chmod', ['+x', claude.path]);
+}

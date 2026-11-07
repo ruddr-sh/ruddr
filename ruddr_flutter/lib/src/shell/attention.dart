@@ -15,14 +15,60 @@ import 'screen_view.dart';
 import 'thread_state.dart';
 import 'time.dart';
 
-/// Why an agent stopped, as its card, its chat's row and Needs you say it
-/// (the shell page, failed).
-String stopReason(AgentStop stop) => switch (stop) {
-  AgentStop.ownDialog => "Blocked at Claude's own dialog",
+/// Why [kind]'s agent stopped, as its card, its chat's row and Needs you
+/// say it (the shell page, failed).
+String stopReason(AgentStop stop, AgentKind kind) => switch (stop) {
+  AgentStop.ownDialog => "Blocked at ${kind.label}'s own dialog",
   AgentStop.error => 'Stopped on an error',
   AgentStop.exited => 'Its program exited',
   AgentStop.noStatus => 'No status 20 s after launch',
 };
+
+/// An option of a dialog on an agent's screen: its number, after the
+/// cursor (❯) when it is on it.
+final _option = RegExp(r'^\s*(?:❯\s*)?\d+\.\s');
+
+/// The option under the cursor (❯). A cursor on any other line, as on
+/// Claude's input, marks none.
+final _chosen = RegExp(r'^\s*❯\s*\d+\.\s');
+
+/// What of [screen] the card of Claude's own dialog shows, as the page's
+/// failed state draws it: the dialog's question, then its options, each on
+/// one line, cut short with … where it goes on. A screen with no option under
+/// the cursor (❯) shows its last lines.
+String dialogOf(String screen) {
+  final lines = screen.split('\n');
+  final cursor = lines.lastIndexWhere(_chosen.hasMatch);
+  if (cursor < 0) return tailOf(screen);
+  final question = lines
+      .sublist(0, cursor)
+      .lastIndexWhere((line) => line.trimRight().endsWith('?'));
+  final shown = [if (question >= 0) lines[question].trimRight()];
+  final asked = shown.length;
+  var index = question >= 0 ? question + 1 : cursor;
+  while (index < cursor && lines[index].trim().isEmpty) {
+    index++;
+  }
+  for (; index < lines.length; index++) {
+    final line = lines[index];
+    if (_option.hasMatch(line)) {
+      shown.add(line.trimRight());
+    } else if (line.trim().isEmpty || shown.length == asked) {
+      break;
+    } else if (!shown.last.endsWith(' …')) {
+      // A line that goes on the option above it.
+      shown.last = '${shown.last} …';
+    }
+  }
+  return shown.join('\n');
+}
+
+/// The last [count] lines of [screen], as a stop's card shows them: Open
+/// screen shows the rest.
+String tailOf(String screen, {int count = 12}) {
+  final lines = screen.trimRight().split('\n');
+  return lines.skip(lines.length > count ? lines.length - count : 0).join('\n');
+}
 
 /// An Allow? or a stop in the thread: its card while it lasts, which folds
 /// into its information line once it went (motion.md, *Cards*). Claude's own
@@ -57,8 +103,11 @@ class AttentionPiece extends StatelessWidget {
                   : Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: _ScreenCard(
-                        title: stopReason(AgentStop.ownDialog),
-                        screen: approval.screen,
+                        title: stopReason(AgentStop.ownDialog, chat.kind),
+                        screen: switch (approval.screen) {
+                          final screen? => dialogOf(screen),
+                          null => null,
+                        },
                         chat: chat,
                         approval: approval,
                         at: approval.requestedAt,
@@ -85,8 +134,11 @@ class AttentionPiece extends StatelessWidget {
           card: went
               ? null
               : _ScreenCard(
-                  title: stopReason(stop),
-                  screen: screen,
+                  title: stopReason(stop, chat.kind),
+                  screen: switch (screen) {
+                    final screen? => tailOf(screen),
+                    null => null,
+                  },
                   chat: chat,
                   at: at,
                   now: now,
@@ -95,7 +147,7 @@ class AttentionPiece extends StatelessWidget {
               ? InfoLineRow(
                   glyph: Glyphs.alert,
                   warn: true,
-                  what: stopReason(stop),
+                  what: stopReason(stop, chat.kind),
                   when: stampLabel(at, now),
                 )
               : null,

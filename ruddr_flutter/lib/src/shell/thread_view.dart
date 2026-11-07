@@ -50,7 +50,13 @@ class ThreadView extends HookConsumerWidget {
     final shown = useMemoized(() => <String>{});
     final wasAtEnd = useRef(true);
     final cameBack = useState(0);
-    if (atEnd()) shown.addAll(thread.arrived);
+    // What the server said as it ended the chat's stream ends the thread,
+    // and waits like what arrives.
+    final ended = useRef<String?>(null);
+    if (atEnd()) {
+      shown.addAll(thread.arrived);
+      ended.value = thread.ended;
+    }
     final waiting = thread.arrived.difference(shown);
     final entries = entriesOf([
       for (final item in thread.items)
@@ -181,28 +187,45 @@ class ThreadView extends HookConsumerWidget {
               );
               return SliverPadding(
                 padding: EdgeInsets.fromLTRB(side, 14, side, 12),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, place) {
-                      final (key, entry) = keyed[last - place];
-                      final arrived =
-                          thread.arrived.contains(entry.id) && opened.add(key);
-                      return _Entry(
-                        key: ValueKey(key),
-                        entry: entry,
-                        arrived: arrived,
-                        first: place == last,
-                        live: last - place == live,
-                        now: now,
-                        arrivals: thread.arrived,
-                        chat: chat,
-                        onInterrupt: pressed ? null : interrupt,
-                      );
-                    },
-                    childCount: keyed.length,
-                    findChildIndexCallback: (key) =>
-                        places[(key as ValueKey<String>).value],
-                  ),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    // Under everything, what you queued and the cards too.
+                    SliverToBoxAdapter(
+                      child: Fold(
+                        child: switch (ended.value) {
+                          final said? => Padding(
+                            padding: const EdgeInsets.only(top: _gap),
+                            child: InfoLineRow(glyph: Glyphs.alert, what: said),
+                          ),
+                          null => null,
+                        },
+                      ),
+                    ),
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, place) {
+                          final (key, entry) = keyed[last - place];
+                          final arrived =
+                              thread.arrived.contains(entry.id) &&
+                              opened.add(key);
+                          return _Entry(
+                            key: ValueKey(key),
+                            entry: entry,
+                            arrived: arrived,
+                            first: place == last,
+                            live: last - place == live,
+                            now: now,
+                            arrivals: thread.arrived,
+                            chat: chat,
+                            onInterrupt: pressed ? null : interrupt,
+                          );
+                        },
+                        childCount: keyed.length,
+                        findChildIndexCallback: (key) =>
+                            places[(key as ValueKey<String>).value],
+                      ),
+                    ),
+                  ],
                 ),
               );
             },

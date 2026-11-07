@@ -54,7 +54,8 @@ class ChatList extends ConsumerWidget {
 /// What a chat's row says under its name: why its agent stopped, while it
 /// is stopped, else its latest message.
 String latestOf(Chat chat) => switch (chat) {
-  Chat(state: AgentState.stopped, stop: final stop?) => '${stopReason(stop)}.',
+  Chat(state: AgentState.stopped, :final stop?, :final kind) =>
+    '${stopReason(stop, kind)}.',
   _ => chat.latest ?? '',
 };
 

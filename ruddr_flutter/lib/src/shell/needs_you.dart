@@ -134,7 +134,7 @@ class NeedRow extends HookConsumerWidget {
     );
     final approval = need.approval;
     final (what, kind) = switch (approval) {
-      null => (stopReason(chat.stop ?? AgentStop.error), 'Stopped'),
+      null => (stopReason(chat.stop ?? AgentStop.error, chat.kind), 'Stopped'),
       Approval(kind: ApprovalKind.dialog, :final summary) => (
         summary,
         "Allow?, at Claude's dialog",

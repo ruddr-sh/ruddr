@@ -1,0 +1,5 @@
+tags:
+  # Tests that start the server over a scratch hc core of their own, with a
+  # fake Claude: run them with `flutter test --tags server --run-skipped`.
+  server:
+    skip: 'starts the server over a scratch hc core; run with `flutter test --tags server --run-skipped`'

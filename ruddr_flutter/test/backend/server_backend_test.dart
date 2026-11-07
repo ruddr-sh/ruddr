@@ -1,0 +1,451 @@
+import 'dart:async';
+
+import 'package:command_client/command_client.dart' as wire;
+import 'package:command_flutter/src/backend/server_backend.dart';
+import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/model/thread.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_api.dart';
+import '../support/fixtures.dart';
+import '../support/wire_fixtures.dart';
+
+/// Search's row as the server lists it.
+wire.ChatListRow searchRow({String? agentId = 't8'}) => wire.ChatListRow(
+  chatId: 2,
+  name: 'Search',
+  avatarSeed: 'aae2',
+  cwd: '/home/you/code/Larch',
+  agentKind: wire.AgentKind.claude,
+  agentId: agentId,
+  pendingApprovals: [],
+  latestMessage: ChatState.search.latest,
+  latestMessageAt: ChatState.search.latestAt,
+  createdAt: createdAt,
+);
+
+/// A snapshot of [rows].
+wire.ChatListEvent snapshotOf(List<wire.ChatListRow> rows) =>
+    wire.ChatListEvent(kind: wire.ChatListEventKind.snapshot, rows: rows);
+
+/// A backend over [api] that opens a dropped stream again at once.
+ServerBackend backendOver(FakeApi api) =>
+    ServerBackend(api, wait: (_) => Duration.zero);
+
+/// Listens to [stream] for the test, keeping what it says.
+List<T> heard<T>(Stream<T> stream) {
+  final events = <T>[];
+  final listening = stream.listen(events.add);
+  addTearDown(listening.cancel);
+  return events;
+}
+
+void main() {
+  group('Given the rail\'s rows from the server,', () {
+    late FakeApi api;
+    late List<List<Chat>> lists;
+
+    setUp(() async {
+      api = FakeApi();
+      lists = heard(backendOver(api).watchChats());
+      await pumpEventQueue();
+    });
+
+    test('when its snapshot comes, '
+        'then the app lists its chats.', () async {
+      await api.list(snapshotOf([retryFixRow(), searchRow()]));
+
+      expect(lists.last.map((chat) => chat.name), ['Retry fix', 'Search']);
+    });
+
+    test('when a chat is added, '
+        'then the app lists it too.', () async {
+      await api.list(snapshotOf([retryFixRow()]));
+
+      await api.list(
+        wire.ChatListEvent(
+          kind: wire.ChatListEventKind.added,
+          row: searchRow(),
+        ),
+      );
+
+      expect(lists.last.map((chat) => chat.name), ['Retry fix', 'Search']);
+    });
+
+    test('when a chat changes, '
+        'then the app lists it as it is now.', () async {
+      await api.list(snapshotOf([retryFixRow(name: null), searchRow()]));
+
+      await api.list(
+        wire.ChatListEvent(
+          kind: wire.ChatListEventKind.changed,
+          row: retryFixRow(),
+        ),
+      );
+
+      expect(lists.last.map((chat) => chat.name), ['Retry fix', 'Search']);
+    });
+
+    test('when a chat is removed, '
+        'then the app lists it no more.', () async {
+      await api.list(snapshotOf([retryFixRow(), searchRow()]));
+
+      await api.list(
+        wire.ChatListEvent(kind: wire.ChatListEventKind.removed, chatId: 1),
+      );
+
+      expect(lists.last.map((chat) => chat.name), ['Search']);
+    });
+
+    test('when an event of a kind the app doesn\'t know comes, '
+        'then the list stays as it was.', () async {
+      await api.list(snapshotOf([retryFixRow()]));
+
+      await api.list(
+        wire.ChatListEvent(kind: wire.ChatListEventKind.unknown, chatId: 1),
+      );
+
+      expect(lists, hasLength(1));
+    });
+
+    test('when the connection drops and the server lists anew, '
+        'then the app lists the new snapshot.', () async {
+      await api.list(snapshotOf([retryFixRow()]));
+
+      await api.drop();
+      await api.list(snapshotOf([searchRow()]));
+
+      expect(api.lists, hasLength(2));
+      expect(lists.last.map((chat) => chat.name), ['Search']);
+    });
+  });
+
+  group('Given Retry fix at Claude\'s own dialog,', () {
+    late FakeApi api;
+    late ServerBackend backend;
+    late List<List<Chat>> lists;
+
+    setUp(() async {
+      api = FakeApi();
+      backend = backendOver(api);
+      lists = heard(backend.watchChats());
+      await pumpEventQueue();
+      await api.list(
+        snapshotOf([
+          retryFixRow(
+            status: statusOf(wire.AgentState.blocked, blockKind: 'permission'),
+            approvals: [pushRequest(kind: wire.ApprovalKind.dialog)],
+          ),
+        ]),
+      );
+    });
+
+    test('when its chat\'s stream starts with the screen, '
+        'then the dialog\'s Allow? shows it.', () async {
+      heard(backend.watchThread(const ChatId(1)));
+      await pumpEventQueue();
+
+      await api.tell(
+        1,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.resync,
+          approvals: [pushRequest(kind: wire.ApprovalKind.dialog)],
+          screenText: FailedState.screen,
+        ),
+      );
+
+      expect(lists.last.single.approvals.single.screen, FailedState.screen);
+    });
+
+    test('when its agent\'s screen changes as it needs you, '
+        'then the chat shows the new screen.', () async {
+      heard(backend.watchThread(const ChatId(1)));
+      await pumpEventQueue();
+      await api.tell(
+        1,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.resync,
+          screenText: FailedState.screen,
+        ),
+      );
+
+      await api.tell(
+        1,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.needsAttention,
+          screenText: 'Which branch?',
+        ),
+      );
+
+      expect(lists.last.single.attention, 'Which branch?');
+    });
+  });
+
+  group('Given Search listed, its agent in t8,', () {
+    late FakeApi api;
+    late ServerBackend backend;
+
+    setUp(() async {
+      api = FakeApi();
+      backend = backendOver(api);
+      heard(backend.watchChats());
+      await pumpEventQueue();
+      await api.list(snapshotOf([searchRow()]));
+    });
+
+    test('when you send a message, '
+        'then it goes to t8.', () async {
+      await backend.send(ChatState.search.id, 'Both widths, please.');
+
+      expect(api.calls, [
+        ['send', 't8', 'Both widths, please.'],
+      ]);
+    });
+
+    test('when you interrupt it, '
+        'then t8\'s stop key is pressed.', () async {
+      await backend.interrupt(ChatState.search.id);
+
+      expect(api.calls, [
+        ['interrupt', 't8'],
+      ]);
+    });
+
+    test('when you press Esc in its screen, '
+        'then t8 gets the press.', () async {
+      await backend.keys(ChatState.search.id, 'esc');
+
+      expect(api.calls, [
+        ['keys', 't8', 'esc'],
+      ]);
+    });
+
+    test('when you press a key hc can\'t, '
+        'then the press fails and nothing goes.', () async {
+      final press = backend.keys(ChatState.search.id, '!');
+
+      expect(press, throwsArgumentError);
+      expect(api.calls, isEmpty);
+    });
+
+    test('when its screen is read, '
+        'then it is t8\'s, with when it was read.', () async {
+      final screen = await backend.screen(ChatState.search.id);
+
+      expect(
+        (screen.text, screen.readAt),
+        ('⏺ Pushed.', DateTime.utc(2026, 11, 6, 15, 28, 1)),
+      );
+    });
+
+    test('when you allow its Allow?, '
+        'then the server gets the answer for it.', () async {
+      await backend.answer(
+        ChatState.search.id,
+        Approval(
+          id: 'push',
+          summary: 'git push origin fix/sync-retry',
+          requestedAt: DateTime.utc(2026, 11, 6, 14, 30),
+        ),
+        allow: true,
+      );
+
+      expect(api.calls, [
+        ['answer', 'push', true],
+      ]);
+    });
+  });
+
+  test('Given Search listed with no agent, '
+      'when you send a message, '
+      'then sending fails.', () async {
+    final api = FakeApi();
+    final backend = backendOver(api);
+    heard(backend.watchChats());
+    await pumpEventQueue();
+    await api.list(snapshotOf([searchRow(agentId: null)]));
+
+    final sending = backend.send(ChatState.search.id, 'Both widths, please.');
+
+    expect(sending, throwsStateError);
+  });
+
+  test(
+    'Given a new chat, '
+    'when its agent starts, '
+    'then the server starts Codex in its folder with its task and its avatar\'s seed, and the chat is the server\'s.',
+    () async {
+      final api = FakeApi();
+
+      final chat = await backendOver(api).launch(
+        kind: AgentKind.codex,
+        folder: '~/code/herdr',
+        task: 'Next: the empty state for Search.',
+        seed: 'as56',
+      );
+
+      expect(chat, const ChatId(9));
+      expect(api.calls, [
+        [
+          'launch',
+          wire.AgentKind.codex,
+          '~/code/herdr',
+          'Next: the empty state for Search.',
+          'as56',
+        ],
+      ]);
+    },
+  );
+
+  test(
+    'Given Search\'s newest page on the server, '
+    'when the app reads it, '
+    'then it has the page\'s items and where the page before ends.',
+    () async {
+      final api = FakeApi()
+        ..pages[(2, null)] = wire.ChatPage(
+          items: [
+            itemOfKind(wire.ChatItemKind.assistantText, text: 'Pushed.'),
+            itemOfKind(wire.ChatItemKind.toolResult),
+          ],
+          before: 'c-1',
+        );
+
+      final page = await backendOver(api).page(ChatState.search.id);
+
+      expect(page.items.map((item) => (item as AgentMessage).text), [
+        'Pushed.',
+      ]);
+      expect(page.before, 'c-1');
+    },
+  );
+
+  group('Given Search\'s thread followed,', () {
+    late FakeApi api;
+    late List<ThreadChange> changes;
+
+    setUp(() async {
+      api = FakeApi();
+      changes = heard(backendOver(api).watchThread(ChatState.search.id));
+      await pumpEventQueue();
+    });
+
+    test('when its stream starts with your queued message, '
+        'then the thread takes it, as its start.', () async {
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.resync,
+          items: [
+            itemOfKind(
+              wire.ChatItemKind.userText,
+              text: 'And the same in dark theme.',
+              queued: true,
+            ),
+          ],
+        ),
+      );
+
+      expect(
+        changes.map(
+          (change) => (change.items.length, change.resync, change.reread),
+        ),
+        [(1, false, false)],
+      );
+    });
+
+    test('when the agent takes your queued message, '
+        'then the thread loses it.', () async {
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.resync,
+          items: [
+            itemOfKind(
+              wire.ChatItemKind.userText,
+              text: 'And the same in dark theme.',
+              queued: true,
+            ),
+          ],
+        ),
+      );
+
+      await api.tell(
+        2,
+        wire.ChatEvent(kind: wire.ChatEventKind.items, removedIds: ['i-1']),
+      );
+
+      expect(changes.last.gone, ['i-1']);
+    });
+
+    test(
+      'when the connection drops and the stream starts again, '
+      'then the thread takes the queued messages as all there are, and reads its newest page again.',
+      () async {
+        await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+
+        await api.drop();
+        await api.tell(
+          2,
+          wire.ChatEvent(
+            kind: wire.ChatEventKind.resync,
+            items: [
+              itemOfKind(
+                wire.ChatItemKind.userText,
+                text: 'And the same in dark theme.',
+                queued: true,
+              ),
+            ],
+          ),
+        );
+
+        expect(api.chats[2], hasLength(2));
+        expect(
+          (changes.last.items.length, changes.last.resync, changes.last.reread),
+          (1, true, true),
+        );
+      },
+    );
+
+    test('when the agent\'s transcript switches, '
+        'then the thread reads its newest page again.', () async {
+      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+
+      await api.tell(
+        2,
+        wire.ChatEvent(kind: wire.ChatEventKind.transcriptSwitched),
+      );
+
+      expect((changes.last.resync, changes.last.reread), (false, true));
+    });
+
+    test('when its status, an answer and the end of a turn come, '
+        'then the thread changes for none of them.', () async {
+      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.status,
+          status: statusOf(wire.AgentState.done),
+        ),
+      );
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.approvalResolved,
+          approvalId: 'push',
+        ),
+      );
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.turnFinished,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+
+      expect(changes, hasLength(1));
+    });
+  });
+}

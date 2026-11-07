@@ -82,10 +82,6 @@ class NewChat {
   );
 }
 
-/// The project a folder holds: this round, its repository's name.
-String projectOf(String folder) =>
-    folder.split('/').where((part) => part.isNotEmpty).lastOrNull ?? folder;
-
 /// The folders a new chat can start in: the chats', the latest first.
 List<String> foldersOf(List<Chat> chats) => [
   ...{for (final chat in byActivity(chats)) ?chat.folder},

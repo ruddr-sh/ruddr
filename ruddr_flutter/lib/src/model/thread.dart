@@ -81,11 +81,20 @@ final class Compaction extends ThreadItem {
 enum CompactionCause { you, fullWindow }
 
 /// What the agent's program says outside the conversation, such as a turn
-/// cut short.
+/// cut short, or a key you pressed on its screen.
 final class Notice extends ThreadItem {
-  const Notice({required super.id, required super.at, required this.text});
+  const Notice({
+    required super.id,
+    required super.at,
+    required this.text,
+    this.live = false,
+  });
 
   final String text;
+
+  /// Whether only the live tail brings it, as it brings the line of a key you
+  /// pressed (SPEC §12.3): no page holds it, so none can bring it back.
+  final bool live;
 }
 
 /// A transcript line too large to read.
@@ -145,13 +154,32 @@ final class Stopped extends ThreadItem {
 /// What a chat's thread gains and loses at once (SPEC §12.4).
 @immutable
 class ThreadChange {
-  const ThreadChange({this.items = const [], this.gone = const []});
+  const ThreadChange({
+    this.items = const [],
+    this.gone = const [],
+    this.resync = false,
+    this.reread = false,
+    this.ended,
+  });
 
   /// Each new item, and each item that changed, oldest first.
   final List<ThreadItem> items;
 
   /// The ids of the items that went: queued messages the agent took.
   final List<String> gone;
+
+  /// Whether [items] are every message queued now, as the `resync` after a
+  /// dropped connection holds them: one queued before that isn't among them
+  /// went while the window couldn't hear.
+  final bool resync;
+
+  /// Whether the thread reads its newest page again, as after a dropped
+  /// connection, or once the agent's transcript changed.
+  final bool reread;
+
+  /// What the server said when it ended the chat's stream, such as that it
+  /// has no such chat: nothing comes after it until the chat opens again.
+  final String? ended;
 }
 
 /// A page of a chat's thread (SPEC §9.2).
