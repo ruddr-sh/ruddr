@@ -99,6 +99,15 @@ shell (SPEC §8, D12), with the labels `app=command`, `command.agent` and
 sends, interrupts and stops (SPEC §9.6, §12.3). An agent with no status 20 s
 after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3).
 
+Only hc's refusal removes a launch's chat row (SPEC §12.3): an error
+answer, or a call that never left for want of a connection. When hc's answer
+is lost (a timeout, a dropped connection), hc may have run the agent, so the
+row stays: the launch returns the agent hc already reported, or fails naming
+the chat, and the terminal hc reports with its `command.chat` label joins
+it, live or after a restart, once its row records the address. The rail
+shows a kept chat at once; one whose terminal hasn't come 20 s later ends,
+shown stopped as an agent that never reported, and comes back if it does.
+
 A launch's folder is absolute, or starts with `~`, the server's home, as the
 app's "Another folder…" may type it; one that isn't there fails the launch as
 `invalid`, naming it. The chat row keeps the avatar seed the app drew

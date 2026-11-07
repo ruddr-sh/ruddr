@@ -29,9 +29,13 @@ final class HcException implements Exception {
 /// connection, it closed during the call, or the call timed out. Whether a
 /// call that was sent took effect is unknown.
 final class HcUnavailableException implements Exception {
-  const HcUnavailableException(this.message);
+  const HcUnavailableException(this.message, {this.sent = true});
 
   final String message;
+
+  /// Whether the call may have reached hc. False only when it never left
+  /// the server, for want of a connection: then hc did nothing.
+  final bool sent;
 
   @override
   String toString() => 'HcUnavailableException: $message';

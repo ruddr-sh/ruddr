@@ -51,7 +51,8 @@ final class FakeHcCore {
   HcFrame? afterHello;
 
   /// Answers every call but `events.subscribe`: a result, or throws a
-  /// [FakeHcError] for an error reply. Returning [noReply] sends nothing.
+  /// [FakeHcError] for an error reply. A future holds the reply until it
+  /// completes. Returning [noReply] sends nothing.
   Object? Function(String method, Map<String, Object?> params) onCall =
       (method, params) => throw FakeHcError('unknown_method', method);
 
@@ -140,6 +141,8 @@ final class FakeHcError {
 final class FakeHcClient {
   FakeHcClient._(this._core, this._socket) {
     _socket.listen(_onBytes, onDone: drop, onError: (_) => drop());
+    // A write after the server closed its end, as a reset, fails here.
+    unawaited(_socket.done.then<void>((_) {}, onError: (_) => drop()));
   }
 
   final FakeHcCore _core;
@@ -241,7 +244,7 @@ final class FakeHcClient {
     ], plain: '${jsonEncode(reply)}\n');
   }
 
-  void _onCall(Map<String, Object?> message) {
+  void _onCall(Map<String, Object?> message) async {
     final method = message['method'] as String;
     final params = (message['params'] as Map? ?? {}).cast<String, Object?>();
     _core.calls.add((method, params));
@@ -269,7 +272,8 @@ final class FakeHcClient {
     }
     final Object? result;
     try {
-      result = _core.onCall(method, params);
+      final answer = _core.onCall(method, params);
+      result = answer is Future<Object?> ? await answer : answer;
     } on FakeHcError catch (error) {
       _write([
         HcFrame.rpc({

@@ -43,6 +43,7 @@ final class AgentService {
     this.interruptWait = const Duration(seconds: 10),
     this.stopWait = const Duration(seconds: 10),
     this.heldRetry = const Duration(milliseconds: 500),
+    this.runTimeout = const Duration(seconds: 60),
     this.dialogAfter = defaultDialogAfter,
     this.movedPastAfter = defaultMovedPastAfter,
     String? home,
@@ -70,6 +71,9 @@ final class AgentService {
   /// How often a held message is offered to hc again (§9.6).
   final Duration heldRetry;
 
+  /// How long a launch waits for hc's answer to `terminal.run`.
+  final Duration runTimeout;
+
   /// How long hc must report Claude blocked on a permission with no ask
   /// before the fleet shows its own dialog (§10, [dialogFrom]).
   final Duration dialogAfter;
@@ -93,6 +97,20 @@ final class AgentService {
   final _dialogs = <String, ({DateTime at, Timer timer})>{};
   final _sendTurns = <String, int>{};
   final _strangers = <String>{};
+
+  /// The chats whose launch waits for hc's answer.
+  final _launching = <int>{};
+
+  /// The chats whose launch lost hc's answer, each waiting for its
+  /// terminal until its timer ends it (§12.3).
+  final _unclaimed = <int, Timer>{};
+
+  /// The chats whose terminal's address is being written to their row.
+  final _adopting = <int>{};
+
+  /// Each chat row as it changes outside the fleet: kept by a launch hc
+  /// lost the answer to, given its terminal, or ended.
+  final _chatChanges = StreamController<Chat>.broadcast(sync: true);
   final _held = <String, List<ChatItem>>{};
   final _heldTimers = <String, Timer>{};
   final _offering = <String>{};
@@ -128,12 +146,17 @@ final class AgentService {
     for (final dialog in _dialogs.values) {
       dialog.timer.cancel();
     }
+    for (final timer in _unclaimed.values) {
+      timer.cancel();
+    }
+    _unclaimed.clear();
     for (final agentId in _held.keys.toList()) {
       _dropHeld(agentId);
     }
     await gateway.stop();
     await _fleet.close();
     await _keyPresses.close();
+    await _chatChanges.close();
   }
 
   /// The fleet now, then every change, and a fresh snapshot after each hc
@@ -179,6 +202,14 @@ final class AgentService {
   /// transcript doesn't hold it.
   Stream<KeyPress> get keyPresses => _keyPresses.stream;
 
+  void _announce(Chat chat) {
+    if (!_chatChanges.isClosed) _chatChanges.add(chat);
+  }
+
+  /// Each chat row as it changes outside the fleet: kept by a launch whose
+  /// answer hc lost, given its terminal, or ended (§12.3).
+  Stream<Chat> get chatChanges => _chatChanges.stream;
+
   /// The turn the last message to [agentId] went in at (SPEC §9.6).
   int? sendTurn(String agentId) => _sendTurns[agentId];
 
@@ -188,6 +219,11 @@ final class AgentService {
   /// The folder is absolute, or starts with `~`, the server's [home]; one
   /// that doesn't exist is refused as invalid. The chat keeps the request's
   /// avatar seed, or one drawn here when it has none (§12.2).
+  ///
+  /// Only hc's refusal removes the chat row (§12.3). When its answer is
+  /// lost, hc may have run the agent: the row stays, and the launch returns
+  /// the agent hc already reported, or fails naming the chat its agent will
+  /// join.
   Future<AgentView> launch(LaunchRequest request) async {
     if (request.kind == AgentKind.unknown) {
       throw AgentException(
@@ -217,6 +253,7 @@ final class AgentService {
       ),
     );
     _chats[chat.id!] = chat;
+    _launching.add(chat.id!);
     final recipe = LaunchRecipe.forAgent(
       kind: request.kind,
       chatId: chat.id!,
@@ -226,19 +263,23 @@ final class AgentService {
     );
     final HcTerminal terminal;
     try {
-      terminal = await _hc(
-        () => gateway.run(
-          argv: recipe.argv,
-          cwd: cwd,
-          env: recipe.env,
-          labels: recipe.labels,
-        ),
+      terminal = await gateway.run(
+        argv: recipe.argv,
+        cwd: cwd,
+        env: recipe.env,
+        labels: recipe.labels,
+        timeout: runTimeout,
       );
-    } catch (_) {
-      _chats.remove(chat.id);
-      await withSession((session) => Chat.db.deleteRow(session, chat));
-      rethrow;
+    } on Object catch (error) {
+      _launching.remove(chat.id);
+      if (_refused(error)) {
+        _chats.remove(chat.id);
+        await withSession((session) => Chat.db.deleteRow(session, chat));
+        throw _agentError(error) ?? error;
+      }
+      return await _lost(chat.id!, error);
     }
+    _launching.remove(chat.id);
     // Only the address: the terminal may have ended already, and its end
     // writes endedAt on its own.
     await withSession(
@@ -258,6 +299,116 @@ final class AgentService {
           dialogAfter: dialogAfter,
           movedPastAfter: movedPastAfter,
         );
+  }
+
+  /// Whether hc refused a launch, so it ran nothing: an error answer, or a
+  /// call that never left the server.
+  static bool _refused(Object error) =>
+      error is HcException || (error is HcUnavailableException && !error.sent);
+
+  /// A launch of [chatId] whose answer from hc was lost with [error] (a
+  /// timeout, a dropped connection): hc may have run it, so the chat row
+  /// stays (§12.3). Its agent when hc already reported its terminal; else
+  /// the terminal joins it when hc reports it, and the chat ends when none
+  /// has come [attentionAfter] from now, as an agent that never reports.
+  Future<AgentView> _lost(int chatId, Object error) async {
+    final terminal = _reportedFor(chatId);
+    if (terminal != null) {
+      await _adopt(terminal);
+      final view =
+          _views[terminal.address] ??
+          agentViewOf(
+            terminal,
+            chatId: chatId,
+            now: _now(),
+            attentionAfter: attentionAfter,
+            dialogAfter: dialogAfter,
+            movedPastAfter: movedPastAfter,
+          );
+      _log(
+        'hc\'s answer to chat $chatId\'s launch was lost ($error), but it '
+        'reported ${terminal.address}',
+      );
+      return view;
+    }
+    _unclaimed.remove(chatId)?.cancel();
+    _unclaimed[chatId] = Timer(attentionAfter, () {
+      _unclaimed.remove(chatId);
+      if (_chats[chatId]?.hcAddress == null && _reportedFor(chatId) == null) {
+        _endChat(chatId);
+      }
+    });
+    _announce(_chats[chatId]!);
+    final cause = _agentError(error);
+    throw AgentException(
+      kind: cause?.kind ?? AgentErrorKind.failed,
+      message:
+          'hc\'s answer to the launch was lost (${cause?.message ?? error}); '
+          'chat $chatId stays, and its agent joins it once hc reports it',
+    );
+  }
+
+  /// The terminal hc reported for [chatId] by its `command.chat` label, a
+  /// live one first.
+  HcTerminal? _reportedFor(int chatId) {
+    final reported = [
+      for (final terminal in gateway.terminals.values)
+        if (chatIdOf(terminal) == chatId) terminal,
+    ];
+    return reported.where((terminal) => terminal.live).firstOrNull ??
+        reported.firstOrNull;
+  }
+
+  /// Gives [terminal] to the chat its `command.chat` names when that chat
+  /// has no terminal yet: a launch whose answer hc lost (§12.3). A chat
+  /// that ended waiting for it comes back with a live one. The address is
+  /// the chat's only once the row holds it: a failed write leaves the chat
+  /// as it was, for the next report of the terminal to try again.
+  /// Completes once the row holds it, or the write failed.
+  Future<void> _adopt(HcTerminal terminal) async {
+    final chatId = chatIdOf(terminal);
+    final chat = _chats[chatId];
+    if (chatId == null ||
+        chat == null ||
+        chat.hcAddress != null ||
+        _launching.contains(chatId) ||
+        !_adopting.add(chatId)) {
+      return;
+    }
+    try {
+      final revived = chat.endedAt != null && terminal.live;
+      try {
+        await withSession(
+          (session) => Chat.db.updateRow(
+            session,
+            chat.copyWith(
+              hcAddress: terminal.address,
+              endedAt: revived ? null : chat.endedAt,
+            ),
+            columns: (t) => [t.hcAddress, if (revived) t.endedAt],
+          ),
+        );
+      } on Object catch (error) {
+        _log('could not give ${terminal.address} to chat $chatId: $error');
+        return;
+      }
+      final current = _chats[chatId];
+      if (current == null || current.hcAddress != null) return;
+      _unclaimed.remove(chatId)?.cancel();
+      _chats[chatId] = current.copyWith(
+        hcAddress: terminal.address,
+        endedAt: revived ? null : current.endedAt,
+      );
+      _announce(_chats[chatId]!);
+      // A terminal that ended meanwhile ends the chat again: the row's end
+      // may have been cleared by the write.
+      if (!(gateway.terminals[terminal.address]?.live ?? false)) {
+        _chats[chatId] = _chats[chatId]!.copyWith(endedAt: null);
+        _endChat(chatId);
+      }
+    } finally {
+      _adopting.remove(chatId);
+    }
   }
 
   /// [folder] with a leading `~` read as the server's [home], as a shell
@@ -482,26 +633,34 @@ final class AgentService {
   Future<T> _hc<T>(Future<T> Function() call) async {
     try {
       return await call();
-    } on HcException catch (error) {
-      throw AgentException(
-        kind: switch (error.kind) {
-          'blocked' => AgentErrorKind.blocked,
-          'finished' => AgentErrorKind.stopped,
-          'not_found' => AgentErrorKind.notFound,
-          'invalid_params' || 'spawn_failed' => AgentErrorKind.invalid,
-          _ => AgentErrorKind.failed,
-        },
-        message: error.message,
-      );
-    } on HcUnavailableException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.unavailable,
-        message: error.message,
-      );
-    } on HcProtocolException catch (error) {
-      throw AgentException(kind: AgentErrorKind.failed, message: error.message);
+    } on Object catch (error) {
+      throw _agentError(error) ?? error;
     }
   }
+
+  /// The [AgentException] for hc's [error], or null for an error of another
+  /// kind.
+  static AgentException? _agentError(Object error) => switch (error) {
+    HcException() => AgentException(
+      kind: switch (error.kind) {
+        'blocked' => AgentErrorKind.blocked,
+        'finished' => AgentErrorKind.stopped,
+        'not_found' => AgentErrorKind.notFound,
+        'invalid_params' || 'spawn_failed' => AgentErrorKind.invalid,
+        _ => AgentErrorKind.failed,
+      },
+      message: error.message,
+    ),
+    HcUnavailableException() => AgentException(
+      kind: AgentErrorKind.unavailable,
+      message: error.message,
+    ),
+    HcProtocolException() => AgentException(
+      kind: AgentErrorKind.failed,
+      message: error.message,
+    ),
+    _ => null,
+  };
 
   void _onChange(HcChange change) {
     switch (change) {
@@ -564,6 +723,7 @@ final class AgentService {
       }
       return null;
     }
+    unawaited(_adopt(terminal));
     _watchReadiness(terminal);
     _watchDialog(terminal);
     return agentViewOf(
@@ -621,10 +781,23 @@ final class AgentService {
 
   /// Ends the chats whose terminal is gone or finished, as found in a
   /// snapshot: they ended while the server was away.
+  ///
+  /// A chat whose launch lost hc's answer has no address: its terminal
+  /// would have joined it from this snapshot, so it ended too, unless it is
+  /// still within its wait.
   void _endGoneChats(Map<String, HcTerminal> terminals) {
     for (final chat in _chats.values.toList()) {
       final address = chat.hcAddress;
-      if (chat.endedAt != null || address == null) continue;
+      if (chat.endedAt != null) continue;
+      if (address == null) {
+        final waiting =
+            _launching.contains(chat.id) || _unclaimed.containsKey(chat.id);
+        final reported = terminals.values.any(
+          (terminal) => chatIdOf(terminal) == chat.id,
+        );
+        if (!waiting && !reported) _endChat(chat.id);
+        continue;
+      }
       final terminal = terminals[address];
       if (terminal == null || !terminal.live) _endChat(chat.id);
     }
@@ -635,6 +808,7 @@ final class AgentService {
     if (chat == null || chat.endedAt != null) return;
     final ended = chat.copyWith(endedAt: _now());
     _chats[chatId!] = ended;
+    _announce(ended);
     unawaited(
       withSession(
         // Only the end: a launch may still be writing the address.
