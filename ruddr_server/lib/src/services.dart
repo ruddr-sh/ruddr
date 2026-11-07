@@ -1,4 +1,6 @@
 import 'agents/agent_service.dart';
+import 'chats/chat_list.dart';
+import 'chats/chat_streams.dart';
 import 'transcripts/transcript_service.dart';
 
 /// The services the endpoints share, set up by `run` (lib/server.dart), or
@@ -20,4 +22,21 @@ abstract final class CommandServices {
       (throw StateError('the transcript service is not running'));
 
   static set transcripts(TranscriptService? service) => _transcripts = service;
+
+  static ChatStreams? _chats;
+
+  /// The chats' pages and live streams. Throws [StateError] before `run`
+  /// set it up.
+  static ChatStreams get chats =>
+      _chats ?? (throw StateError('the chat streams are not running'));
+
+  static set chats(ChatStreams? service) => _chats = service;
+
+  static ChatList? _chatList;
+
+  /// The rail's rows. Throws [StateError] before `run` set it up.
+  static ChatList get chatList =>
+      _chatList ?? (throw StateError('the chat list is not running'));
+
+  static set chatList(ChatList? service) => _chatList = service;
 }

@@ -1,0 +1,24 @@
+### The chat stream's one envelope (SPEC §12.1): `resync` first, then live
+### items, status and approvals. The app dedupes items by id against the
+### pages it loads (§12.4).
+class: ChatEvent
+fields:
+  kind: ChatEventKind
+  ### items: new items, oldest first. resync: the messages queued now.
+  items: List<ChatItem>?
+  ### items: the ids of items that went, such as a queued message the agent
+  ### took, or a Codex call that ended.
+  removedIds: List<String>?
+  ### resync and status: the agent's status; null when it has none, or no
+  ### live agent.
+  status: AgentStatusView?
+  ### resync: the approvals pending.
+  approvals: List<ApprovalRequest>?
+  ### approval: the new one.
+  approval: ApprovalRequest?
+  ### approvalResolved: the one that went.
+  approvalId: String?
+  ### needsAttention: what the agent's screen shows.
+  screenText: String?
+  ### turnFinished: how long the turn took, when the transcript says.
+  duration: Duration?

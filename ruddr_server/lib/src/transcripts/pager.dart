@@ -144,7 +144,8 @@ final class TranscriptPager {
               size = _min(size * 2, maxWindow);
               continue;
             }
-            final lineStart = await _lineStart(raf, from);
+            // Without a budget it always finds the start.
+            final lineStart = (await _lineStart(raf, from))!;
             onChunk([
               chatItem(
                 id: '${file.key}@$lineStart',
@@ -199,12 +200,21 @@ final class TranscriptPager {
   }
 
   /// The start of the line holding [offset]: just after the newline before
-  /// it, or 0.
-  static Future<int> _lineStart(RandomAccessFile raf, int offset) async {
+  /// it, or 0. Null when [budget] runs out first.
+  static Future<int?> _lineStart(
+    RandomAccessFile raf,
+    int offset, {
+    ReadBudget? budget,
+  }) async {
     var stop = offset;
     while (stop > 0) {
-      final start = _max(0, stop - 1024 * 1024);
+      var start = _max(0, stop - 1024 * 1024);
+      if (budget != null) {
+        if (budget.spent) return null;
+        start = _max(start, stop - budget.left);
+      }
       final bytes = await _read(raf, start, stop);
+      budget?.take(bytes.length);
       final newline = bytes.lastIndexOf(0x0a);
       if (newline >= 0) return start + newline + 1;
       stop = start;
@@ -213,31 +223,69 @@ final class TranscriptPager {
   }
 }
 
+/// The bytes a reader may still read, shared by the reads it bounds,
+/// growing windows included.
+final class ReadBudget {
+  ReadBudget(this.left);
+
+  /// The bytes left to read.
+  int left;
+
+  bool get spent => left <= 0;
+
+  void take(int bytes) => left -= bytes;
+}
+
 /// The whole lines of [raf] that end at or before [end], which is a line's
 /// end, newest first, with the offsets they start at. A line longer than
 /// [maxWindow] comes without its text.
+///
+/// With a [budget], every byte read counts against it, the growing windows
+/// included: a line that doesn't fit in what's left comes without its text,
+/// at the first offset read, and is the last.
 Stream<({int offset, String? text})> linesBefore(
   RandomAccessFile raf,
   int end, {
   int window = 256 * 1024,
   int maxWindow = 32 * 1024 * 1024,
+  ReadBudget? budget,
 }) async* {
   var stop = end;
   var size = window;
   while (stop > 0) {
-    final start = _max(0, stop - size);
+    var start = _max(0, stop - size);
+    var cut = false;
+    if (budget != null) {
+      // A window short of the file's start also reads the byte before it.
+      final room = budget.left;
+      if (stop - start + (start > 0 ? 1 : 0) > room) {
+        if (room < 2) return;
+        start = stop - (room - 1);
+        cut = true;
+      }
+    }
     final from = start > 0 ? start - 1 : 0;
     final bytes = await _read(raf, from, stop);
+    budget?.take(bytes.length);
     var first = 0;
     if (start > 0) {
       final newline = bytes.indexOf(0x0a);
       if (newline < 0 || newline == bytes.length - 1) {
+        if (cut) {
+          yield (offset: from, text: null);
+          return;
+        }
         if (size < maxWindow) {
           size = _min(size * 2, maxWindow);
           continue;
         }
-        final lineStart = await TranscriptPager._lineStart(raf, from);
-        yield (offset: lineStart, text: null);
+        final lineStart = await TranscriptPager._lineStart(
+          raf,
+          from,
+          budget: budget,
+        );
+        yield (offset: lineStart ?? 0, text: null);
+        if (lineStart == null) return;
         stop = lineStart;
         size = window;
         continue;
@@ -265,12 +313,22 @@ Stream<({int offset, String? text})> linesBefore(
 }
 
 /// The offset just past the last newline in the first [length] bytes, so
-/// a line still being written is left out; 0 when there is none.
-Future<int> lastLineEnd(RandomAccessFile raf, int length) async {
+/// a line still being written is left out; 0 when there is none, or when
+/// [budget] runs out before it is found.
+Future<int> lastLineEnd(
+  RandomAccessFile raf,
+  int length, {
+  ReadBudget? budget,
+}) async {
   var stop = length;
   while (stop > 0) {
-    final start = _max(0, stop - 64 * 1024);
+    var start = _max(0, stop - 64 * 1024);
+    if (budget != null) {
+      if (budget.spent) return 0;
+      start = _max(start, stop - budget.left);
+    }
     final bytes = await _read(raf, start, stop);
+    budget?.take(bytes.length);
     final newline = bytes.lastIndexOf(0x0a);
     if (newline >= 0) return start + newline + 1;
     stop = start;

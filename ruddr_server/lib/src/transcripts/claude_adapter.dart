@@ -92,13 +92,15 @@ final class ClaudeAdapter implements TranscriptAdapter {
       if (structured['url'] case final String value) url = value;
       if (structured['title'] case final String value) title = value;
     }
+    final text = toolText(_resultText(block['content']));
     return ItemEntry(
       chatItem(
         id: id,
         kind: ChatItemKind.toolResult,
         at: at,
         toolCallId: stringOf(block['tool_use_id']),
-        text: _resultText(block['content']),
+        text: text.text,
+        truncated: text.truncated,
         artifactUrl: url,
         artifactTitle: url == null ? null : title,
       ),
@@ -136,18 +138,34 @@ final class ClaudeAdapter implements TranscriptAdapter {
           running: true,
         ),
       ),
-      final String result when result.endsWith('_tool_result') => ItemEntry(
-        chatItem(
-          id: id,
-          kind: ChatItemKind.toolResult,
-          at: at,
-          messageId: messageId,
-          toolCallId: stringOf(block['tool_use_id']),
-          text: _resultText(block['content']),
-        ),
+      final String result when result.endsWith('_tool_result') => _serverResult(
+        id,
+        block,
+        at,
+        messageId,
       ),
       _ => const Skipped(),
     };
+  }
+
+  TranscriptEntry _serverResult(
+    String id,
+    Map<dynamic, dynamic> block,
+    DateTime at,
+    String? messageId,
+  ) {
+    final text = toolText(_resultText(block['content']));
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.toolResult,
+        at: at,
+        messageId: messageId,
+        toolCallId: stringOf(block['tool_use_id']),
+        text: text.text,
+        truncated: text.truncated,
+      ),
+    );
   }
 
   TranscriptEntry _queue(Map<String, Object?> json, DateTime at) =>

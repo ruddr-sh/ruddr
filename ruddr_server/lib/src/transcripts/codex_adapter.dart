@@ -75,17 +75,7 @@ final class CodexAdapter implements TranscriptAdapter {
           ].where((part) => part.isNotEmpty).join('\n'),
         ),
       ),
-      'CommandExecution' => ItemEntry(
-        chatItem(
-          id: id,
-          kind: ChatItemKind.toolCall,
-          at: at,
-          toolName: 'command',
-          toolCallId: id,
-          toolSummary: oneLine(_command(item['command'])),
-          text: '${item['aggregated_output'] ?? ''}',
-        ),
-      ),
+      'CommandExecution' => _commandExecution(id, item, at),
       'ContextCompaction' => ItemEntry(drawn(ChatItemKind.compaction)),
       final String type => ItemEntry(
         chatItem(
@@ -98,6 +88,26 @@ final class CodexAdapter implements TranscriptAdapter {
       ),
       _ => const Skipped(),
     };
+  }
+
+  TranscriptEntry _commandExecution(
+    String id,
+    Map<dynamic, dynamic> item,
+    DateTime at,
+  ) {
+    final output = toolText('${item['aggregated_output'] ?? ''}');
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.toolCall,
+        at: at,
+        toolName: 'command',
+        toolCallId: id,
+        toolSummary: oneLine(_command(item['command'])),
+        text: output.text,
+        truncated: output.truncated,
+      ),
+    );
   }
 
   /// A call the model made: drawn running until its output line, while its

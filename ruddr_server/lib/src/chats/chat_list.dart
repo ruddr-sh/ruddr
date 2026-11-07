@@ -1,0 +1,350 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import '../agents/agent_service.dart';
+import '../generated/protocol.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/chat_tail.dart';
+import '../transcripts/pager.dart';
+import '../transcripts/summary.dart';
+import '../transcripts/transcript_service.dart';
+
+/// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
+/// marks): every chat with its agent's status, its latest message, when its
+/// transcript last changed, and the command it runs. Read from the
+/// transcripts' end, then kept up by a live tail per live agent, in memory
+/// only (§6).
+///
+/// A row is read from its transcripts once, then kept current by its tail.
+/// A snapshot reads again only the chats whose transcripts changed since
+/// (a path, a length or a modification time), and an ended chat is read
+/// once per server start.
+final class ChatList {
+  ChatList({
+    required this.agents,
+    required this.transcripts,
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
+
+  final AgentService agents;
+  final TranscriptService transcripts;
+  final void Function(String message) _log;
+  final _rows = <int, ChatListRow>{};
+  final _running = <int, Map<String, ChatItem>>{};
+  final _tails = <int, ChatTail>{};
+  final _opening = <int>{};
+
+  /// What each chat's row was last read from: its transcripts' paths,
+  /// lengths and modification times.
+  final _readFrom = <int, String>{};
+
+  /// How many titles each chat's tail has told, so a summary read across
+  /// one doesn't put back an older title.
+  final _titles = <int, int>{};
+  final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
+  StreamSubscription<FleetEvent>? _fleet;
+  var _summarizing = false;
+  var _summarizeAgain = false;
+  var _closed = false;
+
+  /// Builds the rows and starts following the fleet. Call it after the
+  /// agent service started.
+  void start() {
+    for (final chat in agents.chats.values) {
+      _rows[chat.id!] = _emptyRow(chat);
+    }
+    _fleet = agents.watchFleet().listen(_onFleet);
+  }
+
+  Future<void> close() async {
+    _closed = true;
+    await _fleet?.cancel();
+    for (final tail in _tails.values.toList()) {
+      await tail.close();
+    }
+    _tails.clear();
+    await _changes.close();
+  }
+
+  /// The rows now, the most recently active first, then each change.
+  Stream<ChatListEvent> watchList() {
+    StreamSubscription<ChatListEvent>? changes;
+    late final StreamController<ChatListEvent> controller;
+    controller = StreamController<ChatListEvent>(
+      onListen: () {
+        controller.add(
+          ChatListEvent(kind: ChatListEventKind.snapshot, rows: rows),
+        );
+        changes = _changes.stream.listen(
+          controller.add,
+          onDone: controller.close,
+        );
+      },
+      onCancel: () => changes?.cancel(),
+    );
+    return controller.stream;
+  }
+
+  /// Every row, the most recently active first.
+  List<ChatListRow> get rows =>
+      _rows.values.toList()
+        ..sort((a, b) => _activity(b).compareTo(_activity(a)));
+
+  static DateTime _activity(ChatListRow row) {
+    final message = row.latestMessageAt;
+    return message != null && message.isAfter(row.createdAt)
+        ? message
+        : row.createdAt;
+  }
+
+  void _onFleet(FleetEvent event) {
+    switch (event.kind) {
+      case FleetEventKind.snapshot:
+        final byChat = {
+          for (final agent in event.agents ?? <AgentView>[])
+            agent.chatId: agent,
+        };
+        for (final chat in agents.chats.values) {
+          _rows[chat.id!] ??= _emptyRow(chat);
+          _setAgent(chat.id!, byChat[chat.id]);
+        }
+        // Each snapshot may bring transcripts made while the server was
+        // away: read every chat's end again.
+        unawaited(_summarizeAll());
+      case FleetEventKind.added || FleetEventKind.changed:
+        final agent = event.agent;
+        if (agent == null) return;
+        // An agent whose terminal moved to another chat leaves its old row.
+        for (final row in _rows.values.toList()) {
+          if (row.agentId == agent.id && row.chatId != agent.chatId) {
+            _setAgent(row.chatId, null);
+          }
+        }
+        final chat = agents.chat(agent.chatId);
+        if (chat == null) return;
+        if (!_rows.containsKey(chat.id)) {
+          _rows[chat.id!] = _emptyRow(chat);
+          _setAgent(chat.id!, agent, announce: false);
+          _emit(ChatListEventKind.added, _rows[chat.id]!);
+          unawaited(_summarize(chat));
+        } else {
+          _setAgent(chat.id!, agent);
+        }
+      case FleetEventKind.removed:
+        final chatId = _rows.values
+            .where((row) => row.agentId == event.agentId)
+            .firstOrNull
+            ?.chatId;
+        if (chatId != null) _setAgent(chatId, null);
+      case FleetEventKind.unknown:
+    }
+  }
+
+  /// Puts [agent]'s state in its chat's row, and follows its transcript
+  /// while it lives.
+  void _setAgent(int chatId, AgentView? agent, {bool announce = true}) {
+    final row = _rows[chatId]!;
+    final live = agent != null && agent.live;
+    _update(
+      chatId,
+      row.copyWith(
+        agentId: agent?.id,
+        status: agent?.status,
+        stopped: agent?.stopped,
+        pendingApprovals: agent?.pendingApprovals ?? [],
+      ),
+      announce: announce,
+    );
+    if (live) {
+      _follow(chatId);
+    } else {
+      unawaited(_tails.remove(chatId)?.close());
+      _running.remove(chatId);
+      _setRunning(chatId, announce: announce);
+    }
+  }
+
+  void _follow(int chatId) {
+    if (_tails.containsKey(chatId) || !_opening.add(chatId)) return;
+    unawaited(() async {
+      try {
+        final tail = await transcripts.follow(chatId);
+        if (tail == null) return;
+        if (_closed || !_rows.containsKey(chatId)) {
+          await tail.close();
+          return;
+        }
+        _tails[chatId] = tail;
+        tail.events.listen(
+          (event) => _onTail(chatId, event),
+          onDone: () {
+            if (identical(_tails[chatId], tail)) _tails.remove(chatId);
+          },
+        );
+      } finally {
+        _opening.remove(chatId);
+      }
+    }());
+  }
+
+  void _onTail(int chatId, TailEvent event) {
+    final row = _rows[chatId];
+    if (row == null) return;
+    final running = _running[chatId] ??= {};
+    switch (event) {
+      case TailItems(:final items, :final removedIds):
+        var next = row;
+        for (final item in items) {
+          switch (item.kind) {
+            case ChatItemKind.userText || ChatItemKind.assistantText
+                when !item.queued:
+              next = next.copyWith(
+                latestMessage: item.text,
+                latestMessageAt: item.at,
+              );
+            case ChatItemKind.toolCall when item.running:
+              running[item.toolCallId ?? item.id] = item;
+            case ChatItemKind.toolResult:
+              running.remove(item.toolCallId);
+            default:
+          }
+        }
+        removedIds.forEach(running.remove);
+        _update(chatId, next);
+        _setRunning(chatId);
+      case TailTurnFinished() || TailSwitched():
+        running.clear();
+        _setRunning(chatId);
+      case TailTitle(:final title):
+        _titles[chatId] = (_titles[chatId] ?? 0) + 1;
+        _update(chatId, row.copyWith(name: title));
+      case TailWrote(:final at):
+        _update(chatId, row.copyWith(latestLineAt: at));
+    }
+  }
+
+  /// Shows the newest call running in [chatId], or none.
+  void _setRunning(int chatId, {bool announce = true}) {
+    final row = _rows[chatId];
+    if (row == null) return;
+    final calls = _running[chatId]?.values.toList() ?? [];
+    calls.sort((a, b) => a.at.compareTo(b.at));
+    final call = calls.lastOrNull;
+    _update(
+      chatId,
+      row.copyWith(runningCommand: _commandOf(call), runningSince: call?.at),
+      announce: announce,
+    );
+  }
+
+  static String? _commandOf(ChatItem? call) => switch (call) {
+    null => null,
+    ChatItem(:final toolSummary?) when toolSummary.isNotEmpty => toolSummary,
+    ChatItem(:final toolName) => toolName ?? 'tool',
+  };
+
+  Future<void> _summarizeAll() async {
+    if (_summarizing) {
+      _summarizeAgain = true;
+      return;
+    }
+    _summarizing = true;
+    try {
+      do {
+        _summarizeAgain = false;
+        for (final chat in agents.chats.values.toList()) {
+          if (_closed) return;
+          if (chat.endedAt != null && _readFrom.containsKey(chat.id)) continue;
+          await _summarize(chat, unlessUnchanged: true);
+        }
+      } while (_summarizeAgain);
+    } finally {
+      _summarizing = false;
+    }
+  }
+
+  /// Fills [chat]'s row from its transcripts' end, where the live tail has
+  /// not told newer; [unlessUnchanged], only when they changed since the
+  /// last read.
+  Future<void> _summarize(Chat chat, {bool unlessUnchanged = false}) async {
+    try {
+      final files = [
+        for (final row in await transcripts.transcriptsOf(chat.id!))
+          TranscriptFile(key: row.sessionId, path: row.path),
+      ];
+      final mark = await _markOf(files);
+      if (unlessUnchanged && _readFrom[chat.id] == mark) return;
+      final titles = _titles[chat.id] ?? 0;
+      final summary = await summarize(files, adapterFor(chat.agentKind));
+      final row = _rows[chat.id];
+      if (row == null || _closed) return;
+      _readFrom[chat.id!] = mark;
+      // The newest title wins: the summary's, unless the tail told one
+      // while it was read.
+      final title = summary.title != null && (_titles[chat.id] ?? 0) == titles
+          ? summary.title
+          : row.name;
+      final message = summary.latestMessage;
+      final newer =
+          message != null &&
+          (row.latestMessageAt == null ||
+              message.at.isAfter(row.latestMessageAt!));
+      final lineAt = summary.latestLineAt;
+      _update(
+        chat.id!,
+        row.copyWith(
+          name: title,
+          latestMessage: newer ? message.text : row.latestMessage,
+          latestMessageAt: newer ? message.at : row.latestMessageAt,
+          latestLineAt:
+              lineAt != null &&
+                  (row.latestLineAt == null ||
+                      lineAt.isAfter(row.latestLineAt!))
+              ? lineAt
+              : row.latestLineAt,
+        ),
+      );
+      final call = summary.runningCall;
+      final live = agents.agents[row.agentId]?.live ?? false;
+      if (call != null && live && (_running[chat.id]?.isEmpty ?? true)) {
+        (_running[chat.id!] ??= {})[call.toolCallId ?? call.id] = call;
+        _setRunning(chat.id!);
+      }
+    } on Object catch (error) {
+      _log('could not read chat ${chat.id}\'s transcripts: $error');
+    }
+  }
+
+  /// What [files] are now, as far as their stats tell, without reading
+  /// them.
+  static Future<String> _markOf(List<TranscriptFile> files) async => [
+    for (final file in files)
+      switch (await FileStat.stat(file.path)) {
+        FileStat(type: FileSystemEntityType.notFound) => '${file.path} -',
+        final FileStat stat =>
+          '${file.path} ${stat.size} '
+              '${stat.modified.microsecondsSinceEpoch}',
+      },
+  ].join('\n');
+
+  void _update(int chatId, ChatListRow next, {bool announce = true}) {
+    final row = _rows[chatId];
+    if (row == null) return;
+    if (jsonEncode(row.toJson()) == jsonEncode(next.toJson())) return;
+    _rows[chatId] = next;
+    if (announce) _emit(ChatListEventKind.changed, next);
+  }
+
+  void _emit(ChatListEventKind kind, ChatListRow row) {
+    if (!_closed) _changes.add(ChatListEvent(kind: kind, row: row));
+  }
+
+  static ChatListRow _emptyRow(Chat chat) => ChatListRow(
+    chatId: chat.id!,
+    cwd: chat.cwd,
+    agentKind: chat.agentKind,
+    pendingApprovals: [],
+    createdAt: chat.createdAt,
+  );
+}

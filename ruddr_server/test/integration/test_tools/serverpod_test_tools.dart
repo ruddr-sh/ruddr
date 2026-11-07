@@ -19,6 +19,12 @@ import 'package:command_server/src/generated/agents/fleet_event.dart'
     as _iuyo31dr;
 import 'package:command_server/src/generated/agents/launch_request.dart'
     as _ie3a2n03;
+import 'package:command_server/src/generated/chats/chat_event.dart'
+    as _iahxu33a;
+import 'package:command_server/src/generated/chats/chat_list_event.dart'
+    as _i3dcg5vu;
+import 'package:command_server/src/generated/transcripts/chat_page.dart'
+    as _ighfacbk;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_test/serverpod_test.dart' as _ist;
 import 'package:command_server/src/generated/protocol.dart';
@@ -155,6 +161,10 @@ void withServerpod(
 
 class TestEndpoints {
   late final _AgentsEndpoint agents;
+
+  late final _ChatEndpoint chat;
+
+  late final _ChatsEndpoint chats;
 }
 
 class _InternalTestEndpoints extends TestEndpoints
@@ -165,6 +175,14 @@ class _InternalTestEndpoints extends TestEndpoints
     _is.EndpointDispatch endpoints,
   ) {
     agents = _AgentsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    chat = _ChatEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    chats = _ChatsEndpoint(
       endpoints,
       serializationManager,
     );
@@ -341,5 +359,126 @@ class _AgentsEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+}
+
+class _ChatEndpoint {
+  _ChatEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_ighfacbk.ChatPage> page(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId, {
+    String? before,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'page',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'page',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'before': before,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ighfacbk.ChatPage>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_iahxu33a.ChatEvent> watch(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) {
+    var _localTestStreamManager = _ist.TestStreamManager<_iahxu33a.ChatEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'chat',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'chat',
+              methodName: 'watch',
+              arguments: {'chatId': chatId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+}
+
+class _ChatsEndpoint {
+  _ChatsEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Stream<_i3dcg5vu.ChatListEvent> watchList(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i3dcg5vu.ChatListEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'chats',
+              method: 'watchList',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'chats',
+              methodName: 'watchList',
+              arguments: {},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 }

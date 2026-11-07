@@ -7,7 +7,9 @@ fields:
   kind: ChatItemKind
   ### Groups the blocks of one assistant message.
   messageId: String?
+  ### A tool's text is cut at 4 KB, and [truncated] says so.
   text: String?
+  truncated: bool
   toolName: String?
   ### Pairs a call with its result.
   toolCallId: String?

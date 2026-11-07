@@ -4,3 +4,8 @@ agents:
   - send:
   - interrupt:
   - stop:
+chat:
+  - page:
+  - watch:
+chats:
+  - watchList:

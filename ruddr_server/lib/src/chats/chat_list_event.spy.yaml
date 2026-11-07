@@ -1,0 +1,11 @@
+### The rail's stream's one envelope (SPEC §12.1, §12.3): a snapshot first,
+### then changes.
+class: ChatListEvent
+fields:
+  kind: ChatListEventKind
+  ### snapshot: every chat, the most recently active first.
+  rows: List<ChatListRow>?
+  ### added and changed: the row as it is now.
+  row: ChatListRow?
+  ### removed: the chat that left.
+  chatId: int?

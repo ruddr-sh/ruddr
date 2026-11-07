@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
+import 'src/chats/chat_list.dart';
+import 'src/chats/chat_streams.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
 import 'src/hc/gateway.dart';
@@ -45,9 +47,19 @@ Future<Serverpod> run(List<String> args) async {
     chatOf: agents.chat,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
+  CommandServices.chats = ChatStreams(
+    agents: agents,
+    transcripts: transcripts,
+  );
+  final chatList = CommandServices.chatList = ChatList(
+    agents: agents,
+    transcripts: transcripts,
+    log: (message) => stderr.writeln('chats: $message'),
+  );
   await onLoopbackOnly(pod.start);
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
   transcripts.start();
   await agents.start();
+  chatList.start();
   return pod;
 }

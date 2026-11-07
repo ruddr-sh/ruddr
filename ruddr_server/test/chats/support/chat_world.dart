@@ -1,0 +1,108 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:command_server/src/agents/agent_service.dart';
+import 'package:command_server/src/chats/chat_list.dart';
+import 'package:command_server/src/chats/chat_streams.dart';
+import 'package:command_server/src/generated/protocol.dart';
+import 'package:command_server/src/hc/gateway.dart';
+import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:serverpod/serverpod.dart' show Session;
+import 'package:test/test.dart';
+
+import '../../agents/support/fake_terminals.dart';
+import '../../hc/support/fake_core.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+
+/// The chat services on a fake core, as `run` wires them: agents,
+/// transcripts, chat streams and the chat list. Stopped after the test or
+/// group that started it.
+final class ChatWorld {
+  ChatWorld._(this.core, this.terminals, this.agents, this.transcripts)
+    : streams = ChatStreams(agents: agents, transcripts: transcripts),
+      list = ChatList(agents: agents, transcripts: transcripts);
+
+  static Future<ChatWorld> start(TestSessionBuilder sessionBuilder) async {
+    final core = await FakeHcCore.start();
+    addTearDown(core.stop);
+    final terminals = FakeTerminals(core);
+    final gateway = HcGateway(
+      socketPath: core.socketPath,
+      minBackoff: const Duration(milliseconds: 10),
+      maxBackoff: const Duration(milliseconds: 40),
+    );
+    Future<T> withSession<T>(Future<T> Function(Session) action) =>
+        action(sessionBuilder.build());
+    final agents = AgentService(
+      gateway: gateway,
+      hooksDirectory: '/srv/command/hooks',
+      withSession: withSession,
+      heldRetry: const Duration(milliseconds: 50),
+    );
+    final transcripts = TranscriptService(
+      gateway: gateway,
+      withSession: withSession,
+      chatOf: agents.chat,
+    );
+    final world = ChatWorld._(core, terminals, agents, transcripts);
+    transcripts.start();
+    await agents.start();
+    world.list.start();
+    addTearDown(() async {
+      await world.list.close();
+      await transcripts.close();
+      await agents.close();
+    });
+    await until(() => gateway.connected);
+    return world;
+  }
+
+  final FakeHcCore core;
+  final FakeTerminals terminals;
+  final AgentService agents;
+  final TranscriptService transcripts;
+  final ChatStreams streams;
+  final ChatList list;
+
+  /// Launches [kind] in a scratch folder and waits for it in the fleet.
+  Future<AgentView> launch({AgentKind kind = AgentKind.claude}) async {
+    final folder = await Directory.systemTemp.createTemp('work.');
+    addTearDown(() => folder.delete(recursive: true));
+    final agent = await agents.launch(
+      LaunchRequest(kind: kind, cwd: folder.path),
+    );
+    await until(() => agents.agents.containsKey(agent.id));
+    return agent;
+  }
+
+  /// Labels [agentId]'s terminal as its SessionStart hook does: [sessionId]
+  /// is its current session, at [path], and every earlier label stays.
+  Future<void> labelSession(
+    String agentId, {
+    required String sessionId,
+    required String path,
+    String source = 'startup',
+    int at = 1794034700000,
+  }) async {
+    final record = terminals.records[agentId]!;
+    final labels = {
+      ...(record['labels'] as Map).cast<String, String>(),
+      'command.session': sessionId,
+      'command.transcript': path,
+      'command.source': source,
+      'command.s.$sessionId': jsonEncode({
+        'path': path,
+        'source': source,
+        'at': at,
+      }),
+    };
+    record['labels'] = labels;
+    terminals.push(agentId, 'labels', {'labels': labels});
+    await until(
+      () =>
+          agents.gateway.terminals[agentId]?.labels['command.transcript'] ==
+          path,
+    );
+  }
+}

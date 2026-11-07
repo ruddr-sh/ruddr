@@ -61,6 +61,7 @@ ChatItem chatItem({
   required DateTime at,
   String? messageId,
   String? text,
+  bool truncated = false,
   String? toolName,
   String? toolCallId,
   String? toolSummary,
@@ -73,6 +74,7 @@ ChatItem chatItem({
   kind: kind,
   messageId: messageId,
   text: text,
+  truncated: truncated,
   toolName: toolName,
   toolCallId: toolCallId,
   toolSummary: toolSummary,
@@ -82,6 +84,23 @@ ChatItem chatItem({
   queued: queued,
   at: at,
 );
+
+/// The most of a tool's text a chat item carries, in UTF-8 bytes.
+const toolTextLimit = 4096;
+
+/// A tool's text cut to [toolTextLimit] bytes at a character's edge, and
+/// whether it was cut.
+({String text, bool truncated}) toolText(String text) {
+  // A UTF-16 unit is at most three bytes of UTF-8.
+  if (text.length * 3 <= toolTextLimit) return (text: text, truncated: false);
+  final bytes = utf8.encode(text);
+  if (bytes.length <= toolTextLimit) return (text: text, truncated: false);
+  var end = toolTextLimit;
+  while (end > 0 && bytes[end] & 0xC0 == 0x80) {
+    end--;
+  }
+  return (text: utf8.decode(bytes.sublist(0, end)), truncated: true);
+}
 
 /// One line of at most [max] characters: the start of [text]'s first
 /// non-blank line.

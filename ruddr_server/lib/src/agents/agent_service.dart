@@ -12,6 +12,10 @@ import '../hc/terminal.dart';
 import 'agent_views.dart';
 import 'launch_recipe.dart';
 
+/// A message held for [agentId] until hc takes it ([held]), or one that went
+/// ([goneId]): taken by hc, or dropped with its agent.
+typedef HeldChange = ({String agentId, ChatItem? held, String? goneId});
+
 /// Runs [action] with a database session, and closes it if it opened one.
 typedef WithSession =
     Future<T> Function<T>(
@@ -31,6 +35,7 @@ final class AgentService {
     this.attentionAfter = const Duration(seconds: 20),
     this.interruptWait = const Duration(seconds: 10),
     this.stopWait = const Duration(seconds: 10),
+    this.heldRetry = const Duration(milliseconds: 500),
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
@@ -51,6 +56,9 @@ final class AgentService {
   /// How long Stop waits for the program to end before removing it.
   final Duration stopWait;
 
+  /// How often a held message is offered to hc again (§9.6).
+  final Duration heldRetry;
+
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
   final DateTime Function() _now;
@@ -61,6 +69,15 @@ final class AgentService {
   final _readiness = <String, Timer>{};
   final _sendTurns = <String, int>{};
   final _strangers = <String>{};
+  final _held = <String, List<ChatItem>>{};
+  final _heldTimers = <String, Timer>{};
+  final _offering = <String>{};
+
+  /// Each agent's latest send, which the next one waits for.
+  final _sending = <String, Completer<void>>{};
+  final _heldChanges = StreamController<HeldChange>.broadcast(sync: true);
+  var _lastHeldMs = 0;
+  var _lastHeldCount = 0;
   StreamSubscription<HcChange>? _changes;
 
   /// Loads the chat rows and starts following hc.
@@ -78,6 +95,9 @@ final class AgentService {
     await _changes?.cancel();
     for (final timer in _readiness.values) {
       timer.cancel();
+    }
+    for (final agentId in _held.keys.toList()) {
+      _dropHeld(agentId);
     }
     await gateway.stop();
     await _fleet.close();
@@ -106,6 +126,21 @@ final class AgentService {
 
   /// The chat row [chatId], or null when it is not one of this server's.
   Chat? chat(int chatId) => _chats[chatId];
+
+  /// Every chat row of this server, by id.
+  Map<int, Chat> get chats => Map.unmodifiable(_chats);
+
+  /// The fleet's agent of [chatId], or null when it has none now.
+  AgentView? agentOf(int chatId) =>
+      _views.values.where((view) => view.chatId == chatId).firstOrNull;
+
+  /// The messages held for [agentId] until hc takes them, oldest first,
+  /// drawn as queued (§9.6).
+  List<ChatItem> held(String agentId) =>
+      List.unmodifiable(_held[agentId] ?? const <ChatItem>[]);
+
+  /// Each message as it is held, and as it goes.
+  Stream<HeldChange> get heldChanges => _heldChanges.stream;
 
   /// The turn the last message to [agentId] went in at (SPEC §9.6).
   int? sendTurn(String agentId) => _sendTurns[agentId];
@@ -175,18 +210,112 @@ final class AgentService {
 
   /// Sends [text] straight in, whatever the agent is doing (D11), or with
   /// [interrupt], stops its turn first (§9.6). hc refuses a blocked agent.
+  ///
+  /// While hc refuses to type because the agent's launch hasn't settled,
+  /// the message waits here, held and drawn as queued, and goes in once hc
+  /// takes it; later messages wait behind it, in order.
+  ///
+  /// An agent's messages go in in the order they were sent: a send waits
+  /// until the earlier ones are typed or held (§9.6).
   Future<void> send(
     String agentId,
     String text, {
     bool interrupt = false,
   }) async {
     _agent(agentId);
-    if (interrupt) {
-      await _hc(() => gateway.interrupt(agentId));
-      await _untilNotWorking(agentId);
+    final earlier = _sending[agentId];
+    final mine = _sending[agentId] = Completer<void>();
+    try {
+      if (earlier != null) await earlier.future;
+      _agent(agentId);
+      if (interrupt) {
+        await _hc(() => gateway.interrupt(agentId));
+        await _untilNotWorking(agentId);
+      }
+      if (_held[agentId]?.isNotEmpty ?? false) return _hold(agentId, text);
+      await _hc(() async {
+        try {
+          final sent = await gateway.send(agentId, text);
+          _sendTurns[agentId] = sent.turn;
+        } on HcException catch (error) {
+          if (error.kind != 'unavailable') rethrow;
+          _hold(agentId, text);
+        }
+      });
+    } finally {
+      mine.complete();
+      if (identical(_sending[agentId], mine)) _sending.remove(agentId);
     }
-    final sent = await _hc(() => gateway.send(agentId, text));
-    _sendTurns[agentId] = sent.turn;
+  }
+
+  void _hold(String agentId, String text) {
+    final now = _now().toUtc();
+    final ms = now.millisecondsSinceEpoch;
+    _lastHeldCount = ms == _lastHeldMs ? _lastHeldCount + 1 : 0;
+    _lastHeldMs = ms;
+    final item = ChatItem(
+      id: _lastHeldCount == 0 ? 'q:held:$ms' : 'q:held:$ms:$_lastHeldCount',
+      kind: ChatItemKind.userText,
+      text: text,
+      truncated: false,
+      running: false,
+      queued: true,
+      at: now,
+    );
+    (_held[agentId] ??= []).add(item);
+    _heldChanges.add((agentId: agentId, held: item, goneId: null));
+    _heldTimers[agentId] ??= Timer.periodic(
+      heldRetry,
+      (_) => _offerHeld(agentId),
+    );
+  }
+
+  /// Offers [agentId]'s held messages to hc, oldest first, until it refuses
+  /// one again.
+  ///
+  /// Each goes in at most once (§9.6): only hc's refusals keep it held.
+  /// When hc's answer is lost, hc may have typed it already, so it counts
+  /// as typed and leaves the queue; the transcript shows whether it went
+  /// in.
+  Future<void> _offerHeld(String agentId) async {
+    if (!_offering.add(agentId)) return;
+    try {
+      while (true) {
+        final queue = _held[agentId];
+        if (queue == null || queue.isEmpty || !_views.containsKey(agentId)) {
+          return _dropHeld(agentId);
+        }
+        // Without a connection nothing is sent: offered again later.
+        if (!gateway.connected) return;
+        final item = queue.first;
+        try {
+          final sent = await gateway.send(agentId, item.text!);
+          _sendTurns[agentId] = sent.turn;
+        } on HcException catch (error) {
+          // Still starting, or blocked on a card: offered again later.
+          if (error.kind == 'unavailable' || error.kind == 'blocked') return;
+          _log('hc refused a held message for $agentId: $error');
+          return _dropHeld(agentId);
+        } on HcUnavailableException catch (error) {
+          _log('lost hc\'s answer to a held message for $agentId: $error');
+        } on HcProtocolException catch (error) {
+          _log('lost hc\'s answer to a held message for $agentId: $error');
+        }
+        if (_held[agentId] != queue) return;
+        queue.removeAt(0);
+        _heldChanges.add((agentId: agentId, held: null, goneId: item.id));
+      }
+    } finally {
+      _offering.remove(agentId);
+    }
+  }
+
+  /// Lets go of [agentId]'s held messages, telling the chats they went.
+  void _dropHeld(String agentId) {
+    _heldTimers.remove(agentId)?.cancel();
+    for (final item in _held.remove(agentId) ?? const <ChatItem>[]) {
+      _heldChanges.add((agentId: agentId, held: null, goneId: item.id));
+    }
   }
 
   /// Presses the agent's stop key (`terminal.interrupt`).
@@ -294,6 +423,7 @@ final class AgentService {
   /// Takes [address] out of the fleet, telling the apps if it was in it.
   void _drop(String address) {
     _readiness.remove(address)?.cancel();
+    _dropHeld(address);
     _sendTurns.remove(address);
     if (_views.remove(address) != null) {
       _fleet.add(FleetEvent(kind: FleetEventKind.removed, agentId: address));

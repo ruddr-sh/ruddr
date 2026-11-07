@@ -36,6 +36,15 @@ final class TailTitle extends TailEvent {
   final String title;
 }
 
+/// The agent wrote to its transcript, any line, drawn or not; [at] is when
+/// its latest line was written: the file's modification time once the tail
+/// has read to its end, never when the tail read it.
+final class TailWrote extends TailEvent {
+  const TailWrote(this.at);
+
+  final DateTime at;
+}
+
 /// The tail moved to another transcript: a `/clear`, a resume.
 final class TailSwitched extends TailEvent {
   const TailSwitched({required this.key, required this.path});
@@ -91,7 +100,8 @@ final class ChatTail {
   Future<void> get ready => _ready;
 
   /// Moves to the transcript at [path], from its last whole line, or from
-  /// its start once it appears. Messages still queued go.
+  /// its start once it appears. Messages still queued go, and those still
+  /// queued in the new transcript come as new items.
   /// Switches run one at a time, in the order asked.
   Future<void> switchTo({required String key, required String path}) =>
       _switching = _switching.then((_) async {
@@ -103,7 +113,9 @@ final class ChatTail {
           _queued.clear();
         }
         _events.add(TailSwitched(key: key, path: path));
-        _follow(key, path);
+        // A session's first transcript is read from its start: its first
+        // lines may already be there when its label arrives.
+        _follow(key, path, fromStart: _path == null, announce: true);
         await _ready;
       });
 
@@ -127,19 +139,30 @@ final class ChatTail {
     _file = null;
   }
 
-  void _follow(String key, String path) {
+  /// Follows [path], rebuilding its queue first unless it reads it [fromStart].
+  /// With [announce], the rebuilt queue comes as items: the watchers had
+  /// the old transcript's.
+  void _follow(
+    String key,
+    String path, {
+    bool fromStart = false,
+    bool announce = false,
+  }) {
     _key = key;
     _path = path;
     _ready = () async {
       var start = 0;
       try {
-        start = await _startOffset(path);
+        if (!fromStart) start = await _startOffset(path);
         if (_closed) return;
         if (start > 0) await _rebuildQueue(path, start);
       } on FileSystemException catch (error) {
         _log('could not read $path: $error');
       }
       if (_closed) return;
+      if (announce && _queued.isNotEmpty) {
+        _events.add(TailItems(List.of(_queued), const []));
+      }
       final file = _file = FileTail(path, from: start, log: _log);
       _lines = file.lines.listen(_onLines);
     }();
@@ -232,6 +255,13 @@ final class ChatTail {
       }
     }
     flush();
+    final path = _path;
+    if (lines.isEmpty || path == null) return;
+    try {
+      _events.add(TailWrote(File(path).lastModifiedSync().toUtc()));
+    } on FileSystemException catch (error) {
+      _log('could not read when $path was written: $error');
+    }
   }
 
   /// A queued message's item: `q:` and its enqueue time in milliseconds,

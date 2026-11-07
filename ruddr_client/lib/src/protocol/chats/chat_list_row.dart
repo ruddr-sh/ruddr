@@ -1,0 +1,300 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:command_client/src/protocol/protocol.dart' as _ii6av8z2;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/agent_kind.dart' as _i36msw6e;
+import '../agents/agent_status_view.dart' as _ig4x8yqr;
+import '../agents/agent_stop.dart' as _idkavrtn;
+import '../agents/approval_request.dart' as _icl7p5qt;
+
+/// One row of the rail (SPEC §12.3; shell.md, One list by activity and
+/// Quiet marks). Read from the transcript's tail and kept in memory only.
+abstract class ChatListRow
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  ChatListRow._({
+    required this.chatId,
+    this.name,
+    required this.cwd,
+    required this.agentKind,
+    this.agentId,
+    this.status,
+    this.stopped,
+    required this.pendingApprovals,
+    this.latestMessage,
+    this.latestMessageAt,
+    this.latestLineAt,
+    this.runningCommand,
+    this.runningSince,
+    required this.createdAt,
+  });
+
+  factory ChatListRow({
+    required int chatId,
+    String? name,
+    required String cwd,
+    required _i36msw6e.AgentKind agentKind,
+    String? agentId,
+    _ig4x8yqr.AgentStatusView? status,
+    _idkavrtn.AgentStop? stopped,
+    required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
+    String? latestMessage,
+    DateTime? latestMessageAt,
+    DateTime? latestLineAt,
+    String? runningCommand,
+    DateTime? runningSince,
+    required DateTime createdAt,
+  }) = _ChatListRowImpl;
+
+  factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ChatListRow(
+      chatId: jsonSerialization['chatId'] as int,
+      name: jsonSerialization['name'] as String?,
+      cwd: jsonSerialization['cwd'] as String,
+      agentKind: _i36msw6e.AgentKind.fromJson(
+        (jsonSerialization['agentKind'] as String),
+      ),
+      agentId: jsonSerialization['agentId'] as String?,
+      status: jsonSerialization['status'] == null
+          ? null
+          : _ii6av8z2.Protocol().deserialize<_ig4x8yqr.AgentStatusView>(
+              jsonSerialization['status'],
+            ),
+      stopped: jsonSerialization['stopped'] == null
+          ? null
+          : _idkavrtn.AgentStop.fromJson(
+              (jsonSerialization['stopped'] as String),
+            ),
+      pendingApprovals: _ii6av8z2.Protocol()
+          .deserialize<List<_icl7p5qt.ApprovalRequest>>(
+            jsonSerialization['pendingApprovals'],
+          ),
+      latestMessage: jsonSerialization['latestMessage'] as String?,
+      latestMessageAt: jsonSerialization['latestMessageAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['latestMessageAt'],
+            ),
+      latestLineAt: jsonSerialization['latestLineAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['latestLineAt'],
+            ),
+      runningCommand: jsonSerialization['runningCommand'] as String?,
+      runningSince: jsonSerialization['runningSince'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['runningSince'],
+            ),
+      createdAt: _isc.DateTimeJsonExtension.fromJson(
+        jsonSerialization['createdAt'],
+      ),
+    );
+  }
+
+  int chatId;
+
+  /// The agent's title for the chat (Claude's latest ai-title).
+  String? name;
+
+  /// The chat's folder.
+  String cwd;
+
+  _i36msw6e.AgentKind agentKind;
+
+  /// Its agent's hc address while it has one.
+  String? agentId;
+
+  _ig4x8yqr.AgentStatusView? status;
+
+  _idkavrtn.AgentStop? stopped;
+
+  List<_icl7p5qt.ApprovalRequest> pendingApprovals;
+
+  /// Its latest message, yours or the agent's.
+  String? latestMessage;
+
+  DateTime? latestMessageAt;
+
+  /// When the agent last wrote anything to its transcript.
+  DateTime? latestLineAt;
+
+  /// The tool call running now, as its card names it, and since when.
+  String? runningCommand;
+
+  DateTime? runningSince;
+
+  DateTime createdAt;
+
+  /// Returns a shallow copy of this [ChatListRow]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  ChatListRow copyWith({
+    int? chatId,
+    String? name,
+    String? cwd,
+    _i36msw6e.AgentKind? agentKind,
+    String? agentId,
+    _ig4x8yqr.AgentStatusView? status = const _UndefinedChatListRow$status(),
+    _idkavrtn.AgentStop? stopped,
+    List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
+    String? latestMessage,
+    DateTime? latestMessageAt = const _isc.$UndefinedDateTime(),
+    DateTime? latestLineAt = const _isc.$UndefinedDateTime(),
+    String? runningCommand,
+    DateTime? runningSince = const _isc.$UndefinedDateTime(),
+    DateTime? createdAt,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ChatListRow',
+      'chatId': chatId,
+      if (name != null) 'name': name,
+      'cwd': cwd,
+      'agentKind': agentKind.toJson(),
+      if (agentId != null) 'agentId': agentId,
+      if (status != null) 'status': status?.toJson(),
+      if (stopped != null) 'stopped': stopped?.toJson(),
+      'pendingApprovals': pendingApprovals.toJson(
+        valueToJson: (v) => v.toJson(),
+      ),
+      if (latestMessage != null) 'latestMessage': latestMessage,
+      if (latestMessageAt != null) 'latestMessageAt': latestMessageAt?.toJson(),
+      if (latestLineAt != null) 'latestLineAt': latestLineAt?.toJson(),
+      if (runningCommand != null) 'runningCommand': runningCommand,
+      if (runningSince != null) 'runningSince': runningSince?.toJson(),
+      'createdAt': createdAt.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ChatListRow',
+      'chatId': chatId,
+      if (name != null) 'name': name,
+      'cwd': cwd,
+      'agentKind': agentKind.toJson(),
+      if (agentId != null) 'agentId': agentId,
+      if (status != null) 'status': status?.toJsonForProtocol(),
+      if (stopped != null) 'stopped': stopped?.toJson(),
+      'pendingApprovals': pendingApprovals.toJson(
+        valueToJson: (v) => v.toJsonForProtocol(),
+      ),
+      if (latestMessage != null) 'latestMessage': latestMessage,
+      if (latestMessageAt != null) 'latestMessageAt': latestMessageAt?.toJson(),
+      if (latestLineAt != null) 'latestLineAt': latestLineAt?.toJson(),
+      if (runningCommand != null) 'runningCommand': runningCommand,
+      if (runningSince != null) 'runningSince': runningSince?.toJson(),
+      'createdAt': createdAt.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _UndefinedChatListRow$status extends _isc.UndefinedSentinel
+    implements _ig4x8yqr.AgentStatusView {
+  const _UndefinedChatListRow$status();
+}
+
+class _ChatListRowImpl extends ChatListRow {
+  _ChatListRowImpl({
+    required int chatId,
+    String? name,
+    required String cwd,
+    required _i36msw6e.AgentKind agentKind,
+    String? agentId,
+    _ig4x8yqr.AgentStatusView? status,
+    _idkavrtn.AgentStop? stopped,
+    required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
+    String? latestMessage,
+    DateTime? latestMessageAt,
+    DateTime? latestLineAt,
+    String? runningCommand,
+    DateTime? runningSince,
+    required DateTime createdAt,
+  }) : super._(
+         chatId: chatId,
+         name: name,
+         cwd: cwd,
+         agentKind: agentKind,
+         agentId: agentId,
+         status: status,
+         stopped: stopped,
+         pendingApprovals: pendingApprovals,
+         latestMessage: latestMessage,
+         latestMessageAt: latestMessageAt,
+         latestLineAt: latestLineAt,
+         runningCommand: runningCommand,
+         runningSince: runningSince,
+         createdAt: createdAt,
+       );
+
+  /// Returns a shallow copy of this [ChatListRow]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  ChatListRow copyWith({
+    int? chatId,
+    Object? name = _Undefined,
+    String? cwd,
+    _i36msw6e.AgentKind? agentKind,
+    Object? agentId = _Undefined,
+    _ig4x8yqr.AgentStatusView? status = const _UndefinedChatListRow$status(),
+    Object? stopped = _Undefined,
+    List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
+    Object? latestMessage = _Undefined,
+    DateTime? latestMessageAt = const _isc.$UndefinedDateTime(),
+    DateTime? latestLineAt = const _isc.$UndefinedDateTime(),
+    Object? runningCommand = _Undefined,
+    DateTime? runningSince = const _isc.$UndefinedDateTime(),
+    DateTime? createdAt,
+  }) {
+    return ChatListRow(
+      chatId: chatId ?? this.chatId,
+      name: name is String? ? name : this.name,
+      cwd: cwd ?? this.cwd,
+      agentKind: agentKind ?? this.agentKind,
+      agentId: agentId is String? ? agentId : this.agentId,
+      status: status is _isc.UndefinedSentinel
+          ? this.status?.copyWith()
+          : status,
+      stopped: stopped is _idkavrtn.AgentStop? ? stopped : this.stopped,
+      pendingApprovals:
+          pendingApprovals ??
+          this.pendingApprovals.map((e0) => e0.copyWith()).toList(),
+      latestMessage: latestMessage is String?
+          ? latestMessage
+          : this.latestMessage,
+      latestMessageAt: latestMessageAt is _isc.UndefinedSentinel
+          ? this.latestMessageAt
+          : latestMessageAt,
+      latestLineAt: latestLineAt is _isc.UndefinedSentinel
+          ? this.latestLineAt
+          : latestLineAt,
+      runningCommand: runningCommand is String?
+          ? runningCommand
+          : this.runningCommand,
+      runningSince: runningSince is _isc.UndefinedSentinel
+          ? this.runningSince
+          : runningSince,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+}

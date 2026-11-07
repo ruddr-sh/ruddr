@@ -17,6 +17,11 @@ import 'package:command_client/src/protocol/agents/fleet_event.dart'
     as _i1neo7gj;
 import 'package:command_client/src/protocol/agents/launch_request.dart'
     as _ig8hkvz1;
+import 'package:command_client/src/protocol/chats/chat_event.dart' as _igq66wcj;
+import 'package:command_client/src/protocol/chats/chat_list_event.dart'
+    as _i91qt07x;
+import 'package:command_client/src/protocol/transcripts/chat_page.dart'
+    as _i1gwxii6;
 import 'package:http/http.dart' as _i85jenna;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'protocol.dart' as _il2as5qe;
@@ -81,6 +86,62 @@ class EndpointAgents extends _isc.EndpointRef {
   );
 }
 
+/// One chat's history and live stream (SPEC §12.3, §12.4). Errors are
+/// [AgentException]s.
+/// {@category Endpoint}
+class EndpointChat extends _isc.EndpointRef {
+  EndpointChat(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'chat';
+
+  /// The page of the chat's history ending at [before], or its newest.
+  _ida.Future<_i1gwxii6.ChatPage> page(
+    int chatId, {
+    String? before,
+  }) => caller.callServerEndpoint<_i1gwxii6.ChatPage>(
+    'chat',
+    'page',
+    {
+      'chatId': chatId,
+      'before': before,
+    },
+  );
+
+  /// `resync` first, then live items, status and turns.
+  _ida.Stream<_igq66wcj.ChatEvent> watch(int chatId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_igq66wcj.ChatEvent>,
+        _igq66wcj.ChatEvent
+      >(
+        'chat',
+        'watch',
+        {'chatId': chatId},
+        {},
+      );
+}
+
+/// The rail's rows (SPEC §12.3).
+/// {@category Endpoint}
+class EndpointChats extends _isc.EndpointRef {
+  EndpointChats(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'chats';
+
+  /// Every chat, the most recently active first, then each change.
+  _ida.Stream<_i91qt07x.ChatListEvent> watchList() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i91qt07x.ChatListEvent>,
+        _i91qt07x.ChatListEvent
+      >(
+        'chats',
+        'watchList',
+        {},
+        {},
+      );
+}
+
 class Client extends _isc.ServerpodClientShared {
   Client(
     String host, {
@@ -109,12 +170,22 @@ class Client extends _isc.ServerpodClientShared {
          httpClientOverride: httpClientOverride,
        ) {
     agents = EndpointAgents(this);
+    chat = EndpointChat(this);
+    chats = EndpointChats(this);
   }
 
   late final EndpointAgents agents;
 
+  late final EndpointChat chat;
+
+  late final EndpointChats chats;
+
   @override
-  Map<String, _isc.EndpointRef> get endpointRefLookup => {'agents': agents};
+  Map<String, _isc.EndpointRef> get endpointRefLookup => {
+    'agents': agents,
+    'chat': chat,
+    'chats': chats,
+  };
 
   @override
   Map<String, _isc.ModuleEndpointCaller> get moduleLookup => {};

@@ -14,6 +14,8 @@ import 'package:command_server/src/generated/agents/launch_request.dart'
     as _ie3a2n03;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
+import '../chats/chat_endpoint.dart' as _islzekqx;
+import '../chats/chats_endpoint.dart' as _itdgmvvj;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
@@ -23,6 +25,18 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'agents',
+          null,
+        ),
+      'chat': _islzekqx.ChatEndpoint()
+        ..initialize(
+          server,
+          'chat',
+          null,
+        ),
+      'chats': _itdgmvvj.ChatsEndpoint()
+        ..initialize(
+          server,
+          'chats',
           null,
         ),
     };
@@ -127,6 +141,77 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
                 Map<String, Stream> streamParams,
               ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).watchFleet(
+                session,
+              ),
+        ),
+      },
+    );
+    connectors['chat'] = _is.EndpointConnector(
+      name: 'chat',
+      endpoint: endpoints['chat']!,
+      methodConnectors: {
+        'page': _is.MethodConnector(
+          name: 'page',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'before': _is.ParameterDescription(
+              name: 'before',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).page(
+                session,
+                params['chatId'],
+                before: params['before'],
+              ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chat'] as _islzekqx.ChatEndpoint).watch(
+                session,
+                params['chatId'],
+              ),
+        ),
+      },
+    );
+    connectors['chats'] = _is.EndpointConnector(
+      name: 'chats',
+      endpoint: endpoints['chats']!,
+      methodConnectors: {
+        'watchList': _is.MethodStreamConnector(
+          name: 'watchList',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).watchList(
                 session,
               ),
         ),

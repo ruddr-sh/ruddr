@@ -73,3 +73,19 @@ with `command.transcript`.
 The adapters' fixtures, in `test/transcripts/fixtures/`, are probe sessions
 cut down by `dart run tool/sanitize_transcript.dart` (its README says how
 they were recorded). Never run it on the owner's own transcripts.
+
+## Chats
+
+`lib/src/chats/` serves the app's chat calls (SPEC §12.3, §12.4):
+`chat.page` and `chat.watch`, whose `resync` holds the agent's status, its
+pending approvals and the messages queued now, and `chats.watchList`, the
+rail's rows, kept in memory from each transcript's end and a live tail per
+live agent. A row's transcripts are read once, at most 4 MiB of them; a
+snapshot reads again only those whose length or modification time changed,
+and an ended chat's once per server start.
+
+A message hc refuses to type while a launch settles waits in the agent
+service, drawn as queued, and goes in once hc takes it (§9.6). An agent's
+messages go in in the order they were sent, each at most once: when hc's
+answer to a held one is lost, it counts as typed. A tool's text in a chat
+item is cut at 4 KB, with `truncated` set.

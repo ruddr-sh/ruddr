@@ -142,7 +142,7 @@ final class TranscriptService {
   /// has no live agent. Close it when done.
   Future<ChatTail?> follow(int chatId) async {
     final chat = chatOf(chatId);
-    final terminal = gateway.terminals[chat?.hcAddress];
+    final terminal = _terminalOf(chatId, gateway.terminals);
     if (chat == null || terminal == null || !terminal.live) return null;
     final path = terminal.labels['command.transcript'];
     final tail = ChatTail(
@@ -168,6 +168,16 @@ final class TranscriptService {
         _reconcile(terminal);
       case HcChanged(:final before, :final terminal):
         _reconcile(terminal);
+        final was = chatIdOf(before);
+        final now = chatIdOf(terminal);
+        if (was != now) {
+          // Another chat's terminal now: each chat's tails follow the
+          // terminal it has now, whether the path changed or not.
+          for (final chatId in [?was, ?now]) {
+            _retarget(chatId, gateway.terminals);
+          }
+          return;
+        }
         final path = terminal.labels['command.transcript'];
         if (path != null && path != before.labels['command.transcript']) {
           _switch(terminal, path);
@@ -184,18 +194,35 @@ final class TranscriptService {
   /// as after a `/clear` or a resume while the server was away, and ends
   /// the tails whose agent's terminal is gone.
   void _resyncTails(Map<String, HcTerminal> terminals) {
-    for (final MapEntry(key: chatId, value: tails) in _tails.entries.toList()) {
-      final terminal = terminals[chatOf(chatId)?.hcAddress];
-      final path = terminal?.labels['command.transcript'];
-      for (final tail in tails.toList()) {
-        if (terminal == null) {
-          unawaited(tail.close());
-        } else if (path != null && path != tail.path) {
-          final key = terminal.labels['command.session'] ?? path;
-          unawaited(tail.switchTo(key: key, path: path));
-        }
+    for (final chatId in _tails.keys.toList()) {
+      _retarget(chatId, terminals);
+    }
+  }
+
+  /// Moves [chatId]'s tails to the transcript of its agent's terminal among
+  /// [terminals], or ends them when it has none.
+  void _retarget(int chatId, Map<String, HcTerminal> terminals) {
+    final terminal = _terminalOf(chatId, terminals);
+    final path = terminal?.labels['command.transcript'];
+    for (final tail in _tails[chatId]?.toList() ?? <ChatTail>[]) {
+      if (terminal == null) {
+        unawaited(tail.close());
+      } else if (path != null && path != tail.path) {
+        final key = terminal.labels['command.session'] ?? path;
+        unawaited(tail.switchTo(key: key, path: path));
       }
     }
+  }
+
+  /// [chatId]'s agent's terminal among [terminals]: the one its row names,
+  /// else the live one labelled with it, as during a launch, before the row
+  /// has its address.
+  HcTerminal? _terminalOf(int chatId, Map<String, HcTerminal> terminals) {
+    final named = terminals[chatOf(chatId)?.hcAddress];
+    if (named != null && chatIdOf(named) == chatId) return named;
+    return terminals.values
+        .where((terminal) => terminal.live && chatIdOf(terminal) == chatId)
+        .firstOrNull;
   }
 
   void _switch(HcTerminal terminal, String path) {

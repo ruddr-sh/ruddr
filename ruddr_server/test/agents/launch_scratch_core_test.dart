@@ -229,21 +229,31 @@ void main() {
 
         group('when Codex is launched and reports nothing for 3 s,', () {
           late AgentView stopped;
+          late String launchedId;
           late bool live;
 
           setUpAll(() async {
+            // The fleet event that says so, watched before the launch; a
+            // deadline far past the 3 s, so a loaded machine still meets it.
+            final noStatus = agents
+                .watchFleet()
+                .firstWhere(
+                  (event) => event.agent?.stopped == AgentStop.noStatus,
+                )
+                .timeout(const Duration(seconds: 60));
             final launched = await agents.launch(
               LaunchRequest(kind: AgentKind.codex, cwd: core.home),
             );
-            await until(
-              () => agents.agents[launched.id]?.stopped == AgentStop.noStatus,
-            );
-            stopped = agents.agents[launched.id]!;
+            launchedId = launched.id;
+            stopped = (await noStatus).agent!;
             live = agents.gateway.terminals[launched.id]!.live;
           });
 
           test('then the fleet shows it stopped with no status.', () {
-            expect(stopped.stopped, AgentStop.noStatus);
+            expect(
+              (stopped.id, stopped.stopped),
+              (launchedId, AgentStop.noStatus),
+            );
           });
 
           test('then it is still live in hc for you to look at.', () {

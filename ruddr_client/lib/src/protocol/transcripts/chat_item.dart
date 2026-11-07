@@ -21,6 +21,7 @@ abstract class ChatItem
     required this.kind,
     this.messageId,
     this.text,
+    required this.truncated,
     this.toolName,
     this.toolCallId,
     this.toolSummary,
@@ -36,6 +37,7 @@ abstract class ChatItem
     required _it44mc1y.ChatItemKind kind,
     String? messageId,
     String? text,
+    required bool truncated,
     String? toolName,
     String? toolCallId,
     String? toolSummary,
@@ -54,6 +56,9 @@ abstract class ChatItem
       ),
       messageId: jsonSerialization['messageId'] as String?,
       text: jsonSerialization['text'] as String?,
+      truncated: _isc.BoolJsonExtension.fromJson(
+        jsonSerialization['truncated'],
+      ),
       toolName: jsonSerialization['toolName'] as String?,
       toolCallId: jsonSerialization['toolCallId'] as String?,
       toolSummary: jsonSerialization['toolSummary'] as String?,
@@ -74,7 +79,10 @@ abstract class ChatItem
   /// Groups the blocks of one assistant message.
   String? messageId;
 
+  /// A tool's text is cut at 4 KB, and [truncated] says so.
   String? text;
+
+  bool truncated;
 
   String? toolName;
 
@@ -105,6 +113,7 @@ abstract class ChatItem
     _it44mc1y.ChatItemKind? kind,
     String? messageId,
     String? text,
+    bool? truncated,
     String? toolName,
     String? toolCallId,
     String? toolSummary,
@@ -122,6 +131,7 @@ abstract class ChatItem
       'kind': kind.toJson(),
       if (messageId != null) 'messageId': messageId,
       if (text != null) 'text': text,
+      'truncated': truncated,
       if (toolName != null) 'toolName': toolName,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
@@ -141,6 +151,7 @@ abstract class ChatItem
       'kind': kind.toJson(),
       if (messageId != null) 'messageId': messageId,
       if (text != null) 'text': text,
+      'truncated': truncated,
       if (toolName != null) 'toolName': toolName,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
@@ -166,6 +177,7 @@ class _ChatItemImpl extends ChatItem {
     required _it44mc1y.ChatItemKind kind,
     String? messageId,
     String? text,
+    required bool truncated,
     String? toolName,
     String? toolCallId,
     String? toolSummary,
@@ -179,6 +191,7 @@ class _ChatItemImpl extends ChatItem {
          kind: kind,
          messageId: messageId,
          text: text,
+         truncated: truncated,
          toolName: toolName,
          toolCallId: toolCallId,
          toolSummary: toolSummary,
@@ -198,6 +211,7 @@ class _ChatItemImpl extends ChatItem {
     _it44mc1y.ChatItemKind? kind,
     Object? messageId = _Undefined,
     Object? text = _Undefined,
+    bool? truncated,
     Object? toolName = _Undefined,
     Object? toolCallId = _Undefined,
     Object? toolSummary = _Undefined,
@@ -212,6 +226,7 @@ class _ChatItemImpl extends ChatItem {
       kind: kind ?? this.kind,
       messageId: messageId is String? ? messageId : this.messageId,
       text: text is String? ? text : this.text,
+      truncated: truncated ?? this.truncated,
       toolName: toolName is String? ? toolName : this.toolName,
       toolCallId: toolCallId is String? ? toolCallId : this.toolCallId,
       toolSummary: toolSummary is String? ? toolSummary : this.toolSummary,
