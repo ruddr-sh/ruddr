@@ -357,6 +357,10 @@ class _NewChatHeader extends StatelessWidget {
 /// starts in, then the chip of what starts, each opening its menu. Given
 /// less room than both need, the folder chip gives way, its name ending in
 /// …, and the chip of what starts stays whole.
+///
+/// Each menu reads what it shows itself, so a choice shows in the frame it
+/// is made, in the phone's sheet too, which comes again with its chip only
+/// a frame later.
 class NewChatChips extends ConsumerWidget {
   const NewChatChips({super.key, required this.draft});
 
@@ -364,7 +368,6 @@ class NewChatChips extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final notifier = ref.read(newChatProvider.notifier);
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -381,8 +384,6 @@ class NewChatChips extends ConsumerWidget {
               onTap: toggle,
             ),
             panel: (context, close) => _FolderMenu(
-              folders: foldersOf(chats),
-              chosen: draft.folder,
               onChosen: (folder) {
                 notifier.moveTo(folder);
                 close();
@@ -396,22 +397,7 @@ class NewChatChips extends ConsumerWidget {
           // come with step 2.
           anchor: (context, toggle) =>
               HeaderChip(label: 'No role', onTap: toggle),
-          panel: (context, close) => MenuPanel(
-            width: 232,
-            children: [
-              const MenuItem(label: 'No role', chosen: true),
-              const MenuDivider(),
-              MenuItem(
-                label: 'Runs on',
-                trailing: Tabs<AgentKind>(
-                  values: AgentKind.values,
-                  chosen: draft.kind,
-                  labelOf: (kind) => kind.label,
-                  onChosen: notifier.runOn,
-                ),
-              ),
-            ],
-          ),
+          panel: (context, close) => const _RoleMenu(),
         ),
       ],
     );
@@ -420,39 +406,42 @@ class NewChatChips extends ConsumerWidget {
 
 /// The folder chip's menu: the chats' folders, the latest first, then
 /// Another folder…, a path you type, `~` for your home. With no folder known
-/// it is the path at once.
-class _FolderMenu extends StatefulWidget {
-  const _FolderMenu({
-    required this.folders,
-    required this.chosen,
-    required this.onChosen,
-  });
+/// it is the path at once. It reads the folders and the one chosen itself.
+class _FolderMenu extends ConsumerStatefulWidget {
+  const _FolderMenu({required this.onChosen});
 
-  final List<String> folders;
-  final String? chosen;
   final ValueChanged<String> onChosen;
 
   @override
-  State<_FolderMenu> createState() => _FolderMenuState();
+  ConsumerState<_FolderMenu> createState() => _FolderMenuState();
 }
 
-class _FolderMenuState extends State<_FolderMenu> {
-  late var _typing = widget.folders.isEmpty;
+class _FolderMenuState extends ConsumerState<_FolderMenu> {
+  late var _typing = _folders(ref.read(chatsProvider)).isEmpty;
+
+  /// The folder chosen, which stays while the menu goes with a chat that
+  /// started.
+  String? _chosen;
+
+  static List<String> _folders(AsyncValue<List<Chat>> chats) =>
+      foldersOf(chats.value ?? const <Chat>[]);
 
   @override
   Widget build(BuildContext context) {
+    final folders = _folders(ref.watch(chatsProvider));
+    if (ref.watch(newChatProvider) case final draft?) _chosen = draft.folder;
     return MenuPanel(
       // As wide as a path needs, so that Another folder… gives way to its
       // field in place.
       width: 300,
       children: [
-        for (final folder in widget.folders)
+        for (final folder in folders)
           MenuItem(
             label: projectOf(folder),
-            chosen: folder == widget.chosen,
+            chosen: folder == _chosen,
             onTap: () => widget.onChosen(folder),
           ),
-        if (widget.folders.isNotEmpty) const MenuDivider(),
+        if (folders.isNotEmpty) const MenuDivider(),
         Fold(
           child: _typing
               ? null
@@ -462,6 +451,42 @@ class _FolderMenuState extends State<_FolderMenu> {
                 ),
         ),
         Fold(child: _typing ? _PathField(onChosen: widget.onChosen) : null),
+      ],
+    );
+  }
+}
+
+/// The role chip's menu: no role this round, then what it runs on, Claude
+/// or Codex, which it reads itself.
+class _RoleMenu extends ConsumerStatefulWidget {
+  const _RoleMenu();
+
+  @override
+  ConsumerState<_RoleMenu> createState() => _RoleMenuState();
+}
+
+class _RoleMenuState extends ConsumerState<_RoleMenu> {
+  /// What it runs on, which stays while the menu goes with a chat that
+  /// started.
+  var _kind = AgentKind.claude;
+
+  @override
+  Widget build(BuildContext context) {
+    if (ref.watch(newChatProvider) case final draft?) _kind = draft.kind;
+    return MenuPanel(
+      width: 232,
+      children: [
+        const MenuItem(label: 'No role', chosen: true),
+        const MenuDivider(),
+        MenuItem(
+          label: 'Runs on',
+          trailing: Tabs<AgentKind>(
+            values: AgentKind.values,
+            chosen: _kind,
+            labelOf: (kind) => kind.label,
+            onChosen: ref.read(newChatProvider.notifier).runOn,
+          ),
+        ),
       ],
     );
   }

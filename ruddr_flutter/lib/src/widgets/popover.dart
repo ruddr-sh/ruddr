@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/form_factor.dart';
@@ -17,11 +20,17 @@ import 'touch_target.dart';
 /// composer keeps it while a header chip's menu is open (the shell page,
 /// new).
 ///
-/// On the phone it is a sheet instead, which rises from the screen's foot
-/// over the scrim, standing on the keyboard when one is up, and goes back
-/// down as it closes: on a tap outside it, a swipe down, which it follows,
-/// Back or Escape. One that needs more room than it has stops 72 px under
-/// the system's bar, where the control that opened it stays in sight.
+/// On the phone it is a sheet instead, a route of its own, so that a screen
+/// reader reads only it while it's open, not what is under its scrim. It
+/// rises from the screen's foot over the scrim, standing on the keyboard
+/// when one is up, and goes back down as it closes: on a tap outside it, a
+/// swipe down, which it follows, Back or Escape. A menu that scrolls hands
+/// it a pull past its top. One that needs more room than it has stops 72 px
+/// under the system's bar, where the control that opened it stays in sight.
+///
+/// Being a route of its own, the sheet's panel comes again a frame after the
+/// control that opened it does: a panel that changes while it's open reads
+/// what it shows itself, as the new chat's menus do.
 class Popover extends StatefulWidget {
   const Popover({
     super.key,
@@ -46,8 +55,7 @@ class Popover extends StatefulWidget {
 
   /// Whether [context] is in a popover's sheet, as on the phone, whose panel
   /// spans the screen and stands on its foot.
-  static bool inSheet(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_Sheet>() != null;
+  static bool inSheet(BuildContext context) => _Sheet.of(context) != null;
 
   @override
   State<Popover> createState() => _PopoverState();
@@ -62,14 +70,8 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     });
   late final _growing = Motion.curved(_growth);
 
-  /// Where the phone's sheet is: below the screen's foot, risen, or on its
-  /// way between.
-  late final _rising = _growth.drive(
-    Tween(begin: const Offset(0, 1), end: Offset.zero),
-  );
-
-  /// The phone's sheet, whose height a swipe moves it by.
-  final _sheet = GlobalKey();
+  /// The phone's sheet while it shows: rising, risen, or going back down.
+  _SheetRoute? _sheet;
 
   /// What had the focus when it opened, which has it back if the popover
   /// took it, as a field in it does.
@@ -100,24 +102,44 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
   }
 
   @override
+  void deactivate() {
+    // The sheet stops reading it, whose context can't be looked up from here
+    // on, and shows what it last built until it comes back, if it does.
+    // Gone for good, it takes the sheet with it (see dispose).
+    _sheet?._popover = null;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _sheet?._popover = this;
+  }
+
+  @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_escape);
+    _sheet?.leave();
     _growing.dispose();
     _growth.dispose();
     super.dispose();
   }
 
   bool get _open =>
+      (_sheet?.open ?? false) ||
       _portal.isShowing && _growth.status != AnimationStatus.reverse;
 
   void _toggle() => _open ? _close() : _show();
 
   void _show() {
     _returnTo = FocusManager.instance.primaryFocus;
-    setState(_portal.show);
     if (_asSheet) {
-      _rise();
+      // One going back down rises again from where it is.
+      final from = _sheet?.handOver() ?? 0.0;
+      final sheet = _sheet = _SheetRoute(this, from: from, motion: _motion);
+      unawaited(Navigator.of(context).push(sheet));
     } else {
+      setState(_portal.show);
       _growth.forward();
     }
     HardwareKeyboard.instance.addHandler(_escape);
@@ -133,57 +155,22 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
         FocusManager.instance.primaryFocus != back) {
       back.requestFocus();
     }
-    if (_asSheet) {
-      // From where a swipe left it. While it goes, a tap and Back reach
-      // what is under it.
-      _growth.animateBack(0, duration: _motion.medium, curve: Motion.curve);
-      setState(() {});
-    } else {
-      _growth.reverse();
+    if (_sheet case final sheet? when sheet.open) {
+      sheet.fall();
+      return;
     }
+    _growth.reverse();
     // A reverse that takes no time doesn't report it ended.
     if (_growth.isDismissed) _hide();
   }
 
-  /// Raises the sheet to its place, from wherever it is.
-  void _rise() =>
-      _growth.animateTo(1, duration: _motion.medium, curve: Motion.curve);
-
-  /// How far below its place a swipe of [by] takes the sheet, as a share
-  /// of its height.
-  double? _swiped(double by) {
-    final height = _sheet.currentContext?.size?.height;
-    if (height == null || height == 0) return null;
-    return by / height;
+  /// [sheet] has left the navigator, gone back down or taken off with what
+  /// was under it.
+  void _sheetGone(_SheetRoute sheet) {
+    if (!identical(_sheet, sheet)) return;
+    _sheet = null;
+    HardwareKeyboard.instance.removeHandler(_escape);
   }
-
-  /// The sheet follows a swipe down, and closes when it gets to the foot.
-  void _swipe(DragUpdateDetails details) {
-    if (!_open) return;
-    final share = _swiped(details.primaryDelta!);
-    if (share == null) return;
-    final to = _growth.value - share;
-    if (to <= 0) {
-      _close();
-    } else {
-      _growth.value = to;
-    }
-  }
-
-  /// Let go, the sheet closes when it was flung down or swiped past its
-  /// half, and settles back otherwise.
-  void _let(DragEndDetails details) {
-    if (!_open) return;
-    if (details.velocity.pixelsPerSecond.dy > _fling || _growth.value < .5) {
-      _close();
-    } else {
-      _rise();
-    }
-  }
-
-  /// How fast a swipe down closes the sheet however far it went, in logical
-  /// px a second: Material's bottom sheet's.
-  static const _fling = 700.0;
 
   void _hide() {
     if (!_portal.isShowing) return;
@@ -202,57 +189,312 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    // The sheet, a route built apart from here, comes again after this
+    // frame with what it shows.
+    _sheet?.refresh(_motion);
     return CompositedTransformTarget(
       link: _link,
       child: OverlayPortal(
         controller: _portal,
-        overlayChildBuilder: (context) => _asSheet
-            ? _buildSheet(context)
-            : CompositedTransformFollower(
-                link: _link,
-                targetAnchor: Alignment.bottomLeft,
-                offset: Offset(0, widget.gap),
-                child: Align(
+        overlayChildBuilder: (context) => CompositedTransformFollower(
+          link: _link,
+          targetAnchor: Alignment.bottomLeft,
+          offset: Offset(0, widget.gap),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: TapRegion(
+              groupId: this,
+              onTapOutside: (_) => _close(),
+              child: FadeTransition(
+                opacity: _growing,
+                child: ScaleTransition(
+                  scale: _growing,
                   alignment: Alignment.topLeft,
-                  child: TapRegion(
-                    groupId: this,
-                    onTapOutside: (_) => _close(),
-                    child: FadeTransition(
-                      opacity: _growing,
-                      child: ScaleTransition(
-                        scale: _growing,
-                        alignment: Alignment.topLeft,
-                        child: widget.panel(context, _close),
-                      ),
-                    ),
-                  ),
+                  child: widget.panel(context, _close),
                 ),
               ),
+            ),
+          ),
+        ),
         child: TapRegion(groupId: this, child: widget.anchor(context, _toggle)),
       ),
     );
   }
+}
+
+/// The phone's sheet: a route of its own over the scrim, whose barrier keeps
+/// what is under it from screen readers, and which leaves the focus where it
+/// was. It rises from the screen's foot and goes back down on the one curve
+/// (motion.md's phone row), and follows a swipe, or a pull past the top of
+/// a menu that scrolls.
+class _SheetRoute extends PopupRoute<void> {
+  _SheetRoute(this._popover, {required this._from, required this._motion})
+    : super(requestFocus: false);
+
+  /// What opened it, while it is in the tree, until it leaves.
+  _PopoverState? _popover;
+
+  /// Where it rises from: the foot, or where one going back down was.
+  final double _from;
+
+  Motion _motion;
+
+  /// The sheet, whose height a swipe moves it by.
+  final _sheet = GlobalKey();
+
+  /// Its menu's scroll, which hands it a pull past the menu's top.
+  late final _scroll = _SheetScroll(this);
+
+  /// Counts the times what it shows comes again (see [refresh]).
+  final _shown = ValueNotifier(0);
+  var _refreshing = false;
+
+  /// The themes between the navigator and what opened it, and the panel,
+  /// as last built while what opened it was there.
+  CapturedThemes? _themes;
+  Widget? _panel;
+
+  var _gone = false;
 
   /// The scrim a sheet that needs more room than it has leaves above it,
   /// under the system's bar: Material's gap, which keeps the control that
   /// opened it in sight, where a tap closes it.
   static const _gap = 72.0;
 
-  /// The phone's sheet over the scrim, at the screen's foot.
-  Widget _buildSheet(BuildContext context) {
-    final scrim = Palette.of(context).scrim;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    return PopScope(
-      // Back closes it before it goes back.
-      canPop: !_open,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _close();
+  /// How fast a swipe down closes the sheet however far it went, in logical
+  /// px a second: Material's bottom sheet's.
+  static const _fling = 700.0;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  Duration get transitionDuration => _motion.medium;
+
+  @override
+  Duration get reverseTransitionDuration => _motion.medium;
+
+  /// Whether it is open: rising or risen, not going back down.
+  bool get open => isActive && (controller?.isForwardOrCompleted ?? false);
+
+  /// Whether it is below its place: rising, pulled down, settling back, or
+  /// going back down. A pull on it then is its own.
+  bool get below => !open || controller!.value < 1;
+
+  @override
+  AnimationController createAnimationController() =>
+      super.createAnimationController()..value = _from;
+
+  @override
+  TickerFuture didPush() {
+    super.didPush();
+    // From where it starts, on the one curve, as long as its fall.
+    return controller!.animateTo(
+      1,
+      duration: _motion.medium,
+      curve: Motion.curve,
+    );
+  }
+
+  @override
+  bool didPop(void result) {
+    final popped = super.didPop(result);
+    // From where a swipe left it, on the one curve, as long as its rise.
+    // Popped, it lets Back and a tap reach what is under it as it goes.
+    if (!controller!.isDismissed) {
+      controller!.animateBack(0, duration: _motion.medium, curve: Motion.curve);
+    }
+    return popped;
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    _popover?._sheetGone(this);
+    _scroll.dispose();
+    _shown.dispose();
+    super.dispose();
+  }
+
+  /// Goes back down: popped when it's on top, or gone at once from under
+  /// another.
+  void fall() {
+    if (!open) return;
+    if (isCurrent) {
+      navigator!.pop();
+    } else {
+      navigator!.removeRoute(this);
+    }
+  }
+
+  /// Where it is as it goes back down, for one rising again in its place,
+  /// which it leaves to at once.
+  double handOver() {
+    final at = controller!.value;
+    if (!isActive && !controller!.isDismissed) {
+      controller!.stop();
+      navigator!.finalizeRoute(this);
+    }
+    return at;
+  }
+
+  /// What opened it is gone: it leaves at once if open, after this frame,
+  /// as a route can't leave the navigator while the tree is being built.
+  void leave() {
+    _popover = null;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!_gone && isActive) navigator!.removeRoute(this);
+    });
+  }
+
+  /// What it shows comes again with what opened it, after this frame: a
+  /// route can't be built again from another's build, nor from its layout,
+  /// where the new chat's header builds its chips.
+  void refresh(Motion motion) {
+    _motion = motion;
+    if (_refreshing) return;
+    _refreshing = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _refreshing = false;
+      if (!_gone) _shown.value++;
+    });
+  }
+
+  void _close() {
+    if (_popover case final popover?) {
+      popover._close();
+    } else {
+      fall();
+    }
+  }
+
+  /// Takes the sheet down by [delta], as a swipe of it does, or back up by
+  /// a negative one, and closes it once it gets to the foot. Returns what of
+  /// [delta] it doesn't take: what goes back up past its place.
+  double follow(double delta) {
+    if (!open) return 0;
+    final height = _sheet.currentContext?.size?.height;
+    if (height == null || height == 0) return delta;
+    final to = controller!.value - delta / height;
+    if (to <= 0) {
+      _close();
+      return 0;
+    }
+    // Which stops at its place.
+    controller!.value = to;
+    return to > 1 ? (1 - to) * height : 0;
+  }
+
+  /// Let go at [velocity], in logical px a second down, the sheet closes
+  /// when flung down or swiped past its half, and settles back otherwise.
+  void let(double velocity) {
+    if (!open) return;
+    if (velocity > _fling || controller!.value < .5) {
+      _close();
+    } else {
+      controller!.animateTo(1, duration: _motion.medium, curve: Motion.curve);
+    }
+  }
+
+  /// [child] in the themes between the navigator and what opened it, such
+  /// as the type a frame's ground sets.
+  Widget _themed(Widget child) {
+    if (_popover case final popover? when popover.mounted) {
+      _themes = InheritedTheme.capture(
+        from: popover.context,
+        to: navigator!.context,
+      );
+    }
+    return _themes?.wrap(child) ?? child;
+  }
+
+  Widget _buildPanel(BuildContext context) {
+    if (_popover case final popover? when popover.mounted) {
+      _panel = popover.widget.panel(context, _close);
+    }
+    return _panel ?? const SizedBox.shrink();
+  }
+
+  @override
+  Widget buildModalBarrier() => _themed(
+    Builder(
+      builder: (context) {
+        final scrim = Palette.of(context).scrim;
+        final animation = this.animation!;
+        // Going back down, it lets a tap through to what is under it.
+        return ListenableBuilder(
+          listenable: animation,
+          builder: (context, barrier) => IgnorePointer(
+            ignoring: !animation.isForwardOrCompleted,
+            child: barrier,
+          ),
+          child: AnimatedModalBarrier(
+            color: animation.drive(
+              ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
+            ),
+            onDismiss: _close,
+          ),
+        );
       },
-      child: IgnorePointer(
-        ignoring: !_open,
-        // Screen readers find the sheet right after the chip that opened
-        // it, so the scrim, which hides what is drawn before it, hides only
-        // what is in here: hiding the chip hid the sheet too.
+    ),
+  );
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => _SheetPage(route: this);
+}
+
+/// The sheet, at the screen's foot.
+class _SheetPage extends StatefulWidget {
+  const _SheetPage({required this.route});
+
+  final _SheetRoute route;
+
+  @override
+  State<_SheetPage> createState() => _SheetPageState();
+}
+
+class _SheetPageState extends State<_SheetPage> {
+  /// Where the sheet is: below the screen's foot, risen, or on its way
+  /// between.
+  late final _rising = widget.route.animation!.drive(
+    Tween(begin: const Offset(0, 1), end: Offset.zero),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.route._shown.addListener(_again);
+  }
+
+  @override
+  void dispose() {
+    widget.route._shown.removeListener(_again);
+    super.dispose();
+  }
+
+  void _again() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final route = widget.route;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return route._themed(
+      PopScope(
+        // Back closes it before it goes back.
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) route._close();
+        },
         child: Semantics(
           container: true,
           // The screen it spans, under a window's title bar when one stands
@@ -267,16 +509,10 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
                 screen.maxHeight -
                     keyboard -
                     MediaQuery.paddingOf(context).top -
-                    _gap,
+                    _SheetRoute._gap,
               );
               return Stack(
                 children: [
-                  AnimatedModalBarrier(
-                    color: _growth.drive(
-                      ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
-                    ),
-                    onDismiss: _close,
-                  ),
                   Positioned(
                     left: 0,
                     right: 0,
@@ -286,12 +522,15 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
                       child: SlideTransition(
                         position: _rising,
                         child: GestureDetector(
-                          onVerticalDragUpdate: _swipe,
-                          onVerticalDragEnd: _let,
+                          onVerticalDragUpdate: (details) =>
+                              route.follow(details.primaryDelta!),
+                          onVerticalDragEnd: (details) =>
+                              route.let(details.velocity.pixelsPerSecond.dy),
                           child: _Sheet(
+                            scroll: route._scroll,
                             child: KeyedSubtree(
-                              key: _sheet,
-                              child: widget.panel(context, _close),
+                              key: route._sheet,
+                              child: route._buildPanel(context),
                             ),
                           ),
                         ),
@@ -308,18 +547,104 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Marks a popover's panel as the phone's sheet.
+/// Marks a popover's panel as the phone's sheet, with the scroll that hands
+/// the sheet a pull past its menu's top.
 class _Sheet extends InheritedWidget {
-  const _Sheet({required super.child});
+  const _Sheet({required this.scroll, required super.child});
+
+  final ScrollController scroll;
+
+  static _Sheet? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Sheet>();
 
   @override
-  bool updateShouldNotify(_Sheet oldWidget) => false;
+  bool updateShouldNotify(_Sheet oldWidget) => scroll != oldWidget.scroll;
+}
+
+/// A sheet's menu's scroll, which hands [sheet] a pull down past the menu's
+/// top.
+class _SheetScroll extends ScrollController {
+  _SheetScroll(this.sheet);
+
+  final _SheetRoute sheet;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _SheetScrollPosition(
+    sheet: sheet,
+    physics: physics,
+    context: context,
+    initialPixels: initialScrollOffset,
+    keepScrollOffset: keepScrollOffset,
+    oldPosition: oldPosition,
+    debugLabel: debugLabel,
+  );
+}
+
+/// Where a sheet's menu is scrolled. What of a pull down goes past its top
+/// takes the sheet down with the finger instead, in the same move, and until
+/// the sheet is back in its place, however many pulls that takes, a pull is
+/// the sheet's: it settles or closes on letting go as a swipe of the sheet
+/// does, and what of it goes back up past the sheet's place scrolls the menu.
+class _SheetScrollPosition extends ScrollPositionWithSingleContext {
+  _SheetScrollPosition({
+    required this.sheet,
+    required super.physics,
+    required super.context,
+    super.initialPixels,
+    super.keepScrollOffset,
+    super.oldPosition,
+    super.debugLabel,
+  });
+
+  final _SheetRoute sheet;
+
+  /// Whether the pull going on moves the sheet rather than the menu.
+  var _moving = false;
+
+  @override
+  Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
+    // One that starts with the sheet below its place, as it settles back,
+    // is the sheet's from the first move.
+    _moving = sheet.below;
+    return super.drag(details, dragCancelCallback);
+  }
+
+  @override
+  void applyUserOffset(double delta) {
+    var rest = delta;
+    if (!_moving && rest > 0) {
+      final toTop = math.max(0.0, pixels - minScrollExtent);
+      if (rest > toTop) {
+        if (toTop > 0) super.applyUserOffset(toTop);
+        rest -= toTop;
+        _moving = true;
+      }
+    }
+    if (_moving) {
+      rest = sheet.follow(rest);
+      _moving = sheet.below;
+    }
+    if (rest != 0) super.applyUserOffset(rest);
+  }
+
+  @override
+  void goBallistic(double velocity) {
+    if (!_moving) return super.goBallistic(velocity);
+    _moving = false;
+    // The scroll's velocity runs up the menu; the sheet's, down the screen.
+    sheet.let(-velocity);
+    goIdle();
+  }
 }
 
 /// A menu's panel (app.css's `.menu`): the surface, outlined and floating.
 /// In the phone's sheet it spans the screen, which gives it its width, with
 /// its top corners rounded, and its items scroll when they need more room
-/// than the sheet has.
+/// than the sheet has, a pull past their top taking the sheet down.
 class MenuPanel extends StatelessWidget {
   const MenuPanel({super.key, this.width, required this.children});
 
@@ -331,7 +656,7 @@ class MenuPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final sheet = Popover.inSheet(context);
+    final sheet = _Sheet.of(context);
     Widget items = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -339,14 +664,20 @@ class MenuPanel extends StatelessWidget {
     );
     if (width == null) items = IntrinsicWidth(child: items);
     // Not the screen's own scroll, whose controller would move it too, as a
-    // tap on the status bar does on iOS.
-    if (sheet) items = SingleChildScrollView(primary: false, child: items);
+    // tap on the status bar does on iOS, but the sheet's.
+    if (sheet != null) {
+      items = SingleChildScrollView(
+        primary: false,
+        controller: sheet.scroll,
+        child: items,
+      );
+    }
     return Container(
       width: width,
       constraints: const BoxConstraints(minWidth: 216),
       // In the phone's sheet, its ground runs under the system's bar at the
       // screen's foot.
-      padding: sheet
+      padding: sheet != null
           ? EdgeInsets.fromLTRB(
               4,
               4,
@@ -356,7 +687,7 @@ class MenuPanel extends StatelessWidget {
           : const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: sheet
+        borderRadius: sheet != null
             ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
             : BorderRadius.circular(Radii.float),
         border: Border.all(color: palette.line),

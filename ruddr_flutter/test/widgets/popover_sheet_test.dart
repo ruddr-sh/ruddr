@@ -41,9 +41,9 @@ final pathField = find.descendant(
   matching: find.byType(EditableText),
 );
 
-/// The scrim a sheet stands over.
+/// The scrim a sheet stands over, its route's barrier.
 final scrim = find.descendant(
-  of: find.byType(Popover),
+  of: find.byType(AnimatedModalBarrier),
   matching: find.byType(ModalBarrier),
 );
 

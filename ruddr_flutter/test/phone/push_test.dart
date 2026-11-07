@@ -332,7 +332,7 @@ void main() {
         expect(
           tester.getRect(
             find.descendant(
-              of: find.byType(Popover),
+              of: find.byType(AnimatedModalBarrier),
               matching: find.byType(ModalBarrier),
             ),
           ),
