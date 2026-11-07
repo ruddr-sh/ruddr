@@ -16,6 +16,8 @@ launched, which carry `COMMAND_AGENT=1`; every other session ignores them.
   `expired` and gives no decision, so Claude shows its own dialog.
 - Codex reads hooks from `~/.codex/hooks.json` only:
   `dart run bin/install_codex_hooks.dart` adds the `SessionStart` entry there.
-  Run it only with the owner's OK.
+  Run it only with the owner's OK. The entry runs `on-session-start.sh` from
+  `COMMAND_HOOKS` too, so it names no folder, and in a Codex without it, one
+  the server didn't launch, it reads the hook's input and does nothing.
 
 Dependencies: `sh`, `jq` and `hc`.

@@ -5,6 +5,8 @@ client is `../command_client`.
 
 ## Run
 
+By hand, from this folder:
+
 ```sh
 dart bin/main.dart --apply-migrations
 ```
@@ -13,7 +15,42 @@ The development run mode serves the API on 127.0.0.1:8740 only (SPEC §14):
 `lib/src/loopback.dart` turns Serverpod's bind on every interface into the
 loopback. Windows reaches it as `http://localhost:8740`. `GET /readyz` answers
 200 once the server and its database are up. The database is
-`command_dev.db`, next to `config/`.
+`command_dev.db`, next to `config/`. The server finds hc's core as the `hc`
+CLI does (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`),
+and never starts one (§9.1).
+
+`--mode production` runs it as the service does, with
+`config/production.yaml`: the same address, and `command.db` in the folder
+it runs from.
+
+## Run as a service
+
+`command-server.service` is a systemd user unit (SPEC §16): the server built
+for production (`--mode production`, `config/production.yaml`), on
+127.0.0.1:8740, its migrations applied at each start, restarted when it
+fails, and started with your session. It gets the environment systemd gives
+it, never a shell's (§9.1), and reconnects to hc's core with backoff, so the
+two start in any order.
+
+```sh
+tool/install_service.sh   # build, write the unit, enable and (re)start it
+tool/remove_service.sh    # stop, disable and remove it; the database stays
+```
+
+Only you run these, or the coordinator with your OK; agents never do. Run
+`install_service.sh` again after an update. It builds the server and copies
+its files into `build.new/` beside the running service first, and stops the
+service only to swap the new set in, then starts it: a failed build or copy
+leaves the service as it was, and says so. systemd can't run a program whose
+path holds a quote, a backslash or a control character, so the script
+refuses such a folder before changing anything.
+
+The service runs from its own folder, `$XDG_DATA_HOME/command` (by default
+`~/.local/share/command`): the built server in `bundle/`, copies of
+`config/production.yaml`, `migrations/` and `hooks/`, and the database,
+`command.db`, which reinstalls and removal keep. Its log is the journal:
+`journalctl --user -u command-server`. `systemctl --user status
+command-server` shows how it runs.
 
 ## Generate and migrate
 
@@ -34,6 +71,12 @@ dart test
 ```
 
 Tests take free ports, never 8080 to 8082 or 8740 to 8742.
+
+`dart test -P service` runs the tests tagged `service`: the install script
+built for real into scratch folders with a fake `systemctl`, and the unit's
+command run as systemd would start it, on a free port. The scripts' own tests
+use fakes for `dart` and `systemctl` and check the unit with an offline
+`systemd-analyze verify`; nothing reaches your systemd.
 
 `dart test -P hc` also runs the tests tagged `hc`, which start a scratch hc
 core of their own (`test/hc/support/scratch_core.dart`): their own
@@ -66,7 +109,9 @@ watchers as an information line, live only.
 
 Codex reads its hooks from `~/.codex/hooks.json` only:
 `dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
-run only with the owner's OK (`hooks/README.md`).
+run only with the owner's OK (`hooks/README.md`). The entry runs the hook in
+`$COMMAND_HOOKS`, which the launch sets, so it reaches the service's copy or
+a checkout's alike, and does nothing in a Codex the server didn't launch.
 
 ## Transcripts
 

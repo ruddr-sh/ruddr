@@ -1,6 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+/// The command Codex's `SessionStart` entry runs (SPEC §8.2): the hook in
+/// `$COMMAND_HOOKS`, the folder the server sets at each launch, so it follows
+/// the server whether it runs as the service or from a checkout. In a Codex
+/// the server didn't launch, it reads the hook's input and does nothing.
+const codexSessionStartCommand =
+    r'test -n "$COMMAND_HOOKS" && exec "$COMMAND_HOOKS/on-session-start.sh"; '
+    'cat >/dev/null';
+
 /// What [installCodexSessionStartHook] did.
 enum CodexHookInstall {
   /// It added the entry.
