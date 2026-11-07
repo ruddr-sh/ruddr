@@ -9,6 +9,7 @@ Usage:
   team.py status
   team.py rest <role>
   team.py land <role> <patch> <commit message> [--tests <role> <patch>] [--reviewed <sha256>]
+               [--with <role> <patch> [--tests <role> <patch>] [--reviewed <sha256>]]...
   team.py stop <role>
 
 Agents: opus-max, opus-xhigh, astra and terra (AGENTS below).
@@ -37,9 +38,12 @@ the coordinator.
 `land` stages exactly a member's unit patch, commits and pushes it, then sends
 the member `committed <unit> as <sha>`. `--tests` takes the unit's tests from a
 second member's patch, in place of the first patch's, and that member gets the
-line too. It refuses a patch written after its member's last mail, a first patch
-whose sha256 does not start with `--reviewed`, a test patch that changes anything
-but tests, and an index that already holds staged changes.
+line too. `--with` adds another member's unit to the same commit, for units
+that pass their gate only together, such as a server unit that adds a kind and
+the app unit that reads it; `--tests` and `--reviewed` belong to the unit named
+before them. It refuses a patch written after its member's last mail, a patch
+whose sha256 does not start with its `--reviewed`, a test patch that changes
+anything but tests, and an index that already holds staged changes.
 
 `rest` sends `/compact` to a member that isn't working. `stop` kills and removes
 a member's terminal once its role is done for the branch.
@@ -366,66 +370,83 @@ def is_test(name):
     return 'test' in parts or 'integration_test' in parts or name.endswith('_test.dart')
 
 
-def land(role, patch, message, reviewed=None, tests=None):
-    """Commits exactly a member's gated unit, pushes it and tells the members.
+def land(units, message):
+    """Commits exactly the members' gated units as one commit, pushes it and
+    tells the members.
 
-    Each patch must be the one its member reported: a patch written after its
-    member's last mail was changed after the gate. With `reviewed`, the first
-    patch's sha256 must start with the hash the review passed. With `tests`, the
-    commit takes every test file from a second member's patch, which may hold
-    nothing else, and none from the first. Nothing is sent when a step fails.
+    Each unit is a member's patch. Several land as one commit when none passes
+    its gate alone, such as a server unit that adds a kind and the app unit that
+    reads it. Each patch must be the one its member reported: a patch written
+    after its member's last mail was changed after the gate. With `reviewed`, a
+    unit's sha256 must start with the hash its review passed. With `tests`, the
+    commit takes every test file of that unit from a second member's patch,
+    which may hold nothing else, and none from the unit's own. Nothing is sent
+    when a step fails.
     """
     roster = load()
-    patches = [(role, patch)] + ([tests] if tests else [])
-    addresses = [member(roster, author)['address'] for author, _ in patches]
-    for author, reported in patches:
+    # Who gets the line: each unit's author goes on to its next unit, and each
+    # tests' author has nothing to do.
+    recipients = []
+    for unit in units:
+        recipients.append((unit['role'], unit['patch'], False))
+        if unit.get('tests'):
+            recipients.append((*unit['tests'], True))
+    addresses = [member(roster, author)['address'] for author, _, _ in recipients]
+    for author, reported, _ in recipients:
         path = Path(reported)
         if not path.is_file():
             fail(f'no patch at {reported}')
         if not mail_path(author).exists() or path.stat().st_mtime > mail_time(author):
             fail(f'{reported} changed after {author}\'s last mail; land only the patch it reported')
-    path = Path(patch).resolve()
-    unit = path.stem.upper()
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if reviewed is None:
-        print(f'{patch}: sha256 {digest[:16]}, not checked against a review')
-    elif len(reviewed) < 8 or not digest.startswith(reviewed.lower()):
-        fail(f'{patch} has sha256 {digest[:16]}, not the reviewed {reviewed}; land what passed, or check the '
-             'change since the review yourself and land without --reviewed')
-    replaced = []
-    if tests:
-        outside = [name for name in touched(tests[1]) if not is_test(name)]
-        if outside:
-            fail(f'{tests[1]} changes more than tests: {", ".join(outside)}')
-        replaced = [name for name in touched(patch) if is_test(name)]
+    plans = []
+    for unit in units:
+        patch, reviewed, tests = unit['patch'], unit.get('reviewed'), unit.get('tests')
+        path = Path(patch).resolve()
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if reviewed is None:
+            print(f'{patch}: sha256 {digest[:16]}, not checked against a review')
+        elif len(reviewed) < 8 or not digest.startswith(reviewed.lower()):
+            fail(f'{patch} has sha256 {digest[:16]}, not the reviewed {reviewed}; land what passed, or check the '
+                 'change since the review yourself and land without --reviewed')
+        replaced = []
+        if tests:
+            outside = [name for name in touched(tests[1]) if not is_test(name)]
+            if outside:
+                fail(f'{tests[1]} changes more than tests: {", ".join(outside)}')
+            replaced = [name for name in touched(patch) if is_test(name)]
+        plans.append((patch, path, tests, replaced))
     if git('diff', '--cached', '--quiet').returncode:
-        fail('the index holds staged changes; land stages only the unit, so commit or unstage them first')
+        fail('the index holds staged changes; land stages only the units, so commit or unstage them first')
 
-    applied = git('apply', '--cached', *(f'--exclude={name}' for name in replaced), str(path))
-    if applied.returncode:
-        fail(f'{patch} does not apply to HEAD: {applied.stderr.strip()}')
-    if tests:
-        applied = git('apply', '--cached', str(Path(tests[1]).resolve()))
+    for patch, path, tests, replaced in plans:
+        applied = git('apply', '--cached', *(f'--exclude={name}' for name in replaced), str(path))
         if applied.returncode:
             git('reset', '--quiet')
-            fail(f'{tests[1]} does not apply to HEAD, and the index is unstaged again: {applied.stderr.strip()}')
-        print(f'{tests[1]}: the unit\'s tests, in place of the {len(replaced)} test files in {patch}')
+            fail(f'{patch} does not apply to HEAD, and the index is unstaged again: {applied.stderr.strip()}')
+        if tests:
+            applied = git('apply', '--cached', str(Path(tests[1]).resolve()))
+            if applied.returncode:
+                git('reset', '--quiet')
+                fail(f'{tests[1]} does not apply to HEAD, and the index is unstaged again: {applied.stderr.strip()}')
+            print(f'{tests[1]}: the unit\'s tests, in place of the {len(replaced)} test files in {patch}')
     committed = git('commit', '--quiet', '--message', message)
     if committed.returncode:
         git('reset', '--quiet')
         fail(f'the commit failed and the index is unstaged again: {(committed.stderr or committed.stdout).strip()}')
     sha = git('rev-parse', '--short', 'HEAD').stdout.strip()
     print(git('show', '--stat', '--format=%h %s (parent %p)', 'HEAD').stdout.rstrip(), flush=True)
+    names = ' and '.join(Path(unit['patch']).stem.upper() for unit in units)
 
     pushed = git('push', '--quiet')
     if pushed.returncode:
         reason = '\n'.join(line for line in pushed.stderr.splitlines() if not line.startswith('hint:'))
         fail(f'{sha} is committed but the push failed: {reason.strip()}\n'
-             f'push it, then send {" and ".join(author for author, _ in patches)} "committed {unit} as {sha}"')
+             f'push it, then send {" and ".join(author for author, _, _ in recipients)} '
+             f'"committed {names} as {sha}"')
 
     undelivered = 0
-    for index, ((author, _), address) in enumerate(zip(patches, addresses)):
-        result = hc('send', address, f'committed {unit} as {sha}', check=False)
+    for (author, _, fyi), address in zip(recipients, addresses):
+        result = hc('send', address, f'committed {names} as {sha}', check=False)
         if result.returncode:
             print(f'{author} did not take the line: {(result.stderr or result.stdout).strip()}', file=sys.stderr)
             undelivered += 1
@@ -433,25 +454,28 @@ def land(role, patch, message, reviewed=None, tests=None):
         found = roster['members'][author]
         found['line'] = time.time()
         found['seen'] = max(found.get('seen', 0.0), mail_time(author))
-        # The unit's author goes on to its next unit; the tests' author has nothing to do.
-        found['fyi'] = index > 0
+        found['fyi'] = fyi
     save(roster)
     if undelivered:
         sys.exit(1)
 
 
-def land_options(options):
-    parsed = {}
+def land_units(role, patch, options):
+    """The units a land names: its first, then one per `--with`. `--reviewed`
+    and `--tests` belong to the unit named before them."""
+    units = [{'role': role, 'patch': patch}]
     while options:
         match options:
             case ['--reviewed', reviewed, *options]:
-                parsed['reviewed'] = reviewed
-            case ['--tests', role, patch, *options]:
-                parsed['tests'] = (role, patch)
+                units[-1]['reviewed'] = reviewed
+            case ['--tests', author, tests, *options]:
+                units[-1]['tests'] = (author, tests)
+            case ['--with', author, unit, *options]:
+                units.append({'role': author, 'patch': unit})
             case _:
                 print(__doc__, file=sys.stderr)
                 sys.exit(64)
-    return parsed
+    return units
 
 
 def main(args):
@@ -473,7 +497,7 @@ def main(args):
         case ['rest', role]:
             rest(role)
         case ['land', role, patch, message, *options]:
-            land(role, patch, message, **land_options(options))
+            land(land_units(role, patch, options), message)
         case ['stop', role]:
             stop(role)
         case _:
