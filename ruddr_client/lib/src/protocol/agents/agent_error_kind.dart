@@ -14,7 +14,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// Why an agents call failed.
 enum AgentErrorKind implements _isc.SerializableModel {
-  /// No such agent in the fleet.
+  /// No such agent in the fleet, or no such session in the folder.
   notFound,
 
   /// The agent is blocked: hc refuses input until the card is answered.
@@ -28,6 +28,10 @@ enum AgentErrorKind implements _isc.SerializableModel {
 
   /// The request itself is wrong, such as a folder that doesn't exist.
   invalid,
+
+  /// The session runs outside the app, or the server can't tell that it
+  /// doesn't (SPEC §8.5).
+  running,
 
   /// hc refused for another reason, given in the message.
   failed,
@@ -45,6 +49,8 @@ enum AgentErrorKind implements _isc.SerializableModel {
         return AgentErrorKind.unavailable;
       case 'invalid':
         return AgentErrorKind.invalid;
+      case 'running':
+        return AgentErrorKind.running;
       case 'failed':
         return AgentErrorKind.failed;
       case 'unknown':

@@ -58,6 +58,10 @@ final class ChatStreams {
   /// starts deleting the chat's history, and `historyExpiry` each time that
   /// moves, whether the chat's agent is live or not (§9.1).
   ///
+  /// A chat whose agent hasn't come, as a session coming in waits to stop
+  /// outside, has its line in the `resync` (§8.5); its stream ends when the
+  /// agent comes, for the app to watch it again with its agent.
+  ///
   /// Throws [AgentException] `notFound` for a chat this server doesn't have.
   Stream<ChatEvent> watch(int chatId) {
     final chat = _chat(chatId);
@@ -97,8 +101,10 @@ final class ChatStreams {
             approval.id: approval,
         };
         var attention = _attentionOf(view);
-        // Claude's own queue, as its transcript records it (§9.4).
-        final queued = [...?tail?.queued];
+        // A session coming in: waiting to stop outside, or a bring-in that
+        // didn't finish (§8.5); then Claude's own queue, as its transcript
+        // records it (§9.4).
+        final queued = [?agents.bringLine(chatId), ...?tail?.queued];
         // The date as the moves start flowing: each move after it comes
         // after the resync, which must not read a later one.
         final historyAt = expiry?.current;
@@ -128,7 +134,40 @@ final class ChatStreams {
             }),
           );
         }
-        if (agentId == null) return;
+        // The lines only the live tail brings: a key's goes to the chat its
+        // agent belongs to now.
+        StreamSubscription<LiveLine> liveLines() => agents.liveLines
+            .where((live) => live.chatId == chatId)
+            .listen((live) {
+              send(
+                () => ChatEvent(kind: ChatEventKind.items, items: [live.line]),
+              );
+            });
+        if (agentId == null) {
+          // A chat whose agent hasn't come: a session coming in that stops
+          // outside first (§8.5), or a launch whose answer hc lost (§12.3).
+          // Its stream ends when the agent comes, and the app watches again
+          // with it.
+          subscriptions
+            ..add(liveLines())
+            ..add(
+              agents.watchFleet().listen((event) {
+                final comes = switch (event.kind) {
+                  FleetEventKind.snapshot =>
+                    event.agents?.any((agent) => agent.chatId == chatId) ??
+                        false,
+                  FleetEventKind.added ||
+                  FleetEventKind.changed => event.agent?.chatId == chatId,
+                  _ => false,
+                };
+                if (!comes) return;
+                sent = sent.then((_) {
+                  if (!cancelled && !controller.isClosed) controller.close();
+                });
+              }),
+            );
+          return;
+        }
         subscriptions
           ..add(
             agents.watchFleet().listen((event) {
@@ -197,19 +236,7 @@ final class ChatStreams {
               attention = blocked;
             }),
           )
-          ..add(
-            // A key's line goes to the chat its agent belongs to now.
-            agents.liveLines.where((live) => live.chatId == chatId).listen(
-              (live) {
-                send(
-                  () => ChatEvent(
-                    kind: ChatEventKind.items,
-                    items: [live.line],
-                  ),
-                );
-              },
-            ),
-          );
+          ..add(liveLines());
         final events = tail?.events;
         if (events == null) return;
         subscriptions.add(

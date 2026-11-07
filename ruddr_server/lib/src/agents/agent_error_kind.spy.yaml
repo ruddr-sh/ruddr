@@ -3,7 +3,7 @@ enum: AgentErrorKind
 serialized: byName
 default: unknown
 values:
-  ### No such agent in the fleet.
+  ### No such agent in the fleet, or no such session in the folder.
   - notFound
   ### The agent is blocked: hc refuses input until the card is answered.
   - blocked
@@ -13,6 +13,9 @@ values:
   - unavailable
   ### The request itself is wrong, such as a folder that doesn't exist.
   - invalid
+  ### The session runs outside the app, or the server can't tell that it
+  ### doesn't (SPEC §8.5).
+  - running
   ### hc refused for another reason, given in the message.
   - failed
   - unknown

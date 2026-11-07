@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
+import 'src/agents/outside_sessions.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_streams.dart';
@@ -37,10 +38,20 @@ Future<Serverpod> run(List<String> args) async {
     }
   }
 
+  final environment = Platform.environment;
+  final home = environment['HOME'];
   final agents = CommandServices.agents = AgentService(
     gateway: gateway,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
     withSession: withSession,
+    // Where the agents keep their sessions, as they find it themselves:
+    // read only, to bring a session in (SPEC §8.5).
+    outside: home == null
+        ? null
+        : OutsideSessions(
+            claudeHome: environment['CLAUDE_CONFIG_DIR'] ?? '$home/.claude',
+            codexHome: environment['CODEX_HOME'] ?? '$home/.codex',
+          ),
     log: (message) => stderr.writeln('agents: $message'),
   );
   final transcripts = CommandServices.transcripts = TranscriptService(

@@ -1,4 +1,5 @@
-### A new chat's agent (SPEC §12.2).
+### A new chat's agent (SPEC §12.2), or a session from outside the app
+### resumed under the app's launch (§8.5).
 class: LaunchRequest
 fields:
   kind: AgentKind
@@ -6,8 +7,17 @@ fields:
   ### server's home with a leading ~.
   cwd: String
   model: String?
-  ### The first message.
+  ### The reasoning effort: Claude's `--effort`, Codex's
+  ### `model_reasoning_effort`.
+  effort: String?
+  ### The first message. A session comes in without one.
   task: String?
+  ### A session to bring in (§8.5): a Claude session id or a Codex thread
+  ### id, whose transcript is in [cwd].
+  session: String?
+  ### Stops [session] where it runs before it comes in: once Claude's record
+  ### says it's idle, the server ends the process the record names (§8.5).
+  stop: bool?
   ### The seed the app drew the new chat's avatar with; the server picks one
   ### when it's missing, and keeps it on the chat row (SPEC §12.2).
   avatarSeed: String?

@@ -13,14 +13,18 @@
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
 
-/// A new chat's agent (SPEC §12.2).
+/// A new chat's agent (SPEC §12.2), or a session from outside the app
+/// resumed under the app's launch (§8.5).
 abstract class LaunchRequest
     implements _is.SerializableModel, _is.ProtocolSerialization {
   LaunchRequest._({
     required this.kind,
     required this.cwd,
     this.model,
+    this.effort,
     this.task,
+    this.session,
+    this.stop,
     this.avatarSeed,
   });
 
@@ -28,7 +32,10 @@ abstract class LaunchRequest
     required _i36msw6e.AgentKind kind,
     required String cwd,
     String? model,
+    String? effort,
     String? task,
+    String? session,
+    bool? stop,
     String? avatarSeed,
   }) = _LaunchRequestImpl;
 
@@ -37,7 +44,12 @@ abstract class LaunchRequest
       kind: _i36msw6e.AgentKind.fromJson((jsonSerialization['kind'] as String)),
       cwd: jsonSerialization['cwd'] as String,
       model: jsonSerialization['model'] as String?,
+      effort: jsonSerialization['effort'] as String?,
       task: jsonSerialization['task'] as String?,
+      session: jsonSerialization['session'] as String?,
+      stop: jsonSerialization['stop'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['stop']),
       avatarSeed: jsonSerialization['avatarSeed'] as String?,
     );
   }
@@ -50,8 +62,20 @@ abstract class LaunchRequest
 
   String? model;
 
-  /// The first message.
+  /// The reasoning effort: Claude's `--effort`, Codex's
+  /// `model_reasoning_effort`.
+  String? effort;
+
+  /// The first message. A session comes in without one.
   String? task;
+
+  /// A session to bring in (§8.5): a Claude session id or a Codex thread
+  /// id, whose transcript is in [cwd].
+  String? session;
+
+  /// Stops [session] where it runs before it comes in: once Claude's record
+  /// says it's idle, the server ends the process the record names (§8.5).
+  bool? stop;
 
   /// The seed the app drew the new chat's avatar with; the server picks one
   /// when it's missing, and keeps it on the chat row (SPEC §12.2).
@@ -64,7 +88,10 @@ abstract class LaunchRequest
     _i36msw6e.AgentKind? kind,
     String? cwd,
     String? model,
+    String? effort,
     String? task,
+    String? session,
+    bool? stop,
     String? avatarSeed,
   });
   @override
@@ -74,7 +101,10 @@ abstract class LaunchRequest
       'kind': kind.toJson(),
       'cwd': cwd,
       if (model != null) 'model': model,
+      if (effort != null) 'effort': effort,
       if (task != null) 'task': task,
+      if (session != null) 'session': session,
+      if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
     };
   }
@@ -86,7 +116,10 @@ abstract class LaunchRequest
       'kind': kind.toJson(),
       'cwd': cwd,
       if (model != null) 'model': model,
+      if (effort != null) 'effort': effort,
       if (task != null) 'task': task,
+      if (session != null) 'session': session,
+      if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
     };
   }
@@ -104,13 +137,19 @@ class _LaunchRequestImpl extends LaunchRequest {
     required _i36msw6e.AgentKind kind,
     required String cwd,
     String? model,
+    String? effort,
     String? task,
+    String? session,
+    bool? stop,
     String? avatarSeed,
   }) : super._(
          kind: kind,
          cwd: cwd,
          model: model,
+         effort: effort,
          task: task,
+         session: session,
+         stop: stop,
          avatarSeed: avatarSeed,
        );
 
@@ -122,14 +161,20 @@ class _LaunchRequestImpl extends LaunchRequest {
     _i36msw6e.AgentKind? kind,
     String? cwd,
     Object? model = _Undefined,
+    Object? effort = _Undefined,
     Object? task = _Undefined,
+    Object? session = _Undefined,
+    Object? stop = _Undefined,
     Object? avatarSeed = _Undefined,
   }) {
     return LaunchRequest(
       kind: kind ?? this.kind,
       cwd: cwd ?? this.cwd,
       model: model is String? ? model : this.model,
+      effort: effort is String? ? effort : this.effort,
       task: task is String? ? task : this.task,
+      session: session is String? ? session : this.session,
+      stop: stop is bool? ? stop : this.stop,
       avatarSeed: avatarSeed is String? ? avatarSeed : this.avatarSeed,
     );
   }

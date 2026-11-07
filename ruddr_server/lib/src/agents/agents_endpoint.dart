@@ -10,9 +10,18 @@ class AgentsEndpoint extends Endpoint {
   Stream<FleetEvent> watchFleet(Session session) =>
       CommandServices.agents.watchFleet();
 
-  /// Starts a chat's agent with the §8 recipe, and creates its chat row.
+  /// Starts a chat's agent with the §8 recipe, and creates its chat row;
+  /// with a session, resumes it in the new chat (§8.5).
   Future<AgentView> launch(Session session, LaunchRequest request) =>
       CommandServices.agents.launch(request);
+
+  /// The sessions of [kind] in [folder] that no chat holds, newest first,
+  /// at most 20, for `bring_in.dart --list` (§8.5).
+  Future<List<AgentSession>> sessions(
+    Session session,
+    AgentKind kind,
+    String folder,
+  ) => CommandServices.agents.sessions(kind, folder);
 
   /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
   Future<void> send(

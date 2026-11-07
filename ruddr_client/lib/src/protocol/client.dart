@@ -11,6 +11,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:command_client/src/protocol/agents/agent_kind.dart'
+    as _ibu1gzfl;
+import 'package:command_client/src/protocol/agents/agent_session.dart'
+    as _i35ryq0w;
 import 'package:command_client/src/protocol/agents/agent_view.dart'
     as _ivnvwtfz;
 import 'package:command_client/src/protocol/agents/fleet_event.dart'
@@ -51,13 +55,28 @@ class EndpointAgents extends _isc.EndpointRef {
         {},
       );
 
-  /// Starts a chat's agent with the §8 recipe, and creates its chat row.
+  /// Starts a chat's agent with the §8 recipe, and creates its chat row;
+  /// with a session, resumes it in the new chat (§8.5).
   _ida.Future<_ivnvwtfz.AgentView> launch(_ig8hkvz1.LaunchRequest request) =>
       caller.callServerEndpoint<_ivnvwtfz.AgentView>(
         'agents',
         'launch',
         {'request': request},
       );
+
+  /// The sessions of [kind] in [folder] that no chat holds, newest first,
+  /// at most 20, for `bring_in.dart --list` (§8.5).
+  _ida.Future<List<_i35ryq0w.AgentSession>> sessions(
+    _ibu1gzfl.AgentKind kind,
+    String folder,
+  ) => caller.callServerEndpoint<List<_i35ryq0w.AgentSession>>(
+    'agents',
+    'sessions',
+    {
+      'kind': kind,
+      'folder': folder,
+    },
+  );
 
   /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
   _ida.Future<void> send(

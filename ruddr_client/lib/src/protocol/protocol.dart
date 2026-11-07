@@ -11,10 +11,13 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:command_client/src/protocol/agents/agent_session.dart'
+    as _i35ryq0w;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'agents/agent_error_kind.dart' as _itog65rr;
 import 'agents/agent_exception.dart' as _i5njomxk;
 import 'agents/agent_kind.dart' as _izkpm8ig;
+import 'agents/agent_session.dart' as _iy8n6kxv;
 import 'agents/agent_state.dart' as _iqpmy2uf;
 import 'agents/agent_status_view.dart' as _i78drb9x;
 import 'agents/agent_stop.dart' as _iezswjo8;
@@ -24,6 +27,7 @@ import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
 import 'agents/launch_request.dart' as _i6r409nh;
 import 'agents/screen_view.dart' as _igpmwh8l;
+import 'agents/session_state.dart' as _id82vc12;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
 import 'approvals/approval_kind.dart' as _i3i9x6ws;
 import 'approvals/approval_outcome.dart' as _idbe0abd;
@@ -40,6 +44,7 @@ import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 export 'agents/agent_error_kind.dart';
 export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
+export 'agents/agent_session.dart';
 export 'agents/agent_state.dart';
 export 'agents/agent_status_view.dart';
 export 'agents/agent_stop.dart';
@@ -49,6 +54,7 @@ export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
 export 'agents/launch_request.dart';
 export 'agents/screen_view.dart';
+export 'agents/session_state.dart';
 export 'approvals/approval_answer.dart';
 export 'approvals/approval_kind.dart';
 export 'approvals/approval_outcome.dart';
@@ -80,6 +86,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_itog65rr.AgentErrorKind>,
           _isc.getType<_i5njomxk.AgentException>,
           _isc.getType<_izkpm8ig.AgentKind>,
+          _isc.getType<_iy8n6kxv.AgentSession>,
           _isc.getType<_iqpmy2uf.AgentState>,
           _isc.getType<_i78drb9x.AgentStatusView>,
           _isc.getType<_iezswjo8.AgentStop>,
@@ -89,6 +96,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ibwbjfb4.FleetEventKind>,
           _isc.getType<_i6r409nh.LaunchRequest>,
           _isc.getType<_igpmwh8l.ScreenView>,
+          _isc.getType<_id82vc12.SessionState>,
           _isc.getType<_ie44jpe2.ApprovalAnswer>,
           _isc.getType<_i3i9x6ws.ApprovalKind>,
           _isc.getType<_idbe0abd.ApprovalOutcome>,
@@ -105,6 +113,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_itog65rr.AgentErrorKind?>,
           _isc.getType<_i5njomxk.AgentException?>,
           _isc.getType<_izkpm8ig.AgentKind?>,
+          _isc.getType<_iy8n6kxv.AgentSession?>,
           _isc.getType<_iqpmy2uf.AgentState?>,
           _isc.getType<_i78drb9x.AgentStatusView?>,
           _isc.getType<_iezswjo8.AgentStop?>,
@@ -114,6 +123,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ibwbjfb4.FleetEventKind?>,
           _isc.getType<_i6r409nh.LaunchRequest?>,
           _isc.getType<_igpmwh8l.ScreenView?>,
+          _isc.getType<_id82vc12.SessionState?>,
           _isc.getType<_ie44jpe2.ApprovalAnswer?>,
           _isc.getType<_i3i9x6ws.ApprovalKind?>,
           _isc.getType<_idbe0abd.ApprovalOutcome?>,
@@ -137,12 +147,14 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>?>,
           _isc.getType<List<_id8excqf.ChatListRow>>,
           _isc.getType<List<_id8excqf.ChatListRow>?>,
+          _isc.getType<List<_i35ryq0w.AgentSession>>,
         ],
         modules: const [],
         classNames: const [
           'AgentErrorKind',
           'AgentException',
           'AgentKind',
+          'AgentSession',
           'AgentState',
           'AgentStatusView',
           'AgentStop',
@@ -152,6 +164,7 @@ class Protocol extends _isc.SerializationManager
           'FleetEventKind',
           'LaunchRequest',
           'ScreenView',
+          'SessionState',
           'ApprovalAnswer',
           'ApprovalKind',
           'ApprovalOutcome',
@@ -201,6 +214,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _izkpm8ig.AgentKind) {
       return _izkpm8ig.AgentKind.fromJson(data) as T;
     }
+    if (t == _iy8n6kxv.AgentSession) {
+      return _iy8n6kxv.AgentSession.fromJson(data) as T;
+    }
     if (t == _iqpmy2uf.AgentState) {
       return _iqpmy2uf.AgentState.fromJson(data) as T;
     }
@@ -227,6 +243,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _igpmwh8l.ScreenView) {
       return _igpmwh8l.ScreenView.fromJson(data) as T;
+    }
+    if (t == _id82vc12.SessionState) {
+      return _id82vc12.SessionState.fromJson(data) as T;
     }
     if (t == _ie44jpe2.ApprovalAnswer) {
       return _ie44jpe2.ApprovalAnswer.fromJson(data) as T;
@@ -278,6 +297,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_izkpm8ig.AgentKind?>()) {
       return (data != null ? _izkpm8ig.AgentKind.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_iy8n6kxv.AgentSession?>()) {
+      return (data != null ? _iy8n6kxv.AgentSession.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_iqpmy2uf.AgentState?>()) {
       return (data != null ? _iqpmy2uf.AgentState.fromJson(data) : null) as T;
     }
@@ -308,6 +330,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_igpmwh8l.ScreenView?>()) {
       return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_id82vc12.SessionState?>()) {
+      return (data != null ? _id82vc12.SessionState.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ie44jpe2.ApprovalAnswer?>()) {
       return (data != null ? _ie44jpe2.ApprovalAnswer.fromJson(data) : null)
@@ -419,6 +444,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i35ryq0w.AgentSession>) {
+      return (data as List)
+              .map((e) => deserialize<_i35ryq0w.AgentSession>(e))
+              .toList()
+          as T;
+    }
     return super.deserialize<T>(data, t);
   }
 
@@ -427,6 +458,7 @@ class Protocol extends _isc.SerializationManager
       _itog65rr.AgentErrorKind => 'AgentErrorKind',
       _i5njomxk.AgentException => 'AgentException',
       _izkpm8ig.AgentKind => 'AgentKind',
+      _iy8n6kxv.AgentSession => 'AgentSession',
       _iqpmy2uf.AgentState => 'AgentState',
       _i78drb9x.AgentStatusView => 'AgentStatusView',
       _iezswjo8.AgentStop => 'AgentStop',
@@ -436,6 +468,7 @@ class Protocol extends _isc.SerializationManager
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
       _igpmwh8l.ScreenView => 'ScreenView',
+      _id82vc12.SessionState => 'SessionState',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
       _i3i9x6ws.ApprovalKind => 'ApprovalKind',
       _idbe0abd.ApprovalOutcome => 'ApprovalOutcome',
@@ -469,6 +502,8 @@ class Protocol extends _isc.SerializationManager
         return 'AgentException';
       case _izkpm8ig.AgentKind():
         return 'AgentKind';
+      case _iy8n6kxv.AgentSession():
+        return 'AgentSession';
       case _iqpmy2uf.AgentState():
         return 'AgentState';
       case _i78drb9x.AgentStatusView():
@@ -487,6 +522,8 @@ class Protocol extends _isc.SerializationManager
         return 'LaunchRequest';
       case _igpmwh8l.ScreenView():
         return 'ScreenView';
+      case _id82vc12.SessionState():
+        return 'SessionState';
       case _ie44jpe2.ApprovalAnswer():
         return 'ApprovalAnswer';
       case _i3i9x6ws.ApprovalKind():
@@ -532,6 +569,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'AgentKind') {
       return deserialize<_izkpm8ig.AgentKind>(data['data']);
     }
+    if (dataClassName == 'AgentSession') {
+      return deserialize<_iy8n6kxv.AgentSession>(data['data']);
+    }
     if (dataClassName == 'AgentState') {
       return deserialize<_iqpmy2uf.AgentState>(data['data']);
     }
@@ -558,6 +598,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ScreenView') {
       return deserialize<_igpmwh8l.ScreenView>(data['data']);
+    }
+    if (dataClassName == 'SessionState') {
+      return deserialize<_id82vc12.SessionState>(data['data']);
     }
     if (dataClassName == 'ApprovalAnswer') {
       return deserialize<_ie44jpe2.ApprovalAnswer>(data['data']);

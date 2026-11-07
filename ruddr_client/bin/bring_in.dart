@@ -1,0 +1,170 @@
+// Brings a session from outside the app in (SPEC §8.5): lists a folder's
+// sessions, or resumes one in a new chat. The app has no button for it; an
+// agent runs it on your request, mostly for the first migration.
+//
+//   dart run bin/bring_in.dart --list <folder> [--codex]
+//   dart run bin/bring_in.dart <folder> <session> [--codex] [--model <model>]
+//       [--effort <effort>] [--stop]
+//
+// The server is COMMAND_SERVER, else http://localhost:8740/.
+import 'dart:io';
+
+import 'package:command_client/command_client.dart';
+
+const _usage = '''
+Usage:
+  bring_in.dart --list <folder> [--codex]
+      The folder's sessions no chat holds, newest first: id, last activity,
+      whether it runs (Claude), first message.
+  bring_in.dart <folder> <session> [--codex] [--model <model>]
+      [--effort <effort>] [--stop]
+      Resumes the session in a new chat and prints the chat's id. With
+      --stop, a Claude session that runs is stopped where it runs once it's
+      idle, then comes in.
+The server is COMMAND_SERVER, else http://localhost:8740/.''';
+
+Future<void> main(List<String> args) async {
+  exitCode = await bringIn(args, Platform.environment);
+}
+
+/// Runs the script with [args]; returns its exit code: 0 done, 1 refused,
+/// 2 a wrong command line.
+Future<int> bringIn(List<String> args, Map<String, String> environment) async {
+  final options = _Options.parse(args);
+  if (options == null) {
+    stderr.writeln(_usage);
+    return 2;
+  }
+  final server = environment['COMMAND_SERVER'] ?? 'http://localhost:8740/';
+  final client = Client(
+    server.endsWith('/') ? server : '$server/',
+    // A session that runs comes in once its turn outside ends.
+    connectionTimeout: options.stop
+        ? const Duration(hours: 24)
+        : const Duration(minutes: 2),
+  );
+  try {
+    final kind = options.codex ? AgentKind.codex : AgentKind.claude;
+    final folder = _absolute(options.folder);
+    if (options.list) {
+      final sessions = await client.agents.sessions(kind, folder);
+      if (sessions.isEmpty) stdout.writeln('No sessions to bring in.');
+      for (final session in sessions) {
+        stdout.writeln(
+          [
+            session.id,
+            session.lastActivityAt.toLocal().toIso8601String(),
+            if (session.state case final state?) _stateOf(state),
+            session.firstMessage ?? '(no message)',
+          ].join('  '),
+        );
+      }
+      return 0;
+    }
+    final agent = await client.agents.launch(
+      LaunchRequest(
+        kind: kind,
+        cwd: folder,
+        session: options.session,
+        model: options.model,
+        effort: options.effort,
+        stop: options.stop,
+      ),
+    );
+    stdout.writeln('chat ${agent.chatId}');
+    return 0;
+  } on AgentException catch (error) {
+    stderr.writeln('refused (${error.kind.name}): ${error.message}');
+    return 1;
+  } on Exception catch (error) {
+    stderr.writeln('failed: $error');
+    return 1;
+  } finally {
+    client.close();
+  }
+}
+
+/// [folder] as the server reads it: a relative one from this script's
+/// folder; one with a leading `~` stays, for the server's home.
+String _absolute(String folder) {
+  if (folder.startsWith('/') || folder.startsWith('~')) return folder;
+  final path = Directory(folder).absolute.uri.normalizePath().toFilePath();
+  return path.length > 1 && path.endsWith('/')
+      ? path.substring(0, path.length - 1)
+      : path;
+}
+
+String _stateOf(SessionState state) => switch (state) {
+  SessionState.runningIdle => 'running idle',
+  SessionState.runningBusy => 'running busy',
+  SessionState.notRunning => 'not running',
+  SessionState.unknown => 'unknown',
+};
+
+final class _Options {
+  _Options({
+    required this.list,
+    required this.folder,
+    required this.codex,
+    required this.stop,
+    this.session,
+    this.model,
+    this.effort,
+  });
+
+  final bool list;
+  final String folder;
+  final String? session;
+  final bool codex;
+  final bool stop;
+  final String? model;
+  final String? effort;
+
+  static _Options? parse(List<String> args) {
+    var list = false;
+    var codex = false;
+    var stop = false;
+    String? model;
+    String? effort;
+    final positional = <String>[];
+    for (var i = 0; i < args.length; i++) {
+      switch (args[i]) {
+        case '--list':
+          list = true;
+        case '--codex':
+          codex = true;
+        case '--stop':
+          stop = true;
+        case '--model' when i + 1 < args.length:
+          model = args[++i];
+        case '--effort' when i + 1 < args.length:
+          effort = args[++i];
+        case final arg when arg.startsWith('--'):
+          return null;
+        case final arg:
+          positional.add(arg);
+      }
+    }
+    if (list) {
+      if (positional.length != 1 || stop || model != null || effort != null) {
+        return null;
+      }
+      return _Options(
+        list: true,
+        folder: positional[0],
+        codex: codex,
+        stop: false,
+      );
+    }
+    if (positional.length != 2) return null;
+    return _Options(
+      list: false,
+      folder: positional[0],
+      session: positional[1],
+      codex: codex,
+      stop: stop,
+      model: model,
+      effort: effort,
+    );
+  }
+}

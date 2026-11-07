@@ -10,8 +10,9 @@ final class LaunchRecipe {
   });
 
   /// The recipe for [kind] in chat [chatId], with the hook scripts in
-  /// [hooksDirectory] (an absolute path). Throws [ArgumentError] for an
-  /// unknown kind.
+  /// [hooksDirectory] (an absolute path), its [model] and [effort], and
+  /// the [session] it resumes (§8.5): a Claude session id or a Codex thread
+  /// id. Throws [ArgumentError] for an unknown kind.
   ///
   /// A launch's first task isn't in argv: it is typed once the agent is
   /// ready (§8.3), since hc refuses every other send while a first turn
@@ -21,6 +22,8 @@ final class LaunchRecipe {
     required int chatId,
     required String hooksDirectory,
     String? model,
+    String? effort,
+    String? session,
   }) {
     final program = switch (kind) {
       AgentKind.claude => [
@@ -28,6 +31,8 @@ final class LaunchRecipe {
         '--settings',
         '$hooksDirectory/claude-settings.json',
         if (model != null) ...['--model', model],
+        if (effort != null) ...['--effort', effort],
+        if (session != null) ...['--resume', session],
       ],
       AgentKind.codex => [
         'codex',
@@ -35,6 +40,8 @@ final class LaunchRecipe {
         '-c',
         'check_for_update_on_startup=false',
         if (model != null) ...['-m', model],
+        if (effort != null) ...['-c', 'model_reasoning_effort=$effort'],
+        if (session != null) ...['resume', session],
       ],
       AgentKind.unknown => throw ArgumentError.value(kind, 'kind'),
     };
