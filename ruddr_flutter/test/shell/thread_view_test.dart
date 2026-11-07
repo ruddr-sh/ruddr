@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
 import 'package:command_flutter/src/model/thread.dart';
@@ -1563,6 +1564,79 @@ void main() {
     expect(inThread('Yesterday'), findsOneWidget);
   });
 
+  testWidgets(
+    'Given Search\'s Allow? asked at 14:20 today beside your message alone, '
+    'when midnight passes, '
+    'then its card says it came yesterday.',
+    (tester) async {
+      final asking = ChatState.search.copyWith(
+        approvals: [
+          Approval(
+            id: 'tests',
+            summary: 'flutter test',
+            requestedAt: DateTime(2026, 11, 6, 14, 20),
+            tool: 'Bash',
+          ),
+        ],
+      );
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [asking],
+          threads: {
+            ChatState.search.id: [ChatState.searchThread.first],
+          },
+        ),
+      );
+      await showChat(tester, ChatState.search.id);
+      final before = inThread('14:20 · in Needs you').evaluate().length;
+
+      await tester.pump(const Duration(hours: 9, minutes: 30));
+
+      expect(before, 1);
+      expect(inThread('Yesterday · in Needs you'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s agent stopped on an error at 14:30 today beside your message alone, '
+    'when midnight passes, '
+    'then its card says it stopped yesterday.',
+    (tester) async {
+      final stopped = Chat(
+        id: ChatState.search.id,
+        name: ChatState.search.name,
+        project: ChatState.search.project,
+        folder: ChatState.search.folder,
+        seed: ChatState.search.seed,
+        latest: ChatState.search.latest,
+        latestAt: ChatState.search.latestAt,
+        agentId: 't9',
+        state: AgentState.stopped,
+        stop: AgentStop.error,
+        word: 'error',
+        since: DateTime(2026, 11, 6, 14, 30),
+        attention: '⏺ API Error: 500 Internal server error',
+      );
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [stopped],
+          threads: {
+            ChatState.search.id: [ChatState.searchThread.first],
+          },
+        ),
+      );
+      await showChat(tester, ChatState.search.id);
+      final before = inThread('14:30 · in Needs you').evaluate().length;
+
+      await tester.pump(const Duration(hours: 9, minutes: 30));
+
+      expect(before, 1);
+      expect(inThread('Yesterday · in Needs you'), findsOneWidget);
+    },
+  );
+
   group('Given reduced motion,', () {
     testWidgets('when your message arrives in an open chat, '
         'then one frame shows it in full and nothing moves.', (tester) async {
@@ -1605,5 +1679,43 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
       expect(inThread('cmdr agent start reviewer'), findsOneWidget);
     });
+  });
+
+  testWidgets('Given an Allow? beside only your message before midnight, '
+      'when the app wakes the next day, '
+      'then the card dates the request yesterday.', (tester) async {
+    var now = DateTime(2026, 11, 6, 23, 59, 50);
+    final asking = ChatState.search.copyWith(
+      approvals: [
+        Approval(id: 'night', summary: 'Run the tests', requestedAt: now),
+      ],
+    );
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: [asking],
+        threads: {
+          asking.id: [
+            YourMessage(id: 'ask', at: now, text: 'Check the change.'),
+          ],
+        },
+      ),
+      clock: Clock(() => now),
+    );
+    await showChat(tester, asking.id);
+    final before = inThread('23:59 · in Needs you').evaluate().length;
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    now = DateTime(2026, 11, 7, 8);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(motionLimit);
+
+    expect(before, 1);
+    expect(inThread('Yesterday · in Needs you'), findsOneWidget);
   });
 }

@@ -60,17 +60,42 @@ class ThreadView extends HookConsumerWidget {
         if (!waiting.contains(item.id)) item,
     ]);
 
+    // What arrived and has opened in, so it doesn't open again when it is
+    // built anew after scrolling far from it.
+    final opened = useMemoized(() => <String>{});
+
     // What each piece is known by: the key it was first drawn with, which it
     // keeps as older items join it from a page or newer ones arrive, and with
     // it what it shows, such as an open run. A message the agent took from
-    // your queue keeps the queued one's.
+    // your queue keeps the queued one's. Each key is one piece's: when a
+    // reread splits a piece, as a reply read anew between two of a run's
+    // calls does, its last part keeps the key, at the piece's foot, and each
+    // part above it takes a key of its own, drawn as it was, without opening
+    // in.
     final keys = useMemoized(() => <String, String>{});
+    final claimed = <String>{};
+    // A new piece is known by its first item, unless that key is or was
+    // another piece's: one on its way out keeps its key until it is gone. A
+    // part [split] off a piece is drawn as it was.
+    String newKey(ThreadEntry entry, {required bool split}) {
+      var key = entry.id;
+      for (var n = 2; keys.containsValue(key); n++) {
+        key = '${entry.id} $n';
+      }
+      if (split) opened.add(key);
+      return key;
+    }
+
     String keyOf(ThreadEntry entry) {
       String? known(ThreadItem item) => switch (thread.fromQueue[item.id]) {
         final queued? => keys[queued] ?? queued,
         null => keys[item.id],
       };
-      final key = entry.items.map(known).nonNulls.firstOrNull ?? entry.id;
+      final knowns = entry.items.map(known).nonNulls;
+      final key =
+          knowns.where((each) => !claimed.contains(each)).firstOrNull ??
+          newKey(entry, split: knowns.isNotEmpty);
+      claimed.add(key);
       for (final item in entry.items) {
         keys[item.id] = key;
       }
@@ -84,8 +109,11 @@ class ThreadView extends HookConsumerWidget {
     final built = useMemoized(() => <String, State<_Entry>>{});
     final folded = useMemoized(() => <String>{});
     final refold = useState(0);
+    // Newest first, so that the last part of a piece a reread splits keeps
+    // its key.
+    final named = [for (final entry in entries.reversed) (keyOf(entry), entry)];
     final (keyed, leaving) = _withLeaving(
-      [for (final entry in entries) (keyOf(entry), entry)],
+      named.reversed.toList(),
       drawn: drawn.value,
       held: {for (final item in thread.items) item.id},
       built: built.containsKey,
@@ -93,23 +121,12 @@ class ThreadView extends HookConsumerWidget {
     );
     drawn.value = keyed;
 
-    // The agent's bubbles are stamped with when they came, and the days to
-    // when Claude deletes the chat's history are counted each midnight.
-    final stamps = [
-      for (final entry in entries)
-        if (entry case Bubble(yours: false, :final blocks)) blocks.first.at,
-    ];
+    // What the thread says of when its pieces came, such as the agent's
+    // bubbles and the cards' Allow?s and stops, and the days until Claude
+    // deletes the chat's history change only at midnight, when it reads the
+    // time again.
     final expiresAt = thread.expiry?.at;
-    final now = useTime(ref.watch(clockProvider), (now) {
-      var next = expiresAt == null ? null : nextMidnight(now);
-      for (final at in stamps) {
-        final change = stampLabelChanges(at, now);
-        if (change != null && (next == null || change.isBefore(next))) {
-          next = change;
-        }
-      }
-      return next;
-    });
+    final now = useTime(ref.watch(clockProvider), nextMidnight);
 
     // The line of the day Claude starts deleting the chat's history comes,
     // goes and changes as what arrives does: while you read further up, it
@@ -118,10 +135,6 @@ class ThreadView extends HookConsumerWidget {
     if (atEnd()) {
       notice.value = expiresAt == null ? null : expiryNotice(expiresAt, now);
     }
-
-    // What arrived and has opened in, so it doesn't open again when it is
-    // built anew after scrolling far from it.
-    final opened = useMemoized(() => <String>{});
 
     void readOlder() {
       if (!context.mounted || !scroll.hasClients) return;

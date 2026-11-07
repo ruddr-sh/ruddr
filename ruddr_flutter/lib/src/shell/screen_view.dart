@@ -112,6 +112,28 @@ class ScreenView extends HookConsumerWidget {
     final screen = useState<ScreenText?>(null);
     final asking = useState(false);
     final focus = useFocusNode(debugLabel: 'Screen');
+
+    // The view has no keyboard from the moment it starts to leave, however it
+    // leaves: back to its chat, to another chat or a new one, each of which
+    // closes the screen, or as its chat goes from the list. Each takes the
+    // keyboard from it at once, before the frame in which it starts to fade,
+    // and nothing in it takes the keyboard back: no key pressed in between
+    // reaches its agent.
+    bool shows() =>
+        ref.read(openScreenProvider) == chat.id &&
+        (ref.read(chatsProvider).value?.any((each) => each.id == chat.id) ??
+            false);
+    final keyboard = useFocusNode(
+      debugLabel: 'Screen view',
+      canRequestFocus: false,
+      skipTraversal: true,
+      descendantsAreFocusable: shows(),
+    );
+    void moved() => keyboard.descendantsAreFocusable = shows();
+    ref
+      ..listen(openScreenProvider, (_, _) => moved())
+      ..listen(chatsProvider, (_, _) => moved());
+
     final keys = ref.read(screenKeysProvider(chat.id).notifier);
     final typing = useTextEditingController(
       text: ref.read(screenKeysProvider(chat.id)),
@@ -172,127 +194,136 @@ class ScreenView extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => read == null ? null : agoLabelChanges(read.readAt, now),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: 49,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          decoration: BoxDecoration(
-            color: palette.page,
-            border: Border(bottom: BorderSide(color: palette.line)),
-          ),
-          child: Row(
-            children: [
-              Button(
-                label: 'Chat',
-                glyph: Glyphs.back,
-                look: ButtonLook.ghost,
-                small: true,
-                onPressed: ref.read(openScreenProvider.notifier).close,
-              ),
-              const SizedBox(width: 8),
-              ChatAvatar(chat: chat, size: 24, ring: palette.page),
-              const SizedBox(width: 10),
-              Text(
-                chat.kind.label,
-                style: const TextStyle(
-                  fontSize: FontSizes.l,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  [
-                    chat.name,
-                    chat.project,
-                    ?word,
-                    if (read != null)
-                      'screen text from ${agoLabel(read.readAt, now)}',
-                  ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-                ),
-              ),
-              // For anything more, the agent's terminal in a terminal of
-              // your own.
-              if (chat.agentId case final agent?) ...[
-                const SizedBox(width: 8),
-                Button(
-                  label: 'Copy hc attach',
-                  glyph: Glyphs.terminal,
-                  small: true,
-                  onPressed: () => unawaited(
-                    Clipboard.setData(ClipboardData(text: 'hc attach $agent')),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Focus.withExternalFocusNode(
+      focusNode: keyboard,
+      includeSemantics: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 49,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: BoxDecoration(
+              color: palette.page,
+              border: Border(bottom: BorderSide(color: palette.line)),
+            ),
+            child: Row(
               children: [
-                Expanded(
-                  child: _Screen(
-                    text: read?.text ?? '',
-                    focus: focus,
-                    onKey: (key) {
-                      if (key == 'ctrl+c') {
-                        asking.value = true;
-                      } else {
-                        keys.press(key);
-                      }
-                    },
-                    asking: asking.value,
-                    onAnswer: askedCtrlC,
+                Button(
+                  label: 'Chat',
+                  glyph: Glyphs.back,
+                  look: ButtonLook.ghost,
+                  small: true,
+                  onPressed: ref.read(openScreenProvider.notifier).close,
+                ),
+                const SizedBox(width: 8),
+                ChatAvatar(chat: chat, size: 24, ring: palette.page),
+                const SizedBox(width: 10),
+                Text(
+                  chat.kind.label,
+                  style: const TextStyle(
+                    fontSize: FontSizes.l,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 12),
-                // Ctrl+C's question takes the place where you type, which
-                // keeps what you typed under it.
-                SizedBox(
-                  height: 28,
-                  child: StateFade(
-                    on: asking.value,
-                    builder: (context, t, _) => Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Offstage(
-                          offstage: t == 1,
-                          child: Opacity(
-                            opacity: 1 - t,
-                            child: IgnorePointer(
-                              ignoring: asking.value,
-                              child: _TypeRow(
-                                controller: typing,
-                                onSend: keys.type,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (asking.value || t > 0)
-                          Opacity(
-                            opacity: t,
-                            child: IgnorePointer(
-                              ignoring: !asking.value,
-                              child: _AskCtrlC(onAnswer: askedCtrlC),
-                            ),
-                          ),
-                      ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    [
+                      chat.name,
+                      chat.project,
+                      ?word,
+                      if (read != null)
+                        'screen text from ${agoLabel(read.readAt, now)}',
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
                     ),
                   ),
                 ),
+                // For anything more, the agent's terminal in a terminal of
+                // your own.
+                if (chat.agentId case final agent?) ...[
+                  const SizedBox(width: 8),
+                  Button(
+                    label: 'Copy hc attach',
+                    glyph: Glyphs.terminal,
+                    small: true,
+                    onPressed: () => unawaited(
+                      Clipboard.setData(
+                        ClipboardData(text: 'hc attach $agent'),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-        ),
-      ],
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _Screen(
+                      text: read?.text ?? '',
+                      focus: focus,
+                      onKey: (key) {
+                        if (key == 'ctrl+c') {
+                          asking.value = true;
+                        } else {
+                          keys.press(key);
+                        }
+                      },
+                      asking: asking.value,
+                      onAnswer: askedCtrlC,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // Ctrl+C's question takes the place where you type, which
+                  // keeps what you typed under it.
+                  SizedBox(
+                    height: 28,
+                    child: StateFade(
+                      on: asking.value,
+                      builder: (context, t, _) => Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Offstage(
+                            offstage: t == 1,
+                            child: Opacity(
+                              opacity: 1 - t,
+                              child: IgnorePointer(
+                                ignoring: asking.value,
+                                child: _TypeRow(
+                                  controller: typing,
+                                  onSend: keys.type,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (asking.value || t > 0)
+                            Opacity(
+                              opacity: t,
+                              child: IgnorePointer(
+                                ignoring: !asking.value,
+                                child: _AskCtrlC(onAnswer: askedCtrlC),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -504,9 +535,7 @@ class _TypeRow extends StatelessWidget {
                   onSubmitted: (_) => send(),
                   inputFormatters: [
                     // The terminal presses no other character.
-                    FilteringTextInputFormatter.allow(
-                      RegExp(r"[A-Za-z0-9 \-.,/';=\[\]`\\]"),
-                    ),
+                    FilteringTextInputFormatter.allow(const _Pressable()),
                   ],
                   cursorColor: palette.ink,
                   style: TextStyle(
@@ -535,6 +564,26 @@ class _TypeRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The characters the terminal presses, as [canPress] says, each a match of
+/// its own, which the field where you type keeps.
+class _Pressable implements Pattern {
+  const _Pressable();
+
+  /// One character, whichever it is.
+  static final _one = RegExp(r'[\s\S]');
+
+  @override
+  Iterable<Match> allMatches(String string, [int start = 0]) => [
+    for (var at = start; at < string.length; at++) ?matchAsPrefix(string, at),
+  ];
+
+  @override
+  Match? matchAsPrefix(String string, [int start = 0]) =>
+      start < string.length && canPress(string[start])
+      ? _one.matchAsPrefix(string, start)
+      : null;
 }
 
 /// Ctrl+C asks first, in place of where you type: it stops what the agent
