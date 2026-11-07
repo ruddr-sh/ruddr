@@ -204,7 +204,7 @@ void main() {
   testWidgets(
     'Given Search open at its end as a call of its agent\'s opens in under its reply, '
     'when the live tail takes the call away before it has opened, '
-    'then it folds back down the way it came.',
+    'then it folds away where it is.',
     (tester) async {
       final backend = searchWith([ask, reply]);
       await openSearch(tester, backend);
@@ -212,16 +212,19 @@ void main() {
       await deliver(tester);
       await tester.pump(midMotion);
       final opening = topOf(tester, later.summary!);
+      final openingHeight = pieceShown(tester, later.summary!);
 
       backend.write(ChatState.search.id, const [], gone: [later.id]);
       await deliver(tester);
-      // Observe its return before the fold has finished.
+      // Observe it before the fold has finished.
       await tester.pump(midMotion ~/ 2);
-      final returning = topOf(tester, later.summary!);
+      final folding = topOf(tester, later.summary!);
+      final foldingHeight = pieceShown(tester, later.summary!);
       await tester.pump(motionLimit);
       await tester.pump();
 
-      expect(returning, greaterThan(opening));
+      expect(folding, moreOrLessEquals(opening));
+      expect(foldingHeight, inExclusiveRange(0, openingHeight));
       expect(bound.drawnWith(later.summary!), findsNothing);
     },
   );

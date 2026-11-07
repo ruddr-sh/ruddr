@@ -179,8 +179,9 @@ class ThreadView extends HookConsumerWidget {
       }
     }
 
-    // The thread rests on its newest line, so what folds in it keeps its
-    // foot, and stays where it was as what's above glides down (motion.md).
+    // The thread rests on its newest line, so what opens or folds in it
+    // keeps its foot, and stays where it is as what's above glides
+    // (motion.md).
     return RestsOnFoot(
       child: ShaderMask(
         // Older messages fade out above (app.css's `.thread`).
@@ -387,11 +388,6 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
         });
   late final _opening = Motion.curved(_open);
 
-  /// Whether it folds away in place, as one that had opened does: the thread
-  /// rests on its newest line, so it keeps its foot where it was while what's
-  /// above closes in on it. One still opening folds back the way it came.
-  var _inPlace = false;
-
   /// What the thread knows it by.
   String get _known => (widget.key! as ValueKey<String>).value;
 
@@ -426,7 +422,6 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   /// Folds it away where it is, unless it is folding already.
   void _fold() {
     if (_open.status == AnimationStatus.reverse) return;
-    if (_open.isCompleted) _inPlace = true;
     _open.reverse();
     // Under reduced motion it folds at once, and one that started open never
     // reported it, so its listener heard nothing.
@@ -454,7 +449,9 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     return SizeTransition(
       sizeFactor: _opening,
-      alignment: _inPlace ? Alignment.bottomLeft : Alignment.topLeft,
+      // In the thread it keeps its foot as it opens or folds, so what it
+      // shows stays where it is while what's above glides (motion.md).
+      alignment: RestsOnFoot.alignmentOf(context),
       // Each piece is the column's width (app.css's `.thread > *`).
       child: Container(
         width: double.infinity,
@@ -746,10 +743,11 @@ class _ParagraphState extends State<_Paragraph>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _opening,
-      // It grows downward at its own width, so the bubble keeps its width.
+      // It opens at its own width, so the bubble keeps its width, and in the
+      // thread it keeps its foot, drawn where it ends up.
       builder: (context, paragraph) => ClipRect(
         child: Align(
-          alignment: Alignment.topLeft,
+          alignment: RestsOnFoot.alignmentOf(context),
           widthFactor: 1,
           heightFactor: _opening.value,
           child: paragraph,

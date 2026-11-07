@@ -128,7 +128,7 @@ void main() {
 
   testWidgets('Given Search\'s thread as its notice opens in, '
       'when the day moves 30 days off before it has opened, '
-      'then the notice folds back down the way it came.', (tester) async {
+      'then the notice folds away where it is.', (tester) async {
     final backend = notice.searchExpiring(dayFarOff);
     await pumpApp(tester, backend: backend);
     await notice.showChat(tester, ChatState.search.id);
@@ -136,24 +136,25 @@ void main() {
     await deliver(tester);
     await tester.pump(midMotion);
     final opening = noticeTop(tester);
+    final openingHeight = notice.noticeHeight(tester, notice.in12Days);
 
     backend.expire(ChatState.search.id, dayFarOff);
     await deliver(tester);
-    // Observe its return before the fold has ended.
+    // Observe it before the fold has ended.
     await tester.pump(midMotion ~/ 2);
-    final returning = noticeTop(tester);
+    final folding = noticeTop(tester);
+    final foldingHeight = notice.noticeHeight(tester, notice.in12Days);
     await tester.pump(motionLimit);
     await tester.pump();
 
-    expect(returning, greaterThan(opening));
+    expect(folding, moreOrLessEquals(opening));
+    expect(foldingHeight, inExclusiveRange(0, openingHeight));
     expect(find.text(notice.in12Days), findsNothing);
   });
 
   testWidgets('Given Search\'s thread whose notice folded away, '
       'when the day comes near again, '
-      'then the notice rises into place as it opens, as it always has.', (
-    tester,
-  ) async {
+      'then the notice opens in where it ends up.', (tester) async {
     final backend = notice.searchExpiring(dayNear);
     await pumpApp(tester, backend: backend);
     await notice.showChat(tester, ChatState.search.id);
@@ -165,9 +166,15 @@ void main() {
     await deliver(tester);
     await tester.pump(midMotion);
     final opening = noticeTop(tester);
-    await settle(tester);
+    final openingHeight = notice.noticeHeight(tester, notice.in12Days);
+    await tester.pump(motionLimit);
 
-    expect(opening, greaterThan(noticeTop(tester)));
+    expect(opening, moreOrLessEquals(noticeTop(tester)));
+    expect(
+      openingHeight,
+      inExclusiveRange(0, notice.noticeHeight(tester, notice.in12Days)),
+    );
+    expect(tester.hasRunningAnimations, isFalse);
   });
 
   testWidgets('Given an Allow? in Needs you, '
