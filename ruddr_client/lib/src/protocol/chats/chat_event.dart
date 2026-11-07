@@ -32,6 +32,7 @@ abstract class ChatEvent
     this.approvalId,
     this.screenText,
     this.duration,
+    this.historyExpiresAt,
   });
 
   factory ChatEvent({
@@ -44,6 +45,7 @@ abstract class ChatEvent
     String? approvalId,
     String? screenText,
     Duration? duration,
+    DateTime? historyExpiresAt,
   }) = _ChatEventImpl;
 
   factory ChatEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -81,6 +83,11 @@ abstract class ChatEvent
       duration: jsonSerialization['duration'] == null
           ? null
           : _isc.DurationJsonExtension.fromJson(jsonSerialization['duration']),
+      historyExpiresAt: jsonSerialization['historyExpiresAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['historyExpiresAt'],
+            ),
     );
   }
 
@@ -115,6 +122,11 @@ abstract class ChatEvent
   /// turnFinished: how long the turn took, when the transcript says.
   Duration? duration;
 
+  /// resync and historyExpiry: when Claude starts deleting this chat's
+  /// transcripts, the soonest of their last writes plus cleanupPeriodDays
+  /// (SPEC §9.1); null for a Codex chat, or one with no transcript left.
+  DateTime? historyExpiresAt;
+
   /// Returns a shallow copy of this [ChatEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -130,6 +142,7 @@ abstract class ChatEvent
     String? approvalId,
     String? screenText,
     Duration? duration = const _isc.$UndefinedDuration(),
+    DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -145,6 +158,8 @@ abstract class ChatEvent
       if (approvalId != null) 'approvalId': approvalId,
       if (screenText != null) 'screenText': screenText,
       if (duration != null) 'duration': duration?.toJson(),
+      if (historyExpiresAt != null)
+        'historyExpiresAt': historyExpiresAt?.toJson(),
     };
   }
 
@@ -165,6 +180,8 @@ abstract class ChatEvent
       if (approvalId != null) 'approvalId': approvalId,
       if (screenText != null) 'screenText': screenText,
       if (duration != null) 'duration': duration?.toJson(),
+      if (historyExpiresAt != null)
+        'historyExpiresAt': historyExpiresAt?.toJson(),
     };
   }
 
@@ -197,6 +214,7 @@ class _ChatEventImpl extends ChatEvent {
     String? approvalId,
     String? screenText,
     Duration? duration,
+    DateTime? historyExpiresAt,
   }) : super._(
          kind: kind,
          items: items,
@@ -207,6 +225,7 @@ class _ChatEventImpl extends ChatEvent {
          approvalId: approvalId,
          screenText: screenText,
          duration: duration,
+         historyExpiresAt: historyExpiresAt,
        );
 
   /// Returns a shallow copy of this [ChatEvent]
@@ -225,6 +244,7 @@ class _ChatEventImpl extends ChatEvent {
     Object? approvalId = _Undefined,
     Object? screenText = _Undefined,
     Duration? duration = const _isc.$UndefinedDuration(),
+    DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
   }) {
     return ChatEvent(
       kind: kind ?? this.kind,
@@ -246,6 +266,9 @@ class _ChatEventImpl extends ChatEvent {
       approvalId: approvalId is String? ? approvalId : this.approvalId,
       screenText: screenText is String? ? screenText : this.screenText,
       duration: duration is _isc.UndefinedSentinel ? this.duration : duration,
+      historyExpiresAt: historyExpiresAt is _isc.UndefinedSentinel
+          ? this.historyExpiresAt
+          : historyExpiresAt,
     );
   }
 }

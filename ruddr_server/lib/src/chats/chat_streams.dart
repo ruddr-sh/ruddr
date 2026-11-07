@@ -5,20 +5,26 @@ import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
+import 'history_expiry.dart';
 
 /// One chat as the app reads it (SPEC §12.3, §12.4): its history in pages,
 /// and its live stream: `resync` first, then the transcript's new items,
-/// the agent's status, its approvals, what else blocks it, and the turns it
-/// finishes.
+/// the agent's status, its approvals, what else blocks it, the turns it
+/// finishes, and when Claude starts deleting the chat's history.
 final class ChatStreams {
   ChatStreams({
     required this.agents,
     required this.transcripts,
+    this.history,
     this.screenWait = const Duration(seconds: 2),
   });
 
   final AgentService agents;
   final TranscriptService transcripts;
+
+  /// When Claude deletes each chat's history (§9.1); without it, a chat
+  /// says nothing of it.
+  final HistoryExpiry? history;
 
   /// How long an event waits for the agent's screen text before it goes
   /// without it.
@@ -47,13 +53,16 @@ final class ChatStreams {
   /// comes as `approval` and goes as `approvalResolved`; Claude's own
   /// dialog brings its screen's text, and so does `needsAttention`, sent
   /// when the agent blocks on anything but a permission, or when an agent
-  /// other than Claude blocks on one (§10).
+  /// other than Claude blocks on one (§10). The `resync` says when Claude
+  /// starts deleting the chat's history, and `historyExpiry` each time that
+  /// moves, whether the chat's agent is live or not (§9.1).
   ///
   /// Throws [AgentException] `notFound` for a chat this server doesn't have.
   Stream<ChatEvent> watch(int chatId) {
     final chat = _chat(chatId);
     final subscriptions = <StreamSubscription<Object?>>[];
     ChatTail? tail;
+    HistoryFollow? expiry;
     var cancelled = false;
     late final StreamController<ChatEvent> controller;
     // Events go out in the order they happen, an event that reads the
@@ -70,11 +79,13 @@ final class ChatStreams {
       onListen: () async {
         try {
           tail = await transcripts.follow(chatId);
+          expiry = await history?.follow(chatId);
         } on Object catch (error, stack) {
           controller.addError(error, stack);
         }
         if (cancelled) {
           await tail?.close();
+          await expiry?.close();
           return;
         }
         final agentId = agents.agentOf(chatId)?.id ?? chat.hcAddress;
@@ -89,6 +100,9 @@ final class ChatStreams {
           if (agentId != null) ...agents.held(agentId),
           ...?tail?.queued,
         ];
+        // The date as the moves start flowing: each move after it comes
+        // after the resync, which must not read a later one.
+        final historyAt = expiry?.current;
         send(
           () async => ChatEvent(
             kind: ChatEventKind.resync,
@@ -100,8 +114,21 @@ final class ChatStreams {
                     shown.values.any((a) => a.kind == ApprovalKind.dialog)
                 ? await _screenOf(agentId!)
                 : null,
+            historyExpiresAt: historyAt,
           ),
         );
+        if (expiry case final expiry?) {
+          subscriptions.add(
+            expiry.moves.listen((at) {
+              send(
+                () => ChatEvent(
+                  kind: ChatEventKind.historyExpiry,
+                  historyExpiresAt: at,
+                ),
+              );
+            }),
+          );
+        }
         if (agentId == null) return;
         subscriptions
           ..add(
@@ -226,6 +253,7 @@ final class ChatStreams {
           await subscription.cancel();
         }
         await tail?.close();
+        await expiry?.close();
         await sent;
       },
     );

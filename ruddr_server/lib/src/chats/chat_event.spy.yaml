@@ -25,3 +25,7 @@ fields:
   screenText: String?
   ### turnFinished: how long the turn took, when the transcript says.
   duration: Duration?
+  ### resync and historyExpiry: when Claude starts deleting this chat's
+  ### transcripts, the soonest of their last writes plus cleanupPeriodDays
+  ### (SPEC §9.1); null for a Codex chat, or one with no transcript left.
+  historyExpiresAt: DateTime?

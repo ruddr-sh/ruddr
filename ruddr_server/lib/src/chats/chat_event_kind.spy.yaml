@@ -11,4 +11,5 @@ values:
   - turnFinished
   - transcriptSwitched
   - needsAttention
+  - historyExpiry
   - unknown

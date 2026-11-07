@@ -178,6 +178,9 @@ class StartedServer {
             if (!entry.key.startsWith('SERVERPOD_')) entry.key: entry.value,
           'SERVERPOD_API_SERVER_PORT': '$port',
           'SERVERPOD_SERVICE_SECRET': 'command-test-only-service-secret',
+          // A scratch HOME: the server reads Claude's settings there, never
+          // the owner's (SPEC §9.1).
+          'HOME': '${directory.path}/home',
           // No core answers here, so the server never reaches the owner's.
           'HC_SOCKET': '${directory.path}/no-core.sock',
         },

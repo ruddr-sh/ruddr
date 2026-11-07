@@ -6,6 +6,7 @@ import 'src/agents/agent_service.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_streams.dart';
+import 'src/chats/history_expiry.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
 import 'src/hc/gateway.dart';
@@ -52,9 +53,17 @@ Future<Serverpod> run(List<String> args) async {
     agents: agents,
     log: (message) => stderr.writeln('approvals: $message'),
   );
+  // Claude's own settings, read only: when it deletes a chat's history.
+  final history = HistoryExpiry(
+    transcripts: transcripts,
+    chatOf: agents.chat,
+    home: Platform.environment['HOME'],
+    log: (message) => stderr.writeln('history: $message'),
+  );
   CommandServices.chats = ChatStreams(
     agents: agents,
     transcripts: transcripts,
+    history: history,
   );
   final chatList = CommandServices.chatList = ChatList(
     agents: agents,
@@ -67,5 +76,6 @@ Future<Serverpod> run(List<String> args) async {
   approvals.start();
   await agents.start();
   chatList.start();
+  await history.start();
   return pod;
 }

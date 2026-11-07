@@ -144,6 +144,16 @@ live agent. A row's transcripts are read once, at most 4 MiB of them; a
 snapshot reads again only those whose length or modification time changed,
 and an ended chat's once per server start.
 
+`lib/src/chats/history_expiry.dart` tells each Claude chat when Claude
+starts deleting its history (SPEC §9.1): the soonest of its transcripts'
+last writes plus `cleanupPeriodDays`, which the server reads from
+`~/.claude/settings.json` (30 days when unset or unreadable) at start and
+whenever the file changes, and never writes. A transcript already gone
+doesn't count, and Codex chats have no date. `chat.watch`'s `resync` holds
+it, and a `historyExpiry` event follows each move: a setting changed at
+once, a transcript written or deleted within 30 s, as the followed chats'
+files are looked at again. Tests give the server a scratch `HOME`.
+
 A message hc refuses to type while a launch settles waits in the agent
 service, drawn as queued, and goes in once hc takes it (§9.6). An agent's
 messages go in in the order they were sent, each at most once: when hc's
