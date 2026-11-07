@@ -3,7 +3,7 @@
 
 Usage:
   team.py start <role> <agent> <first message>
-  team.py send <role> <message>
+  team.py send [--fyi] <role> <message>
   team.py mail <role>
   team.py await [minutes, default 30]
   team.py status
@@ -20,7 +20,8 @@ coordinator's, outlives it, and joins the coordinator's herdr space.
 
 `send` types one line into a member with `hc send`. It refuses a blocked member,
 whose screen needs reading first, and a working Codex member, which may not take
-a line mid-turn.
+a line mid-turn. With `--fyi` the line asks for no work, so a turn that ends
+without mail after it is no stall.
 
 `mail` is the member's: it checks `.fidelity/mail/<role>.md` and sends its text
 to the coordinator with `hc send`. The file stays whether or not the send gets
@@ -197,7 +198,7 @@ def name_tab(address, role):
         time.sleep(0.5)
 
 
-def send(role, message):
+def send(role, message, fyi=False):
     roster = load()
     found = member(roster, role)
     record = terminal(found['address'])
@@ -212,6 +213,7 @@ def send(role, message):
     found['line'] = time.time()
     found['turn'] = sent.get('turn', record.get('turn', 0))
     found['seen'] = max(found.get('seen', 0.0), mail_time(role))
+    found['fyi'] = fyi
     save(roster)
     note = ', mid-turn: it reads it at its next step' if state == 'working' else ''
     print(f'sent to {role}{note}')
@@ -257,7 +259,7 @@ def news(roster):
         if state == 'error':
             return 2, f'{role} reports an error ({message or "no message"}): read its screen'
         if state in ('done', 'idle') and record.get('turn', 0) > found.get('turn', 0) \
-                and arrived < found.get('line', 0.0):
+                and arrived < found.get('line', 0.0) and not found.get('fyi'):
             found['turn'] = record.get('turn', 0)
             save(roster)
             return 6, f'{role} ended a turn without mail: read `hc read --lines 40 {found["address"]}`'
@@ -411,7 +413,7 @@ def land(role, patch, message, reviewed=None, tests=None):
              f'push it, then send {" and ".join(author for author, _ in patches)} "committed {unit} as {sha}"')
 
     undelivered = 0
-    for (author, _), address in zip(patches, addresses):
+    for index, ((author, _), address) in enumerate(zip(patches, addresses)):
         result = hc('send', address, f'committed {unit} as {sha}', check=False)
         if result.returncode:
             print(f'{author} did not take the line: {(result.stderr or result.stdout).strip()}', file=sys.stderr)
@@ -420,6 +422,8 @@ def land(role, patch, message, reviewed=None, tests=None):
         found = roster['members'][author]
         found['line'] = time.time()
         found['seen'] = max(found.get('seen', 0.0), mail_time(author))
+        # The unit's author goes on to its next unit; the tests' author has nothing to do.
+        found['fyi'] = index > 0
     save(roster)
     if undelivered:
         sys.exit(1)
@@ -443,6 +447,8 @@ def main(args):
     match args:
         case ['start', role, agent, message]:
             start(role, agent, message)
+        case ['send', '--fyi', role, message]:
+            send(role, message, fyi=True)
         case ['send', role, message]:
             send(role, message)
         case ['mail', role]:
