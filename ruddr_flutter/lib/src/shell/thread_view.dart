@@ -179,103 +179,110 @@ class ThreadView extends HookConsumerWidget {
       }
     }
 
-    return ShaderMask(
-      // Older messages fade out above (app.css's `.thread`).
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) => LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: const [Color(0x00000000), Color(0xFF000000)],
-        stops: [0, math.min(1, 28 / bounds.height)],
-      ).createShader(bounds),
-      child: CustomScrollView(
-        controller: scroll,
-        reverse: true,
-        slivers: [
-          SliverLayoutBuilder(
-            builder: (context, constraints) {
-              final padding = sizes.threadPadding;
-              // One column, as wide as the window lets it be (app.css's
-              // `.thread`).
-              final side = switch (sizes.threadColumn) {
-                final column? => math.max(
-                  padding.left,
-                  (constraints.crossAxisExtent - column) / 2,
-                ),
-                null => padding.left,
-              };
-              return SliverPadding(
-                padding: padding.copyWith(left: side, right: side),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    // Under everything, what you queued and the cards too,
-                    // what the server said as it ended the chat's stream.
-                    SliverToBoxAdapter(
-                      child: Fold(
-                        child: switch (ended.value) {
-                          final said? => Padding(
-                            padding: EdgeInsets.only(top: sizes.threadGap),
-                            child: InfoLineRow(glyph: Glyphs.alert, what: said),
-                          ),
-                          null => null,
-                        },
-                      ),
-                    ),
-                    // Above it, the day Claude starts deleting the chat's
-                    // history, from 15 days before (SPEC §9.1): there with
-                    // the newest page, it opens in or folds away as the day
-                    // comes near or moves off.
-                    if (thread.loaded)
+    // The thread rests on its newest line, so what folds in it keeps its
+    // foot, and stays where it was as what's above glides down (motion.md).
+    return RestsOnFoot(
+      child: ShaderMask(
+        // Older messages fade out above (app.css's `.thread`).
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) => LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: const [Color(0x00000000), Color(0xFF000000)],
+          stops: [0, math.min(1, 28 / bounds.height)],
+        ).createShader(bounds),
+        child: CustomScrollView(
+          controller: scroll,
+          reverse: true,
+          slivers: [
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final padding = sizes.threadPadding;
+                // One column, as wide as the window lets it be (app.css's
+                // `.thread`).
+                final side = switch (sizes.threadColumn) {
+                  final column? => math.max(
+                    padding.left,
+                    (constraints.crossAxisExtent - column) / 2,
+                  ),
+                  null => padding.left,
+                };
+                return SliverPadding(
+                  padding: padding.copyWith(left: side, right: side),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      // Under everything, what you queued and the cards too,
+                      // what the server said as it ended the chat's stream.
                       SliverToBoxAdapter(
                         child: Fold(
-                          child: switch (notice.value) {
-                            final words? => Padding(
+                          child: switch (ended.value) {
+                            final said? => Padding(
                               padding: EdgeInsets.only(top: sizes.threadGap),
                               child: InfoLineRow(
                                 glyph: Glyphs.alert,
-                                what: words,
+                                what: said,
                               ),
                             ),
                             null => null,
                           },
                         ),
                       ),
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, place) {
-                          final (key, entry) = keyed[last - place];
-                          final arrived =
-                              thread.arrived.contains(entry.id) &&
-                              opened.add(key);
-                          return _Entry(
-                            key: ValueKey(key),
-                            entry: entry,
-                            arrived: arrived,
-                            leaving: leaving.contains(key),
-                            built: built,
-                            first: place == last,
-                            live: last - place == live,
-                            now: now,
-                            arrivals: thread.arrived,
-                            chat: chat,
-                            onInterrupt: interrupt,
-                            onLeft: () {
-                              folded.add(key);
-                              refold.value++;
+                      // Above it, the day Claude starts deleting the chat's
+                      // history, from 15 days before (SPEC §9.1): there with
+                      // the newest page, it opens in or folds away as the day
+                      // comes near or moves off.
+                      if (thread.loaded)
+                        SliverToBoxAdapter(
+                          child: Fold(
+                            child: switch (notice.value) {
+                              final words? => Padding(
+                                padding: EdgeInsets.only(top: sizes.threadGap),
+                                child: InfoLineRow(
+                                  glyph: Glyphs.alert,
+                                  what: words,
+                                ),
+                              ),
+                              null => null,
                             },
-                          );
-                        },
-                        childCount: keyed.length,
-                        findChildIndexCallback: (key) =>
-                            places[(key as ValueKey<String>).value],
+                          ),
+                        ),
+                      SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, place) {
+                            final (key, entry) = keyed[last - place];
+                            final arrived =
+                                thread.arrived.contains(entry.id) &&
+                                opened.add(key);
+                            return _Entry(
+                              key: ValueKey(key),
+                              entry: entry,
+                              arrived: arrived,
+                              leaving: leaving.contains(key),
+                              built: built,
+                              first: place == last,
+                              live: last - place == live,
+                              now: now,
+                              arrivals: thread.arrived,
+                              chat: chat,
+                              onInterrupt: interrupt,
+                              onLeft: () {
+                                folded.add(key);
+                                refold.value++;
+                              },
+                            );
+                          },
+                          childCount: keyed.length,
+                          findChildIndexCallback: (key) =>
+                              places[(key as ValueKey<String>).value],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
