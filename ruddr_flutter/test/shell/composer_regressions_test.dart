@@ -70,13 +70,13 @@ void main() {
         chats: ChatState.chats,
         threads: {
           ChatState.designPages.id: [
-            queue.queued('q:1', 'Both widths, please.'),
+            queue.queued('live:q:1', 'Both widths, please.'),
           ],
         },
       );
       await pumpApp(tester, backend: backend);
       await queue.showChat(tester, ChatState.designPages.id);
-      backend.write(ChatState.designPages.id, const [], gone: ['q:1']);
+      backend.write(ChatState.designPages.id, const [], gone: ['live:q:1']);
       await deliver(tester);
 
       backend.write(ChatState.designPages.id, [
@@ -95,13 +95,13 @@ void main() {
 
   testWidgets('Given two queued messages and an agent whose stop is pending, '
       'when both Interrupt and send links are tapped before another frame, '
-      'then the stop key is pressed once.', (tester) async {
+      'then the stop key is pressed for each.', (tester) async {
     final backend = queue.SlowStops(
       chats: ChatState.chats,
       threads: {
         ChatState.designPages.id: [
-          queue.queued('q:1', 'Both widths, please.'),
-          queue.queued('q:2', 'And the same in dark theme.'),
+          queue.queued('live:q:1', 'Both widths, please.'),
+          queue.queued('live:q:2', 'And the same in dark theme.'),
         ],
       },
     );
@@ -112,19 +112,22 @@ void main() {
     await tester.tap(find.text('Interrupt and send').last);
     await tester.pump();
 
-    expect(backend.interrupted, [ChatState.designPages.id]);
+    expect(backend.interrupted, [
+      ChatState.designPages.id,
+      ChatState.designPages.id,
+    ]);
   });
 
   testWidgets(
     'Given a queued message already interrupted before leaving its chat, '
     'when the chat is reopened and Interrupt and send is tapped again, '
-    'then the stop key is still pressed only once.',
+    'then the stop key is pressed again.',
     (tester) async {
       final backend = queue.SlowStops(
         chats: ChatState.chats,
         threads: {
           ChatState.designPages.id: [
-            queue.queued('q:1', 'Both widths, please.'),
+            queue.queued('live:q:1', 'Both widths, please.'),
           ],
         },
       );
@@ -138,7 +141,10 @@ void main() {
       await tester.tap(find.text('Interrupt and send'));
       await tester.pump();
 
-      expect(backend.interrupted, [ChatState.designPages.id]);
+      expect(backend.interrupted, [
+        ChatState.designPages.id,
+        ChatState.designPages.id,
+      ]);
     },
   );
 }

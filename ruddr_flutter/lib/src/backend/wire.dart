@@ -117,12 +117,14 @@ ThreadItem? itemOf(wire.ChatItem item) {
       at: at,
       title: item.artifactTitle ?? item.artifactUrl ?? '',
     ),
-    // The server names the line of a key you pressed `key:…`.
+    // Only the live tail brings an item whose id starts with `live:` (SPEC
+    // §12.3), such as the line of a key you pressed, `live:key:…`, or of a
+    // first message that didn't go in, `live:task:…`.
     wire.ChatItemKind.notice => Notice(
       id: id,
       at: at,
       text: text ?? '',
-      live: id.startsWith('key:'),
+      live: id.startsWith('live:'),
     ),
     wire.ChatItemKind.tooLarge => TooLarge(id: id, at: at),
     wire.ChatItemKind.compaction => Compaction(

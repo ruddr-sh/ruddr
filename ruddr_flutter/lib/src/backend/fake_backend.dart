@@ -165,7 +165,7 @@ class FakeBackend implements Backend {
     );
     write(chat, [
       YourMessage(
-        id: working ? 'q:${_made++}' : 'm:${_made++}',
+        id: working ? 'live:q:${_made++}' : 'm:${_made++}',
         at: _clock.now(),
         text: text,
         queued: working,
@@ -256,7 +256,7 @@ class FakeBackend implements Backend {
       ThreadChange(
         items: [
           Notice(
-            id: 'k:${_made++}',
+            id: 'live:key:${_made++}',
             at: _clock.now(),
             text: 'You pressed $shown',
             live: true,

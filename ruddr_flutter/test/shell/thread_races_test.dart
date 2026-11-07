@@ -54,7 +54,7 @@ wire.ChatItem reply(int minute, {String? text}) => wire.ChatItem(
 );
 
 /// A line of the agent's program [minute] minutes after 14:00, with [id]:
-/// the server names the line of a key you pressed `key:…`.
+/// the server names the line of a key you pressed `live:key:…`.
 wire.ChatItem notice(String id, int minute, String text) => wire.ChatItem(
   id: id,
   kind: wire.ChatItemKind.notice,
@@ -283,7 +283,7 @@ void main() {
       api = FakeApi()
         ..pages[(2, null)] = wire.ChatPage(items: [reply(1)], before: 'older');
       container = await openSearch(api);
-      await bring(api, [notice('key:5', 5, 'You pressed Esc')]);
+      await bring(api, [notice('live:key:5', 5, 'You pressed Esc')]);
       api.pages[(2, null)] = wire.ChatPage(
         items: [reply(10), reply(11)],
         before: 'gap',
@@ -300,7 +300,7 @@ void main() {
 
       await threadOf(container).loadOlder();
 
-      expect(idsIn(container), ['m3', 'key:5', 'm7', 'm10', 'm11']);
+      expect(idsIn(container), ['m3', 'live:key:5', 'm7', 'm10', 'm11']);
     });
   });
 
@@ -533,7 +533,7 @@ void main() {
       final api = HeldPages()
         ..pages[(2, null)] = wire.ChatPage(items: [reply(1)], before: 'older');
       final container = await openSearch(api);
-      await bring(api, [notice('key:5', 5, 'You pressed Esc')]);
+      await bring(api, [notice('live:key:5', 5, 'You pressed Esc')]);
       api.hold = true;
       await startOver(api);
       await bring(api, [reply(7)]);
@@ -546,7 +546,7 @@ void main() {
 
       await threadOf(container).loadOlder();
 
-      expect(idsIn(container), ['m3', 'key:5', 'm7', 'm9', 'm10']);
+      expect(idsIn(container), ['m3', 'live:key:5', 'm7', 'm9', 'm10']);
     },
   );
 }
