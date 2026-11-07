@@ -1,0 +1,142 @@
+import 'package:clock/clock.dart';
+import 'package:command_flutter/src/app.dart';
+import 'package:command_flutter/src/backend/backend.dart';
+import 'package:command_flutter/src/backend/fake_backend.dart';
+import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/shell/chat_list.dart';
+import 'package:command_flutter/src/shell/composer.dart';
+import 'package:command_flutter/src/shell/needs_you.dart';
+import 'package:command_flutter/src/shell/new_chat.dart';
+import 'package:command_flutter/src/shell/thread_view.dart';
+import 'package:command_flutter/src/shell/time.dart';
+import 'package:command_flutter/src/theme/palette.dart';
+import 'package:command_flutter/src/theme/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'app.dart';
+
+/// The size of the design pages' phone drawings (app.css's `.phone`): an
+/// Android phone's screen.
+const phoneDrawing = Size(412, 915);
+
+/// Sizes the test's window as the phone's drawing, at one pixel per point,
+/// until the test ends.
+void setPhoneDrawingSize(WidgetTester tester) =>
+    setWindowSize(tester, phoneDrawing);
+
+/// Sizes the test's window [size] logical px, at one pixel per point, until
+/// the test ends.
+void setWindowSize(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+/// Starts [frame] as the app's frame, under the app's root as the app has
+/// it, on [backend], telling the time by [clock], or by the page's when none
+/// is given, and drawing new avatars from [seeds] when given. The phone's
+/// own frame is the phone team's: these tests hold the shared widgets in one
+/// that stands for it.
+Future<void> pumpFrame(
+  WidgetTester tester,
+  Widget frame, {
+  Backend? backend,
+  Clock? clock,
+  String Function()? seeds,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        backendProvider.overrideWithValue(backend ?? FakeBackend()),
+        clockProvider.overrideWithValue(clock ?? drawingClock()),
+        if (seeds != null) seedProvider.overrideWithValue(seeds),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeAnimationDuration: Duration.zero,
+        builder: (context, child) => AppRoot(child: child!),
+        home: frame,
+      ),
+    ),
+  );
+  // The backend's first list arrives after the first frame.
+  await tester.pump();
+}
+
+/// The page's ground and the window's type, as a frame lays its content on
+/// them.
+class Ground extends StatelessWidget {
+  const Ground({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Palette.of(context).page,
+      child: DefaultTextStyle(
+        style: Theme.of(context).textTheme.bodyMedium!,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The phone's list as its Home holds it (the shell page's phone, Home):
+/// Needs you over every chat, from the top of the screen.
+class PhoneList extends ConsumerWidget {
+  const PhoneList({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final needs = needsOf(chats);
+    return Ground(
+      child: SingleChildScrollView(
+        // app.css's `.ph-list`.
+        padding: const EdgeInsets.only(top: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (needs.isNotEmpty) NeedsYou(needs: needs),
+            ChatList(chats: chats),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// [chat]'s thread over its composer, the whole screen's width, as the
+/// phone's chat holds them under its app bar.
+class PhoneChat extends ConsumerWidget {
+  const PhoneChat({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final open = chats.where((chat) => chat.id == this.chat).firstOrNull;
+    return Ground(
+      child: open == null
+          ? const SizedBox.expand()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: ThreadView(chat: open)),
+                Composer(
+                  draft: open.id,
+                  hint: 'Message ${open.name}…',
+                  onSend: (text) =>
+                      ref.read(backendProvider).send(open.id, text),
+                ),
+              ],
+            ),
+    );
+  }
+}

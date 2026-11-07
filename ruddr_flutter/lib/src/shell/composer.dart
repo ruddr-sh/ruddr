@@ -6,11 +6,13 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
 /// chat keeps its own, while it is closed too.
@@ -121,7 +123,7 @@ class Composer extends HookConsumerWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
+      padding: Sizes.of(context).composerMargin,
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
@@ -279,29 +281,31 @@ class SendButton extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    return Semantics(
-      button: true,
-      label: 'Send',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          onTap: onPressed,
-          child: StateFade(
-            on: hovered.value,
-            builder: (context, t, glyph) => Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                // app.css mixes in 12% of the ink on hover.
-                color: Color.lerp(palette.accent, palette.ink, .12 * t),
-                shape: BoxShape.circle,
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        label: 'Send',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            onTap: onPressed,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, glyph) => Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  // app.css mixes in 12% of the ink on hover.
+                  color: Color.lerp(palette.accent, palette.ink, .12 * t),
+                  shape: BoxShape.circle,
+                ),
+                child: glyph,
               ),
-              child: glyph,
+              child: Glyph(Glyphs.send, size: 14, color: palette.onAccent),
             ),
-            child: Glyph(Glyphs.send, size: 14, color: palette.onAccent),
           ),
         ),
       ),

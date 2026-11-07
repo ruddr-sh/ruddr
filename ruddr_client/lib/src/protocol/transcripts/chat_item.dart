@@ -71,7 +71,8 @@ abstract class ChatItem
   }
 
   /// Stable across pages and the live tail: Claude's entry uuid (or a
-  /// queued message's delivery id), Codex's item or call id.
+  /// queued message's delivery id), Codex's item or call id. An item only
+  /// the live tail brings has an id starting with `live:` (SPEC §12.3).
   String id;
 
   _it44mc1y.ChatItemKind kind;
@@ -100,7 +101,7 @@ abstract class ChatItem
   bool running;
 
   /// A message you sent mid-turn that the agent hasn't taken yet: live
-  /// only, never on a page. Its id starts with `q:`.
+  /// only, never on a page. Its id starts with `live:q:`.
   bool queued;
 
   DateTime at;

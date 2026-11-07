@@ -56,10 +56,10 @@ final class TailSwitched extends TailEvent {
 /// The live tail of one chat: its current transcript's new lines as chat
 /// events, through its agent's adapter, moving to each new transcript.
 ///
-/// A message sent mid-turn shows as a queued item (`queued`, id `q:…`) from
-/// its `enqueue` until the queue's next `dequeue` or `remove`, first in,
-/// first out (§9.4); the line that draws it where it went in comes on its
-/// own, with its own id.
+/// A message sent mid-turn shows as a queued item (`queued`, id `live:q:…`,
+/// since only the live tail brings it, §12.3) from its `enqueue` until the
+/// queue's next `dequeue` or `remove`, first in, first out (§9.4); the line
+/// that draws it where it went in comes on its own, with its own id.
 final class ChatTail {
   /// Follows the transcript at [path], named [key] in item ids, or nothing
   /// until [switchTo] when there is none yet.
@@ -264,13 +264,13 @@ final class ChatTail {
     }
   }
 
-  /// A queued message's item: `q:` and its enqueue time in milliseconds,
+  /// A queued message's item: `live:q:` and its enqueue time in milliseconds,
   /// then a counter when two share one.
   ChatItem _queuedItem(String text, DateTime at) {
     final ms = at.millisecondsSinceEpoch;
     final n = _sameMillisecond[ms] = (_sameMillisecond[ms] ?? -1) + 1;
     return chatItem(
-      id: n == 0 ? 'q:$ms' : 'q:$ms:$n',
+      id: n == 0 ? 'live:q:$ms' : 'live:q:$ms:$n',
       kind: ChatItemKind.userText,
       at: at,
       text: text,

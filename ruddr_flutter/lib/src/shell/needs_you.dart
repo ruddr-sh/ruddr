@@ -4,12 +4,15 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
+import 'chat_list.dart';
 import 'open_chat.dart';
 import 'time.dart';
 
@@ -67,12 +70,15 @@ class NeedsYou extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final sizes = Sizes.of(context);
+    // The room between the list's parts (app.css's `.rail`).
+    final gap = SizedBox(height: sizes.rowsGap);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+          padding: sizes.section,
           child: Text(
             'Needs you'.toUpperCase(),
             style: TextStyle(
@@ -84,7 +90,7 @@ class NeedsYou extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 2),
+        gap,
         Flexible(
           // The page draws no scrollbar, for calm.
           child: ScrollConfiguration(
@@ -93,7 +99,7 @@ class NeedsYou extends StatelessWidget {
             ).copyWith(scrollbars: false),
             child: SingleChildScrollView(
               child: GlideColumn(
-                gap: 2,
+                gap: sizes.rowsGap,
                 children: [
                   for (final need in needs)
                     NeedRow(key: ValueKey(need.id), need: need),
@@ -102,13 +108,9 @@ class NeedsYou extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 2),
-        Container(
-          height: 1,
-          margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-          color: palette.line,
-        ),
-        const SizedBox(height: 2),
+        gap,
+        Container(height: 1, margin: sizes.divider, color: palette.line),
+        gap,
       ],
     );
   }
@@ -125,6 +127,8 @@ class NeedRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final sizes = Sizes.of(context);
+    final ground = rowGround(context);
     final hovered = useState(false);
     final chat = need.chat;
     final since = need.since;
@@ -142,96 +146,99 @@ class NeedRow extends HookConsumerWidget {
       Approval(:final summary) => (summary, 'Allow?'),
     };
     final muted = TextStyle(color: palette.ink3);
-    // What an Allow? asks to run is code, a size down (app.css's
-    // `.ln.mono`).
-    final whatSize = approval == null ? FontSizes.m : FontSizes.s;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => hovered.value = true,
-      onExit: (_) => hovered.value = false,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
-        child: StateFade(
-          on: hovered.value,
-          builder: (context, t, row) => Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-            decoration: BoxDecoration(
-              color: palette.hoverRaised.withValues(
-                alpha: palette.hoverRaised.a * t,
+    // What an Allow? asks to run is code, a size down on the phone too
+    // (app.css's `.ln.mono`).
+    final whatSize = approval == null ? sizes.rowName : FontSizes.s;
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
+          child: StateFade(
+            on: hovered.value,
+            builder: (context, t, row) => Container(
+              padding: sizes.rowPadding,
+              decoration: BoxDecoration(
+                color: ground.withValues(alpha: ground.a * t),
+                borderRadius: BorderRadius.circular(sizes.rowRadius),
               ),
-              borderRadius: BorderRadius.circular(Radii.control),
+              child: row,
             ),
-            child: row,
-          ),
-          child: Row(
-            children: [
-              ChatAvatar(
-                chat: chat,
-                dot: false,
-                ring: hovered.value ? palette.hoverRaised : palette.surface,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Table(
-                  columnWidths: const {
-                    0: FlexColumnWidth(),
-                    1: IntrinsicColumnWidth(),
-                  },
-                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                  children: [
-                    TableRow(
-                      children: [
-                        LineBox(
-                          fontSize: whatSize,
-                          child: Text(
-                            what,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: approval == null ? null : Fonts.mono,
-                              fontSize: whatSize,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(left: 10),
-                          child: Text(
-                            since == null ? '' : waitLabel(since, now),
-                            maxLines: 1,
-                            softWrap: false,
-                            style: muted.copyWith(
-                              fontSize: FontSizes.xs,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    TableRow(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 1),
-                          child: LineBox(
-                            fontSize: FontSizes.s,
+            child: Row(
+              children: [
+                ChatAvatar(
+                  chat: chat,
+                  size: sizes.avatar,
+                  dot: false,
+                  ring: rowRing(context, ground: hovered.value),
+                ),
+                SizedBox(width: sizes.rowSpacing),
+                Expanded(
+                  child: Table(
+                    columnWidths: const {
+                      0: FlexColumnWidth(),
+                      1: IntrinsicColumnWidth(),
+                    },
+                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                    children: [
+                      TableRow(
+                        children: [
+                          LineBox(
+                            fontSize: whatSize,
                             child: Text(
-                              '$kind · ${chat.name}',
+                              what,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: muted.copyWith(fontSize: FontSizes.s),
+                              style: TextStyle(
+                                fontFamily: approval == null
+                                    ? null
+                                    : Fonts.mono,
+                                fontSize: whatSize,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox.shrink(),
-                      ],
-                    ),
-                  ],
+                          Padding(
+                            padding: EdgeInsets.only(left: sizes.rowSpacing),
+                            child: Text(
+                              since == null ? '' : waitLabel(since, now),
+                              maxLines: 1,
+                              softWrap: false,
+                              style: muted.copyWith(
+                                fontSize: FontSizes.xs,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      TableRow(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1),
+                            child: LineBox(
+                              fontSize: sizes.rowText,
+                              child: Text(
+                                '$kind · ${chat.name}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: muted.copyWith(fontSize: sizes.rowText),
+                              ),
+                            ),
+                          ),
+                          const SizedBox.shrink(),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

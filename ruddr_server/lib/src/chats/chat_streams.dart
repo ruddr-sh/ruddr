@@ -48,7 +48,8 @@ final class ChatStreams {
   }
 
   /// [chatId]'s live stream. Its `resync` holds the agent's status, its
-  /// pending approvals and the messages queued now; items come as the
+  /// pending approvals and the messages in Claude's queue now, as its
+  /// transcript records them (§9.4); items come as the
   /// agent writes them, and every id matches the pages'. Each approval
   /// comes as `approval` and goes as `approvalResolved`; Claude's own
   /// dialog brings its screen's text, and so does `needsAttention`, sent
@@ -96,10 +97,8 @@ final class ChatStreams {
             approval.id: approval,
         };
         var attention = _attentionOf(view);
-        final queued = [
-          if (agentId != null) ...agents.held(agentId),
-          ...?tail?.queued,
-        ];
+        // Claude's own queue, as its transcript records it (§9.4).
+        final queued = [...?tail?.queued];
         // The date as the moves start flowing: each move after it comes
         // after the resync, which must not read a later one.
         final historyAt = expiry?.current;
@@ -199,30 +198,17 @@ final class ChatStreams {
             }),
           )
           ..add(
-            // The press goes to the chat its agent belongs to now.
-            agents.keyPresses.where((press) => press.chatId == chatId).listen(
-              (press) {
+            // A key's line goes to the chat its agent belongs to now.
+            agents.liveLines.where((live) => live.chatId == chatId).listen(
+              (live) {
                 send(
                   () => ChatEvent(
                     kind: ChatEventKind.items,
-                    items: [press.line],
+                    items: [live.line],
                   ),
                 );
               },
             ),
-          )
-          ..add(
-            agents.heldChanges
-                .where((change) => change.agentId == agentId)
-                .listen((change) {
-                  send(
-                    () => ChatEvent(
-                      kind: ChatEventKind.items,
-                      items: [?change.held],
-                      removedIds: [?change.goneId],
-                    ),
-                  );
-                }),
           );
         final events = tail?.events;
         if (events == null) return;

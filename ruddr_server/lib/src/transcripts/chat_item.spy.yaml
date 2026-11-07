@@ -2,7 +2,8 @@
 class: ChatItem
 fields:
   ### Stable across pages and the live tail: Claude's entry uuid (or a
-  ### queued message's delivery id), Codex's item or call id.
+  ### queued message's delivery id), Codex's item or call id. An item only
+  ### the live tail brings has an id starting with `live:` (SPEC §12.3).
   id: String
   kind: ChatItemKind
   ### Groups the blocks of one assistant message.
@@ -20,6 +21,6 @@ fields:
   ### result with the same toolCallId ends it.
   running: bool
   ### A message you sent mid-turn that the agent hasn't taken yet: live
-  ### only, never on a page. Its id starts with `q:`.
+  ### only, never on a page. Its id starts with `live:q:`.
   queued: bool
   at: DateTime

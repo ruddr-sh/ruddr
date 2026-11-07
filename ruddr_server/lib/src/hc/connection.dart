@@ -83,7 +83,10 @@ final class HcConnection {
   }) {
     if (isClosed) {
       return Future.error(
-        const HcUnavailableException('the connection to hc is closed'),
+        const HcUnavailableException(
+          'the connection to hc is closed',
+          sent: false,
+        ),
       );
     }
     final id = _nextId++;
@@ -139,6 +142,14 @@ final class HcConnection {
       onError: (Object error) => close(error),
       onDone: close,
       cancelOnError: true,
+    );
+    // A write to a socket the core already closed, such as the credit for
+    // its last event, fails here, not in add: it ends the connection.
+    unawaited(
+      _socket.done.then<void>(
+        (_) {},
+        onError: (Object error) => close(error),
+      ),
     );
   }
 

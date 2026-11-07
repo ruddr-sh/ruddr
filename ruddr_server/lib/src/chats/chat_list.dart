@@ -44,6 +44,7 @@ final class ChatList {
   final _titles = <int, int>{};
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
   StreamSubscription<FleetEvent>? _fleet;
+  StreamSubscription<Chat>? _chatChanges;
   var _summarizing = false;
   var _summarizeAgain = false;
   var _closed = false;
@@ -55,11 +56,13 @@ final class ChatList {
       _rows[chat.id!] = _emptyRow(chat);
     }
     _fleet = agents.watchFleet().listen(_onFleet);
+    _chatChanges = agents.chatChanges.listen(_onChat);
   }
 
   Future<void> close() async {
     _closed = true;
     await _fleet?.cancel();
+    await _chatChanges?.cancel();
     for (final tail in _tails.values.toList()) {
       await tail.close();
     }
@@ -141,6 +144,30 @@ final class ChatList {
     }
   }
 
+  /// A chat row that changed outside the fleet: a launch whose answer hc
+  /// lost keeps its chat, which then gets its terminal or ends (§12.3).
+  void _onChat(Chat chat) {
+    final chatId = chat.id!;
+    final row = _rows[chatId];
+    if (row == null) {
+      _rows[chatId] = _emptyRow(chat);
+      _emit(ChatListEventKind.added, _rows[chatId]!);
+      unawaited(_summarize(chat));
+      return;
+    }
+    // A row with an agent hears of it from the fleet.
+    if (row.agentId != null) return;
+    _update(chatId, row.copyWith(stopped: _stopWithoutAgent(chat)));
+  }
+
+  /// Why [chat], with no agent in the fleet, stopped: a launch whose
+  /// answer hc lost, and whose terminal never came, ended as an agent that
+  /// never reports does (§8.3, §12.3).
+  static AgentStop? _stopWithoutAgent(Chat? chat) =>
+      chat != null && chat.hcAddress == null && chat.endedAt != null
+      ? AgentStop.noStatus
+      : null;
+
   /// Puts [agent]'s state in its chat's row, and follows its transcript
   /// while it lives.
   void _setAgent(int chatId, AgentView? agent, {bool announce = true}) {
@@ -151,7 +178,9 @@ final class ChatList {
       row.copyWith(
         agentId: agent?.id,
         status: agent?.status,
-        stopped: agent?.stopped,
+        stopped: agent == null
+            ? _stopWithoutAgent(agents.chat(chatId))
+            : agent.stopped,
         pendingApprovals: agent?.pendingApprovals ?? [],
       ),
       announce: announce,
@@ -345,6 +374,7 @@ final class ChatList {
     avatarSeed: chat.avatarSeed,
     cwd: chat.cwd,
     agentKind: chat.agentKind,
+    stopped: _stopWithoutAgent(chat),
     pendingApprovals: [],
     createdAt: chat.createdAt,
   );

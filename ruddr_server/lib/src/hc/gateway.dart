@@ -173,7 +173,10 @@ final class HcGateway {
     final connection = _connection;
     if (connection == null) {
       return Future.error(
-        const HcUnavailableException('the server is not connected to hc'),
+        const HcUnavailableException(
+          'the server is not connected to hc',
+          sent: false,
+        ),
       );
     }
     return connection.call(method, params, timeout: timeout);

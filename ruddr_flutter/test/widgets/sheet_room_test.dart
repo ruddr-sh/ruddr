@@ -1,0 +1,81 @@
+import 'package:command_flutter/src/model/chat.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/captures.dart';
+import '../support/fixtures.dart';
+import '../support/phone.dart';
+import '../support/system.dart';
+import 'popover_sheet_test.dart' as sheet;
+
+/// Search, and thirty chats after it in folders of their own: more folders
+/// than the folder menu has room for on the phone.
+final manyFolders = [
+  ChatState.search,
+  for (var index = 0; index < 30; index++)
+    Chat(
+      id: ChatId(100 + index),
+      name: 'Task $index',
+      project: 'Folder $index',
+      folder: '/scratch/Folder $index',
+      latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
+    ),
+];
+
+/// Starts a new chat on the phone over [manyFolders], with its keyboard up
+/// and a 24 px status bar, and opens its folder menu.
+Future<void> pumpTallMenu(WidgetTester tester) async {
+  setPhoneDrawingSize(tester);
+  tester.view.padding = const FakeViewPadding(top: 24);
+  tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+  await sheet.pumpNewChat(tester, chats: manyFolders);
+  await sheet.openMenu(tester, 'Larch');
+}
+
+void main() {
+  testWidgets(
+    'Given a new chat on the phone, with more folders than fit, its keyboard up and a 24 px status bar, '
+    'when you open its folder menu, '
+    'then the menu stands between the status bar and the keyboard.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      tester.view.padding = const FakeViewPadding(top: 24);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await sheet.pumpNewChat(tester, chats: manyFolders);
+
+      await sheet.openMenu(tester, 'Larch');
+
+      final menu = tester.getRect(sheet.menu);
+      expect(menu.top, 24);
+      expect(menu.bottom, phoneDrawing.height - 300);
+    },
+  );
+
+  testWidgets(
+    'Given a new chat\'s folder menu with more folders than fit, open on the phone with its keyboard up and a 24 px status bar, in the light theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await pumpTallMenu(tester);
+
+      final size = await captureWindow(tester, 'phone-sheet-tall.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given a new chat\'s folder menu with more folders than fit, open on the phone with its keyboard up and a 24 px status bar, in the dark theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await pumpTallMenu(tester);
+
+      final size = await captureWindow(tester, 'phone-sheet-tall.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+}
