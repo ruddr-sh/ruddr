@@ -1,8 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The app talks to its server (SPEC §13), over HTTPS only: Android 8.1
+         and older allow plain HTTP unless told. A debug build's network
+         security config lets it reach the emulator's 10.0.2.2. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Command"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"

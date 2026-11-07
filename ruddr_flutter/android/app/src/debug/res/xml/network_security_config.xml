@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: plain HTTP to 10.0.2.2, the emulator's way to Windows'
+     localhost (SPEC §14), and HTTPS to every other host, which Android 8.1
+     and older don't default to. dart:io's sockets don't read this file, so
+     serverAddress (lib/src/backend/server_address.dart) holds the app to the
+     same rule. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false"/>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

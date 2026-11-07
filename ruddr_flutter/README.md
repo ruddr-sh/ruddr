@@ -5,6 +5,22 @@ screens are the design pages' drawings (`design/<area>/index.html`) and the
 rules in `docs/features/`. The theme mirrors `design/shell/app.css`, and every
 transition moves as `docs/features/motion.md` says.
 
+## Server
+
+The app talks to the server a build names, else to this machine's,
+`http://localhost:8740/`, which Windows reaches through WSL's localhost
+(SPEC §14). The phone names the server on the tailnet (SPEC §13):
+
+```sh
+flutter build apk --dart-define=COMMAND_SERVER=https://<host>.ts.net/
+```
+
+On Android the server is `https`, but for `http://10.0.2.2`, the emulator's
+way to Windows' localhost, in a debug build: a debug build that names none
+talks to `http://10.0.2.2:8740/`. A build that names another server, or a
+profile or release build that names none, stops at start with an error that
+names `COMMAND_SERVER`.
+
 ## Tests
 
 ```sh
