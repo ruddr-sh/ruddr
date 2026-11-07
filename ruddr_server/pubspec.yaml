@@ -1,0 +1,17 @@
+name: command_server
+description: The app's server, on Serverpod 4.1.1 with SQLite (SPEC §5.3).
+publish_to: none
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  serverpod: 4.1.1
+
+dev_dependencies:
+  lints: ^6.0.0
+  # The project's own CLI, so `serverpod generate` never runs the global one:
+  # dart run serverpod_cli generate
+  serverpod_cli: 4.1.1
+  serverpod_test: 4.1.1
+  test: ^1.25.5

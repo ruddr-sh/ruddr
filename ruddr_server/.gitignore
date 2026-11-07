@@ -1,0 +1,7 @@
+.dart_tool/
+build/
+doc/api/
+config/passwords.yaml
+# SQLite databases: the server's own and the test runs' ephemeral ones.
+*.db
+*.db-*

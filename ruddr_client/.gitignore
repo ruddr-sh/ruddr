@@ -1,0 +1,5 @@
+.dart_tool/
+build/
+doc/api/
+# A library package: the app resolves its own versions.
+pubspec.lock
