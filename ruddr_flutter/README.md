@@ -9,17 +9,18 @@ transition moves as `docs/features/motion.md` says.
 
 The app talks to the server a build names, else to this machine's,
 `http://localhost:8740/`, which Windows reaches through WSL's localhost
-(SPEC §14). The phone names the server on the tailnet (SPEC §13):
+(SPEC §14). The phone names the server on the tailnet, over plain HTTP for
+now (SPEC §13, D10):
 
 ```sh
-flutter build apk --dart-define=COMMAND_SERVER=https://<host>.ts.net/
+flutter build apk --dart-define=COMMAND_SERVER=http://<host>.ts.net:8740/
 ```
 
-On Android the server is `https`, but for `http://10.0.2.2`, the emulator's
-way to Windows' localhost, in a debug build: a debug build that names none
-talks to `http://10.0.2.2:8740/`. A build that names another server, or a
-profile or release build that names none, stops at start with an error that
-names `COMMAND_SERVER`.
+On Android the server is `https`, or `http` to a `*.ts.net` host, or in a
+debug build `http://10.0.2.2`, the emulator's way to Windows' localhost: a
+debug build that names none talks to `http://10.0.2.2:8740/`. A build that
+names another server, or a profile or release build that names none, stops at
+start with an error that names `COMMAND_SERVER`.
 
 ## Tests
 
