@@ -65,9 +65,9 @@ void main() {
 
       setSystemBrightness(tester, Brightness.dark);
       await tester.pump();
-      final frames = await tester.pumpAndSettle(midMotion);
+      final moved = await settle(tester);
 
-      expect(midMotion * frames, lessThanOrEqualTo(motionLimit));
+      expect(moved, lessThanOrEqualTo(motionLimit));
       expect(tester.hasRunningAnimations, isFalse);
       expect(groundOf(tester), Palette.dark.page);
     });

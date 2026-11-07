@@ -20,7 +20,7 @@ void main() {
       'then the title bar names the app alone.', (tester) async {
     await pumpApp(
       tester,
-      backend: FakeBackend(chats: ChatState.chats),
+      backend: FakeBackend(chats: ChatState.atRest),
       frame: FakeFrame(),
     );
 
@@ -38,7 +38,7 @@ void main() {
     ) async {
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ChatState.chats),
+        backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
       );
 
@@ -54,7 +54,7 @@ void main() {
         'then its title starts fading in.', (tester) async {
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ChatState.chats),
+        backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
       );
 
@@ -74,15 +74,15 @@ void main() {
         'then its title is in full within motion.md\'s limit.', (tester) async {
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ChatState.chats),
+        backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
       );
 
       openChat(tester, ChatState.search.id);
       await tester.pump();
-      final frames = await tester.pumpAndSettle(midMotion);
+      final moved = await settle(tester);
 
-      expect(midMotion * frames, lessThanOrEqualTo(motionLimit));
+      expect(moved, lessThanOrEqualTo(motionLimit));
       expect(opacityOf(tester, inTitleBar('Search · Larch')), 1);
     });
 
@@ -155,7 +155,7 @@ void main() {
     setReducedMotion(tester);
     await pumpApp(
       tester,
-      backend: FakeBackend(chats: ChatState.chats),
+      backend: FakeBackend(chats: ChatState.atRest),
       frame: FakeFrame(),
     );
 

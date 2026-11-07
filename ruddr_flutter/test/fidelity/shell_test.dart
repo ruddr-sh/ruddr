@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/motion.dart';
 import '../support/system.dart';
 
 void main() {
@@ -19,7 +20,11 @@ void main() {
         frame: FakeFrame(),
       );
       openChat(tester, ChatState.search.id);
-      await tester.pumpAndSettle();
+      // Design pages' agent works and its avatar never comes to rest, so the
+      // capture waits out the rest's motion instead.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
 
       final size = await captureWindow(tester, 'chat.light');
 
@@ -36,7 +41,11 @@ void main() {
         frame: FakeFrame(),
       );
       openChat(tester, ChatState.search.id);
-      await tester.pumpAndSettle();
+      // Design pages' agent works and its avatar never comes to rest, so the
+      // capture waits out the rest's motion instead.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
 
       final size = await captureWindow(tester, 'chat.dark');
 

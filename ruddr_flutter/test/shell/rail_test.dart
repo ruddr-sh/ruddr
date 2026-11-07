@@ -51,9 +51,7 @@ void main() {
       'then the rail shows no Needs you.', (tester) async {
     await pumpApp(
       tester,
-      backend: FakeBackend(
-        chats: const [ChatState.search, ChatState.designPages],
-      ),
+      backend: FakeBackend(chats: [ChatState.search, ChatState.designPages]),
     );
 
     expect(find.text('NEEDS YOU'), findsNothing);
@@ -62,7 +60,7 @@ void main() {
   group('Given nothing in Needs you,', () {
     testWidgets('when an agent asks an Allow?, '
         'then Needs you starts opening in.', (tester) async {
-      final backend = FakeBackend(chats: const [ChatState.search]);
+      final backend = FakeBackend(chats: [ChatState.search]);
       await pumpApp(tester, backend: backend);
 
       backend.chats = [ChatState.retryFix, ChatState.search];
@@ -78,14 +76,14 @@ void main() {
 
     testWidgets('when an agent asks an Allow?, '
         'then Needs you is open within motion.md\'s limit.', (tester) async {
-      final backend = FakeBackend(chats: const [ChatState.search]);
+      final backend = FakeBackend(chats: [ChatState.search]);
       await pumpApp(tester, backend: backend);
 
       backend.chats = [ChatState.retryFix, ChatState.search];
       await deliver(tester);
-      final frames = await tester.pumpAndSettle(midMotion);
+      final moved = await settle(tester);
 
-      expect(midMotion * frames, lessThanOrEqualTo(motionLimit));
+      expect(moved, lessThanOrEqualTo(motionLimit));
       expect(find.text('NEEDS YOU'), findsOneWidget);
     });
   });
@@ -113,9 +111,9 @@ void main() {
 
       backend.chats = [_answered(ChatState.retryFix)];
       await deliver(tester);
-      final frames = await tester.pumpAndSettle(midMotion);
+      final moved = await settle(tester);
 
-      expect(midMotion * frames, lessThanOrEqualTo(motionLimit));
+      expect(moved, lessThanOrEqualTo(motionLimit));
       expect(find.text('NEEDS YOU'), findsNothing);
     });
   });
@@ -124,7 +122,7 @@ void main() {
       'when an agent asks an Allow?, '
       'then one frame opens Needs you and nothing moves.', (tester) async {
     setReducedMotion(tester);
-    final backend = FakeBackend(chats: const [ChatState.search]);
+    final backend = FakeBackend(chats: [ChatState.search]);
     await pumpApp(tester, backend: backend);
 
     backend.chats = [ChatState.retryFix, ChatState.search];
@@ -150,5 +148,4 @@ void main() {
 }
 
 /// [chat] once its Allow? is answered.
-Chat _answered(Chat chat) =>
-    Chat(id: chat.id, name: chat.name, project: chat.project);
+Chat _answered(Chat chat) => chat.copyWith(approvals: const []);

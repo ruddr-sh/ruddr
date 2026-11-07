@@ -3,6 +3,9 @@ import 'package:command_flutter/src/model/chat.dart';
 /// The shell page's chat state (`design/shell/index.html#d-chat`) in its own
 /// words, as far as this round backs it.
 abstract final class ChatState {
+  /// When the page's rows were drawn: 14:31 on 6 November 2026.
+  static final drawnAt = DateTime(2026, 11, 6, 14, 31);
+
   static final retryFix = Chat(
     id: const ChatId(1),
     name: 'Retry fix',
@@ -14,42 +17,77 @@ abstract final class ChatState {
         requestedAt: DateTime(2026, 11, 6, 14, 24),
       ),
     ],
+    latest: 'The push needs your OK, since it goes to a PR branch.',
+    latestAt: DateTime(2026, 11, 6, 14, 30),
+    seed: 'aa53',
   );
 
-  static const search = Chat(id: ChatId(2), name: 'Search', project: 'Larch');
+  static final search = Chat(
+    id: const ChatId(2),
+    name: 'Search',
+    project: 'Larch',
+    latest: 'Two layouts are ready, captured at both widths in light and dark.',
+    latestAt: DateTime(2026, 11, 6, 14, 29),
+    seed: 'aae2',
+  );
 
-  static const designPages = Chat(
-    id: ChatId(3),
+  /// Working on a command that runs on, so it moves rather than shows quiet,
+  /// as the page draws it 11 minutes after its latest message.
+  static final designPages = Chat(
+    id: const ChatId(3),
     name: 'Design pages',
     project: 'herdr',
     state: AgentState.working,
+    running: true,
+    latest: 'Drawing the Projects view.',
+    latestAt: DateTime(2026, 11, 6, 14, 20),
+    seed: 'a24a',
   );
 
-  static const observacoes = Chat(
-    id: ChatId(4),
+  static final observacoes = Chat(
+    id: const ChatId(4),
     name: 'Observações',
     project: 'field_notebook',
+    latest: 'The list is ready to check in the live app.',
+    latestAt: DateTime(2026, 11, 6, 14, 7),
+    seed: 'a2bu',
   );
 
-  static const contagens = Chat(
-    id: ChatId(5),
+  static final contagens = Chat(
+    id: const ChatId(5),
     name: 'Contagens',
     project: 'field_notebook',
+    latest: 'Round 3 of the review is up.',
+    latestAt: DateTime(2026, 11, 6, 14, 5),
+    seed: 'a2v6',
   );
 
-  static const triage = Chat(
-    id: ChatId(6),
+  static final triage = Chat(
+    id: const ChatId(6),
     name: 'Triage',
     project: 'Basalt upkeep',
+    latest: 'Batch 3 of 4: 12 issues carded.',
+    latestAt: DateTime(2026, 11, 6, 13, 52),
+    seed: 'acag',
   );
 
-  static const cadernos = Chat(
-    id: ChatId(7),
+  static final cadernos = Chat(
+    id: const ChatId(7),
     name: 'Cadernos',
     project: 'field_notebook',
+    latest: 'Reorder by drag is in.',
+    latestAt: DateTime(2026, 11, 6, 12, 10),
+    seed: 'a2ta',
   );
 
-  static const home = Chat(id: ChatId(8), name: 'Home', project: 'Larch');
+  static final home = Chat(
+    id: const ChatId(8),
+    name: 'Home',
+    project: 'Larch',
+    latest: 'Three header spacings captured.',
+    latestAt: DateTime(2026, 11, 5, 18, 40),
+    seed: 'aamw',
+  );
 
   /// Every chat, by its latest activity.
   static final chats = [
@@ -61,5 +99,13 @@ abstract final class ChatState {
     triage,
     cadernos,
     home,
+  ];
+
+  /// Every chat with Design pages' agent done. A working agent's avatar moves
+  /// for as long as it works, so a test that waits for the window to come to
+  /// rest can have none.
+  static final atRest = [
+    for (final chat in chats)
+      chat == designPages ? chat.copyWith(state: AgentState.idle) : chat,
   ];
 }

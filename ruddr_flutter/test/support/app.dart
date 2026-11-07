@@ -1,31 +1,45 @@
+import 'package:clock/clock.dart';
 import 'package:command_flutter/src/app.dart';
 import 'package:command_flutter/src/backend/backend.dart';
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
 import 'package:command_flutter/src/shell.dart';
 import 'package:command_flutter/src/shell/open_chat.dart';
+import 'package:command_flutter/src/shell/time.dart';
 import 'package:command_flutter/src/shell/window_frame.dart';
 import 'package:command_flutter/src/widgets/glyph.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Starts the app on [backend], in a desktop window when it has a [frame].
+import 'fixtures.dart';
+
+/// Starts the app on [backend], in a desktop window when it has a [frame],
+/// telling the time by [clock], or by the page's when none is given.
 Future<void> pumpApp(
   WidgetTester tester, {
   Backend? backend,
   WindowFrame? frame,
+  Clock? clock,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         backendProvider.overrideWithValue(backend ?? FakeBackend()),
         windowFrameProvider.overrideWithValue(frame),
+        clockProvider.overrideWithValue(clock ?? drawingClock()),
       ],
       child: const CommandApp(),
     ),
   );
   // The backend's first list arrives after the first frame.
   await tester.pump();
+}
+
+/// A clock that reads the time the page's rows were drawn at when the test
+/// starts, and moves on with the test's own time.
+Clock drawingClock() {
+  final start = clock.now();
+  return Clock(() => ChatState.drawnAt.add(clock.now().difference(start)));
 }
 
 /// Lets what the backend just reported reach the window: its stream delivers

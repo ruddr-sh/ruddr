@@ -43,7 +43,15 @@ class Chat {
     required this.project,
     this.state = AgentState.idle,
     this.approvals = const [],
+    this.latest,
+    this.latestAt,
+    this.running = false,
+    this.seed,
   });
+
+  /// How long a working agent goes without anything new, and with nothing
+  /// running, before it shows quiet (shell.md, *Quiet marks, never calls*).
+  static const quietAfter = Duration(minutes: 10);
 
   final ChatId id;
 
@@ -58,7 +66,79 @@ class Chat {
   /// The Allow? requests its agent waits on, oldest first.
   final List<Approval> approvals;
 
+  /// The latest message, yours or the agent's; null before the first.
+  final String? latest;
+
+  /// When the chat last had something new, which orders the list (shell.md,
+  /// *One list by activity*); null when unknown, which sorts last.
+  final DateTime? latestAt;
+
+  /// Whether its agent runs a command: a call with no result yet, or a
+  /// background command that hasn't reported back.
+  final bool running;
+
+  /// What its avatar is drawn from. Step 2 draws one at random when the agent
+  /// starts (SPEC §6); until then the chat's id stands in.
+  final String? seed;
+
+  /// The seed its avatar is drawn from.
+  String get avatarSeed => seed ?? 'chat ${id.value}';
+
   /// Whether its agent waits on you: it stopped, or it asks an Allow?
   /// (shell.md, *Needs you is what blocks*).
   bool get needsYou => state == AgentState.stopped || approvals.isNotEmpty;
+
+  /// When its agent shows quiet unless something new comes first: null while
+  /// it isn't working, runs a command or has no activity yet.
+  DateTime? get quietFrom => switch (latestAt) {
+    final at? when state == AgentState.working && !running => at.add(
+      quietAfter,
+    ),
+    _ => null,
+  };
+
+  /// Whether its agent is quiet at [now]: working, with nothing running and
+  /// nothing new for [quietAfter].
+  bool quietAt(DateTime now) => switch (quietFrom) {
+    final from? => !now.isBefore(from),
+    null => false,
+  };
+
+  /// This chat with what [state], [approvals], [latest], [latestAt] or
+  /// [running] says changed.
+  Chat copyWith({
+    AgentState? state,
+    List<Approval>? approvals,
+    String? latest,
+    DateTime? latestAt,
+    bool? running,
+  }) => Chat(
+    id: id,
+    name: name,
+    project: project,
+    state: state ?? this.state,
+    approvals: approvals ?? this.approvals,
+    latest: latest ?? this.latest,
+    latestAt: latestAt ?? this.latestAt,
+    running: running ?? this.running,
+    seed: seed,
+  );
+}
+
+/// [chats] by their latest activity, the latest first (shell.md, *One list by
+/// activity*). Chats with none known follow, and ties keep their order.
+List<Chat> byActivity(List<Chat> chats) {
+  final ordered = chats.indexed.toList()
+    ..sort((a, b) {
+      final (aIndex, aChat) = a;
+      final (bIndex, bChat) = b;
+      final byTime = switch ((aChat.latestAt, bChat.latestAt)) {
+        (final aAt?, final bAt?) => bAt.compareTo(aAt),
+        (null, _?) => 1,
+        (_?, null) => -1,
+        (null, null) => 0,
+      };
+      return byTime != 0 ? byTime : aIndex.compareTo(bIndex);
+    });
+  return [for (final (_, chat) in ordered) chat];
 }

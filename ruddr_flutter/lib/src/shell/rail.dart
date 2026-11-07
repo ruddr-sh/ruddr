@@ -2,9 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
+import 'chat_list.dart';
 import 'empty_states.dart';
 
 /// The rail: its header, then Needs you, then every chat. This round's header
@@ -46,15 +49,50 @@ class Rail extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 2),
-          if (chats != null)
+          if (chats != null) ...[
             Fold(
               child: chats.any((chat) => chat.needsYou)
                   ? const _NeedsYou()
                   : EmptyStates.needsYou(context),
             ),
-          const Spacer(),
+            Expanded(child: _Chats(chats: chats)),
+          ] else
+            const Spacer(),
         ],
       ),
+    );
+  }
+}
+
+/// Every chat, scrolling under Needs you, or the empty state without any.
+class _Chats extends StatelessWidget {
+  const _Chats({required this.chats});
+
+  final List<Chat> chats;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = Motion.of(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // The page draws no scrollbar, for calm.
+        ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: SingleChildScrollView(child: ChatList(chats: chats)),
+        ),
+        AnimatedSwitcher(
+          duration: motion.medium,
+          switchInCurve: Motion.curve,
+          switchOutCurve: Motion.reverseCurve,
+          child: chats.isEmpty
+              ? KeyedSubtree(
+                  key: const ValueKey(EmptyStates),
+                  child: EmptyStates.chats(context),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
     );
   }
 }

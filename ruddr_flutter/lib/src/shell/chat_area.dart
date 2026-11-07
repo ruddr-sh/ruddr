@@ -5,6 +5,7 @@ import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'chat_avatar.dart';
 import 'empty_states.dart';
 import 'open_chat.dart';
 
@@ -53,6 +54,8 @@ class _ChatView extends StatelessWidget {
           ),
           child: Row(
             children: [
+              ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+              const SizedBox(width: 10),
               // The name takes the room it needs and the project the rest, so
               // a long project is cut short before the name is.
               Expanded(

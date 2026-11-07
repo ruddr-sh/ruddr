@@ -13,7 +13,7 @@ abstract final class EmptyStates {
   /// under the rail's header. Null folds Needs you away.
   static Widget? needsYou(BuildContext context) => null;
 
-  /// No chats yet: the rail holds its header alone.
+  /// No chats yet: the rail holds its header alone, over an empty list.
   static Widget chats(BuildContext context) => const SizedBox.shrink();
 
   /// No chat open, as at launch: the bare page ground.

@@ -19,7 +19,7 @@ void main() {
   testWidgets('Given chats, '
       'when the app starts, '
       'then no chat is open and the chat area is bare.', (tester) async {
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.chats));
+    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
     expect(
       find.descendant(of: find.byType(ChatArea), matching: find.byType(Text)),
@@ -30,7 +30,7 @@ void main() {
   group('Given chats and none open,', () {
     testWidgets('when a chat opens, '
         'then its header names it and its project.', (tester) async {
-      await pumpApp(tester, backend: FakeBackend(chats: ChatState.chats));
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
       openChat(tester, ChatState.search.id);
       await tester.pumpAndSettle();
@@ -42,7 +42,7 @@ void main() {
 
     testWidgets('when a chat opens, '
         'then it starts fading in.', (tester) async {
-      await pumpApp(tester, backend: FakeBackend(chats: ChatState.chats));
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
       openChat(tester, ChatState.search.id);
       await tester.pump();
@@ -55,13 +55,13 @@ void main() {
 
     testWidgets('when a chat opens, '
         'then it is in full within motion.md\'s limit.', (tester) async {
-      await pumpApp(tester, backend: FakeBackend(chats: ChatState.chats));
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
       openChat(tester, ChatState.search.id);
       await tester.pump();
-      final frames = await tester.pumpAndSettle(midMotion);
+      final moved = await settle(tester);
 
-      expect(midMotion * frames, lessThanOrEqualTo(motionLimit));
+      expect(moved, lessThanOrEqualTo(motionLimit));
       expect(opacityOf(tester, inChatArea('Search')), 1);
     });
   });
@@ -94,7 +94,7 @@ void main() {
       'when a chat opens, '
       'then one frame shows it in full and nothing moves.', (tester) async {
     setReducedMotion(tester);
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.chats));
+    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
     openChat(tester, ChatState.search.id);
     await tester.pump();

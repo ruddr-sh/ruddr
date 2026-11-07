@@ -49,6 +49,18 @@ class Motion {
   /// What travels across the window.
   Duration get long => _of(280);
 
+  /// A working agent's avatar rising, then falling as long again (app.css's
+  /// `av-bob`). With the composer's caret, the only loops motion.md allows.
+  Duration get bob => _of(1400);
+
+  /// One round of a working agent's glance aside and back (app.css's
+  /// `av-look`).
+  Duration get look => _of(6000);
+
+  /// The loops' curve, app.css's `ease-in-out`: a loop has no end to ease
+  /// out to.
+  static const Curve loopCurve = Curves.easeInOut;
+
   Duration _of(int milliseconds) {
     return _instant ? Duration.zero : Duration(milliseconds: milliseconds);
   }
