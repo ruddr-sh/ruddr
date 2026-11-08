@@ -18,7 +18,7 @@ void main() {
   testWidgets(
     'Given a queued message with Interrupt and send in Design pages, '
     'when you tap it and one change takes that message and a newly queued message, '
-    'then the drawn bubble fills as Queued folds and the unseen message opens in.',
+    'then the drawn bubble comes up as Queued folds and the unseen message opens in.',
     (tester) async {
       const words = 'And the same in dark theme.';
       const nextWords = 'Check the empty state too.';
@@ -221,7 +221,7 @@ void main() {
   testWidgets(
     'Given a drawn queued message in Design pages, '
     'when its removal and message come with the queued copy after that message, '
-    'then Queued folds away while the same bubble gains its ground.',
+    'then Queued folds away while the same bubble comes up to full.',
     (tester) async {
       const words = 'And the same in dark theme.';
       final backend = FakeBackend(
