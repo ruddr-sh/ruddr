@@ -10,6 +10,7 @@ Usage:
   team.py rest <role>
   team.py land <role> <patch> <commit message> [--tests <role> <patch>] [--reviewed <sha256>]
                [--with <role> <patch> [--tests <role> <patch>] [--reviewed <sha256>]]...
+               [--check <command>] [--keep]
   team.py stop <role>
 
 Agents: opus-max, opus-xhigh, astra and terra (AGENTS below).
@@ -17,23 +18,30 @@ Agents: opus-max, opus-xhigh, astra and terra (AGENTS below).
 `start` launches the agent in an hc terminal named after the role, through a
 login shell (hc's own PATH lacks ~/.local/bin), with the first message in its
 argv, so nothing is typed into a booting agent. The terminal is a child of the
-coordinator's, outlives it, and joins the coordinator's herdr space.
+coordinator's, outlives it, and joins the coordinator's herdr space. Claude
+members compact at 400k tokens: they carry one unit after another, and every
+call reads their whole context again.
 
 `send` types one line into a member with `hc send`. It refuses a blocked member,
 whose screen needs reading first, and a working Codex member, which may not take
-a line mid-turn. With `--fyi` the line asks for no work, so a turn that ends
-without mail after it is no stall.
+a line mid-turn. With `--fyi` the line asks for no work, so a member that stays
+idle without mail after it is no stall.
 
-`mail` is the member's: it checks `.fidelity/mail/<role>.md` and sends its text
-to the coordinator with `hc send`. The file stays whether or not the send gets
-through, and `await` finds it either way.
+`mail` is the member's: it checks `.fidelity/mail/<role>.md` and types its text
+into the coordinator with `hc send`. When the send gets through, it notes so in
+`.fidelity/mail/<role>.sent`, and `await` leaves that mail alone: the
+coordinator already has it. The file stays either way, and when the send fails
+`await` delivers it, 30 seconds after it was written.
 
 `await` waits through `hc wait --children any` until a member needs the
-coordinator. It exits 0 on new mail, printing it; 2 when a member's terminal is
-gone or in error; 3 at the timeout, with each member's state; 5 when a member is
-blocked; 6 when a member's turn ended without mail; 7 when a message reached the
-coordinator while it worked. Run it as a background call, so that its exit wakes
-the coordinator.
+coordinator. It exits 0 on mail that `mail` couldn't type into this
+coordinator, printing it; 2 when a member's terminal is gone or in error; 3 at
+the timeout, with each member's state; 5 when a member is blocked; 6 when a
+member stays idle without mail after the coordinator's last line to it: at once
+for a Codex member, and after 15 minutes for a Claude one, which ends its turn
+to wait on its own runs. A message typed into the coordinator, mail or not, is
+already its next input, so the watch goes on. Run it as a background call, so
+that its exit wakes the coordinator.
 
 `land` stages exactly a member's unit patch, commits and pushes it, then sends
 the member `committed <unit> as <sha>`. `--tests` takes the unit's tests from a
@@ -43,7 +51,13 @@ that pass their gate only together, such as a server unit that adds a kind and
 the app unit that reads it; `--tests` and `--reviewed` belong to the unit named
 before them. It refuses a patch written after its member's last mail, a patch
 whose sha256 does not start with its `--reviewed`, a test patch that changes
-anything but tests, and an index that already holds staged changes.
+anything but tests, and an index that already holds staged changes. With
+`--check <command>` it first runs the command, through the guard, in a scratch
+worktree of HEAD with every unit and its tests applied, and commits only if it
+passes; a failure keeps the worktree and the log. After the push it compacts
+each unit's Claude author that is idle, as `rest` does, and says so in its
+line, since the next unit needs none of the last one's context; `--keep` skips
+that.
 
 `rest` sends `/compact` to a member that isn't working. `stop` kills and removes
 a member's terminal once its role is done for the branch.
@@ -59,13 +73,21 @@ from pathlib import Path
 
 CODEX = ['codex', '--no-daemon', '-c', 'check_for_update_on_startup=false']
 AGENTS = {
-    'opus-max': ['claude', '--model', 'opus', '--effort', 'max', '--permission-mode', 'auto'],
-    'opus-xhigh': ['claude', '--model', 'opus', '--effort', 'xhigh', '--permission-mode', 'auto'],
+    'opus-max': ['claude', '--model', 'opus', '--effort', 'max', '--permission-mode', 'auto', '--autocompact', '400k'],
+    'opus-xhigh': ['claude', '--model', 'opus', '--effort', 'xhigh', '--permission-mode', 'auto', '--autocompact', '400k'],
     'astra': CODEX + ['-m', 'gpt-6-astra', '-c', 'model_reasoning_effort=xhigh'],
     'terra': CODEX + ['-m', 'gpt-6.1-terra', '-c', 'model_reasoning_effort=xhigh'],
 }
 MAIL_FIRST = ('done:', 'question:', 'blocked:')
 MAIL_MAX_LINES = 11
+# A Claude member ends its turn to wait on its own background run and takes it
+# up again when the run ends, most often within minutes: its idle is a stall
+# only once it lasts. A Codex member's is one at once.
+STALL_MINUTES = 15
+# Mail this young may still be on its way in through `mail`.
+SENDING_SECONDS = 30
+SKILL = Path(__file__).resolve().parent.parent
+GUARD = SKILL / 'scripts' / 'guarded-test.sh'
 
 
 def root():
@@ -92,11 +114,31 @@ def load():
     return {'coordinator': None, 'members': {}}
 
 
+def write(path, text):
+    """Replaces a file at once, so a reader never sees half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f'{path.name}.{os.getpid()}.tmp')
+    temporary.write_text(text)
+    temporary.replace(path)
+
+
 def save(roster):
-    FIDELITY.mkdir(parents=True, exist_ok=True)
-    temporary = ROSTER.with_suffix('.tmp')
-    temporary.write_text(json.dumps(roster, indent=2) + '\n')
-    temporary.replace(ROSTER)
+    write(ROSTER, json.dumps(roster, indent=2) + '\n')
+
+
+def remember(role, **fields):
+    """Sets a member's fields on the roster as it is now, so a line another
+    command sent meanwhile isn't lost. A field set to None goes."""
+    roster = load()
+    found = roster['members'].get(role)
+    if found is None:
+        return
+    for key, value in fields.items():
+        if value is None:
+            found.pop(key, None)
+        else:
+            found[key] = value
+    save(roster)
 
 
 def member(roster, role):
@@ -126,6 +168,14 @@ def status_of(record):
     return status.get('state'), status.get('msg')
 
 
+def turn_of(sent, fallback):
+    """The turn a `hc send` started, from its JSON."""
+    try:
+        return json.loads(sent.stdout or '{}').get('turn', fallback)
+    except json.JSONDecodeError:
+        return fallback
+
+
 def mail_path(role):
     return MAIL / f'{role}.md'
 
@@ -133,6 +183,29 @@ def mail_path(role):
 def mail_time(role):
     path = mail_path(role)
     return path.stat().st_mtime if path.exists() else 0.0
+
+
+def sent_path(role):
+    return MAIL / f'{role}.sent'
+
+
+def delivered(role, arrived, coordinator):
+    """Whether `mail` typed the mail written at `arrived` into this coordinator."""
+    try:
+        sent = json.loads(sent_path(role).read_text())
+    except (OSError, ValueError):
+        return False
+    return bool(coordinator) and sent.get('to') == coordinator and sent.get('mail', 0.0) >= arrived
+
+
+def role_file(role):
+    """The role file a member reads, named by its role's last word, such as
+    `implementer` for `app-implementer`."""
+    path = SKILL / 'roles' / f'{role.rsplit("-", 1)[-1]}.md'
+    try:
+        return str(path.relative_to(ROOT)) if path.exists() else None
+    except ValueError:
+        return str(path)
 
 
 def start(role, agent, message):
@@ -213,11 +286,15 @@ def send(role, message, fyi=False):
         fail(f'{role} is blocked: read its screen with `hc read --lines 0 {found["address"]}` first', 5)
     if state == 'working' and AGENTS[found['agent']][0] == 'codex':
         fail(f'{role} is working, and Codex may not take a line mid-turn: wait for its turn to end')
-    sent = json.loads(hc('send', found['address'], message, '--json').stdout)
+    sent = hc('send', found['address'], message, '--json')
+    roster = load()
+    found = member(roster, role)
     found['line'] = time.time()
-    found['turn'] = sent.get('turn', record.get('turn', 0))
+    found['turn'] = turn_of(sent, record.get('turn', 0))
     found['seen'] = max(found.get('seen', 0.0), mail_time(role))
     found['fyi'] = fyi
+    found.pop('idle_turn', None)
+    found.pop('idle_since', None)
     save(roster)
     note = ', mid-turn: it reads it at its next step' if state == 'working' else ''
     print(f'sent to {role}{note}')
@@ -227,6 +304,9 @@ def mail(role):
     path = mail_path(role)
     if not path.exists():
         fail(f'write {path.relative_to(ROOT)} first')
+    # Read the time before the text: if the file changes in between, the note
+    # below names the older mail, and the watch delivers the newer one.
+    written = path.stat().st_mtime
     text = path.read_text().strip()
     lines = text.splitlines()
     if not lines or not lines[0].startswith(MAIL_FIRST):
@@ -243,31 +323,64 @@ def mail(role):
         print(f'the coordinator did not take it ({(result.stderr or result.stdout).strip()}); '
               'your mail stays in the file, where its watch finds it')
         return
+    write(sent_path(role), json.dumps({'mail': written, 'to': coordinator}) + '\n')
     print('mailed; end your turn now')
 
 
-def news(roster):
+def unseen(found, role):
+    """When the member's mail arrived, if it is mail the coordinator hasn't seen."""
+    arrived = mail_time(role)
+    return arrived if arrived > found.get('seen', 0.0) and arrived >= found.get('line', 0.0) - 1 else None
+
+
+def stall_seconds(found):
+    return STALL_MINUTES * 60 if AGENTS.get(found['agent'], [''])[0] == 'claude' else 0
+
+
+def news(roster, coordinator):
     """The first member that needs the coordinator, as (exit code, text), or None."""
+    now = time.time()
     for role, found in roster['members'].items():
         record = terminal(found['address'])
         if not record or record.get('state') != 'live':
             return 2, f'{role}: {found["address"]} is gone'
         state, message = status_of(record)
         arrived = mail_time(role)
-        if arrived > found.get('seen', 0.0) and arrived >= found.get('line', 0.0) - 1:
-            found['seen'] = arrived
-            save(roster)
-            return 0, f'{role} mail:\n{mail_path(role).read_text().strip()}'
+        if unseen(found, role) is not None:
+            if delivered(role, arrived, coordinator):
+                found['seen'] = arrived
+                remember(role, seen=arrived)
+            elif now - arrived >= SENDING_SECONDS:
+                remember(role, seen=arrived)
+                return 0, f'{role} mail:\n{mail_path(role).read_text().strip()}'
         if state == 'blocked':
             return 5, f'{role} is blocked ({message or "no message"}): read `hc read --lines 0 {found["address"]}`'
         if state == 'error':
             return 2, f'{role} reports an error ({message or "no message"}): read its screen'
-        if state in ('done', 'idle') and record.get('turn', 0) > found.get('turn', 0) \
+        turn = record.get('turn', 0)
+        if state in ('done', 'idle') and turn > found.get('turn', 0) \
                 and arrived < found.get('line', 0.0) and not found.get('fyi'):
-            found['turn'] = record.get('turn', 0)
-            save(roster)
-            return 6, f'{role} ended a turn without mail: read `hc read --lines 40 {found["address"]}`'
+            if found.get('idle_turn') != turn:
+                found['idle_turn'], found['idle_since'] = turn, now
+                remember(role, idle_turn=turn, idle_since=now)
+            if now - found['idle_since'] >= stall_seconds(found):
+                remember(role, turn=turn, idle_turn=None, idle_since=None)
+                waited = f'has been idle for {STALL_MINUTES} minutes' if stall_seconds(found) else 'ended a turn'
+                return 6, f'{role} {waited} without mail: read `hc read --lines 40 {found["address"]}`'
     return None
+
+
+def due_in(roster, now):
+    """Seconds until the watch must look again without any news from hc: a
+    member's idle that comes due as a stall, or mail that may still be on its way."""
+    due = []
+    for role, found in roster['members'].items():
+        if found.get('idle_since'):
+            due.append(found['idle_since'] + stall_seconds(found) - now)
+        arrived = unseen(found, role)
+        if arrived is not None:
+            due.append(arrived + SENDING_SECONDS - now)
+    return due
 
 
 def await_mail(minutes):
@@ -283,44 +396,50 @@ def await_mail(minutes):
         roster = load()
         if not roster['members']:
             fail('the team is empty', 3)
-        found = news(roster)
+        found = news(roster, here or roster.get('coordinator'))
         if found:
             print(found[1])
             return found[0]
-        left = deadline - time.time()
+        now = time.time()
+        left = deadline - now
         if left <= 0:
             status()
             return 3
         began = time.time()
-        result = hc('wait', '--children', 'any', '--json', '--timeout', str(int(min(left, 300)) + 1),
-                    check=False)
-        try:
-            waited = json.loads(result.stdout or '{}')
-        except json.JSONDecodeError:
-            waited = {}
-        if waited.get('reason') == 'message':
-            found = news(load())
-            if found:
-                print(found[1])
-                return found[0]
-            print(f'a message reached you from {waited.get("from") or "someone"}')
-            return 7
+        # Whatever ends the wait, news decides. A message typed into the
+        # coordinator, its members' mail included, is already its next input,
+        # so it needs nothing from the watch.
+        wait = max(1, min([left, 300] + due_in(roster, now)))
+        hc('wait', '--children', 'any', '--json', '--timeout', str(int(wait) + 1), check=False)
         if time.time() - began < 1:
             time.sleep(5)  # hc had nothing to wait on; don't spin
 
 
 def status():
     roster = load()
+    now = time.time()
     for role, found in roster['members'].items():
         record = terminal(found['address'])
         if not record or record.get('state') != 'live':
             print(f'{role}: {found["address"]} gone')
             continue
         state, message = status_of(record)
-        unread = mail_time(role) > found.get('seen', 0.0)
+        arrived = mail_time(role)
+        unread = arrived > found.get('seen', 0.0) and not delivered(role, arrived, roster.get('coordinator'))
+        idle = f', idle {int((now - found["idle_since"]) // 60)} min without mail' if found.get('idle_since') else ''
         line = time.strftime('%H:%M', time.localtime(found.get('line', 0)))
         print(f'{role}: {found["address"]} {found["agent"]}, {state or "no status"}'
-              f'{": " + message if message else ""}; your last line {line}{", unread mail" if unread else ""}')
+              f'{": " + message if message else ""}; your last line {line}{", unread mail" if unread else ""}{idle}')
+
+
+def compact(address, check=True):
+    """Types /compact into a member key by key: a send from an agent's terminal
+    reaches the member as a message, which Claude Code doesn't run as a command.
+    Returns whether both keys went in."""
+    if hc('keys', address, *'/compact', check=check).returncode:
+        return False
+    time.sleep(1)
+    return not hc('keys', address, 'enter', check=check).returncode
 
 
 def rest(role):
@@ -329,12 +448,11 @@ def rest(role):
     state, _ = status_of(terminal(found['address']))
     if state in ('working', 'blocked'):
         fail(f'{role} is {state}; rest it once its turn ends')
-    # Typed key by key: a send from an agent's terminal reaches the member as a
-    # message, which Claude Code doesn't run as a command.
-    hc('keys', found['address'], *'/compact')
-    time.sleep(1)
-    hc('keys', found['address'], 'enter')
+    compact(found['address'])
     found['line'] = time.time()
+    found['fyi'] = True  # compacting asks for no work
+    found.pop('idle_turn', None)
+    found.pop('idle_since', None)
     save(roster)
     print(f'{role} compacts now; name its role file and task file in your next line to it')
 
@@ -350,17 +468,21 @@ def stop(role):
     print(f'{role} stopped')
 
 
-def git(*args):
-    return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True)
+def git(*args, cwd=None, data=None):
+    """Runs git in the worktree, or in `cwd`; `data` is a patch to read from stdin."""
+    if data is not None:
+        result = subprocess.run(['git', *args], cwd=cwd or ROOT, input=data, capture_output=True)
+        return subprocess.CompletedProcess(result.args, result.returncode,
+                                           result.stdout.decode(errors='replace'), result.stderr.decode(errors='replace'))
+    return subprocess.run(['git', *args], cwd=cwd or ROOT, capture_output=True, text=True)
 
 
-def touched(patch):
+def touched(patch, name):
     """The paths a patch changes, both sides of a rename included."""
-    path = Path(patch).resolve()
-    listed = git('apply', '--numstat', '-z', str(path))
+    listed = git('apply', '--numstat', '-z', data=patch)
     if listed.returncode:
-        fail(f'{patch} is no patch git can read: {listed.stderr.strip()}')
-    renamed = [line.removeprefix('rename from ') for line in path.read_text(errors='replace').splitlines()
+        fail(f'{name} is no patch git can read: {listed.stderr.strip()}')
+    renamed = [line.removeprefix('rename from ') for line in patch.decode(errors='replace').splitlines()
                if line.startswith('rename from ')]
     return [entry.split('\t')[2] for entry in listed.stdout.split('\0') if entry] + renamed
 
@@ -370,7 +492,38 @@ def is_test(name):
     return 'test' in parts or 'integration_test' in parts or name.endswith('_test.dart')
 
 
-def land(units, message):
+def check_units(plans, command, name):
+    """Runs the check command through the guard in a scratch worktree of HEAD
+    with every unit and its tests applied, and returns the HEAD it checked. A
+    failure keeps the worktree and the log, and nothing is committed."""
+    head = git('rev-parse', 'HEAD').stdout.strip()
+    where = FIDELITY / f'land-{name}'
+    log = FIDELITY / f'land-{name}.log'
+    if where.exists():
+        git('worktree', 'remove', '--force', str(where))  # a failed check's, from an earlier land
+    git('worktree', 'prune')
+    added = git('worktree', 'add', '--quiet', '--detach', str(where), head)
+    if added.returncode:
+        fail(f'the check has no worktree: {added.stderr.strip()}')
+    for plan in plans:
+        steps = [(plan['body'], plan['replaced'], plan['patch'])]
+        if plan['tests']:
+            steps.append((plan['tests_body'], [], plan['tests'][1]))
+        for body, replaced, patch in steps:
+            applied = git('apply', *(f'--exclude={path}' for path in replaced), cwd=where, data=body)
+            if applied.returncode:
+                git('worktree', 'remove', '--force', str(where))
+                fail(f'{patch} does not apply to HEAD: {applied.stderr.strip()}')
+    print(f'checking {name.upper()} on {head[:7]} in {where.relative_to(ROOT)}', flush=True)
+    run = subprocess.run([str(GUARD), str(log), 'bash', '-c', command], cwd=where)
+    if run.returncode:
+        fail(f'the check failed with exit {run.returncode}, so nothing was committed; its log is '
+             f'{log.relative_to(ROOT)} and its worktree {where.relative_to(ROOT)}')
+    git('worktree', 'remove', '--force', str(where))
+    return head
+
+
+def land(units, message, check=None, keep=False):
     """Commits exactly the members' gated units as one commit, pushes it and
     tells the members.
 
@@ -380,8 +533,9 @@ def land(units, message):
     after its member's last mail was changed after the gate. With `reviewed`, a
     unit's sha256 must start with the hash its review passed. With `tests`, the
     commit takes every test file of that unit from a second member's patch,
-    which may hold nothing else, and none from the unit's own. Nothing is sent
-    when a step fails.
+    which may hold nothing else, and none from the unit's own. Every patch is
+    read once, so the check and the commit apply the same bytes. Nothing is
+    sent when a step fails.
     """
     roster = load()
     # Who gets the line: each unit's author goes on to its next unit, and each
@@ -401,34 +555,45 @@ def land(units, message):
     plans = []
     for unit in units:
         patch, reviewed, tests = unit['patch'], unit.get('reviewed'), unit.get('tests')
-        path = Path(patch).resolve()
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        body = Path(patch).read_bytes()
+        digest = hashlib.sha256(body).hexdigest()
         if reviewed is None:
             print(f'{patch}: sha256 {digest[:16]}, not checked against a review')
         elif len(reviewed) < 8 or not digest.startswith(reviewed.lower()):
             fail(f'{patch} has sha256 {digest[:16]}, not the reviewed {reviewed}; land what passed, or check the '
                  'change since the review yourself and land without --reviewed')
         replaced = []
+        tests_body = None
         if tests:
-            outside = [name for name in touched(tests[1]) if not is_test(name)]
+            tests_body = Path(tests[1]).read_bytes()
+            outside = [name for name in touched(tests_body, tests[1]) if not is_test(name)]
             if outside:
                 fail(f'{tests[1]} changes more than tests: {", ".join(outside)}')
-            replaced = [name for name in touched(patch) if is_test(name)]
-        plans.append((patch, path, tests, replaced))
+            replaced = [name for name in touched(body, patch) if is_test(name)]
+        plans.append({'patch': patch, 'body': body, 'tests': tests, 'tests_body': tests_body, 'replaced': replaced})
     if git('diff', '--cached', '--quiet').returncode:
         fail('the index holds staged changes; land stages only the units, so commit or unstage them first')
+    if check:
+        checked = check_units(plans, check, '-'.join(Path(unit['patch']).stem for unit in units))
+        if git('rev-parse', 'HEAD').stdout.strip() != checked:
+            fail('HEAD moved while the check ran, so nothing was committed; land again')
+        if git('diff', '--cached', '--quiet').returncode:
+            fail('the index got staged changes while the check ran; land stages only the units, so commit or '
+                 'unstage them first')
 
-    for patch, path, tests, replaced in plans:
-        applied = git('apply', '--cached', *(f'--exclude={name}' for name in replaced), str(path))
+    for plan in plans:
+        applied = git('apply', '--cached', *(f'--exclude={name}' for name in plan['replaced']), data=plan['body'])
         if applied.returncode:
             git('reset', '--quiet')
-            fail(f'{patch} does not apply to HEAD, and the index is unstaged again: {applied.stderr.strip()}')
-        if tests:
-            applied = git('apply', '--cached', str(Path(tests[1]).resolve()))
+            fail(f'{plan["patch"]} does not apply to HEAD, and the index is unstaged again: {applied.stderr.strip()}')
+        if plan['tests']:
+            applied = git('apply', '--cached', data=plan['tests_body'])
             if applied.returncode:
                 git('reset', '--quiet')
-                fail(f'{tests[1]} does not apply to HEAD, and the index is unstaged again: {applied.stderr.strip()}')
-            print(f'{tests[1]}: the unit\'s tests, in place of the {len(replaced)} test files in {patch}')
+                fail(f'{plan["tests"][1]} does not apply to HEAD, and the index is unstaged again: '
+                     f'{applied.stderr.strip()}')
+            print(f'{plan["tests"][1]}: the unit\'s tests, in place of the {len(plan["replaced"])} test files in '
+                  f'{plan["patch"]}')
     committed = git('commit', '--quiet', '--message', message)
     if committed.returncode:
         git('reset', '--quiet')
@@ -445,25 +610,41 @@ def land(units, message):
              f'"committed {names} as {sha}"')
 
     undelivered = 0
+    fresh = []
     for (author, _, fyi), address in zip(recipients, addresses):
-        result = hc('send', address, f'committed {names} as {sha}', check=False)
+        found = roster['members'][author]
+        line = f'committed {names} as {sha}'
+        # A landed unit is a unit boundary: an idle Claude author compacts before
+        # its next unit, and Claude Code queues the line behind the compaction.
+        # A working one has gone on already, and its window compacts it in time.
+        if not fyi and not keep and AGENTS.get(found['agent'], [''])[0] == 'claude' \
+                and status_of(terminal(address))[0] in ('idle', 'done'):
+            if compact(address, check=False):
+                time.sleep(2)  # let the compaction begin before the line arrives
+                fresh.append(author)
+                line += (f'. Your context was compacted for the next unit: read '
+                         f'{role_file(author) or "your role file"} and your brief again before you start it')
+            else:
+                print(f'{author} could not be compacted, so it keeps its context', file=sys.stderr)
+        result = hc('send', address, line, '--json', check=False)
         if result.returncode:
             print(f'{author} did not take the line: {(result.stderr or result.stdout).strip()}', file=sys.stderr)
             undelivered += 1
             continue
-        found = roster['members'][author]
-        found['line'] = time.time()
-        found['seen'] = max(found.get('seen', 0.0), mail_time(author))
-        found['fyi'] = fyi
-    save(roster)
+        remember(author, line=time.time(), turn=turn_of(result, found.get('turn', 0)),
+                 seen=max(found.get('seen', 0.0), mail_time(author)), fyi=fyi, idle_turn=None, idle_since=None)
+    if fresh:
+        print(f'compacted {" and ".join(fresh)} for the next unit')
     if undelivered:
         sys.exit(1)
 
 
-def land_units(role, patch, options):
+def land_options(role, patch, options):
     """The units a land names: its first, then one per `--with`. `--reviewed`
-    and `--tests` belong to the unit named before them."""
+    and `--tests` belong to the unit named before them; `--check` and `--keep`
+    to the land."""
     units = [{'role': role, 'patch': patch}]
+    check, keep = None, False
     while options:
         match options:
             case ['--reviewed', reviewed, *options]:
@@ -472,10 +653,14 @@ def land_units(role, patch, options):
                 units[-1]['tests'] = (author, tests)
             case ['--with', author, unit, *options]:
                 units.append({'role': author, 'patch': unit})
+            case ['--check', command, *options]:
+                check = command
+            case ['--keep', *options]:
+                keep = True
             case _:
                 print(__doc__, file=sys.stderr)
                 sys.exit(64)
-    return units
+    return units, check, keep
 
 
 def main(args):
@@ -497,7 +682,8 @@ def main(args):
         case ['rest', role]:
             rest(role)
         case ['land', role, patch, message, *options]:
-            land(land_units(role, patch, options), message)
+            units, check, keep = land_options(role, patch, options)
+            land(units, message, check, keep)
         case ['stop', role]:
             stop(role)
         case _:
