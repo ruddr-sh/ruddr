@@ -3,26 +3,31 @@ import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/shell.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fixtures.dart';
+import 'motion.dart';
 
 /// Starts the app on [backend], in a desktop window when it has a [frame],
 /// telling the time by [clock], or by the page's when none is given, and
-/// drawing new avatars from [seeds] when given.
+/// drawing new avatars from [seeds] when given, with any other [overrides].
 Future<void> pumpApp(
   WidgetTester tester, {
   Backend? backend,
   WindowFrame? frame,
   Clock? clock,
   String Function()? seeds,
+  List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -31,6 +36,7 @@ Future<void> pumpApp(
         windowFrameProvider.overrideWithValue(frame),
         clockProvider.overrideWithValue(clock ?? drawingClock()),
         if (seeds != null) seedProvider.overrideWithValue(seeds),
+        ...overrides,
       ],
       child: const RuddrApp(),
     ),
@@ -53,11 +59,35 @@ Future<void> deliver(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Opens [chat] in the window.
+/// Opens [chat] in the window, or pushes it on the phone.
 void openChat(WidgetTester tester, ChatId chat) {
   ProviderScope.containerOf(
-    tester.element(find.byType(Shell)),
+    tester.element(find.byType(RuddrApp)),
   ).read(openChatIdProvider.notifier).open(chat);
+}
+
+/// Opens [chat] as [openChat] does, and lets its opening end.
+Future<void> showChat(WidgetTester tester, ChatId chat) async {
+  openChat(tester, chat);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// The open chat's composer's field.
+Finder get composerField => find.descendant(
+  of: find.byType(Composer),
+  matching: find.byType(EditableText),
+);
+
+/// Writes [text] in the open chat's composer.
+Future<void> writeInComposer(WidgetTester tester, String text) =>
+    tester.enterText(composerField, text);
+
+/// Writes [text] in the open chat's composer, and sends it with Enter.
+Future<void> sendFromComposer(WidgetTester tester, String text) async {
+  await writeInComposer(tester, text);
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
 }
 
 /// Taps + above the list, and lets the frame after it come, in which the

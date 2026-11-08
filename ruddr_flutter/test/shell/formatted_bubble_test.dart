@@ -1,0 +1,578 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/message_text.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../support/app.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+import '../support/phone_screen.dart';
+import '../support/system.dart';
+
+/// The coordinator's reply, its words [text].
+AgentMessage answer(String text) => AgentMessage(
+  id: 'answer',
+  at: DateTime(2026, 11, 6, 14, 29),
+  messageId: 'answer',
+  text: text,
+);
+
+/// A backend whose Search thread is [thread].
+FakeBackend searchWith(List<ThreadItem> thread) => FakeBackend(
+  chats: ChatState.atRest,
+  threads: {ChatState.search.id: thread},
+);
+
+/// What links asked to open, and how, in place of the browser.
+final class OpenedLinks {
+  final opened = <(Uri, LaunchMode)>[];
+
+  Override get override => launchLinkProvider.overrideWithValue((
+    link, {
+    mode = LaunchMode.platformDefault,
+  }) async {
+    opened.add((link, mode));
+    return true;
+  });
+}
+
+/// The paragraph of the open chat's thread whose words hold [text].
+Finder wordsOf(String text) => find.descendant(
+  of: find.byType(ThreadView),
+  matching: find.textContaining(text),
+);
+
+/// The words [text] where the open chat's thread draws them.
+FinderBase<TextRangeContext> rangeOf(String text) =>
+    find.textRange.ofSubstring(text, descendentOf: find.byType(ThreadView));
+
+/// The style the open chat's thread draws [text] in: that of the run of
+/// words that holds it.
+TextStyle styleOf(WidgetTester tester, String text) {
+  final paragraphs = find.descendant(
+    of: find.byType(ThreadView),
+    matching: find.byType(RichText),
+  );
+  for (final paragraph in tester.widgetList<RichText>(paragraphs)) {
+    TextStyle? found;
+    void visit(InlineSpan span, TextStyle? outer) {
+      final style = outer?.merge(span.style) ?? span.style;
+      if (span is! TextSpan) return;
+      if (found == null && (span.text?.contains(text) ?? false)) found = style;
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        visit(child, style);
+      }
+    }
+
+    visit(paragraph.text, null);
+    if (found case final style?) return style;
+  }
+  throw StateError('The thread draws no "$text".');
+}
+
+/// The scroll view that holds [text] in the open chat's thread.
+Finder scrollerOf(String text) => find.ancestor(
+  of: wordsOf(text),
+  matching: find.byType(SingleChildScrollView),
+);
+
+/// Puts a mouse on [where] and lets the frame after it come.
+Future<void> restMouseOn(WidgetTester tester, Offset where) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: where);
+  await tester.pump();
+}
+
+/// Where the open chat's thread draws the words [text], at their middle.
+Offset middleOf(String text) {
+  final words = rangeOf(text).evaluate().single;
+  final boxes = words.renderObject.getBoxesForSelection(
+    TextSelection(
+      baseOffset: words.textRange.start,
+      extentOffset: words.textRange.end,
+    ),
+  );
+  return words.renderObject.localToGlobal(boxes.first.toRect().center);
+}
+
+/// The cursor the mouse shows.
+MouseCursor? get mouseCursor =>
+    RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
+
+/// The code block's line in the formatted state's answer.
+const codeLine = 'flutter test test/search/empty_state_test.dart';
+
+void main() {
+  testWidgets(
+    'Given the formatted state\'s answer ending Search\'s thread, '
+    'when the chat opens, '
+    'then the labels of its list are drawn bold and the rest of each item is not.',
+    (tester) async {
+      await pumpApp(tester, backend: searchWith([FormattedState.answer]));
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        [
+          styleOf(tester, 'Empty state:').fontWeight,
+          styleOf(tester, 'three suggestions').fontWeight,
+        ],
+        [FontWeight.w600, FontWeight.w400],
+      );
+    },
+  );
+
+  testWidgets('Given the formatted state\'s answer ending Search\'s thread, '
+      'when the chat opens, '
+      'then each item of its list has a bullet before it.', (tester) async {
+    await pumpApp(tester, backend: searchWith([FormattedState.answer]));
+
+    await showChat(tester, ChatState.search.id);
+
+    expect(
+      find.descendant(
+        of: find.byType(ThreadView),
+        matching: find.byType(ListDisc),
+      ),
+      findsNWidgets(2),
+    );
+  });
+
+  testWidgets('Given an answer with a numbered list ending Search\'s thread, '
+      'when the chat opens, '
+      'then its items are numbered 1. and 2.', (tester) async {
+    await pumpApp(
+      tester,
+      backend: searchWith([answer('1. Capture A.\n2. Capture B.')]),
+    );
+
+    await showChat(tester, ChatState.search.id);
+
+    expect(
+      find.descendant(of: find.byType(ThreadView), matching: find.text('1.')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(ThreadView), matching: find.text('2.')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Given an answer with a heading ending Search\'s thread, '
+      'when the chat opens, '
+      'then the heading is drawn bold, as big as the words under it.', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      backend: searchWith([
+        answer('## What changed in B\n\nThe field stays under the thumb.'),
+      ]),
+    );
+
+    await showChat(tester, ChatState.search.id);
+
+    final heading = styleOf(tester, 'What changed in B');
+    expect(
+      (heading.fontWeight, heading.fontSize),
+      (FontWeight.w600, styleOf(tester, 'The field stays').fontSize),
+    );
+  });
+
+  testWidgets(
+    'Given an answer quoting your words ending Search\'s thread in the light theme, '
+    'when the chat opens, '
+    'then the quote is drawn in the theme\'s second ink.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer('> Keep the field under the thumb.\n\nIt stays there.'),
+        ]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        styleOf(tester, 'Keep the field under the thumb.').color,
+        Palette.light.ink2,
+      );
+    },
+  );
+
+  testWidgets('Given the formatted state\'s answer ending Search\'s thread, '
+      'when the chat opens, '
+      'then its code span is drawn in the mono type.', (tester) async {
+    await pumpApp(tester, backend: searchWith([FormattedState.answer]));
+
+    await showChat(tester, ChatState.search.id);
+
+    expect(styleOf(tester, 'SearchBar.bottom').fontFamily, Fonts.mono);
+  });
+
+  testWidgets(
+    'Given the formatted state\'s question of yours in Search\'s thread, '
+    'when the chat opens, '
+    'then your bubble draws its code span in the mono type too.',
+    (tester) async {
+      await pumpApp(tester, backend: searchWith([FormattedState.question]));
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(styleOf(tester, 'no-history').fontFamily, Fonts.mono);
+    },
+  );
+
+  testWidgets(
+    'Given the formatted state\'s answer ending Search\'s thread on the phone, '
+    'when the chat opens, '
+    'then its code block keeps its line whole, wider than the block.',
+    (tester) async {
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(tester, backend: searchWith([FormattedState.answer]));
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        tester.getSize(wordsOf(codeLine)).width,
+        greaterThan(tester.getSize(scrollerOf(codeLine)).width),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the formatted state\'s answer open in Search\'s chat on the phone, '
+    'when its code block is dragged sideways, '
+    'then the block shows more of its line.',
+    (tester) async {
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(tester, backend: searchWith([FormattedState.answer]));
+      await showChat(tester, ChatState.search.id);
+      final before = tester.getTopLeft(wordsOf(codeLine)).dx;
+
+      await tester.drag(wordsOf(codeLine), const Offset(-120, 0));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(tester.getTopLeft(wordsOf(codeLine)).dx, lessThan(before));
+    },
+  );
+
+  testWidgets(
+    'Given an answer whose table is wider than its bubble, open in Search\'s chat on the phone, '
+    'when the table is dragged sideways, '
+    'then the table shows more of its rows.',
+    (tester) async {
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer(
+            '| Layout | Taps on the phone | Taps on the desktop | Field |\n'
+            '| --- | --- | --- | --- |\n'
+            '| Suggestions first | 2 | 1 | Under the thumb with no history |\n'
+            '| Recent searches first | 1 | 1 | Always under the thumb |',
+          ),
+        ]),
+      );
+      await showChat(tester, ChatState.search.id);
+      final before = tester.getTopLeft(wordsOf('Always under the thumb')).dx;
+
+      await tester.drag(
+        wordsOf('Recent searches first'),
+        const Offset(-120, 0),
+      );
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        tester.getTopLeft(wordsOf('Always under the thumb')).dx,
+        lessThan(before),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given an answer linking the review page, open in Search\'s chat on the desktop, '
+    'when you tap the link, '
+    'then the review page opens in the default browser.',
+    (tester) async {
+      final links = OpenedLinks();
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer(
+            'The captures are on [the review page](https://example.com/review).',
+          ),
+        ]),
+        overrides: [links.override],
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tapOnText(rangeOf('the review page'));
+
+      expect(links.opened, [
+        (
+          Uri.parse('https://example.com/review'),
+          LaunchMode.externalApplication,
+        ),
+      ]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'Given an answer linking the review page, open in Search\'s chat on Android, '
+    'when you tap the link, '
+    'then the review page opens in a Custom Tab.',
+    (tester) async {
+      final links = OpenedLinks();
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer(
+            'The captures are on [the review page](https://example.com/review).',
+          ),
+        ]),
+        overrides: [links.override],
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tapOnText(rangeOf('the review page'));
+
+      expect(links.opened, [
+        (Uri.parse('https://example.com/review'), LaunchMode.inAppBrowserView),
+      ]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets('Given an answer linking the review page, open in Search\'s chat, '
+      'when the mouse rests on the link, '
+      'then the mouse shows the click cursor.', (tester) async {
+    await pumpApp(
+      tester,
+      backend: searchWith([
+        answer(
+          'The captures are on [the review page](https://example.com/review).',
+        ),
+      ]),
+    );
+    await showChat(tester, ChatState.search.id);
+
+    await restMouseOn(tester, middleOf('the review page'));
+
+    expect(mouseCursor, SystemMouseCursors.click);
+  });
+
+  testWidgets(
+    'Given an answer with a bare web address, open in Search\'s chat, '
+    'when you tap the address, '
+    'then its page opens.',
+    (tester) async {
+      final links = OpenedLinks();
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer('The captures are at https://example.com/review now.'),
+        ]),
+        overrides: [links.override],
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tapOnText(rangeOf('https://example.com/review'));
+
+      expect(links.opened.single.$1, Uri.parse('https://example.com/review'));
+    },
+  );
+
+  testWidgets(
+    'Given an answer whose code span links the test, open in Search\'s chat, '
+    'when you tap the code, '
+    'then the test opens.',
+    (tester) async {
+      final links = OpenedLinks();
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer(
+            'It is in [`empty_state_test.dart`](https://example.com/test).',
+          ),
+        ]),
+        overrides: [links.override],
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tap(find.text('empty_state_test.dart'));
+
+      expect(links.opened.single.$1, Uri.parse('https://example.com/test'));
+    },
+  );
+
+  testWidgets(
+    'Given an answer whose code span links the test, open in Search\'s chat, '
+    'when the mouse rests on the code, '
+    'then the mouse shows the click cursor.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer(
+            'It is in [`empty_state_test.dart`](https://example.com/test).',
+          ),
+        ]),
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await restMouseOn(
+        tester,
+        tester.getCenter(find.text('empty_state_test.dart')),
+      );
+
+      expect(mouseCursor, SystemMouseCursors.click);
+    },
+  );
+
+  testWidgets(
+    'Given an answer linking an address to mail, open in Search\'s chat, '
+    'when you tap the link\'s words, '
+    'then nothing opens.',
+    (tester) async {
+      final links = OpenedLinks();
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer('Ask [the reviewer](mailto:reviewer@example.com) for it.'),
+        ]),
+        overrides: [links.override],
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tapOnText(rangeOf('the reviewer'));
+
+      expect(links.opened, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Given an answer linking an address to mail ending Search\'s thread, '
+    'when the chat opens, '
+    'then the link\'s words are drawn as the words around them are.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer('Ask [the reviewer](mailto:reviewer@example.com) for it.'),
+        ]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(styleOf(tester, 'the reviewer'), styleOf(tester, 'Ask '));
+    },
+  );
+
+  testWidgets(
+    'Given an answer linking the review page, open in Search\'s chat in the light theme, '
+    'when the system turns dark, '
+    'then the link is underlined in the dark theme\'s accent.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer(
+            'The captures are on [the review page](https://example.com/review).',
+          ),
+        ]),
+      );
+      await showChat(tester, ChatState.search.id);
+
+      setSystemBrightness(tester, Brightness.dark);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(
+        styleOf(tester, 'the review page').decorationColor,
+        Palette.dark.accent,
+      );
+    },
+  );
+
+  testWidgets('Given an answer with an image ending Search\'s thread, '
+      'when the chat opens, '
+      'then the image\'s words stand in its place.', (tester) async {
+    await pumpApp(
+      tester,
+      backend: searchWith([
+        answer('Here is B: ![B with no history](https://example.com/b.png)'),
+      ]),
+    );
+
+    await showChat(tester, ChatState.search.id);
+
+    expect(
+      find.descendant(
+        of: find.byType(ThreadView),
+        matching: find.text('Here is B: B with no history'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'Given an answer with an escaped mark and an entity ending Search\'s thread, '
+    'when the chat opens, '
+    'then the bubble draws the characters they stand for.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([answer(r'Fish \*and\* chips &amp; more')]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        find.descendant(
+          of: find.byType(ThreadView),
+          matching: find.text('Fish *and* chips & more'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given an answer with a line break inside a paragraph ending Search\'s thread, '
+    'when the chat opens, '
+    'then its second line starts a line of its own.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([answer('Captured at both widths.\nB is ready.')]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        find.descendant(
+          of: find.byType(ThreadView),
+          matching: find.text('Captured at both widths.\nB is ready.'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+}

@@ -19,6 +19,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'attention.dart';
 import 'info_run.dart';
+import 'message_text.dart';
 import 'thread_state.dart';
 import 'time.dart';
 
@@ -582,8 +583,8 @@ class _BubbleViewState extends State<BubbleView> {
             YourMessage(:final text) || AgentMessage(:final text) => text,
             _ => '',
           },
-          // A blank line between blocks, as between a block's paragraphs.
-          gap: index == 0 ? 0 : text.fontSize! * text.height!,
+          // As far apart as a block's own paragraphs.
+          gap: index == 0 ? 0 : MessageText.blockGap,
           joins:
               widget.arrivals.contains(block.id) && !_shown.contains(block.id),
         ),
@@ -641,10 +642,14 @@ class _BubbleViewState extends State<BubbleView> {
                     ),
                     child: DefaultTextStyle.merge(
                       style: text,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: paragraphs,
+                      // As wide as what it holds is, which a code block or a
+                      // rule then spans, as app.css's blocks do.
+                      child: IntrinsicWidth(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: paragraphs,
+                        ),
                       ),
                     ),
                   ),
@@ -765,7 +770,7 @@ class _ParagraphState extends State<_Paragraph>
       ),
       child: Padding(
         padding: EdgeInsets.only(top: widget.gap),
-        child: Text(widget.text),
+        child: MessageText(widget.text),
       ),
     );
   }

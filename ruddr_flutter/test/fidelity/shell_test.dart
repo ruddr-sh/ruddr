@@ -1,7 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
@@ -12,16 +11,6 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
-
-/// Writes [text] in the open chat's composer.
-Future<void> writeInComposer(WidgetTester tester, String text) =>
-    tester.enterText(
-      find.descendant(
-        of: find.byType(Composer),
-        matching: find.byType(EditableText),
-      ),
-      text,
-    );
 
 /// Opens a new chat from Search with + and opens its role chip, as the page
 /// draws the new state.
@@ -113,6 +102,54 @@ void main() {
     await tester.pump();
 
     final size = await captureWindow(tester, 'chat.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the formatted drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: FormattedState.thread},
+      ),
+      frame: FakeFrame(),
+    );
+    await showChat(tester, ChatState.search.id);
+    // And what you are writing, its caret after it, as its focus comes.
+    await writeInComposer(tester, FormattedState.writing);
+    await tester.pump();
+    await tester.pump(motionLimit);
+
+    final size = await captureWindow(tester, 'formatted.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the formatted drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: FormattedState.thread},
+      ),
+      frame: FakeFrame(),
+    );
+    await showChat(tester, ChatState.search.id);
+    // And what you are writing, its caret after it, as its focus comes.
+    await writeInComposer(tester, FormattedState.writing);
+    await tester.pump();
+    await tester.pump(motionLimit);
+
+    final size = await captureWindow(tester, 'formatted.dark');
 
     expect(size, desktopDrawing);
   });

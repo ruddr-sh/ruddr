@@ -210,6 +210,49 @@ abstract final class ChatState {
   ];
 }
 
+/// The shell page's formatted state (`design/shell/index.html#d-formatted`)
+/// in its own words: your question and the coordinator's answer in Search's
+/// thread, in Markdown, and what you are writing, its marks as you type them.
+abstract final class FormattedState {
+  /// Your question, with a code span.
+  static final question = YourMessage(
+    id: 'formatted-1',
+    at: DateTime(2026, 11, 6, 14, 40),
+    text:
+        'Can B keep the field under the thumb with no history? '
+        'Use the `no-history` fixture.',
+  );
+
+  /// The coordinator's answer: a paragraph, a list, a code block and a table.
+  static final answer = AgentMessage(
+    id: 'formatted-2',
+    at: DateTime(2026, 11, 6, 14, 41),
+    messageId: 'formatted-reply',
+    text:
+        'It does, at both widths. What changed in B:\n'
+        '\n'
+        '- **Empty state:** three suggestions stand in for recent searches.\n'
+        '- **Field:** it stays above the keyboard, where `SearchBar.bottom` '
+        'puts it.\n'
+        '\n'
+        '```\n'
+        "flutter test test/search/empty_state_test.dart --plain-name 'no history'\n"
+        '```\n'
+        '\n'
+        '| Taps to search | A | B |\n'
+        '| --- | --- | --- |\n'
+        '| Phone | 2 | 1 |\n'
+        '| Desktop | 1 | 1 |',
+  );
+
+  /// Search's thread as the page draws it.
+  static final thread = <ThreadItem>[question, answer];
+
+  /// What you are writing in Search's composer.
+  static const writing =
+      'Go with **B**, and keep `SearchBar.bottom` where it is.';
+}
+
 /// The shell page's failed and emergency states
 /// (`design/shell/index.html#d-failed`, `#d-emergency`) in their own words,
 /// as far as this round backs them: Retry fix's agent asked to push at 14:30,

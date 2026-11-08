@@ -20,6 +20,13 @@ dependencies:
   path_parsing: ^1.1.0
   serverpod_client: 4.1.1
   window_manager: ^0.5.2
+  # Formatted messages (shell.md): bubbles render Markdown, parsed by markdown
+  # and drawn by flutter_markdown_plus; the composer styles what you type with
+  # textf; a link opens with url_launcher. Pinned, as each draws what you see.
+  flutter_markdown_plus: 1.0.12
+  markdown: 7.3.1
+  textf: 1.2.4
+  url_launcher: 6.3.3
 
 dev_dependencies:
   flutter_test:

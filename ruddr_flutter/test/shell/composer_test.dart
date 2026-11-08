@@ -119,7 +119,7 @@ void main() {
     });
 
     testWidgets('when you write a message with spaces around it and send it, '
-        'then it goes without them.', (tester) async {
+        'then it goes as you wrote it, spaces and all.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
@@ -128,7 +128,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
 
-      expect(backend.sent, [(ChatState.search.id, 'B it is.')]);
+      expect(backend.sent, [(ChatState.search.id, '  B it is.\n')]);
     });
 
     testWidgets('when you press Shift+Enter, '

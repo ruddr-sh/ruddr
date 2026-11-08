@@ -84,6 +84,66 @@ void main() {
     expect(size, phoneScreen);
   });
 
+  testWidgets(
+    'Given Search\'s formatted chat pushed on the phone in the light theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: FormattedState.thread},
+        ),
+      );
+      await tester.tap(rowOf('Search · Larch'));
+      // The working avatar loops; wait only for finite transitions.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      // And what you are writing, its caret after it, as its focus comes.
+      await writeInComposer(tester, FormattedState.writing);
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      final size = await captureWindow(tester, 'formatted.light');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s formatted chat pushed on the phone in the dark theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: FormattedState.thread},
+        ),
+      );
+      await tester.tap(rowOf('Search · Larch'));
+      // The working avatar loops; wait only for finite transitions.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      // And what you are writing, its caret after it, as its focus comes.
+      await writeInComposer(tester, FormattedState.writing);
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      final size = await captureWindow(tester, 'formatted.dark');
+
+      expect(size, phoneScreen);
+    },
+  );
+
   testWidgets('Given a new chat pushed on the phone in the light theme, '
       'when the screen is captured, '
       'then the capture is the size of the phone\'s screen.', (tester) async {
