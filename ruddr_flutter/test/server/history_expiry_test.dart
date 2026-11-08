@@ -33,10 +33,7 @@ void main() {
         '${core.home}/.claude/settings.json',
       ).create(recursive: true);
       await settings.writeAsString('{"cleanupPeriodDays": 10}');
-      final server = await StartedServer.start(
-        port: await freeLoopbackPort(),
-        core: core,
-      );
+      final server = await StartedServer.start(core: core);
       addTearDown(server.stop);
       final api = ClientApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
       addTearDown(api.client.close);

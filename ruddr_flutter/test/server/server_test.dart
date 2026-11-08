@@ -52,10 +52,7 @@ void main() {
     core = await ScratchCore.start();
     addTearDown(core.stop);
     await installFakeClaude(core);
-    server = await StartedServer.start(
-      port: await freeLoopbackPort(),
-      core: core,
-    );
+    server = await StartedServer.start(core: core);
     addTearDown(server.stop);
     api = CountingApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
     addTearDown(api.client.close);

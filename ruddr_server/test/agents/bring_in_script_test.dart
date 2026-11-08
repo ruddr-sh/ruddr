@@ -7,12 +7,12 @@ import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
-import '../server_start_test.dart' show StartedServer, freeLoopbackPort;
+import '../server_start_test.dart' show StartedServer;
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 
 /// `command_client/bin/bring_in.dart`, the way in (SPEC §8.5), against the
-/// server on a free port, with scratch agent homes and a fake hc core.
+/// server on the port it bound, with scratch agent homes and a fake hc core.
 void main() {
   const listed = '0b0e5d9c-9999-4a1a-8a1a-000000000001';
   const brought = '0b0e5d9c-9999-4a1a-8a1a-000000000002';
@@ -27,7 +27,6 @@ void main() {
     addTearDown(core.stop);
     FakeTerminals(core);
     server = await StartedServer.start(
-      port: await freeLoopbackPort(),
       environment: {
         'HC_SOCKET': core.socketPath,
         'CLAUDE_CONFIG_DIR': homes.claude,

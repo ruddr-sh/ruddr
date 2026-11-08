@@ -72,6 +72,21 @@ dart test
 
 Tests take free ports, never 8080 to 8082 or 8740 to 8742.
 
+A test that starts the server as a process, here or in the app's
+`--tags server` tests, runs one executable, which `tool/test_server.sh`
+builds with `dart build cli` into `.dart_tool/test_server/`. The build is
+reused until `lib/`, `bin/`, the entry point, the dependencies or the Dart
+that compiles change, and test files running at once take turns under a
+lock. Each one reads the sources and the Dart once its turn comes, and a
+build whose sources or Dart changed while it compiled is thrown away and
+built again. Every start and restart of a build renews its mark, and a
+build goes once no test started it for an hour. The first start after a
+change pays for the build, about 45 s; later ones start in about a second.
+Each server binds a port of the system's choosing (port 0), and the test
+reads the port from that process's own sockets in `/proc`, so another
+test's server can never answer for it. A restart asks for the same port
+again and checks the server got it.
+
 `dart test -P service` runs the tests tagged `service`: the install script
 built for real into scratch folders with a fake `systemctl`, and the unit's
 command run as systemd would start it, on a free port. The scripts' own tests

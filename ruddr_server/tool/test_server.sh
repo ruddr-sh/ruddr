@@ -1,0 +1,81 @@
+#!/bin/sh
+# Prints the path of the server the tests run as a process, compiled from
+# the current sources with `dart build cli`, building it first when those
+# sources have no build yet. Every test that starts the server as a process
+# runs this one executable, reused until lib/, bin/, the target, the
+# dependencies or the Dart that compiles change, however many test files run
+# at once: builds go one at a time, under a lock, and each test still gives
+# its server its own port, folder and database.
+#
+#   tool/test_server.sh [target]
+#
+# target is the entry point, relative to this package: bin/main.dart unless
+# given. DART_BIN names the dart to build with; the default is the one on
+# PATH. The builds live in .dart_tool/test_server/. A build stays while a
+# test may still start it: it goes once no test started it for an hour.
+set -eu
+
+package=$(cd "$(dirname "$0")/.." && pwd)
+target=${1:-bin/main.dart}
+dart=${DART_BIN:-dart}
+cache="$package/.dart_tool/test_server"
+mkdir -p "$cache"
+
+cd "$package"
+[ -f "$target" ] || { echo "test_server.sh: no $target" >&2; exit 64; }
+name=$(printf '%s' "$target" | tr '/.' '__')
+
+# The key of the sources as they are now, and of the Dart that compiles
+# them: another Dart can be put in place at the same path.
+key() {
+  {
+    printf '%s\n' "$target"
+    "$dart" --version 2>&1
+    find lib bin -type f | LC_ALL=C sort | xargs sha256sum
+    sha256sum "$target" pubspec.yaml pubspec.lock
+  } | sha256sum | cut -c1-16
+}
+
+exec 9>"$cache/lock"
+flock 9
+
+# Read once the lock is held: a request queued behind a build gets the
+# sources and the Dart as they are when its turn comes.
+attempt=0
+while :; do
+  start=$(key)
+  build="$cache/$name-$start"
+  # dart build names the executable after the target's file.
+  executable="$build/bundle/bin/$(basename "$target" .dart)"
+  [ -x "$executable" ] && break
+  rm -rf "$build.partial"
+  if ! "$dart" build cli --target "$target" --output "$build.partial" >&2; then
+    rm -rf "$build.partial"
+    echo "test_server.sh: building $target failed" >&2
+    exit 1
+  fi
+  # Sources or a Dart that changed while it compiled may be in it in part:
+  # it is nobody's build. Build what they are now instead.
+  if [ "$(key)" != "$start" ]; then
+    rm -rf "$build.partial"
+    attempt=$((attempt + 1))
+    if [ "$attempt" -ge 3 ]; then
+      echo "test_server.sh: the sources kept changing while $target built" >&2
+      exit 1
+    fi
+    continue
+  fi
+  mv "$build.partial" "$build"
+  break
+done
+
+# Given out now. Every start of the build renews this mark too, as the
+# tests' server_process.dart and the app's started_server.dart do: it is
+# at <build>/used, beside the bundle that holds the executable.
+touch "$build/used"
+# Builds no test started for an hour go: a test file's run is minutes.
+find "$cache" -mindepth 2 -maxdepth 2 -name used -mmin +60 |
+  while read -r used; do
+    rm -rf "$(dirname "$used")"
+  done
+printf '%s\n' "$executable"
