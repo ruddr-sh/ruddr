@@ -28,6 +28,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.name,
     this.sessionId,
     bool? launchUnanswered,
+    this.role,
+    this.roleBody,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false;
 
@@ -42,6 +44,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? name,
     String? sessionId,
     bool? launchUnanswered,
+    String? role,
+    String? roleBody,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -66,6 +70,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _is.BoolJsonExtension.fromJson(
               jsonSerialization['launchUnanswered'],
             ),
+      role: jsonSerialization['role'] as String?,
+      roleBody: jsonSerialization['roleBody'] as String?,
     );
   }
 
@@ -111,6 +117,14 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// hc may still run it.
   bool launchUnanswered;
 
+  /// The role its agent started in (SPEC §19), or null for none.
+  String? role;
+
+  /// The role's body its agent gets as its own instructions at every launch
+  /// of the chat (SPEC §19), as the chat was first launched with it: the
+  /// file may change after.
+  String? roleBody;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -128,6 +142,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? name,
     String? sessionId,
     bool? launchUnanswered,
+    String? role,
+    String? roleBody,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -143,6 +159,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (name != null) 'name': name,
       if (sessionId != null) 'sessionId': sessionId,
       'launchUnanswered': launchUnanswered,
+      if (role != null) 'role': role,
+      if (roleBody != null) 'roleBody': roleBody,
     };
   }
 
@@ -160,6 +178,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (name != null) 'name': name,
       if (sessionId != null) 'sessionId': sessionId,
       'launchUnanswered': launchUnanswered,
+      if (role != null) 'role': role,
     };
   }
 
@@ -205,6 +224,8 @@ class _ChatImpl extends Chat {
     String? name,
     String? sessionId,
     bool? launchUnanswered,
+    String? role,
+    String? roleBody,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -216,6 +237,8 @@ class _ChatImpl extends Chat {
          name: name,
          sessionId: sessionId,
          launchUnanswered: launchUnanswered,
+         role: role,
+         roleBody: roleBody,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -233,6 +256,8 @@ class _ChatImpl extends Chat {
     Object? name = _Undefined,
     Object? sessionId = _Undefined,
     bool? launchUnanswered,
+    Object? role = _Undefined,
+    Object? roleBody = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -245,6 +270,8 @@ class _ChatImpl extends Chat {
       name: name is String? ? name : this.name,
       sessionId: sessionId is String? ? sessionId : this.sessionId,
       launchUnanswered: launchUnanswered ?? this.launchUnanswered,
+      role: role is String? ? role : this.role,
+      roleBody: roleBody is String? ? roleBody : this.roleBody,
     );
   }
 }
@@ -300,6 +327,16 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.launchUnanswered,
     value,
   );
+
+  _is.ColumnValue<String, String> role(String? value) => _is.ColumnValue(
+    table.role,
+    value,
+  );
+
+  _is.ColumnValue<String, String> roleBody(String? value) => _is.ColumnValue(
+    table.roleBody,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -344,6 +381,14 @@ class ChatTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    role = _is.ColumnString(
+      'role',
+      this,
+    );
+    roleBody = _is.ColumnString(
+      'roleBody',
+      this,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -383,6 +428,14 @@ class ChatTable extends _is.Table<int?> {
   /// hc may still run it.
   late final _is.ColumnBool launchUnanswered;
 
+  /// The role its agent started in (SPEC §19), or null for none.
+  late final _is.ColumnString role;
+
+  /// The role's body its agent gets as its own instructions at every launch
+  /// of the chat (SPEC §19), as the chat was first launched with it: the
+  /// file may change after.
+  late final _is.ColumnString roleBody;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -395,6 +448,8 @@ class ChatTable extends _is.Table<int?> {
     name,
     sessionId,
     launchUnanswered,
+    role,
+    roleBody,
   ];
 }
 

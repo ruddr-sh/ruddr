@@ -13,6 +13,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/agents/agent_session.dart'
     as _ik125d1d;
+import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'agents/agent_error_kind.dart' as _itog65rr;
@@ -40,6 +41,7 @@ import 'chats/chat_event_kind.dart' as _ieicy4bv;
 import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
+import 'roles/agent_role.dart' as _i06nx1t9;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
 import 'transcripts/chat_item_kind.dart' as _isft1r15;
 import 'transcripts/chat_page.dart' as _imp8ll7y;
@@ -69,6 +71,7 @@ export 'chats/chat_event_kind.dart';
 export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
+export 'roles/agent_role.dart';
 export 'transcripts/chat_item.dart';
 export 'transcripts/chat_item_kind.dart';
 export 'transcripts/chat_page.dart';
@@ -112,6 +115,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i7aowtra.ChatListEvent>,
           _is.getType<_isty8tfh.ChatListEventKind>,
           _is.getType<_id8excqf.ChatListRow>,
+          _is.getType<_i06nx1t9.AgentRole>,
           _is.getType<_i9o1x8ky.ChatItem>,
           _is.getType<_isft1r15.ChatItemKind>,
           _is.getType<_imp8ll7y.ChatPage>,
@@ -141,6 +145,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i7aowtra.ChatListEvent?>,
           _is.getType<_isty8tfh.ChatListEventKind?>,
           _is.getType<_id8excqf.ChatListRow?>,
+          _is.getType<_i06nx1t9.AgentRole?>,
           _is.getType<_i9o1x8ky.ChatItem?>,
           _is.getType<_isft1r15.ChatItemKind?>,
           _is.getType<_imp8ll7y.ChatPage?>,
@@ -156,6 +161,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_id8excqf.ChatListRow>>,
           _is.getType<List<_id8excqf.ChatListRow>?>,
           _is.getType<List<_ik125d1d.AgentSession>>,
+          _is.getType<List<_inchexlm.AgentRole>>,
         ],
         modules: const [_isp.Protocol.new],
         classNames: const [
@@ -184,6 +190,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatListEvent',
           'ChatListEventKind',
           'ChatListRow',
+          'AgentRole',
           'ChatItem',
           'ChatItemKind',
           'ChatPage',
@@ -260,6 +267,18 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: false,
           dartType: 'bool',
           columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'role',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'roleBody',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
         ),
       ],
       foreignKeys: [],
@@ -445,6 +464,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _id8excqf.ChatListRow) {
       return _id8excqf.ChatListRow.fromJson(data) as T;
     }
+    if (t == _i06nx1t9.AgentRole) {
+      return _i06nx1t9.AgentRole.fromJson(data) as T;
+    }
     if (t == _i9o1x8ky.ChatItem) {
       return _i9o1x8ky.ChatItem.fromJson(data) as T;
     }
@@ -545,6 +567,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_id8excqf.ChatListRow?>()) {
       return (data != null ? _id8excqf.ChatListRow.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i06nx1t9.AgentRole?>()) {
+      return (data != null ? _i06nx1t9.AgentRole.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i9o1x8ky.ChatItem?>()) {
       return (data != null ? _i9o1x8ky.ChatItem.fromJson(data) : null) as T;
     }
@@ -629,6 +654,12 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_inchexlm.AgentRole>) {
+      return (data as List)
+              .map((e) => deserialize<_inchexlm.AgentRole>(e))
+              .toList()
+          as T;
+    }
     final modules = deserializationMetadata.modulesForDeserialization(
       t,
       className: rawDataClassName,
@@ -669,6 +700,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i7aowtra.ChatListEvent => 'ChatListEvent',
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
+      _i06nx1t9.AgentRole => 'AgentRole',
       _i9o1x8ky.ChatItem => 'ChatItem',
       _isft1r15.ChatItemKind => 'ChatItemKind',
       _imp8ll7y.ChatPage => 'ChatPage',
@@ -737,6 +769,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatListEventKind';
       case _id8excqf.ChatListRow():
         return 'ChatListRow';
+      case _i06nx1t9.AgentRole():
+        return 'AgentRole';
       case _i9o1x8ky.ChatItem():
         return 'ChatItem';
       case _isft1r15.ChatItemKind():
@@ -833,6 +867,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatListRow') {
       return deserialize<_id8excqf.ChatListRow>(data['data']);
+    }
+    if (dataClassName == 'AgentRole') {
+      return deserialize<_i06nx1t9.AgentRole>(data['data']);
     }
     if (dataClassName == 'ChatItem') {
       return deserialize<_i9o1x8ky.ChatItem>(data['data']);

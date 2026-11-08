@@ -2,9 +2,10 @@
 # Stops the systemd user service ruddr-server and removes what
 # tool/install_service.sh made, staged or left by a failed install too, but
 # the database: $XDG_DATA_HOME/ruddr/ruddr.db (by default under
-# ~/.local/share) stays, with the chats. So does command-server, the service
-# from before the rename to Ruddr, wherever an install hasn't replaced it yet:
-# its unit and build go, and its database, command.db, stays.
+# ~/.local/share) stays, with the chats, and so do the roles in roles/, which
+# are yours to change. So does command-server, the service from before the
+# rename to Ruddr, wherever an install hasn't replaced it yet: its unit and
+# build go, and its database, command.db, stays.
 #
 #   ruddr_server/tool/remove_service.sh
 #

@@ -218,6 +218,115 @@ WantedBy=default.target
     },
   );
 
+  group(
+    'Given a checkout shipping a new reviewer role and an installed coordinator role you have edited,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'roles');
+        scripts.shipRole('coordinator', 'the checkout\'s coordinator');
+        await scripts.run('install_service.sh');
+        File(
+          '${scripts.serviceDir}/roles/coordinator.md',
+        ).writeAsStringSync('your coordinator');
+        scripts.shipRole('reviewer', 'the checkout\'s reviewer');
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+        });
+
+        test('then your coordinator stays as you edited it.', () {
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+          expect(
+            File(
+              '${scripts.serviceDir}/roles/coordinator.md',
+            ).readAsStringSync(),
+            'your coordinator',
+          );
+        });
+
+        test('then the reviewer is copied in, as the checkout has it.', () {
+          expect(
+            File('${scripts.serviceDir}/roles/reviewer.md').readAsStringSync(),
+            'the checkout\'s reviewer',
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given an installed service with the checkout\'s coordinator role and a database its server made,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'roles kept');
+        scripts.shipRole('coordinator', 'the checkout\'s coordinator');
+        await scripts.run('install_service.sh');
+        File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
+      });
+
+      group('when the service is removed,', () {
+        late ProcessResult removed;
+
+        setUpAll(() async {
+          removed = await scripts.run('remove_service.sh');
+        });
+
+        test('then the database and the roles are left in its folder.', () {
+          expect(removed.exitCode, 0, reason: '${removed.stderr}');
+          expect(scripts.serviceFiles(), [
+            'roles/coordinator.md',
+            'ruddr.db',
+          ]);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given an install whose new role copy failed after writing part of it,',
+    () {
+      late _Scripts scripts;
+      late ProcessResult first;
+      const role = '---\nagent: claude\n---\nReview the requested change.\n';
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'partial-role');
+        scripts.shipRole('reviewer', role);
+        await scripts.failRoleCopyOnce();
+        first = await scripts.run('install_service.sh');
+      });
+
+      group('when installation is retried after copying recovers,', () {
+        late ProcessResult retried;
+        late String installed;
+
+        setUpAll(() async {
+          retried = await scripts.run('install_service.sh');
+          installed = await File(
+            '${scripts.serviceDir}/roles/reviewer.md',
+          ).readAsString();
+        });
+
+        test('then the retry installs the whole missing role.', () {
+          expect(retried.exitCode, 0, reason: '${retried.stderr}');
+          expect(installed, role);
+        });
+
+        test('then the first attempt reported the failed role copy.', () {
+          expect(first.stderr, contains('copying the roles'));
+        });
+      });
+    },
+  );
+
   group('Given a machine where the service was never installed,', () {
     late _Scripts scripts;
 
@@ -1420,6 +1529,13 @@ printf '%s\n' "$*" >> "$LOGS/systemctl.log"
 
   String get serviceDir => '$root/$dataFolder/ruddr';
 
+  /// Puts the role [name], holding [text], in the checkout's roles/.
+  void shipRole(String name, String text) {
+    File('$source/roles/$name.md')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(text);
+  }
+
   File get unit => File('$root/config home/systemd/user/ruddr-server.service');
 
   /// The folder of the service from before the rename to Ruddr.
@@ -1574,6 +1690,23 @@ case "$*" in
 esac
 exec /usr/bin/cp "$@"
 ''');
+
+  Future<void> failRoleCopyOnce() async {
+    await File('$root/fail-role-copy').writeAsString('fail');
+    await _script('$root/bin/cp', r'''
+#!/bin/sh
+case "$2" in
+  */roles/*.md)
+    if [ -e "$LOGS/fail-role-copy" ]; then
+      printf '%s' 'partial role' > "$3"
+      rm "$LOGS/fail-role-copy"
+      exit 24
+    fi
+    ;;
+esac
+exec /usr/bin/cp "$@"
+''');
+  }
 
   static List<String> _lines(String path) {
     final file = File(path);

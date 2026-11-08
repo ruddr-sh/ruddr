@@ -1,0 +1,13 @@
+### A role a new chat's agent can start in (SPEC §19): a Markdown file in the
+### server's roles/ folder, shaped like an hc template. Its body goes ahead
+### of the chat's first message.
+class: AgentRole
+fields:
+  ### Its file's name without `.md`, an hc name: 1 to 32 of a-z 0-9 - _.
+  name: String
+  ### The agent it runs on unless the launch picks another (Runs on).
+  agent: AgentKind
+  ### The model and effort it runs with on [agent], unless the launch gives
+  ### its own.
+  model: String?
+  effort: String?

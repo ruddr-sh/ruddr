@@ -27,6 +27,7 @@ import 'package:ruddr_client/src/protocol/approvals/approval_answer.dart'
 import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
+import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
     as _iddko62d;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
@@ -226,6 +227,23 @@ class EndpointChats extends _isc.EndpointRef {
       );
 }
 
+/// The roles a new chat can start in, for New chat's role chip (SPEC §19).
+/// {@category Endpoint}
+class EndpointRoles extends _isc.EndpointRef {
+  EndpointRoles(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'roles';
+
+  /// Every role in the server's roles/ folder, by name, read now.
+  _ida.Future<List<_ikkvequ9.AgentRole>> list() =>
+      caller.callServerEndpoint<List<_ikkvequ9.AgentRole>>(
+        'roles',
+        'list',
+        {},
+      );
+}
+
 class Client extends _isc.ServerpodClientShared {
   Client(
     String host, {
@@ -257,6 +275,7 @@ class Client extends _isc.ServerpodClientShared {
     approvals = EndpointApprovals(this);
     chat = EndpointChat(this);
     chats = EndpointChats(this);
+    roles = EndpointRoles(this);
   }
 
   late final EndpointAgents agents;
@@ -267,12 +286,15 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointChats chats;
 
+  late final EndpointRoles roles;
+
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'agents': agents,
     'approvals': approvals,
     'chat': chat,
     'chats': chats,
+    'roles': roles,
   };
 
   @override

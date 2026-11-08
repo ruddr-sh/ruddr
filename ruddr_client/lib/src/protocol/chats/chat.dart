@@ -28,6 +28,7 @@ abstract class Chat
     this.name,
     this.sessionId,
     bool? launchUnanswered,
+    this.role,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false;
 
@@ -42,6 +43,7 @@ abstract class Chat
     String? name,
     String? sessionId,
     bool? launchUnanswered,
+    String? role,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -66,6 +68,7 @@ abstract class Chat
           : _isc.BoolJsonExtension.fromJson(
               jsonSerialization['launchUnanswered'],
             ),
+      role: jsonSerialization['role'] as String?,
     );
   }
 
@@ -109,6 +112,9 @@ abstract class Chat
   /// hc may still run it.
   bool launchUnanswered;
 
+  /// The role its agent started in (SPEC §19), or null for none.
+  String? role;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -123,6 +129,7 @@ abstract class Chat
     String? name,
     String? sessionId,
     bool? launchUnanswered,
+    String? role,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -138,6 +145,7 @@ abstract class Chat
       if (name != null) 'name': name,
       if (sessionId != null) 'sessionId': sessionId,
       'launchUnanswered': launchUnanswered,
+      if (role != null) 'role': role,
     };
   }
 
@@ -155,6 +163,7 @@ abstract class Chat
       if (name != null) 'name': name,
       if (sessionId != null) 'sessionId': sessionId,
       'launchUnanswered': launchUnanswered,
+      if (role != null) 'role': role,
     };
   }
 
@@ -178,6 +187,7 @@ class _ChatImpl extends Chat {
     String? name,
     String? sessionId,
     bool? launchUnanswered,
+    String? role,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -189,6 +199,7 @@ class _ChatImpl extends Chat {
          name: name,
          sessionId: sessionId,
          launchUnanswered: launchUnanswered,
+         role: role,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -206,6 +217,7 @@ class _ChatImpl extends Chat {
     Object? name = _Undefined,
     Object? sessionId = _Undefined,
     bool? launchUnanswered,
+    Object? role = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -218,6 +230,7 @@ class _ChatImpl extends Chat {
       name: name is String? ? name : this.name,
       sessionId: sessionId is String? ? sessionId : this.sessionId,
       launchUnanswered: launchUnanswered ?? this.launchUnanswered,
+      role: role is String? ? role : this.role,
     );
   }
 }

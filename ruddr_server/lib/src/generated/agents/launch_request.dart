@@ -26,6 +26,7 @@ abstract class LaunchRequest
     this.session,
     this.stop,
     this.avatarSeed,
+    this.role,
   });
 
   factory LaunchRequest({
@@ -37,6 +38,7 @@ abstract class LaunchRequest
     String? session,
     bool? stop,
     String? avatarSeed,
+    String? role,
   }) = _LaunchRequestImpl;
 
   factory LaunchRequest.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -51,6 +53,7 @@ abstract class LaunchRequest
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['stop']),
       avatarSeed: jsonSerialization['avatarSeed'] as String?,
+      role: jsonSerialization['role'] as String?,
     );
   }
 
@@ -81,6 +84,13 @@ abstract class LaunchRequest
   /// when it's missing, and keeps it on the chat row (SPEC §12.2).
   String? avatarSeed;
 
+  /// The role it starts in (SPEC §19), a file in the server's roles/
+  /// folder whose body its agent gets as its own instructions, [task] going
+  /// in alone; null for none. [kind] is Runs
+  /// on, the agent it starts whatever the role's: the role's model and
+  /// effort apply only on its own agent, and [model] and [effort] win.
+  String? role;
+
   /// Returns a shallow copy of this [LaunchRequest]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -93,6 +103,7 @@ abstract class LaunchRequest
     String? session,
     bool? stop,
     String? avatarSeed,
+    String? role,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -106,6 +117,7 @@ abstract class LaunchRequest
       if (session != null) 'session': session,
       if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
+      if (role != null) 'role': role,
     };
   }
 
@@ -121,6 +133,7 @@ abstract class LaunchRequest
       if (session != null) 'session': session,
       if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
+      if (role != null) 'role': role,
     };
   }
 
@@ -142,6 +155,7 @@ class _LaunchRequestImpl extends LaunchRequest {
     String? session,
     bool? stop,
     String? avatarSeed,
+    String? role,
   }) : super._(
          kind: kind,
          cwd: cwd,
@@ -151,6 +165,7 @@ class _LaunchRequestImpl extends LaunchRequest {
          session: session,
          stop: stop,
          avatarSeed: avatarSeed,
+         role: role,
        );
 
   /// Returns a shallow copy of this [LaunchRequest]
@@ -166,6 +181,7 @@ class _LaunchRequestImpl extends LaunchRequest {
     Object? session = _Undefined,
     Object? stop = _Undefined,
     Object? avatarSeed = _Undefined,
+    Object? role = _Undefined,
   }) {
     return LaunchRequest(
       kind: kind ?? this.kind,
@@ -176,6 +192,7 @@ class _LaunchRequestImpl extends LaunchRequest {
       session: session is String? ? session : this.session,
       stop: stop is bool? ? stop : this.stop,
       avatarSeed: avatarSeed is String? ? avatarSeed : this.avatarSeed,
+      role: role is String? ? role : this.role,
     );
   }
 }

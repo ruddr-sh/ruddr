@@ -30,6 +30,7 @@ import 'package:ruddr_server/src/generated/approvals/approval_answer.dart'
 import 'package:ruddr_server/src/generated/chats/chat_event.dart' as _ifz8elbn;
 import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
     as _ib6n52i5;
+import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/transcripts/chat_page.dart'
     as _in4z0o0f;
 import 'package:serverpod/serverpod.dart' as _is;
@@ -174,6 +175,8 @@ class TestEndpoints {
   late final _ChatEndpoint chat;
 
   late final _ChatsEndpoint chats;
+
+  late final _RolesEndpoint roles;
 }
 
 class _InternalTestEndpoints extends TestEndpoints
@@ -196,6 +199,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     chats = _ChatsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    roles = _RolesEndpoint(
       endpoints,
       serializationManager,
     );
@@ -673,5 +680,46 @@ class _ChatsEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
+  }
+}
+
+class _RolesEndpoint {
+  _RolesEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<List<_inchexlm.AgentRole>> list(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'roles',
+            method: 'list',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'roles',
+          methodName: 'list',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_inchexlm.AgentRole>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
   }
 }

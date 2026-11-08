@@ -11,6 +11,7 @@ import '../hc/errors.dart';
 import '../hc/gateway.dart';
 import '../hc/mirror.dart';
 import '../hc/terminal.dart';
+import '../roles/roles.dart';
 import 'agent_views.dart';
 import 'launch_recipe.dart';
 import 'outside_sessions.dart';
@@ -47,6 +48,7 @@ final class AgentService {
     this.movedPastAfter = defaultMovedPastAfter,
     this.outside,
     this.sessionPoll = const Duration(milliseconds: 500),
+    this.roles,
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -89,6 +91,9 @@ final class AgentService {
 
   /// How often a session coming in is looked at while it runs outside.
   final Duration sessionPoll;
+
+  /// The roles a launch can start in (§19); none without them.
+  final Roles? roles;
 
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
@@ -314,6 +319,14 @@ final class AgentService {
   /// that doesn't exist is refused as invalid. The chat keeps the request's
   /// avatar seed, or one drawn here when it has none (§12.2).
   ///
+  /// With a role (§19), its agent gets the role's body as its own
+  /// instructions, at this launch and every later one of the chat, and the
+  /// first message goes in alone, as for a chat with no role. The chat keeps
+  /// the body it was launched with. The role's model and effort apply when
+  /// it runs on its own agent, and the request's win. Refused as invalid: a
+  /// role with no file, or one that can't be read, and a session coming in
+  /// with a role.
+  ///
   /// With a session, the agent resumes it (§8.5), as [bringIn] does: one
   /// of the folder's that no chat holds, with no first message, or the
   /// chat that holds it, its agent there already or its stuck launch gone
@@ -388,6 +401,14 @@ final class AgentService {
         message: 'stop is for a session coming in: name the session',
       );
     }
+    final roleName = _given(request.role);
+    final role = roleName == null ? null : await _roleOf(roleName, request);
+    final roleBody = switch (role?.body) {
+      final body? when body.isNotEmpty => body,
+      _ => null,
+    };
+    // The role's model and effort mean something to its own agent only.
+    final onRoleAgent = role != null && role.role.agent == request.kind;
     final coming = session == null
         ? null
         : await _toBringIn(request, cwd, session);
@@ -424,6 +445,8 @@ final class AgentService {
             name: fresh?.found.firstMessage,
             // The hold on the session, on disk from here (§8.5).
             sessionId: session,
+            role: roleName,
+            roleBody: roleBody,
           ),
         ),
       );
@@ -448,9 +471,10 @@ final class AgentService {
       kind: request.kind,
       chatId: chat.id!,
       hooksDirectory: hooksDirectory,
-      model: _given(request.model),
-      effort: _given(request.effort),
+      model: _given(request.model) ?? (onRoleAgent ? role.role.model : null),
+      effort: _given(request.effort) ?? (onRoleAgent ? role.role.effort : null),
       session: session,
+      instructions: chat.roleBody,
     );
     // The first task goes in once the agent is ready, not in argv (§8.3).
     if (request.task case final task? when task.isNotEmpty) {
@@ -595,6 +619,24 @@ final class AgentService {
   /// [value], or null when it is empty.
   static String? _given(String? value) =>
       value == null || value.isEmpty ? null : value;
+
+  /// The role [name] a launch starts in, as its file holds it now (§19).
+  Future<RoleFile> _roleOf(String name, LaunchRequest request) async {
+    if (request.session != null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'a session comes in without a role',
+      );
+    }
+    final roles = this.roles;
+    if (roles == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'this server keeps no roles',
+      );
+    }
+    return roles.read(name);
+  }
 
   /// The checks of a session coming in (§8.5), which hold it from here:
   /// what the chat that holds it, if one does, comes to ([_heldBy]); else
@@ -741,10 +783,10 @@ final class AgentService {
   }
 
   /// Launches [chat] again, its launch of [session] stuck (§8.5): with the
-  /// same labels, in its folder, the hold on the session kept until hc
-  /// answers or its terminal joins it. A refusal leaves the chat as it was,
-  /// since its first launch may still run; a lost answer keeps it as
-  /// [launch] does. Returns the agent hc ran.
+  /// same labels and its role's instructions (§19), in its folder, the hold
+  /// on the session kept until hc answers or its terminal joins it. A
+  /// refusal leaves the chat as it was, since its first launch may still
+  /// run; a lost answer keeps it as [launch] does. Returns the agent hc ran.
   Future<AgentView> _replay(
     Chat chat,
     LaunchRequest request,
@@ -763,6 +805,8 @@ final class AgentService {
       model: _given(request.model),
       effort: _given(request.effort),
       session: session,
+      // Its role's body as it was first launched with it (§19).
+      instructions: chat.roleBody,
     );
     // The terminals whose end the server sees until the revival is
     // written: the chat has no terminal then, so their end ends nothing. A

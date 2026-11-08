@@ -14,6 +14,7 @@ import 'src/generated/protocol.dart';
 import 'src/hc/gateway.dart';
 import 'src/hc/socket_path.dart';
 import 'src/loopback.dart';
+import 'src/roles/roles.dart';
 import 'src/services.dart';
 import 'src/transcripts/transcript_service.dart';
 
@@ -51,10 +52,16 @@ Future<Serverpod> run(List<String> args) async {
 
   final environment = Platform.environment;
   final home = environment['HOME'];
+  // Beside the hooks: the checkout's own, or the service's (README).
+  final roles = RuddrServices.roles = Roles(
+    directory: '${pod.serverDirectory.path}/roles',
+    log: (message) => stderr.writeln('roles: $message'),
+  );
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
     withSession: withSession,
+    roles: roles,
     // Where the agents keep their sessions, as they find it themselves:
     // read only, to bring a session in (SPEC §8.5).
     outside: home == null

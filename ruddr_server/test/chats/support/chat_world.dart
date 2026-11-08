@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -24,11 +25,13 @@ final class ChatWorld {
       list = ChatList(agents: agents, transcripts: transcripts);
 
   /// Starts the services on a new fake core; [home] is the server's home,
-  /// which a leading `~` in a launch's folder names.
+  /// which a leading `~` in a launch's folder names, and [roles] the roles
+  /// a launch can start in.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
     String? home,
+    Roles? roles,
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -46,6 +49,7 @@ final class ChatWorld {
       withSession: withSession,
       home: home,
       now: now,
+      roles: roles,
     );
     final transcripts = TranscriptService(
       gateway: gateway,

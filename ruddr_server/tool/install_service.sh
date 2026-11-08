@@ -19,6 +19,11 @@
 # with the environment systemd gives it, never a shell's, so it starts no core
 # and passes no session's variables to its agents (SPEC §9.1).
 #
+# The roles, roles/*.md, are yours to change (SPEC §19): an install copies the
+# checkout's into the service's roles/ only when one of that name is missing,
+# and never overwrites one; tool/remove_service.sh leaves them with the
+# database.
+#
 # Before the rename to Ruddr (2026-11-08) the service was command-server, run
 # from $XDG_DATA_HOME/command with its database, command.db. The first install
 # after it stops that service with this one, and while both are stopped moves
@@ -219,6 +224,28 @@ if ! swap; then
 fi
 mv "$unit_dir/$unit.new" "$unit_dir/$unit"
 rm -rf "$old" "$stage"
+
+# The checkout's roles that the service hasn't one of: yours stay as they are.
+# Each goes in whole or not at all: copied beside under a name the server
+# doesn't read, then moved into place, so a failed copy leaves no part of it.
+copy_roles() {
+  for role in "$source_dir"/roles/*.md; do
+    [ -e "$role" ] || continue
+    target=$service_dir/roles/${role##*/}
+    part=$service_dir/roles/.${role##*/}.part
+    if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+      if ! { mkdir -p "$service_dir/roles" && cp -p "$role" "$part" &&
+        mv -n "$part" "$target"; }; then
+        rm -f "$part"
+        return 1
+      fi
+      # Left only when one of yours took that name meanwhile: it stays.
+      rm -f "$part"
+    fi
+  done
+}
+copy_roles ||
+  printf '%s\n' "install_service.sh: copying the roles into $service_dir/roles failed; the server runs without the missing ones. Run the install again to copy them." >&2
 
 # What is left of the service from before the rename: its unit goes, and of
 # its folder, the build it ran and the hooks/ the link replaced.

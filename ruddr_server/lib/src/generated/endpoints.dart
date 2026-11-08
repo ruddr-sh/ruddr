@@ -18,6 +18,7 @@ import '../agents/agents_endpoint.dart' as _i8yc5wb0;
 import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
+import '../roles/roles_endpoint.dart' as _inhwd6cx;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
@@ -45,6 +46,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'chats',
+          null,
+        ),
+      'roles': _inhwd6cx.RolesEndpoint()
+        ..initialize(
+          server,
+          'roles',
           null,
         ),
     };
@@ -346,6 +353,22 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).watchList(
                 session,
               ),
+        ),
+      },
+    );
+    connectors['roles'] = _is.EndpointConnector(
+      name: 'roles',
+      endpoint: endpoints['roles']!,
+      methodConnectors: {
+        'list': _is.MethodConnector(
+          name: 'list',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['roles'] as _inhwd6cx.RolesEndpoint).list(session),
         ),
       },
     );

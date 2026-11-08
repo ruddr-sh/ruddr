@@ -48,7 +48,9 @@ refuses such a folder before changing anything.
 The service runs from its own folder, `$XDG_DATA_HOME/ruddr` (by default
 `~/.local/share/ruddr`): the built server in `bundle/`, copies of
 `config/production.yaml`, `migrations/` and `hooks/`, and the database,
-`ruddr.db`, which reinstalls and removal keep. Its log is the journal:
+`ruddr.db`, and the roles, `roles/`, which reinstalls and removal keep: an
+install copies a role from the checkout only when the service has none of
+that name, whole or not at all. Its log is the journal:
 `journalctl --user -u ruddr-server`. `systemctl --user status
 ruddr-server` shows how it runs.
 
@@ -215,6 +217,42 @@ tells the app that no page brings it back (SPEC §12.3).
 
 Every launch passes the model and effort it's given: Claude's `--model` and
 `--effort`, Codex's `-m` and `-c model_reasoning_effort=`.
+
+### Roles
+
+A new chat can start in a role (SPEC §19): a Markdown file in the server's
+`roles/` folder, the checkout's when it runs from there, the service's when
+installed, `<name>.md` with its name an hc name, 1 to 32 of `a-z 0-9 - _`.
+It is shaped like an hc template, frontmatter, then the body:
+
+```md
+---
+agent: claude
+model: opus
+effort: max
+---
+You coordinate this chat's work…
+```
+
+`agent` is `claude` or `codex`, and `model` and `effort` may be left out.
+`roles.list()` gives them by name, for New chat's role chip; a file that
+isn't a role, by its name or what it holds, is left out and logged. A launch
+names one with `LaunchRequest.role` (null for none; a coordinator is the
+default in the app only), and `kind` is Runs on: the role's model and effort
+apply only on its own agent, and the request's win. Its agent gets the body
+as its own instructions, through its own setting for them (Claude's
+`--append-system-prompt`, Codex's `developer_instructions`), at every launch
+of the chat: the first, and each one after it, as a replay. Your first
+message goes in alone, as in a chat with no role, so no message carries the
+body: the agents record it only as their own instructions (Claude's prompt
+snapshot, Codex's developer message), which the thread never shows, and it
+outlasts a compaction. The chat keeps the body it was launched with
+(`chat.role`, `chat.roleBody`), given again at each later launch even after
+you edit the file. Refused as invalid: a role with no file or one that can't
+be read, and a session coming in with a role. The files are read at each
+list and launch, so an edit counts from the next one. The checkout ships
+`coordinator`, `implementer` and `reviewer`, whose words are yours to
+change.
 
 ### Bringing a session in
 

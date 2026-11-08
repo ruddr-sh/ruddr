@@ -29,3 +29,9 @@ fields:
   ### chat holds the session, whatever its end and across restarts, since
   ### hc may still run it.
   launchUnanswered: bool, default=false
+  ### The role its agent started in (SPEC §19), or null for none.
+  role: String?
+  ### The role's body its agent gets as its own instructions at every launch
+  ### of the chat (SPEC §19), as the chat was first launched with it: the
+  ### file may change after.
+  roleBody: String?, scope=serverOnly

@@ -15,3 +15,5 @@ chat:
   - watch:
 chats:
   - watchList:
+roles:
+  - list:
