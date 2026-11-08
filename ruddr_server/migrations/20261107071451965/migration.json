@@ -8,7 +8,7 @@
         "__className__": "serverpod.TableDefinition",
         "name": "chat_transcript",
         "dartName": "ChatTranscript",
-        "module": "command",
+        "module": "ruddr",
         "schema": "public",
         "columns": [
           {

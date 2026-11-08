@@ -1,5 +1,5 @@
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../shell/new_chat_test.dart' show chip;

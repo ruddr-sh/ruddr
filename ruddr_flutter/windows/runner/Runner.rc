@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "io.github.marcelomendoncasoares" "\0"
-            VALUE "FileDescription", "Command" "\0"
+            VALUE "FileDescription", "Ruddr" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "command" "\0"
+            VALUE "InternalName", "ruddr" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 io.github.marcelomendoncasoares. All rights reserved." "\0"
-            VALUE "OriginalFilename", "command.exe" "\0"
-            VALUE "ProductName", "Command" "\0"
+            VALUE "OriginalFilename", "ruddr.exe" "\0"
+            VALUE "ProductName", "Ruddr" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

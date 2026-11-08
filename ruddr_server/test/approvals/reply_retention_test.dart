@@ -4,8 +4,8 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/timer_gate.dart';
@@ -53,12 +53,12 @@ void main() {
                 (event) =>
                     event.terminal.address == active.id &&
                     event.terminal.labels.containsKey(
-                      'command.ask.${requests.last}',
+                      'ruddr.ask.${requests.last}',
                     ),
               );
               world.terminals.label(active.id, {
                 for (final id in requests)
-                  'command.ask.$id': jsonEncode({
+                  'ruddr.ask.$id': jsonEncode({
                     'tool': 'Bash',
                     'what': 'printf other',
                   }),
@@ -73,7 +73,7 @@ void main() {
               if (method == 'terminal.label' &&
                   labels is Map &&
                   labels.keys.any(
-                    (key) => '$key'.startsWith('command.reply.'),
+                    (key) => '$key'.startsWith('ruddr.reply.'),
                   )) {
                 final address = params['terminal'] as String;
                 final record = world.terminals.records[address]!;
@@ -125,7 +125,7 @@ void main() {
                 stored = world.labelsOf(
                   waiting.id,
                   request,
-                )['command.reply.$request'];
+                )['ruddr.reply.$request'];
               });
 
               test(

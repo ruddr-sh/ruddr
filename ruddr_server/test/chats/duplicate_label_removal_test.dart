@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import 'support/chat_world.dart';
@@ -69,9 +69,9 @@ void main() {
                   final record = world.terminals.records[address]!;
                   record['labels'] = {
                     ...(record['labels'] as Map).cast<String, String>(),
-                    'command.session': 'late-session',
-                    'command.transcript': duplicatePath,
-                    'command.s.late-session': jsonEncode({
+                    'ruddr.session': 'late-session',
+                    'ruddr.transcript': duplicatePath,
+                    'ruddr.s.late-session': jsonEncode({
                       'path': duplicatePath,
                       'source': 'resume',
                       'at': 1794142800000,
@@ -98,9 +98,9 @@ void main() {
               final duplicate = await world.agents.gateway.run(
                 argv: ['claude'],
                 labels: {
-                  'app': 'command',
-                  'command.agent': 'claude',
-                  'command.chat': '${keeper.chatId}',
+                  'app': 'ruddr',
+                  'ruddr.agent': 'claude',
+                  'ruddr.chat': '${keeper.chatId}',
                 },
               );
               await until(

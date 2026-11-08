@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:command_server/src/hc/errors.dart';
-import 'package:command_server/src/hc/frame.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/hc/mirror.dart';
-import 'package:command_server/src/hc/terminal.dart';
+import 'package:ruddr_server/src/hc/errors.dart';
+import 'package:ruddr_server/src/hc/frame.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_core.dart';
@@ -19,7 +19,7 @@ void main() {
     addTearDown(core.stop);
   });
 
-  group('Given a core holding two command terminals at seq 7,', () {
+  group('Given a core holding two ruddr terminals at seq 7,', () {
     setUp(() {
       core
         ..seq = 7
@@ -58,7 +58,7 @@ void main() {
         ]);
       });
 
-      test('then it subscribed to the terminals labelled app=command.', () {
+      test('then it subscribed to the terminals labelled app=ruddr.', () {
         expect(
           [
             for (final (method, params) in core.calls)
@@ -66,7 +66,7 @@ void main() {
           ],
           [
             {
-              'labels': {'app': 'command'},
+              'labels': {'app': 'ruddr'},
             },
           ],
         );
@@ -115,7 +115,7 @@ void main() {
     );
 
     test(
-      'when a labels event takes app=command off t1, '
+      'when a labels event takes app=ruddr off t1, '
       'then t1 leaves the mirror.',
       () async {
         final removed = next<HcRemoved>(gateway);
@@ -211,7 +211,7 @@ void main() {
           ..terminals = [terminalRecord('t1')]
           ..beforeSubscribeReply = [
             event(10, 'labels', 't1', {
-              'labels': {'app': 'command', 'command.ask.a1': '{}'},
+              'labels': {'app': 'ruddr', 'ruddr.ask.a1': '{}'},
             }),
             event(11, 'status', 't1', {
               'status': {'state': 'working'},
@@ -240,7 +240,7 @@ void main() {
         test(
           'then the labels event, already in the snapshot, is not applied.',
           () {
-            expect(gateway.terminals['t1']!.labels, {'app': 'command'});
+            expect(gateway.terminals['t1']!.labels, {'app': 'ruddr'});
           },
         );
 
@@ -479,9 +479,9 @@ void main() {
       setUp(() async {
         core.onCall = (method, params) => terminalRecord(
           't1',
-          labels: {'app': 'command', 'command.reply.a1': 'allow'},
+          labels: {'app': 'ruddr', 'ruddr.reply.a1': 'allow'},
         );
-        record = await gateway.label('t1', {'command.reply.a1': 'allow'});
+        record = await gateway.label('t1', {'ruddr.reply.a1': 'allow'});
       });
 
       test(
@@ -491,13 +491,13 @@ void main() {
           expect(method, 'terminal.label');
           expect(params, {
             'terminal': 't1',
-            'labels': {'command.reply.a1': 'allow'},
+            'labels': {'ruddr.reply.a1': 'allow'},
           });
         },
       );
 
       test('then the call returns the record.', () {
-        expect(record.labels, {'app': 'command', 'command.reply.a1': 'allow'});
+        expect(record.labels, {'app': 'ruddr', 'ruddr.reply.a1': 'allow'});
       });
     });
 

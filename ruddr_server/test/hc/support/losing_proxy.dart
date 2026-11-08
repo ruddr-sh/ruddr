@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:command_server/src/hc/frame.dart';
+import 'package:ruddr_server/src/hc/frame.dart';
 
 /// A Unix socket in front of a core that passes every connection through
 /// whole, except that it loses hc's answer to the first `terminal.run`

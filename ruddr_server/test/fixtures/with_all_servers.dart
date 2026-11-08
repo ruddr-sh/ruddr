@@ -1,6 +1,6 @@
-import 'package:command_server/src/generated/endpoints.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/loopback.dart';
+import 'package:ruddr_server/src/generated/endpoints.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/loopback.dart';
 import 'package:serverpod/serverpod.dart';
 
 /// Exercises the same startup and loopback wrapper as bin/main.dart, with an
@@ -15,6 +15,6 @@ Future<void> main(List<String> args) async {
 class _ProbeRoute extends Route {
   @override
   Future<Response> handleCall(Session session, Request request) async {
-    return Response.ok(body: Body.fromString('command test'));
+    return Response.ok(body: Body.fromString('ruddr test'));
   }
 }

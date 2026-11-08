@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/timer_gate.dart';
@@ -35,7 +35,7 @@ void main() {
             final labels = params['labels'];
             if (method == 'terminal.label' &&
                 labels is Map &&
-                labels.containsKey('command.reply.$request')) {
+                labels.containsKey('ruddr.reply.$request')) {
               // hc writes the label and answers, but sends no event yet.
               final record = world.terminals.records[agent.id]!;
               record['labels'] = {
@@ -72,7 +72,7 @@ void main() {
               second = await denying;
               reply =
                   (world.terminals.records[agent.id]!['labels']
-                          as Map)['command.reply.$request']
+                          as Map)['ruddr.reply.$request']
                       as String?;
             });
 
@@ -119,7 +119,7 @@ void main() {
           final labels = params['labels'];
           if (method == 'terminal.label' &&
               labels is Map &&
-              labels['command.dialog.5'] == 'allow') {
+              labels['ruddr.dialog.5'] == 'allow') {
             written.complete();
             await answered.future;
           }

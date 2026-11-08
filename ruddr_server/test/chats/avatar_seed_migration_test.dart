@@ -26,7 +26,7 @@ void main() {
       setUpAll(() async {
         scratch = await Directory.systemTemp.createTemp('migration.');
         addTearDown(() => scratch.delete(recursive: true));
-        database = '${scratch.path}/command_dev.db';
+        database = '${scratch.path}/ruddr_dev.db';
         await _sqlite(
           database,
           File(
@@ -168,7 +168,7 @@ Future<(int, String)> _startAndStop(String directory) async {
             entry.key != 'CODEX_HOME')
           entry.key: entry.value,
       'SERVERPOD_API_SERVER_PORT': '0',
-      'SERVERPOD_SERVICE_SECRET': 'command-test-only-service-secret',
+      'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
       // A scratch HOME: the server reads Claude's settings there, never
       // the owner's (SPEC §9.1).
       'HOME': '$directory/home',

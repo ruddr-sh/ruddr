@@ -1,5 +1,5 @@
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/services.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
@@ -205,7 +205,7 @@ void main() {
         world = await ChatWorld.start(sessionBuilder);
         final record = terminalRecord(
           't90',
-          labels: {'app': 'command', 'command.chat': '987654321'},
+          labels: {'app': 'ruddr', 'ruddr.chat': '987654321'},
         );
         world.terminals.records['t90'] = record;
         world.terminals.screens['t90'] = 'Another server\'s screen';
@@ -253,8 +253,8 @@ void main() {
 
         setUp(() async {
           world = await ChatWorld.start(sessionBuilder);
-          CommandServices.agents = world.agents;
-          addTearDown(() => CommandServices.agents = null);
+          RuddrServices.agents = world.agents;
+          addTearDown(() => RuddrServices.agents = null);
           agent = await world.launch();
           world.terminals.screens[agent.id] = dialogScreen;
         });

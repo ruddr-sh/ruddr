@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/transcripts/chat_tail.dart';
-import 'package:command_server/src/transcripts/claude_adapter.dart';
-import 'package:command_server/src/transcripts/entry.dart';
-import 'package:command_server/src/transcripts/pager.dart';
-import 'package:command_server/src/transcripts/summary.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/chat_tail.dart';
+import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
 
 import '../../tool/sanitize_transcript.dart' as sanitizer;

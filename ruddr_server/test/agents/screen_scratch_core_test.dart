@@ -4,9 +4,9 @@ library;
 
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/scratch_core.dart';

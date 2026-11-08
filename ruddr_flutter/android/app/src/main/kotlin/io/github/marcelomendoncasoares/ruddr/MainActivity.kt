@@ -1,4 +1,4 @@
-package io.github.marcelomendoncasoares.command
+package io.github.marcelomendoncasoares.ruddr
 
 import io.flutter.embedding.android.FlutterActivity
 

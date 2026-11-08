@@ -1,10 +1,10 @@
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/phone/phone_shell.dart';
-import 'package:command_flutter/src/shell.dart';
-import 'package:command_flutter/src/shell/chat_avatar.dart';
-import 'package:command_flutter/src/shell/chat_list.dart';
-import 'package:command_flutter/src/theme/form_factor.dart';
-import 'package:command_flutter/src/theme/sizes.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/phone/phone_shell.dart';
+import 'package:ruddr_flutter/src/shell.dart';
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/theme/form_factor.dart';
+import 'package:ruddr_flutter/src/theme/sizes.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

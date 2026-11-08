@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:command_client/command_client.dart' as wire;
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/chat.dart';
 import '../model/thread.dart';

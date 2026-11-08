@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -57,9 +57,9 @@ void main() {
           // The agent's session-start hook runs while the server is away:
           // no chat_transcript row exists yet, only hc's durable label.
           terminals.label(agent.id, {
-            'command.session': session,
-            'command.transcript': path,
-            'command.s.$session': jsonEncode({
+            'ruddr.session': session,
+            'ruddr.transcript': path,
+            'ruddr.s.$session': jsonEncode({
               'path': path,
               'source': 'startup',
               'at': DateTime.now().millisecondsSinceEpoch,

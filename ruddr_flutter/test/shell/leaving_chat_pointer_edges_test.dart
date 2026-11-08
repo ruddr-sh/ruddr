@@ -1,9 +1,9 @@
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/shell/chat_area.dart';
-import 'package:command_flutter/src/shell/new_chat.dart';
-import 'package:command_flutter/src/shell/open_chat.dart';
-import 'package:command_flutter/src/widgets/touch_target.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/chat_area.dart';
+import 'package:ruddr_flutter/src/shell/new_chat.dart';
+import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

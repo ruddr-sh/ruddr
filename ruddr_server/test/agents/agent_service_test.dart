@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/services.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -12,7 +12,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fake_terminals.dart';
 
-const hooks = '/srv/command/hooks';
+const hooks = '/srv/ruddr/hooks';
 
 void main() {
   withServerpod(
@@ -76,11 +76,11 @@ void main() {
                 'haiku',
               ],
               'cwd': folder.path,
-              'env': {'COMMAND_AGENT': '1', 'COMMAND_HOOKS': hooks},
+              'env': {'RUDDR_AGENT': '1', 'RUDDR_HOOKS': hooks},
               'labels': {
-                'app': 'command',
-                'command.agent': 'claude',
-                'command.chat': '${launched.chatId}',
+                'app': 'ruddr',
+                'ruddr.agent': 'claude',
+                'ruddr.chat': '${launched.chatId}',
               },
               'no_parent': true,
             });
@@ -366,8 +366,8 @@ void main() {
         'when the fleet is watched through the endpoint, '
         'then a snapshot comes first.',
         () async {
-          CommandServices.agents = agents;
-          addTearDown(() => CommandServices.agents = null);
+          RuddrServices.agents = agents;
+          addTearDown(() => RuddrServices.agents = null);
 
           final first = await endpoints.agents.watchFleet(sessionBuilder).first;
 
@@ -379,7 +379,7 @@ void main() {
   );
 
   withServerpod(
-    'Given a core with a command terminal in chat 999 which no chat row names,',
+    'Given a core with a ruddr terminal in chat 999 which no chat row names,',
     (sessionBuilder, endpoints) {
       late FakeHcCore core;
 
@@ -390,9 +390,9 @@ void main() {
           terminalRecord(
             't1',
             labels: {
-              'app': 'command',
-              'command.agent': 'claude',
-              'command.chat': '999',
+              'app': 'ruddr',
+              'ruddr.agent': 'claude',
+              'ruddr.chat': '999',
             },
           ),
         ];
@@ -415,7 +415,8 @@ void main() {
           expect(
             [
               for (final (method, _) in core.calls)
-                if (method != 'events.subscribe') method,
+                if (method != 'terminal.list' && method != 'events.subscribe')
+                  method,
             ],
             isEmpty,
           );
@@ -458,9 +459,9 @@ void main() {
           terminalRecord(
             't1',
             labels: {
-              'app': 'command',
-              'command.agent': 'claude',
-              'command.chat': '${stillRunning.id}',
+              'app': 'ruddr',
+              'ruddr.agent': 'claude',
+              'ruddr.chat': '${stillRunning.id}',
             },
           ),
         ];

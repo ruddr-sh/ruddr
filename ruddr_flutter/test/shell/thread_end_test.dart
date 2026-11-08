@@ -1,7 +1,7 @@
-import 'package:command_client/command_client.dart' as wire;
-import 'package:command_flutter/src/backend/server_backend.dart';
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

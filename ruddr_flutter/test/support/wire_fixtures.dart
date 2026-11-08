@@ -1,4 +1,4 @@
-import 'package:command_client/command_client.dart' as wire;
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 /// The server's envelopes for the backend's tests, in the shell page's own
 /// words.

@@ -1,4 +1,4 @@
 type: server
 
-client_package_path: ../command_client
+client_package_path: ../ruddr_client
 server_test_tools_path: test/integration/test_tools

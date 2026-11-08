@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/chats/chat_streams.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -98,9 +98,9 @@ void main() {
       final record = terminalRecord(
         address,
         labels: {
-          'app': 'command',
-          'command.agent': 'claude',
-          'command.chat': '$chatId',
+          'app': 'ruddr',
+          'ruddr.agent': 'claude',
+          'ruddr.chat': '$chatId',
         },
         status: state == null ? null : {'state': state},
       );
@@ -379,7 +379,7 @@ void main() {
           terminals.refuseSend = 'unavailable';
           terminals.status(agent.id, 'idle');
           await until(() => retry.pending);
-          terminals.label(agent.id, {'command.chat': '999999'});
+          terminals.label(agent.id, {'ruddr.chat': '999999'});
           await until(() => !agents.agents.containsKey(agent.id));
           terminals.refuseSend = null;
           retry.fire();
@@ -393,7 +393,7 @@ void main() {
           'when it is labelled back to its chat, '
           'then the task is typed into it, once.',
           () async {
-            terminals.label(agent.id, {'command.chat': '${agent.chatId}'});
+            terminals.label(agent.id, {'ruddr.chat': '${agent.chatId}'});
             await until(() => typed(core).isNotEmpty);
             await agents.gateway.get(agent.id);
 

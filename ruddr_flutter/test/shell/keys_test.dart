@@ -1,5 +1,5 @@
-import 'package:command_flutter/src/backend/backend.dart';
-import 'package:command_flutter/src/shell/screen_view.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

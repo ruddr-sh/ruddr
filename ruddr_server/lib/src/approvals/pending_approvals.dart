@@ -5,13 +5,21 @@ import '../hc/terminal.dart';
 
 /// The `PermissionRequest` hook's labels (SPEC §7.4, §8.4): the request it
 /// asks, the server's reply, and what the hook did with it.
-const askPrefix = 'command.ask.';
-const replyPrefix = 'command.reply.';
-const ackPrefix = 'command.ack.';
+const askPrefix = 'ruddr.ask.';
+const replyPrefix = 'ruddr.reply.';
+const ackPrefix = 'ruddr.ack.';
+
+/// The label that answers the ask [id] on [terminal], beside the ask: a hook
+/// from before the rename to Ruddr that still runs waits on
+/// `command.reply.<id>`.
+String replyLabel(HcTerminal terminal, String id) =>
+    terminal.formerLabels.contains('$askPrefix$id')
+    ? '${formerLabelPrefix}reply.$id'
+    : '$replyPrefix$id';
 
 /// The server's answer to Claude's own dialog at a turn,
-/// `command.dialog.<turn>=allow|deny`, set before its key is pressed (§10).
-const dialogPrefix = 'command.dialog.';
+/// `ruddr.dialog.<turn>=allow|deny`, set before its key is pressed (§10).
+const dialogPrefix = 'ruddr.dialog.';
 
 /// How long hc must report Claude blocked on a permission with no ask
 /// before its own dialog shows, by default. hc names the action about 30 ms
@@ -38,7 +46,7 @@ String dialogId(String address, int turn) => 'dialog:$address:$turn';
 }
 
 /// [terminal]'s pending approvals at [now] (SPEC §10), oldest first: one
-/// per `command.ask.<id>` label the agent hasn't moved past
+/// per `ruddr.ask.<id>` label the agent hasn't moved past
 /// ([askMovedPast]), and Claude's own dialog while hc reports it blocked on
 /// a permission with no ask pending, once that has lasted [dialogAfter]
 /// ([dialogFrom]). A finished terminal asks nothing.
@@ -89,7 +97,7 @@ List<ApprovalRequest> approvalsOf(
 DateTime? dialogFrom(HcTerminal terminal, Duration dialogAfter) {
   final status = terminal.status;
   if (!terminal.live ||
-      terminal.labels['command.agent'] != 'claude' ||
+      terminal.labels['ruddr.agent'] != 'claude' ||
       status?.state != 'blocked' ||
       status?.kind != 'permission') {
     return null;

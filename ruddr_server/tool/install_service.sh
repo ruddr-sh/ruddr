@@ -1,16 +1,16 @@
 #!/bin/sh
 # Builds the server for production and runs it as the systemd user service
-# command-server (SPEC §16): the API on 127.0.0.1:8740, its migrations applied
+# ruddr-server (SPEC §16): the API on 127.0.0.1:8740, its migrations applied
 # at each start, restarted when it fails.
 #
-#   command_server/tool/install_service.sh
+#   ruddr_server/tool/install_service.sh
 #
 # The owner runs it, or the coordinator with the owner's OK: an agent never
 # does (AGENTS.md). Run it again after an update; tool/remove_service.sh
 # undoes it.
 #
-# The service runs from its own folder, $XDG_DATA_HOME/command (by default
-# ~/.local/share/command), so the database there, command.db, outlives a clean
+# The service runs from its own folder, $XDG_DATA_HOME/ruddr (by default
+# ~/.local/share/ruddr), so the database there, ruddr.db, outlives a clean
 # checkout and every reinstall. Beside it are the built server, bundle/, and
 # copies of config/production.yaml, migrations/ and hooks/. An install stages
 # all four in build.new/ first; only once they're all there does it stop the
@@ -19,18 +19,31 @@
 # with the environment systemd gives it, never a shell's, so it starts no core
 # and passes no session's variables to its agents (SPEC §9.1).
 #
+# Before the rename to Ruddr (2026-11-08) the service was command-server, run
+# from $XDG_DATA_HOME/command with its database, command.db. The first install
+# after it stops that service with this one, and while both are stopped moves
+# its database here as ruddr.db, with its write-ahead log, and its roles/.
+# Its folder's hooks/ becomes a link to these hooks, for the agents it
+# launched, which still run them from there. Then its unit goes, so the two
+# never start together on 8740. A failure before that puts everything back
+# and starts what was running. An install cut short is taken up by the next
+# one, which first puts back what the cut one set aside. The server renames
+# the database's migrations record itself (lib/src/former_migrations.dart).
+#
 # SYSTEMCTL and DART name other commands to run, for tests.
 set -eu
 
 source_dir=$(cd "$(dirname "$0")/.." && pwd)
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
-service_dir=$data_home/command
+service_dir=$data_home/ruddr
 stage=$service_dir/build.new
 old=$service_dir/build.old
 parts="bundle config migrations hooks"
 unit_dir=$config_home/systemd/user
-unit=command-server.service
+unit=ruddr-server.service
+former_dir=$data_home/command
+former_unit=command-server.service
 systemctl=${SYSTEMCTL:-systemctl}
 dart=${DART:-dart}
 
@@ -70,6 +83,42 @@ doc_url() {
 }
 
 mkdir -p "$service_dir" "$unit_dir"
+
+# The former service's folder, while it is one: not a link to another.
+former() { [ -d "$former_dir" ] && [ ! -L "$former_dir" ]; }
+
+# An install cut short (killed, or the machine down) may have set parts of the
+# service, or the former folder's hooks/, aside without putting what replaces
+# them in place. Before anything else, put back what is missing, so the hooks
+# the agents run, from either folder, are there whatever this install does;
+# what was set aside goes only once it is replaced.
+if [ -d "$old" ]; then
+  for part in $parts; do
+    if [ ! -e "$service_dir/$part" ] && [ ! -L "$service_dir/$part" ] &&
+      [ -e "$old/$part" ]; then
+      mv "$old/$part" "$service_dir/$part"
+    fi
+  done
+fi
+if former && [ ! -e "$former_dir/hooks" ] && [ ! -L "$former_dir/hooks" ] &&
+  [ -d "$former_dir/hooks.old" ]; then
+  mv "$former_dir/hooks.old" "$former_dir/hooks"
+fi
+if former && [ -L "$former_dir/hooks.new" ]; then
+  rm -f "$former_dir/hooks.new"
+fi
+# Until command.db itself moves, after its journal, log and index, the
+# database is the former folder's: those of them an install cut short moved
+# here go back beside it, unless it has its own again.
+if former && [ -e "$former_dir/command.db" ] &&
+  [ ! -e "$service_dir/ruddr.db" ]; then
+  for suffix in -journal -wal -shm; do
+    if [ -e "$service_dir/ruddr.db$suffix" ] &&
+      [ ! -e "$former_dir/command.db$suffix" ]; then
+      mv "$service_dir/ruddr.db$suffix" "$former_dir/command.db$suffix"
+    fi
+  done
+fi
 rm -rf "$stage" "$old"
 
 printf '%s\n' "Building the server into $stage"
@@ -85,7 +134,7 @@ cp -Rp "$source_dir/migrations/." "$stage/migrations/" ||
 cp -Rp "$source_dir/hooks/." "$stage/hooks/" || fail "copying hooks/ failed"
 
 cat > "$unit_dir/$unit.new" <<UNIT || fail "writing $unit_dir/$unit failed"
-# Written by command_server/tool/install_service.sh; tool/remove_service.sh
+# Written by ruddr_server/tool/install_service.sh; tool/remove_service.sh
 # removes it.
 [Unit]
 Description=The app's server, on 127.0.0.1:8740
@@ -102,11 +151,38 @@ RestartSec=2
 WantedBy=default.target
 UNIT
 
-# Everything is staged: stop the service, if it's installed, and swap.
-if [ -e "$unit_dir/$unit" ]; then
-  "$systemctl" --user stop "$unit" || fail "stopping $unit failed"
-fi
+# Everything is staged: stop the service, and the one from before the rename,
+# whichever are installed, and swap.
+stopped=""
+for installed in "$unit" "$former_unit"; do
+  [ -e "$unit_dir/$installed" ] || continue
+  if ! "$systemctl" --user stop "$installed"; then
+    for again in $stopped; do "$systemctl" --user restart "$again"; done
+    fail "stopping $installed failed"
+  fi
+  stopped="$stopped $installed"
+done
+
+moved_db=""
+moved_roles=""
+relinked=""
 swap() {
+  # The database moves last, after its journal, write-ahead log and index:
+  # until it does, the next install moves the rest of them. A failure moves
+  # it back first.
+  if former && [ -e "$former_dir/command.db" ] &&
+    [ ! -e "$service_dir/ruddr.db" ]; then
+    for suffix in -journal -wal -shm ""; do
+      [ -e "$former_dir/command.db$suffix" ] || continue
+      mv "$former_dir/command.db$suffix" "$service_dir/ruddr.db$suffix" ||
+        return 1
+      moved_db="x$suffix $moved_db"
+    done
+  fi
+  if former && [ -e "$former_dir/roles" ] && [ ! -e "$service_dir/roles" ]; then
+    mv "$former_dir/roles" "$service_dir/roles" || return 1
+    moved_roles=1
+  fi
   mkdir "$old" || return 1
   for part in $parts; do
     if [ -e "$service_dir/$part" ]; then
@@ -114,22 +190,54 @@ swap() {
     fi
     mv "$stage/$part" "$service_dir/$part" || return 1
   done
+  if former && [ -d "$former_dir/hooks" ] && [ ! -L "$former_dir/hooks" ]; then
+    ln -s "$service_dir/hooks" "$former_dir/hooks.new" || return 1
+    mv "$former_dir/hooks" "$former_dir/hooks.old" || return 1
+    relinked=1
+    mv "$former_dir/hooks.new" "$former_dir/hooks" || return 1
+  fi
 }
 if ! swap; then
+  if [ -n "$relinked" ]; then
+    rm -f "$former_dir/hooks" && mv "$former_dir/hooks.old" "$former_dir/hooks"
+  fi
+  rm -f "$former_dir/hooks.new"
   for part in $parts; do
     if [ -e "$old/$part" ]; then
       rm -rf "$service_dir/$part" && mv "$old/$part" "$service_dir/$part"
     fi
   done
+  if [ -n "$moved_roles" ]; then mv "$service_dir/roles" "$former_dir/roles"; fi
+  for moved in $moved_db; do
+    suffix=${moved#x}
+    mv "$service_dir/ruddr.db$suffix" "$former_dir/command.db$suffix"
+  done
   rm -rf "$stage" "$old" "$unit_dir/$unit.new"
-  if [ -e "$unit_dir/$unit" ]; then "$systemctl" --user restart "$unit"; fi
+  for again in $stopped; do "$systemctl" --user restart "$again"; done
   echo "install_service.sh: swapping the new server in failed; the service is as it was." >&2
   exit 1
 fi
 mv "$unit_dir/$unit.new" "$unit_dir/$unit"
 rm -rf "$old" "$stage"
 
+# What is left of the service from before the rename: its unit goes, and of
+# its folder, the build it ran and the hooks/ the link replaced.
+if [ -e "$unit_dir/$former_unit" ]; then
+  "$systemctl" --user disable "$former_unit"
+  rm -f "$unit_dir/$former_unit"
+fi
+if former; then
+  for part in bundle config migrations hooks.old build.new build.old; do
+    rm -rf "${former_dir:?}/$part"
+  done
+fi
+
 "$systemctl" --user daemon-reload
 "$systemctl" --user enable "$unit"
 "$systemctl" --user restart "$unit"
-printf '%s\n' "command-server runs; its database is $service_dir/command.db"
+printf '%s\n' "ruddr-server runs; its database is $service_dir/ruddr.db"
+if [ -n "$moved_db" ]; then
+  printf '%s\n' "It is $former_dir/command.db, from before the rename, moved here."
+elif former && [ -e "$former_dir/command.db" ]; then
+  printf '%s\n' "$former_dir/command.db, from before the rename, stays there: this service already had its own."
+fi

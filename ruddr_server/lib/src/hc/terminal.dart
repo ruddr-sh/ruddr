@@ -70,6 +70,7 @@ final class HcTerminal {
     this.argv = const [],
     this.cwd = '',
     this.labels = const {},
+    this.formerLabels = const {},
     this.status,
     this.statusMs,
     this.records = const {},
@@ -93,6 +94,7 @@ final class HcTerminal {
     if (address == null || address.isEmpty) {
       throw const FormatException('a terminal record without an address');
     }
+    final (:labels, :former) = labelsAsRead(labelsFromJson(json['labels']));
     return HcTerminal(
       address: address,
       state: _string(json['state']) ?? 'live',
@@ -102,7 +104,8 @@ final class HcTerminal {
           if (arg is String) arg,
       ],
       cwd: _string(json['cwd']) ?? '',
-      labels: labelsFromJson(json['labels']),
+      labels: labels,
+      formerLabels: former,
       status: HcStatus.fromJson(json['status']),
       statusMs: _int(json['status_ms']),
       records: recordsFromJson(json['records']),
@@ -130,7 +133,14 @@ final class HcTerminal {
 
   /// The launch folder.
   final String cwd;
+
+  /// The labels as the server reads them ([labelsAsRead]).
   final Map<String, String> labels;
+
+  /// Which of [labels] hc holds under their names from before the rename,
+  /// `command.*`: the server removes them, and answers an ask among them,
+  /// under those names.
+  final Set<String> formerLabels;
 
   /// The root OSC 7501 record; null if it never said, or after it exited.
   final HcStatus? status;
@@ -163,6 +173,7 @@ final class HcTerminal {
   HcTerminal copyWith({
     String? state,
     Map<String, String>? labels,
+    Set<String>? formerLabels,
     Object? status = _keep,
     Object? statusMs = _keep,
     Map<String, HcStatus>? records,
@@ -182,6 +193,7 @@ final class HcTerminal {
     argv: argv,
     cwd: cwd,
     labels: labels ?? this.labels,
+    formerLabels: formerLabels ?? this.formerLabels,
     status: identical(status, _keep) ? this.status : status as HcStatus?,
     statusMs: identical(statusMs, _keep) ? this.statusMs : statusMs as int?,
     records: records ?? this.records,
@@ -236,6 +248,7 @@ final class HcTerminal {
       _listEquals(other.argv, argv) &&
       other.cwd == cwd &&
       _mapEquals(other.labels, labels) &&
+      _setEquals(other.formerLabels, formerLabels) &&
       other.status == status &&
       other.statusMs == statusMs &&
       _mapEquals(other.records, records) &&
@@ -361,6 +374,43 @@ final class HcHello {
   final Set<String> features;
 }
 
+/// The namespace of the server's labels (SPEC §7.4).
+const labelPrefix = 'ruddr.';
+
+/// The namespace they had before the rename to Ruddr (2026-11-08). A
+/// terminal the server launched before then, and a hook still running in
+/// it, carry labels named so.
+const formerLabelPrefix = 'command.';
+
+/// hc's [labels] on a terminal as the server reads them: each `command.*`
+/// label as its `ruddr.*` namesake, unless the terminal carries that too,
+/// with [former] naming those. So a chat whose agent started before the
+/// rename keeps its sessions, asks and answers.
+({Map<String, String> labels, Set<String> former}) labelsAsRead(
+  Map<String, String> labels,
+) {
+  final read = {
+    for (final entry in labels.entries)
+      if (!entry.key.startsWith(formerLabelPrefix)) entry.key: entry.value,
+  };
+  final former = <String>{};
+  for (final MapEntry(:key, :value) in labels.entries) {
+    if (!key.startsWith(formerLabelPrefix)) continue;
+    final name = '$labelPrefix${key.substring(formerLabelPrefix.length)}';
+    if (read.containsKey(name)) continue;
+    read[name] = value;
+    former.add(name);
+  }
+  return (labels: read, former: former);
+}
+
+/// The name hc holds the label [key] under on [terminal]: its former one,
+/// `command.*`, when it came from before the rename.
+String heldAs(HcTerminal terminal, String key) =>
+    terminal.formerLabels.contains(key)
+    ? '$formerLabelPrefix${key.substring(labelPrefix.length)}'
+    : key;
+
 Map<String, String> labelsFromJson(Object? json) => {
   if (json is Map)
     for (final entry in json.entries)
@@ -386,6 +436,9 @@ bool _listEquals<T>(List<T> a, List<T> b) {
   }
   return true;
 }
+
+bool _setEquals<T>(Set<T> a, Set<T> b) =>
+    a.length == b.length && a.containsAll(b);
 
 bool _mapEquals<K, V>(Map<K, V> a, Map<K, V> b) {
   if (a.length != b.length) return false;

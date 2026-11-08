@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:command_server/src/chats/chat_streams.dart';
-import 'package:command_server/src/chats/history_expiry.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/chats/history_expiry.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';

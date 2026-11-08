@@ -33,7 +33,7 @@ typedef WithSession =
 /// through hc, the chat rows, and the fleet as the apps see it.
 ///
 /// The fleet is the gateway's mirror, less the terminals whose
-/// `command.chat` names no chat row: those are logged and left alone.
+/// `ruddr.chat` names no chat row: those are logged and left alone.
 final class AgentService {
   AgentService({
     required this.gateway,
@@ -241,7 +241,7 @@ final class AgentService {
 
   /// The chat whose agent ran in hc terminal [terminal] at [at], or null
   /// when that terminal wasn't one of the app's (SPEC §9.4): the chat its
-  /// `command.chat` label names, else the newest chat whose row names the
+  /// `ruddr.chat` label names, else the newest chat whose row names the
   /// terminal. Either was created by [at]: an address hc gives again, after
   /// its state is wiped, never names an older message's sender.
   int? chatAt(String terminal, DateTime at) {
@@ -889,14 +889,14 @@ final class AgentService {
   /// The app's terminal labelled with [session], or null: read from the
   /// mirror, with nothing awaited.
   HcTerminal? _labelledWith(String session) => gateway.terminals.values
-      .where((terminal) => terminal.labels.containsKey('command.s.$session'))
+      .where((terminal) => terminal.labels.containsKey('ruddr.s.$session'))
       .firstOrNull;
 
   /// The app's terminal labelled with [session], as its holder, or null:
   /// read from the mirror, with nothing awaited.
   String? _labelHolderOf(String session) {
     for (final terminal in gateway.terminals.values) {
-      if (!terminal.labels.containsKey('command.s.$session')) continue;
+      if (!terminal.labels.containsKey('ruddr.s.$session')) continue;
       final chatId = chatIdOf(terminal);
       return _chats.containsKey(chatId)
           ? 'chat $chatId\'s'
@@ -962,8 +962,7 @@ final class AgentService {
         if (chat.sessionId case final session? when _holds(chat)) session,
       for (final terminal in gateway.terminals.values)
         for (final label in terminal.labels.keys)
-          if (label.startsWith('command.s.'))
-            label.substring('command.s.'.length),
+          if (label.startsWith('ruddr.s.')) label.substring('ruddr.s.'.length),
       for (final row in await withSession((db) => ChatTranscript.db.find(db)))
         row.sessionId,
     };
@@ -1087,7 +1086,7 @@ final class AgentService {
     );
   }
 
-  /// The terminal hc reported for [chatId] by its `command.chat` label, a
+  /// The terminal hc reported for [chatId] by its `ruddr.chat` label, a
   /// live one first.
   HcTerminal? _reportedFor(int chatId) {
     final reported = [
@@ -1098,7 +1097,7 @@ final class AgentService {
         reported.firstOrNull;
   }
 
-  /// Gives [terminal] to the chat its `command.chat` names when that chat
+  /// Gives [terminal] to the chat its `ruddr.chat` names when that chat
   /// has no terminal yet: a launch whose answer hc lost (§12.3); or, when
   /// [replacing], when the chat's own has ended, as a bring-in finding it
   /// already in with a late one live does (§8.5). A chat that ended waiting
@@ -1385,23 +1384,23 @@ final class AgentService {
   /// ones a chat of this server launched: a stranger is never a second, nor
   /// keeps anything.
   ///
-  /// - **On a chat:** another live terminal for the chat its `command.chat`
+  /// - **On a chat:** another live terminal for the chat its `ruddr.chat`
   ///   names, while the chat's own runs: the chat keeps its own.
   /// - **On a session:** a live terminal reporting a session
-  ///   (`command.session`) that a live terminal of another chat had first,
+  ///   (`ruddr.session`) that a live terminal of another chat had first,
   ///   whatever the chats: that chat keeps it.
   int? _secondFor(HcTerminal terminal) {
     final chatId = chatIdOf(terminal);
     if (chatId == null || !_chats.containsKey(chatId)) return null;
     if (_secondOnChat(terminal)) return chatId;
-    final session = terminal.labels['command.session'];
+    final session = terminal.labels['ruddr.session'];
     if (session == null || !terminal.live) return null;
     final since = _sessionSince(terminal, session);
     for (final other in gateway.terminals.values) {
       final otherChat = chatIdOf(other);
       if (other.address == terminal.address ||
           !other.live ||
-          other.labels['command.session'] != session ||
+          other.labels['ruddr.session'] != session ||
           otherChat == null ||
           otherChat == chatId ||
           !_chats.containsKey(otherChat) ||
@@ -1427,7 +1426,7 @@ final class AgentService {
   }
 
   /// When [terminal] took [session], to tell which of two had it first:
-  /// the time its SessionStart hook wrote in `command.s.<session>`, else
+  /// the time its SessionStart hook wrote in `ruddr.s.<session>`, else
   /// when this server first saw it report the session; then the order this
   /// server first saw them in.
   ({int at, int seq}) _sessionSince(HcTerminal terminal, String session) {
@@ -1440,7 +1439,7 @@ final class AgentService {
       );
       _sessionSeen[terminal.address] = seen;
     }
-    final hook = terminal.labels['command.s.$session'];
+    final hook = terminal.labels['ruddr.s.$session'];
     int? hookAt;
     if (hook != null) {
       try {
@@ -1466,7 +1465,7 @@ final class AgentService {
     for (final terminal in gateway.terminals.values.toList()) {
       if (terminal.address == besides ||
           !terminal.live ||
-          terminal.labels['command.session'] != session) {
+          terminal.labels['ruddr.session'] != session) {
         continue;
       }
       if (_secondFor(terminal) case final keeper?) _keep(terminal, keeper);
@@ -1529,7 +1528,7 @@ final class AgentService {
   void _update(HcTerminal terminal) {
     final view = _viewOf(terminal);
     if (view == null) {
-      // No longer one of ours, as when its command.chat names no chat here.
+      // No longer one of ours, as when its ruddr.chat names no chat here.
       _drop(terminal.address);
       return;
     }
@@ -1639,8 +1638,8 @@ final class AgentService {
     if (chatId == null || !_chats.containsKey(chatId)) {
       if (_strangers.add(terminal.address)) {
         _log(
-          '${terminal.address} carries app=command but no chat of this '
-          'server (command.chat=${terminal.labels['command.chat']}); '
+          '${terminal.address} carries app=ruddr but no chat of this '
+          'server (ruddr.chat=${terminal.labels['ruddr.chat']}); '
           'leaving it out of the fleet',
         );
       }
@@ -1652,7 +1651,7 @@ final class AgentService {
     }
     // It may have had its session first, though it reports it later: every
     // other of the app's terminals on it is then the second.
-    if (terminal.labels['command.session'] case final session?) {
+    if (terminal.labels['ruddr.session'] case final session?) {
       _stopSecondsOn(session, besides: terminal.address);
     }
     unawaited(_adopt(terminal));

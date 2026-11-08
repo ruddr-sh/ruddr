@@ -8,6 +8,7 @@ import 'src/approvals/approval_service.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_streams.dart';
 import 'src/chats/history_expiry.dart';
+import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
 import 'src/hc/gateway.dart';
@@ -25,6 +26,16 @@ import 'src/transcripts/transcript_service.dart';
 /// Returns the started [Serverpod], whose API port is `pod.server.port`.
 Future<Serverpod> run(List<String> args) async {
   final pod = Serverpod(args, Protocol(), Endpoints());
+  if (adoptFormerMigrations(
+    database: pod.config.database,
+    serverDirectory: pod.serverDirectory,
+    module: Protocol().getModuleName(),
+  )) {
+    stderr.writeln(
+      'migrations: the database\'s record of "$formerModule", from before '
+      'the rename, is now "${Protocol().getModuleName()}"',
+    );
+  }
   final gateway = HcGateway(
     socketPath: hcSocketPath(Platform.environment),
     log: (message) => stderr.writeln('hc: $message'),
@@ -40,7 +51,7 @@ Future<Serverpod> run(List<String> args) async {
 
   final environment = Platform.environment;
   final home = environment['HOME'];
-  final agents = CommandServices.agents = AgentService(
+  final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
     withSession: withSession,
@@ -54,14 +65,14 @@ Future<Serverpod> run(List<String> args) async {
           ),
     log: (message) => stderr.writeln('agents: $message'),
   );
-  final transcripts = CommandServices.transcripts = TranscriptService(
+  final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
     withSession: withSession,
     chatOf: agents.chat,
     senderChat: agents.chatAt,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
-  final approvals = CommandServices.approvals = ApprovalService(
+  final approvals = RuddrServices.approvals = ApprovalService(
     agents: agents,
     log: (message) => stderr.writeln('approvals: $message'),
   );
@@ -72,12 +83,12 @@ Future<Serverpod> run(List<String> args) async {
     home: Platform.environment['HOME'],
     log: (message) => stderr.writeln('history: $message'),
   );
-  CommandServices.chats = ChatStreams(
+  RuddrServices.chats = ChatStreams(
     agents: agents,
     transcripts: transcripts,
     history: history,
   );
-  final chatList = CommandServices.chatList = ChatList(
+  final chatList = RuddrServices.chatList = ChatList(
     agents: agents,
     transcripts: transcripts,
     log: (message) => stderr.writeln('chats: $message'),

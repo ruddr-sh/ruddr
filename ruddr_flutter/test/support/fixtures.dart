@@ -1,5 +1,5 @@
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 
 /// The shell page's chat state (`design/shell/index.html#d-chat`) in its own
 /// words, as far as this round backs it.

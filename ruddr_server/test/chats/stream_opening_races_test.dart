@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/chats/chat_streams.dart';
-import 'package:command_server/src/chats/history_expiry.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/chats/history_expiry.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
@@ -56,7 +56,7 @@ void main() {
               minBackoff: const Duration(milliseconds: 10),
               maxBackoff: const Duration(milliseconds: 40),
             ),
-            hooksDirectory: '/srv/command/hooks',
+            hooksDirectory: '/srv/ruddr/hooks',
             withSession: <T>(action) => action(sessionBuilder.build()),
           );
           reading = Completer<void>();
@@ -114,12 +114,12 @@ void main() {
               argv: ['fixture-agent'],
               cwd: chat.cwd,
               labels: {
-                'app': 'command',
-                'command.agent': 'claude',
-                'command.chat': '${chat.id}',
-                'command.session': 'arrived',
-                'command.transcript': transcript.path,
-                'command.s.arrived': jsonEncode({
+                'app': 'ruddr',
+                'ruddr.agent': 'claude',
+                'ruddr.chat': '${chat.id}',
+                'ruddr.session': 'arrived',
+                'ruddr.transcript': transcript.path,
+                'ruddr.s.arrived': jsonEncode({
                   'path': transcript.path,
                   'source': 'startup',
                   'at': DateTime.now().millisecondsSinceEpoch,

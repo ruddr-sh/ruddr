@@ -1,4 +1,4 @@
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -29,7 +29,7 @@ void main() {
                     in (world.terminals.records[agent.id]!['labels'] as Map)
                         .cast<String, String>()
                         .entries)
-                  if (key.startsWith('command.dialog.')) '$key=$value',
+                  if (key.startsWith('ruddr.dialog.')) '$key=$value',
               ];
             }
             return normal(method, params);
@@ -44,7 +44,7 @@ void main() {
           test(
             'then hc held its answer as a label before Esc was pressed.',
             () {
-              expect(labelsWhenPressed, ['command.dialog.5=deny']);
+              expect(labelsWhenPressed, ['ruddr.dialog.5=deny']);
             },
           );
 
@@ -54,14 +54,14 @@ void main() {
               world.terminals.status(agent.id, 'done', turn: 6);
               await until(
                 () => !(world.terminals.records[agent.id]!['labels'] as Map)
-                    .containsKey('command.dialog.5'),
+                    .containsKey('ruddr.dialog.5'),
               );
             });
 
             test('then the server removed the answer\'s label.', () {
               expect(
                 (world.terminals.records[agent.id]!['labels'] as Map).keys
-                    .where((key) => '$key'.startsWith('command.dialog.')),
+                    .where((key) => '$key'.startsWith('ruddr.dialog.')),
                 isEmpty,
               );
             });

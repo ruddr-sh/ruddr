@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
@@ -71,7 +71,7 @@ void main() {
         await until(
           () => former.any((event) => event.kind == ChatEventKind.resync),
         );
-        world.terminals.label(agent.id, {'command.chat': '${other.chatId}'});
+        world.terminals.label(agent.id, {'ruddr.chat': '${other.chatId}'});
         await until(
           () => world.agents.agents[agent.id]?.chatId == other.chatId,
         );

@@ -11,28 +11,24 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
-import 'package:command_client/src/protocol/agents/agent_kind.dart'
-    as _ibu1gzfl;
-import 'package:command_client/src/protocol/agents/agent_session.dart'
-    as _i35ryq0w;
-import 'package:command_client/src/protocol/agents/agent_view.dart'
-    as _ivnvwtfz;
-import 'package:command_client/src/protocol/agents/bring_in_result.dart'
-    as _ix4288m0;
-import 'package:command_client/src/protocol/agents/fleet_event.dart'
-    as _i1neo7gj;
-import 'package:command_client/src/protocol/agents/launch_request.dart'
-    as _ig8hkvz1;
-import 'package:command_client/src/protocol/agents/screen_view.dart'
-    as _ijahmogw;
-import 'package:command_client/src/protocol/approvals/approval_answer.dart'
-    as _ikqaf2x9;
-import 'package:command_client/src/protocol/chats/chat_event.dart' as _igq66wcj;
-import 'package:command_client/src/protocol/chats/chat_list_event.dart'
-    as _i91qt07x;
-import 'package:command_client/src/protocol/transcripts/chat_page.dart'
-    as _i1gwxii6;
 import 'package:http/http.dart' as _i85jenna;
+import 'package:ruddr_client/src/protocol/agents/agent_kind.dart' as _ik4xnqtv;
+import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
+    as _ij3nmn02;
+import 'package:ruddr_client/src/protocol/agents/agent_view.dart' as _igaqg2b9;
+import 'package:ruddr_client/src/protocol/agents/bring_in_result.dart'
+    as _i3zxcj4u;
+import 'package:ruddr_client/src/protocol/agents/fleet_event.dart' as _iqv2yey6;
+import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
+    as _i0ppx3sh;
+import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
+import 'package:ruddr_client/src/protocol/approvals/approval_answer.dart'
+    as _i949cpe1;
+import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
+import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
+    as _iqafsgwb;
+import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
+    as _iddko62d;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'protocol.dart' as _il2as5qe;
 
@@ -46,10 +42,10 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// The fleet: a snapshot, then changes, and a fresh snapshot after each
   /// hc resync.
-  _ida.Stream<_i1neo7gj.FleetEvent> watchFleet() =>
+  _ida.Stream<_iqv2yey6.FleetEvent> watchFleet() =>
       caller.callStreamingServerEndpoint<
-        _ida.Stream<_i1neo7gj.FleetEvent>,
-        _i1neo7gj.FleetEvent
+        _ida.Stream<_iqv2yey6.FleetEvent>,
+        _iqv2yey6.FleetEvent
       >(
         'agents',
         'watchFleet',
@@ -59,8 +55,8 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// Starts a chat's agent with the §8 recipe, and creates its chat row;
   /// with a session, resumes it in the new chat (§8.5).
-  _ida.Future<_ivnvwtfz.AgentView> launch(_ig8hkvz1.LaunchRequest request) =>
-      caller.callServerEndpoint<_ivnvwtfz.AgentView>(
+  _ida.Future<_igaqg2b9.AgentView> launch(_i0ppx3sh.LaunchRequest request) =>
+      caller.callServerEndpoint<_igaqg2b9.AgentView>(
         'agents',
         'launch',
         {'request': request},
@@ -69,9 +65,9 @@ class EndpointAgents extends _isc.EndpointRef {
   /// Brings [request]'s session in (§8.5), again as often as it's asked:
   /// into a new chat, or the chat that holds it, its agent there already
   /// or its stuck launch gone again. Says which it did.
-  _ida.Future<_ix4288m0.BringInResult> bringIn(
-    _ig8hkvz1.LaunchRequest request,
-  ) => caller.callServerEndpoint<_ix4288m0.BringInResult>(
+  _ida.Future<_i3zxcj4u.BringInResult> bringIn(
+    _i0ppx3sh.LaunchRequest request,
+  ) => caller.callServerEndpoint<_i3zxcj4u.BringInResult>(
     'agents',
     'bringIn',
     {'request': request},
@@ -79,10 +75,10 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// The sessions of [kind] in [folder] that no chat holds, newest first,
   /// at most 20, for `bring_in.dart --list` (§8.5).
-  _ida.Future<List<_i35ryq0w.AgentSession>> sessions(
-    _ibu1gzfl.AgentKind kind,
+  _ida.Future<List<_ij3nmn02.AgentSession>> sessions(
+    _ik4xnqtv.AgentKind kind,
     String folder,
-  ) => caller.callServerEndpoint<List<_i35ryq0w.AgentSession>>(
+  ) => caller.callServerEndpoint<List<_ij3nmn02.AgentSession>>(
     'agents',
     'sessions',
     {
@@ -116,8 +112,8 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// The agent's screen as text and when it was read, for the screen view;
   /// the app asks every second while it's open.
-  _ida.Future<_ijahmogw.ScreenView> screen(String agentId) =>
-      caller.callServerEndpoint<_ijahmogw.ScreenView>(
+  _ida.Future<_irkpu2vd.ScreenView> screen(String agentId) =>
+      caller.callServerEndpoint<_irkpu2vd.ScreenView>(
         'agents',
         'screen',
         {'agentId': agentId},
@@ -159,11 +155,11 @@ class EndpointApprovals extends _isc.EndpointRef {
   ///
   /// [message] is for a deny's reason; the hook gives Claude its own, "Denied
   /// from the chat" (§8.4), so it isn't used yet.
-  _ida.Future<_ikqaf2x9.ApprovalAnswer> answer(
+  _ida.Future<_i949cpe1.ApprovalAnswer> answer(
     String approvalId,
     bool allow, {
     String? message,
-  }) => caller.callServerEndpoint<_ikqaf2x9.ApprovalAnswer>(
+  }) => caller.callServerEndpoint<_i949cpe1.ApprovalAnswer>(
     'approvals',
     'answer',
     {
@@ -184,10 +180,10 @@ class EndpointChat extends _isc.EndpointRef {
   String get name => 'chat';
 
   /// The page of the chat's history ending at [before], or its newest.
-  _ida.Future<_i1gwxii6.ChatPage> page(
+  _ida.Future<_iddko62d.ChatPage> page(
     int chatId, {
     String? before,
-  }) => caller.callServerEndpoint<_i1gwxii6.ChatPage>(
+  }) => caller.callServerEndpoint<_iddko62d.ChatPage>(
     'chat',
     'page',
     {
@@ -197,10 +193,10 @@ class EndpointChat extends _isc.EndpointRef {
   );
 
   /// `resync` first, then live items, status and turns.
-  _ida.Stream<_igq66wcj.ChatEvent> watch(int chatId) =>
+  _ida.Stream<_iaisfltw.ChatEvent> watch(int chatId) =>
       caller.callStreamingServerEndpoint<
-        _ida.Stream<_igq66wcj.ChatEvent>,
-        _igq66wcj.ChatEvent
+        _ida.Stream<_iaisfltw.ChatEvent>,
+        _iaisfltw.ChatEvent
       >(
         'chat',
         'watch',
@@ -218,10 +214,10 @@ class EndpointChats extends _isc.EndpointRef {
   String get name => 'chats';
 
   /// Every chat, the most recently active first, then each change.
-  _ida.Stream<_i91qt07x.ChatListEvent> watchList() =>
+  _ida.Stream<_iqafsgwb.ChatListEvent> watchList() =>
       caller.callStreamingServerEndpoint<
-        _ida.Stream<_i91qt07x.ChatListEvent>,
-        _i91qt07x.ChatListEvent
+        _ida.Stream<_iqafsgwb.ChatListEvent>,
+        _iqafsgwb.ChatListEvent
       >(
         'chats',
         'watchList',

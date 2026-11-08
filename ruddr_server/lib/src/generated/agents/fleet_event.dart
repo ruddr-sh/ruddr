@@ -10,7 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:command_server/src/generated/protocol.dart' as _iu90onvj;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_view.dart' as _i32tk0i2;
 import '../agents/fleet_event_kind.dart' as _i5kl8bvo;
@@ -40,12 +40,12 @@ abstract class FleetEvent
       ),
       agents: jsonSerialization['agents'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<List<_i32tk0i2.AgentView>>(
+          : _i9eg9cwp.Protocol().deserialize<List<_i32tk0i2.AgentView>>(
               jsonSerialization['agents'],
             ),
       agent: jsonSerialization['agent'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<_i32tk0i2.AgentView>(
+          : _i9eg9cwp.Protocol().deserialize<_i32tk0i2.AgentView>(
               jsonSerialization['agent'],
             ),
       agentId: jsonSerialization['agentId'] as String?,

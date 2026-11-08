@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:command_server/src/hc/errors.dart';
-import 'package:command_server/src/hc/frame.dart';
+import 'package:ruddr_server/src/hc/errors.dart';
+import 'package:ruddr_server/src/hc/frame.dart';
 import 'package:test/test.dart';
 
 /// Bytes from a hex string; spaces are for reading only.

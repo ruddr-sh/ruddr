@@ -1,4 +1,4 @@
-name: command_server
+name: ruddr_server
 description: The app's server, on Serverpod 4.1.1 with SQLite (SPEC §5.3).
 publish_to: none
 
@@ -9,6 +9,9 @@ dependencies:
   # @visibleForTesting, for what only a test reads.
   meta: ^1.19.0
   serverpod: 4.1.1
+  # Opens a database migrated before the rename, before Serverpod does
+  # (lib/src/former_migrations.dart): the version Serverpod runs on.
+  sqlite3: ^3.9.0
 
 dev_dependencies:
   lints: ^6.0.0

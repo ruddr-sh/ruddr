@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -41,10 +41,10 @@ void main() {
       final record = world.terminals.records[agent.id]!;
       record['labels'] = {
         ...(record['labels'] as Map).cast<String, String>(),
-        'command.session': id,
-        'command.transcript': path,
-        'command.source': 'clear',
-        'command.s.$id': jsonEncode({
+        'ruddr.session': id,
+        'ruddr.transcript': path,
+        'ruddr.source': 'clear',
+        'ruddr.s.$id': jsonEncode({
           'path': path,
           'source': 'clear',
           'at': DateTime.now().millisecondsSinceEpoch,

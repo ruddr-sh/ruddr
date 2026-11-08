@@ -267,7 +267,7 @@ class ThreadNotifier extends Notifier<Thread> {
       FlutterErrorDetails(
         exception: error,
         stack: stack,
-        library: 'command',
+        library: 'ruddr',
         context: ErrorDescription("while following a chat's thread"),
       ),
     );

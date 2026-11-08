@@ -1,7 +1,7 @@
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/phone/chat_screen.dart';
-import 'package:command_flutter/src/phone/emergency_screen.dart';
-import 'package:command_flutter/src/phone/home.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
+import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';

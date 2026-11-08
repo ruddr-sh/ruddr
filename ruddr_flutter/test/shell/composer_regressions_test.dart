@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'composer_test.dart' as composer;

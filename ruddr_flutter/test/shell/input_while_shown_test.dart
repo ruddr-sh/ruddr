@@ -1,7 +1,7 @@
-import 'package:command_flutter/src/backend/backend.dart';
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/shell/input_while_shown.dart';
-import 'package:command_flutter/src/shell/new_chat.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/input_while_shown.dart';
+import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

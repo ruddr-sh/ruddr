@@ -1,5 +1,5 @@
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import 'support/outside_homes.dart';

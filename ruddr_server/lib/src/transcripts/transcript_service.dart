@@ -12,7 +12,7 @@ import 'chat_tail.dart';
 import 'entry.dart';
 import 'pager.dart';
 
-/// One session as its `command.s.<session id>` label tells it (SPEC §9.1).
+/// One session as its `ruddr.s.<session id>` label tells it (SPEC §9.1).
 typedef LabelledSession = ({
   String sessionId,
   String path,
@@ -25,8 +25,8 @@ typedef LabelledSession = ({
 List<LabelledSession> labelledSessions(Map<String, String> labels) {
   final sessions = <LabelledSession>[];
   for (final MapEntry(:key, :value) in labels.entries) {
-    if (!key.startsWith('command.s.')) continue;
-    final sessionId = key.substring('command.s.'.length);
+    if (!key.startsWith('ruddr.s.')) continue;
+    final sessionId = key.substring('ruddr.s.'.length);
     try {
       final json = jsonDecode(value);
       if (json case {
@@ -52,7 +52,7 @@ List<LabelledSession> labelledSessions(Map<String, String> labels) {
 /// found from the hook's labels, its history newest first, and its live
 /// tail.
 ///
-/// Every session leaves a `command.s.<id>` label, so each snapshot (a
+/// Every session leaves a `ruddr.s.<id>` label, so each snapshot (a
 /// reconnect, a core restart, `missed`) brings back the transcripts made
 /// while the server was away: a `/clear`, a resume.
 final class TranscriptService {
@@ -159,10 +159,10 @@ final class TranscriptService {
     final chat = chatOf(chatId);
     final terminal = _terminalOf(chatId, gateway.terminals);
     if (chat == null || terminal == null || !terminal.live) return null;
-    final path = terminal.labels['command.transcript'];
+    final path = terminal.labels['ruddr.transcript'];
     final tail = ChatTail(
       adapter: _adapterOf(chat),
-      key: terminal.labels['command.session'] ?? path,
+      key: terminal.labels['ruddr.session'] ?? path,
       path: path,
       log: _log,
       onClose: (tail) => _tails[chatId]?.remove(tail),
@@ -193,8 +193,8 @@ final class TranscriptService {
           }
           return;
         }
-        final path = terminal.labels['command.transcript'];
-        if (path != null && path != before.labels['command.transcript']) {
+        final path = terminal.labels['ruddr.transcript'];
+        if (path != null && path != before.labels['ruddr.transcript']) {
           _switch(terminal, path);
         }
       case HcRemoved(:final terminal):
@@ -219,12 +219,12 @@ final class TranscriptService {
   /// [terminals], or ends them when it has none.
   void _retarget(int chatId, Map<String, HcTerminal> terminals) {
     final terminal = _terminalOf(chatId, terminals);
-    final path = terminal?.labels['command.transcript'];
+    final path = terminal?.labels['ruddr.transcript'];
     for (final tail in _tails[chatId]?.toList() ?? <ChatTail>[]) {
       if (terminal == null) {
         unawaited(tail.close());
       } else if (path != null && path != tail.path) {
-        final key = terminal.labels['command.session'] ?? path;
+        final key = terminal.labels['ruddr.session'] ?? path;
         unawaited(tail.switchTo(key: key, path: path));
       }
     }
@@ -247,7 +247,7 @@ final class TranscriptService {
     // the chat's: the tails stay on its own agent's, with no switch to it
     // left to make once it is removed.
     if (chatId == null || _secondOnChat(chatId, terminal)) return;
-    final key = terminal.labels['command.session'] ?? path;
+    final key = terminal.labels['ruddr.session'] ?? path;
     for (final tail in _tails[chatId]?.toList() ?? <ChatTail>[]) {
       unawaited(tail.switchTo(key: key, path: path));
     }

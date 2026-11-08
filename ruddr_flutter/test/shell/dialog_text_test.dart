@@ -1,6 +1,6 @@
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/shell/attention.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/attention.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';

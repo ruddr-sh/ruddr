@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -43,15 +43,15 @@ void main() {
 
           setUpAll(() async {
             final labels = {
-              'app': 'command',
-              'command.agent': 'claude',
-              'command.chat': '999999',
+              'app': 'ruddr',
+              'ruddr.agent': 'claude',
+              'ruddr.chat': '999999',
             };
             terminals.records[agent.id]!['labels'] = labels;
             terminals.push(agent.id, 'labels', {'labels': labels});
             await until(
               () =>
-                  agents.gateway.terminals[agent.id]?.labels['command.chat'] ==
+                  agents.gateway.terminals[agent.id]?.labels['ruddr.chat'] ==
                   '999999',
             );
             remainedInFleet = agents.agents.containsKey(agent.id);

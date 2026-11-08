@@ -15,5 +15,5 @@ class ApprovalsEndpoint extends Endpoint {
     String approvalId,
     bool allow, {
     String? message,
-  }) => CommandServices.approvals.answer(approvalId, allow: allow);
+  }) => RuddrServices.approvals.answer(approvalId, allow: allow);
 }

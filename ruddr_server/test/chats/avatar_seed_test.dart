@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/services.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -212,8 +212,8 @@ void main() {
 
       setUpAll(() async {
         world = await ChatWorld.start(sessionBuilder);
-        CommandServices.agents = world.agents;
-        addTearDown(() => CommandServices.agents = null);
+        RuddrServices.agents = world.agents;
+        addTearDown(() => RuddrServices.agents = null);
       });
 
       test(

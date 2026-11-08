@@ -1,7 +1,7 @@
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -42,7 +42,7 @@ void main() {
         terminals = FakeTerminals(core);
         agents = AgentService(
           gateway: HcGateway(socketPath: core.socketPath),
-          hooksDirectory: '/scratch/command/hooks',
+          hooksDirectory: '/scratch/ruddr/hooks',
           withSession: <T>(action) => action(builder.build()),
         );
         addTearDown(agents.close);
@@ -54,9 +54,9 @@ void main() {
         second = await agents.launch(
           LaunchRequest(kind: AgentKind.claude, cwd: folder),
         );
-        terminals.label(keeper.id, {'command.session': session});
+        terminals.label(keeper.id, {'ruddr.session': session});
         await agents.gateway.get(keeper.id);
-        terminals.label(second.id, {'command.session': session});
+        terminals.label(second.id, {'ruddr.session': session});
         await until(() => stops(second.id).isNotEmpty);
         await until(() => agents.chat(second.chatId)?.endedAt != null);
         // hc removes it while the server misses the event: the next
@@ -78,10 +78,10 @@ void main() {
           final record = terminalRecord(
             second.id,
             labels: {
-              'app': 'command',
-              'command.agent': 'claude',
-              'command.chat': '${second.chatId}',
-              'command.session': session,
+              'app': 'ruddr',
+              'ruddr.agent': 'claude',
+              'ruddr.chat': '${second.chatId}',
+              'ruddr.session': session,
             },
           );
           terminals.records[second.id] = record;

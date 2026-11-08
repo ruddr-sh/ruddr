@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -49,7 +49,7 @@ void main() {
           minBackoff: const Duration(milliseconds: 10),
           maxBackoff: const Duration(milliseconds: 40),
         ),
-        hooksDirectory: '/srv/command/hooks',
+        hooksDirectory: '/srv/ruddr/hooks',
         withSession: <T>(action) async {
           if (world.holdNextCall case final release?) {
             world.holdNextCall = null;
@@ -97,7 +97,7 @@ void main() {
       await until(() => world.wait.pending);
       world.wait.fire();
       final chatId = int.parse(
-        (world.firstRun!['labels'] as Map)['command.chat'] as String,
+        (world.firstRun!['labels'] as Map)['ruddr.chat'] as String,
       );
       await until(() => world.agents.chat(chatId)?.endedAt != null);
       return chatId;
@@ -306,7 +306,7 @@ void main() {
         await launching;
         await until(() => world.wait.pending);
         chatId = int.parse(
-          (world.firstRun!['labels'] as Map)['command.chat'] as String,
+          (world.firstRun!['labels'] as Map)['ruddr.chat'] as String,
         );
       });
 
@@ -344,11 +344,11 @@ void main() {
           answering.complete();
           await until(
             () => world.agents.gateway.terminals.values.any(
-              (terminal) => terminal.labels['command.chat'] == '$chatId',
+              (terminal) => terminal.labels['ruddr.chat'] == '$chatId',
             ),
           );
           final terminal = world.agents.gateway.terminals.values.firstWhere(
-            (terminal) => terminal.labels['command.chat'] == '$chatId',
+            (terminal) => terminal.labels['ruddr.chat'] == '$chatId',
           );
           // Its run answer precedes this round trip. Let its continuations
           // reach the held end, without depending on a wall-clock delay.
@@ -500,7 +500,7 @@ void main() {
           LaunchRequest(kind: AgentKind.claude, cwd: folder),
         );
         world.terminals.label(other.id, {
-          'command.s.$session':
+          'ruddr.s.$session':
               '{"path":"/scratch/$session.jsonl","source":"resume","at":1}',
         });
         await world.agents.gateway.kill(other.id);
@@ -508,7 +508,7 @@ void main() {
           () =>
               world.agents.gateway.terminals[other.id]?.live == false &&
               world.agents.gateway.terminals[other.id]!.labels.containsKey(
-                'command.s.$session',
+                'ruddr.s.$session',
               ),
         );
       });

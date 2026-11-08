@@ -100,20 +100,26 @@ final class HcMirror {
       case 'created' || 'restarted':
         return _put(HcTerminal.fromJson(fields), before, event.type);
       case 'labels':
-        final labels = labelsFromJson(fields['labels']);
+        final (:labels, :former) = labelsAsRead(
+          labelsFromJson(fields['labels']),
+        );
         final record = fields['record'];
         if (before == null) {
           if (record is! Map || !matches(labels)) return null;
           return _put(
             HcTerminal.fromJson(
               record.cast<String, Object?>(),
-            ).copyWith(labels: labels),
+            ).copyWith(labels: labels, formerLabels: former),
             null,
             event.type,
           );
         }
         if (!matches(labels)) return _remove(before);
-        return _change(before, before.copyWith(labels: labels), event.type);
+        return _change(
+          before,
+          before.copyWith(labels: labels, formerLabels: former),
+          event.type,
+        );
       case 'removed':
         return before == null ? null : _remove(before);
     }

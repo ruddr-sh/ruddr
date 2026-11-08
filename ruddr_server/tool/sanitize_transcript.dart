@@ -12,9 +12,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/transcripts/adapter.dart';
-import 'package:command_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/entry.dart';
 
 /// What stands in for a compaction's summary, which can restate what the
 /// session loaded.

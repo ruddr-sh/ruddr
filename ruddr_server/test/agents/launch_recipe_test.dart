@@ -1,9 +1,9 @@
-import 'package:command_server/src/agents/launch_recipe.dart';
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('Given Claude for chat 12 with the hooks in /srv/command/hooks, '
+  group('Given Claude for chat 12 with the hooks in /srv/ruddr/hooks, '
       'when its recipe is built with a model,', () {
     late LaunchRecipe recipe;
 
@@ -11,7 +11,7 @@ void main() {
       recipe = LaunchRecipe.forAgent(
         kind: AgentKind.claude,
         chatId: 12,
-        hooksDirectory: '/srv/command/hooks',
+        hooksDirectory: '/srv/ruddr/hooks',
         model: 'haiku',
       );
     });
@@ -25,7 +25,7 @@ void main() {
           r'exec "$0" "$@"',
           'claude',
           '--settings',
-          '/srv/command/hooks/claude-settings.json',
+          '/srv/ruddr/hooks/claude-settings.json',
           '--model',
           'haiku',
         ]);
@@ -36,8 +36,8 @@ void main() {
       'then the environment marks the agent and names the hooks\' folder.',
       () {
         expect(recipe.env, {
-          'COMMAND_AGENT': '1',
-          'COMMAND_HOOKS': '/srv/command/hooks',
+          'RUDDR_AGENT': '1',
+          'RUDDR_HOOKS': '/srv/ruddr/hooks',
         });
       },
     );
@@ -46,9 +46,9 @@ void main() {
       'then the labels scope it to the app, as Claude, in chat 12.',
       () {
         expect(recipe.labels, {
-          'app': 'command',
-          'command.agent': 'claude',
-          'command.chat': '12',
+          'app': 'ruddr',
+          'ruddr.agent': 'claude',
+          'ruddr.chat': '12',
         });
       },
     );
@@ -62,7 +62,7 @@ void main() {
       final recipe = LaunchRecipe.forAgent(
         kind: AgentKind.codex,
         chatId: 3,
-        hooksDirectory: '/srv/command/hooks',
+        hooksDirectory: '/srv/ruddr/hooks',
       );
 
       expect(recipe.argv, [
@@ -85,7 +85,7 @@ void main() {
       final recipe = LaunchRecipe.forAgent(
         kind: AgentKind.codex,
         chatId: 3,
-        hooksDirectory: '/srv/command/hooks',
+        hooksDirectory: '/srv/ruddr/hooks',
         model: 'gpt-6-luna',
       );
 
@@ -102,7 +102,7 @@ void main() {
         () => LaunchRecipe.forAgent(
           kind: AgentKind.unknown,
           chatId: 3,
-          hooksDirectory: '/srv/command/hooks',
+          hooksDirectory: '/srv/ruddr/hooks',
         ),
         throwsArgumentError,
       );

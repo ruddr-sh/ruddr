@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.marcelomendoncasoares.command"
+    namespace = "io.github.marcelomendoncasoares.ruddr"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.marcelomendoncasoares.command"
+        applicationId = "io.github.marcelomendoncasoares.ruddr"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

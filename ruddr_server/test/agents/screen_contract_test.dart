@@ -1,11 +1,11 @@
 import 'dart:convert';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 // Exercise the checked-in client against the server's generated wire model.
 // ignore: avoid_relative_lib_imports
-import '../../../command_client/lib/src/protocol/agents/screen_view.dart'
+import '../../../ruddr_client/lib/src/protocol/agents/screen_view.dart'
     as client;
 import '../chats/support/chat_world.dart';
 import '../hc/support/fake_core.dart';

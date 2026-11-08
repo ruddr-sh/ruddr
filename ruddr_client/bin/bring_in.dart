@@ -8,10 +8,10 @@
 //   dart run bin/bring_in.dart <folder> <session> [--codex] [--model <model>]
 //       [--effort <effort>] [--stop]
 //
-// The server is COMMAND_SERVER, else http://localhost:8740/.
+// The server is RUDDR_SERVER, else http://localhost:8740/.
 import 'dart:io';
 
-import 'package:command_client/command_client.dart';
+import 'package:ruddr_client/ruddr_client.dart';
 
 const _usage = '''
 Usage:
@@ -25,7 +25,7 @@ Usage:
       replayed (chat N) when its chat's launch got stuck and went again.
       With --stop, a Claude session that runs is stopped where it runs once
       it's idle, then comes in.
-The server is COMMAND_SERVER, else http://localhost:8740/.''';
+The server is RUDDR_SERVER, else http://localhost:8740/.''';
 
 Future<void> main(List<String> args) async {
   exitCode = await bringIn(args, Platform.environment);
@@ -39,7 +39,7 @@ Future<int> bringIn(List<String> args, Map<String, String> environment) async {
     stderr.writeln(_usage);
     return 2;
   }
-  final server = environment['COMMAND_SERVER'] ?? 'http://localhost:8740/';
+  final server = environment['RUDDR_SERVER'] ?? 'http://localhost:8740/';
   final client = Client(
     server.endsWith('/') ? server : '$server/',
     // A session that runs comes in once its turn outside ends.

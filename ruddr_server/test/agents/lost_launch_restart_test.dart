@@ -1,7 +1,7 @@
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -29,7 +29,7 @@ void main() {
 
           AgentService server() => AgentService(
             gateway: HcGateway(socketPath: core.socketPath),
-            hooksDirectory: '/srv/command/hooks',
+            hooksDirectory: '/srv/ruddr/hooks',
             withSession: <T>(action) => action(builder.build()),
             outside: OutsideSessions(
               claudeHome: homes.claude,
@@ -83,7 +83,7 @@ void main() {
             await until(() => appearance.pending);
             appearance.fire();
             chatId = int.parse(
-              (firstRun['labels'] as Map)['command.chat'] as String,
+              (firstRun['labels'] as Map)['ruddr.chat'] as String,
             );
             await until(() => first.chat(chatId)?.endedAt != null);
             // The persisted ended row must be visible before starting its reader.

@@ -89,7 +89,7 @@ class ScreenKeys extends Notifier<String> {
       FlutterErrorDetails(
         exception: error,
         stack: stack,
-        library: 'command',
+        library: 'ruddr',
         context: ErrorDescription('while pressing a key in the agent'),
       ),
     );

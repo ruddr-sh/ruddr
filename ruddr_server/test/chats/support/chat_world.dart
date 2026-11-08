@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/chats/chat_list.dart';
-import 'package:command_server/src/chats/chat_streams.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
@@ -42,7 +42,7 @@ final class ChatWorld {
         action(sessionBuilder.build());
     final agents = AgentService(
       gateway: gateway,
-      hooksDirectory: '/srv/command/hooks',
+      hooksDirectory: '/srv/ruddr/hooks',
       withSession: withSession,
       home: home,
       now: now,
@@ -107,10 +107,10 @@ final class ChatWorld {
     final record = terminals.records[agentId]!;
     final labels = {
       ...(record['labels'] as Map).cast<String, String>(),
-      'command.session': sessionId,
-      'command.transcript': path,
-      'command.source': source,
-      'command.s.$sessionId': jsonEncode({
+      'ruddr.session': sessionId,
+      'ruddr.transcript': path,
+      'ruddr.source': source,
+      'ruddr.s.$sessionId': jsonEncode({
         'path': path,
         'source': source,
         'at': at,
@@ -120,8 +120,7 @@ final class ChatWorld {
     terminals.push(agentId, 'labels', {'labels': labels});
     await until(
       () =>
-          agents.gateway.terminals[agentId]?.labels['command.transcript'] ==
-          path,
+          agents.gateway.terminals[agentId]?.labels['ruddr.transcript'] == path,
     );
   }
 }

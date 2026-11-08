@@ -5,10 +5,10 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/errors.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/errors.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/scratch_core.dart';
@@ -53,7 +53,7 @@ void main() {
             await until(
               () =>
                   agents.gateway.terminals[launched.id]?.labels.containsKey(
-                    'command.transcript',
+                    'ruddr.transcript',
                   ) ??
                   false,
             );
@@ -106,16 +106,16 @@ void main() {
               expect(
                 {
                   for (final key in [
-                    'command.session',
-                    'command.transcript',
-                    'command.source',
+                    'ruddr.session',
+                    'ruddr.transcript',
+                    'ruddr.source',
                   ])
                     key: labels[key],
                 },
                 {
-                  'command.session': 's-1',
-                  'command.transcript': '${core.home}/s-1.jsonl',
-                  'command.source': 'startup',
+                  'ruddr.session': 's-1',
+                  'ruddr.transcript': '${core.home}/s-1.jsonl',
+                  'ruddr.source': 'startup',
                 },
               );
             },
@@ -125,7 +125,7 @@ void main() {
             'then the hook also left the session\'s own label with its path and source.',
             () {
               final session =
-                  jsonDecode(labels['command.s.s-1']!) as Map<String, Object?>;
+                  jsonDecode(labels['ruddr.s.s-1']!) as Map<String, Object?>;
 
               expect(
                 (session['path'], session['source'], session['at'] is int),

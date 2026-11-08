@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/services.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -295,8 +295,8 @@ void main() {
 
       setUpAll(() async {
         world = await ChatWorld.start(sessionBuilder);
-        CommandServices.chatList = world.list;
-        addTearDown(() => CommandServices.chatList = null);
+        RuddrServices.chatList = world.list;
+        addTearDown(() => RuddrServices.chatList = null);
         first = await world.launch();
         await Future<void>.delayed(const Duration(milliseconds: 20));
         second = await world.launch();

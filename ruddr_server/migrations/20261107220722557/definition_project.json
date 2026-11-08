@@ -1,13 +1,13 @@
 {
   "__className__": "serverpod.DatabaseDefinition",
   "schemaVersion": 2,
-  "moduleName": "command",
+  "moduleName": "ruddr",
   "tables": [
     {
       "__className__": "serverpod.TableDefinition",
       "name": "chat",
       "dartName": "Chat",
-      "module": "command",
+      "module": "ruddr",
       "schema": "public",
       "columns": [
         {
@@ -102,7 +102,7 @@
       "__className__": "serverpod.TableDefinition",
       "name": "chat_transcript",
       "dartName": "ChatTranscript",
-      "module": "command",
+      "module": "ruddr",
       "schema": "public",
       "columns": [
         {

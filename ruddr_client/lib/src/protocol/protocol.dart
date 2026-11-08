@@ -11,8 +11,8 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:command_client/src/protocol/agents/agent_session.dart'
-    as _i35ryq0w;
+import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
+    as _ij3nmn02;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'agents/agent_error_kind.dart' as _itog65rr;
 import 'agents/agent_exception.dart' as _i5njomxk;
@@ -155,7 +155,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>?>,
           _isc.getType<List<_id8excqf.ChatListRow>>,
           _isc.getType<List<_id8excqf.ChatListRow>?>,
-          _isc.getType<List<_i35ryq0w.AgentSession>>,
+          _isc.getType<List<_ij3nmn02.AgentSession>>,
         ],
         modules: const [],
         classNames: const [
@@ -468,9 +468,9 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
-    if (t == List<_i35ryq0w.AgentSession>) {
+    if (t == List<_ij3nmn02.AgentSession>) {
       return (data as List)
-              .map((e) => deserialize<_i35ryq0w.AgentSession>(e))
+              .map((e) => deserialize<_ij3nmn02.AgentSession>(e))
               .toList()
           as T;
     }
@@ -518,7 +518,7 @@ class Protocol extends _isc.SerializationManager
     if (className != null) return className;
 
     if (data is Map<String, dynamic> && data['__className__'] is String) {
-      return (data['__className__'] as String).replaceFirst('command.', '');
+      return (data['__className__'] as String).replaceFirst('ruddr.', '');
     }
 
     switch (data) {
@@ -681,7 +681,7 @@ class Protocol extends _isc.SerializationManager
   }
 
   @override
-  String getModuleName() => 'command';
+  String getModuleName() => 'ruddr';
 
   /// Maps any `Record`s known to this [Protocol] to their JSON representation
   ///

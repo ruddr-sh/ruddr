@@ -7,5 +7,5 @@ import '../services.dart';
 class ChatsEndpoint extends Endpoint {
   /// Every chat, the most recently active first, then each change.
   Stream<ChatListEvent> watchList(Session session) =>
-      CommandServices.chatList.watchList();
+      RuddrServices.chatList.watchList();
 }

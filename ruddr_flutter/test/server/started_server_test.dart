@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/scratch_core.dart';
 import '../support/started_server.dart';
 
-/// The server the app's tests start, as `command_server/tool/test_server.sh`
+/// The server the app's tests start, as `ruddr_server/tool/test_server.sh`
 /// keeps its build: `flutter test --tags server --run-skipped`.
 void main() {
   late ScratchCore core;

@@ -1,15 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/hc/mirror.dart';
-import 'package:command_server/src/transcripts/adapter.dart';
-import 'package:command_server/src/transcripts/chat_tail.dart';
-import 'package:command_server/src/transcripts/claude_adapter.dart';
-import 'package:command_server/src/transcripts/entry.dart';
-import 'package:command_server/src/transcripts/pager.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/chat_tail.dart';
+import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -41,16 +41,16 @@ void main() {
         Chat chat,
         List<({String id, String path, String source, int at})> sessions,
       ) => {
-        'app': 'command',
-        'command.agent': 'claude',
-        'command.chat': '${chat.id}',
+        'app': 'ruddr',
+        'ruddr.agent': 'claude',
+        'ruddr.chat': '${chat.id}',
         if (sessions.isNotEmpty) ...{
-          'command.session': sessions.last.id,
-          'command.transcript': sessions.last.path,
-          'command.source': sessions.last.source,
+          'ruddr.session': sessions.last.id,
+          'ruddr.transcript': sessions.last.path,
+          'ruddr.source': sessions.last.source,
         },
         for (final session in sessions)
-          'command.s.${session.id}': jsonEncode({
+          'ruddr.s.${session.id}': jsonEncode({
             'path': session.path,
             'source': session.source,
             'at': session.at,
@@ -144,10 +144,7 @@ void main() {
                 );
                 await until(
                   () =>
-                      service
-                          .gateway
-                          .terminals['t1']
-                          ?.labels['command.source'] ==
+                      service.gateway.terminals['t1']?.labels['ruddr.source'] ==
                       'compact',
                 );
                 afterCompact = await service.transcriptsOf(chat.id!);
@@ -164,10 +161,7 @@ void main() {
                 );
                 await until(
                   () =>
-                      service
-                          .gateway
-                          .terminals['t1']
-                          ?.labels['command.source'] ==
+                      service.gateway.terminals['t1']?.labels['ruddr.source'] ==
                       'clear',
                 );
                 afterClear = await service.transcriptsOf(chat.id!);
@@ -196,6 +190,63 @@ void main() {
                   ('s-2', '/home/me/.claude/projects/demo/s-2.jsonl', 'clear'),
                 ]);
               });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a service synced with a chat whose Claude terminal, launched before the rename, labelled its startup session under command.* and its /clear under ruddr.*, through the new hooks,',
+        () {
+          late FakeHcCore core;
+          late Chat chat;
+          late TranscriptService service;
+
+          setUp(() async {
+            core = await FakeHcCore.start();
+            addTearDown(core.stop);
+            chat = await chatIn('t1');
+            core.terminals = [
+              terminalRecord(
+                't1',
+                labels: {
+                  'app': 'ruddr',
+                  'command.agent': 'claude',
+                  'command.chat': '${chat.id}',
+                  'command.session': 's-1',
+                  'command.transcript':
+                      '/home/me/.claude/projects/demo/s-1.jsonl',
+                  'command.source': 'startup',
+                  'command.s.s-1': jsonEncode({
+                    'path': '/home/me/.claude/projects/demo/s-1.jsonl',
+                    'source': 'startup',
+                    'at': 1794034700000,
+                  }),
+                  'ruddr.session': 's-2',
+                  'ruddr.transcript':
+                      '/home/me/.claude/projects/demo/s-2.jsonl',
+                  'ruddr.source': 'clear',
+                  'ruddr.s.s-2': jsonEncode({
+                    'path': '/home/me/.claude/projects/demo/s-2.jsonl',
+                    'source': 'clear',
+                    'at': 1794034760000,
+                  }),
+                },
+              ),
+            ];
+            service = await started(core, [chat]);
+          });
+
+          test(
+            'when the chat transcripts are read, '
+            'then they are the session from before the rename, then the one after.',
+            () async {
+              final rows = await service.transcriptsOf(chat.id!);
+
+              expect(rowsOf(rows), [
+                ('s-1', '/home/me/.claude/projects/demo/s-1.jsonl', 'startup'),
+                ('s-2', '/home/me/.claude/projects/demo/s-2.jsonl', 'clear'),
+              ]);
             },
           );
         },
@@ -660,7 +711,7 @@ void main() {
                       service
                           .gateway
                           .terminals['t8']
-                          ?.labels['command.session'] ==
+                          ?.labels['ruddr.session'] ==
                       'old',
                 );
                 await service.transcriptsOf(chat.id!);

@@ -10,10 +10,9 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:command_server/src/generated/agents/agent_kind.dart'
-    as _i41zq3mi;
-import 'package:command_server/src/generated/agents/launch_request.dart'
-    as _ie3a2n03;
+import 'package:ruddr_server/src/generated/agents/agent_kind.dart' as _iz9qp2ye;
+import 'package:ruddr_server/src/generated/agents/launch_request.dart'
+    as _iu2qilf2;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
 import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
@@ -58,7 +57,7 @@ class Endpoints extends _is.EndpointDispatch {
           params: {
             'request': _is.ParameterDescription(
               name: 'request',
-              type: _is.getType<_ie3a2n03.LaunchRequest>(),
+              type: _is.getType<_iu2qilf2.LaunchRequest>(),
               nullable: false,
             ),
           },
@@ -77,7 +76,7 @@ class Endpoints extends _is.EndpointDispatch {
           params: {
             'request': _is.ParameterDescription(
               name: 'request',
-              type: _is.getType<_ie3a2n03.LaunchRequest>(),
+              type: _is.getType<_iu2qilf2.LaunchRequest>(),
               nullable: false,
             ),
           },
@@ -96,7 +95,7 @@ class Endpoints extends _is.EndpointDispatch {
           params: {
             'kind': _is.ParameterDescription(
               name: 'kind',
-              type: _is.getType<_i41zq3mi.AgentKind>(),
+              type: _is.getType<_iz9qp2ye.AgentKind>(),
               nullable: false,
             ),
             'folder': _is.ParameterDescription(

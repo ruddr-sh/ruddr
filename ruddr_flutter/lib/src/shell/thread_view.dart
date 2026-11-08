@@ -194,7 +194,7 @@ class ThreadView extends HookConsumerWidget {
           FlutterErrorDetails(
             exception: error,
             stack: stack,
-            library: 'command',
+            library: 'ruddr',
             context: ErrorDescription('while pressing the stop key'),
           ),
         );

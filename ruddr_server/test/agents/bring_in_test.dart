@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/chats/chat_list.dart';
-import 'package:command_server/src/chats/chat_streams.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -48,7 +48,7 @@ void main() {
           minBackoff: const Duration(milliseconds: 10),
           maxBackoff: const Duration(milliseconds: 40),
         ),
-        hooksDirectory: '/srv/command/hooks',
+        hooksDirectory: '/srv/ruddr/hooks',
         withSession: beforeWrite == null
             ? <T>(action) => action(sessionBuilder.build())
             : <T>(action) async {
@@ -144,7 +144,7 @@ void main() {
             expect((run['argv'] as List).skip(3), [
               'claude',
               '--settings',
-              '/srv/command/hooks/claude-settings.json',
+              '/srv/ruddr/hooks/claude-settings.json',
               '--model',
               'haiku',
               '--effort',
@@ -450,12 +450,12 @@ void main() {
             LaunchRequest(kind: AgentKind.claude, cwd: folder),
           );
           world.terminals.label(agent.id, {
-            'command.s.$session':
+            'ruddr.s.$session':
                 '{"path":"/scratch/$session.jsonl","source":"resume","at":1}',
           });
           await until(
             () => world.agents.gateway.terminals[agent.id]!.labels.containsKey(
-              'command.s.$session',
+              'ruddr.s.$session',
             ),
           );
         });
@@ -510,10 +510,10 @@ void main() {
           final record = terminalRecord(
             't90',
             labels: {
-              'app': 'command',
-              'command.agent': 'claude',
-              'command.chat': '999999',
-              'command.s.$session':
+              'app': 'ruddr',
+              'ruddr.agent': 'claude',
+              'ruddr.chat': '999999',
+              'ruddr.s.$session':
                   '{"path":"/scratch/$session.jsonl","source":"resume","at":1}',
             },
           );

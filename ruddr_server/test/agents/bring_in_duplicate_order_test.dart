@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -21,7 +21,7 @@ void main() {
       final world = _World(core, FakeTerminals(core));
       world.agents = AgentService(
         gateway: HcGateway(socketPath: core.socketPath),
-        hooksDirectory: '/scratch/command/hooks',
+        hooksDirectory: '/scratch/ruddr/hooks',
         outside: OutsideSessions(
           claudeHome: homes.claude,
           codexHome: homes.codex,
@@ -287,8 +287,8 @@ final class _World {
 
   void report(String address, String session, {required int at}) {
     terminals.label(address, {
-      'command.session': session,
-      'command.s.$session': jsonEncode({
+      'ruddr.session': session,
+      'ruddr.s.$session': jsonEncode({
         'path': '/scratch/$session.jsonl',
         'source': 'resume',
         'at': at,

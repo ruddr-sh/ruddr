@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:command_server/src/hc/frame.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/hc/mirror.dart';
-import 'package:command_server/src/hc/terminal.dart';
+import 'package:ruddr_server/src/hc/frame.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 import 'gateway_test.dart' show connectedGateway;
@@ -31,7 +31,7 @@ void main() {
           for (var index = 0; index < 600; index++)
             terminalRecord(
               't${index + 2}',
-              labels: {'app': 'command', 'command.note': 'é' * 256},
+              labels: {'app': 'ruddr', 'ruddr.note': 'é' * 256},
             ),
         ];
         payload = utf8.encode(

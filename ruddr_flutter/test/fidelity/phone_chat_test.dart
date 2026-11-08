@@ -1,9 +1,9 @@
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/shell/chat_list.dart';
-import 'package:command_flutter/src/shell/thread_view.dart';
-import 'package:command_flutter/src/widgets/chips.dart';
-import 'package:command_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';

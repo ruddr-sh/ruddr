@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -102,9 +102,9 @@ void main() {
             final record = terminalRecord(
               't77',
               labels: {
-                'app': 'command',
-                'command.agent': 'claude',
-                'command.chat': '${kept.id}',
+                'app': 'ruddr',
+                'ruddr.agent': 'claude',
+                'ruddr.chat': '${kept.id}',
               },
               status: {'state': 'idle'},
             );
@@ -161,7 +161,7 @@ void main() {
           late bool stillOwned;
 
           setUpAll(() async {
-            terminals.label(agent.id, {'command.chat': '999999'});
+            terminals.label(agent.id, {'ruddr.chat': '999999'});
             await until(() => !agents.agents.containsKey(agent.id));
             stillOwned = agents.agents.containsKey(agent.id);
             terminals.refuseSend = null;

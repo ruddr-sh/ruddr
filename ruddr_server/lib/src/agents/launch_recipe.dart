@@ -47,11 +47,11 @@ final class LaunchRecipe {
     };
     return LaunchRecipe(
       argv: [...loginShell, ...program],
-      env: {'COMMAND_AGENT': '1', 'COMMAND_HOOKS': hooksDirectory},
+      env: {'RUDDR_AGENT': '1', 'RUDDR_HOOKS': hooksDirectory},
       labels: {
-        'app': 'command',
-        'command.agent': kind.name,
-        'command.chat': '$chatId',
+        'app': 'ruddr',
+        'ruddr.agent': kind.name,
+        'ruddr.chat': '$chatId',
       },
     );
   }

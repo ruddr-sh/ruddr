@@ -1,14 +1,14 @@
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/phone/chat_screen.dart';
-import 'package:command_flutter/src/phone/emergency_screen.dart';
-import 'package:command_flutter/src/phone/home.dart';
-import 'package:command_flutter/src/shell.dart';
-import 'package:command_flutter/src/shell/composer.dart';
-import 'package:command_flutter/src/shell/screen_view.dart';
-import 'package:command_flutter/src/widgets/chips.dart';
-import 'package:command_flutter/src/widgets/glyph.dart';
-import 'package:command_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
+import 'package:ruddr_flutter/src/phone/home.dart';
+import 'package:ruddr_flutter/src/shell.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/screen_view.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

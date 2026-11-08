@@ -59,7 +59,7 @@ void main() {
 
           test('then the ack remains and the ask and reply are cleared.', () {
             expect(result.labels, {
-              'command.ack.a1794038400000000000': 'allow',
+              'ruddr.ack.a1794038400000000000': 'allow',
             });
           });
         },
@@ -95,7 +95,7 @@ void main() {
                 1,
               );
               expect(result.labels, {
-                'command.ack.a1794038400000000000': 'expired',
+                'ruddr.ack.a1794038400000000000': 'expired',
               });
             },
           );
@@ -108,6 +108,69 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    'Given the real permission hook and hc replying on its second poll, in an agent started before the rename, with only COMMAND_AGENT and COMMAND_HOOKS,',
+    () {
+      late HookHarness harness;
+
+      setUpAll(() async {
+        harness = await HookHarness.create('reply');
+      });
+
+      group('when its settings entry runs it,', () {
+        late HookResult result;
+
+        setUpAll(() async {
+          result = await harness.run(
+            'ls -la',
+            agent: 'COMMAND_AGENT',
+            hooks: 'COMMAND_HOOKS',
+          );
+        });
+
+        test('then it asks under ruddr.ask.', () {
+          final asked = result.calls.firstWhere(
+            (call) => call.first == 'label',
+          )[2];
+          expect(asked, startsWith('ruddr.ask.a1794038400000000000='));
+        });
+
+        test(
+          'then it takes the reply under ruddr.reply and returns Allow.',
+          () {
+            expect(jsonDecode(result.output), {
+              'hookSpecificOutput': {
+                'hookEventName': 'PermissionRequest',
+                'decision': {'behavior': 'allow'},
+              },
+            });
+          },
+        );
+      });
+    },
+  );
+
+  test(
+    'Given the real SessionStart hook in an agent started before the rename, with only COMMAND_AGENT and COMMAND_HOOKS, '
+    'when its settings entry runs it, '
+    'then it labels the session under ruddr.*.',
+    () async {
+      final harness = await HookHarness.create('reply');
+
+      final labels = await harness.startSession(
+        agent: 'COMMAND_AGENT',
+        hooks: 'COMMAND_HOOKS',
+      );
+
+      expect(labels.keys, [
+        'ruddr.session',
+        'ruddr.transcript',
+        'ruddr.source',
+        'ruddr.s.s-1',
+      ]);
     },
   );
 }
@@ -126,12 +189,21 @@ class HookResult {
 /// date and sleep executables in a clean scratch environment. No real core
 /// or agent is contacted; the clock makes the 3500-second boundary immediate.
 class HookHarness {
-  HookHarness(this.root, this.hooks, this.mode, this.settingsEntry);
+  HookHarness(
+    this.root,
+    this.hooks,
+    this.mode,
+    this.settingsEntry,
+    this.sessionEntry,
+  );
 
   final Directory root;
   final Directory hooks;
   final String mode;
   final Map<String, dynamic> settingsEntry;
+
+  /// The settings' SessionStart entry.
+  final Map<String, dynamic> sessionEntry;
 
   static Future<HookHarness> create(String mode) async {
     final root = await Directory.systemTemp.createTemp('hook-contract.');
@@ -142,11 +214,17 @@ class HookHarness {
     final script = await File(
       'hooks/on-permission.sh',
     ).copy('${hooks.path}/on-permission.sh');
+    final sessionScript = await File(
+      'hooks/on-session-start.sh',
+    ).copy('${hooks.path}/on-session-start.sh');
     final settings =
         jsonDecode(await File('hooks/claude-settings.json').readAsString())
             as Map;
     final entry = (settings['hooks']['PermissionRequest'][0]['hooks'][0] as Map)
         .cast<String, dynamic>();
+    final sessionEntry =
+        (settings['hooks']['SessionStart'][0]['hooks'][0] as Map)
+            .cast<String, dynamic>();
     final bin = await Directory('${root.path}/bin').create();
     final fake = File('${bin.path}/fake');
     await fake.writeAsString(r'''#!/usr/bin/python3
@@ -189,31 +267,35 @@ else:
                 labels.pop(key, None)
     elif sys.argv[1] == 'get':
         if mode == 'reply' and count('polls') >= 1:
-            labels['command.reply.a1794038400000000000'] = 'allow'
+            labels['ruddr.reply.a1794038400000000000'] = 'allow'
         print(json.dumps({'labels': labels}))
     file.write_text(json.dumps(labels))
 ''');
-    await Process.run('/bin/chmod', ['+x', script.path, fake.path]);
+    await Process.run('/bin/chmod', [
+      '+x',
+      script.path,
+      sessionScript.path,
+      fake.path,
+    ]);
     for (final name in ['hc', 'date', 'sleep']) {
       await Link('${bin.path}/$name').create(fake.path);
     }
-    return HookHarness(root, hooks, mode, entry);
+    return HookHarness(root, hooks, mode, entry, sessionEntry);
   }
 
-  Future<HookResult> run(String command) async {
+  /// Runs the permission hook on a request for Bash on [command], in an
+  /// agent whose environment marks it with [agent]=1 and names the hooks'
+  /// folder in [hooks].
+  Future<HookResult> run(
+    String command, {
+    String agent = 'RUDDR_AGENT',
+    String hooks = 'RUDDR_HOOKS',
+  }) async {
     final process = await Process.start(
       '/bin/sh',
       ['-c', settingsEntry['command'] as String],
       includeParentEnvironment: false,
-      environment: {
-        'HOME': root.path,
-        'PATH': '${root.path}/bin:/usr/bin:/bin',
-        'COMMAND_AGENT': '1',
-        'COMMAND_HOOKS': hooks.path,
-        'HC_TERMINAL_ID': 't7',
-        'PROBE_ROOT': root.path,
-        'PROBE_MODE': mode,
-      },
+      environment: _environment(agent: agent, hooks: hooks),
     );
     var ended = false;
     addTearDown(() {
@@ -245,4 +327,45 @@ else:
       await File('${root.path}/sleeps').readAsLines(),
     );
   }
+
+  /// Runs the SessionStart hook on a session's start, in an agent marked
+  /// as [run]'s is, and returns the labels it left in hc.
+  Future<Map<String, String>> startSession({
+    String agent = 'RUDDR_AGENT',
+    String hooks = 'RUDDR_HOOKS',
+  }) async {
+    final process = await Process.start(
+      '/bin/sh',
+      ['-c', sessionEntry['command'] as String],
+      includeParentEnvironment: false,
+      environment: _environment(agent: agent, hooks: hooks),
+    );
+    final stderr = process.stderr.transform(utf8.decoder).join();
+    process.stdin.write(
+      jsonEncode({
+        'session_id': 's-1',
+        'transcript_path': '/work/s-1.jsonl',
+        'source': 'startup',
+      }),
+    );
+    await process.stdin.close();
+    await process.exitCode.timeout(const Duration(seconds: 5));
+    final errors = await stderr;
+    if (errors.isNotEmpty) throw StateError(errors);
+    return (jsonDecode(await File('${root.path}/labels').readAsString()) as Map)
+        .cast<String, String>();
+  }
+
+  Map<String, String> _environment({
+    required String agent,
+    required String hooks,
+  }) => {
+    'HOME': root.path,
+    'PATH': '${root.path}/bin:/usr/bin:/bin',
+    agent: '1',
+    hooks: this.hooks.path,
+    'HC_TERMINAL_ID': 't7',
+    'PROBE_ROOT': root.path,
+    'PROBE_MODE': mode,
+  };
 }

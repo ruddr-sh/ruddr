@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:command_client/command_client.dart' as wire;
-import 'package:command_flutter/src/backend/server_api.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A server for the backend's own tests: each stream the backend opens is

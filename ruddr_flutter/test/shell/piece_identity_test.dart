@@ -1,4 +1,4 @@
-import 'package:command_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';

@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:command_server/src/approvals/pending_approvals.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/terminal.dart';
+import 'package:ruddr_server/src/approvals/pending_approvals.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -29,9 +29,9 @@ void main() {
           address: 't7',
           state: 'live',
           labels: {
-            'app': 'command',
-            'command.agent': 'codex',
-            'command.chat': '1',
+            'app': 'ruddr',
+            'ruddr.agent': 'codex',
+            'ruddr.chat': '1',
           },
           status: HcStatus(
             'blocked',

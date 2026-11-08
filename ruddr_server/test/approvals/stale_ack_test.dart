@@ -1,4 +1,4 @@
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -23,8 +23,8 @@ void main() {
           await first.stop();
           await until(() => first.core.subscribers.isEmpty);
           first.terminals.label(agent.id, {
-            'command.ack.$id': 'allow',
-            'command.ask.$id': '',
+            'ruddr.ack.$id': 'allow',
+            'ruddr.ask.$id': '',
           });
           first.terminals.status(agent.id, 'working');
           // The new block starts well after the ask the ack answered.

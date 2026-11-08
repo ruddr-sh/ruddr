@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 final _tailnetName = RegExp(r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+ts\.net$');
 
 /// The server the app talks to: the one the build [defined] with
-/// `--dart-define=COMMAND_SERVER=<url>`, such as `http://<host>.ts.net:8740/`
+/// `--dart-define=RUDDR_SERVER=<url>`, such as `http://<host>.ts.net:8740/`
 /// on the phone for now (SPEC §13, D10). Without one, a debug build on
 /// Android talks to 10.0.2.2, the emulator's way to Windows' localhost, and
 /// every build but an Android one to this machine's server, which Windows
@@ -17,7 +17,7 @@ final _tailnetName = RegExp(r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+ts\.net$');
 /// build. dart:io's sockets don't follow Android's network security config, so
 /// the address is checked here: a build that names any other server, or a
 /// profile or release build for Android that names none, is refused with an
-/// [ArgumentError] that names `COMMAND_SERVER`.
+/// [ArgumentError] that names `RUDDR_SERVER`.
 Uri serverAddress({
   required String defined,
   required TargetPlatform platform,
@@ -31,7 +31,7 @@ Uri serverAddress({
     throw ArgumentError(
       'an Android profile or release build names its server, such as '
           'http://<host>.ts.net:8740/',
-      'COMMAND_SERVER',
+      'RUDDR_SERVER',
     );
   }
   final address = Uri.parse(defined);
@@ -41,7 +41,7 @@ Uri serverAddress({
       !(address.scheme == 'http' && (tailnet || emulator))) {
     throw ArgumentError.value(
       defined,
-      'COMMAND_SERVER',
+      'RUDDR_SERVER',
       'an Android build talks to its server over https, or over http to a '
           '*.ts.net host, or in a debug build to the emulator\'s 10.0.2.2',
     );

@@ -6,7 +6,7 @@ import 'transcripts/transcript_service.dart';
 
 /// The services the endpoints share, set up by `run` (lib/server.dart), or
 /// by a test.
-abstract final class CommandServices {
+abstract final class RuddrServices {
   static AgentService? _agents;
 
   /// The agents. Throws [StateError] before `run` set it up.

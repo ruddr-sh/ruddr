@@ -1,10 +1,10 @@
-import 'package:command_flutter/src/backend/server_address.dart';
+import 'package:ruddr_flutter/src/backend/server_address.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A refused build: an error that names the define to fix.
-final throwsErrorNamingCommandServer = throwsA(
-  isA<Error>().having((error) => '$error', 'text', contains('COMMAND_SERVER')),
+final throwsErrorNamingRuddrServer = throwsA(
+  isA<Error>().having((error) => '$error', 'text', contains('RUDDR_SERVER')),
 );
 
 void main() {
@@ -22,14 +22,14 @@ void main() {
 
   test('Given an Android release build with no server define, '
       'when its server address is resolved, '
-      'then it refuses with an error that names COMMAND_SERVER.', () {
+      'then it refuses with an error that names RUDDR_SERVER.', () {
     expect(
       () => serverAddress(
         defined: '',
         platform: TargetPlatform.android,
         debug: false,
       ),
-      throwsErrorNamingCommandServer,
+      throwsErrorNamingRuddrServer,
     );
   });
 
@@ -98,14 +98,14 @@ void main() {
 
   test('Given an Android debug build with an HTTP loopback server define, '
       'when its server address is resolved, '
-      'then it refuses with an error that names COMMAND_SERVER.', () {
+      'then it refuses with an error that names RUDDR_SERVER.', () {
     expect(
       () => serverAddress(
         defined: 'http://127.0.0.1:41917/',
         platform: TargetPlatform.android,
         debug: true,
       ),
-      throwsErrorNamingCommandServer,
+      throwsErrorNamingRuddrServer,
     );
   });
 
@@ -181,21 +181,21 @@ void main() {
 
   test('Given an Android release build naming an HTTP host under evilts.net, '
       'when its server address is resolved, '
-      'then it refuses with an error that names COMMAND_SERVER.', () {
+      'then it refuses with an error that names RUDDR_SERVER.', () {
     expect(
       () => serverAddress(
         defined: 'http://pc.tailnet.evilts.net:8740/',
         platform: TargetPlatform.android,
         debug: false,
       ),
-      throwsErrorNamingCommandServer,
+      throwsErrorNamingRuddrServer,
     );
   });
 
   test(
     'Given an Android release build naming the bare ts.net domain over HTTP, '
     'when its server address is resolved, '
-    'then it refuses with an error that names COMMAND_SERVER.',
+    'then it refuses with an error that names RUDDR_SERVER.',
     () {
       expect(
         () => serverAddress(
@@ -203,7 +203,7 @@ void main() {
           platform: TargetPlatform.android,
           debug: false,
         ),
-        throwsErrorNamingCommandServer,
+        throwsErrorNamingRuddrServer,
       );
     },
   );
@@ -211,7 +211,7 @@ void main() {
   test(
     'Given an Android release build naming a tailnet IPv4 literal over HTTP, '
     'when its server address is resolved, '
-    'then it refuses with an error that names COMMAND_SERVER.',
+    'then it refuses with an error that names RUDDR_SERVER.',
     () {
       expect(
         () => serverAddress(
@@ -219,7 +219,7 @@ void main() {
           platform: TargetPlatform.android,
           debug: false,
         ),
-        throwsErrorNamingCommandServer,
+        throwsErrorNamingRuddrServer,
       );
     },
   );
@@ -227,7 +227,7 @@ void main() {
   test(
     'Given an Android release build naming a tailnet IPv6 literal over HTTP, '
     'when its server address is resolved, '
-    'then it refuses with an error that names COMMAND_SERVER.',
+    'then it refuses with an error that names RUDDR_SERVER.',
     () {
       expect(
         () => serverAddress(
@@ -235,7 +235,7 @@ void main() {
           platform: TargetPlatform.android,
           debug: false,
         ),
-        throwsErrorNamingCommandServer,
+        throwsErrorNamingRuddrServer,
       );
     },
   );
@@ -243,7 +243,7 @@ void main() {
   test(
     'Given an Android release build naming an HTTP IPv6 literal whose zone ends in .ts.net, '
     'when its server address is resolved, '
-    'then it refuses with an error that names COMMAND_SERVER.',
+    'then it refuses with an error that names RUDDR_SERVER.',
     () {
       expect(
         () => serverAddress(
@@ -251,7 +251,7 @@ void main() {
           platform: TargetPlatform.android,
           debug: false,
         ),
-        throwsErrorNamingCommandServer,
+        throwsErrorNamingRuddrServer,
       );
     },
   );
@@ -259,7 +259,7 @@ void main() {
   test(
     'Given an Android release build naming an external HTTP host with a tailnet name in userinfo, '
     'when its server address is resolved, '
-    'then it refuses with an error that names COMMAND_SERVER.',
+    'then it refuses with an error that names RUDDR_SERVER.',
     () {
       expect(
         () => serverAddress(
@@ -267,7 +267,7 @@ void main() {
           platform: TargetPlatform.android,
           debug: false,
         ),
-        throwsErrorNamingCommandServer,
+        throwsErrorNamingRuddrServer,
       );
     },
   );
@@ -292,7 +292,7 @@ void main() {
   test(
     'Given an Android release build naming an external HTTP host with a tailnet name in its path, '
     'when its server address is resolved, '
-    'then it refuses with an error that names COMMAND_SERVER.',
+    'then it refuses with an error that names RUDDR_SERVER.',
     () {
       expect(
         () => serverAddress(
@@ -300,7 +300,7 @@ void main() {
           platform: TargetPlatform.android,
           debug: false,
         ),
-        throwsErrorNamingCommandServer,
+        throwsErrorNamingRuddrServer,
       );
     },
   );
@@ -308,7 +308,7 @@ void main() {
   test(
     'Given an Android release build naming an HTTP host with a Cyrillic s in the ts.net suffix, '
     'when its server address is resolved, '
-    'then it refuses with an error that names COMMAND_SERVER.',
+    'then it refuses with an error that names RUDDR_SERVER.',
     () {
       expect(
         () => serverAddress(
@@ -316,7 +316,7 @@ void main() {
           platform: TargetPlatform.android,
           debug: false,
         ),
-        throwsErrorNamingCommandServer,
+        throwsErrorNamingRuddrServer,
       );
     },
   );
@@ -339,7 +339,7 @@ void main() {
   test(
     'Given an Android release build with an HTTP server define on a host that starts like a tailnet one but lies outside ts.net, '
     'when its server address is resolved, '
-    'then it refuses with an error that names COMMAND_SERVER.',
+    'then it refuses with an error that names RUDDR_SERVER.',
     () {
       expect(
         () => serverAddress(
@@ -347,7 +347,7 @@ void main() {
           platform: TargetPlatform.android,
           debug: false,
         ),
-        throwsErrorNamingCommandServer,
+        throwsErrorNamingRuddrServer,
       );
     },
   );
@@ -355,7 +355,7 @@ void main() {
   test(
     'Given an Android release build with an HTTP emulator server define on a scratch port, '
     'when its server address is resolved, '
-    'then it refuses with an error that names COMMAND_SERVER.',
+    'then it refuses with an error that names RUDDR_SERVER.',
     () {
       expect(
         () => serverAddress(
@@ -363,7 +363,7 @@ void main() {
           platform: TargetPlatform.android,
           debug: false,
         ),
-        throwsErrorNamingCommandServer,
+        throwsErrorNamingRuddrServer,
       );
     },
   );

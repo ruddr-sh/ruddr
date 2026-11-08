@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/agents/codex_hooks.dart';
+import 'package:ruddr_server/src/agents/codex_hooks.dart';
 import 'package:test/test.dart';
 
-const command = '/srv/command/hooks/on-session-start.sh';
+const command = '/srv/ruddr/hooks/on-session-start.sh';
 
 /// Another tool's entry, as herdr's or Orca's would be.
 const otherTools = '''
@@ -157,6 +157,127 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a hooks.json whose SessionStart runs the command from before the rename between other tools\' hooks,',
+    () {
+      late Directory codexHome;
+
+      setUpAll(() async {
+        codexHome = await Directory.systemTemp.createTemp('codex.');
+        addTearDown(() => codexHome.delete(recursive: true));
+        await File('${codexHome.path}/hooks.json').writeAsString(
+          jsonEncode({
+            'hooks': {
+              'SessionStart': [
+                {
+                  'hooks': [
+                    {'type': 'command', 'command': '/opt/other/start.sh'},
+                    {'type': 'command', 'command': 'former start'},
+                    {'type': 'command', 'command': '/opt/other/next.sh'},
+                  ],
+                },
+              ],
+            },
+          }),
+        );
+      });
+
+      group('when the hook is installed in its place,', () {
+        late CodexHookInstall result;
+        late Object? installed;
+
+        setUpAll(() async {
+          result = await installCodexSessionStartHook(
+            codexHome: codexHome.path,
+            command: command,
+            replaces: const ['former start'],
+          );
+          installed = jsonDecode(
+            await File('${codexHome.path}/hooks.json').readAsString(),
+          );
+        });
+
+        test('then it reports replaced.', () {
+          expect(result, CodexHookInstall.replaced);
+        });
+
+        test(
+          'then the hook runs the new command where the former one was.',
+          () {
+            expect(installed, {
+              'hooks': {
+                'SessionStart': [
+                  {
+                    'hooks': [
+                      {'type': 'command', 'command': '/opt/other/start.sh'},
+                      {'type': 'command', 'command': command},
+                      {'type': 'command', 'command': '/opt/other/next.sh'},
+                    ],
+                  },
+                ],
+              },
+            });
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a hooks.json whose SessionStart runs both the command from before the rename and the new one, each in an entry of its own,',
+    () {
+      late Directory codexHome;
+
+      setUpAll(() async {
+        codexHome = await Directory.systemTemp.createTemp('codex.');
+        addTearDown(() => codexHome.delete(recursive: true));
+        await File('${codexHome.path}/hooks.json').writeAsString(
+          jsonEncode({
+            'hooks': {
+              'SessionStart': [
+                {
+                  'hooks': [
+                    {'type': 'command', 'command': 'former start'},
+                  ],
+                },
+                {
+                  'hooks': [
+                    {'type': 'command', 'command': command},
+                  ],
+                },
+              ],
+            },
+          }),
+        );
+      });
+
+      test('when the hook is installed in its place, '
+          'then only the new one stays.', () async {
+        final result = await installCodexSessionStartHook(
+          codexHome: codexHome.path,
+          command: command,
+          replaces: const ['former start'],
+        );
+        final installed = jsonDecode(
+          await File('${codexHome.path}/hooks.json').readAsString(),
+        );
+
+        expect(result, CodexHookInstall.replaced);
+        expect(installed, {
+          'hooks': {
+            'SessionStart': [
+              {
+                'hooks': [
+                  {'type': 'command', 'command': command},
+                ],
+              },
+            ],
+          },
+        });
+      });
+    },
+  );
 
   group('Given a hooks.json that is a JSON list,', () {
     late Directory codexHome;

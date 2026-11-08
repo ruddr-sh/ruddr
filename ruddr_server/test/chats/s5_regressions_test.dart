@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -132,7 +132,7 @@ void main() {
             setUpAll(() async {
               final record = world.terminals.records[first.id]!;
               final labels = (record['labels'] as Map).cast<String, String>();
-              labels['command.chat'] = '${second.chatId}';
+              labels['ruddr.chat'] = '${second.chatId}';
               record['labels'] = labels;
               world.terminals.push(first.id, 'labels', {'labels': labels});
               await until(
@@ -195,10 +195,10 @@ void main() {
           final record = world.terminals.records[agent.id]!;
           record['labels'] = {
             ...(record['labels'] as Map).cast<String, String>(),
-            'command.session': 'next',
-            'command.transcript': nextPath,
-            'command.source': 'clear',
-            'command.s.next': jsonEncode({
+            'ruddr.session': 'next',
+            'ruddr.transcript': nextPath,
+            'ruddr.source': 'clear',
+            'ruddr.s.next': jsonEncode({
               'path': nextPath,
               'source': 'clear',
               'at': 1794034800000,

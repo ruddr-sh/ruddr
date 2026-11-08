@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -14,7 +14,7 @@ import 'support/timer_gate.dart';
 
 /// A launch whose answer hc lost (SPEC §12.3): only hc's refusal removes
 /// the chat row; when the answer is lost, the row stays, and the terminal hc
-/// reports with its `command.chat` label joins it.
+/// reports with its `ruddr.chat` label joins it.
 void main() {
   withServerpod('A launch hc may have run', (sessionBuilder, endpoints) {
     /// What [call] threw, or null.
@@ -50,7 +50,7 @@ void main() {
           minBackoff: const Duration(milliseconds: 10),
           maxBackoff: const Duration(milliseconds: 40),
         ),
-        hooksDirectory: '/srv/command/hooks',
+        hooksDirectory: '/srv/ruddr/hooks',
         withSession: <T>(action) => action(sessionBuilder.build()),
         attentionAfter: attentionAfter,
         runTimeout: runTimeout,
@@ -262,9 +262,9 @@ void main() {
               final record = terminalRecord(
                 't5',
                 labels: {
-                  'app': 'command',
-                  'command.agent': 'claude',
-                  'command.chat': '${chat.id}',
+                  'app': 'ruddr',
+                  'ruddr.agent': 'claude',
+                  'ruddr.chat': '${chat.id}',
                 },
               );
               terminals.records['t5'] = record;
@@ -399,9 +399,9 @@ void main() {
             final record = terminalRecord(
               't9',
               labels: {
-                'app': 'command',
-                'command.agent': 'claude',
-                'command.chat': '${chat.id}',
+                'app': 'ruddr',
+                'ruddr.agent': 'claude',
+                'ruddr.chat': '${chat.id}',
               },
             );
             terminals.records['t9'] = record;
@@ -611,9 +611,9 @@ void main() {
               final record = terminalRecord(
                 't42',
                 labels: {
-                  'app': 'command',
-                  'command.agent': 'claude',
-                  'command.chat': '${saved.id}',
+                  'app': 'ruddr',
+                  'ruddr.agent': 'claude',
+                  'ruddr.chat': '${saved.id}',
                 },
               );
               terminals.records['t42'] = record;

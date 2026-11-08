@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/chats/chat_list.dart';
-import 'package:command_server/src/chats/chat_streams.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
@@ -157,12 +157,12 @@ void main() {
 }
 
 Map<String, String> _labels(int chat, String session, String path) => {
-  'app': 'command',
-  'command.agent': 'claude',
-  'command.chat': '$chat',
-  'command.session': session,
-  'command.transcript': path,
-  'command.s.$session': jsonEncode({
+  'app': 'ruddr',
+  'ruddr.agent': 'claude',
+  'ruddr.chat': '$chat',
+  'ruddr.session': session,
+  'ruddr.transcript': path,
+  'ruddr.s.$session': jsonEncode({
     'path': path,
     'source': 'resume',
     'at': 1794146400000,

@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/approvals/approval_service.dart';
-import 'package:command_server/src/approvals/pending_approvals.dart';
-import 'package:command_server/src/chats/chat_streams.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/approvals/approval_service.dart';
+import 'package:ruddr_server/src/approvals/pending_approvals.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
@@ -73,7 +73,7 @@ final class ApprovalWorld {
         action(sessionBuilder.build());
     final agents = AgentService(
       gateway: gateway,
-      hooksDirectory: '/srv/command/hooks',
+      hooksDirectory: '/srv/ruddr/hooks',
       withSession: withSession,
       dialogAfter: dialogAfter,
       movedPastAfter: movedPastAfter,
@@ -183,7 +183,7 @@ final class ApprovalWorld {
   Future<String> ask(String agentId, {String what = 'ls -la'}) async {
     final id = 'a${DateTime.now().microsecondsSinceEpoch}000';
     terminals.label(agentId, {
-      'command.ask.$id': jsonEncode({'tool': 'Bash', 'what': what}),
+      'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': what}),
     });
     await until(() => pendingIds(agentId).contains(id));
     return id;
@@ -194,13 +194,13 @@ final class ApprovalWorld {
   void hookTakesReplies() {
     terminals.onLabel = (terminal, labels) {
       for (final MapEntry(:key, :value) in labels.entries) {
-        if (!key.startsWith('command.reply.') || value.isEmpty) continue;
-        final id = key.substring('command.reply.'.length);
+        if (!key.startsWith('ruddr.reply.') || value.isEmpty) continue;
+        final id = key.substring('ruddr.reply.'.length);
         Timer(const Duration(milliseconds: 30), () {
           terminals.label(terminal, {
-            'command.ack.$id': value,
-            'command.ask.$id': '',
-            'command.reply.$id': '',
+            'ruddr.ack.$id': value,
+            'ruddr.ask.$id': '',
+            'ruddr.reply.$id': '',
           });
         });
       }
@@ -210,8 +210,8 @@ final class ApprovalWorld {
   /// The hook giving up on [id]: it acks `expired` and clears its ask,
   /// leaving any reply.
   void hookGivesUp(String agentId, String id) => terminals.label(agentId, {
-    'command.ack.$id': 'expired',
-    'command.ask.$id': '',
+    'ruddr.ack.$id': 'expired',
+    'ruddr.ask.$id': '',
   });
 
   /// The ids of the approvals the fleet shows for [agentId].
@@ -237,7 +237,7 @@ final class ApprovalWorld {
       if (method == 'terminal.label')
         for (final MapEntry(:key, :value)
             in (params['labels'] as Map).cast<String, String>().entries)
-          if (key.startsWith('command.reply.') && value.isNotEmpty)
+          if (key.startsWith('ruddr.reply.') && value.isNotEmpty)
             (params['terminal'] as String, key, value),
   ];
 }

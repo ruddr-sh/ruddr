@@ -8,10 +8,10 @@ import '../services.dart';
 class ChatEndpoint extends Endpoint {
   /// The page of the chat's history ending at [before], or its newest.
   Future<ChatPage> page(Session session, int chatId, {String? before}) =>
-      CommandServices.chats.page(chatId, before: before);
+      RuddrServices.chats.page(chatId, before: before);
 
   /// `resync` first, then live items, status and turns.
   Stream<ChatEvent> watch(Session session, int chatId) async* {
-    yield* CommandServices.chats.watch(chatId);
+    yield* RuddrServices.chats.watch(chatId);
   }
 }

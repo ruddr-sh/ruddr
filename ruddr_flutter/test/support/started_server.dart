@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'scratch_core.dart';
 
-/// The app's server, run as `command_server`'s own tests run it: the one
-/// executable `command_server/tool/test_server.sh` compiles from the
+/// The app's server, run as `ruddr_server`'s own tests run it: the one
+/// executable `ruddr_server/tool/test_server.sh` compiles from the
 /// server's sources and every test reuses until they change, in a new
 /// folder with a fresh database, over [core], with a clean environment whose
 /// HOME is the core's. It binds a port of the system's choosing, and [port]
@@ -33,12 +33,12 @@ final class StartedServer {
 
   /// The server's folder, beside this package.
   static String get package =>
-      Directory('${Directory.current.path}/../command_server').absolute.path;
+      Directory('${Directory.current.path}/../ruddr_server').absolute.path;
 
   /// Starts the server over [core].
   static Future<StartedServer> start({required ScratchCore core}) async {
     final executable = await _compiled();
-    final directory = await Directory.systemTemp.createTemp('command_server.');
+    final directory = await Directory.systemTemp.createTemp('ruddr_server.');
     final server = StartedServer._(core, directory, executable);
     try {
       await Directory('${directory.path}/config').create();
@@ -89,7 +89,7 @@ final class StartedServer {
         // The port it bound before, after a restart; else one of the
         // system's choosing, so no other process can hold it first.
         'SERVERPOD_API_SERVER_PORT': '${_port ?? 0}',
-        'SERVERPOD_SERVICE_SECRET': 'command-test-only-service-secret',
+        'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
         'HC_SOCKET': _core.socketPath,
       },
       includeParentEnvironment: false,

@@ -1,6 +1,6 @@
-import 'package:command_server/src/agents/agent_views.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/terminal.dart';
+import 'package:ruddr_server/src/agents/agent_views.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 final launchedAt = DateTime.utc(2026, 11, 7, 12);
@@ -10,9 +10,9 @@ HcTerminal terminal({
   HcStatus? status,
   bool reported = false,
   Map<String, String> labels = const {
-    'app': 'command',
-    'command.agent': 'claude',
-    'command.chat': '4',
+    'app': 'ruddr',
+    'ruddr.agent': 'claude',
+    'ruddr.chat': '4',
   },
 }) => HcTerminal(
   address: 't7',
@@ -160,9 +160,9 @@ void main() {
     () {
       final other = terminal(
         labels: {
-          'app': 'command',
-          'command.agent': 'gemini',
-          'command.chat': '4',
+          'app': 'ruddr',
+          'ruddr.agent': 'gemini',
+          'ruddr.chat': '4',
         },
       );
 

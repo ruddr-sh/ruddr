@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -20,7 +20,7 @@ void main() {
       final world = _World(core, FakeTerminals(core));
       world.agents = AgentService(
         gateway: HcGateway(socketPath: core.socketPath),
-        hooksDirectory: '/scratch/command/hooks',
+        hooksDirectory: '/scratch/ruddr/hooks',
         outside: OutsideSessions(
           claudeHome: homes.claude,
           codexHome: homes.codex,
@@ -137,14 +137,14 @@ void main() {
               session: session,
             ),
           )).agent;
-          world.terminals.label(own.id, {'command.session': session});
+          world.terminals.label(own.id, {'ruddr.session': session});
           final stranger = terminalRecord(
             't900',
             labels: {
-              'app': 'command',
-              'command.agent': 'claude',
-              'command.chat': '900000',
-              'command.session': session,
+              'app': 'ruddr',
+              'ruddr.agent': 'claude',
+              'ruddr.chat': '900000',
+              'ruddr.session': session,
             },
           );
           world.terminals.records['t900'] = stranger;
@@ -192,14 +192,14 @@ void main() {
           second = await world.agents.launch(
             LaunchRequest(kind: AgentKind.claude, cwd: folder),
           );
-          world.terminals.label(first.id, {'command.session': session});
+          world.terminals.label(first.id, {'ruddr.session': session});
           await until(
             () =>
                 world
                     .agents
                     .gateway
                     .terminals[first.id]
-                    ?.labels['command.session'] ==
+                    ?.labels['ruddr.session'] ==
                 session,
           );
         });
@@ -211,14 +211,14 @@ void main() {
             late List<String> live;
 
             setUpAll(() async {
-              world.terminals.label(second.id, {'command.session': session});
+              world.terminals.label(second.id, {'ruddr.session': session});
               await until(
                 () =>
                     world
                         .agents
                         .gateway
                         .terminals[second.id]
-                        ?.labels['command.session'] ==
+                        ?.labels['ruddr.session'] ==
                     session,
               );
               await world.agents.gateway.get(first.id);

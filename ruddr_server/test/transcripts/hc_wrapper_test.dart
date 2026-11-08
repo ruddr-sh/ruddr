@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/transcripts/claude_adapter.dart';
-import 'package:command_server/src/transcripts/codex_adapter.dart';
-import 'package:command_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/transcripts/codex_adapter.dart';
+import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
 /// Only a whole hc wrapper that names its sender is a message from another

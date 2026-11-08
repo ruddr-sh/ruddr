@@ -1,7 +1,7 @@
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -56,7 +56,7 @@ void main() {
               minBackoff: const Duration(milliseconds: 10),
               maxBackoff: const Duration(milliseconds: 40),
             ),
-            hooksDirectory: '/srv/command/hooks',
+            hooksDirectory: '/srv/ruddr/hooks',
             withSession: <T>(action) => action(sessionBuilder.build()),
             outside: OutsideSessions(
               claudeHome: homes.claude,
@@ -97,7 +97,7 @@ void main() {
                 () => core.calls.any((call) => call.$1 == 'terminal.run'),
               );
               chatId = int.parse(
-                (firstRun['labels'] as Map)['command.chat'] as String,
+                (firstRun['labels'] as Map)['ruddr.chat'] as String,
               );
               answer.fire();
               launched = await launching;

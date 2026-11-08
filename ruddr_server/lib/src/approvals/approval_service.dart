@@ -13,16 +13,21 @@ import 'pending_approvals.dart';
 
 /// Answers the chats' approvals (SPEC §10), each at most once.
 ///
-/// A hook's request is pending while its `command.ask.<id>` label is in hc,
-/// answering once the server wrote its `command.reply.<id>`, and settled
-/// when the hook's `command.ack.<id>` says what it did. The state lives in
+/// A hook's request is pending while its `ruddr.ask.<id>` label is in hc,
+/// answering once the server wrote its `ruddr.reply.<id>`, and settled
+/// when the hook's `ruddr.ack.<id>` says what it did. The state lives in
 /// those labels, so a restarted server finds it again in the snapshot; this
 /// service keeps in memory only the answers in flight and the outcomes it
 /// saw, for the answers that come after.
 ///
+/// A hook from before the rename to Ruddr asks under `command.ask.<id>`: its
+/// reply goes beside it, `command.reply.<id>`, the one `command.*` label the
+/// server writes, and its labels are removed under the names hc holds them
+/// by ([heldAs]).
+///
 /// Claude's own dialog is answered with its keys, Enter or Esc, only while
 /// hc reports the agent still blocked at the turn the card showed. Its
-/// answer is a label first, `command.dialog.<turn>`, so a second answer to
+/// answer is a label first, `ruddr.dialog.<turn>`, so a second answer to
 /// that turn finds it, after a restart or a lost reply too.
 ///
 /// It tidies the labels of the fleet's terminals: an ack once recorded (an
@@ -204,7 +209,7 @@ final class ApprovalService {
       final HcTerminal after;
       try {
         after = await gateway.label(terminal.address, {
-          '$replyPrefix$id': allow ? 'allow' : 'deny',
+          replyLabel(terminal, id): allow ? 'allow' : 'deny',
         });
       } on HcException catch (error) {
         // hc refused it: nothing was written.
@@ -452,7 +457,9 @@ final class ApprovalService {
     if (removing.isEmpty) return;
     unawaited(
       gateway
-          .label(address, {for (final key in removing) key: ''})
+          .label(address, {
+            for (final key in removing) heldAs(terminal, key): '',
+          })
           .then<void>(
             (_) {},
             onError: (Object error) {

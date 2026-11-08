@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/chats/chat_list.dart';
-import 'package:command_server/src/chats/chat_streams.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -59,7 +59,7 @@ void main() {
           var hold = true;
           final agents = AgentService(
             gateway: HcGateway(socketPath: earlier.core.socketPath),
-            hooksDirectory: '/srv/command/hooks',
+            hooksDirectory: '/srv/ruddr/hooks',
             withSession: <T>(action) async {
               final result = await action(sessionBuilder.build());
               if (hold && result is List<Chat>) {

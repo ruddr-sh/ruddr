@@ -1,7 +1,7 @@
-# command_server
+# ruddr_server
 
 The app's server (SPEC §5.3): Serverpod 4.1.1 with SQLite (D7). Its generated
-client is `../command_client`.
+client is `../ruddr_client`.
 
 ## Run
 
@@ -15,17 +15,17 @@ The development run mode serves the API on 127.0.0.1:8740 only (SPEC §14):
 `lib/src/loopback.dart` turns Serverpod's bind on every interface into the
 loopback. Windows reaches it as `http://localhost:8740`. `GET /readyz` answers
 200 once the server and its database are up. The database is
-`command_dev.db`, next to `config/`. The server finds hc's core as the `hc`
+`ruddr_dev.db`, next to `config/`. The server finds hc's core as the `hc`
 CLI does (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`),
 and never starts one (§9.1).
 
 `--mode production` runs it as the service does, with
-`config/production.yaml`: the same address, and `command.db` in the folder
+`config/production.yaml`: the same address, and `ruddr.db` in the folder
 it runs from.
 
 ## Run as a service
 
-`command-server.service` is a systemd user unit (SPEC §16): the server built
+`ruddr-server.service` is a systemd user unit (SPEC §16): the server built
 for production (`--mode production`, `config/production.yaml`), on
 127.0.0.1:8740, its migrations applied at each start, restarted when it
 fails, and started with your session. It gets the environment systemd gives
@@ -45,12 +45,73 @@ leaves the service as it was, and says so. systemd can't run a program whose
 path holds a quote, a backslash or a control character, so the script
 refuses such a folder before changing anything.
 
-The service runs from its own folder, `$XDG_DATA_HOME/command` (by default
-`~/.local/share/command`): the built server in `bundle/`, copies of
+The service runs from its own folder, `$XDG_DATA_HOME/ruddr` (by default
+`~/.local/share/ruddr`): the built server in `bundle/`, copies of
 `config/production.yaml`, `migrations/` and `hooks/`, and the database,
-`command.db`, which reinstalls and removal keep. Its log is the journal:
-`journalctl --user -u command-server`. `systemctl --user status
-command-server` shows how it runs.
+`ruddr.db`, which reinstalls and removal keep. Its log is the journal:
+`journalctl --user -u ruddr-server`. `systemctl --user status
+ruddr-server` shows how it runs.
+
+## From before the rename
+
+Until the rename to Ruddr (2026-11-08) the service was `command-server`, run
+from `$XDG_DATA_HOME/command` with its database, `command.db`; the server
+labelled its terminals `app=command` and `command.*`, and its agents carried
+`COMMAND_AGENT` and `COMMAND_HOOKS`. What that left keeps working:
+
+- The first `tool/install_service.sh` after the rename stops
+  `command-server` with the service, moves `command.db`, with its `-wal` and
+  `-shm`, into `$XDG_DATA_HOME/ruddr` as `ruddr.db`, and its `roles/`, and
+  makes the former folder's `hooks/` a link to the new `hooks/`, which the
+  agents running then reach through it. Then it removes `command-server`'s
+  unit and build, so the two never run together on 8740. A failure before
+  that puts everything back and starts what was running. An install cut
+  short, killed or with the machine down, is taken up by the next one, which
+  first puts back what it set aside: the service's parts, the former
+  folder's hooks, and the database's log and index while `command.db`
+  itself, which moves last, hasn't. So both folders' hooks are there for
+  their agents, and the database is whole in one folder, whatever that next
+  install does. When the new folder already has a `ruddr.db`, the former
+  database stays where it is.
+  `tool/remove_service.sh` removes either unit.
+- Serverpod records a database's migrations under the server package's name:
+  the live one's are under `command`. At each start, before Serverpod
+  migrates, the server renames that record `ruddr` if it has no `ruddr` one
+  (`lib/src/former_migrations.dart`), so no migration runs twice.
+- At each connect, before it subscribes, the gateway labels every terminal
+  labelled `app=command`, finished ones too, `app=ruddr`, and leaves its other
+  labels. The server reads a `command.*` label as its `ruddr.*` name unless
+  the terminal has that one too (`lib/src/hc/terminal.dart`), and removes it
+  under the name hc holds it by, so those chats keep their agents, sessions
+  and transcripts.
+- The hooks read `COMMAND_AGENT` and `COMMAND_HOOKS` when the `RUDDR_*` ones
+  are missing (`hooks/README.md`). A hook from before the rename, still
+  waiting at the switch, asks under `command.ask.<id>` and waits on
+  `command.reply.<id>`: the server writes that reply, the one `command.*`
+  label it writes.
+- Codex's `SessionStart` entry from before the rename runs
+  `$COMMAND_HOOKS/on-session-start.sh`: `dart run bin/install_codex_hooks.dart`
+  turns it into the new command in place, and Codex asks you to trust it again
+  ("Hooks need review") at its next start.
+
+To bring back the server from before the rename, stop `ruddr-server` first
+(`tool/remove_service.sh`), move `ruddr.db` (and its `-wal` and `-shm`) and
+`roles/` back as `command.db` and `roles/`, rename the record back with
+`sqlite3 command.db "UPDATE serverpod_migrations SET module = 'command' WHERE
+module = 'ruddr'"`, and label its terminals back, then install it:
+
+```sh
+hc ls --all --json --label app=ruddr | jq -r '.terminals[].address' |
+  while read -r t; do
+    if hc get "$t" | jq -e '.labels["command.chat"]' >/dev/null; then
+      hc label "$t" app=command
+    fi
+  done
+```
+
+It doesn't know the `ruddr.*` labels: the sessions a terminal from before
+began after the switch, and the agents the renamed server launched, stay out
+of its chats.
 
 ## Generate and migrate
 
@@ -62,7 +123,7 @@ dart run serverpod_cli --no-analytics create-migration
 ```
 
 Never edit `lib/src/generated/`, `test/integration/test_tools/` or
-`../command_client/lib/src/protocol/`: `generate` rewrites them.
+`../ruddr_client/lib/src/protocol/`: `generate` rewrites them.
 
 ## Test
 
@@ -102,14 +163,14 @@ end. `HC_BIN` names the `hc` to use. They never touch the owner's core.
 
 `lib/src/hc/` is the HcGateway (SPEC §5.3, §7, Appendix B): one framed
 connection to an existing core, never starting one, the JSON-RPC calls of
-§7.2, and a mirror of the terminals labelled `app=command`, rebuilt from a
+§7.2, and a mirror of the terminals labelled `app=ruddr`, rebuilt from a
 fresh snapshot at every reconnect, core restart and `missed`.
 
 ## Agents
 
 `lib/src/agents/` launches each chat's Claude or Codex in hc through a login
-shell (SPEC §8, D12), with the labels `app=command`, `command.agent` and
-`command.chat`, `COMMAND_AGENT=1`, and Claude's hooks from
+shell (SPEC §8, D12), with the labels `app=ruddr`, `ruddr.agent` and
+`ruddr.chat`, `RUDDR_AGENT=1`, and Claude's hooks from
 `hooks/claude-settings.json`. The `agents` endpoint streams the fleet and
 sends, interrupts and stops (SPEC §9.6, §12.3); a call on an agent before
 hc's first snapshot reaches the server, as while it starts, fails as
@@ -129,7 +190,7 @@ Only hc's refusal removes a launch's chat row (SPEC §12.3): an error
 answer, or a call that never left for want of a connection. When hc's answer
 is lost (a timeout, a dropped connection), hc may have run the agent, so the
 row stays: the launch returns the agent hc already reported, or fails naming
-the chat, and the terminal hc reports with its `command.chat` label joins
+the chat, and the terminal hc reports with its `ruddr.chat` label joins
 it, live or after a restart, once its row records the address. The rail
 shows a kept chat at once; one whose terminal hasn't come 20 s later ends,
 shown stopped as an agent that never reported, and comes back if it does.
@@ -161,7 +222,7 @@ A session that ran outside the app comes in by resuming it under the app's
 launch (SPEC §8.5): `--resume <session>` for Claude, `resume <thread id>`
 for Codex, in its folder, as a new chat named after its first message, with
 no first message of its own. The app has no button for it: you ask an agent
-to run the script, mostly for the first migration. From `command_client/`:
+to run the script, mostly for the first migration. From `ruddr_client/`:
 
 ```
 dart run bin/bring_in.dart --list ~/Codes/project            # Claude's
@@ -170,7 +231,7 @@ dart run bin/bring_in.dart ~/Codes/project <session> [--codex] \
     [--model <model>] [--effort <effort>] [--stop]
 ```
 
-It calls `COMMAND_SERVER`, else `http://localhost:8740/`, and prints the
+It calls `RUDDR_SERVER`, else `http://localhost:8740/`, and prints the
 folder's sessions no chat holds, newest first, at most 20 (id, last
 activity, whether a Claude one runs, first message), or what the bring-in
 did, `brought in (chat N)`, `already in (chat N)` or `replayed (chat N)`,
@@ -203,8 +264,8 @@ session and was stopped: this chat keeps its own". The transcript it labels
 never moves the chat's stream or rail row, and its removal ends only what
 was its own: the chat's stream, pages and rail row follow the agent it keeps
 as before. When two report one
-session (`command.session`), whatever their chats, the one that had it
-first keeps it (by its `command.s.<session>` label's time, else by when
+session (`ruddr.session`), whatever their chats, the one that had it
+first keeps it (by its `ruddr.s.<session>` label's time, else by when
 the server first saw it report the session): the other, its own chat's
 agent, is left out of the fleet and ended, its chat with it, which gets the
 line "A second agent started on this session and was stopped: chat N keeps
@@ -227,7 +288,7 @@ directories' names show), and the server checks the transcript's own `cwd`;
 Codex's rollouts are under `sessions/`, the folder in their `session_meta`.
 
 Never two agents on one session. Refused: a session with a first message;
-one a chat holds (`invalid`): a `command.s.<session>` label in hc, a chat's
+one a chat holds (`invalid`): a `ruddr.s.<session>` label in hc, a chat's
 transcript row, or the row of the chat that brings it in, which names it
 (`Chat.sessionId`) from the request on, across restarts, until that chat
 ends without its agent having run, though one whose launch hc has yet to
@@ -273,18 +334,18 @@ and its history.
 Codex reads its hooks from `~/.codex/hooks.json` only:
 `dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
 run only with the owner's OK (`hooks/README.md`). The entry runs the hook in
-`$COMMAND_HOOKS`, which the launch sets, so it reaches the service's copy or
+`$RUDDR_HOOKS`, which the launch sets, so it reaches the service's copy or
 a checkout's alike, and does nothing in a Codex the server didn't launch.
 
 ## Transcripts
 
 `lib/src/transcripts/` reads what each chat's agent wrote (SPEC §9). The
-SessionStart hook's `command.s.<session>` labels become `chat_transcript`
+SessionStart hook's `ruddr.s.<session>` labels become `chat_transcript`
 rows, brought back in line at every hc snapshot, so a `/clear` made while the
 server was away is found again. The Claude and Codex adapters turn each line
 into at most one chat item with a stable id; pages read newest first in
 windows from the end; the live tail follows the current transcript and moves
-with `command.transcript`.
+with `ruddr.transcript`.
 
 What another agent sends through hc reaches the agent wrapped, as
 `<hc from="t7 review">…</hc>` (or `from="t7"` from a terminal with no
@@ -362,7 +423,7 @@ item is cut at 4 KB, with `truncated` set.
 ## Approvals
 
 `lib/src/approvals/` holds the Allow? cards (SPEC §10). An agent's pending
-approvals are read from its terminal: one per `command.ask.<id>` the hook
+approvals are read from its terminal: one per `ruddr.ask.<id>` the hook
 set, and, for Claude only, its own dialog while hc reports it blocked on a
 permission with no ask, 2 s after it blocked (hc names the action before the
 hook's ask lands). A dialog's id is `dialog:<terminal>:<turn>`. A Codex
@@ -378,7 +439,7 @@ and a later one gets
 `alreadyAnswered` with the first. It is `done`
 once the hook's ack names it, and `expired` when the hook gave up or the ask
 is gone; an ask gone with no ack takes its unconfirmed reply with it. A dialog is answered with Enter or Esc, only while hc still reports
-it blocked at its turn, and its answer goes in `command.dialog.<turn>` before
+it blocked at its turn, and its answer goes in `ruddr.dialog.<turn>` before
 the key, so a second answer to that turn finds it; the turn and the
 terminal's chat are checked again after that write, right before the key,
 and a dialog that moved on, or a terminal no longer this server's, gets no

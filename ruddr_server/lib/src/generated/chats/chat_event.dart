@@ -10,7 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:command_server/src/generated/protocol.dart' as _iu90onvj;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_status_view.dart' as _ig4x8yqr;
 import '../agents/approval_request.dart' as _icl7p5qt;
@@ -55,27 +55,27 @@ abstract class ChatEvent
       ),
       items: jsonSerialization['items'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<List<_icynvqfu.ChatItem>>(
+          : _i9eg9cwp.Protocol().deserialize<List<_icynvqfu.ChatItem>>(
               jsonSerialization['items'],
             ),
       removedIds: jsonSerialization['removedIds'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<List<String>>(
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['removedIds'],
             ),
       status: jsonSerialization['status'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<_ig4x8yqr.AgentStatusView>(
+          : _i9eg9cwp.Protocol().deserialize<_ig4x8yqr.AgentStatusView>(
               jsonSerialization['status'],
             ),
       approvals: jsonSerialization['approvals'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<List<_icl7p5qt.ApprovalRequest>>(
+          : _i9eg9cwp.Protocol().deserialize<List<_icl7p5qt.ApprovalRequest>>(
               jsonSerialization['approvals'],
             ),
       approval: jsonSerialization['approval'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<_icl7p5qt.ApprovalRequest>(
+          : _i9eg9cwp.Protocol().deserialize<_icl7p5qt.ApprovalRequest>(
               jsonSerialization['approval'],
             ),
       approvalId: jsonSerialization['approvalId'] as String?,

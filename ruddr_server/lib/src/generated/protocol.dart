@@ -11,8 +11,8 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:command_server/src/generated/agents/agent_session.dart'
-    as _ig0kdj1f;
+import 'package:ruddr_server/src/generated/agents/agent_session.dart'
+    as _ik125d1d;
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'agents/agent_error_kind.dart' as _itog65rr;
@@ -155,7 +155,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ivp3ei8d.ApprovalRequest>?>,
           _is.getType<List<_id8excqf.ChatListRow>>,
           _is.getType<List<_id8excqf.ChatListRow>?>,
-          _is.getType<List<_ig0kdj1f.AgentSession>>,
+          _is.getType<List<_ik125d1d.AgentSession>>,
         ],
         modules: const [_isp.Protocol.new],
         classNames: const [
@@ -196,7 +196,7 @@ class Protocol extends _is.DatabaseSerializationManager
       name: 'chat',
       dartName: 'Chat',
       schema: 'public',
-      module: 'command',
+      module: 'ruddr',
       columns: [
         _isp.ColumnDefinition(
           name: 'id',
@@ -270,7 +270,7 @@ class Protocol extends _is.DatabaseSerializationManager
       name: 'chat_transcript',
       dartName: 'ChatTranscript',
       schema: 'public',
-      module: 'command',
+      module: 'ruddr',
       columns: [
         _isp.ColumnDefinition(
           name: 'id',
@@ -623,9 +623,9 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
-    if (t == List<_ig0kdj1f.AgentSession>) {
+    if (t == List<_ik125d1d.AgentSession>) {
       return (data as List)
-              .map((e) => deserialize<_ig0kdj1f.AgentSession>(e))
+              .map((e) => deserialize<_ik125d1d.AgentSession>(e))
               .toList()
           as T;
     }
@@ -683,7 +683,7 @@ class Protocol extends _is.DatabaseSerializationManager
     if (className != null) return className;
 
     if (data is Map<String, dynamic> && data['__className__'] is String) {
-      return (data['__className__'] as String).replaceFirst('command.', '');
+      return (data['__className__'] as String).replaceFirst('ruddr.', '');
     }
 
     switch (data) {
@@ -877,7 +877,7 @@ class Protocol extends _is.DatabaseSerializationManager
       targetTableDefinitions;
 
   @override
-  String getModuleName() => 'command';
+  String getModuleName() => 'ruddr';
 
   /// Maps any `Record`s known to this [Protocol] to their JSON representation
   ///

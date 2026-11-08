@@ -2,11 +2,11 @@
 @Timeout(Duration(minutes: 2))
 library;
 
-import 'package:command_server/src/hc/connection.dart';
-import 'package:command_server/src/hc/errors.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/hc/mirror.dart';
-import 'package:command_server/src/hc/terminal.dart';
+import 'package:ruddr_server/src/hc/connection.dart';
+import 'package:ruddr_server/src/hc/errors.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 import 'support/scratch_core.dart';
@@ -25,7 +25,7 @@ void main() {
     });
 
     group(
-      'when terminals are run, labelled into and out of app=command, killed and removed,',
+      'when terminals are run, labelled into and out of app=ruddr, killed and removed,',
       () {
         late HcTerminal killed;
         late HcTerminal labelledOut;
@@ -37,20 +37,20 @@ void main() {
           killed = await gateway.run(
             argv: sleeper,
             cwd: core.home,
-            labels: command,
+            labels: ruddr,
           );
           labelledOut = await gateway.run(
             argv: sleeper,
             cwd: core.home,
-            labels: command,
+            labels: ruddr,
           );
           labelledIn = await gateway.run(argv: sleeper, cwd: core.home);
           removed = await gateway.run(
             argv: sleeper,
             cwd: core.home,
-            labels: command,
+            labels: ruddr,
           );
-          await gateway.label(labelledIn.address, {'app': 'command'});
+          await gateway.label(labelledIn.address, {'app': 'ruddr'});
           await gateway.label(labelledOut.address, {'app': 'other'});
           await gateway.kill(killed.address);
           await gateway.kill(removed.address);
@@ -64,7 +64,7 @@ void main() {
           expect(comparable(gateway.terminals), comparable(snapshot));
         });
 
-        test('then it holds the terminal labelled into app=command.', () {
+        test('then it holds the terminal labelled into app=ruddr.', () {
           expect(gateway.terminals, contains(labelledIn.address));
         });
 
@@ -100,15 +100,15 @@ void main() {
         terminal = await gateway.run(
           argv: sleeper,
           cwd: core.home,
-          labels: command,
+          labels: ruddr,
         );
         final value = 'x' * 4096;
         final last = next<HcChanged>(
           gateway,
-          (change) => change.terminal.labels['command.big'] == '300$value',
+          (change) => change.terminal.labels['ruddr.big'] == '300$value',
         );
         for (var i = 1; i <= 300; i++) {
-          await gateway.label(terminal.address, {'command.big': '$i$value'});
+          await gateway.label(terminal.address, {'ruddr.big': '$i$value'});
         }
         await last;
       });
@@ -117,7 +117,7 @@ void main() {
         'then the mirror holds the last label, past the 256 KiB of initial credit.',
         () {
           expect(
-            gateway.terminals[terminal.address]!.labels['command.big'],
+            gateway.terminals[terminal.address]!.labels['ruddr.big'],
             '300${'x' * 4096}',
           );
         },
@@ -126,7 +126,7 @@ void main() {
   });
 
   group(
-    'Given a gateway following a scratch core with two command terminals and a pending approval,',
+    'Given a gateway following a scratch core with two ruddr terminals and a pending approval,',
     () {
       late ScratchCore core;
       late HcGateway gateway;
@@ -140,12 +140,12 @@ void main() {
           argv: sleeper,
           cwd: core.home,
           labels: {
-            ...command,
-            'command.ask.a1': '{"tool":"Bash","what":"printf hello"}',
+            ...ruddr,
+            'ruddr.ask.a1': '{"tool":"Bash","what":"printf hello"}',
           },
         );
         awaitingAddress = awaiting.address;
-        await gateway.run(argv: sleeper, cwd: core.home, labels: command);
+        await gateway.run(argv: sleeper, cwd: core.home, labels: ruddr);
         await until(() => gateway.terminals.length == 2);
       });
 
@@ -161,7 +161,7 @@ void main() {
           third = await gateway.run(
             argv: sleeper,
             cwd: core.home,
-            labels: command,
+            labels: ruddr,
           );
           await mark(gateway, third.address);
           snapshot = await snapshotOf(core);
@@ -181,7 +181,7 @@ void main() {
 
         test('then the pending approval survives the core restart.', () {
           expect(
-            gateway.terminals[awaitingAddress]!.labels['command.ask.a1'],
+            gateway.terminals[awaitingAddress]!.labels['ruddr.ask.a1'],
             '{"tool":"Bash","what":"printf hello"}',
           );
         });
@@ -214,7 +214,7 @@ void main() {
           run = await gateway.run(
             argv: ['cat'],
             cwd: core.home,
-            labels: {...command, 'command.chat': '1'},
+            labels: {...ruddr, 'ruddr.chat': '1'},
           );
           sent = await gateway.send(run.address, 'hello from the gateway');
           screen = await untilScreenHas(
@@ -223,14 +223,14 @@ void main() {
             'hello from the gateway',
           );
           keys = await gateway.keys(run.address, ['enter']);
-          labelled = await gateway.label(run.address, {'command.x': '1'});
+          labelled = await gateway.label(run.address, {'ruddr.x': '1'});
           got = await gateway.get(run.address);
           interrupted = await gateway.interrupt(run.address);
         });
 
         test('then run returns the live record with its labels.', () {
           expect(run.live, isTrue);
-          expect(run.labels, {'app': 'command', 'command.chat': '1'});
+          expect(run.labels, {'app': 'ruddr', 'ruddr.chat': '1'});
         });
 
         test('then send returns the turn it went in at.', () {
@@ -246,7 +246,7 @@ void main() {
         });
 
         test('then label returns the record with the new label.', () {
-          expect(labelled.labels['command.x'], '1');
+          expect(labelled.labels['ruddr.x'], '1');
         });
 
         test('then get returns the same terminal.', () {
@@ -278,7 +278,7 @@ void main() {
         final terminal = await gateway.run(
           argv: sleeper,
           cwd: core.home,
-          labels: command,
+          labels: ruddr,
         );
         killed = await gateway.kill(terminal.address);
         await gateway.rm(terminal.address);
@@ -303,7 +303,7 @@ void main() {
   });
 }
 
-const command = {'app': 'command'};
+const ruddr = {'app': 'ruddr'};
 
 const sleeper = ['sh', '-c', 'sleep 300'];
 
@@ -326,9 +326,9 @@ Future<HcGateway> followingGateway(ScratchCore core) async {
 Future<void> mark(HcGateway gateway, String address) async {
   final marked = next<HcChanged>(
     gateway,
-    (change) => change.terminal.labels['command.mark'] == 'yes',
+    (change) => change.terminal.labels['ruddr.mark'] == 'yes',
   );
-  await gateway.label(address, {'command.mark': 'yes'});
+  await gateway.label(address, {'ruddr.mark': 'yes'});
   await marked;
 }
 
@@ -361,7 +361,7 @@ Future<HcScreen> untilScreenHas(
 Future<Map<String, HcTerminal>> snapshotOf(ScratchCore core) async {
   final connection = await HcConnection.open(core.socketPath);
   try {
-    final subscription = await connection.subscribe(command);
+    final subscription = await connection.subscribe(ruddr);
     return {
       for (final terminal in subscription.terminals) terminal.address: terminal,
     };

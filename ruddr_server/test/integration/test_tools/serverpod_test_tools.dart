@@ -13,32 +13,29 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'dart:io' as _idi;
-import 'package:command_server/src/generated/agents/agent_kind.dart'
-    as _i41zq3mi;
-import 'package:command_server/src/generated/agents/agent_session.dart'
-    as _ig0kdj1f;
-import 'package:command_server/src/generated/agents/agent_view.dart'
-    as _il5qgntz;
-import 'package:command_server/src/generated/agents/bring_in_result.dart'
-    as _ikuefu3m;
-import 'package:command_server/src/generated/agents/fleet_event.dart'
-    as _iuyo31dr;
-import 'package:command_server/src/generated/agents/launch_request.dart'
-    as _ie3a2n03;
-import 'package:command_server/src/generated/agents/screen_view.dart'
-    as _ifrnmtur;
-import 'package:command_server/src/generated/approvals/approval_answer.dart'
-    as _iql0dljt;
-import 'package:command_server/src/generated/chats/chat_event.dart'
-    as _iahxu33a;
-import 'package:command_server/src/generated/chats/chat_list_event.dart'
-    as _i3dcg5vu;
-import 'package:command_server/src/generated/transcripts/chat_page.dart'
-    as _ighfacbk;
+import 'package:ruddr_server/src/generated/agents/agent_kind.dart' as _iz9qp2ye;
+import 'package:ruddr_server/src/generated/agents/agent_session.dart'
+    as _ik125d1d;
+import 'package:ruddr_server/src/generated/agents/agent_view.dart' as _ilf6m0r6;
+import 'package:ruddr_server/src/generated/agents/bring_in_result.dart'
+    as _ids4dber;
+import 'package:ruddr_server/src/generated/agents/fleet_event.dart'
+    as _ibu35xy6;
+import 'package:ruddr_server/src/generated/agents/launch_request.dart'
+    as _iu2qilf2;
+import 'package:ruddr_server/src/generated/agents/screen_view.dart'
+    as _ie7uk50v;
+import 'package:ruddr_server/src/generated/approvals/approval_answer.dart'
+    as _ia09ldd1;
+import 'package:ruddr_server/src/generated/chats/chat_event.dart' as _ifz8elbn;
+import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
+    as _ib6n52i5;
+import 'package:ruddr_server/src/generated/transcripts/chat_page.dart'
+    as _in4z0o0f;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_test/serverpod_test.dart' as _ist;
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/generated/endpoints.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/endpoints.dart';
 export 'package:serverpod_test/serverpod_test_public_exports.dart';
 
 /// Creates a new test group that takes a callback that can be used to write tests.
@@ -215,11 +212,11 @@ class _AgentsEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
-  _ida.Stream<_iuyo31dr.FleetEvent> watchFleet(
+  _ida.Stream<_ibu35xy6.FleetEvent> watchFleet(
     _ist.TestSessionBuilder sessionBuilder,
   ) {
     var _localTestStreamManager =
-        _ist.TestStreamManager<_iuyo31dr.FleetEvent>();
+        _ist.TestStreamManager<_ibu35xy6.FleetEvent>();
     _ist.callStreamFunctionAndHandleExceptions(
       () async {
         var _localUniqueSession =
@@ -247,9 +244,9 @@ class _AgentsEndpoint {
     return _localTestStreamManager.outputStreamController.stream;
   }
 
-  _ida.Future<_il5qgntz.AgentView> launch(
+  _ida.Future<_ilf6m0r6.AgentView> launch(
     _ist.TestSessionBuilder sessionBuilder,
-    _ie3a2n03.LaunchRequest request,
+    _iu2qilf2.LaunchRequest request,
   ) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -270,7 +267,7 @@ class _AgentsEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<_il5qgntz.AgentView>);
+                as _ida.Future<_ilf6m0r6.AgentView>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -278,9 +275,9 @@ class _AgentsEndpoint {
     });
   }
 
-  _ida.Future<_ikuefu3m.BringInResult> bringIn(
+  _ida.Future<_ids4dber.BringInResult> bringIn(
     _ist.TestSessionBuilder sessionBuilder,
-    _ie3a2n03.LaunchRequest request,
+    _iu2qilf2.LaunchRequest request,
   ) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -301,7 +298,7 @@ class _AgentsEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<_ikuefu3m.BringInResult>);
+                as _ida.Future<_ids4dber.BringInResult>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -309,9 +306,9 @@ class _AgentsEndpoint {
     });
   }
 
-  _ida.Future<List<_ig0kdj1f.AgentSession>> sessions(
+  _ida.Future<List<_ik125d1d.AgentSession>> sessions(
     _ist.TestSessionBuilder sessionBuilder,
-    _i41zq3mi.AgentKind kind,
+    _iz9qp2ye.AgentKind kind,
     String folder,
   ) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
@@ -336,7 +333,7 @@ class _AgentsEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<List<_ig0kdj1f.AgentSession>>);
+                as _ida.Future<List<_ik125d1d.AgentSession>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -412,7 +409,7 @@ class _AgentsEndpoint {
     });
   }
 
-  _ida.Future<_ifrnmtur.ScreenView> screen(
+  _ida.Future<_ie7uk50v.ScreenView> screen(
     _ist.TestSessionBuilder sessionBuilder,
     String agentId,
   ) async {
@@ -435,7 +432,7 @@ class _AgentsEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<_ifrnmtur.ScreenView>);
+                as _ida.Future<_ie7uk50v.ScreenView>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -520,7 +517,7 @@ class _ApprovalsEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
-  _ida.Future<_iql0dljt.ApprovalAnswer> answer(
+  _ida.Future<_ia09ldd1.ApprovalAnswer> answer(
     _ist.TestSessionBuilder sessionBuilder,
     String approvalId,
     bool allow, {
@@ -549,7 +546,7 @@ class _ApprovalsEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<_iql0dljt.ApprovalAnswer>);
+                as _ida.Future<_ia09ldd1.ApprovalAnswer>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -568,7 +565,7 @@ class _ChatEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
-  _ida.Future<_ighfacbk.ChatPage> page(
+  _ida.Future<_in4z0o0f.ChatPage> page(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId, {
     String? before,
@@ -595,7 +592,7 @@ class _ChatEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<_ighfacbk.ChatPage>);
+                as _ida.Future<_in4z0o0f.ChatPage>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -603,11 +600,11 @@ class _ChatEndpoint {
     });
   }
 
-  _ida.Stream<_iahxu33a.ChatEvent> watch(
+  _ida.Stream<_ifz8elbn.ChatEvent> watch(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
   ) {
-    var _localTestStreamManager = _ist.TestStreamManager<_iahxu33a.ChatEvent>();
+    var _localTestStreamManager = _ist.TestStreamManager<_ifz8elbn.ChatEvent>();
     _ist.callStreamFunctionAndHandleExceptions(
       () async {
         var _localUniqueSession =
@@ -646,11 +643,11 @@ class _ChatsEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
-  _ida.Stream<_i3dcg5vu.ChatListEvent> watchList(
+  _ida.Stream<_ib6n52i5.ChatListEvent> watchList(
     _ist.TestSessionBuilder sessionBuilder,
   ) {
     var _localTestStreamManager =
-        _ist.TestStreamManager<_i3dcg5vu.ChatListEvent>();
+        _ist.TestStreamManager<_ib6n52i5.ChatListEvent>();
     _ist.callStreamFunctionAndHandleExceptions(
       () async {
         var _localUniqueSession =

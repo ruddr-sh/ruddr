@@ -10,12 +10,12 @@ import 'widgets/system_bars.dart';
 import 'widgets/touch_target.dart';
 
 /// The app's name, in its title bar and its runners.
-const appName = 'Command';
+const appName = 'Ruddr';
 
 /// The app. Its theme follows the system's, and every colour cross-fades when
 /// the system's turns.
-class CommandApp extends StatelessWidget {
-  const CommandApp({super.key});
+class RuddrApp extends StatelessWidget {
+  const RuddrApp({super.key});
 
   @override
   Widget build(BuildContext context) {

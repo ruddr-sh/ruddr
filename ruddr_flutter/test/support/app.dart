@@ -1,14 +1,14 @@
 import 'package:clock/clock.dart';
-import 'package:command_flutter/src/app.dart';
-import 'package:command_flutter/src/backend/backend.dart';
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/shell.dart';
-import 'package:command_flutter/src/shell/new_chat.dart';
-import 'package:command_flutter/src/shell/open_chat.dart';
-import 'package:command_flutter/src/shell/time.dart';
-import 'package:command_flutter/src/shell/window_frame.dart';
-import 'package:command_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell.dart';
+import 'package:ruddr_flutter/src/shell/new_chat.dart';
+import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -32,7 +32,7 @@ Future<void> pumpApp(
         clockProvider.overrideWithValue(clock ?? drawingClock()),
         if (seeds != null) seedProvider.overrideWithValue(seeds),
       ],
-      child: const CommandApp(),
+      child: const RuddrApp(),
     ),
   );
   // The backend's first list arrives after the first frame.

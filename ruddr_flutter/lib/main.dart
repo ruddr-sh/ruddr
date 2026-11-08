@@ -8,9 +8,9 @@ import 'src/backend/server_address.dart';
 import 'src/backend/server_backend.dart';
 import 'src/shell/window_frame.dart';
 
-/// The server the build names with `--dart-define=COMMAND_SERVER=<url>`, or
+/// The server the build names with `--dart-define=RUDDR_SERVER=<url>`, or
 /// none.
-const definedServer = String.fromEnvironment('COMMAND_SERVER');
+const definedServer = String.fromEnvironment('RUDDR_SERVER');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,7 +32,7 @@ Future<void> main() async {
         backendProvider.overrideWithValue(ServerBackend.at(server)),
         windowFrameProvider.overrideWithValue(frame),
       ],
-      child: const CommandApp(),
+      child: const RuddrApp(),
     ),
   );
 }

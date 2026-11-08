@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/approvals/approval_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/approvals/approval_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -34,7 +34,7 @@ void main() {
             earlier.core.holdSubscribeReply = true;
             agents = AgentService(
               gateway: HcGateway(socketPath: earlier.core.socketPath),
-              hooksDirectory: '/srv/command/hooks',
+              hooksDirectory: '/srv/ruddr/hooks',
               withSession: <T>(action) => action(sessionBuilder.build()),
             );
             addTearDown(agents.close);

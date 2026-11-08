@@ -10,7 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:command_server/src/generated/protocol.dart' as _iu90onvj;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../transcripts/chat_item.dart' as _icynvqfu;
 
@@ -29,7 +29,7 @@ abstract class ChatPage
 
   factory ChatPage.fromJson(Map<String, dynamic> jsonSerialization) {
     return ChatPage(
-      items: _iu90onvj.Protocol().deserialize<List<_icynvqfu.ChatItem>>(
+      items: _i9eg9cwp.Protocol().deserialize<List<_icynvqfu.ChatItem>>(
         jsonSerialization['items'],
       ),
       before: jsonSerialization['before'] as String?,

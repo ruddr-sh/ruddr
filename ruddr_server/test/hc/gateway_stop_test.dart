@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_core.dart';

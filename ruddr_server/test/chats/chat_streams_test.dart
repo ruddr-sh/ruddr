@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/services.dart';
-import 'package:command_server/src/transcripts/claude_adapter.dart';
-import 'package:command_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
+import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -273,8 +273,8 @@ void main() {
       setUpAll(() async {
         world = await ChatWorld.start(sessionBuilder);
         agent = await world.launch();
-        CommandServices.chats = world.streams;
-        addTearDown(() => CommandServices.chats = null);
+        RuddrServices.chats = world.streams;
+        addTearDown(() => RuddrServices.chats = null);
       });
 
       test(

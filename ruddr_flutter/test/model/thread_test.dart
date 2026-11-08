@@ -1,5 +1,5 @@
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// What [entry] draws, by the ids of its items: a bubble, yours or the

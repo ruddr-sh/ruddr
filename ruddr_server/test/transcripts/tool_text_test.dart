@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/transcripts/claude_adapter.dart';
-import 'package:command_server/src/transcripts/codex_adapter.dart';
-import 'package:command_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/transcripts/codex_adapter.dart';
+import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
 /// A tool's text in a chat item is cut at 4 KB, with a truncated mark.

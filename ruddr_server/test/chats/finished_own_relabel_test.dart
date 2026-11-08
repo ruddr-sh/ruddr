@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import 'support/chat_world.dart';
@@ -45,9 +45,9 @@ void main() {
                 final later = await world.agents.gateway.run(
                   argv: ['claude'],
                   labels: {
-                    'app': 'command',
-                    'command.agent': 'claude',
-                    'command.chat': '${own.chatId}',
+                    'app': 'ruddr',
+                    'ruddr.agent': 'claude',
+                    'ruddr.chat': '${own.chatId}',
                   },
                 );
                 final path = '${(await scratchFolder()).path}/later.jsonl';

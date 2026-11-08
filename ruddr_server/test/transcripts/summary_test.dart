@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:command_server/src/transcripts/claude_adapter.dart';
-import 'package:command_server/src/transcripts/codex_adapter.dart';
-import 'package:command_server/src/transcripts/pager.dart';
-import 'package:command_server/src/transcripts/summary.dart';
+import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/transcripts/codex_adapter.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
 
 import 'support/fixtures.dart';

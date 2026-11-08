@@ -1,5 +1,5 @@
-import 'package:command_flutter/src/widgets/chips.dart';
-import 'package:command_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

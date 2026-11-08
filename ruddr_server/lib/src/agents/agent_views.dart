@@ -2,9 +2,9 @@ import '../approvals/pending_approvals.dart';
 import '../generated/protocol.dart';
 import '../hc/terminal.dart';
 
-/// The chat a command terminal belongs to, from its `command.chat` label.
+/// The chat a ruddr terminal belongs to, from its `ruddr.chat` label.
 int? chatIdOf(HcTerminal terminal) =>
-    int.tryParse(terminal.labels['command.chat'] ?? '');
+    int.tryParse(terminal.labels['ruddr.chat'] ?? '');
 
 /// [terminal] as the fleet shows it, in chat [chatId], at [now]. An agent
 /// with no status [attentionAfter] after launch has stopped (SPEC §8.3);
@@ -21,7 +21,7 @@ AgentView agentViewOf(
 }) => AgentView(
   id: terminal.address,
   chatId: chatId,
-  kind: AgentKind.fromJson(terminal.labels['command.agent'] ?? ''),
+  kind: AgentKind.fromJson(terminal.labels['ruddr.agent'] ?? ''),
   cwd: terminal.cwd,
   live: terminal.live,
   status: switch (terminal.status) {

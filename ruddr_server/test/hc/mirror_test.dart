@@ -1,13 +1,13 @@
-import 'package:command_server/src/hc/mirror.dart';
-import 'package:command_server/src/hc/notification.dart';
-import 'package:command_server/src/hc/terminal.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/hc/notification.dart';
+import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_core.dart' show terminalRecord;
 
 HcTerminal terminal(
   String address, {
-  Map<String, String> labels = const {'app': 'command'},
+  Map<String, String> labels = const {'app': 'ruddr'},
   Map<String, Object?>? status,
   int turn = 0,
 }) => HcTerminal.fromJson(
@@ -19,11 +19,11 @@ HcEvent hcEvent(int seq, String type, String terminal, [Object? data]) =>
 
 void main() {
   test(
-    'Given a snapshot with a command terminal and one labelled otherwise, '
+    'Given a snapshot with a ruddr terminal and one labelled otherwise, '
     'when the mirror takes it, '
-    'then it holds only the command terminal.',
+    'then it holds only the ruddr terminal.',
     () {
-      final mirror = HcMirror({'app': 'command'});
+      final mirror = HcMirror({'app': 'ruddr'});
 
       mirror.replace(5, [
         terminal('t1'),
@@ -38,7 +38,7 @@ void main() {
     late HcMirror mirror;
 
     setUp(() {
-      mirror = HcMirror({'app': 'command'}, nowMs: () => 99);
+      mirror = HcMirror({'app': 'ruddr'}, nowMs: () => 99);
       mirror.replace(10, [
         terminal('t1', status: {'state': 'idle'}),
       ]);
@@ -50,12 +50,12 @@ void main() {
       () {
         final change = mirror.apply(
           hcEvent(10, 'labels', 't1', {
-            'labels': {'app': 'command', 'command.ask.a1': '{}'},
+            'labels': {'app': 'ruddr', 'ruddr.ask.a1': '{}'},
           }),
         );
 
         expect(change, isNull);
-        expect(mirror.terminals['t1']!.labels, {'app': 'command'});
+        expect(mirror.terminals['t1']!.labels, {'app': 'ruddr'});
       },
     );
 
@@ -116,21 +116,21 @@ void main() {
         mirror.apply(
           hcEvent(11, 'labels', 't1', {
             'labels': {
-              'app': 'command',
-              'command.ask.a1': '{"tool":"Bash","what":"ls"}',
+              'app': 'ruddr',
+              'ruddr.ask.a1': '{"tool":"Bash","what":"ls"}',
             },
           }),
         );
 
         expect(mirror.terminals['t1']!.labels, {
-          'app': 'command',
-          'command.ask.a1': '{"tool":"Bash","what":"ls"}',
+          'app': 'ruddr',
+          'ruddr.ask.a1': '{"tool":"Bash","what":"ls"}',
         });
       },
     );
 
     test(
-      'when a labels event takes app=command off t1, '
+      'when a labels event takes app=ruddr off t1, '
       'then t1 leaves the mirror as removed.',
       () {
         final change = mirror.apply(
@@ -150,15 +150,15 @@ void main() {
       () {
         final change = mirror.apply(
           hcEvent(11, 'labels', 't2', {
-            'labels': {'app': 'command', 'command.chat': '4'},
+            'labels': {'app': 'ruddr', 'ruddr.chat': '4'},
             'record': terminalRecord('t2', labels: {'app': 'other'}),
           }),
         );
 
         expect(change, isA<HcAdded>());
         expect(mirror.terminals['t2']!.labels, {
-          'app': 'command',
-          'command.chat': '4',
+          'app': 'ruddr',
+          'ruddr.chat': '4',
         });
       },
     );
@@ -288,7 +288,7 @@ void main() {
     late HcMirror mirror;
 
     setUp(() {
-      mirror = HcMirror({'app': 'command'});
+      mirror = HcMirror({'app': 'ruddr'});
       mirror.replace(900, [terminal('t1'), terminal('t2')]);
     });
 
@@ -319,7 +319,7 @@ void main() {
     late HcMirror mirror;
 
     setUp(() {
-      mirror = HcMirror({'app': 'command'});
+      mirror = HcMirror({'app': 'ruddr'});
       mirror.replace(20, [terminal('t1'), terminal('t2')]);
     });
 

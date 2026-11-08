@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/timer_gate.dart';
@@ -32,7 +32,7 @@ void main() {
           final labels = params['labels'];
           if (method == 'terminal.label' &&
               labels is Map &&
-              labels.containsKey('command.reply.$request')) {
+              labels.containsKey('ruddr.reply.$request')) {
             taken.complete();
             return FakeHcCore.noReply;
           }
@@ -60,10 +60,9 @@ void main() {
         setUpAll(() async {
           final changed = next<HcChanged>(
             world.agents.gateway,
-            (event) =>
-                !event.terminal.labels.containsKey('command.ask.$request'),
+            (event) => !event.terminal.labels.containsKey('ruddr.ask.$request'),
           );
-          world.terminals.label(agent.id, {'command.ask.$request': ''});
+          world.terminals.label(agent.id, {'ruddr.ask.$request': ''});
           await changed;
           kept = world.approvals.unconfirmedReplies;
           later = await world.approvals.answer(request, allow: false);

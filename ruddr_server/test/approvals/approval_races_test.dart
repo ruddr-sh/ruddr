@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -158,19 +158,19 @@ void main() {
             now = DateTime.fromMillisecondsSinceEpoch(workedAt).add(
               const Duration(seconds: 2),
             );
-            world.terminals.label(agent.id, {'command.source': 'startup'});
+            world.terminals.label(agent.id, {'ruddr.source': 'startup'});
             await until(
               () =>
                   world
                       .agents
                       .gateway
                       .terminals[agent.id]!
-                      .labels['command.source'] ==
+                      .labels['ruddr.source'] ==
                   'startup',
             );
 
             expect(world.pendingIds(agent.id), [id]);
-            expect(world.labelsOf(agent.id, id).keys, ['command.ask.$id']);
+            expect(world.labelsOf(agent.id, id).keys, ['ruddr.ask.$id']);
           },
         );
       },
@@ -287,7 +287,7 @@ void main() {
               final record = world.terminals.records[agent.id]!;
               record['labels'] = {
                 ...(record['labels'] as Map).cast<String, String>(),
-                'command.chat': '987654321',
+                'ruddr.chat': '987654321',
               };
             }
             return normal(method, params);
@@ -322,8 +322,8 @@ void main() {
           await first.stop();
           await until(() => first.core.subscribers.isEmpty);
           first.terminals.label(agent.id, {
-            'command.ack.$id': 'allow',
-            'command.ask.$id': '',
+            'ruddr.ack.$id': 'allow',
+            'ruddr.ask.$id': '',
           });
           await Future<void>.delayed(ApprovalWorld.dialogAfter * 2);
         });
@@ -396,25 +396,25 @@ void main() {
             final workedAt =
                 world.agents.gateway.terminals[agent.id]!.statusMs!;
             world.terminals.label(agent.id, {
-              'command.ack.$id': 'allow',
-              'command.ask.$id': '',
-              'command.reply.$id': '',
+              'ruddr.ack.$id': 'allow',
+              'ruddr.ask.$id': '',
+              'ruddr.reply.$id': '',
             });
             await until(
               () => !world.agents.gateway.terminals[agent.id]!.labels
-                  .containsKey('command.ask.$id'),
+                  .containsKey('ruddr.ask.$id'),
             );
             now = DateTime.fromMillisecondsSinceEpoch(workedAt).add(
               const Duration(seconds: 2),
             );
-            world.terminals.label(agent.id, {'command.source': 'startup'});
+            world.terminals.label(agent.id, {'ruddr.source': 'startup'});
             await until(
               () =>
                   world
                       .agents
                       .gateway
                       .terminals[agent.id]!
-                      .labels['command.source'] ==
+                      .labels['ruddr.source'] ==
                   'startup',
             );
             final later = await world.approvals.answer(id, allow: false);
@@ -447,7 +447,7 @@ void main() {
                   .agents
                   .gateway
                   .terminals[agent.id]
-                  ?.labels['command.reply.$id'] ==
+                  ?.labels['ruddr.reply.$id'] ==
               'allow',
         );
         await world.core.down();
@@ -463,10 +463,10 @@ void main() {
           final labels =
               {
                   ...(record['labels'] as Map).cast<String, String>(),
-                  'command.ack.$id': 'allow',
+                  'ruddr.ack.$id': 'allow',
                 }
-                ..remove('command.ask.$id')
-                ..remove('command.reply.$id');
+                ..remove('ruddr.ask.$id')
+                ..remove('ruddr.reply.$id');
           record['labels'] = labels;
           await world.core.restart(
             seq: 0,

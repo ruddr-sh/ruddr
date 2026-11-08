@@ -1,4 +1,4 @@
-import 'package:command_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -162,7 +162,7 @@ class StartedServer {
   }) async {
     final package = Directory.current.path;
     final executable = await compiledServer(target: entrypoint);
-    final directory = await Directory.systemTemp.createTemp('command_server.');
+    final directory = await Directory.systemTemp.createTemp('ruddr_server.');
     Process? process;
     try {
       await Directory('${directory.path}/config').create();
@@ -186,7 +186,7 @@ class StartedServer {
                 entry.key != 'CODEX_HOME')
               entry.key: entry.value,
           'SERVERPOD_API_SERVER_PORT': '0',
-          'SERVERPOD_SERVICE_SECRET': 'command-test-only-service-secret',
+          'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
           // A scratch HOME: the server reads Claude's settings there, never
           // the owner's (SPEC §9.1).
           'HOME': '${directory.path}/home',

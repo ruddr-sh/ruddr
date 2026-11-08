@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/transcripts/adapter.dart';
-import 'package:command_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
 /// The path of the probe fixture [name], such as `claude/main.jsonl`

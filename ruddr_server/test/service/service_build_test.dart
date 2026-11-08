@@ -49,10 +49,10 @@ void main() {
           'install failed: ${installed.stdout}${installed.stderr}',
         );
       }
-      serviceDir = '${root.path}/data/command';
+      serviceDir = '${root.path}/data/ruddr';
       unit = {
         for (final line in File(
-          '${root.path}/config/systemd/user/command-server.service',
+          '${root.path}/config/systemd/user/ruddr-server.service',
         ).readAsLinesSync())
           if (line.indexOf('=') case final at
               when at > 0 && !line.startsWith('#'))
@@ -177,7 +177,7 @@ void main() {
             files,
             containsAll([
               'bundle',
-              'command.db',
+              'ruddr.db',
               'config',
               'hooks',
               'migrations',

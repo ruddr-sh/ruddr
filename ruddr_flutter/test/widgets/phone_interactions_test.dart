@@ -1,8 +1,8 @@
 import 'dart:ui' show SemanticsAction;
 
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/widgets/buttons.dart';
-import 'package:command_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

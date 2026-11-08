@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command_server/src/transcripts/file_tail.dart';
+import 'package:ruddr_server/src/transcripts/file_tail.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';

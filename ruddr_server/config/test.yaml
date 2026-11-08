@@ -7,7 +7,7 @@ apiServer:
   publicScheme: http
 
 database:
-  filePath: command_test.db
+  filePath: ruddr_test.db
 
 sessionLogs:
   persistentEnabled: false

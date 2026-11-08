@@ -10,7 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:command_client/src/protocol/protocol.dart' as _ii6av8z2;
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_view.dart' as _i32tk0i2;
 import '../agents/bring_in_outcome.dart' as _ikfrlpq4;
@@ -34,7 +34,7 @@ abstract class BringInResult
       outcome: _ikfrlpq4.BringInOutcome.fromJson(
         (jsonSerialization['outcome'] as String),
       ),
-      agent: _ii6av8z2.Protocol().deserialize<_i32tk0i2.AgentView>(
+      agent: _iiuo4gst.Protocol().deserialize<_i32tk0i2.AgentView>(
         jsonSerialization['agent'],
       ),
     );

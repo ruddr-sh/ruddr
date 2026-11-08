@@ -468,7 +468,7 @@ class _CardFoot extends ConsumerWidget {
           FlutterErrorDetails(
             exception: error,
             stack: stack,
-            library: 'command',
+            library: 'ruddr',
             context: ErrorDescription('while answering an Allow?'),
           ),
         );

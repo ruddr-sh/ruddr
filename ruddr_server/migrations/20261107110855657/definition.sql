@@ -347,10 +347,10 @@ INSERT INTO "serverpod_sqlite_schema" VALUES
     ('serverpod_session_log', 'touched', 'timestampWithoutTimeZone', NULL);
 
 --
--- MIGRATION VERSION FOR command
+-- MIGRATION VERSION FOR ruddr
 --
 INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
-    VALUES ('command', '20261107110855657', (unixepoch('now', 'subsecond') * 1000))
+    VALUES ('ruddr', '20261107110855657', (unixepoch('now', 'subsecond') * 1000))
     ON CONFLICT ("module")
     DO UPDATE SET "version" = '20261107110855657', "timestamp" = (unixepoch('now', 'subsecond') * 1000);
 

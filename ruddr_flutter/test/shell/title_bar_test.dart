@@ -1,6 +1,6 @@
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/shell/title_bar.dart';
-import 'package:command_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/title_bar.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +28,7 @@ void main() {
       find.descendant(of: find.byType(TitleBar), matching: find.byType(Text)),
     );
 
-    expect(titles.map((title) => title.data), ['Command']);
+    expect(titles.map((title) => title.data), ['Ruddr']);
   });
 
   group('Given a desktop window,', () {
@@ -46,7 +46,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final chat = tester.getTopLeft(inTitleBar('Search · Larch'));
-      final app = tester.getTopLeft(inTitleBar('Command'));
+      final app = tester.getTopLeft(inTitleBar('Ruddr'));
       expect(chat.dx, lessThan(app.dx));
     });
 
@@ -125,7 +125,7 @@ void main() {
       final frame = FakeFrame();
       await pumpApp(tester, frame: frame);
 
-      await tester.drag(inTitleBar('Command'), const Offset(120, 40));
+      await tester.drag(inTitleBar('Ruddr'), const Offset(120, 40));
       await tester.pumpAndSettle();
 
       expect(frame.calls, [FrameCall.startDragging]);
@@ -138,9 +138,9 @@ void main() {
       final frame = FakeFrame();
       await pumpApp(tester, frame: frame);
 
-      await tester.tap(inTitleBar('Command'));
+      await tester.tap(inTitleBar('Ruddr'));
       await tester.pump(kDoubleTapMinTime);
-      await tester.tap(inTitleBar('Command'));
+      await tester.tap(inTitleBar('Ruddr'));
       await tester.pumpAndSettle();
 
       expect(frame.calls, [FrameCall.toggleMaximized]);

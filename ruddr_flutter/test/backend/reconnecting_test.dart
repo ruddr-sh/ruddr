@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
-import 'package:command_client/command_client.dart' as wire;
-import 'package:command_flutter/src/backend/reconnecting.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A server stream the test drives, opened anew each time it is asked for.

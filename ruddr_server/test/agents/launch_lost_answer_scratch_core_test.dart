@@ -4,9 +4,9 @@ library;
 
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/losing_proxy.dart';
@@ -93,7 +93,7 @@ void main() {
               // The core's own snapshot after the reconnect.
               terminalsOfTheChat = [
                 for (final terminal in agents.gateway.terminals.values)
-                  if (terminal.labels['command.chat'] == '${chat.id}')
+                  if (terminal.labels['ruddr.chat'] == '${chat.id}')
                     terminal.address,
               ];
             });

@@ -13,7 +13,7 @@
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// One transcript a chat's agent wrote (SPEC §9.1): a session it started,
-/// resumed, cleared into or compacted, from its `command.s.<session>` label.
+/// resumed, cleared into or compacted, from its `ruddr.s.<session>` label.
 abstract class ChatTranscript
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ChatTranscript._({

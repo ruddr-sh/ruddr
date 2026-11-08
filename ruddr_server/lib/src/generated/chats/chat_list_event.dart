@@ -10,7 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:command_server/src/generated/protocol.dart' as _iu90onvj;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../chats/chat_list_event_kind.dart' as _iy8x36s4;
 import '../chats/chat_list_row.dart' as _ir2wytmm;
@@ -40,12 +40,12 @@ abstract class ChatListEvent
       ),
       rows: jsonSerialization['rows'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<List<_ir2wytmm.ChatListRow>>(
+          : _i9eg9cwp.Protocol().deserialize<List<_ir2wytmm.ChatListRow>>(
               jsonSerialization['rows'],
             ),
       row: jsonSerialization['row'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<_ir2wytmm.ChatListRow>(
+          : _i9eg9cwp.Protocol().deserialize<_ir2wytmm.ChatListRow>(
               jsonSerialization['row'],
             ),
       chatId: jsonSerialization['chatId'] as int?,

@@ -1,8 +1,8 @@
-import 'package:command_flutter/src/backend/backend.dart';
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/model/thread.dart';
-import 'package:command_flutter/src/shell/thread_state.dart';
-import 'package:command_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/thread_state.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

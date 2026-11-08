@@ -4,9 +4,9 @@ library;
 
 import 'dart:io';
 
-import 'package:command_flutter/src/backend/server_api.dart';
-import 'package:command_flutter/src/backend/server_backend.dart';
-import 'package:command_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/backend/server_api.dart';
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_agents.dart';

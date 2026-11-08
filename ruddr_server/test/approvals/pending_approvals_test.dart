@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:command_server/src/approvals/pending_approvals.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/terminal.dart';
+import 'package:ruddr_server/src/approvals/pending_approvals.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 /// 2026-11-07 08:00:00 UTC.
@@ -22,9 +22,9 @@ HcTerminal terminal({
   address: 't7',
   state: state,
   labels: {
-    'app': 'command',
-    'command.agent': 'claude',
-    'command.chat': '1',
+    'app': 'ruddr',
+    'ruddr.agent': 'claude',
+    'ruddr.chat': '1',
     ...labels,
   },
   status: status,
@@ -48,7 +48,7 @@ void main() {
 
     setUpAll(() {
       input = terminal(
-        labels: {'command.ask.$askId': ask('Bash', 'ls -la')},
+        labels: {'ruddr.ask.$askId': ask('Bash', 'ls -la')},
         status: permission,
       );
     });
@@ -92,8 +92,8 @@ void main() {
       final approvals = approvalsOf(
         terminal(
           labels: {
-            'command.ask.$askId': ask('Write', '/work/b.txt'),
-            'command.ask.$older': ask('Bash', 'ls'),
+            'ruddr.ask.$askId': ask('Write', '/work/b.txt'),
+            'ruddr.ask.$older': ask('Bash', 'ls'),
           },
           status: permission,
         ),
@@ -111,7 +111,7 @@ void main() {
     'then its card shows the label as it is, with an unknown tool.',
     () {
       final approvals = approvalsOf(
-        terminal(labels: {'command.ask.$askId': 'run it?'}),
+        terminal(labels: {'ruddr.ask.$askId': 'run it?'}),
         now: blockedAt,
         dialogAfter: after,
       );
@@ -131,7 +131,7 @@ void main() {
       final approvals = approvalsOf(
         terminal(
           state: 'finished',
-          labels: {'command.ask.$askId': ask('Bash', 'ls -la')},
+          labels: {'ruddr.ask.$askId': ask('Bash', 'ls -la')},
         ),
         now: blockedAt,
         dialogAfter: after,
@@ -192,7 +192,7 @@ void main() {
     'then it has none: Claude is moving on.',
     () {
       final approvals = approvalsOf(
-        terminal(labels: {'command.ack.$askId': 'allow'}, status: permission),
+        terminal(labels: {'ruddr.ack.$askId': 'allow'}, status: permission),
         now: blockedAt.add(const Duration(minutes: 5)),
         dialogAfter: after,
       );
@@ -209,8 +209,8 @@ void main() {
       final approvals = approvalsOf(
         terminal(
           labels: {
-            'command.ack.a1794038400100000000': 'allow',
-            'command.ack.$askId': 'expired',
+            'ruddr.ack.a1794038400100000000': 'allow',
+            'ruddr.ack.$askId': 'expired',
           },
           status: permission,
         ),

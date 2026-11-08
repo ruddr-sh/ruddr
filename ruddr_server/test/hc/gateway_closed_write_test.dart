@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:command_server/src/hc/frame.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/frame.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_core.dart';

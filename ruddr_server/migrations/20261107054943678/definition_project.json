@@ -1,7 +1,7 @@
 {
   "__className__": "serverpod.DatabaseDefinition",
   "schemaVersion": 2,
-  "moduleName": "command",
+  "moduleName": "ruddr",
   "tables": [],
   "installedModules": [
     {

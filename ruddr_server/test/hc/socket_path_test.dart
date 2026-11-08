@@ -1,4 +1,4 @@
-import 'package:command_server/src/hc/socket_path.dart';
+import 'package:ruddr_server/src/hc/socket_path.dart';
 import 'package:test/test.dart';
 
 void main() {

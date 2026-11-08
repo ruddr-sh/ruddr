@@ -1,4 +1,4 @@
-import 'package:command_client/command_client.dart' as wire;
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 /// The server's endpoints the app calls (SPEC §12.3), as one interface, so
 /// that a test can stand in for the server.

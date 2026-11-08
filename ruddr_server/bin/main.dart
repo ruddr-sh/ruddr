@@ -1,4 +1,4 @@
-import 'package:command_server/server.dart';
+import 'package:ruddr_server/server.dart';
 
 /// Starts the server. `--mode development` (the default) serves on
 /// 127.0.0.1:8740.

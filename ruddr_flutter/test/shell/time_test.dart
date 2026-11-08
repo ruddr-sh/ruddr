@@ -1,4 +1,4 @@
-import 'package:command_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

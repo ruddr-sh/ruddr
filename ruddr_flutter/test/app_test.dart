@@ -1,5 +1,5 @@
-import 'package:command_flutter/src/shell.dart';
-import 'package:command_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/shell.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

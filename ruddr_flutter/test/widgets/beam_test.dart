@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:command_flutter/src/widgets/beam.dart';
+import 'package:ruddr_flutter/src/widgets/beam.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Where a beam's parts sit, as the page's script computes them.
@@ -120,7 +120,7 @@ void main() {
   test('Given a project the page doesn\'t name, '
       'when its avatars\' colours are looked up, '
       'then they are herdr\'s teal.', () {
-    final colors = AvatarPalettes.of('command');
+    final colors = AvatarPalettes.of('ruddr');
 
     expect(colors, AvatarPalettes.herdr);
   });

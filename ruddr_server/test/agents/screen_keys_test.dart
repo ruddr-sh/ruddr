@@ -1,4 +1,4 @@
-import 'package:command_server/src/agents/screen_keys.dart';
+import 'package:ruddr_server/src/agents/screen_keys.dart';
 import 'package:test/test.dart';
 
 void main() {

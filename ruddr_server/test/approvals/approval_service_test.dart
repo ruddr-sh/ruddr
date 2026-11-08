@@ -1,5 +1,5 @@
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/services.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -38,7 +38,7 @@ void main() {
 
         test('then the server wrote the reply once.', () {
           expect(world.repliesWritten, [
-            (agent.id, 'command.reply.$id', 'allow'),
+            (agent.id, 'ruddr.reply.$id', 'allow'),
           ]);
         });
 
@@ -49,7 +49,7 @@ void main() {
         test(
           'then the hook\'s ack stays while Claude is still blocked, so no dialog card shows in its place.',
           () {
-            expect(world.labelsOf(agent.id, id), {'command.ack.$id': 'allow'});
+            expect(world.labelsOf(agent.id, id), {'ruddr.ack.$id': 'allow'});
           },
         );
 
@@ -108,7 +108,7 @@ void main() {
 
           test('then only the first answer reached hc.', () {
             expect(world.repliesWritten, [
-              (agent.id, 'command.reply.$id', 'allow'),
+              (agent.id, 'ruddr.reply.$id', 'allow'),
             ]);
           });
         },
@@ -132,7 +132,7 @@ void main() {
 
         setUpAll(() async {
           world.terminals.onLabel = (terminal, labels) {
-            if (labels['command.reply.$id']?.isNotEmpty ?? false) {
+            if (labels['ruddr.reply.$id']?.isNotEmpty ?? false) {
               world.hookGivesUp(terminal, id);
             }
           };
@@ -227,7 +227,7 @@ void main() {
           });
 
           test('then hc still holds only the first reply.', () {
-            expect(first.labelsOf(agent.id, id)['command.reply.$id'], 'allow');
+            expect(first.labelsOf(agent.id, id)['ruddr.reply.$id'], 'allow');
           });
 
           group(
@@ -237,9 +237,9 @@ void main() {
 
               setUpAll(() async {
                 first.terminals.label(agent.id, {
-                  'command.ack.$id': 'allow',
-                  'command.ask.$id': '',
-                  'command.reply.$id': '',
+                  'ruddr.ack.$id': 'allow',
+                  'ruddr.ask.$id': '',
+                  'ruddr.reply.$id': '',
                 });
                 await until(() => second.pendingIds(agent.id).isEmpty);
                 later = await second.approvals.answer(id, allow: false);
@@ -278,9 +278,9 @@ void main() {
           await first.stop();
           await until(() => first.core.subscribers.isEmpty);
           first.terminals.label(agent.id, {
-            'command.ack.$id': 'allow',
-            'command.ask.$id': '',
-            'command.reply.$id': '',
+            'ruddr.ack.$id': 'allow',
+            'ruddr.ask.$id': '',
+            'ruddr.reply.$id': '',
           });
           first.terminals.status(agent.id, 'working');
         });
@@ -476,10 +476,10 @@ void main() {
         setUpAll(() async {
           world = await ApprovalWorld.start(sessionBuilder);
           final labels = {
-            'app': 'command',
-            'command.chat': '987654321',
-            'command.reply.a1': 'allow',
-            'command.ask.a2': '{"tool":"Bash","what":"ls"}',
+            'app': 'ruddr',
+            'ruddr.chat': '987654321',
+            'ruddr.reply.a1': 'allow',
+            'ruddr.ask.a2': '{"tool":"Bash","what":"ls"}',
           };
           final record = terminalRecord('t90', labels: labels);
           world.terminals.records['t90'] = record;
@@ -498,10 +498,10 @@ void main() {
 
             expect(told(answer), (ApprovalOutcome.expired, null));
             expect(world.terminals.records['t90']!['labels'], {
-              'app': 'command',
-              'command.chat': '987654321',
-              'command.reply.a1': 'allow',
-              'command.ask.a2': '{"tool":"Bash","what":"ls"}',
+              'app': 'ruddr',
+              'ruddr.chat': '987654321',
+              'ruddr.reply.a1': 'allow',
+              'ruddr.ask.a2': '{"tool":"Bash","what":"ls"}',
             });
           },
         );
@@ -514,8 +514,8 @@ void main() {
 
       setUpAll(() async {
         world = await ApprovalWorld.start(sessionBuilder);
-        CommandServices.approvals = world.approvals;
-        addTearDown(() => CommandServices.approvals = null);
+        RuddrServices.approvals = world.approvals;
+        addTearDown(() => RuddrServices.approvals = null);
         final agent = await world.launch();
         world.block(agent.id, turn: 1);
         id = await world.ask(agent.id);

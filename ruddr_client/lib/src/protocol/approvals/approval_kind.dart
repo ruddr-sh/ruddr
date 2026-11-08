@@ -14,7 +14,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// Where an approval came from (SPEC §10).
 enum ApprovalKind implements _isc.SerializableModel {
-  /// The PermissionRequest hook's `command.ask.<id>` label.
+  /// The PermissionRequest hook's `ruddr.ask.<id>` label.
   hook,
 
   /// Claude's own dialog: hc reports it blocked on a permission with no

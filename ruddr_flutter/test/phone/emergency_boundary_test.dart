@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/model/chat.dart';
-import 'package:command_flutter/src/phone/app_bar.dart';
-import 'package:command_flutter/src/phone/chat_screen.dart';
-import 'package:command_flutter/src/phone/emergency_screen.dart';
-import 'package:command_flutter/src/shell/chat_list.dart';
-import 'package:command_flutter/src/shell/composer.dart';
-import 'package:command_flutter/src/shell/thread_view.dart';
-import 'package:command_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/phone/app_bar.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -287,7 +287,7 @@ void main() {
       const other = Chat(
         id: ChatId(88),
         name: 'Other task',
-        project: 'command',
+        project: 'ruddr',
         state: AgentState.stopped,
         stop: AgentStop.ownDialog,
         agentId: 'fixture-t8',
@@ -309,7 +309,7 @@ void main() {
       await settle(tester);
       await tester.binding.handlePopRoute();
       await settle(tester);
-      await tester.tap(row('Other task · command'));
+      await tester.tap(row('Other task · ruddr'));
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);

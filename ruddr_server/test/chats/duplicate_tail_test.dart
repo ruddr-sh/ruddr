@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import 'support/chat_world.dart';
@@ -57,9 +57,9 @@ void main() {
             final duplicate = await world.agents.gateway.run(
               argv: ['claude'],
               labels: {
-                'app': 'command',
-                'command.agent': 'claude',
-                'command.chat': '${keeper.chatId}',
+                'app': 'ruddr',
+                'ruddr.agent': 'claude',
+                'ruddr.chat': '${keeper.chatId}',
               },
             );
             await until(

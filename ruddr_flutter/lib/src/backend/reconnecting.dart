@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:command_client/command_client.dart' as wire;
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 /// How long the app waits before it opens a dropped stream again, after
 /// [attempt] tries in a row that brought nothing: half a second, doubling to

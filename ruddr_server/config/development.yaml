@@ -12,7 +12,7 @@ apiServer:
 
 # SQLite (D7): auth and pointers only, never transcript content (SPEC §6).
 database:
-  filePath: command_dev.db
+  filePath: ruddr_dev.db
 
 maxRequestSize: 524288
 

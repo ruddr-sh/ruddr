@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -219,7 +219,7 @@ void main() {
       );
 
       group(
-        'Given a Codex session whose command.s label arrives during the ownership check,',
+        'Given a Codex session whose ruddr.s label arrives during the ownership check,',
         () {
           const session = '5b03cc11-3333-4333-8333-000000000003';
           late OutsideHomes homes;
@@ -245,10 +245,10 @@ void main() {
                   final record = terminalRecord(
                     'existing',
                     labels: {
-                      'app': 'command',
-                      'command.chat': '999999',
-                      'command.agent': 'codex',
-                      'command.s.$session': '{}',
+                      'app': 'ruddr',
+                      'ruddr.chat': '999999',
+                      'ruddr.agent': 'codex',
+                      'ruddr.s.$session': '{}',
                     },
                   );
                   terminals.records['existing'] = record;

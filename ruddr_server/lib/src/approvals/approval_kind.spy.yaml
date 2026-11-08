@@ -3,7 +3,7 @@ enum: ApprovalKind
 serialized: byName
 default: unknown
 values:
-  ### The PermissionRequest hook's `command.ask.<id>` label.
+  ### The PermissionRequest hook's `ruddr.ask.<id>` label.
   - hook
   ### Claude's own dialog: hc reports it blocked on a permission with no
   ### ask pending; Allow presses Enter and Deny Esc.

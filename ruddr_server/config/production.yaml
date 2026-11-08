@@ -10,10 +10,10 @@ apiServer:
 
 # SQLite (D7): auth and pointers only, never transcript content (SPEC §6).
 # The path is the server folder's: the service runs from its own,
-# $XDG_DATA_HOME/command, so its database outlives reinstalls
+# $XDG_DATA_HOME/ruddr, so its database outlives reinstalls
 # (tool/install_service.sh).
 database:
-  filePath: command.db
+  filePath: ruddr.db
 
 maxRequestSize: 524288
 

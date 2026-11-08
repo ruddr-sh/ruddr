@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/agents/outside_sessions.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -48,7 +48,7 @@ void main() {
         final entered = Completer<void>();
         agents = AgentService(
           gateway: HcGateway(socketPath: core.socketPath),
-          hooksDirectory: '/scratch/command/hooks',
+          hooksDirectory: '/scratch/ruddr/hooks',
           outside: OutsideSessions(
             claudeHome: homes.claude,
             codexHome: homes.codex,

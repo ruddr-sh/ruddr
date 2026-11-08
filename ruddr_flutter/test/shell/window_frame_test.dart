@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:command_flutter/src/shell/window_frame.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

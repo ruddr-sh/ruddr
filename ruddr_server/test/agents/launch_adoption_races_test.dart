@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/chats/chat_list.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
-import 'package:command_server/src/hc/mirror.dart';
-import 'package:command_server/src/transcripts/transcript_service.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/hc/mirror.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -38,9 +38,9 @@ void main() {
     Map<String, Object?> terminal(Chat chat) => terminalRecord(
       't77',
       labels: {
-        'app': 'command',
-        'command.agent': 'claude',
-        'command.chat': '${chat.id}',
+        'app': 'ruddr',
+        'ruddr.agent': 'claude',
+        'ruddr.chat': '${chat.id}',
       },
       status: {'state': 'idle'},
     );

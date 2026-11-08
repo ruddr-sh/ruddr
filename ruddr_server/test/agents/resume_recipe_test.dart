@@ -1,5 +1,5 @@
-import 'package:command_server/src/agents/launch_recipe.dart';
-import 'package:command_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 /// Every launch passes the model and effort it's given, and a session
@@ -15,7 +15,7 @@ void main() {
       final recipe = LaunchRecipe.forAgent(
         kind: AgentKind.claude,
         chatId: 12,
-        hooksDirectory: '/srv/command/hooks',
+        hooksDirectory: '/srv/ruddr/hooks',
         model: 'haiku',
         effort: 'low',
         session: session,
@@ -40,7 +40,7 @@ void main() {
       final recipe = LaunchRecipe.forAgent(
         kind: AgentKind.codex,
         chatId: 3,
-        hooksDirectory: '/srv/command/hooks',
+        hooksDirectory: '/srv/ruddr/hooks',
         model: 'gpt-6-luna',
         effort: 'high',
         session: session,

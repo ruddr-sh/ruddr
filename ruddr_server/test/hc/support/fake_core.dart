@@ -3,11 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:command_server/src/hc/frame.dart';
+import 'package:ruddr_server/src/hc/frame.dart';
 
 /// An in-process stand-in for an hc core on a Unix socket: it shakes hands,
-/// answers `events.subscribe` with [seq] and [terminals], and lets a test push
-/// event-channel lines, drop connections and restart, at exact points.
+/// answers `events.subscribe` with [seq] and [terminals], and `terminal.list`
+/// from [terminals], and lets a test push event-channel lines, drop
+/// connections and restart, at exact points.
 ///
 /// It speaks the wire format of SPEC Appendix B as the real core does; the
 /// scratch-core tests check the gateway against the real one.
@@ -32,7 +33,7 @@ final class FakeHcCore {
   int generation = 1;
   List<String> features = const [];
 
-  /// What the next `events.subscribe` answers.
+  /// What the next `events.subscribe` answers, and `terminal.list` lists.
   int seq = 0;
   List<Map<String, Object?>> terminals = [];
 
@@ -270,6 +271,30 @@ final class FakeHcClient {
       _core._subscribed.add(this);
       return;
     }
+    if (method == 'terminal.list') {
+      final labels = (params['labels'] as Map? ?? {}).cast<String, Object?>();
+      _write([
+        HcFrame.rpc({
+          'jsonrpc': '2.0',
+          'id': message['id'],
+          'result': {
+            'terminals': [
+              for (final terminal in _core.terminals)
+                if ((params['all'] == true || terminal['state'] == 'live') &&
+                    labels.entries.every(
+                      (label) =>
+                          (terminal['labels'] as Map?)?[label.key] ==
+                          label.value,
+                    ))
+                  terminal,
+            ],
+            'hidden_finished': 0,
+            'machines': <Object?>[],
+          },
+        }),
+      ]);
+      return;
+    }
     final Object? result;
     try {
       final answer = _core.onCall(method, params);
@@ -298,7 +323,7 @@ final class FakeHcClient {
 /// A terminal record as hc sends it, with the given facts.
 Map<String, Object?> terminalRecord(
   String address, {
-  Map<String, String> labels = const {'app': 'command'},
+  Map<String, String> labels = const {'app': 'ruddr'},
   Map<String, Object?>? status,
   int turn = 0,
   String state = 'live',

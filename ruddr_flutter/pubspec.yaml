@@ -1,4 +1,4 @@
-name: command_flutter
+name: ruddr_flutter
 description: "The app: chats with agents, decisions, GitHub and review in one place."
 publish_to: 'none'
 
@@ -10,8 +10,8 @@ environment:
 dependencies:
   clock: ^1.1.2
   # The server's generated client (SPEC §12.3), and the runtime it calls with.
-  command_client:
-    path: ../command_client
+  ruddr_client:
+    path: ../ruddr_client
   flutter:
     sdk: flutter
   flutter_hooks: ^0.21.3+1

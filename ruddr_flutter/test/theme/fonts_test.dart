@@ -1,5 +1,5 @@
-import 'package:command_flutter/src/theme/theme.dart';
-import 'package:command_flutter/src/theme/tokens.dart';
+import 'package:ruddr_flutter/src/theme/theme.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

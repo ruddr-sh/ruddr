@@ -14,7 +14,7 @@ import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// One transcript a chat's agent wrote (SPEC §9.1): a session it started,
-/// resumed, cleared into or compacted, from its `command.s.<session>` label.
+/// resumed, cleared into or compacted, from its `ruddr.s.<session>` label.
 abstract class ChatTranscript
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   ChatTranscript._({

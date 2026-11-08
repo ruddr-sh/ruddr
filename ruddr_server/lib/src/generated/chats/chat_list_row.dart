@@ -10,7 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:command_server/src/generated/protocol.dart' as _iu90onvj;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/agent_status_view.dart' as _ig4x8yqr;
@@ -69,7 +69,7 @@ abstract class ChatListRow
       agentId: jsonSerialization['agentId'] as String?,
       status: jsonSerialization['status'] == null
           ? null
-          : _iu90onvj.Protocol().deserialize<_ig4x8yqr.AgentStatusView>(
+          : _i9eg9cwp.Protocol().deserialize<_ig4x8yqr.AgentStatusView>(
               jsonSerialization['status'],
             ),
       stopped: jsonSerialization['stopped'] == null
@@ -77,7 +77,7 @@ abstract class ChatListRow
           : _idkavrtn.AgentStop.fromJson(
               (jsonSerialization['stopped'] as String),
             ),
-      pendingApprovals: _iu90onvj.Protocol()
+      pendingApprovals: _i9eg9cwp.Protocol()
           .deserialize<List<_icl7p5qt.ApprovalRequest>>(
             jsonSerialization['pendingApprovals'],
           ),

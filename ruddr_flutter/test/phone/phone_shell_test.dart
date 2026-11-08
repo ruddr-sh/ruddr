@@ -1,8 +1,8 @@
-import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/phone/home.dart';
-import 'package:command_flutter/src/shell/rail.dart';
-import 'package:command_flutter/src/shell/title_bar.dart';
-import 'package:command_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/phone/home.dart';
+import 'package:ruddr_flutter/src/shell/rail.dart';
+import 'package:ruddr_flutter/src/shell/title_bar.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -272,7 +272,7 @@ void main() {
       );
       final title = find.descendant(
         of: find.byType(TitleBar),
-        matching: find.text('Command'),
+        matching: find.text('Ruddr'),
       );
 
       await tester.drag(title, const Offset(100, 30));

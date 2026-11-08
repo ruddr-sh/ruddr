@@ -8,15 +8,17 @@ import 'notification.dart';
 import 'terminal.dart';
 
 /// The server's one connection to hc (SPEC §5.3, §7): the JSON-RPC calls of
-/// §7.2, and a mirror of the terminals labelled `app=command` that equals
+/// §7.2, and a mirror of the terminals labelled `app=ruddr` that equals
 /// hc's after every event, reconnect and core restart (§7.5).
 ///
 /// It connects to an existing core only, never starting one, and keeps
-/// reconnecting with backoff while it runs.
+/// reconnecting with backoff while it runs. Each time it connects, before
+/// it subscribes, it labels the terminals of [formerFilter] into [filter].
 final class HcGateway {
   HcGateway({
     required this.socketPath,
-    this.filter = const {'app': 'command'},
+    this.filter = const {'app': 'ruddr'},
+    this.formerFilter = const {'app': 'command'},
     this.heartbeatTimeout = const Duration(seconds: 45),
     this.minBackoff = const Duration(milliseconds: 250),
     this.maxBackoff = const Duration(seconds: 15),
@@ -32,6 +34,14 @@ final class HcGateway {
 
   /// The labels that scope the subscription (D6).
   final Map<String, String> filter;
+
+  /// The labels that scoped it before the rename to Ruddr (2026-11-08), or
+  /// null. The gateway labels each terminal carrying them, finished ones
+  /// too, with [filter]'s, since hc's subscription takes only labels that
+  /// all match: a chat whose agent started before the rename keeps it. Their
+  /// other labels stay as they are, and the server reads them
+  /// ([labelsAsRead]).
+  final Map<String, String>? formerFilter;
 
   /// hc sends a heartbeat every 15 s. With nothing on the event channel for
   /// this long, the connection is taken for dead and made again.
@@ -203,6 +213,8 @@ final class HcGateway {
           timeout: connectTimeout,
         );
         if (_stopped) break;
+        await _adopt(connection);
+        if (_stopped) break;
         final subscription = await connection.subscribe(filter);
         if (_stopped) break;
         _failures = 0;
@@ -230,6 +242,38 @@ final class HcGateway {
       }
       if (_stopped) break;
       await _backoff();
+    }
+  }
+
+  /// Labels the terminals of [formerFilter] with [filter]'s labels, so the
+  /// subscription that follows holds them.
+  Future<void> _adopt(HcConnection connection) async {
+    final former = formerFilter;
+    if (former == null) return;
+    final listed = await connection.call('terminal.list', {
+      'all': true,
+      'labels': former,
+    });
+    final adopted = <String>[];
+    for (final terminal in terminalsFromJson(
+      listed is Map ? listed['terminals'] : null,
+    )) {
+      try {
+        await connection.call('terminal.label', {
+          'terminal': terminal.address,
+          'labels': filter,
+        });
+        adopted.add(terminal.address);
+      } on HcException catch (error) {
+        // Removed since the list: nothing is left to follow.
+        if (error.kind != 'not_found') rethrow;
+      }
+    }
+    if (adopted.isNotEmpty) {
+      _log(
+        'labelled ${adopted.join(', ')} with $filter: they carried $former, '
+        'from before the rename',
+      );
     }
   }
 

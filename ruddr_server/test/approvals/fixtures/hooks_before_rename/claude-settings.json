@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$COMMAND_HOOKS\"/on-session-start.sh"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$COMMAND_HOOKS\"/on-permission.sh",
+            "timeout": 3600
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:command_server/src/chats/chat_streams.dart';
-import 'package:command_server/src/chats/history_expiry.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/services.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/chats/history_expiry.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -745,11 +745,11 @@ void main() {
             );
             (chat, _) = await endedChat(AgentKind.claude, writes: [october1]);
             final world = await ChatWorld.start(sessionBuilder);
-            CommandServices.agents = world.agents;
-            CommandServices.chats = await historyOn(world, home);
+            RuddrServices.agents = world.agents;
+            RuddrServices.chats = await historyOn(world, home);
             addTearDown(() {
-              CommandServices.agents = null;
-              CommandServices.chats = null;
+              RuddrServices.agents = null;
+              RuddrServices.chats = null;
             });
           });
 

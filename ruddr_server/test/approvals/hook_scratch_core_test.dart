@@ -5,15 +5,16 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:command_server/src/agents/agent_service.dart';
-import 'package:command_server/src/approvals/approval_service.dart';
-import 'package:command_server/src/generated/protocol.dart';
-import 'package:command_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/approvals/approval_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/scratch_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/fake_claude.dart';
 
 /// The real `PermissionRequest` hook from `hooks/claude-settings.json`, run
 /// by a fake Claude on a scratch core of the test's own: `dart test -P hc`.
@@ -35,7 +36,7 @@ void main() {
           setUp(() async {
             core = await ScratchCore.start();
             addTearDown(core.stop);
-            await _installFakeClaude(core);
+            await installFakeClaude(core);
             agents = AgentService(
               gateway: HcGateway(
                 socketPath: core.socketPath,
@@ -56,7 +57,7 @@ void main() {
             agent = await agents.launch(
               LaunchRequest(kind: AgentKind.claude, cwd: core.home),
             );
-            await _waitFor(
+            await waitFor(
               () => agents.agents[agent.id]?.status?.state == AgentState.idle,
             );
           });
@@ -73,7 +74,7 @@ void main() {
             ApprovalRequest? card() => agents.agents[agent.id]?.pendingApprovals
                 .where((approval) => approval.kind == kind)
                 .firstOrNull;
-            await _waitFor(() => card() != null);
+            await waitFor(() => card() != null);
             return card()!;
           }
 
@@ -81,7 +82,7 @@ void main() {
           /// turn: the hook's output, or `dialog:` and the key it read.
           Future<String> outcome(String name) async {
             final file = File('${core.home}/$name.decision');
-            await _waitFor(
+            await waitFor(
               () =>
                   file.existsSync() &&
                   agents.agents[agent.id]?.status?.state == AgentState.done,
@@ -92,9 +93,9 @@ void main() {
           Map<String, String> approvalLabels() => {
             for (final MapEntry(:key, :value)
                 in agents.gateway.terminals[agent.id]!.labels.entries)
-              if (key.startsWith('command.ask.') ||
-                  key.startsWith('command.reply.') ||
-                  key.startsWith('command.ack.'))
+              if (key.startsWith('ruddr.ask.') ||
+                  key.startsWith('ruddr.reply.') ||
+                  key.startsWith('ruddr.ack.'))
                 key: value,
           };
 
@@ -107,7 +108,7 @@ void main() {
               card = await ask('list', 'ls -la');
               answer = await approvals.answer(card.id, allow: true);
               decision = await outcome('list');
-              await _waitFor(() => approvalLabels().isEmpty);
+              await waitFor(() => approvalLabels().isEmpty);
             });
 
             test('then its card named the tool and the command.', () {
@@ -212,63 +213,4 @@ void main() {
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
-}
-
-/// Waits until [condition] holds, for up to 30 s: hooks start `jq` and `hc`.
-Future<void> _waitFor(bool Function() condition) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 30));
-  while (!condition()) {
-    if (DateTime.now().isAfter(deadline)) {
-      throw StateError('the condition never held');
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-  }
-}
-
-/// A stand-in for `claude` on [core]'s login shell's PATH. It reports
-/// `idle` through OSC 7501, then for each line `<name> <timeout> <command>`
-/// it reads, blocks on a permission for Bash on the command as Claude Code
-/// does, runs the `PermissionRequest` hook its `--settings` names with that
-/// request and `COMMAND_APPROVAL_TIMEOUT=<timeout>`, and keeps its output in
-/// `$HOME/<name>.decision`. When the hook gives no decision it shows its own
-/// dialog and reads one key, kept as `dialog:` and the key's hex.
-Future<void> _installFakeClaude(ScratchCore core) async {
-  final bin = await Directory('${core.home}/bin').create();
-  await File('${core.home}/.profile').writeAsString(
-    'PATH="\$HOME/bin:${File(core.hcBinary).parent.path}:\$PATH"\n',
-  );
-  final claude = File('${bin.path}/claude');
-  await claude.writeAsString(r'''
-#!/bin/sh
-settings=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --settings) settings="$2"; shift 2 ;;
-    *) shift ;;
-  esac
-done
-hook=$(jq -r '.hooks.PermissionRequest[0].hooks[0].command' "$settings")
-printf '\033]7501;state=idle\007'
-while IFS= read -r line; do
-  name=${line%% *}; rest=${line#* }
-  wait=${rest%% *}; cmd=${rest#* }
-  printf '\033]7501;state=working\007'
-  msg=$(printf 'approve Bash: %s' "$cmd" | base64 | tr -d '\n')
-  printf '\033]7501;state=blocked:kind=permission:msg=%s\007' "$msg"
-  printf 'Bash command\n  %s\nDo you want to proceed?\n' "$cmd"
-  decision=$(jq -cn --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}' \
-    | COMMAND_APPROVAL_TIMEOUT="$wait" sh -c "$hook")
-  if [ -z "$decision" ]; then
-    stty raw -echo
-    key=$(dd bs=1 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')
-    stty sane
-    decision="dialog:$key"
-  fi
-  printf '%s\n' "$decision" > "$HOME/$name.decision"
-  printf '\033]7501;state=working\007'
-  sleep 0.2
-  printf '\033]7501;state=done\007'
-done
-''');
-  await Process.run('chmod', ['+x', claude.path]);
 }
