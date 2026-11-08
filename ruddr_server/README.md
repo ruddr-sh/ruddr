@@ -242,6 +242,18 @@ sender. Claude records a send over about 800 characters as a paste,
 `<pasted_content id="…">` around it, so the Claude adapter reads every
 message, yours too, by the text inside it, hc's wrapper included.
 
+When a background task ends, Claude Code gives its agent a
+`<task-notification>` as a message of its own (SPEC §9.4). It is never your
+message: the Claude adapter reads it as a `notice` whose text is the
+notification's `<summary>`, such as `Background command "…" completed (exit
+code 0)`. At rest it comes as a user line whose `origin.kind` is
+`task-notification`, and mid-turn as a queued command whose `commandMode` is
+`task-notification`, at its `delivery_id`. Its `enqueue` names no origin, so
+an enqueue that is wholly one `<task-notification>` block, with nothing
+outside it and no second block in it, holds its place in the queue but never
+shows queued, like one from another agent. Anything else is yours: a message
+that only contains the tag, or your words between two examples of it.
+
 The adapters' fixtures, in `test/transcripts/fixtures/`, are probe sessions
 cut down by `dart run tool/sanitize_transcript.dart` (its README says how
 they were recorded). Never run it on the owner's own transcripts.

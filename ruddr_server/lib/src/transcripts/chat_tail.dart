@@ -84,7 +84,7 @@ final class ChatTail {
   final _events = StreamController<TailEvent>(sync: true);
 
   /// The queue, oldest first: each message you sent, or null for one
-  /// another agent sent.
+  /// another agent sent or a background task's notice.
   final _queued = <ChatItem?>[];
   final _sameMillisecond = <int, int>{};
   FileTail? _file;
@@ -212,8 +212,8 @@ final class ChatTail {
     }
     for (final operation in operations.reversed) {
       switch (operation) {
-        case Enqueued(:final text, :final at, :final fromAgent):
-          _queued.add(fromAgent ? null : _queuedItem(text, at));
+        case Enqueued(:final text, :final at, :final yours):
+          _queued.add(yours ? _queuedItem(text, at) : null);
         case Dequeued() when _queued.isNotEmpty:
           _queued.removeAt(0);
         default:
@@ -248,7 +248,7 @@ final class ChatTail {
           items.add(item);
         case CallEnded(:final callId):
           removed.add(callId);
-        case Enqueued(fromAgent: true):
+        case Enqueued(yours: false):
           _queued.add(null);
         case Enqueued(:final text, :final at):
           final item = _queuedItem(text, at);

@@ -43,6 +43,21 @@ final class ClaudeAdapter implements TranscriptAdapter {
       return const Skipped();
     }
     final content = message['content'];
+    if (_originKind(json) == _taskNotification) {
+      return ItemEntry(
+        _notice(
+          id,
+          at,
+          switch (content) {
+            final String text => text,
+            final List<Object?> blocks => _texts(
+              blocks.whereType<Map>().toList(),
+            ),
+            _ => '',
+          },
+        ),
+      );
+    }
     if (content is String) {
       if (_isLocalCommand(content)) return const Skipped();
       return ItemEntry(messageItem(id: id, at: at, text: sentText(content)));
@@ -177,6 +192,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
           text: text,
           at: at,
           fromAgent: hcMessageIn(text) != null,
+          // Its enqueue names no origin: only its text tells it.
+          notice: _wholeNotification.hasMatch(text),
         );
       case 'dequeue' || 'remove':
         return const Dequeued();
@@ -192,9 +209,11 @@ final class ClaudeAdapter implements TranscriptAdapter {
     }
     final mode = attachment['commandMode'];
     final id = attachment['delivery_id'] ?? json['uuid'];
-    if ((mode != null && mode != 'prompt') || id is! String) {
-      return const Skipped();
+    if (id is! String) return const Skipped();
+    if (mode == _taskNotification) {
+      return ItemEntry(_notice(id, at, _promptText(attachment['prompt'])));
     }
+    if (mode != null && mode != 'prompt') return const Skipped();
     return ItemEntry(
       messageItem(
         id: id,
@@ -250,6 +269,48 @@ final class ClaudeAdapter implements TranscriptAdapter {
     if (text.isEmpty) return const Skipped();
     return ItemEntry(
       chatItem(id: id, kind: ChatItemKind.notice, at: at, text: text),
+    );
+  }
+
+  /// What Claude Code names a background task's notice by: a user line's
+  /// `origin.kind`, a queued command's `commandMode` (2.1.319).
+  static const _taskNotification = 'task-notification';
+
+  /// A background task's notice, the whole message (2.1.319): one
+  /// `<task-notification>` block, its task's ids, output file and status,
+  /// and the line it shows, `<summary>`. Nothing outside it, and no second
+  /// block in it: words of yours between two examples stay yours.
+  static final _wholeNotification = RegExp(
+    r'^<task-notification>'
+    r'(?:(?!</?task-notification>)[\s\S])*'
+    r'</task-notification>$',
+  );
+
+  static String? _originKind(Map<String, Object?> json) =>
+      switch (json['origin']) {
+        final Map<dynamic, dynamic> origin => stringOf(origin['kind']),
+        _ => null,
+      };
+
+  /// The notice a background task's [text] draws: its summary, as
+  /// `Background command "…" completed (exit code 0)`, else its status.
+  static ChatItem _notice(String id, DateTime at, String text) {
+    String? tag(String name) => switch (RegExp(
+      '<$name>([\\s\\S]*?)</$name>',
+    ).firstMatch(text)?[1]?.trim()) {
+      final String value when value.isNotEmpty => value,
+      _ => null,
+    };
+    final status = tag('status');
+    return chatItem(
+      id: id,
+      kind: ChatItemKind.notice,
+      at: at,
+      text:
+          tag('summary') ??
+          (status == null
+              ? 'A background task ended'
+              : 'A background task $status'),
     );
   }
 
