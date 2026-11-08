@@ -57,6 +57,7 @@ const claudeDrawn = {
   'attachment.prompt[].type',
   'attachment.prompt[].text',
   'compactMetadata.trigger',
+  'origin.kind',
 };
 
 /// The fields the Claude adapter reads to skip a line.

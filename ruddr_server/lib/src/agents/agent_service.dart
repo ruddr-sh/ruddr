@@ -133,6 +133,9 @@ final class AgentService {
   /// The line each chat coming in shows while its session stops outside.
   final _waiting = <int, ChatItem>{};
 
+  /// Each chat's end while it is written to its row.
+  final _endWrites = <int, Future<void>>{};
+
   /// The chat rows [start] reads, which the server can serve before:
   /// [loaded] waits for them.
   final _loaded = Completer<void>()..future.ignore();
@@ -198,13 +201,16 @@ final class AgentService {
   }
 
   /// The fleet now, then every change, and a fresh snapshot after each hc
-  /// resync.
+  /// resync. Before hc's first snapshot, as while the server starts, the
+  /// stream begins with that one: the fleet then isn't known to be empty.
+  /// If the server stops first, the stream ends with no error.
   Stream<FleetEvent> watchFleet() {
     StreamSubscription<FleetEvent>? changes;
     late final StreamController<FleetEvent> controller;
     controller = StreamController<FleetEvent>(
       onListen: () {
-        controller.add(_snapshot());
+        // The first resync's snapshot goes to every watcher on _fleet.
+        if (gateway.synced) controller.add(_snapshot());
         changes = _fleet.stream.listen(
           controller.add,
           onDone: controller.close,
@@ -310,10 +316,12 @@ final class AgentService {
   /// Only hc's refusal removes the chat row (§12.3). When its answer is
   /// lost, hc may have run the agent: the row stays, and the launch returns
   /// the agent hc already reported, or fails naming the chat its agent will
-  /// join. While the server starts, it waits for the chat rows, so a
-  /// session a chat holds is never taken for a free one.
+  /// join. While the server starts, it waits for the chat rows and hc's
+  /// first snapshot, so a session a chat holds is never taken for a free
+  /// one and no process is signalled before both are read; it fails as
+  /// `unavailable` when hc's first try gives no snapshot.
   Future<AgentView> launch(LaunchRequest request) async {
-    if (!_isLoaded) await loaded;
+    await _readBoth();
     if (request.kind == AgentKind.unknown) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
@@ -370,7 +378,7 @@ final class AgentService {
         await _stopOutside(chat.id!, session!, running);
       } on Object catch (error) {
         _launching.remove(chat.id);
-        _didNotComeIn(chat.id!, error);
+        await _didNotComeIn(chat.id!, error);
         throw _agentError(error) ?? error;
       }
     }
@@ -396,7 +404,7 @@ final class AgentService {
         _launching.remove(chat.id);
         _firstTasks.remove(chat.id);
         if (running != null) {
-          _didNotComeIn(chat.id!, error);
+          await _didNotComeIn(chat.id!, error);
         } else {
           _chats.remove(chat.id);
           await withSession((db) => Chat.db.deleteRow(db, chat));
@@ -416,7 +424,7 @@ final class AgentService {
       if (running != null) {
         // It never ran: the hold ends with the chat.
         await _setUnanswered(chat.id!, false);
-        _didNotComeIn(chat.id!, error);
+        await _didNotComeIn(chat.id!, error);
       } else {
         _chats.remove(chat.id);
         await withSession((db) => Chat.db.deleteRow(db, chat));
@@ -440,7 +448,7 @@ final class AgentService {
           // Shown since the request, and its session stopped outside: it
           // stays, ended, and hc's refusal ends its hold.
           await _setUnanswered(chat.id!, false);
-          _didNotComeIn(chat.id!, error);
+          await _didNotComeIn(chat.id!, error);
         } else {
           _chats.remove(chat.id);
           await withSession((db) => Chat.db.deleteRow(db, chat));
@@ -493,6 +501,21 @@ final class AgentService {
       return;
     }
     _chats[chatId] = _chats[chatId]!.copyWith(launchUnanswered: unanswered);
+  }
+
+  /// Waits for what tells who holds a session (§8.5): the chat rows, and
+  /// hc's first snapshot, whose labels a terminal got while the server was
+  /// away. Throws [AgentException] `unavailable` when the server stops
+  /// first, or when hc's first try gave no snapshot: none reaches it.
+  Future<void> _readBoth() async {
+    if (!_isLoaded) await loaded;
+    if (gateway.synced) return;
+    if (!await gateway.firstTry && !gateway.synced) {
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'hc hasn\'t told this server its terminals yet',
+      );
+    }
   }
 
   /// [value], or null when it is empty.
@@ -635,9 +658,10 @@ final class AgentService {
   ///
   /// Throws [AgentException] `invalid` for an unknown kind, a folder that
   /// isn't there, or a server that reads no agent's sessions. While the
-  /// server starts, it waits for the chat rows.
+  /// server starts, it waits for the chat rows and hc's first snapshot, and
+  /// fails as `unavailable` when hc's first try gives none.
   Future<List<AgentSession>> sessions(AgentKind kind, String folder) async {
-    if (!_isLoaded) await loaded;
+    await _readBoth();
     final outside = this.outside;
     final cwd = _folderOf(folder);
     if (kind == AgentKind.unknown ||
@@ -735,14 +759,15 @@ final class AgentService {
 
   /// Ends [chatId], whose session didn't come in for [error], telling its
   /// watchers why.
-  void _didNotComeIn(int chatId, Object error) {
+  Future<void> _didNotComeIn(int chatId, Object error) async {
     final reason = switch (error) {
       AgentException(:final message) => message,
       _ => _agentError(error)?.message ?? '$error',
     };
     _log('chat $chatId\'s session didn\'t come in: $reason');
+    // Its line and the launch's failure come once the row says it ended.
+    await _ended(chatId);
     _tell(null, chatId, 'bring', 'The session didn\'t come in: $reason');
-    _endChat(chatId);
   }
 
   /// Whether hc refused a launch, so it ran nothing: an error answer, or a
@@ -811,15 +836,20 @@ final class AgentService {
   /// Completes once the row holds it, or the write failed.
   Future<void> _adopt(HcTerminal terminal) async {
     final chatId = chatIdOf(terminal);
-    final chat = _chats[chatId];
+    final before = _chats[chatId];
     if (chatId == null ||
-        chat == null ||
-        chat.hcAddress != null ||
+        before == null ||
+        before.hcAddress != null ||
         _launching.contains(chatId) ||
         !_adopting.add(chatId)) {
       return;
     }
     try {
+      // An end being written lands first, so its write never follows this
+      // one's; then the chat as it is.
+      if (_endWrites[chatId] case final ending?) await ending;
+      final chat = _chats[chatId];
+      if (chat == null || chat.hcAddress != null) return;
       final revived = chat.endedAt != null && terminal.live;
       try {
         await withSession(
@@ -1243,27 +1273,47 @@ final class AgentService {
     }
   }
 
-  void _endChat(int? chatId) {
+  void _endChat(int? chatId) => unawaited(_ended(chatId));
+
+  /// Ends [chatId] once its row says so: the end is written first, and
+  /// only then shows, to every reader (§12.3). Completes then; at once for
+  /// a chat that isn't one or has ended, and with the write already going
+  /// for one ending. A failed write is logged, and the end shows anyway:
+  /// the chat's agent is gone.
+  Future<void> _ended(int? chatId) {
     final chat = _chats[chatId];
-    if (chat == null || chat.endedAt != null) return;
+    if (chat == null) return Future.value();
+    if (_endWrites[chatId] case final writing?) return writing;
+    if (chat.endedAt != null) return Future.value();
     // A chat whose terminal ended never types its first task; one a lost
     // launch kept may still get its terminal (§12.3), and keeps it.
     if (chat.hcAddress != null) _firstTasks.remove(chatId);
-    final ended = chat.copyWith(endedAt: _now());
-    _chats[chatId!] = ended;
-    _announce(ended);
-    unawaited(
-      withSession(
-        // Only the end: a launch may still be writing the address.
-        (session) =>
-            Chat.db.updateRow(session, ended, columns: (t) => [t.endedAt]),
-      ).then<void>(
-        (_) {},
-        onError: (Object error) {
-          _log('could not mark chat $chatId ended: $error');
-        },
-      ),
-    );
+    final at = _now();
+    final written =
+        withSession(
+              // Only the end: a launch may still be writing the address.
+              (session) => Chat.db.updateRow(
+                session,
+                chat.copyWith(endedAt: at),
+                columns: (t) => [t.endedAt],
+              ),
+            )
+            .then<void>(
+              (_) {},
+              onError: (Object error) {
+                _log('could not mark chat $chatId ended: $error');
+              },
+            )
+            .whenComplete(() {
+              _endWrites.remove(chatId);
+              final current = _chats[chatId];
+              if (current == null || current.endedAt != null) return;
+              final ended = current.copyWith(endedAt: at);
+              _chats[chatId!] = ended;
+              _announce(ended);
+            });
+    _endWrites[chatId!] = written;
+    return written;
   }
 
   FleetEvent _snapshot() => FleetEvent(

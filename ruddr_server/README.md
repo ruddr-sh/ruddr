@@ -98,7 +98,8 @@ shell (SPEC §8, D12), with the labels `app=command`, `command.agent` and
 `hooks/claude-settings.json`. The `agents` endpoint streams the fleet and
 sends, interrupts and stops (SPEC §9.6, §12.3); a call on an agent before
 hc's first snapshot reaches the server, as while it starts, fails as
-unavailable, never as an agent it lacks. An agent with no status 20 s
+unavailable, never as an agent it lacks, and the fleet's stream begins
+with that snapshot, never an empty one that isn't true. An agent with no status 20 s
 after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3). A launch's
 first task isn't in argv: the server types it with `terminal.send` at the
 agent's first `idle`, trying again while hc says it's still starting, for
@@ -180,8 +181,10 @@ unset); one whose transcript isn't in the folder
 (`notFound`); and a Claude session that runs (`running`). The labels are
 read again with nothing awaited before the launch, so one that came while
 the server looked still refuses it. While the server starts,
-`agents.sessions` and a launch wait for the chat rows, so a held session
-is never free. It runs while a record in
+`agents.sessions` and a launch wait for the chat rows and for hc's first
+snapshot, which holds the labels a terminal got while the server was away,
+so a held session is never free and no process is signalled before both
+are read; when hc's first try gives no snapshot, they fail as unavailable. It runs while a record in
 `~/.claude/sessions/<pid>.json` names it and a process whose start, from
 `/proc/<pid>/stat`, is the record's `procStart`, so a reused pid doesn't
 count. A live process whose record can't be read, or doesn't say which
@@ -196,7 +199,11 @@ awaited, right before it sends SIGTERM to that pid only, never by pattern,
 so a turn that started meanwhile keeps its process. It waits for the
 process to go (10 s), then launches. The terminal it ran in stays yours. A
 process that doesn't end leaves the chat ended, with the reason, and the
-session free. A restart during the wait loses the request: the chat ends,
+session free. A shown chat whose session didn't come in, its stop or its
+launch refused, ends with the reason as a line. A chat's end is written
+first and only then shows anywhere, the line, the launch's failure, the
+rail and a reopened chat alike. A restart during the wait loses the
+request: the chat ends,
 its `resync` says the bring-in didn't finish and the session can be brought
 in again, and if the signal already went, the session no longer runs, so no
 stop is needed. Codex keeps no record, so you stop a Codex agent where it
@@ -235,6 +242,18 @@ sender. Claude records a send over about 800 characters as a paste,
 `<pasted_content id="…">` around it, so the Claude adapter reads every
 message, yours too, by the text inside it, hc's wrapper included.
 
+When a background task ends, Claude Code gives its agent a
+`<task-notification>` as a message of its own (SPEC §9.4). It is never your
+message: the Claude adapter reads it as a `notice` whose text is the
+notification's `<summary>`, such as `Background command "…" completed (exit
+code 0)`. At rest it comes as a user line whose `origin.kind` is
+`task-notification`, and mid-turn as a queued command whose `commandMode` is
+`task-notification`, at its `delivery_id`. Its `enqueue` names no origin, so
+an enqueue that is wholly one `<task-notification>` block, with nothing
+outside it and no second block in it, holds its place in the queue but never
+shows queued, like one from another agent. Anything else is yours: a message
+that only contains the tag, or your words between two examples of it.
+
 The adapters' fixtures, in `test/transcripts/fixtures/`, are probe sessions
 cut down by `dart run tool/sanitize_transcript.dart` (its README says how
 they were recorded). Never run it on the owner's own transcripts.
@@ -257,10 +276,13 @@ live, so every open stream follows its transcript or ends. A watch
 cancelled while it opens leaves nothing running. The server serves before
 its start has read the chat rows: a `chat.page`, `chat.watch` or
 `chats.watchList` then waits for them, so no chat the database has is
-refused as not found or left out of the list while the server starts. If
+refused as not found or left out of the list while the server starts; the
+list's first snapshot waits for hc's first snapshot too, as the fleet's
+does, so a row never says its chat has no agent before hc has told. If
 the server stops before then, a page fails as unavailable, and a stream
 ends with no error, as when its connection drops, since the app opens a
-stream that ends again but takes an error as final.
+stream that ends again but takes an error as final; a read of the rows
+that fails some other way fails the page and the watch alike.
 
 `lib/src/chats/history_expiry.dart` tells each Claude chat when Claude
 starts deleting its history (SPEC §9.1): the soonest of its transcripts'
@@ -297,7 +319,7 @@ label for it comes or the approval ends, as it does with its terminal),
 and a later one gets
 `alreadyAnswered` with the first. It is `done`
 once the hook's ack names it, and `expired` when the hook gave up or the ask
-is gone. A dialog is answered with Enter or Esc, only while hc still reports
+is gone; an ask gone with no ack takes its unconfirmed reply with it. A dialog is answered with Enter or Esc, only while hc still reports
 it blocked at its turn, and its answer goes in `command.dialog.<turn>` before
 the key, so a second answer to that turn finds it; the turn and the
 terminal's chat are checked again after that write, right before the key,

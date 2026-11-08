@@ -19,8 +19,7 @@ void main() {
   withServerpod(
     'A held session while the server starts',
     (sessionBuilder, _) {
-      group('Given a Codex session an earlier server brought into a chat, '
-          'that server now stopped,', () {
+      group('Given a stopped server whose chat holds a Codex session,', () {
         const thread = '0b0e5d9c-5151-4a1a-8a1a-000000000001';
         late OutsideHomes homes;
         late String folder;
@@ -62,8 +61,7 @@ void main() {
         });
 
         group(
-          'when the bring-in lists the folder\'s sessions and brings that one in '
-          'while a restarted server\'s start still reads the chats,',
+          'when sessions are listed and that session is launched before the restarted server reads its chats,',
           () {
             late Object listed;
             late Object brought;

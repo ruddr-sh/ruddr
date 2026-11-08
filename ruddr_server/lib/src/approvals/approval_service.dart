@@ -333,10 +333,20 @@ final class ApprovalService {
       _replied.removeWhere((_, reply) => reply.address == address);
 
   /// Settles each request whose ack [terminal] carries, and each dialog
-  /// whose answer it carries, and confirms each reply it carries.
+  /// whose answer it carries, and confirms each reply it carries. A request
+  /// whose ask left it with no ack has expired (§10): its unconfirmed reply
+  /// goes with it.
   void _record(HcTerminal terminal) {
     if (!_ours(terminal)) return;
-    for (final MapEntry(:key, :value) in terminal.labels.entries) {
+    final labels = terminal.labels;
+    for (final MapEntry(key: id, value: reply) in _replied.entries.toList()) {
+      if (reply.address == terminal.address &&
+          !labels.containsKey('$askPrefix$id') &&
+          !labels.containsKey('$ackPrefix$id')) {
+        _settle(id, null);
+      }
+    }
+    for (final MapEntry(:key, :value) in labels.entries) {
       if (key.startsWith(replyPrefix)) {
         // hc confirmed it: its label answers a second device from now on.
         _replied.remove(key.substring(replyPrefix.length));

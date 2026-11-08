@@ -68,7 +68,8 @@ final class ChatStreams {
   /// Throws [AgentException] `notFound` for a chat this server doesn't have.
   /// While the server starts, the stream waits for the chat rows; if the
   /// server stops first, it ends with no error, as when its connection
-  /// drops, for the app to open it again.
+  /// drops, for the app to open it again, and if their read fails, it
+  /// brings that failure and ends.
   Stream<ChatEvent> watch(int chatId) {
     if (!agents.isLoaded) return _onceLoaded(() => watch(chatId));
     final chat = _chat(chatId);
@@ -316,15 +317,48 @@ final class ChatStreams {
     return controller.stream;
   }
 
-  /// The stream [open] opens once the chat rows are read.
-  Stream<ChatEvent> _onceLoaded(Stream<ChatEvent> Function() open) async* {
-    try {
-      await agents.loaded;
-    } on AgentException {
-      // The server stopped before it read the rows.
-      return;
-    }
-    yield* open();
+  /// The stream [open] opens once the chat rows are read. A cancel while
+  /// it waits finishes at once, and opens nothing.
+  Stream<ChatEvent> _onceLoaded(Stream<ChatEvent> Function() open) {
+    StreamSubscription<ChatEvent>? opened;
+    var cancelled = false;
+    late final StreamController<ChatEvent> controller;
+    controller = StreamController<ChatEvent>(
+      onListen: () async {
+        try {
+          await agents.loaded;
+        } on AgentException {
+          // The server stopped before it read the rows.
+          if (!cancelled) await controller.close();
+          return;
+        } on Object catch (error, stack) {
+          // The read failed: the watch gets why, and ends.
+          if (!cancelled) {
+            controller.addError(error, stack);
+            await controller.close();
+          }
+          return;
+        }
+        if (cancelled) return;
+        try {
+          opened = open().listen(
+            controller.add,
+            onError: controller.addError,
+            onDone: controller.close,
+          );
+        } on Object catch (error, stack) {
+          controller.addError(error, stack);
+          await controller.close();
+        }
+      },
+      onPause: () => opened?.pause(),
+      onResume: () => opened?.resume(),
+      onCancel: () {
+        cancelled = true;
+        return opened?.cancel();
+      },
+    );
+    return controller.stream;
   }
 
   Chat _chat(int chatId) =>

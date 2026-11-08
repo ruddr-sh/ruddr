@@ -14,6 +14,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
+import 'keyboard_while_shown.dart';
 import 'open_chat.dart';
 import 'time.dart';
 
@@ -182,7 +183,11 @@ TextEditingController useScreenTyping(WidgetRef ref, ChatId chat) {
 /// per press; Ctrl+C asks first. Typed text goes in with Enter. Both go out
 /// in turn ([screenKeysProvider]).
 class ScreenView extends HookConsumerWidget {
-  const ScreenView({super.key, required this.chat});
+  const ScreenView({super.key, required this.known, required this.chat});
+
+  /// What its chat is known by in the chat area, the key its new chat had
+  /// or its id, as its thread's view is.
+  final Object? known;
 
   final Chat chat;
 
@@ -197,28 +202,6 @@ class ScreenView extends HookConsumerWidget {
     final read = useScreenText(ref, chat.id);
     final asking = useState(false);
     final focus = useFocusNode(debugLabel: 'Screen');
-
-    // The view has no keyboard from the moment it starts to leave, however it
-    // leaves: back to its chat, to another chat or a new one, each of which
-    // closes the screen, or as its chat goes from the list. Each takes the
-    // keyboard from it at once, before the frame in which it starts to fade,
-    // and nothing in it takes the keyboard back: no key pressed in between
-    // reaches its agent.
-    bool shows() =>
-        ref.read(openScreenProvider) == chat.id &&
-        (ref.read(chatsProvider).value?.any((each) => each.id == chat.id) ??
-            false);
-    final keyboard = useFocusNode(
-      debugLabel: 'Screen view',
-      canRequestFocus: false,
-      skipTraversal: true,
-      descendantsAreFocusable: shows(),
-    );
-    void moved() => keyboard.descendantsAreFocusable = shows();
-    ref
-      ..listen(openScreenProvider, (_, _) => moved())
-      ..listen(chatsProvider, (_, _) => moved());
-
     final keys = ref.read(screenKeysProvider(chat.id).notifier);
     final typing = useScreenTyping(ref, chat.id);
 
@@ -234,9 +217,11 @@ class ScreenView extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => read == null ? null : agoLabelChanges(read.readAt, now),
     );
-    return Focus.withExternalFocusNode(
-      focusNode: keyboard,
-      includeSemantics: false,
+    // No key reaches its agent once it leaves: back to its chat, to another
+    // chat or a new one, each of which closes the screen, as its chat goes
+    // from the list, or as its chat's view takes its new chat's key.
+    return KeyboardWhileShown(
+      shows: (ref) => chatAreaShows(ref, known, screen: true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

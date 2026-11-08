@@ -172,17 +172,28 @@ class NewChatNotifier extends Notifier<NewChat?> {
     _starting = null;
   }
 
-  /// Sends [text]: the first message starts the agent with it, and later
-  /// ones go to that agent once it has started.
-  Future<void> send(String text) async {
+  /// Sends [text] from the new chat known by [key]: the first message starts
+  /// the agent with it, and later ones go to that agent once it has started.
+  /// Once its chat has taken its place, which its composer shows from the
+  /// next frame, they go to the chat, which keeps its key.
+  Future<void> send(Object key, String text) async {
     final draft = state;
+    if (draft == null || draft.key != key) {
+      final started = ref
+          .read(chatKeysProvider)
+          .entries
+          .where((kept) => kept.value == key)
+          .firstOrNull;
+      if (started == null) return;
+      return ref.read(backendProvider).send(started.key, text);
+    }
     final starting = _starting;
     if (starting != null) {
       final chat = await starting;
       return ref.read(backendProvider).send(chat, text);
     }
-    final folder = draft?.folder;
-    if (draft == null || folder == null) return;
+    final folder = draft.folder;
+    if (folder == null) return;
     final launch = ref
         .read(backendProvider)
         .launch(kind: draft.kind, folder: folder, task: text, seed: draft.seed);

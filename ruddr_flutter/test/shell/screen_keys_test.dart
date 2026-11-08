@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:command_flutter/src/backend/backend.dart';
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
 import 'package:command_flutter/src/shell/screen_view.dart';
@@ -10,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import 'chat_keyboard_races_test.dart' as races;
+import 'leaving_chat_test.dart' as leaving;
 
 /// A backend whose first key waits on [first], as a terminal slow to take
 /// it, while the agent's screen shows the failed state's text.
@@ -323,5 +326,41 @@ void main() {
 
     expect(find.text('Send Ctrl+C to the agent?'), findsNothing);
     expect(backend.pressed, isEmpty);
+  });
+
+  testWidgets('Given the screen of a chat you started with +, '
+      'when you click into it and press Enter, '
+      'then its agent gets Enter.', (tester) async {
+    final backend = FakeBackend(chats: ChatState.atRest);
+    await pumpApp(tester, backend: backend);
+    await tapPlus(tester);
+    await tester.enterText(
+      leaving.composerOf('What should this chat work on?'),
+      'Draw the Projects view.',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await deliver(tester);
+    final chats = races.containerOf(tester).read(chatsProvider).requireValue;
+    final started = chats.last;
+    backend
+      ..chats = [
+        ...chats.take(chats.length - 1),
+        started.copyWith(state: AgentState.stopped, stop: AgentStop.error),
+      ]
+      ..screens[started.id] = 'The agent stopped.';
+    await deliver(tester);
+    await showScreen(tester, started.id);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ScreenView),
+        matching: find.text('The agent stopped.', findRichText: true),
+      ),
+    );
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(backend.pressed, [(started.id, 'enter')]);
   });
 }

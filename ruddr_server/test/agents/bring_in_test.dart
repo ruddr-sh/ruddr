@@ -28,11 +28,15 @@ void main() {
     String newSession() =>
         '0b0e5d9c-7777-4a1a-8a1a-${'${++sessions}'.padLeft(12, '0')}';
 
-    /// The services on a new fake core, reading scratch homes.
+    /// The services on a new fake core, reading scratch homes; [beforeWrite]
+    /// runs before each of the service's database calls, and can hold it,
+    /// and [log] gets what the service logs.
     Future<_World> start({
       Duration stopWait = const Duration(seconds: 10),
       Duration sessionPoll = const Duration(milliseconds: 20),
       DateTime Function()? now,
+      Future<void> Function()? beforeWrite,
+      void Function(String message)? log,
     }) async {
       final homes = await OutsideHomes.create();
       final core = await FakeHcCore.start();
@@ -45,13 +49,19 @@ void main() {
           maxBackoff: const Duration(milliseconds: 40),
         ),
         hooksDirectory: '/srv/command/hooks',
-        withSession: <T>(action) => action(sessionBuilder.build()),
+        withSession: beforeWrite == null
+            ? <T>(action) => action(sessionBuilder.build())
+            : <T>(action) async {
+                await beforeWrite();
+                return action(sessionBuilder.build());
+              },
         outside: OutsideSessions(
           claudeHome: homes.claude,
           codexHome: homes.codex,
         ),
         sessionPoll: sessionPoll,
         stopWait: stopWait,
+        log: log,
         now: now,
       );
       final transcripts = TranscriptService(
@@ -1032,9 +1042,33 @@ void main() {
         late Chat waiting;
         late Future<Object?> launching;
         late List<ChatEvent> events;
+        // The write of the chat's end, held from the moment the server logs
+        // that its session didn't come in until the scenario lets it go.
+        var holdEnd = false;
+        int? waitingId;
+        final endHeld = Completer<void>();
+        final releaseEnd = Completer<void>();
 
         setUpAll(() async {
-          world = await start();
+          world = await start(
+            beforeWrite: () async {
+              if (!holdEnd) return;
+              holdEnd = false;
+              endHeld.complete();
+              await releaseEnd.future;
+            },
+            // Logged right before the end's write, with nothing between.
+            log: (message) {
+              if (message.startsWith(
+                'chat $waitingId\'s session didn\'t come in',
+              )) {
+                holdEnd = true;
+              }
+            },
+          );
+          addTearDown(() {
+            if (!releaseEnd.isCompleted) releaseEnd.complete();
+          });
           folder = await world.homes.folder('refused-after-stop');
           session = newSession();
           await world.homes.claudeSession(session, cwd: folder);
@@ -1061,31 +1095,63 @@ void main() {
           waiting = world.agents.chats.values.firstWhere(
             (chat) => !before.contains(chat.id),
           );
+          waitingId = waiting.id;
           events = [];
           final watch = world.streams.watch(waiting.id!).listen(events.add);
           addTearDown(watch.cancel);
           await until(() => events.isNotEmpty);
         });
 
-        group('when the outside turn ends and the resume is refused,', () {
+        group('when the outside turn ends and the resume is refused, '
+            'the write of the chat\'s end slow,', () {
           late AgentException error;
           late Chat? persisted;
           late List<AgentSession> listed;
           late List<String?> lines;
+          late List<String?> linesWhileWriting;
+          late List<String?> reopenedWhileWriting;
+          late Chat? rowWhileWriting;
 
           setUpAll(() async {
+            // The row as it is when the failure comes, read at once.
+            final failing = launching.then((failure) async {
+              persisted = await Chat.db.findById(
+                sessionBuilder.build(),
+                waiting.id!,
+              );
+              return failure;
+            });
             await world.homes.record(
               outside.pid,
               sessionId: session,
               procStart: outside.procStart,
             );
-            error = (await launching)! as AgentException;
-            await until(
-              () => events.any((event) => event.kind == ChatEventKind.items),
-            );
-            persisted = await Chat.db.findById(
+            await endHeld.future;
+            await pumpEventQueue();
+            linesWhileWriting = [
+              for (final event in events)
+                for (final item in event.items ?? <ChatItem>[]) item.text,
+            ];
+            final reopenedEvents = <ChatEvent>[];
+            final reopened = world.streams
+                .watch(waiting.id!)
+                .listen(
+                  reopenedEvents.add,
+                );
+            addTearDown(reopened.cancel);
+            await until(() => reopenedEvents.isNotEmpty);
+            reopenedWhileWriting = [
+              for (final event in reopenedEvents)
+                for (final item in event.items ?? <ChatItem>[]) item.text,
+            ];
+            rowWhileWriting = await Chat.db.findById(
               sessionBuilder.build(),
               waiting.id!,
+            );
+            releaseEnd.complete();
+            error = (await failing)! as AgentException;
+            await until(
+              () => events.any((event) => event.kind == ChatEventKind.items),
             );
             listed = await world.agents.sessions(AgentKind.claude, folder);
             lines = [
@@ -1103,6 +1169,29 @@ void main() {
           test('then the stream tells why the session did not come in.', () {
             expect(lines.last, 'The session didn\'t come in: ${error.message}');
           });
+
+          test('then it tells it only once the chat\'s end is written.', () {
+            expect(
+              linesWhileWriting,
+              isNot(contains(startsWith('The session didn\'t come in'))),
+            );
+          });
+
+          test(
+            'then a reopened chat also waits to report the ended bring-in.',
+            () {
+              expect(rowWhileWriting?.id, waiting.id);
+              expect(rowWhileWriting?.endedAt, isNull);
+              expect(
+                reopenedWhileWriting,
+                isNot(
+                  contains(
+                    startsWith('Bringing this session in didn\'t finish'),
+                  ),
+                ),
+              );
+            },
+          );
 
           test('then the stopped session is available to bring in again.', () {
             expect(outside.running, isFalse);

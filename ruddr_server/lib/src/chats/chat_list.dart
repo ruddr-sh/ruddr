@@ -49,10 +49,11 @@ final class ChatList {
   var _summarizeAgain = false;
   var _closed = false;
 
-  /// The rows [start] builds, which the server can serve before:
-  /// [watchList] waits for them, or for [close].
-  final _started = Completer<void>();
-  var _isStarted = false;
+  /// The rows [start] builds, with their agents from hc's first snapshot,
+  /// which the server can serve before: [watchList] waits for them, or for
+  /// [close].
+  final _ready = Completer<void>();
+  var _isReady = false;
 
   /// Builds the rows and starts following the fleet. Call it after the
   /// agent service started.
@@ -62,13 +63,11 @@ final class ChatList {
     }
     _fleet = agents.watchFleet().listen(_onFleet);
     _chatChanges = agents.chatChanges.listen(_onChat);
-    _isStarted = true;
-    if (!_started.isCompleted) _started.complete();
   }
 
   Future<void> close() async {
     _closed = true;
-    if (!_started.isCompleted) _started.complete();
+    if (!_ready.isCompleted) _ready.complete();
     await _fleet?.cancel();
     await _chatChanges?.cancel();
     for (final tail in _tails.values.toList()) {
@@ -79,9 +78,11 @@ final class ChatList {
   }
 
   /// The rows now, the most recently active first, then each change. While
-  /// the server starts, the snapshot waits for the rows; if the server stops
-  /// first, the stream ends with no error, as when its connection drops, for
-  /// the app to open it again.
+  /// the server starts, the snapshot waits for the rows and their agents,
+  /// from hc's first snapshot, as the fleet's does: a row never says its
+  /// chat has no agent before hc has told. If the server stops first, the
+  /// stream ends with no error, as when its connection drops, for the app
+  /// to open it again.
   Stream<ChatListEvent> watchList() {
     StreamSubscription<ChatListEvent>? changes;
     var cancelled = false;
@@ -98,10 +99,10 @@ final class ChatList {
 
     controller = StreamController<ChatListEvent>(
       onListen: () async {
-        if (_isStarted) return follow();
-        await _started.future;
+        if (_isReady) return follow();
+        await _ready.future;
         if (cancelled) return;
-        if (_isStarted) return follow();
+        if (_isReady) return follow();
         await controller.close();
       },
       onCancel: () {
@@ -135,6 +136,9 @@ final class ChatList {
           _rows[chat.id!] ??= _emptyRow(chat);
           _setAgent(chat.id!, byChat[chat.id]);
         }
+        // The rows know their agents now: the list can serve them.
+        _isReady = true;
+        if (!_ready.isCompleted) _ready.complete();
         // Each snapshot may bring transcripts made while the server was
         // away: read every chat's end again.
         unawaited(_summarizeAll());
