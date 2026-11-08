@@ -16,7 +16,7 @@ void main() {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(find.text('No role'));
+    await tester.tap(find.text('Coordinator'));
     await tester.pump();
     await tester.pump(motionLimit);
     final store = races.containerOf(tester);

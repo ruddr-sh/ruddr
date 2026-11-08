@@ -35,12 +35,14 @@ class LaunchReplyLater extends FakeBackend {
     required String folder,
     required String task,
     required String seed,
+    String? role,
   }) async {
     final chat = await super.launch(
       kind: kind,
       folder: folder,
       task: task,
       seed: seed,
+      role: role,
     );
     await reply.future;
     return chat;

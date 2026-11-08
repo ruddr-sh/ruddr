@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'glide_size.dart';
 import 'glyph.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
 
 /// A chip in a chat's header that opens a menu (app.css's `.pchip`): its
 /// choice and a chevron, on a pill. Given less room than its choice needs,
-/// the choice ends in … and the chevron stays.
+/// the choice ends in … and the chevron stays. Another choice's width glides
+/// from the last one's (motion.md).
 class HeaderChip extends StatefulWidget {
   const HeaderChip({super.key, required this.label, required this.onTap});
 
@@ -45,26 +47,28 @@ class _HeaderChipState extends State<HeaderChip> {
                 ),
                 child: row,
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        fontWeight: FontWeight.w500,
-                        height: 1,
-                        color: palette.ink2,
+              child: GlideSize(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          fontWeight: FontWeight.w500,
+                          height: 1,
+                          color: palette.ink2,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 3),
-                  Glyph(Glyphs.chevronDown, size: 14, color: palette.ink2),
-                ],
+                    const SizedBox(width: 3),
+                    Glyph(Glyphs.chevronDown, size: 14, color: palette.ink2),
+                  ],
+                ),
               ),
             ),
           ),

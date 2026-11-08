@@ -134,9 +134,16 @@ class SlowStarts extends FakeBackend {
     required String folder,
     required String task,
     required String seed,
+    String? role,
   }) async {
     await _gate.future;
-    return super.launch(kind: kind, folder: folder, task: task, seed: seed);
+    return super.launch(
+      kind: kind,
+      folder: folder,
+      task: task,
+      seed: seed,
+      role: role,
+    );
   }
 
   /// Lets the start through.
@@ -156,6 +163,7 @@ class FailingStarts extends FakeBackend {
     required String folder,
     required String task,
     required String seed,
+    String? role,
   }) async {
     tried++;
     throw StateError('The server is down.');
@@ -166,7 +174,7 @@ void main() {
   group('Given Search open,', () {
     testWidgets(
       'when you tap +, '
-      'then a new chat opens in Search\'s folder, with no role, named after your first message.',
+      'then a new chat opens in Search\'s folder, as its coordinator, named after your first message.',
       (tester) async {
         await pumpApp(
           tester,
@@ -181,13 +189,13 @@ void main() {
 
         expect(inChatArea('New chat'), findsOneWidget);
         expect(chip('Larch'), findsOneWidget);
-        expect(chip('No role'), findsOneWidget);
+        expect(chip('Coordinator'), findsOneWidget);
         expect(inChatArea('named after your first message'), findsOneWidget);
       },
     );
 
     testWidgets('when you tap +, '
-        'then the chat area says your first message starts its agent.', (
+        'then the chat area says your first message starts its coordinator.', (
       tester,
     ) async {
       await pumpApp(
@@ -202,7 +210,7 @@ void main() {
       await tester.pump(motionLimit);
 
       expect(
-        inChatArea("Your first message starts this chat's agent."),
+        inChatArea("Your first message starts this chat's coordinator."),
         findsOneWidget,
       );
     });
@@ -488,6 +496,7 @@ void main() {
           '~/code/herdr',
           'Next: the empty state for Search.',
           'as56',
+          'coordinator',
         ),
       ]);
     });
@@ -789,7 +798,7 @@ void main() {
       await tester.pump(motionLimit);
 
       await tester.tap(
-        inChatArea("Your first message starts this chat's agent."),
+        inChatArea("Your first message starts this chat's coordinator."),
       );
       await tester.pump();
       await tester.pump(motionLimit);
@@ -798,28 +807,36 @@ void main() {
       expect(chip('Larch'), findsOneWidget);
     });
 
-    testWidgets('when you open its role chip, '
-        'then it offers No role, checked, and Runs on.', (tester) async {
-      final backend = FakeBackend(chats: ChatState.atRest);
-      await pumpApp(tester, backend: backend, seeds: () => 'as56');
-      await showChat(tester, ChatState.search.id);
-      await tapPlus(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
+    testWidgets(
+      'when you open its role chip, '
+      'then it offers Coordinator, checked, No role, the server\'s other roles and Runs on.',
+      (tester) async {
+        final backend = FakeBackend(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
 
-      await tester.tap(chip('No role'));
-      await tester.pump();
-      await tester.pump(motionLimit);
+        await tester.tap(chip('Coordinator'));
+        await tester.pump();
+        await tester.pump(motionLimit);
 
-      expect(
-        tester.widgetList<MenuItem>(find.byType(MenuItem)).map((i) => i.label),
-        ['No role', 'Runs on'],
-      );
-      expect(
-        find.descendant(of: item('No role'), matching: findGlyph(Glyphs.check)),
-        findsOneWidget,
-      );
-    });
+        expect(
+          tester
+              .widgetList<MenuItem>(find.byType(MenuItem))
+              .map((i) => i.label),
+          ['Coordinator', 'No role', 'Implementer', 'Reviewer', 'Runs on'],
+        );
+        expect(
+          find.descendant(
+            of: item('Coordinator'),
+            matching: findGlyph(Glyphs.check),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('when you open its role chip, '
         'then Runs on offers Claude, chosen, or Codex.', (tester) async {
@@ -830,7 +847,7 @@ void main() {
       await tester.pump(motionLimit);
       await tester.pump();
 
-      await tester.tap(chip('No role'));
+      await tester.tap(chip('Coordinator'));
       await tester.pump();
       await tester.pump(motionLimit);
 
@@ -847,7 +864,7 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await tester.tap(chip('No role'));
+      await tester.tap(chip('Coordinator'));
       await tester.pump();
       await tester.pump(motionLimit);
 
@@ -871,7 +888,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await tester.tap(chip('No role'));
+        await tester.tap(chip('Coordinator'));
         await tester.pump();
         await tester.pump(motionLimit);
         await tester.tap(find.text('Codex'));
@@ -886,7 +903,7 @@ void main() {
 
     testWidgets(
       'when you send its first message, '
-      'then Claude\'s agent starts in Larch with it as its task, under the avatar\'s seed.',
+      'then its coordinator starts on Claude in Larch with it as its task, under the avatar\'s seed.',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
         await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -904,6 +921,7 @@ void main() {
             '~/code/Larch',
             'Next: the empty state for Search.',
             'as56',
+            'coordinator',
           ),
         ]);
       },

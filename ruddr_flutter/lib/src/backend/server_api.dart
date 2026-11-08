@@ -29,6 +29,9 @@ abstract interface class ServerApi {
 
   /// `agents.launch(request)`.
   Future<wire.AgentView> launch(wire.LaunchRequest request);
+
+  /// `roles.list()`.
+  Future<List<wire.AgentRole>> roles();
 }
 
 /// The server's endpoints through its generated client.
@@ -74,4 +77,7 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.AgentView> launch(wire.LaunchRequest request) =>
       client.agents.launch(request);
+
+  @override
+  Future<List<wire.AgentRole>> roles() => client.roles.list();
 }

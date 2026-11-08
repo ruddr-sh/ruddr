@@ -92,7 +92,7 @@ void main() {
 
     testWidgets(
       'when a screen reader reads its role sheet, '
-      'then No role reads as selected and the Runs on choices keep their own states and actions.',
+      'then Coordinator reads as selected and the Runs on choices keep their own states and actions.',
       (tester) async {
         final semantics = tester.ensureSemantics();
         setPhoneDrawingSize(tester);
@@ -112,9 +112,9 @@ void main() {
         await tester.pump();
         await settle(tester);
 
-        await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+        await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
         await settle(tester);
-        final chosen = readItem(tester, 'No role');
+        final chosen = readItem(tester, 'Coordinator');
         final runsOn = readItem(tester, 'Runs on');
         final claude = readItem(tester, 'Claude');
         final codex = readItem(tester, 'Codex');
@@ -127,10 +127,10 @@ void main() {
         expect(
           chosen,
           isSemantics(
-            label: 'No role',
+            label: 'Coordinator',
             isSelected: true,
             hasSelectedState: true,
-            hasTapAction: false,
+            hasTapAction: true,
             isButton: false,
           ),
         );
@@ -242,7 +242,7 @@ void main() {
 
     testWidgets(
       'when a screen reader reads its role menu, '
-      'then No role reads as selected and the Runs on choices keep their own states and actions.',
+      'then Coordinator reads as selected and the Runs on choices keep their own states and actions.',
       (tester) async {
         final semantics = tester.ensureSemantics();
         setDesktopDrawingSize(tester);
@@ -262,9 +262,9 @@ void main() {
         await tester.pump();
         await settle(tester);
 
-        await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+        await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
         await settle(tester);
-        final chosen = readItem(tester, 'No role');
+        final chosen = readItem(tester, 'Coordinator');
         final runsOn = readItem(tester, 'Runs on');
         final claude = readItem(tester, 'Claude');
         final codex = readItem(tester, 'Codex');
@@ -277,10 +277,10 @@ void main() {
         expect(
           chosen,
           isSemantics(
-            label: 'No role',
+            label: 'Coordinator',
             isSelected: true,
             hasSelectedState: true,
-            hasTapAction: false,
+            hasTapAction: true,
             isButton: false,
           ),
         );
@@ -386,7 +386,7 @@ void main() {
   testWidgets(
     'Given a new chat opened from Search on the phone with its role menu open, '
     'when a screen reader activates Codex, '
-    'then Codex becomes selected while No role keeps its separate selection.',
+    'then Codex becomes selected while Coordinator keeps its separate selection.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setPhoneDrawingSize(tester);
@@ -405,12 +405,12 @@ void main() {
       container.read(newChatProvider.notifier).open();
       await tester.pump();
       await settle(tester);
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
       await settle(tester);
 
       tester.semantics.tap(find.semantics.byLabel('Codex'));
       await tester.pump();
-      final role = readItem(tester, 'No role');
+      final role = readItem(tester, 'Coordinator');
       final claude = readItem(tester, 'Claude');
       final codex = readItem(tester, 'Codex');
       semantics.dispose();
@@ -418,7 +418,7 @@ void main() {
       expect(find.byType(MenuPanel), findsOneWidget);
       expect(
         role,
-        isSemantics(label: 'No role', isSelected: true, hasTapAction: false),
+        isSemantics(label: 'Coordinator', isSelected: true, hasTapAction: true),
       );
       expect(
         claude,
@@ -507,7 +507,7 @@ void main() {
   testWidgets(
     'Given a new chat opened from Search on the desktop with its role menu open, '
     'when a screen reader activates Codex, '
-    'then Codex becomes selected while No role keeps its separate selection.',
+    'then Codex becomes selected while Coordinator keeps its separate selection.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setDesktopDrawingSize(tester);
@@ -526,12 +526,12 @@ void main() {
       container.read(newChatProvider.notifier).open();
       await tester.pump();
       await settle(tester);
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
       await settle(tester);
 
       tester.semantics.tap(find.semantics.byLabel('Codex'));
       await tester.pump();
-      final role = readItem(tester, 'No role');
+      final role = readItem(tester, 'Coordinator');
       final claude = readItem(tester, 'Claude');
       final codex = readItem(tester, 'Codex');
       semantics.dispose();
@@ -539,7 +539,7 @@ void main() {
       expect(find.byType(MenuPanel), findsOneWidget);
       expect(
         role,
-        isSemantics(label: 'No role', isSelected: true, hasTapAction: false),
+        isSemantics(label: 'Coordinator', isSelected: true, hasTapAction: true),
       );
       expect(
         claude,

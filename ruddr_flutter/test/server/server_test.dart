@@ -9,6 +9,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -201,6 +202,109 @@ void main() {
       await backend.keys(chat, 'esc');
 
       expect((await pressed).text, 'You pressed Esc');
+    },
+  );
+
+  group(
+    'Given the server on a free port over a scratch core with a fake Claude and roles for a coordinator on Claude and a reviewer on Codex,',
+    () {
+      setUpAll(() async {
+        await server.giveRoles({
+          'coordinator':
+              '---\nagent: claude\n---\nYou coordinate this chat\'s work.\n',
+          'reviewer': '---\nagent: codex\n---\nYou review the change below.\n',
+        });
+      });
+
+      test('when the app reads its roles, '
+          'then they are those two, by name.', () async {
+        final roles = await backend.roles();
+
+        expect(roles, const [
+          Role(name: 'coordinator', agent: AgentKind.claude),
+          Role(name: 'reviewer', agent: AgentKind.codex),
+        ]);
+      });
+
+      test(
+        'when you start a chat as its coordinator, '
+        'then its Claude agent rests, ready, with the coordinator instructions.',
+        () async {
+          final folder = await folderFor('coordinator');
+          final started = await backend.launch(
+            kind: AgentKind.claude,
+            folder: folder,
+            task: 'Next: the empty state for Search.',
+            seed: 'as56',
+            role: 'coordinator',
+          );
+
+          final chat = await listedUntil(
+            started,
+            (each) => each.agentId != null && each.word == 'idle',
+          );
+
+          final arguments = await File('$folder/launch.args').readAsString();
+          final argv = arguments.split('\u0000');
+
+          expect(chat.state, AgentState.idle);
+          expect(chat.kind, AgentKind.claude);
+          expect(
+            argv[argv.indexOf('--append-system-prompt') + 1],
+            "You coordinate this chat's work.",
+          );
+        },
+      );
+
+      test(
+        'when you start its reviewer with Runs on switched to Claude, '
+        'then the Claude agent receives the reviewer instructions.',
+        () async {
+          final folder = await folderFor('reviewer-on-claude');
+          final started = await backend.launch(
+            kind: AgentKind.claude,
+            folder: folder,
+            task: 'Review the change below.',
+            seed: 'as56',
+            role: 'reviewer',
+          );
+          final chat = await listedUntil(
+            started,
+            (each) => each.agentId != null && each.word == 'idle',
+          );
+          final arguments = await File('$folder/launch.args').readAsString();
+          final argv = arguments.split('\u0000');
+
+          expect(chat.state, AgentState.idle);
+          expect(chat.kind, AgentKind.claude);
+          expect(
+            argv[argv.indexOf('--append-system-prompt') + 1],
+            'You review the change below.',
+          );
+        },
+      );
+
+      test('when you start a chat as a designer, a role it hasn\'t got, '
+          'then the server refuses it as invalid.', () async {
+        final start = backend.launch(
+          kind: AgentKind.claude,
+          folder: await folderFor('designer'),
+          task: 'Next: the empty state for Search.',
+          seed: 'as56',
+          role: 'designer',
+        );
+
+        await expectLater(
+          start,
+          throwsA(
+            isA<wire.AgentException>().having(
+              (refusal) => refusal.kind,
+              'kind',
+              wire.AgentErrorKind.invalid,
+            ),
+          ),
+        );
+      });
     },
   );
 

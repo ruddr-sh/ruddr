@@ -732,7 +732,7 @@ void main() {
 
       await tester.tapAt(
         tester
-                .getRect(find.widgetWithText(HeaderChip, 'No role'))
+                .getRect(find.widgetWithText(HeaderChip, 'Coordinator'))
                 .bottomCenter +
             const Offset(0, 10),
       );
@@ -745,7 +745,7 @@ void main() {
     testWidgets('when you open its role menu and tap 10 px above Codex, '
         'then the new chat runs on Codex.', (tester) async {
       await pumpNewChat(tester);
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
       await tester.pump();
       await tester.pump(motionLimit);
 

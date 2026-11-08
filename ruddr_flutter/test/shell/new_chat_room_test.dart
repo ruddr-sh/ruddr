@@ -1,0 +1,164 @@
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/role.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/app.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+import 'new_chat_chips_test.dart' show cutShort, inLongFolder, longName;
+import 'new_chat_test.dart' as fresh;
+
+/// A role's name of thirty-two wide letters, as long as the server takes.
+const wideRole = 'wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww';
+
+void main() {
+  testWidgets(
+    'Given a server role of thirty-two wide letters and a new chat in pebble_sync on the phone, '
+    'when that role is chosen, '
+    "then its chip ends its name in … at the app bar's end, while the folder chip stays whole.",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: const [
+            Role(name: Role.coordinator, agent: AgentKind.claude),
+            Role(name: wideRole, agent: AgentKind.codex),
+          ],
+        ),
+      );
+      await tester.tap(findGlyph(Glyphs.plus));
+      await settle(tester);
+      await tester.tap(fresh.chip('Coordinator'));
+      await settle(tester);
+
+      await tester.tap(fresh.item(Role.labelOf(wideRole)));
+      await settle(tester);
+
+      final title = tester.getRect(
+        find
+            .ancestor(
+              of: fresh.chip('pebble_sync'),
+              matching: find.byType(Column),
+            )
+            .first,
+      );
+
+      expect(cutShort(tester, Role.labelOf(wideRole)), isTrue);
+      expect(
+        tester.getRect(fresh.chip(Role.labelOf(wideRole))).right,
+        moreOrLessEquals(title.right),
+      );
+      expect(cutShort(tester, 'pebble_sync'), isFalse);
+    },
+  );
+
+  testWidgets(
+    'Given a server role of thirty-two wide letters and a new chat in a folder of a long name on the phone, '
+    'when that role is chosen, '
+    'then both chips end their names in …, each as wide as the other.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [inLongFolder],
+          roleFiles: const [
+            Role(name: Role.coordinator, agent: AgentKind.claude),
+            Role(name: wideRole, agent: AgentKind.codex),
+          ],
+        ),
+      );
+      await tester.tap(findGlyph(Glyphs.plus));
+      await settle(tester);
+      await tester.tap(fresh.chip('Coordinator'));
+      await settle(tester);
+
+      await tester.tap(fresh.item(Role.labelOf(wideRole)));
+      await settle(tester);
+
+      expect(cutShort(tester, Role.labelOf(wideRole)), isTrue);
+      expect(cutShort(tester, longName), isTrue);
+      expect(
+        tester.getSize(fresh.chip(Role.labelOf(wideRole))).width,
+        moreOrLessEquals(tester.getSize(fresh.chip(longName)).width),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a new chat in a folder of a long name, cut short in a desktop window 700 px wide, '
+    'when the window widens to 900 px, '
+    'then the next frame shows its folder chip whole, at its final width.',
+    (tester) async {
+      setWindowSize(tester, const Size(700, 800));
+      await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
+      await tapPlus(tester);
+      await settle(tester);
+
+      setWindowSize(tester, const Size(900, 800));
+      await tester.pump();
+      final next = tester.getSize(fresh.chip(longName));
+      final whole = !cutShort(tester, longName);
+      await settle(tester);
+
+      expect(whole, isTrue);
+      expect(next, tester.getSize(fresh.chip(longName)));
+    },
+  );
+
+  testWidgets(
+    'Given a new chat on the desktop, '
+    'when its role chip is tapped, '
+    "then its menu's surface is the page's 232 px wide inside its line, from the chip's left edge.",
+    (tester) async {
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await tapPlus(tester);
+      await settle(tester);
+
+      await tester.tap(fresh.chip('Coordinator'));
+      await settle(tester);
+      final menu = tester.getRect(find.byType(MenuPanel));
+
+      expect(menu.deflate(1).width, 232);
+      expect(menu.left, tester.getRect(fresh.chip('Coordinator')).left);
+    },
+  );
+
+  testWidgets(
+    'Given a server role of thirty-two wide letters and a new chat on the desktop, '
+    'when its role chip is tapped, '
+    "then that role's item ends its name in … inside the menu.",
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: const [
+            Role(name: Role.coordinator, agent: AgentKind.claude),
+            Role(name: wideRole, agent: AgentKind.codex),
+          ],
+        ),
+      );
+      await tapPlus(tester);
+      await settle(tester);
+
+      await tester.tap(fresh.chip('Coordinator'));
+      await settle(tester);
+      final overflow = tester.takeException();
+
+      expect(overflow, isNull);
+      expect(cutShort(tester, Role.labelOf(wideRole)), isTrue);
+      expect(
+        tester.getRect(find.text(Role.labelOf(wideRole))).right,
+        lessThanOrEqualTo(tester.getRect(find.byType(MenuPanel)).right),
+      );
+    },
+  );
+}

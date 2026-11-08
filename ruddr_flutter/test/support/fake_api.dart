@@ -20,6 +20,9 @@ class FakeApi implements ServerApi {
   /// What the backend called, in order, with what it passed.
   final calls = <List<Object?>>[];
 
+  /// The roles in the server's roles/ folder, which [roles] reads.
+  var roleFiles = <wire.AgentRole>[];
+
   @override
   Stream<wire.ChatListEvent> watchList() {
     final stream = StreamController<wire.ChatListEvent>();
@@ -81,6 +84,7 @@ class FakeApi implements ServerApi {
       request.cwd,
       request.task,
       request.avatarSeed,
+      request.role,
     ]);
     return wire.AgentView(
       id: 't9',
@@ -90,6 +94,12 @@ class FakeApi implements ServerApi {
       live: true,
       pendingApprovals: [],
     );
+  }
+
+  @override
+  Future<List<wire.AgentRole>> roles() async {
+    calls.add(['roles']);
+    return [...roleFiles];
   }
 
   /// Sends [event] on the rail's rows opened last, and lets it arrive.

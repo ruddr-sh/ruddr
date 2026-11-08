@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 
 import '../model/chat.dart';
+import '../model/role.dart';
 import '../model/thread.dart';
 import 'backend.dart';
 
@@ -18,6 +19,7 @@ class FakeBackend implements Backend {
     this.pageSize = 50,
     this.folders = const {},
     Map<ChatId, DateTime> expiries = const {},
+    this.roleFiles = shippedRoles,
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _threads = {
@@ -45,6 +47,17 @@ class FakeBackend implements Backend {
   /// The folders that are there besides the chats', where an agent can start.
   final Set<String> folders;
 
+  /// The roles the server ships with, in its roles/ folder (SPEC §19).
+  static const shippedRoles = [
+    Role(name: Role.coordinator, agent: AgentKind.claude),
+    Role(name: 'implementer', agent: AgentKind.claude),
+    Role(name: 'reviewer', agent: AgentKind.codex),
+  ];
+
+  /// The roles in the server's roles/ folder now, by name, which [roles]
+  /// reads and [launch] starts in.
+  List<Role> roleFiles;
+
   final Clock _clock;
 
   /// What was sent, in order.
@@ -53,8 +66,8 @@ class FakeBackend implements Backend {
   /// The chats whose agents' stop key was pressed, in order.
   final interrupted = <ChatId>[];
 
-  /// What started, in order: its kind, folder, task and seed.
-  final launched = <(AgentKind, String, String, String)>[];
+  /// What started, in order: its kind, folder, task, seed and role.
+  final launched = <(AgentKind, String, String, String, String?)>[];
 
   /// The Allow?s answered, in order: their ids, and whether you allowed.
   final answered = <(String, bool)>[];
@@ -274,11 +287,15 @@ class FakeBackend implements Backend {
     required String folder,
     required String task,
     required String seed,
+    String? role,
   }) async {
     if (!folders.contains(folder) && !_chats.any((c) => c.folder == folder)) {
       throw StateError('no folder at $folder');
     }
-    launched.add((kind, folder, task, seed));
+    if (role != null && !roleFiles.any((file) => file.name == role)) {
+      throw StateError('no role $role');
+    }
+    launched.add((kind, folder, task, seed, role));
     final id = ChatId(
       _chats.fold(0, (last, chat) => math.max(last, chat.id.value)) + 1,
     );
@@ -300,4 +317,7 @@ class FakeBackend implements Backend {
     write(id, [YourMessage(id: 'm:${_made++}', at: now, text: task)]);
     return id;
   }
+
+  @override
+  Future<List<Role>> roles() async => List.unmodifiable(roleFiles);
 }

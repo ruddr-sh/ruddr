@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
+import '../model/role.dart';
 import '../model/thread.dart';
 
 /// What the window reads from the server (SPEC §12.3), behind one interface.
@@ -42,13 +43,20 @@ abstract interface class Backend {
   Future<void> keys(ChatId chat, String key);
 
   /// Starts [kind]'s agent in [folder] with [task] as its first message, in a
-  /// new chat whose avatar is drawn from [seed], and returns that chat.
+  /// new chat whose avatar is drawn from [seed], in [role], a role's name, or
+  /// in none when it's null, and returns that chat. A role the server hasn't
+  /// got fails it.
   Future<ChatId> launch({
     required AgentKind kind,
     required String folder,
     required String task,
     required String seed,
+    String? role,
   });
+
+  /// The roles a new chat can start in, as the server reads its roles/
+  /// folder now, by name (SPEC §19).
+  Future<List<Role>> roles();
 }
 
 /// The keys that aren't characters, by the name [Backend.keys] takes.

@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 /// The shell page's chat state (`design/shell/index.html#d-chat`) in its own
@@ -115,6 +116,17 @@ abstract final class ChatState {
     triage,
     cadernos,
     home,
+  ];
+
+  /// The roles the new state's role menu draws (`#d-new`): the coordinator's,
+  /// then Reviewer, Implementer, Prototyper and Tester, which the server
+  /// lists by name.
+  static const roles = [
+    Role(name: Role.coordinator, agent: AgentKind.claude),
+    Role(name: 'implementer', agent: AgentKind.claude),
+    Role(name: 'prototyper', agent: AgentKind.claude),
+    Role(name: 'reviewer', agent: AgentKind.codex),
+    Role(name: 'tester', agent: AgentKind.claude),
   ];
 
   /// Every chat with Design pages' agent done. A working agent's avatar moves

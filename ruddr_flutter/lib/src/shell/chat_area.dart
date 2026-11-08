@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/role.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -234,12 +236,22 @@ class ChatBody extends ConsumerWidget {
             padding: Sizes.of(context).threadPadding,
             child: Align(
               alignment: Alignment.bottomCenter,
-              child: Text(
-                // The page's hint names the coordinator; roles come with
-                // step 2.
-                "Your first message starts this chat's agent.",
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              // It names the role the message starts, as the page names the
+              // coordinator, and fades to another's as it is chosen.
+              child: AnimatedSwitcher(
+                duration: Motion.of(context).short,
+                switchInCurve: Motion.curve,
+                switchOutCurve: Motion.reverseCurve,
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.bottomCenter,
+                  children: [...previous, ?current],
+                ),
+                child: Text(
+                  "Your first message starts this chat's ${draft.role ?? 'agent'}.",
+                  key: ValueKey(draft.role),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                ),
               ),
             ),
           );
@@ -406,9 +418,10 @@ class _NewChatHeader extends StatelessWidget {
 }
 
 /// A new chat's chips (the shell page, new): the chip of the folder it
-/// starts in, then the chip of what starts, each opening its menu. Given
-/// less room than both need, the folder chip gives way, its name ending in
-/// …, and the chip of what starts stays whole.
+/// starts in, then the chip of what starts, its role, each opening its menu.
+/// Given less room than both need, the folder chip gives way first, its name
+/// ending in …, down to half the room; then the chip of what starts gives way
+/// too, as a long role's does on the phone.
 ///
 /// Each menu reads what it shows itself, so a choice shows in the frame it
 /// is made, in the phone's sheet too, which comes again with its chip only
@@ -421,39 +434,165 @@ class NewChatChips extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(newChatProvider.notifier);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Popover(
-            // It asks again each time a message waits for its folder.
-            openOn: draft.asks,
-            anchor: (context, toggle) => HeaderChip(
-              label: switch (draft.folder) {
-                final folder? => projectOf(folder),
-                null => 'Which folder?',
-              },
-              onTap: toggle,
-            ),
-            panel: (context, close) => _FolderMenu(
-              onChosen: (folder) {
-                notifier.moveTo(folder);
-                close();
-              },
-            ),
-          ),
+    return _Chips(
+      folder: Popover(
+        // It asks again each time a message waits for its folder.
+        openOn: draft.asks,
+        anchor: (context, toggle) => HeaderChip(
+          label: switch (draft.folder) {
+            final folder? => projectOf(folder),
+            null => 'Which folder?',
+          },
+          onTap: toggle,
         ),
-        const SizedBox(width: 10),
-        Popover(
-          // What starts: no role this round, on Claude or Codex. The roles
-          // come with step 2.
-          anchor: (context, toggle) =>
-              HeaderChip(label: 'No role', onTap: toggle),
-          panel: (context, close) => const _RoleMenu(),
+        panel: (context, close) => _FolderMenu(
+          onChosen: (folder) {
+            notifier.moveTo(folder);
+            close();
+          },
         ),
-      ],
+      ),
+      role: Popover(
+        // What starts: a role, or none, on Claude or Codex.
+        anchor: (context, toggle) => HeaderChip(
+          label: switch (draft.role) {
+            final role? => Role.labelOf(role),
+            null => 'No role',
+          },
+          onTap: toggle,
+        ),
+        panel: (context, close) => _RoleMenu(
+          onChosen: (role) {
+            notifier.chooseRole(role);
+            close();
+          },
+        ),
+      ),
     );
   }
+}
+
+/// The folder chip, then the role chip, side by side, each as wide as it
+/// needs. Given less room, the role chip takes what it needs, up to what the
+/// folder chip leaves or half the room, whichever is more, and the folder
+/// chip the rest.
+class _Chips extends MultiChildRenderObjectWidget {
+  _Chips({required Widget folder, required Widget role})
+    : super(children: [folder, role]);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderChips();
+}
+
+class _ChipData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderChips extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _ChipData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _ChipData> {
+  /// The room between the chips.
+  static const _gap = 10.0;
+
+  RenderBox get _folder => firstChild!;
+  RenderBox get _role => lastChild!;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ChipData) child.parentData = _ChipData();
+  }
+
+  /// The most the role chip takes of [room], the chips' room past the gap:
+  /// what the folder chip leaves it, or half the room if that is less.
+  double _roleRoom(double room) =>
+      math.max(room - _folder.getMaxIntrinsicWidth(double.infinity), room / 2);
+
+  /// The chips' size, each chip laid out by [lay]: the role chip first, in
+  /// all the room it may take, since its width glides to another role's,
+  /// then the folder chip in what the role chip leaves.
+  Size _arrange(
+    BoxConstraints constraints,
+    Size Function(RenderBox chip, BoxConstraints constraints) lay,
+  ) {
+    final room = math.max(0.0, constraints.maxWidth - _gap);
+    final role = lay(
+      _role,
+      BoxConstraints(
+        maxWidth: _roleRoom(room),
+        maxHeight: constraints.maxHeight,
+      ),
+    );
+    final folder = lay(
+      _folder,
+      BoxConstraints(
+        maxWidth: math.max(0.0, room - role.width),
+        maxHeight: constraints.maxHeight,
+      ),
+    );
+    return constraints.constrain(
+      Size(
+        folder.width + _gap + role.width,
+        math.max(folder.height, role.height),
+      ),
+    );
+  }
+
+  @override
+  void performLayout() {
+    size = _arrange(constraints, (chip, constraints) {
+      chip.layout(constraints, parentUsesSize: true);
+      return chip.size;
+    });
+    // Each chip on the middle of the line, the folder chip first.
+    void place(RenderBox chip, double left) =>
+        (chip.parentData! as _ChipData).offset = Offset(
+          left,
+          (size.height - chip.size.height) / 2,
+        );
+    place(_folder, 0);
+    place(_role, _folder.size.width + _gap);
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => _arrange(
+    constraints,
+    (chip, constraints) => chip.getDryLayout(constraints),
+  );
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _folder.getMinIntrinsicWidth(height) +
+      _gap +
+      _role.getMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _folder.getMaxIntrinsicWidth(height) +
+      _gap +
+      _role.getMaxIntrinsicWidth(height);
+
+  @override
+  double computeMinIntrinsicHeight(double width) => math.max(
+    _folder.getMinIntrinsicHeight(width),
+    _role.getMinIntrinsicHeight(width),
+  );
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => math.max(
+    _folder.getMaxIntrinsicHeight(width),
+    _role.getMaxIntrinsicHeight(width),
+  );
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      defaultComputeDistanceToHighestActualBaseline(baseline);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }
 
 /// The folder chip's menu: the chats' folders, the latest first, then
@@ -508,27 +647,74 @@ class _FolderMenuState extends ConsumerState<_FolderMenu> {
   }
 }
 
-/// The role chip's menu: no role this round, then what it runs on, Claude
-/// or Codex, which it reads itself.
+/// The role chip's menu (the shell page, new, note 5): Coordinator, while
+/// the server has its role or hasn't said, No role, the server's other roles
+/// by name, and what it runs on, Claude or Codex. It reads them and what is
+/// chosen itself: the roles that come while it's open open in place, and
+/// Coordinator folds away when they come without it.
 class _RoleMenu extends ConsumerStatefulWidget {
-  const _RoleMenu();
+  const _RoleMenu({required this.onChosen});
+
+  /// Takes the role chosen, by name, or null for No role.
+  final ValueChanged<String?> onChosen;
 
   @override
   ConsumerState<_RoleMenu> createState() => _RoleMenuState();
 }
 
 class _RoleMenuState extends ConsumerState<_RoleMenu> {
-  /// What it runs on, which stays while the menu goes with a chat that
-  /// started.
+  // What it shows, which stays while the menu goes with a chat that started.
+  String? _role = Role.coordinator;
+  List<Role>? _roles;
   var _kind = AgentKind.claude;
 
   @override
   Widget build(BuildContext context) {
-    if (ref.watch(newChatProvider) case final draft?) _kind = draft.kind;
+    if (ref.watch(newChatProvider) case final draft?) {
+      _role = draft.role;
+      _roles = draft.roles;
+      _kind = draft.kind;
+    }
+    final roles = _roles;
+    final coordinator =
+        roles == null || roles.any((role) => role.name == Role.coordinator);
+    final others = [
+      for (final role in roles ?? const <Role>[])
+        if (role.name != Role.coordinator) role,
+    ];
     return MenuPanel(
       width: 232,
       children: [
-        const MenuItem(label: 'No role', chosen: true),
+        Fold(
+          child: coordinator
+              ? MenuItem(
+                  label: Role.labelOf(Role.coordinator),
+                  chosen: _role == Role.coordinator,
+                  onTap: () => widget.onChosen(Role.coordinator),
+                )
+              : null,
+        ),
+        MenuItem(
+          label: 'No role',
+          chosen: _role == null,
+          onTap: () => widget.onChosen(null),
+        ),
+        Fold(
+          child: others.isEmpty
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const MenuDivider(),
+                    for (final role in others)
+                      MenuItem(
+                        label: role.label,
+                        chosen: _role == role.name,
+                        onTap: () => widget.onChosen(role.name),
+                      ),
+                  ],
+                ),
+        ),
         const MenuDivider(),
         MenuItem(
           label: 'Runs on',

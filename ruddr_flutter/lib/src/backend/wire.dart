@@ -1,6 +1,7 @@
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/chat.dart';
+import '../model/role.dart';
 import '../model/thread.dart';
 
 /// The app's own types from the server's envelopes (SPEC §12.1): the window
@@ -87,6 +88,11 @@ wire.AgentKind wireKindOf(AgentKind kind) => switch (kind) {
   AgentKind.claude => wire.AgentKind.claude,
   AgentKind.codex => wire.AgentKind.codex,
 };
+
+/// [role] as New chat's role chip offers it: its name, and the agent its file
+/// names.
+Role roleOf(wire.AgentRole role) =>
+    Role(name: role.name, agent: kindOf(role.agent));
 
 /// [item] as the thread draws it, or null for what it doesn't: a call's
 /// result, which ends the call it names, and a kind the app doesn't know.

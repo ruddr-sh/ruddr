@@ -283,7 +283,7 @@ void main() {
     );
     await tester.tap(findGlyph(Glyphs.plus));
     await settle(tester);
-    await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+    await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
     await settle(tester);
     final store = storeOf(tester);
 

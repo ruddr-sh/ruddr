@@ -844,10 +844,15 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext {
 class MenuPanel extends StatelessWidget {
   const MenuPanel({super.key, this.width, required this.children});
 
-  /// Its width, or as wide as its widest item, from 216.
+  /// Its surface's width, as the page gives a menu's, or as wide as its
+  /// widest item, from 216. Its line goes around it, as the page's outline
+  /// does.
   final double? width;
 
   final List<Widget> children;
+
+  /// How thick its line is.
+  static const _line = 1.0;
 
   @override
   Widget build(BuildContext context) {
@@ -868,8 +873,11 @@ class MenuPanel extends StatelessWidget {
       child: items,
     );
     return Container(
-      width: width,
-      constraints: const BoxConstraints(minWidth: 216),
+      width: switch (width) {
+        final width? => width + 2 * _line,
+        null => null,
+      },
+      constraints: const BoxConstraints(minWidth: 216 + 2 * _line),
       // In the phone's sheet, its ground runs under the system's bar at the
       // screen's foot.
       padding: sheet != null
@@ -885,7 +893,7 @@ class MenuPanel extends StatelessWidget {
         borderRadius: sheet != null
             ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
             : BorderRadius.circular(Radii.float),
-        border: Border.all(color: palette.line),
+        border: Border.all(color: palette.line, width: _line),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
       child: DefaultTextStyle.merge(
@@ -897,7 +905,8 @@ class MenuPanel extends StatelessWidget {
 }
 
 /// A menu's item (app.css's `.menu-i`): a check when it is the choice made,
-/// its words, and what else it holds at its end.
+/// its words, and what else it holds at its end. Words longer than the menu
+/// holds end in ….
 class MenuItem extends StatefulWidget {
   const MenuItem({
     super.key,
@@ -963,19 +972,21 @@ class _MenuItemState extends State<MenuItem> {
                 const SizedBox(width: 8),
                 // The check, for a screen reader: the item reads as selected,
                 // as a chosen tab does. One without it reads as before.
-                Semantics(
-                  selected: widget.chosen ? true : null,
-                  child: Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontWeight: widget.chosen ? FontWeight.w500 : null,
+                Expanded(
+                  child: Semantics(
+                    selected: widget.chosen ? true : null,
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: widget.chosen ? FontWeight.w500 : null,
+                      ),
                     ),
                   ),
                 ),
-                if (widget.trailing case final trailing?) ...[
-                  const Spacer(),
-                  trailing,
-                ],
+                ?widget.trailing,
               ],
             ),
           ),

@@ -260,7 +260,7 @@ void main() {
       await tester.tap(findGlyph(Glyphs.plus));
       await settle(tester);
       await tester.enterText(typingOn(Composer), 'Keep this draft.');
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
       await settle(tester);
 
       tester.view.physicalSize = phoneDrawing;
@@ -289,7 +289,7 @@ void main() {
       await tester.tap(findGlyph(Glyphs.plus));
       await settle(tester);
       await tester.enterText(typingOn(Composer), 'Keep this draft.');
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
       await settle(tester);
 
       tester.view.physicalSize = phoneDrawing;

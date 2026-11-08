@@ -46,10 +46,10 @@ void main() {
         await settle(tester);
 
         expect(
-          tester.getRect(chip('No role')).right,
+          tester.getRect(chip('Coordinator')).right,
           lessThanOrEqualTo(phoneDrawing.width),
         );
-        expect(cutShort(tester, 'No role'), isFalse);
+        expect(cutShort(tester, 'Coordinator'), isFalse);
       });
 
       testWidgets('when you tap + on Home, '
@@ -72,7 +72,7 @@ void main() {
         await tester.tap(findGlyph(Glyphs.plus));
         await settle(tester);
 
-        await tester.tap(chip('No role'));
+        await tester.tap(chip('Coordinator'));
         await settle(tester);
 
         expect(find.byType(MenuPanel), findsOneWidget);
@@ -93,8 +93,11 @@ void main() {
         await tester.tap(findGlyph(Glyphs.plus));
         await settle(tester);
 
-        expect(tester.getRect(chip('No role')).right, lessThanOrEqualTo(700));
-        expect(cutShort(tester, 'No role'), isFalse);
+        expect(
+          tester.getRect(chip('Coordinator')).right,
+          lessThanOrEqualTo(700),
+        );
+        expect(cutShort(tester, 'Coordinator'), isFalse);
       });
 
       testWidgets('when you tap +, '

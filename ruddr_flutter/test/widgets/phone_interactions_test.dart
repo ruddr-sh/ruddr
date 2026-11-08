@@ -19,7 +19,7 @@ void main() {
   ) async {
     setPhoneDrawingSize(tester);
     await sheet.pumpNewChat(tester);
-    await sheet.openMenu(tester, 'No role');
+    await sheet.openMenu(tester, 'Coordinator');
     final open = tester.getRect(sheet.menu);
 
     final gesture = await tester.startGesture(open.center);
@@ -47,7 +47,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await sheet.pumpNewChat(tester);
 
-    await sheet.openMenu(tester, 'No role');
+    await sheet.openMenu(tester, 'Coordinator');
 
     final choices = tester.semantics
         .simulatedAccessibilityTraversal()
@@ -69,7 +69,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await sheet.pumpNewChat(tester);
 
-    await sheet.openMenu(tester, 'No role');
+    await sheet.openMenu(tester, 'Coordinator');
     final choices = tester.semantics
         .simulatedAccessibilityTraversal()
         .map((node) => node.getSemanticsData())

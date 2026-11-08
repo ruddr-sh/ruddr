@@ -4,7 +4,8 @@ import 'scratch_core.dart';
 
 /// A stand-in for `claude` on the PATH of [core]'s login shells, as the
 /// server's tests install one: the scratch HOME's `.profile` puts `$HOME/bin`
-/// first, as the owner's puts `~/.local/bin`.
+/// first, as the owner's puts `~/.local/bin`. It records its arguments,
+/// separated by NUL, in that scratch folder's `launch.args`.
 ///
 /// It runs the SessionStart hook its `--settings` names, as Claude Code
 /// does, with a transcript of its own in the folder it starts in, whose path
@@ -19,6 +20,7 @@ Future<void> installFakeClaude(ScratchCore core) async {
   final claude = File('${bin.path}/claude');
   await claude.writeAsString(r'''
 #!/bin/sh
+printf '%s\000' "$@" > "$PWD/launch.args"
 session="s-$$"
 transcript="$PWD/$session.jsonl"
 : > "$transcript"

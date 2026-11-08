@@ -82,7 +82,7 @@ void main() {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await tester.tap(chip('No role'));
+      await tester.tap(chip('Coordinator'));
       await tester.pump();
       final moving = tester.hasRunningAnimations;
       await tester.pump(midMotion);
@@ -101,7 +101,7 @@ void main() {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await tester.tap(chip('No role'));
+        await tester.tap(chip('Coordinator'));
         await tester.pump();
         final moved = await settle(tester);
 
@@ -120,7 +120,7 @@ void main() {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Coordinator');
 
       expect(tester.widget<ModalBarrier>(scrim).color, Palette.light.scrim);
       expect(tester.getRect(scrim), Offset.zero & phoneDrawing);
@@ -133,7 +133,7 @@ void main() {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openMenu(tester, 'Coordinator');
 
         final ground = tester.widget<Container>(
           find.descendant(of: menu, matching: find.byType(Container)).first,
@@ -153,7 +153,7 @@ void main() {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Coordinator');
       final risen = tester.getRect(menu);
 
       await tester.tapAt(const Offset(200, 300));
@@ -173,7 +173,7 @@ void main() {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openMenu(tester, 'Coordinator');
 
         await tester.tapAt(const Offset(200, 300));
         await tester.pump();
@@ -182,7 +182,7 @@ void main() {
         expect(moved, lessThanOrEqualTo(motionLimit));
         expect(menu, findsNothing);
         expect(scrim, findsNothing);
-        expect(chip('No role'), findsOneWidget);
+        expect(chip('Coordinator'), findsOneWidget);
       },
     );
 
@@ -191,7 +191,7 @@ void main() {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Coordinator');
       final swipe = await tester.startGesture(tester.getCenter(menu));
       // Past the slop, from where the swipe takes the menu.
       await swipe.moveBy(const Offset(0, 20));
@@ -213,7 +213,7 @@ void main() {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Coordinator');
       final height = tester.getSize(menu).height;
 
       await tester.drag(menu, Offset(0, height));
@@ -231,7 +231,7 @@ void main() {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openMenu(tester, 'Coordinator');
         final risen = tester.getRect(menu);
 
         // The slop and a little more.
@@ -272,7 +272,7 @@ void main() {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openMenu(tester, 'Coordinator');
 
         await tester.binding.handlePopRoute();
         await tester.pump();
@@ -289,7 +289,7 @@ void main() {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Coordinator');
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
@@ -366,7 +366,7 @@ void main() {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openMenu(tester, 'Coordinator');
 
         await tester.tapAt(const Offset(200, 300));
         await tester.pump();
@@ -415,7 +415,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(motionLimit);
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Coordinator');
 
       await tester.binding.handlePopRoute();
       await tester.pump();
@@ -435,7 +435,7 @@ void main() {
         setReducedMotion(tester);
         await pumpNewChat(tester);
 
-        await tester.tap(chip('No role'));
+        await tester.tap(chip('Coordinator'));
         await tester.pump();
 
         expect(tester.getRect(menu).bottom, phoneDrawing.height);
@@ -450,7 +450,7 @@ void main() {
       setPhoneDrawingSize(tester);
       setReducedMotion(tester);
       await pumpNewChat(tester);
-      await tester.tap(chip('No role'));
+      await tester.tap(chip('Coordinator'));
       await tester.pump();
 
       await tester.tapAt(const Offset(200, 300));
@@ -470,7 +470,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Coordinator');
 
       expect(tester.getRect(menu).bottom, phoneDrawing.height - 300);
     },
@@ -485,7 +485,7 @@ void main() {
       tester.view.padding = const FakeViewPadding(bottom: 24);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Coordinator');
 
       expect(tester.getRect(menu).bottom, phoneDrawing.height);
       expect(

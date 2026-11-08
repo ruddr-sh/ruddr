@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/chat.dart';
+import '../model/role.dart';
 import '../model/thread.dart';
 import 'backend.dart';
 import 'reconnecting.dart';
@@ -206,6 +207,7 @@ final class ServerBackend implements Backend {
     required String folder,
     required String task,
     required String seed,
+    String? role,
   }) async {
     final agent = await _api.launch(
       wire.LaunchRequest(
@@ -213,9 +215,15 @@ final class ServerBackend implements Backend {
         cwd: folder,
         task: task,
         avatarSeed: seed,
+        role: role,
       ),
     );
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
     return ChatId(agent.chatId);
   }
+
+  @override
+  Future<List<Role>> roles() async => [
+    for (final role in await _api.roles()) roleOf(role),
+  ];
 }

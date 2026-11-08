@@ -128,6 +128,15 @@ final class StartedServer {
     throw StateError('The server did not listen in 90 s:\n$output');
   }
 
+  /// Gives it [roles], each role file's text by its name, in its roles/
+  /// folder, which it reads again at each list and launch (SPEC §19).
+  Future<void> giveRoles(Map<String, String> roles) async {
+    final folder = await Directory('${_directory.path}/roles').create();
+    for (final MapEntry(key: name, value: text) in roles.entries) {
+      await File('${folder.path}/$name.md').writeAsString(text);
+    }
+  }
+
   /// Ends the server's process, as a crash or a restart does, and starts it
   /// again on the same port, with the same database.
   Future<void> restart() async {

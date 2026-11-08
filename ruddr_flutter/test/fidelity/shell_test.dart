@@ -124,11 +124,15 @@ void main() {
     setSystemBrightness(tester, Brightness.light);
     await pumpApp(
       tester,
-      backend: FakeBackend(chats: ChatState.chats),
+      backend: FakeBackend(chats: ChatState.chats, roleFiles: ChatState.roles),
       frame: FakeFrame(),
       seeds: () => 'as56',
     );
-    await openNewChatsRoles(tester, from: ChatState.search.id, role: 'No role');
+    await openNewChatsRoles(
+      tester,
+      from: ChatState.search.id,
+      role: 'Coordinator',
+    );
 
     final size = await captureWindow(tester, 'new.light');
 
@@ -142,11 +146,15 @@ void main() {
     setSystemBrightness(tester, Brightness.dark);
     await pumpApp(
       tester,
-      backend: FakeBackend(chats: ChatState.chats),
+      backend: FakeBackend(chats: ChatState.chats, roleFiles: ChatState.roles),
       frame: FakeFrame(),
       seeds: () => 'as56',
     );
-    await openNewChatsRoles(tester, from: ChatState.search.id, role: 'No role');
+    await openNewChatsRoles(
+      tester,
+      from: ChatState.search.id,
+      role: 'Coordinator',
+    );
 
     final size = await captureWindow(tester, 'new.dark');
 

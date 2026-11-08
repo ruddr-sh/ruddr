@@ -49,7 +49,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(motionLimit);
-      await sheets.openMenu(tester, 'No role');
+      await sheets.openMenu(tester, 'Coordinator');
       await tester.tapAt(const Offset(200, 300));
       await tester.pump();
       final back = await tester.startGesture(
@@ -108,7 +108,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump(motionLimit);
-    await sheets.openMenu(tester, 'No role');
+    await sheets.openMenu(tester, 'Coordinator');
     final press = await tester.startGesture(
       tester.getCenter(find.text('Codex')),
     );
@@ -141,7 +141,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump(motionLimit);
-    await sheets.openMenu(tester, 'No role');
+    await sheets.openMenu(tester, 'Coordinator');
 
     store.read(openChatIdProvider.notifier).open(ChatState.search.id);
     store.read(newChatProvider.notifier).open();
