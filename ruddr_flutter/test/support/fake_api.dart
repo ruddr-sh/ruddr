@@ -44,8 +44,30 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<void> send(String agentId, String text) async =>
-      calls.add(['send', agentId, text]);
+  Future<bool> sendToChat(int chatId, String text) async {
+    calls.add(['sendToChat', chatId, text]);
+    return false;
+  }
+
+  @override
+  Future<void> cancel(int chatId, String messageId) async =>
+      calls.add(['cancel', chatId, messageId]);
+
+  @override
+  Future<void> pause(int chatId) async => calls.add(['pause', chatId]);
+
+  @override
+  Future<wire.AgentView> resume(int chatId) async {
+    calls.add(['resume', chatId]);
+    return wire.AgentView(
+      id: 't14',
+      chatId: chatId,
+      kind: wire.AgentKind.codex,
+      cwd: '/home/you/code/larch',
+      live: true,
+      pendingApprovals: [],
+    );
+  }
 
   @override
   Future<void> interrupt(String agentId) async =>

@@ -25,4 +25,10 @@ values:
   - toAgent
   ### A worktree made beside the repository: the branch in text.
   - madeWorktree
+  ### An agent's pause and its resume (SPEC §21), at `at`, from the
+  ### server's records, not the transcript: in its own chat with nothing
+  ### more; in its coordinator's ("Paused reviewer") with the member's name
+  ### in toName and its chat in toChatId.
+  - paused
+  - resumed
   - unknown

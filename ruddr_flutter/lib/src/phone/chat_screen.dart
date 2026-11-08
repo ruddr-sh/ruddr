@@ -7,6 +7,7 @@ import '../shell/chat_area.dart';
 import '../shell/chat_avatar.dart';
 import '../shell/chat_name.dart';
 import '../shell/new_chat.dart';
+import '../shell/pause.dart';
 import '../shell/team.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -22,7 +23,8 @@ import 'app_bar.dart';
 /// A coordinator's app bar has its team's avatars, which open its team's
 /// strip as a sheet (the phone page's chat, note 1). A member's chat comes
 /// over its coordinator's, and its app bar has its name in the team over
-/// its title, muted.
+/// its title, muted. Pause, or Resume once its agent paused, ends the app
+/// bar's actions, as it ends the desktop's header.
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({
     super.key,
@@ -80,6 +82,9 @@ class ChatScreen extends ConsumerWidget {
                   panel: (context, close) =>
                       _TeamSheet(coordinator: chat.id, onOpened: close),
                 ),
+              // Pause, or Resume once paused, as in the desktop's header.
+              if (draft == null)
+                PauseButton(chat: chat, coordinator: coordinator),
             ],
             title: Row(
               children: [

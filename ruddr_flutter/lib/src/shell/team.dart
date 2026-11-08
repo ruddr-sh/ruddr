@@ -16,6 +16,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'attention.dart';
 import 'open_chat.dart';
+import 'time.dart';
 
 // A coordinator's team (SPEC §19, §20; the shell page's team state): the
 // members it started, each in a chat of its own, which the list leaves out
@@ -68,21 +69,34 @@ AvatarMark? teamMarkOf(Chat chat, List<Chat> members) {
   return null;
 }
 
+/// A paused member's step in its team's strip (the shell page, pauseone,
+/// note 2): since when, at its time today, then yesterday, then its date.
+String sinceLabel(DateTime pausedAt, DateTime now) {
+  final when = stampLabel(pausedAt, now);
+  return 'Since ${when == 'Yesterday' ? 'yesterday' : when}';
+}
+
 /// Whether [member] was just started: its row has no terminal yet, nor had
 /// one since the window opened ([hadTerminal]), and its transcript nothing,
-/// so that hc has no word for it.
+/// so that hc has no word for it. One paused or pausing, whose terminal has
+/// gone or goes, wasn't.
 bool isStarting(Chat member, {required bool hadTerminal}) =>
     member.agentId == null &&
     member.state != AgentState.stopped &&
+    !member.paused &&
+    !member.pausing &&
     !hadTerminal &&
     member.latest == null;
 
 /// Whether [member]'s chat has ended: its agent left its terminal after it
 /// started, as the window saw it at one ([hadTerminal]) or its transcript
-/// says, and didn't stop.
+/// says, and didn't stop. One paused, or pausing, never has: its session
+/// stays to resume (SPEC §21).
 bool hasEnded(Chat member, {required bool hadTerminal}) =>
     member.agentId == null &&
     member.state != AgentState.stopped &&
+    !member.paused &&
+    !member.pausing &&
     (hadTerminal || member.latest != null);
 
 /// The chats the window saw at a terminal since it opened, so that a member
@@ -295,7 +309,7 @@ class _TeamAvatarsState extends State<TeamAvatars>
 
 /// A member's avatar 16 px across, ringed by its ground (app.css's `.av.xs`):
 /// moving while it works, with its dot while it stopped or waits on an
-/// Allow?, and faded, with [dim], while neither.
+/// Allow?, and faded, with [dim] or while it is paused, while neither.
 class MemberAvatar extends StatelessWidget {
   const MemberAvatar({
     super.key,
@@ -311,7 +325,7 @@ class MemberAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = teamMarkOf(member, const []);
-    final working = member.state == AgentState.working;
+    final working = member.state == AgentState.working && !member.paused;
     return Avatar(
       seed: member.avatarSeed,
       colors: AvatarPalettes.of(member.project),
@@ -320,7 +334,7 @@ class MemberAvatar extends StatelessWidget {
       working: working,
       ring: ring,
       ringed: true,
-      dim: dim && !working && mark == null,
+      dim: (dim || member.paused) && !working && mark == null,
     );
   }
 }
@@ -456,11 +470,18 @@ class StripRow extends HookConsumerWidget {
       hadTerminalProvider.select((seen) => seen.contains(member.id)),
     );
     final ended = hasEnded(member, hadTerminal: hadTerminal);
+    final pausedAt = member.pausedAt;
+    // A paused member's step says since when, which changes at midnight.
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => pausedAt == null ? null : stampLabelChanges(pausedAt, now),
+    );
     final step = switch (member) {
       Chat(state: AgentState.stopped, :final stop?, :final kind) => stopReason(
         stop,
         kind,
       ),
+      _ when pausedAt != null => sinceLabel(pausedAt, now),
       _ => member.status ?? '',
     };
     return TouchTarget(
@@ -728,12 +749,25 @@ class StatusWord extends StatelessWidget {
       Chat(state: AgentState.stopped) => WordLook.stopped,
       Chat(approvals: [_, ...]) => WordLook.asking,
       _ when ended => WordLook.resting,
+      Chat(paused: true) => WordLook.resting,
+      // One pausing works its turn out first.
+      Chat(pausing: true, state: AgentState.working) => WordLook.working,
+      Chat(pausing: true) => WordLook.resting,
       Chat(word: 'done') => WordLook.done,
       Chat(state: AgentState.working) => WordLook.working,
       _ => WordLook.resting,
     };
+    // Paused is the app's word, since hc no longer has the terminal (the
+    // shell page, pauseone, note 2); pausing is on its way there, from the
+    // request on, and resuming on its way back, until a terminal joins.
     final word = ended
         ? 'ended'
+        : member.resuming
+        ? 'resuming'
+        : member.paused
+        ? 'paused'
+        : member.pausing
+        ? 'pausing'
         : member.word ??
               switch (member.state) {
                 AgentState.working => 'working',

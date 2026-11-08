@@ -161,7 +161,13 @@ class Chat {
     this.turnEndedAt,
     this.cacheWarmUntil,
     this.autoCompact = false,
+    this.pausedAt,
+    this.pausing = false,
+    this.resuming = false,
   });
+
+  /// What [copyWith] takes for a field it leaves as it is.
+  static const _same = Object();
 
   /// How long a working agent goes without anything new, and with nothing
   /// running, before it shows quiet (shell.md, *Quiet marks, never calls*).
@@ -254,6 +260,21 @@ class Chat {
   /// Whether the idle rule compacts its agent (SPEC §22).
   final bool autoCompact;
 
+  /// When its agent paused (SPEC §21): its terminal gone and its session
+  /// kept, to resume. Null while it runs, and once it ended.
+  final DateTime? pausedAt;
+
+  /// Whether its agent is pausing, from the request until it paused: its
+  /// turn ending, its compaction, then its terminal's end.
+  final bool pausing;
+
+  /// Whether its paused agent is resuming, from Resume's mark until a
+  /// terminal joins its chat, when it is paused no more.
+  final bool resuming;
+
+  /// Whether its agent is paused, resuming or not.
+  bool get paused => pausedAt != null;
+
   /// Whether its agent's stop needs you on its own: it stopped, and not at
   /// Claude's own dialog, whose Allow? stands for the stop it caused.
   bool get stopNeedsYou =>
@@ -278,7 +299,9 @@ class Chat {
   };
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
-  /// [running], [stop], [word], [status] or its context says changed.
+  /// [running], [stop], [word], [status], its context, its terminal or its
+  /// pause says changed: [agentId] and [pausedAt] take null, as an agent
+  /// that pauses or resumes has them.
   Chat copyWith({
     String? name,
     bool? titled,
@@ -294,6 +317,10 @@ class Chat {
     DateTime? turnEndedAt,
     DateTime? cacheWarmUntil,
     bool? autoCompact,
+    Object? agentId = _same,
+    Object? pausedAt = _same,
+    bool? pausing,
+    bool? resuming,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -307,7 +334,7 @@ class Chat {
     seed: seed,
     folder: folder,
     kind: kind,
-    agentId: agentId,
+    agentId: identical(agentId, _same) ? this.agentId : agentId as String?,
     stop: stop ?? this.stop,
     word: word ?? this.word,
     status: status ?? this.status,
@@ -320,6 +347,11 @@ class Chat {
     turnEndedAt: turnEndedAt ?? this.turnEndedAt,
     cacheWarmUntil: cacheWarmUntil ?? this.cacheWarmUntil,
     autoCompact: autoCompact ?? this.autoCompact,
+    pausedAt: identical(pausedAt, _same)
+        ? this.pausedAt
+        : pausedAt as DateTime?,
+    pausing: pausing ?? this.pausing,
+    resuming: resuming ?? this.resuming,
   );
 
   /// This chat with its agent at work again, as after you answered what

@@ -40,6 +40,13 @@ enum ChatItemKind implements _isc.SerializableModel {
 
   /// A worktree made beside the repository: the branch in text.
   madeWorktree,
+
+  /// An agent's pause and its resume (SPEC §21), at `at`, from the
+  /// server's records, not the transcript: in its own chat with nothing
+  /// more; in its coordinator's ("Paused reviewer") with the member's name
+  /// in toName and its chat in toChatId.
+  paused,
+  resumed,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -70,6 +77,10 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.toAgent;
       case 'madeWorktree':
         return ChatItemKind.madeWorktree;
+      case 'paused':
+        return ChatItemKind.paused;
+      case 'resumed':
+        return ChatItemKind.resumed;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

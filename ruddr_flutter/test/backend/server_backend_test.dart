@@ -194,11 +194,11 @@ void main() {
     });
 
     test('when you send a message, '
-        'then it goes to t8.', () async {
+        "then it goes to Search's chat, which gives it to t8.", () async {
       await backend.send(ChatState.search.id, 'Both widths, please.');
 
       expect(api.calls, [
-        ['send', 't8', 'Both widths, please.'],
+        ['sendToChat', 2, 'Both widths, please.'],
       ]);
     });
 
@@ -256,19 +256,24 @@ void main() {
     });
   });
 
-  test('Given Search listed with no agent, '
-      'when you send a message, '
-      'then sending fails.', () async {
-    final api = FakeApi();
-    final backend = backendOver(api);
-    heard(backend.watchChats());
-    await pumpEventQueue();
-    await api.list(snapshotOf([searchRow(agentId: null)]));
+  test(
+    'Given Search listed with no agent, as while it is paused or starts, '
+    'when you send a message, '
+    "then it goes to Search's chat, whose server keeps it or refuses it.",
+    () async {
+      final api = FakeApi();
+      final backend = backendOver(api);
+      heard(backend.watchChats());
+      await pumpEventQueue();
+      await api.list(snapshotOf([searchRow(agentId: null)]));
 
-    final sending = backend.send(ChatState.search.id, 'Both widths, please.');
+      await backend.send(ChatState.search.id, 'Both widths, please.');
 
-    expect(sending, throwsStateError);
-  });
+      expect(api.calls, [
+        ['sendToChat', 2, 'Both widths, please.'],
+      ]);
+    },
+  );
 
   test(
     'Given a new chat, '

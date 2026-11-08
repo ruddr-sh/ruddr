@@ -112,6 +112,8 @@ void main() {
             core.terminals = [record];
             terminals.push('t77', 'created', record);
             await until(() => agents.agentOf(kept.id!) != null);
+            // Marked going on disk first, then typed (§21).
+            await until(() => sends(core).isNotEmpty);
             await agents.gateway.get('t77');
             adopted = agents.agentOf(kept.id!);
             typed = sends(core);

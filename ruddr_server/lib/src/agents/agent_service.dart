@@ -20,8 +20,8 @@ import 'screen_keys.dart';
 
 /// An information line that only the live tail brings, for the watchers of
 /// [chatId] (SPEC §12.3): a key pressed in [agentId]'s terminal, in the chat
-/// the agent belonged to then, a first task that didn't go in, or a session
-/// coming in that waits to stop where it runs (§8.5), with no agent yet.
+/// the agent belonged to then, or a session coming in that waits to stop
+/// where it runs (§8.5), with no agent yet.
 /// Its id starts with `live:`.
 typedef LiveLine = ({String? agentId, int chatId, ChatItem line});
 
@@ -44,6 +44,7 @@ final class AgentService {
     this.attentionAfter = const Duration(seconds: 20),
     this.stopWait = const Duration(seconds: 10),
     this.firstTaskRetry = const Duration(milliseconds: 250),
+    this.settleAfter = const Duration(seconds: 10),
     this.runTimeout = const Duration(seconds: 60),
     this.dialogAfter = defaultDialogAfter,
     this.movedPastAfter = defaultMovedPastAfter,
@@ -68,9 +69,14 @@ final class AgentService {
   /// How long Stop waits for the program to end before removing it.
   final Duration stopWait;
 
-  /// How soon a launch's first task is typed again while hc says the
-  /// launch is still starting, until [attentionAfter] has passed (§8.3).
+  /// How soon a held message, a launch's first task among them, is typed
+  /// again while hc says the launch is still starting, until
+  /// [attentionAfter] has passed (§8.3).
   final Duration firstTaskRetry;
+
+  /// How long after the server or its connection came back a message left
+  /// going is settled, its agent idle (§21): hc types within 3 s of quiet.
+  final Duration settleAfter;
 
   /// How long a launch waits for hc's answer to `terminal.run`.
   final Duration runTimeout;
@@ -123,10 +129,55 @@ final class AgentService {
   /// lost the answer to, given its terminal, or ended.
   final _chatChanges = StreamController<Chat>.broadcast(sync: true);
 
-  /// Each chat's first task, typed once its agent is ready (§8.3). It stays
-  /// with a chat a lost launch kept until its terminal joins it and is
-  /// ready, or the chat ends.
-  final _firstTasks = <int, String>{};
+  /// Each chat's messages waiting for its agent (§6, §21), oldest first, as
+  /// their rows keep them: a new chat's first message, typed once its
+  /// agent is ready (§8.3), and what came for a paused agent, typed once
+  /// the resumed one is, alike. They stay with a chat a lost launch kept until its terminal joins
+  /// it and is ready, and with a paused chat; a chat that ends drops them.
+  final _held = <int, List<HeldMessage>>{};
+
+  /// The chats whose held messages are going in now.
+  final _typingHeld = <int>{};
+
+  /// The place the next message the server receives takes (§21,
+  /// HeldMessage.seq): after every one kept, from the database's on.
+  var _nextSeq = 0;
+
+  /// When hc's answer to a chat's held message was last lost.
+  final _lostAt = <int, DateTime>{};
+
+  /// Each chat's settling of its messages still going.
+  final _settles = <int, Timer>{};
+
+  /// When the server, or its connection to hc, last came back: hc's
+  /// latest snapshot.
+  var _cameBackAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Each held message's id once it went in or was dropped, by chat.
+  final _heldGone = StreamController<({int chatId, String id})>.broadcast(
+    sync: true,
+  );
+
+  /// Each chat's pauses (§21), oldest first: its lines, and its members'
+  /// in a coordinator's chat.
+  final _pauses = <int, List<ChatPause>>{};
+
+  /// Each chat's resume while it runs: a second one shares it.
+  final _resumes = <int, Future<AgentView>>{};
+
+  /// The coordinator chats whose team is pausing (§21).
+  final _teamsPausing = <int>{};
+
+  /// The chats an @ named, pausing, beside the one its message waits for:
+  /// each resumes once paused (§21).
+  final _wakeOnPause = <int>{};
+
+  /// Reads a page of chat `chatId`'s transcripts, as TranscriptService.page
+  /// does: its newest, or the one before the cursor `before`. A settle
+  /// matches what was left going or typed against them (§21), as far back
+  /// as it needs. Set once the transcripts are read; without it, only the
+  /// live tail matches.
+  Future<ChatPage> Function(int chatId, {String? before})? readTranscript;
   final _liveLines = StreamController<LiveLine>.broadcast(sync: true);
   final _lanesAnswered = StreamController<String>.broadcast(sync: true);
 
@@ -212,6 +263,22 @@ final class AgentService {
       }
       // A secretless row's own after it, with its secret.
       chats = [...rows, ...secretless];
+      final held = await withSession(
+        // In the order they came: a message takes its place before its
+        // insert lands.
+        (session) =>
+            HeldMessage.db.find(session, orderByList: (t) => [t.seq, t.id]),
+      );
+      for (final message in held) {
+        (_held[message.chatId] ??= []).add(message);
+        if (message.seq >= _nextSeq) _nextSeq = message.seq + 1;
+      }
+      final pauses = await withSession(
+        (session) => ChatPause.db.find(session, orderBy: (t) => t.id),
+      );
+      for (final pause in pauses) {
+        (_pauses[pause.chatId] ??= []).add(pause);
+      }
     } on Object catch (error, stack) {
       if (!_loaded.isCompleted) _loaded.completeError(error, stack);
       rethrow;
@@ -219,12 +286,38 @@ final class AgentService {
     for (final chat in chats) {
       _chats[chat.id!] = chat;
     }
+    await _keepPauseRecords();
     _isLoaded = true;
     if (!_loaded.isCompleted) _loaded.complete();
     // Closed while it read: nothing more starts.
     if (_closed) return;
     _changes = gateway.changes.listen(_onChange);
     gateway.start();
+  }
+
+  /// Writes the record of each pause a failed write left without one, so
+  /// its line shows (§21): a paused chat's pause is recorded once.
+  Future<void> _keepPauseRecords() async {
+    for (final chat in _chats.values) {
+      final pausedAt = chat.pausedAt;
+      if (pausedAt == null) continue;
+      final kept =
+          _pauses[chat.id]?.any((p) => p.pausedAt.isAtSameMomentAs(pausedAt)) ??
+          false;
+      if (kept) continue;
+      try {
+        final pause = await withSession(
+          (db) => ChatPause.db.insertRow(
+            db,
+            ChatPause(chatId: chat.id!, pausedAt: pausedAt),
+          ),
+        );
+        (_pauses[chat.id!] ??= []).add(pause);
+        _log('recorded chat ${chat.id}\'s pause, which a write had lost');
+      } on Object catch (error) {
+        _log('could not record chat ${chat.id}\'s pause: $error');
+      }
+    }
   }
 
   /// Stops following hc, and ends the fleet streams.
@@ -249,10 +342,15 @@ final class AgentService {
       timer.cancel();
     }
     _unclaimed.clear();
-    _firstTasks.clear();
+    for (final timer in _settles.values) {
+      timer.cancel();
+    }
+    _settles.clear();
+    _held.clear();
     await gateway.stop();
     await _fleet.close();
     await _liveLines.close();
+    await _heldGone.close();
     await _lanesAnswered.close();
     await _chatChanges.close();
   }
@@ -512,9 +610,9 @@ final class AgentService {
       _views.values.where((view) => view.chatId == chatId).firstOrNull;
 
   /// Each line only the live tail brings, since the transcript doesn't hold
-  /// it: a key the screen view pressed, as it went in, a first task that
-  /// didn't go in (§12.3), and a session coming in that waits to stop
-  /// outside, or didn't come in (§8.5).
+  /// it: a key the screen view pressed, as it went in (§12.3), and a
+  /// session coming in that waits to stop outside, or didn't come in
+  /// (§8.5).
   Stream<LiveLine> get liveLines => _liveLines.stream;
 
   /// The line a chat bringing a session in shows in its `resync` (§8.5):
@@ -741,9 +839,17 @@ final class AgentService {
       instructions: chat.roleBody,
       token: token,
     );
-    // The first task goes in once the agent is ready, not in argv (§8.3).
+    // The first task goes in once the agent is ready, not in argv (§8.3),
+    // kept on disk until then (§6).
     if (request.task case final task? when task.isNotEmpty) {
-      _firstTasks[chat.id!] = task;
+      try {
+        await _hold(chat.id!, task);
+      } on Object {
+        _launching.remove(chat.id);
+        _chats.remove(chat.id);
+        await withSession((db) => Chat.db.deleteRow(db, chat));
+        rethrow;
+      }
     }
     if (session != null) {
       // From here until hc answers, the row holds the session whatever the
@@ -753,7 +859,7 @@ final class AgentService {
         await _setUnanswered(chat.id!, true);
       } on Object catch (error) {
         _launching.remove(chat.id);
-        _firstTasks.remove(chat.id);
+        _dropHeld(chat.id!);
         if (running != null) {
           await _didNotComeIn(chat.id!, error);
         } else {
@@ -797,7 +903,7 @@ final class AgentService {
     } on Object catch (error) {
       _launching.remove(chat.id);
       if (_refused(error)) {
-        _firstTasks.remove(chat.id);
+        _dropHeld(chat.id!);
         if (running != null) {
           // Shown since the request, and its session stopped outside: it
           // stays, ended, and hc's refusal ends its hold.
@@ -1091,12 +1197,70 @@ final class AgentService {
       instructions: chat.roleBody,
       token: token,
     );
-    // The terminals whose end the server sees until the revival is
-    // written: the chat has no terminal then, so their end ends nothing. A
-    // resync's snapshot is the whole truth: a terminal known before that it
-    // doesn't list has ended too. A terminal is known from every source the
-    // replay learns one from: the mirror as it starts, each added or
-    // changed event, each resync's snapshot, and the run's reply.
+    final HcTerminal terminal;
+    try {
+      terminal = await _revive(
+        chatId,
+        run: () => gateway.run(
+          argv: recipe.argv,
+          cwd: chat.cwd,
+          env: recipe.env,
+          labels: recipe.labels,
+          timeout: runTimeout,
+        ),
+        revived: (chat, address) => chat.copyWith(
+          hcAddress: address,
+          launchUnanswered: false,
+          endedAt: null,
+        ),
+        columns: (t) => [t.hcAddress, t.launchUnanswered, t.endedAt],
+      );
+    } on _NotRun catch (failed) {
+      final error = failed.error;
+      if (_refused(error)) {
+        if (_chats[chatId] case final now?) {
+          _chats[chatId] = now.copyWith(tokenHash: firstToken);
+        }
+        throw _agentError(error) ?? error;
+      }
+      try {
+        await withSession(
+          (db) => Chat.db.updateRow(
+            db,
+            _chats[chatId]!,
+            columns: (t) => [t.tokenHash],
+          ),
+        );
+      } on Object catch (writeError) {
+        _log('could not record chat $chatId\'s new token: $writeError');
+      }
+      return _lost(chatId, error);
+    }
+    return _viewFor(terminal, chatId);
+  }
+
+  /// Runs [chatId]'s agent again with [run], marked launching, and joins
+  /// its terminal to the chat, the row taking [revived]'s [columns] and its
+  /// token's hash (§8.5): a bring-in's replay of a stuck launch, or a
+  /// resume (§21). Its launching mark goes once hc answered and the row
+  /// holds the terminal; then [joined] runs, before an end it saw ends the
+  /// chat. Throws [_NotRun] with what [run] threw.
+  ///
+  /// The terminals whose end the server sees until the revival is written:
+  /// the chat has no terminal then, so their end ends nothing. A resync's
+  /// snapshot is the whole truth: a terminal known before that it doesn't
+  /// list has ended too. A terminal is known from every source the revival
+  /// learns one from: the mirror as it starts, each added or changed event,
+  /// each resync's snapshot, and the run's reply. Its own among them ends
+  /// the chat once the row holds it, and any other hc reported for the
+  /// chat is a second one then (§8.5).
+  Future<HcTerminal> _revive(
+    int chatId, {
+    required Future<HcTerminal> Function() run,
+    required Chat Function(Chat chat, String address) revived,
+    required List<Column> Function(ChatTable t) columns,
+    Future<void> Function()? joined,
+  }) async {
     final ended = <String>{};
     final known = gateway.terminals.keys.toSet();
     final ends = gateway.changes.listen((change) {
@@ -1121,34 +1285,11 @@ final class AgentService {
     });
     final HcTerminal terminal;
     try {
-      terminal = await gateway.run(
-        argv: recipe.argv,
-        cwd: chat.cwd,
-        env: recipe.env,
-        labels: recipe.labels,
-        timeout: runTimeout,
-      );
+      terminal = await run();
     } on Object catch (error) {
       unawaited(ends.cancel());
       _launching.remove(chatId);
-      if (_refused(error)) {
-        if (_chats[chatId] case final now?) {
-          _chats[chatId] = now.copyWith(tokenHash: firstToken);
-        }
-        throw _agentError(error) ?? error;
-      }
-      try {
-        await withSession(
-          (db) => Chat.db.updateRow(
-            db,
-            _chats[chatId]!,
-            columns: (t) => [t.tokenHash],
-          ),
-        );
-      } on Object catch (writeError) {
-        _log('could not record chat $chatId\'s new token: $writeError');
-      }
-      return _lost(chatId, error);
+      throw _NotRun(error);
     }
     // The reply names it even when every event of it was missed.
     known.add(terminal.address);
@@ -1158,24 +1299,13 @@ final class AgentService {
     // while hc ran this one, is written and shows first: the chat comes
     // back after it, in its row as in what shows (§12.3).
     _unclaimed.remove(chatId)?.cancel();
-    final Chat revived;
     try {
       if (_endWrites[chatId] case final ending?) await ending;
-      revived = _chats[chatId]!.copyWith(
-        hcAddress: terminal.address,
-        launchUnanswered: false,
-        endedAt: null,
-      );
       await withSession(
         (db) => Chat.db.updateRow(
           db,
-          revived,
-          columns: (t) => [
-            t.hcAddress,
-            t.launchUnanswered,
-            t.endedAt,
-            t.tokenHash,
-          ],
+          revived(_chats[chatId]!, terminal.address),
+          columns: (t) => [...columns(t), t.tokenHash],
         ),
       );
     } finally {
@@ -1183,12 +1313,9 @@ final class AgentService {
       unawaited(ends.cancel());
     }
     // Merged into the row as it is now: a rename may have landed meanwhile.
-    _chats[chatId] = _chats[chatId]!.copyWith(
-      hcAddress: revived.hcAddress,
-      launchUnanswered: false,
-      endedAt: null,
-    );
+    _chats[chatId] = revived(_chats[chatId]!, terminal.address);
     _announce(_chats[chatId]!);
+    await joined?.call();
     // A terminal that ended or went before the revival was written, its
     // end read while the chat had no terminal, ends the chat now, as any
     // terminal that ends does.
@@ -1197,7 +1324,7 @@ final class AgentService {
       await _ended(chatId);
     }
     _stopSeconds();
-    return _viewFor(terminal, chatId);
+    return terminal;
   }
 
   /// Whether the terminal at [address] still runs: as the mirror shows it,
@@ -1470,6 +1597,8 @@ final class AgentService {
     if (chatId == null ||
         before == null ||
         has(before) ||
+        // A paused chat's old terminal, ended, never joins it again.
+        (before.pausedAt != null && !terminal.live) ||
         _launching.contains(chatId) ||
         !_adopting.add(chatId)) {
       return;
@@ -1481,6 +1610,8 @@ final class AgentService {
       final chat = _chats[chatId];
       if (chat == null || has(chat)) return;
       final revived = chat.endedAt != null && terminal.live;
+      // A resume whose answer hc lost: its agent joins the chat (§21).
+      final resumed = chat.pausedAt != null && terminal.live;
       try {
         await withSession(
           (session) => Chat.db.updateRow(
@@ -1489,11 +1620,14 @@ final class AgentService {
               hcAddress: terminal.address,
               endedAt: revived ? null : chat.endedAt,
               launchUnanswered: false,
+              pausedAt: resumed ? null : chat.pausedAt,
+              resuming: resumed ? false : chat.resuming,
             ),
             columns: (t) => [
               t.hcAddress,
               t.launchUnanswered,
               if (revived) t.endedAt,
+              if (resumed) ...[t.pausedAt, t.resuming],
             ],
           ),
         );
@@ -1508,8 +1642,11 @@ final class AgentService {
         hcAddress: terminal.address,
         endedAt: revived ? null : current.endedAt,
         launchUnanswered: false,
+        pausedAt: resumed ? null : current.pausedAt,
+        resuming: resumed ? false : current.resuming,
       );
       _announce(_chats[chatId]!);
+      if (resumed) await _resumedNow(chatId);
       // A terminal that ended meanwhile ends the chat again: the row's end
       // may have been cleared by the write.
       if (!(gateway.terminals[terminal.address]?.live ?? false)) {
@@ -1553,13 +1690,33 @@ final class AgentService {
   /// for hc's answer to an earlier call, the stop key's included: Claude
   /// Code and Codex keep the queue. A send hc refuses, for a blocked agent
   /// or a launch still starting, is not sent, and fails with hc's reason.
-  Future<void> send(
+  ///
+  /// While something waits for the agent in the database, or its chat is
+  /// marked pausing, it waits there too, after what came before (§21),
+  /// and no key is pressed; so does yours naming a paused member of its
+  /// team with an @, which resumes that one. One sent to an agent that
+  /// never reported takes its place as it is sent; refused as still
+  /// starting, it waits there for its readiness, as a first task does
+  /// (§8.3), whatever came since. Returns whether it waits.
+  Future<bool> send(
     String agentId,
     String text, {
     bool interrupt = false,
     String? caller,
   }) async {
-    _agent(agentId);
+    final view = _agent(agentId);
+    if (_waitsFor(view.chatId) ||
+        (caller == null && _namedAsleep(view.chatId, text).isNotEmpty)) {
+      await _holdFor(view.chatId, text, caller: caller);
+      return true;
+    }
+    // An agent that never reported may refuse it as still starting (§8.3):
+    // its place is taken as it is sent, so what comes meanwhile waits
+    // behind it, and it keeps that place should hc refuse it.
+    final terminal = gateway.terminals[agentId];
+    final place = terminal != null && !terminal.reported
+        ? _takePlace(view.chatId, text, caller: caller)
+        : null;
     // Both calls go to hc now, the key first; then their answers.
     final stopped = interrupt
         ? _inLane(
@@ -1572,7 +1729,26 @@ final class AgentService {
       agentId,
       () => gateway.send(agentId, text, caller: caller),
     );
-    await _hc(() => Future.wait<Object?>([?stopped, typed]));
+    // Read as it was sent: readiness that overtakes the refusal changes
+    // nothing.
+    final starting = typed.then<bool>(
+      (_) => false,
+      onError: (Object error) =>
+          place != null && error is HcException && error.kind == 'unavailable',
+    );
+    try {
+      await _hc(() => Future.wait<Object?>([?stopped, typed]));
+    } on Object {
+      if (!await starting) {
+        if (place != null) _leave(place);
+        rethrow;
+      }
+      // Still starting, whatever came since: it waits for its readiness.
+      await _holdFor(view.chatId, text, caller: caller, place: place);
+      return true;
+    }
+    if (place != null) _leave(place);
+    return false;
   }
 
   /// The agent's screen as text, and when it was read, for the screen view
@@ -1649,6 +1825,485 @@ final class AgentService {
     await _hc(() => gateway.rm(agentId));
   }
 
+  /// The session [chatId]'s agent reports now (`ruddr.session`, §9.1), or
+  /// null before it reports one.
+  String? sessionOf(int chatId) {
+    final agent = agentOf(chatId);
+    return agent == null
+        ? null
+        : gateway.terminals[agent.id]?.labels['ruddr.session'];
+  }
+
+  /// When [chatId]'s agent's terminal started, as hc tells it, or null for
+  /// no live agent.
+  DateTime? startedAt(int chatId) {
+    final agent = agentOf(chatId);
+    final terminal = agent == null ? null : gateway.terminals[agent.id];
+    if (terminal == null || terminal.createdMs <= 0) return null;
+    return DateTime.fromMillisecondsSinceEpoch(terminal.createdMs, isUtc: true);
+  }
+
+  /// Marks [chatId] pausing, with [session], in its agent's lane (§21, §22):
+  /// at once if [ready] says so, as `/compact` would go in. From the mark
+  /// on, nothing is typed into it: what comes waits in the database. The
+  /// mark shows first, then is written; a failed write takes it back.
+  /// Returns whether it marked.
+  ///
+  /// Throws [AgentException] `stopped` for a chat with no live agent.
+  Future<bool> markPausing(
+    int chatId,
+    String session, {
+    required bool Function() ready,
+  }) async {
+    final agent = agentOf(chatId);
+    final chat = _chats[chatId];
+    if (chat == null || agent == null || !agent.live) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'chat $chatId has no agent running to pause',
+      );
+    }
+    if (chat.pausing) return true;
+    if (!ready()) return false;
+    // Nothing awaited from the check to the mark: no send gets between.
+    _chats[chatId] = chat.copyWith(pausing: true, sessionId: session);
+    try {
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          _chats[chatId]!,
+          columns: (t) => [t.pausing, t.sessionId],
+        ),
+      );
+    } on Object {
+      if (_chats[chatId] case final now?) {
+        _chats[chatId] = now.copyWith(pausing: false);
+      }
+      rethrow;
+    }
+    _announce(_chats[chatId]!);
+    return true;
+  }
+
+  /// Ends [chatId]'s agent, marked pausing, as Stop ends it (§21): its
+  /// terminal's end pauses the chat. Completes once the chat is paused.
+  Future<void> endForPause(int chatId) async {
+    if (agentOf(chatId) case final agent? when agent.live) {
+      await stop(agent.id);
+    }
+    // Its end may be on its way still: its row is paused once it lands.
+    await _ended(chatId);
+  }
+
+  /// Relaunches [chatId]'s paused agent with the §8 recipe and its session,
+  /// in its folder, with its role's instructions (§19, §21): a member as a
+  /// child of its coordinator's terminal while that runs. Returns its agent;
+  /// readiness follows on the fleet, and what the chat held goes in once
+  /// it is ready. A second resume while one runs shares it; a chat whose
+  /// agent is live returns that agent; one pausing resumes once paused.
+  /// When hc's answer is lost, the chat stays paused until hc reports its
+  /// terminal, as a launch's does (§12.3).
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `stopped` for one that ended, or has no session to resume;
+  /// and what hc refuses.
+  Future<AgentView> resume(int chatId) {
+    if (_resumes[chatId] case final going?) return going;
+    final resumed = _resume(chatId);
+    _resumes[chatId] = resumed;
+    unawaited(
+      resumed.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+        if (identical(_resumes[chatId], resumed)) _resumes.remove(chatId);
+      }),
+    );
+    return resumed;
+  }
+
+  Future<AgentView> _resume(int chatId) async {
+    await _readBoth();
+    var chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (chat.pausing) {
+      // Its pause ends first.
+      await chatChanges
+          .where((changed) => changed.id == chatId && !changed.pausing)
+          .first
+          .timeout(stopWait * 3, onTimeout: () => _chats[chatId]!);
+      chat = _chats[chatId]!;
+    }
+    if (agentOf(chatId) case final agent? when agent.live) return agent;
+    final session = chat.sessionId;
+    if (chat.endedAt != null || chat.pausedAt == null || session == null) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'chat $chatId isn\'t paused: nothing to resume',
+      );
+    }
+    // One resume runs: a mark that stands is replayed (§21, §8.5).
+    if (chat.resuming) return _replayResume(chat, session);
+    _launching.add(chatId);
+    final marked = chat.copyWith(resuming: true);
+    try {
+      await withSession(
+        (db) => Chat.db.updateRow(db, marked, columns: (t) => [t.resuming]),
+      );
+    } on Object {
+      _launching.remove(chatId);
+      rethrow;
+    }
+    _chats[chatId] = _chats[chatId]!.copyWith(resuming: true);
+    // Every device shows it resuming until a terminal joins (§21).
+    _announce(_chats[chatId]!);
+    return _runResume(chatId, session);
+  }
+
+  /// Replays [chat]'s resume, its mark standing (§21, Resume runs once),
+  /// as a bring-in replays a stuck launch (§8.5, Again, safely): the
+  /// terminal hc reports for the chat or its session joins it; when hc
+  /// shows none, and for Claude no live process's record names [session],
+  /// the same launch runs again. Throws [AgentException] `running` for a
+  /// Claude session a process may still run.
+  Future<AgentView> _replayResume(Chat chat, String session) async {
+    final chatId = chat.id!;
+    HcTerminal? reported() =>
+        _reportedFor(chatId) ??
+        switch (_labelledWith(session)) {
+          final terminal? when chatIdOf(terminal) == chatId => terminal,
+          _ => null,
+        };
+    if (reported() case final terminal?) return _joined(terminal, chatId);
+    if (chat.agentKind == AgentKind.claude && outside != null) {
+      final run = (await outside!.claudeRuns()).of(session);
+      if (run.state != SessionState.notRunning) {
+        throw AgentException(
+          kind: AgentErrorKind.running,
+          message: 'session $session may still run: not resuming it again',
+        );
+      }
+    }
+    // Read again with nothing awaited before the run.
+    if (reported() case final terminal?) return _joined(terminal, chatId);
+    _log('chat $chatId\'s resume had no terminal in hc: running it again');
+    _launching.add(chatId);
+    return _runResume(chatId, session);
+  }
+
+  /// [terminal], hc's for [chatId], joined to the chat as its agent.
+  Future<AgentView> _joined(HcTerminal terminal, int chatId) async {
+    await _adopt(terminal);
+    return _viewFor(terminal, chatId);
+  }
+
+  /// Runs [chatId]'s resume of [session], its chat marked resuming and
+  /// launching: its terminal joins it, and the marks go.
+  Future<AgentView> _runResume(int chatId, String session) async {
+    final chat = _chats[chatId]!;
+    // A token of its own, made with the secret the row keeps (§20).
+    final token = newToken(_secure, chat.tokenSecret!);
+    final before = chat.tokenHash;
+    _chats[chatId] = chat.copyWith(tokenHash: tokenHashOf(token));
+    final coordinator = chat.coordinatorChatId;
+    final parent = coordinator == null ? null : agentOf(coordinator);
+    final recipe = LaunchRecipe.forAgent(
+      kind: chat.agentKind,
+      chatId: chatId,
+      hooksDirectory: hooksDirectory,
+      session: session,
+      instructions: chat.roleBody,
+      token: token,
+    );
+    _log('resuming chat $chatId\'s session $session');
+    final HcTerminal terminal;
+    try {
+      // As a bring-in's replay revives its chat (§8.5): an end seen while
+      // the row is written ends it, and a late terminal is a second one.
+      terminal = await _revive(
+        chatId,
+        run: () => gateway.run(
+          argv: recipe.argv,
+          cwd: chat.cwd,
+          env: recipe.env,
+          labels: recipe.labels,
+          parent: parent != null && parent.live ? parent.id : null,
+          outliveParent: coordinator != null,
+          noNotify: coordinator != null,
+          timeout: runTimeout,
+        ),
+        revived: (chat, address) =>
+            chat.copyWith(hcAddress: address, pausedAt: null, resuming: false),
+        columns: (t) => [t.hcAddress, t.pausedAt, t.resuming],
+        joined: () => _resumedNow(chatId),
+      );
+    } on _NotRun catch (failed) {
+      final error = failed.error;
+      if (_refused(error)) {
+        // hc ran nothing: it is plainly paused again.
+        if (_chats[chatId] case final now?) {
+          _chats[chatId] = now.copyWith(tokenHash: before, resuming: false);
+        }
+        try {
+          await withSession(
+            (db) => Chat.db.updateRow(
+              db,
+              _chats[chatId]!,
+              columns: (t) => [t.resuming],
+            ),
+          );
+        } on Object catch (writeError) {
+          _log('could not clear chat $chatId\'s resume: $writeError');
+        }
+        _announce(_chats[chatId]!);
+        throw _agentError(error) ?? error;
+      }
+      try {
+        await withSession(
+          (db) => Chat.db.updateRow(
+            db,
+            _chats[chatId]!,
+            columns: (t) => [t.tokenHash],
+          ),
+        );
+      } on Object catch (writeError) {
+        _log('could not record chat $chatId\'s new token: $writeError');
+      }
+      // Its mark stands: the terminal joins it, or a resume replays it.
+      return _lost(chatId, error);
+    }
+    // Ready already, as its events came before the row named it.
+    if (gateway.terminals[terminal.address] case final now?) _typeHeld(now);
+    return _viewFor(terminal, chatId);
+  }
+
+  /// Records that [chatId]'s agent came back, on its latest pause, and
+  /// tells its watchers (§21).
+  Future<void> _resumedNow(int chatId) async {
+    final pause = _pauses[chatId]?.lastOrNull;
+    if (pause == null || pause.resumedAt != null) return;
+    final resumed = pause.copyWith(resumedAt: _now().toUtc());
+    try {
+      await withSession(
+        (db) => ChatPause.db.updateRow(
+          db,
+          resumed,
+          columns: (t) => [t.resumedAt],
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not record chat $chatId\'s resume: $error');
+    }
+    final pauses = _pauses[chatId]!;
+    pauses[pauses.indexWhere((each) => each.id == pause.id)] = resumed;
+    _tellPause(chatId, resumed, resumed: true);
+  }
+
+  /// Gives [text] to [chatId]'s agent (§9.6, §21): typed in at once, as
+  /// [send] does, while its agent is live and nothing waits for it; else
+  /// kept on disk until its agent takes it, after what waits already, and
+  /// a paused agent, or one marked pausing once paused, resumes for it.
+  /// [caller] is the terminal it comes from, another agent's (§20): sent to
+  /// one of a pausing coordinator's team marked pausing or paused, it waits
+  /// for that one's next resume, and resumes nobody. Yours naming a paused
+  /// member of the chat's team with an @ resumes that one, and waits until
+  /// it is ready (§21). Returns whether it waits.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `stopped` for one that ended, or has no agent to take it;
+  /// and what [send] throws.
+  Future<bool> sendToChat(int chatId, String text, {String? caller}) async {
+    await _readBoth();
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (!_waitsFor(chatId) &&
+        (caller != null || _namedAsleep(chatId, text).isEmpty)) {
+      final agent = agentOf(chatId);
+      if (chat.endedAt != null || agent == null || !agent.live) {
+        throw AgentException(
+          kind: AgentErrorKind.stopped,
+          message: 'chat $chatId has no agent running',
+        );
+      }
+      return send(agent.id, text, caller: caller);
+    }
+    final team = chat.coordinatorChatId ?? chatId;
+    await _holdFor(
+      chatId,
+      text,
+      caller: caller,
+      wakes: caller == null || !_teamsPausing.contains(team),
+    );
+    return true;
+  }
+
+  /// Whether what comes for [chatId]'s agent waits in the database (§21):
+  /// its chat is marked pausing, paused or resuming, or a message waits
+  /// for it there already, or is going in.
+  bool _waitsFor(int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null) return false;
+    return chat.pausing ||
+        chat.pausedAt != null ||
+        chat.resuming ||
+        _resumes.containsKey(chatId) ||
+        (_held[chatId]?.any((m) => m.state != HeldState.typed) ?? false);
+  }
+
+  /// Keeps [text] for [chatId]'s agent, on disk, tells its watchers, and
+  /// gets it to the agent: typed once a live one is ready, or, when it
+  /// [wakes] it, a paused agent resumed for it now, one pausing once it is
+  /// paused. Yours naming a paused member of the team with an @ resumes
+  /// that one too, and waits until it is ready (§21).
+  Future<void> _holdFor(
+    int chatId,
+    String text, {
+    String? caller,
+    bool wakes = true,
+    HeldMessage? place,
+  }) async {
+    final named = caller == null ? _namedAsleep(chatId, text) : const <int>[];
+    // It waits for the first it names only: what comes after it for
+    // another of them waits for that one in turn. One whose send took its
+    // place keeps it.
+    final message = place != null
+        ? await _store(place)
+        : await _hold(
+            chatId,
+            text,
+            caller: caller,
+            wakes: wakes,
+            forChatId: named.firstOrNull,
+          );
+    if (!_liveLines.isClosed) {
+      _liveLines.add((
+        agentId: null,
+        chatId: chatId,
+        line: heldOf(chatId).lastWhere((item) => item.id == heldId(message)),
+      ));
+    }
+    for (final (index, asleep) in named.indexed) {
+      // Each it names resumes; one pausing once paused, as what wakes it
+      // does: the first by the message waiting for it.
+      final chat = _chats[asleep]!;
+      if (chat.pausedAt != null && !chat.pausing) {
+        _resumeLogged(asleep);
+      } else if (index > 0) {
+        _wakeOnPause.add(asleep);
+      }
+    }
+    final chat = _chats[chatId]!;
+    if (wakes && chat.pausedAt != null && !chat.pausing) {
+      _resumeLogged(chatId);
+    } else if (agentOf(chatId) case final live? when live.live) {
+      if (gateway.terminals[live.id] case final terminal?) _typeHeld(terminal);
+    }
+  }
+
+  /// Your @ before a team name: `@reviewer`, `@coordinator`.
+  static final _mention = RegExp(
+    r'(?<![A-Za-z0-9_@-])@([a-z0-9_-]{1,32})(?![A-Za-z0-9_-])',
+  );
+
+  /// The chats of the members of [chatId]'s team that [text] names with
+  /// an @ and are paused or pausing (§21), in the order it names them: a
+  /// coordinator's members by their names, and a member's siblings and its
+  /// coordinator.
+  List<int> _namedAsleep(int chatId, String text) {
+    final chat = _chats[chatId];
+    if (chat == null) return const [];
+    final team = chat.coordinatorChatId ?? chatId;
+    final asleep = <int>[];
+    for (final match in _mention.allMatches(text)) {
+      final name = match.group(1)!;
+      final named = name == 'coordinator'
+          ? (team == chatId ? null : _chats[team])
+          : _memberNamed(team, name);
+      if (named == null || named.id == chatId) continue;
+      if ((named.pausedAt != null || named.pausing) &&
+          !asleep.contains(named.id)) {
+        asleep.add(named.id!);
+      }
+    }
+    return asleep;
+  }
+
+  /// The newest chat of [team]'s members named [name] that hasn't ended:
+  /// live, pausing or paused.
+  Chat? _memberNamed(int team, String name) {
+    Chat? newest;
+    for (final chat in _chats.values) {
+      if (chat.coordinatorChatId != team || chat.memberName != name) continue;
+      if (chat.endedAt != null && chat.pausedAt == null) continue;
+      if (newest == null || chat.createdAt.isAfter(newest.createdAt)) {
+        newest = chat;
+      }
+    }
+    return newest;
+  }
+
+  /// [chatId]'s name in its team, as an @ names it: `coordinator` for the
+  /// coordinator, a member's name for a member.
+  String? _teamName(int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null) return null;
+    return chat.coordinatorChatId == null ? 'coordinator' : chat.memberName;
+  }
+
+  /// Whether what waits on [chatId] may go in (§21): its agent is ready,
+  /// or its chat ended, so nothing comes to wait for.
+  bool _namedReady(int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null) return true;
+    if (chat.pausing || chat.pausedAt != null || chat.resuming) return false;
+    if (chat.endedAt != null) return true;
+    final agent = agentOf(chatId);
+    return agent != null &&
+        agent.live &&
+        agent.status?.state == AgentState.idle;
+  }
+
+  /// Types into each chat what waited for [chatId] to be ready (§21).
+  void _typeWaitingOn(int chatId) {
+    for (final MapEntry(key: waiting, value: held) in _held.entries.toList()) {
+      if (!held.any((m) => m.forChatId == chatId)) continue;
+      final agent = agentOf(waiting);
+      if (agent == null || !agent.live) continue;
+      if (gateway.terminals[agent.id] case final terminal?) _typeHeld(terminal);
+    }
+  }
+
+  /// Resumes [chatId], its failure logged.
+  void _resumeLogged(int chatId) {
+    unawaited(
+      resume(chatId).then<void>(
+        (_) {},
+        onError: (Object error) {
+          _log('could not resume chat $chatId for its message: $error');
+        },
+      ),
+    );
+  }
+
+  /// Marks the coordinator chat [coordinatorChatId]'s team pausing (§21),
+  /// until [on] is false once the coordinator has paused itself: another
+  /// agent's message to one of the team marked pausing or paused then
+  /// resumes nobody.
+  void teamPausing(int coordinatorChatId, {required bool on}) {
+    if (on) {
+      _teamsPausing.add(coordinatorChatId);
+    } else {
+      _teamsPausing.remove(coordinatorChatId);
+    }
+  }
+
   /// [agentId]'s view. Throws [AgentException]: `unavailable` until hc
   /// first told the server its terminals, as while the server starts, then
   /// `notFound` for an agent this server doesn't have.
@@ -1700,16 +2355,30 @@ final class AgentService {
   void _onChange(HcChange change) {
     switch (change) {
       case HcResync(:final terminals):
+        // Back: what was left going settles from here (§21).
+        _cameBackAt = _now();
         _forgetUnlisted(terminals);
         _views.clear();
         for (final terminal in terminals.values) {
           final view = _viewOf(terminal);
           if (view == null) continue;
           _views[terminal.address] = view;
-          _typeFirstTask(terminal);
+          _typeHeld(terminal);
         }
         _endGoneChats(terminals);
         _fleet.add(_snapshot());
+        for (final chatId in _held.keys.toList()) {
+          _settleGoing(chatId);
+        }
+        // A resume that stood with no terminal in hc runs again (§21).
+        for (final chat in _chats.values.toList()) {
+          if (chat.resuming &&
+              chat.pausedAt != null &&
+              !_launching.contains(chat.id) &&
+              _reportedFor(chat.id!) == null) {
+            _resumeLogged(chat.id!);
+          }
+        }
       case HcAdded(:final terminal) || HcChanged(:final terminal):
         _update(terminal);
         if (!terminal.live && _isTheChats(terminal)) {
@@ -1901,7 +2570,14 @@ final class AgentService {
     }
     final before = _views[terminal.address];
     _views[terminal.address] = view;
-    _typeFirstTask(terminal);
+    _typeHeld(terminal);
+    // Idle again: what was left going may settle now, and what waited for
+    // it to be ready goes in.
+    if (view.status?.state == AgentState.idle &&
+        before?.status?.state != AgentState.idle) {
+      _settleGoing(view.chatId);
+      _typeWaitingOn(view.chatId);
+    }
     if (before != null && _same(before, view)) return;
     _fleet.add(
       FleetEvent(
@@ -1911,77 +2587,564 @@ final class AgentService {
     );
   }
 
-  /// Types the first task of [terminal]'s chat once its agent is ready:
-  /// its first `idle` (§8.3), while it is the chat's agent in the fleet.
-  /// While hc says the launch is still starting, it tries again every
-  /// [firstTaskRetry], for up to [attentionAfter]. Any other refusal ends
-  /// it, and so does a lost answer, since hc may have typed it; either way
-  /// the chat's watchers are told. A terminal that stops being the chat's
-  /// agent between tries leaves the task with the chat.
-  void _typeFirstTask(HcTerminal terminal) {
+  /// Types what [terminal]'s chat holds for its agent, in the order it
+  /// came, once the agent is ready: idle (§8.3), the chat's agent in the
+  /// fleet, and its chat not marked pausing (§21). Each is marked going
+  /// before hc types it and typed once hc answers; a typed one holds
+  /// nothing back, and goes once the transcript holds it
+  /// ([transcriptHolds]). A refusal puts it back to waiting, typed again at
+  /// the agent's next readiness; while hc says the launch is still
+  /// starting, it tries again every [firstTaskRetry], for up to
+  /// [attentionAfter]. A lost answer leaves it going until it is settled
+  /// ([settleAfter]), and nothing after it goes in meanwhile. A new chat's
+  /// first message goes alike.
+  void _typeHeld(HcTerminal terminal) {
     final chatId = chatIdOf(terminal);
     final address = terminal.address;
     if (chatId == null ||
-        !_firstTasks.containsKey(chatId) ||
-        !_isAgentOf(address, chatId)) {
+        _nextHeld(chatId) == null ||
+        _typingHeld.contains(chatId) ||
+        !_isAgentOf(address, chatId) ||
+        !terminal.live ||
+        terminal.status?.state != 'idle') {
       return;
     }
-    if (!terminal.live) {
-      _log('chat $chatId\'s agent ended before its first task went in');
-      _firstTasks.remove(chatId);
-      return;
-    }
-    if (terminal.status?.state != 'idle') return;
-    final task = _firstTasks.remove(chatId)!;
+    _typingHeld.add(chatId);
     final until = _now().add(attentionAfter);
     unawaited(() async {
-      while (true) {
-        try {
-          await _inLane(address, () => gateway.send(address, task));
-          return;
-        } on HcException catch (error) {
-          if (error.kind != 'unavailable' || !_now().isBefore(until)) {
-            _log('hc refused chat $chatId\'s first task: $error');
-            _tell(
+      try {
+        while (true) {
+          final next = _nextHeld(chatId);
+          if (next == null) return;
+          final message = await _setHeld(
+            next,
+            HeldState.going,
+            sentAt: _now().toUtc(),
+          );
+          if (message == null) return;
+          try {
+            await _inLane(
               address,
-              chatId,
-              'task',
-              'Your first message didn\'t go in: ${error.message}',
+              () => gateway.send(address, message.text, caller: message.caller),
             );
+          } on HcException catch (error) {
+            if (error.kind == 'unavailable' && _now().isBefore(until)) {
+              if (await _setHeld(message, HeldState.waiting) == null) return;
+              await Future<void>.delayed(firstTaskRetry);
+              if (!(gateway.terminals[address]?.live ?? false) ||
+                  !_isAgentOf(address, chatId)) {
+                return;
+              }
+              continue;
+            }
+            _log('hc refused chat $chatId\'s held message: $error');
+            // Again at its next readiness.
+            await _setHeld(message, HeldState.waiting);
+            return;
+          } on Object catch (error) {
+            final unsent = error is HcUnavailableException && !error.sent;
+            if (unsent) {
+              _log(
+                'could not reach hc with chat $chatId\'s held message: '
+                '$error',
+              );
+            } else {
+              _log(
+                'lost hc\'s answer to chat $chatId\'s held message: $error',
+              );
+            }
+            if (unsent) {
+              await _setHeld(message, HeldState.waiting);
+            } else {
+              // hc may have typed it: the transcript tells, or it settles.
+              _lostAt[chatId] = _now();
+              _settleGoing(chatId);
+            }
             return;
           }
-        } on Object catch (error) {
-          if (error is HcUnavailableException && !error.sent) {
-            _log('could not reach hc with chat $chatId\'s first task: $error');
-            _tell(
-              address,
-              chatId,
-              'task',
-              'Your first message didn\'t go in: ${error.message}',
-            );
-          } else {
-            _log('lost hc\'s answer to chat $chatId\'s first task: $error');
-            _tell(
-              address,
-              chatId,
-              'task',
-              'Your first message may not have gone in: its answer was lost',
-            );
-          }
-          return;
+          await _setHeld(message, HeldState.typed);
         }
-        await Future<void>.delayed(firstTaskRetry);
-        if (!(gateway.terminals[address]?.live ?? false)) {
-          _log('chat $chatId\'s agent ended before its first task went in');
-          return;
-        }
-        if (!_isAgentOf(address, chatId)) {
-          _firstTasks.putIfAbsent(chatId, () => task);
-          return;
-        }
+      } finally {
+        _typingHeld.remove(chatId);
       }
     }());
   }
+
+  /// The message [chatId]'s agent takes next (§21): the oldest waiting
+  /// one, unless one going is ahead of it, its chat is marked pausing,
+  /// after which nothing is typed, or it waits for the member its @ named
+  /// to be ready. Null for none.
+  HeldMessage? _nextHeld(int chatId) {
+    if (_chats[chatId]?.pausing ?? true) return null;
+    for (final message in _held[chatId] ?? const <HeldMessage>[]) {
+      // Its insert hasn't landed: nothing goes past it.
+      if (message.id == null) return null;
+      switch (message.state) {
+        case HeldState.typed:
+          continue;
+        case HeldState.going:
+          return null;
+        case HeldState.waiting:
+          // It and what came after it wait for the member its @ named.
+          if (message.forChatId case final named? when !_namedReady(named)) {
+            return null;
+          }
+          return message;
+      }
+    }
+    return null;
+  }
+
+  /// [message] moved to [state], on disk, then in memory; null when the
+  /// write failed, as for one Cancel deleted meanwhile.
+  Future<HeldMessage?> _setHeld(
+    HeldMessage message,
+    HeldState state, {
+    DateTime? sentAt,
+  }) async {
+    // A null would clear it: a typed one keeps when it went.
+    final moved = sentAt == null
+        ? message.copyWith(state: state)
+        : message.copyWith(state: state, sentAt: sentAt);
+    try {
+      await withSession(
+        (db) => HeldMessage.db.updateRow(
+          db,
+          moved,
+          columns: (t) => [t.state, t.sentAt],
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not move chat ${message.chatId}\'s held message: $error');
+      return null;
+    }
+    final held = _held[message.chatId];
+    final at = held?.indexWhere((each) => each.id == message.id) ?? -1;
+    if (at < 0) return null;
+    held![at] = moved;
+    return moved;
+  }
+
+  /// Lets go what [chatId] held for its agent once its transcript holds
+  /// it (§21, §9.4): each message of yours or from another agent among
+  /// [items], its line or its enqueue, takes the oldest typed or going one
+  /// with its words, sent no later than it, so two with one text stay two.
+  /// A message taken by its enqueue is read again when it is dequeued:
+  /// that line takes nothing. Each line takes one, in the order they were
+  /// typed: a line up to the last that took one, its chat's mark, read
+  /// again, as a settle or a restart reads, takes nothing.
+  void transcriptHolds(int chatId, List<ChatItem> items) {
+    final markId = _chats[chatId]?.heldLineId;
+    final mark = markId == null
+        ? -1
+        : items.indexWhere((item) => item.id == markId);
+    for (final (index, item) in items.indexed) {
+      if (index <= mark) continue;
+      if (item.kind != ChatItemKind.userText &&
+          item.kind != ChatItemKind.fromAgent) {
+        continue;
+      }
+      final text = item.text?.trim();
+      if (text == null) continue;
+      if (!item.queued && _dequeued(chatId, text, item)) continue;
+      final match = _held[chatId]
+          ?.where(
+            (message) =>
+                message.state != HeldState.waiting &&
+                message.text.trim() == text &&
+                message.sentAt != null &&
+                item.at.millisecondsSinceEpoch >=
+                    message.sentAt!.millisecondsSinceEpoch,
+          )
+          .firstOrNull;
+      if (match == null) continue;
+      // Gone from memory now, so a second line can't take it too.
+      unawaited(_takenBy(match, item));
+    }
+  }
+
+  /// Whether [line], of [text], is what Claude's queue gives back of a
+  /// message its enqueue let go (HeldDequeue): it lets none go, and the
+  /// chat's mark moves to it, on disk too.
+  bool _dequeued(int chatId, String text, ChatItem line) {
+    final chat = _chats[chatId];
+    final dues = chat?.heldDequeues ?? const <HeldDequeue>[];
+    final due = dues
+        .where(
+          (each) =>
+              each.text == text &&
+              line.at.millisecondsSinceEpoch >= each.at.millisecondsSinceEpoch,
+        )
+        .firstOrNull;
+    if (chat == null || due == null) return false;
+    _chats[chatId] = chat.copyWith(
+      heldLineId: line.id,
+      heldDequeues: [
+        for (final each in dues)
+          if (!identical(each, due)) each,
+      ],
+    );
+    unawaited(_writeMark(chatId));
+    return true;
+  }
+
+  /// Writes [chatId]'s mark and what its queue took (§21), as they are in
+  /// memory when the write runs, so the last write tells the latest.
+  Future<void> _writeMark(int chatId) async {
+    try {
+      await withSession((db) async {
+        if (_chats[chatId] case final marked?) {
+          await Chat.db.updateRow(
+            db,
+            marked,
+            columns: (t) => [t.heldLineId, t.heldDequeues],
+          );
+        }
+      });
+    } on Object catch (error) {
+      _log('could not keep chat $chatId\'s transcript mark: $error');
+    }
+  }
+
+  /// Lets [message] go, which the transcript's [line] holds: its chat's
+  /// mark moves to the line, in memory now, then on disk with the
+  /// message's delete, both or neither. A line older than the mark can't
+  /// be a later message's: they are recorded in the order they were typed.
+  Future<void> _takenBy(HeldMessage message, ChatItem line) async {
+    final chatId = message.chatId;
+    final chat = _chats[chatId];
+    if (chat != null) {
+      _chats[chatId] = chat.copyWith(
+        heldLineId: line.id,
+        // Its enqueue: the line its dequeue records lets none go.
+        heldDequeues: line.queued
+            ? [
+                ...?chat.heldDequeues,
+                HeldDequeue(text: message.text.trim(), at: line.at.toUtc()),
+              ]
+            : chat.heldDequeues,
+      );
+    }
+    _gone(message);
+    try {
+      await withSession(
+        (db) => db.db.transaction((transaction) async {
+          if (_chats[chatId] case final marked?) {
+            await Chat.db.updateRow(
+              db,
+              marked,
+              columns: (t) => [t.heldLineId, t.heldDequeues],
+              transaction: transaction,
+            );
+          }
+          await HeldMessage.db.deleteRow(db, message, transaction: transaction);
+        }),
+      );
+    } on Object catch (error) {
+      _log('could not let chat $chatId\'s held message go: $error');
+    }
+  }
+
+  /// Settles [chatId]'s messages still going after a lost answer or a
+  /// restart (§21): once its agent is idle and [settleAfter] has passed
+  /// since the server or its connection came back, or the answer was
+  /// lost, each the transcript doesn't hold by then waits again.
+  ///
+  /// A typed one the transcript held before the server or its connection
+  /// came back goes then too, as the live tail never reads it again.
+  void _settleGoing(int chatId) {
+    if (!(_held[chatId]?.any((m) => m.state != HeldState.waiting) ?? false)) {
+      return;
+    }
+    final lost = _lostAt[chatId];
+    final from = lost != null && lost.isAfter(_cameBackAt) ? lost : _cameBackAt;
+    _settles.remove(chatId)?.cancel();
+    _settles[chatId] = Timer(from.add(settleAfter).difference(_now()), () {
+      _settles.remove(chatId);
+      final agent = agentOf(chatId);
+      // Again once it is idle: each idle report looks.
+      if (agent == null ||
+          !agent.live ||
+          agent.status?.state != AgentState.idle) {
+        return;
+      }
+      unawaited(() async {
+        // What the transcript holds by now went in, typed before the
+        // server or its connection came back too.
+        if (readTranscript case final read?) {
+          try {
+            transcriptHolds(chatId, await _readBack(read, chatId));
+          } on Object catch (error) {
+            _log('could not read chat $chatId\'s transcript to settle: $error');
+          }
+        }
+        for (final message in [...?_held[chatId]]) {
+          if (message.state == HeldState.going) {
+            await _setHeld(message, HeldState.waiting);
+          }
+        }
+        _lostAt.remove(chatId);
+        if (gateway.terminals[agent.id] case final terminal?) {
+          _typeHeld(terminal);
+        }
+      }());
+    });
+  }
+
+  /// [chatId]'s transcript, oldest first, as far back as its settle needs
+  /// (§21): its newest page, then each older one until a page's own lines
+  /// reach back past the oldest message typed or going, or the transcript's
+  /// start; an empty page, or one of pause lines only, reads on.
+  Future<List<ChatItem>> _readBack(
+    Future<ChatPage> Function(int chatId, {String? before}) read,
+    int chatId,
+  ) async {
+    DateTime? oldest;
+    for (final message in _held[chatId] ?? const <HeldMessage>[]) {
+      final sent = message.sentAt;
+      if (message.state == HeldState.waiting || sent == null) continue;
+      if (oldest == null || sent.isBefore(oldest)) oldest = sent;
+    }
+    final pages = <List<ChatItem>>[];
+    String? before;
+    do {
+      final page = await read(chatId, before: before);
+      pages.add(page.items);
+      before = page.before;
+      if (oldest == null) break;
+      // The page's earliest line of the transcript's own: an empty page,
+      // as of progress lines it doesn't show, or one of pause lines only,
+      // whose dates are the pauses', tells nothing of how far back it is.
+      final first = page.items
+          .where(
+            (item) =>
+                item.kind != ChatItemKind.paused &&
+                item.kind != ChatItemKind.resumed,
+          )
+          .firstOrNull
+          ?.at;
+      if (first != null && first.isBefore(oldest)) break;
+    } while (before != null);
+    return [for (final items in pages.reversed) ...items];
+  }
+
+  /// Puts back to waiting what [chatId]'s agent was typed and didn't take
+  /// before its terminal ended (§21): typed again once its agent is next
+  /// ready.
+  Future<void> _backToWaiting(int chatId) async {
+    for (final message in [...?_held[chatId]]) {
+      if (message.state != HeldState.waiting) {
+        await _setHeld(message, HeldState.waiting);
+      }
+    }
+    // Its queue went with its terminal.
+    if (_chats[chatId] case final chat?
+        when chat.heldDequeues?.isNotEmpty ?? false) {
+      _chats[chatId] = chat.copyWith(heldDequeues: const []);
+      await _writeMark(chatId);
+    }
+  }
+
+  /// Deletes chat [chatId]'s waiting message [id] (§21, Cancel): one not
+  /// yet marked going.
+  ///
+  /// Throws [AgentException]: `notFound` for no such message waiting in
+  /// that chat; `invalid` for one going in or typed already.
+  Future<void> cancelHeld(int chatId, String id) async {
+    if (!_isLoaded) await loaded;
+    final message = _held[chatId]
+        ?.where((each) => each.id != null && heldId(each) == id)
+        .firstOrNull;
+    if (message == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no message $id waiting in chat $chatId',
+      );
+    }
+    // Only the one marked going is past Cancel.
+    if (message.state != HeldState.waiting) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'message $id is going in already',
+      );
+    }
+    await _unhold(message);
+  }
+
+  /// Whether a message resumes [chatId]'s paused agent (§21): one it holds
+  /// that wakes it, or one in another chat waiting for it, its @ naming it.
+  bool wakingHeld(int chatId) =>
+      (_held[chatId]?.any((m) => m.wakes) ?? false) ||
+      _held.values.any(
+        (held) => held.any(
+          (m) => m.forChatId == chatId && m.state == HeldState.waiting,
+        ),
+      );
+
+  /// How many messages wait for [chatId]'s agent in the database, or are
+  /// going in: what keeps it from `/compact` and a pause's mark (§21,
+  /// §22). A typed one is the agent's: its queue or its turn tells.
+  int waitingCount(int chatId) =>
+      _held[chatId]?.where((m) => m.state != HeldState.typed).length ?? 0;
+
+  /// Keeps [text] for [chatId]'s agent until it is ready (§6, §21): on disk
+  /// first, then in order after what waits already.
+  Future<HeldMessage> _hold(
+    int chatId,
+    String text, {
+    String? caller,
+    bool wakes = true,
+    int? forChatId,
+  }) => _store(
+    _takePlace(
+      chatId,
+      text,
+      caller: caller,
+      wakes: wakes,
+      forChatId: forChatId,
+    ),
+  );
+
+  /// Takes a place for [text] in [chatId]'s line, as the server receives
+  /// it (§21): what comes after it goes in after it, and nothing goes past
+  /// it until it is stored ([_store]) or leaves ([_leave]).
+  HeldMessage _takePlace(
+    int chatId,
+    String text, {
+    String? caller,
+    bool wakes = true,
+    int? forChatId,
+  }) {
+    final place = HeldMessage(
+      chatId: chatId,
+      text: text,
+      caller: caller,
+      at: _now().toUtc(),
+      seq: _nextSeq++,
+      wakes: wakes,
+      forChatId: forChatId,
+    );
+    (_held[chatId] ??= []).add(place);
+    return place;
+  }
+
+  /// Stores [place] on disk, where it stands in its chat's line.
+  Future<HeldMessage> _store(HeldMessage place) async {
+    final chatId = place.chatId;
+    final HeldMessage message;
+    try {
+      message = await withSession(
+        (db) => HeldMessage.db.insertRow(db, place),
+      );
+    } on Object {
+      _leave(place);
+      rethrow;
+    }
+    final held = _held[chatId];
+    final at = held?.indexWhere((each) => identical(each, place)) ?? -1;
+    if (at < 0) {
+      // Dropped while it was written: its chat ended.
+      unawaited(_unhold(message));
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'chat $chatId ended before its message was kept',
+      );
+    }
+    held![at] = message;
+    return message;
+  }
+
+  /// Takes [place], a message whose insert failed, out of its chat's line,
+  /// and lets what waited behind it go in.
+  void _leave(HeldMessage place) {
+    final chatId = place.chatId;
+    _held[chatId]?.removeWhere((each) => identical(each, place));
+    if (_held[chatId]?.isEmpty ?? false) _held.remove(chatId);
+    if (agentOf(chatId) case final agent? when agent.live) {
+      if (gateway.terminals[agent.id] case final terminal?) _typeHeld(terminal);
+    }
+  }
+
+  /// Lets [message] go, once it went in or was dropped.
+  Future<void> _unhold(HeldMessage message) async {
+    _gone(message);
+    try {
+      await withSession((db) => HeldMessage.db.deleteRow(db, message));
+    } on Object catch (error) {
+      _log('could not delete chat ${message.chatId}\'s held message: $error');
+    }
+  }
+
+  /// Takes [message] out of memory, and tells its watchers it went.
+  void _gone(HeldMessage message) {
+    _held[message.chatId]?.removeWhere((held) => held.id == message.id);
+    if (_held[message.chatId]?.isEmpty ?? false) _held.remove(message.chatId);
+    if (!_heldGone.isClosed) {
+      _heldGone.add((chatId: message.chatId, id: heldId(message)));
+    }
+  }
+
+  /// Drops what [chatId] holds for its agent: its chat ended, or never ran.
+  void _dropHeld(int chatId) {
+    final held = _held.remove(chatId);
+    if (held == null) return;
+    _log(
+      'chat $chatId\'s agent ended before ${held.length} held message(s) '
+      'went in',
+    );
+    for (final message in held) {
+      // One whose insert hasn't landed never showed.
+      if (message.id != null && !_heldGone.isClosed) {
+        _heldGone.add((chatId: chatId, id: heldId(message)));
+      }
+    }
+    unawaited(
+      withSession(
+        (db) => HeldMessage.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.equals(chatId),
+        ),
+      ).then<void>(
+        (_) {},
+        onError: (Object error) {
+          _log('could not delete chat $chatId\'s held messages: $error');
+        },
+      ),
+    );
+  }
+
+  /// The id of [message]'s item while it waits.
+  static String heldId(HeldMessage message) => 'held:${message.id}';
+
+  /// What [chatId] holds for its agent now, as its chat shows it: queued
+  /// items marked held, oldest first (§21), a new chat's first message
+  /// among them; one an @ made wait names the member it waits for.
+  List<ChatItem> heldOf(int chatId) => [
+    for (final message in _held[chatId] ?? <HeldMessage>[])
+      // Shown once its insert lands.
+      if (message.id != null)
+        ChatItem(
+          id: heldId(message),
+          kind: message.caller == null
+              ? ChatItemKind.userText
+              : ChatItemKind.fromAgent,
+          text: message.text,
+          fromTerminal: message.caller,
+          toName: switch (message.forChatId) {
+            final named? => _teamName(named),
+            null => null,
+          },
+          toChatId: message.forChatId,
+          truncated: false,
+          running: false,
+          queued: true,
+          held: true,
+          at: message.at,
+        ),
+  ];
+
+  /// Each held message that went, by chat and item id: typed in, or dropped.
+  Stream<({int chatId, String id})> get heldGone => _heldGone.stream;
 
   /// Whether [address] is [chatId]'s agent in the fleet: its view names the
   /// chat, and the chat's row names no other terminal.
@@ -2086,7 +3249,7 @@ final class AgentService {
   void _endGoneChats(Map<String, HcTerminal> terminals) {
     for (final chat in _chats.values.toList()) {
       final address = chat.hcAddress;
-      if (chat.endedAt != null) continue;
+      if (chat.endedAt != null || chat.pausedAt != null) continue;
       if (address == null) {
         final waiting =
             _launching.contains(chat.id) || _unclaimed.containsKey(chat.id);
@@ -2097,52 +3260,200 @@ final class AgentService {
         continue;
       }
       final terminal = terminals[address];
-      if (terminal == null || !terminal.live) _endChat(chat.id);
+      // Gone from hc while its agent ran, as after WSL or Windows restarts:
+      // paused, when it had a session (§21).
+      if (terminal == null) {
+        _endChat(chat.id, gone: true);
+      } else if (!terminal.live) {
+        _endChat(chat.id);
+      }
     }
   }
 
-  void _endChat(int? chatId) => unawaited(_ended(chatId));
+  void _endChat(int? chatId, {bool gone = false}) =>
+      unawaited(_ended(chatId, gone: gone));
 
   /// Ends [chatId] once its row says so: the end is written first, and
   /// only then shows, to every reader (§12.3). Completes then; at once for
-  /// a chat that isn't one or has ended, and with the write already going
-  /// for one ending. A failed write is logged, and the end shows anyway:
-  /// the chat's agent is gone.
-  Future<void> _ended(int? chatId) {
+  /// a chat that isn't one, has ended or is paused, and with the write
+  /// already going for one ending. A failed write is logged, and the end
+  /// shows anyway: the chat's agent is gone.
+  ///
+  /// A pausing chat's end pauses it instead (§21), and so does the end of
+  /// one whose terminal is [gone] from hc, as after WSL or Windows
+  /// restarts, when it had a session: its newest transcript's.
+  Future<void> _ended(int? chatId, {bool gone = false}) {
     final chat = _chats[chatId];
     if (chat == null) return Future.value();
     if (_endWrites[chatId] case final writing?) return writing;
-    if (chat.endedAt != null) return Future.value();
-    // A chat whose terminal ended never types its first task; one a lost
-    // launch kept may still get its terminal (§12.3), and keeps it.
-    if (chat.hcAddress != null) _firstTasks.remove(chatId);
+    if (chat.endedAt != null || chat.pausedAt != null) {
+      return Future.value();
+    }
     final at = _now();
     final written =
-        withSession(
+        () async {
+          final session = chat.pausing
+              ? chat.sessionId
+              : gone
+              ? await _newestSession(chatId!)
+              : null;
+          if (session != null) {
+            await _pausedAt(chatId!, session, at);
+            return;
+          }
+          // A chat whose terminal ended never types what it held; one a lost
+          // launch kept may still get its terminal (§12.3), and keeps it.
+          if (_chats[chatId]?.hcAddress != null) _dropHeld(chatId!);
+          try {
+            await withSession(
               // Only the end: a launch may still be writing the address.
               (session) => Chat.db.updateRow(
                 session,
                 chat.copyWith(endedAt: at),
                 columns: (t) => [t.endedAt],
               ),
-            )
-            .then<void>(
-              (_) {},
-              onError: (Object error) {
-                _log('could not mark chat $chatId ended: $error');
-              },
-            )
-            .whenComplete(() {
-              _endWrites.remove(chatId);
-              final current = _chats[chatId];
-              if (current == null || current.endedAt != null) return;
-              final ended = current.copyWith(endedAt: at);
-              _chats[chatId!] = ended;
-              _announce(ended);
-            });
+            );
+          } on Object catch (error) {
+            _log('could not mark chat $chatId ended: $error');
+          }
+          final current = _chats[chatId];
+          if (current == null || current.endedAt != null) return;
+          final ended = current.copyWith(endedAt: at);
+          _chats[chatId!] = ended;
+          _announce(ended);
+          // What waited for it to be ready waits no more (§21).
+          _typeWaitingOn(chatId);
+        }().whenComplete(() {
+          // Not the removed future: whenComplete would wait for itself.
+          _endWrites.remove(chatId);
+        });
     _endWrites[chatId!] = written;
     return written;
   }
+
+  /// The session of [chatId]'s newest transcript, or null for none, or
+  /// when it can't be read.
+  Future<String?> _newestSession(int chatId) async {
+    try {
+      final rows = await withSession(
+        (db) => ChatTranscript.db.find(
+          db,
+          where: (t) => t.chatId.equals(chatId),
+          orderBy: (t) => t.at.desc(),
+          limit: 1,
+        ),
+      );
+      return rows.firstOrNull?.sessionId;
+    } on Object catch (error) {
+      _log('could not read chat $chatId\'s newest session: $error');
+      return null;
+    }
+  }
+
+  /// Marks [chatId] paused at [at], to resume [session] (§21): its row,
+  /// then its pause's record, then what shows. A failed write is logged,
+  /// and the pause shows anyway: its agent is gone.
+  Future<void> _pausedAt(int chatId, String session, DateTime at) async {
+    final chat = _chats[chatId]!;
+    final paused = chat.copyWith(
+      pausing: false,
+      pausedAt: at,
+      sessionId: session,
+      hcAddress: null,
+    );
+    ChatPause? pause;
+    try {
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          paused,
+          columns: (t) => [t.pausing, t.pausedAt, t.sessionId, t.hcAddress],
+        ),
+      );
+      pause = await withSession(
+        (db) => ChatPause.db.insertRow(
+          db,
+          ChatPause(chatId: chatId, pausedAt: at.toUtc()),
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not mark chat $chatId paused: $error');
+    }
+    // What its terminal ended without taking waits again (§21).
+    await _backToWaiting(chatId);
+    final current = _chats[chatId];
+    if (current == null) return;
+    _chats[chatId] = current.copyWith(
+      pausing: false,
+      pausedAt: at,
+      sessionId: session,
+      hcAddress: null,
+    );
+    if (pause != null) {
+      (_pauses[chatId] ??= []).add(pause);
+      _tellPause(chatId, pause, resumed: false);
+    }
+    _announce(_chats[chatId]!);
+    _log('chat $chatId paused, to resume session $session');
+    // What came after its mark, and wakes it, resumes it now (§21), as an
+    // @ naming it among others does.
+    if (_wakeOnPause.remove(chatId) | wakingHeld(chatId)) {
+      _resumeLogged(chatId);
+    }
+  }
+
+  /// Tells [chatId]'s watchers, and its coordinator's, of [pause]: its
+  /// agent paused, or, when [resumed], came back (§21).
+  void _tellPause(int chatId, ChatPause pause, {required bool resumed}) {
+    if (_liveLines.isClosed) return;
+    for (final (:chatId, :line) in _pauseLines(chatId, pause, resumed)) {
+      _liveLines.add((agentId: null, chatId: chatId, line: line));
+    }
+  }
+
+  /// [pause]'s line, or its resume's, for each chat that shows it: its own,
+  /// and its coordinator's, naming the member.
+  List<({int chatId, ChatItem line})> _pauseLines(
+    int chatId,
+    ChatPause pause,
+    bool resumed,
+  ) {
+    final at = resumed ? pause.resumedAt : pause.pausedAt;
+    if (at == null) return const [];
+    final chat = _chats[chatId];
+    ChatItem line({String? name, int? to}) => ChatItem(
+      id: '${resumed ? 'resumed' : 'paused'}:${pause.id}',
+      kind: resumed ? ChatItemKind.resumed : ChatItemKind.paused,
+      toName: name,
+      toChatId: to,
+      truncated: false,
+      running: false,
+      queued: false,
+      at: at,
+    );
+    return [
+      (chatId: chatId, line: line()),
+      if (chat?.coordinatorChatId case final coordinator?)
+        (
+          chatId: coordinator,
+          line: line(name: chat!.memberName, to: chatId),
+        ),
+    ];
+  }
+
+  /// When [chatId]'s agent last came back from a pause, or null.
+  DateTime? lastResumedAt(int chatId) => _pauses[chatId]?.lastOrNull?.resumedAt;
+
+  /// The lines of the pauses [chatId] shows (§21): its agent's, and its
+  /// members' for a coordinator, oldest first.
+  List<ChatItem> pauseLinesOf(int chatId) => [
+    for (final MapEntry(key: paused, value: pauses) in _pauses.entries)
+      if (paused == chatId || _chats[paused]?.coordinatorChatId == chatId)
+        for (final pause in pauses)
+          for (final resumed in const [false, true])
+            for (final shown in _pauseLines(paused, pause, resumed))
+              if (shown.chatId == chatId) shown.line,
+  ]..sort((a, b) => a.at.compareTo(b.at));
 
   FleetEvent _snapshot() => FleetEvent(
     kind: FleetEventKind.snapshot,
@@ -2153,7 +3464,6 @@ final class AgentService {
       jsonEncode(a.toJson()) == jsonEncode(b.toJson());
 }
 
-/// What a bring-in comes to (§8.5).
 /// One typing of what may start an agent's turn (§22), its own object, so
 /// that a refusal takes out only it.
 final class _Typing {
@@ -2166,6 +3476,7 @@ final class _Typing {
 /// name there, and the coordinator's terminal it runs as a child of.
 typedef _Member = ({int coordinatorChatId, String name, String parent});
 
+/// What a bring-in comes to (§8.5).
 sealed class _BringIn {}
 
 /// A session no chat holds, coming in to a new chat: its transcript, and
@@ -2190,4 +3501,12 @@ final class _Stuck extends _BringIn {
   _Stuck(this.chat);
 
   final Chat chat;
+}
+
+/// What a revival's run threw (AgentService._revive): its chat as it was,
+/// but no longer launching.
+final class _NotRun implements Exception {
+  _NotRun(this.error);
+
+  final Object error;
 }

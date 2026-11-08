@@ -1,0 +1,12 @@
+### Where a waiting message is (SPEC §21, What waits goes in first, once).
+enum: HeldState
+serialized: byName
+default: waiting
+values:
+  ### In the database only: Cancel deletes it.
+  - waiting
+  ### Marked before hc types it, until hc answers: a lost answer leaves it
+  ### so, until it is settled.
+  - going
+  ### Typed, hc answered: kept until the transcript holds it.
+  - typed

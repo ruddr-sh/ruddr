@@ -1,0 +1,36 @@
+### A message waiting for a chat's agent that isn't ready (SPEC §6, §21): a
+### new chat's first message, its launch's task (§8.3), or one for a paused
+### agent, which resumes it; each alike.
+### Typed in once, in order, when the agent is ready, and deleted once the
+### transcript holds it: the one row with a message's text the database
+### keeps.
+class: HeldMessage
+table: held_message
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  text: String
+  ### The terminal it is sent from, for hc's wrapper (SPEC §9.4, §20), or
+  ### null for yours.
+  caller: String?
+  ### When it was sent.
+  at: DateTime
+  ### Its place in the order the server received its chat's messages
+  ### (§21): they go in, and come back after a restart, in that order,
+  ### whenever their inserts land.
+  seq: int
+  ### Where it is: waiting, going in, or typed and not yet in the
+  ### transcript (§21).
+  state: HeldState, default=waiting
+  ### When it was marked going: the transcript's lines from then on can
+  ### hold it.
+  sentAt: DateTime?
+  ### The paused team member an @ in it named (§21), which resumed for it:
+  ### it waits until that one is ready, then goes into its own chat.
+  forChatId: int?
+  ### Whether it resumes its paused agent: not another agent's message to
+  ### one of a pausing coordinator's team, which waits for that one's next
+  ### resume (§21).
+  wakes: bool, default=true
+indexes:
+  held_message_chat_idx:
+    fields: chatId

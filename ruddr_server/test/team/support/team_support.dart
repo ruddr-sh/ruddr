@@ -100,6 +100,17 @@ Future<Teammate> startIn(
   );
 }
 
+/// Reports [member]'s agent ready, as hc does, and waits until its first
+/// message is typed in: nothing waits for it after that (SPEC §21).
+Future<void> readyIn(ChatWorld world, Teammate member) async {
+  world.terminals.status(member.agent.id, 'idle');
+  await until(
+    () =>
+        sends(world.core).any((send) => send.$1 == member.agent.id) &&
+        world.agents.waitingCount(member.chatId) == 0,
+  );
+}
+
 /// The newest member chat named [name] of [coordinatorChatId]'s team.
 Chat memberNamed(ChatWorld world, int coordinatorChatId, String name) =>
     (world.agents.chats.values

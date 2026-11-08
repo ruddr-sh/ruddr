@@ -64,6 +64,7 @@ final class TranscriptService {
     this.senderChat,
     this.teamTarget,
     this.compactionCause,
+    this.recordedLines,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     void Function(String message)? log,
   }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
@@ -89,6 +90,11 @@ final class TranscriptService {
   /// `/compact` it sent (CompactionLog.causeAt), or null: else a line is
   /// the full window's when Claude's own, or yours (§22).
   final CompactionCause? Function(int chatId, DateTime at)? compactionCause;
+
+  /// The lines chat `chatId`'s pages take from the server's own records,
+  /// not its transcripts, oldest first: its pauses and resumes (§21). None
+  /// without it.
+  final List<ChatItem> Function(int chatId)? recordedLines;
 
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;
   final void Function(String message) _log;
@@ -150,18 +156,46 @@ final class TranscriptService {
           ? null
           : PagePosition(files.length - 1, cursor.offset),
     );
+    // The recorded lines from this page's oldest item, or from the chat's
+    // start on its last page, to where the newer page began: each shows
+    // on one page.
+    final from = page.before == null
+        ? null
+        : page.items.firstOrNull?.at ?? cursor?.until;
+    final until = cursor?.until;
+    final recorded = [
+      for (final line in recordedLines?.call(chatId) ?? const <ChatItem>[])
+        if ((from == null || !line.at.isBefore(from)) &&
+            (until == null || line.at.isBefore(until)))
+          line,
+    ];
     return ChatPage(
-      items: page.items,
+      items: recorded.isEmpty ? page.items : _merged(page.items, recorded),
       before: switch (page.before) {
         final PagePosition next => _encode(
           next.offset,
           // What is left to read, newest first: the transcript it stopped
           // in, then the older ones.
           path.sublist(path.length - 1 - next.index),
+          until: from,
         ),
         null => null,
       },
     );
+  }
+
+  /// [items] with [recorded] among them by time, each after the items of
+  /// its time.
+  static List<ChatItem> _merged(List<ChatItem> items, List<ChatItem> recorded) {
+    final merged = <ChatItem>[];
+    var next = 0;
+    for (final item in items) {
+      while (next < recorded.length && recorded[next].at.isBefore(item.at)) {
+        merged.add(recorded[next++]);
+      }
+      merged.add(item);
+    }
+    return merged..addAll(recorded.skip(next));
   }
 
   /// [chat]'s agent's adapter, its messages from other agents naming their
@@ -411,15 +445,21 @@ final class TranscriptService {
   }
 
   /// A cursor: the offset in the first transcript of its path (`end` for
-  /// its last whole line), then the path's row ids, newest first.
-  static String _encode(int? offset, List<ChatTranscript> path) =>
-      base64Url.encode(
-        utf8.encode(
-          '${offset ?? 'end'}:${[for (final row in path) row.id].join(',')}',
-        ),
-      );
+  /// its last whole line), then the path's row ids, newest first, then,
+  /// when there is one, the time in milliseconds the newer page's recorded
+  /// lines began at.
+  static String _encode(
+    int? offset,
+    List<ChatTranscript> path, {
+    DateTime? until,
+  }) => base64Url.encode(
+    utf8.encode(
+      '${offset ?? 'end'}:${[for (final row in path) row.id].join(',')}'
+      '${until == null ? '' : ':${until.millisecondsSinceEpoch}'}',
+    ),
+  );
 
-  static ({int? offset, List<ChatTranscript> path}) _decode(
+  static ({int? offset, List<ChatTranscript> path, DateTime? until}) _decode(
     String cursor,
     List<ChatTranscript> rows,
   ) {
@@ -432,7 +472,14 @@ final class TranscriptService {
       throw refused();
     }
     final parts = text.split(':');
-    if (parts.length != 2) throw refused();
+    if (parts.length != 2 && parts.length != 3) throw refused();
+    final DateTime? until;
+    if (parts.length == 3) {
+      final ms = int.tryParse(parts[2]) ?? (throw refused());
+      until = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+    } else {
+      until = null;
+    }
     final offset = int.tryParse(parts[0]);
     if (offset == null && parts[0] != 'end') throw refused();
     final byId = {for (final row in rows) row.id: row};
@@ -441,7 +488,7 @@ final class TranscriptService {
         byId[int.tryParse(id)] ?? (throw refused()),
     ];
     if (path.isEmpty) throw refused();
-    return (offset: offset, path: path);
+    return (offset: offset, path: path, until: until);
   }
 }
 

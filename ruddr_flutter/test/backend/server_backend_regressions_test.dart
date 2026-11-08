@@ -12,7 +12,7 @@ class FailingApi extends FakeApi {
   final wire.AgentException failure;
 
   @override
-  Future<void> send(String agentId, String text) async => throw failure;
+  Future<bool> sendToChat(int chatId, String text) async => throw failure;
 
   @override
   Future<wire.AgentView> launch(wire.LaunchRequest request) async =>
@@ -115,7 +115,7 @@ void main() {
 
   test('Given a launch returned its agent before the rail event arrived, '
       'when the next message follows the completed launch, '
-      'then it goes to the launched agent.', () async {
+      "then it goes to the launched agent's chat.", () async {
     final api = FakeApi();
     final backend = ServerBackend(api);
     final watching = backend.watchChats().listen((_) {});
@@ -142,7 +142,7 @@ void main() {
     }
 
     expect(failure, isNull);
-    expect(api.calls.last, ['send', 't9', 'Both widths, please.']);
+    expect(api.calls.last, ['sendToChat', 9, 'Both widths, please.']);
   });
 
   test('Given a chat stream receiving an event from a later server, '

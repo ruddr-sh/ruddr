@@ -209,6 +209,17 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-pause`: Pause, and a pause's line.
+  static const pause = GlyphData([
+    PathMark('M5.5 3.5v9M10.5 3.5v9', stroke: 1.8, cap: StrokeCap.round),
+  ]);
+
+  /// Resume, and a resume's line: a play triangle, in the line `#i-pause`
+  /// and `#i-alert` are drawn in, which the page has no symbol for.
+  static const resume = GlyphData([
+    PathMark('M5.75 3.5v9l7-4.5z', stroke: 1.6, join: StrokeJoin.round),
+  ]);
+
   /// `#i-alert`.
   static const alert = GlyphData([
     PathMark('M8 2.6l5.8 10.2H2.2z', stroke: 1.4, join: StrokeJoin.round),

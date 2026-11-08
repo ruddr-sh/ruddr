@@ -117,8 +117,13 @@ final class ChatStreams {
         var attention = _attentionOf(view);
         // A session coming in: waiting to stop outside, or a bring-in that
         // didn't finish (§8.5); then Claude's own queue, as its transcript
-        // records it (§9.4).
-        final queued = [?agents.bringLine(chatId), ...?tail?.queued];
+        // records it (§9.4); then what the server holds for a paused agent,
+        // or one resuming (§21).
+        final queued = [
+          ?agents.bringLine(chatId),
+          ...?tail?.queued,
+          ...agents.heldOf(chatId),
+        ];
         var context = switch (list?.rowOf(chatId)) {
           final row? => _contextOf(row),
           null => null,
@@ -186,6 +191,20 @@ final class ChatStreams {
                 () => ChatEvent(kind: ChatEventKind.items, items: [live.line]),
               );
             });
+        // A held message goes once it went in, or was dropped (§21).
+        subscriptions.add(
+          agents.heldGone.where((gone) => gone.chatId == chatId).listen((
+            gone,
+          ) {
+            send(
+              () => ChatEvent(
+                kind: ChatEventKind.items,
+                items: [],
+                removedIds: [gone.id],
+              ),
+            );
+          }),
+        );
         if (agentId == null) {
           // A chat whose agent hasn't come: a session coming in that stops
           // outside first (§8.5), or a launch whose answer hc lost (§12.3).

@@ -510,6 +510,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     // Never in a run: each is a piece of its own.
     Asked() => 'Allow? sent to you',
     Stopped() => 'Stopped',
+    Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
   };
 
   static InfoDetail? _detailOf(ThreadItem item) => switch (item) {

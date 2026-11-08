@@ -1,0 +1,268 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/pause.dart';
+import 'package:ruddr_flutter/src/shell/team.dart';
+
+import '../support/fixtures.dart';
+
+void main() {
+  test("Given its agent's pause at 15:10, and the clock at 15:12 that day, "
+      'when its chat\'s line says it, '
+      'then it says Paused at 15:10.', () {
+    final pause = Pause(id: 'paused-1', at: DateTime(2026, 11, 6, 15, 10));
+
+    expect(pauseLabel(pause, DateTime(2026, 11, 6, 15, 12)), 'Paused at 15:10');
+  });
+
+  test("Given its agent's resume at 15:40, and the clock at 15:42 that day, "
+      "when its chat's line says it, "
+      'then it says Resumed at 15:40.', () {
+    final resume = Pause(
+      id: 'resumed-1',
+      at: DateTime(2026, 11, 6, 15, 40),
+      resumed: true,
+    );
+
+    expect(
+      pauseLabel(resume, DateTime(2026, 11, 6, 15, 42)),
+      'Resumed at 15:40',
+    );
+  });
+
+  test("Given its agent's pause yesterday at 15:10, "
+      "when its chat's line says it, "
+      'then it says Paused yesterday.', () {
+    final pause = Pause(id: 'paused-1', at: DateTime(2026, 11, 5, 15, 10));
+
+    expect(pauseLabel(pause, DateTime(2026, 11, 6, 9)), 'Paused yesterday');
+  });
+
+  test("Given its agent's pause on Nov 3, "
+      "when its chat's line says it, "
+      'then it says Paused on Nov 3.', () {
+    final pause = Pause(id: 'paused-1', at: DateTime(2026, 11, 3, 15, 10));
+
+    expect(pauseLabel(pause, DateTime(2026, 11, 6, 9)), 'Paused on Nov 3');
+  });
+
+  test("Given the reviewer's pause at 15:10, in its coordinator's thread, "
+      'when the line says it, '
+      'then it says Paused reviewer, and 15:10 after it.', () {
+    final pause = Pause(
+      id: 'paused-1',
+      at: DateTime(2026, 11, 6, 15, 10),
+      member: 'reviewer',
+    );
+    final now = DateTime(2026, 11, 6, 15, 12);
+
+    expect(
+      (pauseLabel(pause, now), pauseDetail(pause, now)),
+      ('Paused reviewer', '15:10'),
+    );
+  });
+
+  test("Given the reviewer's resume, in its coordinator's thread, "
+      'when the line says it, '
+      'then it says Resumed reviewer.', () {
+    final resume = Pause(
+      id: 'resumed-1',
+      at: DateTime(2026, 11, 6, 15, 40),
+      resumed: true,
+      member: 'reviewer',
+    );
+
+    expect(
+      pauseLabel(resume, DateTime(2026, 11, 6, 15, 42)),
+      'Resumed reviewer',
+    );
+  });
+
+  test("Given its agent's pause, in its own chat's thread, "
+      'when the line gives what comes after what happened, '
+      'then it gives nothing.', () {
+    final pause = Pause(id: 'paused-1', at: DateTime(2026, 11, 6, 15, 10));
+
+    expect(pauseDetail(pause, DateTime(2026, 11, 6, 15, 12)), isNull);
+  });
+
+  test('Given a member paused at 15:10, and the clock at 15:12 that day, '
+      'when its step says since when, '
+      'then it says Since 15:10.', () {
+    expect(
+      sinceLabel(DateTime(2026, 11, 6, 15, 10), DateTime(2026, 11, 6, 15, 12)),
+      'Since 15:10',
+    );
+  });
+
+  test('Given a member paused yesterday, '
+      'when its step says since when, '
+      'then it says Since yesterday.', () {
+    expect(
+      sinceLabel(DateTime(2026, 11, 5, 15, 10), DateTime(2026, 11, 6, 9)),
+      'Since yesterday',
+    );
+  });
+
+  test('Given a member paused on Nov 3, '
+      'when its step says since when, '
+      'then it says Since Nov 3.', () {
+    expect(
+      sinceLabel(DateTime(2026, 11, 3, 15, 10), DateTime(2026, 11, 6, 9)),
+      'Since Nov 3',
+    );
+  });
+
+  test('Given a message waiting for Search, paused, '
+      'when its line says what it waits for, '
+      "then it says Search resumes, and it goes in once it's up.", () {
+    final search = TeamState.search.copyWith(
+      agentId: null,
+      pausedAt: DateTime(2026, 11, 6, 15, 10),
+    );
+
+    expect(heldLabel(search), "Resuming Search; this goes in once it's up");
+  });
+
+  test('Given a message waiting for Search, pausing, '
+      'when its line says what it waits for, '
+      "then it says Search resumes, and it goes in once it's up.", () {
+    final search = TeamState.search.copyWith(pausing: true);
+
+    expect(heldLabel(search), "Resuming Search; this goes in once it's up");
+  });
+
+  test("Given a message waiting for Search's reviewer, paused, "
+      'when its line says what it waits for, '
+      'then it names the reviewer by its name in its team.', () {
+    expect(
+      heldLabel(PauseOneState.reviewer),
+      "Resuming reviewer; this goes in once it's up",
+    );
+  });
+
+  test('Given a message waiting for Search, paused and resuming, '
+      'when its line says what it waits for, '
+      "then it says Search resumes, and it goes in once it's up.", () {
+    final search = TeamState.search.copyWith(
+      agentId: null,
+      pausedAt: DateTime(2026, 11, 6, 15, 10),
+      resuming: true,
+    );
+
+    expect(heldLabel(search), "Resuming Search; this goes in once it's up");
+  });
+
+  test(
+    "Given a new chat's first message, its agent starting with no terminal yet, "
+    'when its line says what it waits for, '
+    'then it says Queued.',
+    () {
+      final starting = TeamState.search.copyWith(agentId: null);
+
+      expect(heldLabel(starting), 'Queued');
+    },
+  );
+
+  test(
+    "Given a new chat's first message, its agent at its terminal with no word from hc yet, "
+    'when its line says what it waits for, '
+    'then it says Queued.',
+    () {
+      final starting = TeamState.member(
+        id: 9,
+        name: 'reviewer',
+        title: 'New chat',
+        of: ChatState.search,
+        kind: AgentKind.claude,
+        seed: 'as56',
+        agentId: 't9',
+      );
+
+      expect(heldLabel(starting), 'Queued');
+    },
+  );
+
+  test("Given a message waiting for a chat the list doesn't hold yet, "
+      'when its line says what it waits for, '
+      'then it says Queued.', () {
+    expect(heldLabel(null), 'Queued');
+  });
+
+  test('Given a message waiting behind others for Search, up again, '
+      'when its line says what it waits for, '
+      'then it says it waits to go in.', () {
+    expect(heldLabel(TeamState.search), 'Waiting to go in');
+  });
+
+  test('Given a paused member, '
+      'when hc\'s word for it is read, '
+      'then it is paused, in the look of one at rest.', () {
+    expect(StatusWord.of(PauseOneState.reviewer, ended: false), (
+      'paused',
+      WordLook.resting,
+    ));
+  });
+
+  test('Given a member pausing, its last word done, '
+      "when hc's word for it is read, "
+      'then it is pausing, in the look of one at rest.', () {
+    final pausing = TeamState.reviewer.copyWith(pausing: true);
+
+    expect(StatusWord.of(pausing, ended: false), ('pausing', WordLook.resting));
+  });
+
+  test('Given a member pausing while it works its turn out, '
+      "when hc's word for it is read, "
+      'then it is pausing, in the look of one at work.', () {
+    final pausing = TeamState.prototyper.copyWith(pausing: true);
+
+    expect(StatusWord.of(pausing, ended: false), ('pausing', WordLook.working));
+  });
+
+  test('Given a paused member resuming, '
+      "when hc's word for it is read, "
+      'then it is resuming, in the look of one at rest.', () {
+    final resuming = PauseOneState.reviewer.copyWith(resuming: true);
+
+    expect(StatusWord.of(resuming, ended: false), (
+      'resuming',
+      WordLook.resting,
+    ));
+  });
+
+  test('Given a member paused after its transcript had its messages, '
+      'when whether its chat ended is read, '
+      'then it has not.', () {
+    expect(hasEnded(PauseOneState.reviewer, hadTerminal: true), isFalse);
+  });
+
+  test(
+    'Given a member pausing, its terminal gone and its pause not yet marked, '
+    'when whether its chat ended is read, '
+    'then it has not.',
+    () {
+      final pausing = TeamState.reviewer.copyWith(agentId: null, pausing: true);
+
+      expect(hasEnded(pausing, hadTerminal: true), isFalse);
+    },
+  );
+
+  test(
+    'Given a member paused before the window saw it at a terminal, with nothing in its transcript, '
+    'when whether it just started is read, '
+    'then it did not.',
+    () {
+      final paused = TeamState.member(
+        id: 23,
+        name: 'reviewer',
+        title: 'Second opinion on both layouts',
+        of: ChatState.search,
+        kind: AgentKind.codex,
+        seed: 'aakn',
+      ).copyWith(pausedAt: DateTime(2026, 11, 6, 15, 10));
+
+      expect(isStarting(paused, hadTerminal: false), isFalse);
+    },
+  );
+}

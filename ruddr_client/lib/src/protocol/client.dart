@@ -143,6 +143,63 @@ class EndpointAgents extends _isc.EndpointRef {
     'stop',
     {'agentId': agentId},
   );
+
+  /// Pauses chat [chatId]'s agent (§21): once its turn ends, compacted when
+  /// its context is over 150k, its terminal ends and its session stays. A
+  /// coordinator's members pause first. With [now], it doesn't wait for the
+  /// turn's end, and joins a pause that does. Answers once the pause is
+  /// under way, its refusals at once (The calls answer at once); the
+  /// chat's row says pausing until its agent is paused.
+  _ida.Future<void> pause(
+    int chatId, {
+    bool? now,
+  }) => caller.callServerEndpoint<void>(
+    'agents',
+    'pause',
+    {
+      'chatId': chatId,
+      'now': now,
+    },
+  );
+
+  /// Resumes chat [chatId]'s paused agent with its session, in its folder
+  /// (§21); a coordinator's members stay paused. Returns its agent.
+  _ida.Future<_igaqg2b9.AgentView> resume(int chatId) =>
+      caller.callServerEndpoint<_igaqg2b9.AgentView>(
+        'agents',
+        'resume',
+        {'chatId': chatId},
+      );
+
+  /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
+  /// live and nothing waits, as [send]; else kept until it takes it, after
+  /// what waits, and a paused agent resumes for it. Returns whether it
+  /// waits.
+  _ida.Future<bool> sendToChat(
+    int chatId,
+    String text,
+  ) => caller.callServerEndpoint<bool>(
+    'agents',
+    'sendToChat',
+    {
+      'chatId': chatId,
+      'text': text,
+    },
+  );
+
+  /// Cancels chat [chatId]'s waiting message [messageId], the id its item
+  /// has, before it is marked going in (§21).
+  _ida.Future<void> cancel(
+    int chatId,
+    String messageId,
+  ) => caller.callServerEndpoint<void>(
+    'agents',
+    'cancel',
+    {
+      'chatId': chatId,
+      'messageId': messageId,
+    },
+  );
 }
 
 /// The chats' Allow? cards (SPEC §10, §12.3). Errors are [AgentException]s.

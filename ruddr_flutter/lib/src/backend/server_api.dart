@@ -12,8 +12,17 @@ abstract interface class ServerApi {
   /// `chat.page(chatId, before)`.
   Future<wire.ChatPage> page(int chatId, {String? before});
 
-  /// `agents.send(agentId, text)`.
-  Future<void> send(String agentId, String text);
+  /// `agents.sendToChat(chatId, text)`: whether it waits for the agent.
+  Future<bool> sendToChat(int chatId, String text);
+
+  /// `agents.cancel(chatId, messageId)`.
+  Future<void> cancel(int chatId, String messageId);
+
+  /// `agents.pause(chatId)`.
+  Future<void> pause(int chatId);
+
+  /// `agents.resume(chatId)`.
+  Future<wire.AgentView> resume(int chatId);
 
   /// `agents.interrupt(agentId)`.
   Future<void> interrupt(String agentId);
@@ -63,8 +72,18 @@ class ClientApi implements ServerApi {
       client.chat.page(chatId, before: before);
 
   @override
-  Future<void> send(String agentId, String text) =>
-      client.agents.send(agentId, text);
+  Future<bool> sendToChat(int chatId, String text) =>
+      client.agents.sendToChat(chatId, text);
+
+  @override
+  Future<void> cancel(int chatId, String messageId) =>
+      client.agents.cancel(chatId, messageId);
+
+  @override
+  Future<void> pause(int chatId) => client.agents.pause(chatId);
+
+  @override
+  Future<wire.AgentView> resume(int chatId) => client.agents.resume(chatId);
 
   @override
   Future<void> interrupt(String agentId) => client.agents.interrupt(agentId);

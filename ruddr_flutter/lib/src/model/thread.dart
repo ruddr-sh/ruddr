@@ -22,6 +22,8 @@ final class YourMessage extends ThreadItem {
     required super.at,
     required this.text,
     this.queued = false,
+    this.held = false,
+    this.heldFor,
   });
 
   final String text;
@@ -30,6 +32,16 @@ final class YourMessage extends ThreadItem {
   /// worked (shell.md, *Send as in the TUI*). It goes, and the message comes
   /// again where the agent took it.
   final bool queued;
+
+  /// Whether the server keeps it, [queued], until an agent is up (SPEC §21):
+  /// its chat's, paused or starting, or [heldFor]'s. Cancel takes it back
+  /// until it goes in.
+  final bool held;
+
+  /// The chat of the paused agent it waits for, when that isn't its chat's:
+  /// one an @ in it names, which resumes for it (the shell page, pauseone,
+  /// note 3).
+  final ChatId? heldFor;
 }
 
 /// A block of the agent's reply. The blocks of one message share
@@ -100,6 +112,24 @@ enum CompactionCause {
 
   /// The agent's own, as the context filled its window.
   fullWindow,
+}
+
+/// Where an agent paused, or resumed (SPEC §21), from the server's records:
+/// in its own chat, or in its coordinator's, naming the member.
+final class Pause extends ThreadItem {
+  const Pause({
+    required super.id,
+    required super.at,
+    this.resumed = false,
+    this.member,
+  });
+
+  /// Whether it is where the agent resumed, rather than where it paused.
+  final bool resumed;
+
+  /// The member that paused or resumed, by its name in its team, when it is
+  /// in its coordinator's thread.
+  final String? member;
 }
 
 /// What the agent's program says outside the conversation, such as a turn
@@ -395,6 +425,13 @@ final class Bubble extends ThreadEntry {
     _ => false,
   };
 
+  /// The message of yours it is when the server keeps it until an agent is
+  /// up (SPEC §21).
+  YourMessage? get held => switch (blocks.first) {
+    final YourMessage message when message.held => message,
+    _ => null,
+  };
+
   @override
   List<ThreadItem> get items => blocks;
 }
@@ -421,6 +458,16 @@ final class CompactionLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// An agent's pause or resume, which stands alone, as a compaction does.
+final class PauseLine extends ThreadEntry {
+  const PauseLine(this.item);
+
+  final Pause item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// An Allow? or a stop of the agent: a card, then a line of its own.
 final class Attention extends ThreadEntry {
   const Attention(this.item);
@@ -435,8 +482,9 @@ final class Attention extends ThreadEntry {
 /// [items], the oldest first, as the thread draws them: each of your messages
 /// a bubble, the blocks of one agent message one bubble, the information
 /// lines between them runs, a message from another agent among them, and
-/// each compaction, Allow? and stop a piece of its own. Your queued messages
-/// wait at the end, as the agent's queue does.
+/// each compaction, pause, Allow? and stop a piece of its own. Your queued
+/// messages, and those the server keeps, wait at the end, as the agent's
+/// queue does.
 List<ThreadEntry> entriesOf(List<ThreadItem> items) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
@@ -459,6 +507,8 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items) {
         entries.add(Bubble([item]));
       case Compaction():
         entries.add(CompactionLine(item));
+      case Pause():
+        entries.add(PauseLine(item));
       case Asked() || Stopped():
         entries.add(Attention(item));
       case Thinking() ||

@@ -3,6 +3,7 @@ import 'approvals/approval_service.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
+import 'chats/pauses.dart';
 import 'roles/roles.dart';
 import 'team/team_service.dart';
 import 'transcripts/transcript_service.dart';
@@ -76,4 +77,12 @@ abstract final class RuddrServices {
       _compactor ?? (throw StateError('the compactor is not set up'));
 
   static set compactor(Compactor? compactor) => _compactor = compactor;
+
+  static Pauses? _pauses;
+
+  /// Pause and resume (§21). Throws [StateError] before `run` set it up.
+  static Pauses get pauses =>
+      _pauses ?? (throw StateError('pause is not set up'));
+
+  static set pauses(Pauses? pauses) => _pauses = pauses;
 }

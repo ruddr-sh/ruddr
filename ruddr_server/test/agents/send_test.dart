@@ -95,34 +95,33 @@ void main() {
         });
 
         group('when a message is sent,', () {
-          late Object? failure;
+          late Object? outcome;
 
           setUp(() async {
-            failure = await failureOf(() => agents.send(agent.id, 'First'));
+            outcome = await agents
+                .send(agent.id, 'First')
+                .then<Object?>((waits) => waits, onError: (Object e) => e);
             // Long enough for any retry the server might make.
             await Future<void>.delayed(const Duration(milliseconds: 300));
           });
 
-          test('then it fails as not sent, with hc\'s reason.', () {
-            final error = failure as AgentException;
-
-            expect(
-              (error.kind, error.message),
-              (AgentErrorKind.failed, 'refused: unavailable'),
-            );
+          test('then it waits in the server for the agent\'s readiness.', () {
+            expect(outcome, isTrue);
           });
 
           test('then hc was asked to type it once.', () {
             expect(typed(), ['First']);
           });
 
-          test('then the chat shows nothing waiting in the server.', () {
+          test('then the chat shows it waiting in the server.', () {
             expect(
               [
                 for (final event in events)
-                  if (event.kind == ChatEventKind.items) event,
+                  if (event.kind == ChatEventKind.items)
+                    for (final item in event.items ?? <ChatItem>[])
+                      (item.text, item.held),
               ],
-              isEmpty,
+              [('First', true)],
             );
           });
         });

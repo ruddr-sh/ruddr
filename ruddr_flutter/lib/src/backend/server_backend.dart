@@ -200,9 +200,12 @@ final class ServerBackend implements Backend {
       _launched[chat.value] ??
       (throw StateError('chat ${chat.value} has no agent'));
 
+  /// To the chat, which the server gives its agent straight, or keeps for it
+  /// while it is paused, starting or behind what waits (SPEC §21).
   @override
-  Future<void> send(ChatId chat, String text) async =>
-      _api.send(_agentOf(chat), text);
+  Future<void> send(ChatId chat, String text) async {
+    await _api.sendToChat(chat.value, text);
+  }
 
   @override
   Future<void> interrupt(ChatId chat) async => _api.interrupt(_agentOf(chat));
@@ -263,6 +266,20 @@ final class ServerBackend implements Backend {
   @override
   Future<void> setAutoCompact(ChatId chat, {required bool on}) =>
       _api.setAutoCompact(chat.value, on);
+
+  /// Answered once the pause is under way: the rows say the rest (SPEC §21).
+  @override
+  Future<void> pause(ChatId chat) => _api.pause(chat.value);
+
+  /// Its agent comes with the rows, which name its terminal once it joins.
+  @override
+  Future<void> resume(ChatId chat) async {
+    await _api.resume(chat.value);
+  }
+
+  @override
+  Future<void> cancel(ChatId chat, String message) =>
+      _api.cancel(chat.value, message);
 
   @override
   Future<List<Role>> roles() async => [

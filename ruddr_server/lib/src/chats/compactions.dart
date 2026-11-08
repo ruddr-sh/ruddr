@@ -212,15 +212,36 @@ final class Compactor {
     _changed(chatId);
   }
 
-  /// Whether chat [chatId]'s agent is ready for `/compact` now (§22): its
-  /// last turn ended and nothing waits.
-  bool _ready(int chatId) {
+  /// Compacts chat [chatId]'s agent for [cause], as a pause does (§21): now,
+  /// if its last turn has ended and nothing waits, recorded first; unless
+  /// not [byTurn], once it is idle and nothing waits, as after Pause now's
+  /// interruption, whose turn may mark no end. Returns whether `/compact`
+  /// went in.
+  Future<bool> compactFor(
+    int chatId,
+    CompactionCause cause, {
+    bool byTurn = true,
+  }) => settled(chatId, byTurn: byTurn)
+      ? _send(chatId, cause, byTurn: byTurn)
+      : Future.value(false);
+
+  /// Whether chat [chatId]'s agent's last turn has ended and nothing waits
+  /// (§22): what `/compact` and a pause's mark wait for. Its status is idle
+  /// or done; hc answered all the lane typed; Claude's own queue is empty;
+  /// nothing waits for it in the database or is going in (§21); its chat
+  /// isn't marked pausing, after which nothing is typed; and, unless not
+  /// [byTurn], its transcript marked a turn's end after anything the server
+  /// typed, as an interrupted turn may not.
+  bool settled(int chatId, {bool byTurn = true}) {
     final agent = agents.agentOf(chatId);
     if (agent == null || !agent.live) return false;
+    if (agents.chat(chatId)?.pausing ?? true) return false;
     final state = agent.status?.state;
     if (state != AgentState.idle && state != AgentState.done) return false;
     if (agents.unansweredIn(agent.id) > 0) return false;
     if (transcripts.queueEmpty(chatId) == false) return false;
+    if (agents.waitingCount(chatId) > 0) return false;
+    if (!byTurn) return true;
     final ended = list.rowOf(chatId)?.lastTurnEndedAt;
     final typed = agents.typedAt(agent.id);
     return typed == null || (ended != null && ended.isAfter(typed));
@@ -231,7 +252,7 @@ final class Compactor {
       if (!(agents.agentOf(chatId)?.live ?? false)) {
         _asked.remove(chatId);
         _logLine('chat $chatId\'s agent ended before its /compact went in');
-      } else if (_ready(chatId)) {
+      } else if (settled(chatId)) {
         unawaited(_send(chatId, CompactionCause.you));
       }
     }
@@ -287,7 +308,7 @@ final class Compactor {
   /// The whole rule is checked again just before `/compact` goes in.
   void _idle(int chatId, DateTime from) {
     _ran[chatId] = from;
-    if (!_ready(chatId)) {
+    if (!settled(chatId)) {
       unawaited(_dropped(chatId, from));
       return;
     }
@@ -313,16 +334,17 @@ final class Compactor {
   /// again once this one is done, as what made it ready meanwhile found
   /// this one going. The idle rule's attempt that doesn't go in, whatever
   /// stopped it, another Compact going among them, is dropped for its
-  /// stretch.
-  Future<void> _send(
+  /// stretch. Returns whether it went in.
+  Future<bool> _send(
     int chatId,
     CompactionCause cause, {
     DateTime? idleFrom,
+    bool byTurn = true,
   }) async {
     final agent = agents.agentOf(chatId);
     if (agent == null || !_going.add(chatId)) {
       if (idleFrom != null) await _dropped(chatId, idleFrom);
-      return;
+      return false;
     }
     Compaction? record;
     try {
@@ -330,7 +352,7 @@ final class Compactor {
         agent.id,
         '/compact',
         ready: () =>
-            _ready(chatId) &&
+            settled(chatId, byTurn: byTurn) &&
             (idleFrom == null || _idleHolds(chatId, idleFrom)),
         before: () async {
           record = await log.record(chatId, cause, _now().toUtc());
@@ -342,10 +364,12 @@ final class Compactor {
       );
       if (typed && cause == CompactionCause.you) _asked.remove(chatId);
       if (!typed && idleFrom != null) await _dropped(chatId, idleFrom);
+      return typed;
     } on Object catch (error) {
       _logLine('could not compact chat $chatId: $error');
       if (cause == CompactionCause.you) _asked.remove(chatId);
       if (idleFrom != null) await _dropped(chatId, idleFrom);
+      return false;
     } finally {
       _going.remove(chatId);
       if (_asked.contains(chatId)) _changed(chatId);

@@ -1,0 +1,12 @@
+### One pause of a chat's agent (SPEC §21): when it paused, and when the
+### resumed agent joined the chat. Its chat's lines "Paused" and "Resumed",
+### and its coordinator's, come from it. A row with no content.
+class: ChatPause
+table: chat_pause
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  pausedAt: DateTime
+  resumedAt: DateTime?
+indexes:
+  chat_pause_chat_idx:
+    fields: chatId

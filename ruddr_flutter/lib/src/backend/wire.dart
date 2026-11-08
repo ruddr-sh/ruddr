@@ -78,6 +78,11 @@ Chat chatOf(wire.ChatListRow row, {String? screen}) {
     cacheWarmUntil: row.cacheWarmUntil,
     // The server's default: on for Claude, off for Codex (SPEC §22).
     autoCompact: row.autoCompact ?? row.agentKind == wire.AgentKind.claude,
+    // Its pause, from the request until it paused, and since, and its
+    // resume, from its mark until a terminal joins (SPEC §21).
+    pausedAt: row.pausedAt,
+    pausing: row.pausing ?? false,
+    resuming: row.resuming ?? false,
   );
 }
 
@@ -119,11 +124,18 @@ Role roleOf(wire.AgentRole role) =>
 ThreadItem? itemOf(wire.ChatItem item) {
   final wire.ChatItem(:id, :at, :text) = item;
   return switch (item.kind) {
+    // One the server keeps until its agent is ready is marked held, and
+    // names the paused member its @ woke, which it waits for (SPEC §21).
     wire.ChatItemKind.userText => YourMessage(
       id: id,
       at: at,
       text: text ?? '',
       queued: item.queued,
+      held: item.held,
+      heldFor: switch (item.toChatId) {
+        final chat? when item.held => ChatId(chat),
+        _ => null,
+      },
     ),
     wire.ChatItemKind.assistantText => AgentMessage(
       id: id,
@@ -184,6 +196,14 @@ ThreadItem? itemOf(wire.ChatItem item) {
       },
       before: item.contextBefore,
       after: item.contextAfter,
+    ),
+    // An agent's pause and resume, from the server's records: in its own
+    // chat, or in its coordinator's with the member's name (SPEC §21).
+    wire.ChatItemKind.paused || wire.ChatItemKind.resumed => Pause(
+      id: id,
+      at: at,
+      resumed: item.kind == wire.ChatItemKind.resumed,
+      member: item.toName,
     ),
     // The agent's own calls of the agents' CLI (SPEC §20), each one line in
     // place of its tool call; what the CLI printed comes with Codex's.

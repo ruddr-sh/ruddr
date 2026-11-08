@@ -42,6 +42,9 @@ final class ChatList {
   final _rows = <int, ChatListRow>{};
   final _running = <int, Map<String, ChatItem>>{};
   final _tails = <int, ChatTail>{};
+
+  /// The chats whose pause is under way, from its request (§21).
+  final _pausesUnderWay = <int>{};
   final _opening = <int>{};
 
   /// What each chat's row was last read from: its transcripts' paths,
@@ -197,9 +200,9 @@ final class ChatList {
     }
   }
 
-  /// A chat row that changed outside the fleet: renamed (§19), or a launch
-  /// whose answer hc lost keeps its chat, which then gets its terminal or
-  /// ends (§12.3).
+  /// A chat row that changed outside the fleet: renamed (§19), pausing,
+  /// paused or resumed (§21), or a launch whose answer hc lost keeps its
+  /// chat, which then gets its terminal or ends (§12.3).
   void _onChat(Chat chat) {
     final chatId = chat.id!;
     final row = _rows[chatId];
@@ -209,7 +212,12 @@ final class ChatList {
     }
     final named = _withContext(
       chatId,
-      row.copyWith(name: _nameOf(chatId)),
+      row.copyWith(
+        name: _nameOf(chatId),
+        pausedAt: chat.pausedAt,
+        pausing: _pausing(chat),
+        resuming: chat.resuming,
+      ),
     );
     // A row with an agent hears of its stop from the fleet.
     _update(
@@ -287,6 +295,9 @@ final class ChatList {
     final running = _running[chatId] ??= {};
     switch (event) {
       case TailItems(:final items, :final removedIds):
+        // What the server held for the agent goes once its transcript
+        // holds it (§21).
+        agents.transcriptHolds(chatId, items);
         var next = row;
         for (final item in items) {
           switch (item.kind) {
@@ -517,7 +528,7 @@ final class ChatList {
     );
   }
 
-  static ChatListRow _emptyRow(
+  ChatListRow _emptyRow(
     Chat chat,
     List<TeamMember> members,
   ) => ChatListRow(
@@ -533,7 +544,29 @@ final class ChatList {
     memberName: chat.memberName,
     members: members,
     autoCompact: chat.autoCompact ?? chat.agentKind == AgentKind.claude,
+    pausedAt: chat.pausedAt,
+    pausing: _pausing(chat),
+    resuming: chat.resuming,
   );
+
+  /// Whether [chat]'s row says pausing (§21): its pause under way, from the
+  /// request, or its mark, until its agent is paused.
+  bool _pausing(Chat chat) =>
+      chat.pausing ||
+      (_pausesUnderWay.contains(chat.id) && chat.pausedAt == null);
+
+  /// Marks [chatId]'s pause under way (§21, The calls answer at once): its
+  /// row says pausing from the request on, on every device, until [on] is
+  /// false, once its agent is paused or its pause couldn't finish.
+  void pauseUnderWay(int chatId, {required bool on}) {
+    if (!(on ? _pausesUnderWay.add(chatId) : _pausesUnderWay.remove(chatId))) {
+      return;
+    }
+    final row = _rows[chatId];
+    final chat = agents.chat(chatId);
+    if (row == null || chat == null) return;
+    _update(chatId, row.copyWith(pausing: _pausing(chat)));
+  }
 }
 
 /// What a chat's transcripts told of its agent's context (§22), the newest

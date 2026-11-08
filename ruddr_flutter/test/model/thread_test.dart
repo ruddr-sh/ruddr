@@ -3,13 +3,14 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
-/// agent's, a run of information lines, a compaction line, or an Allow? or a
-/// stop.
+/// agent's, a run of information lines, a compaction or pause line, or an
+/// Allow? or a stop.
 String shapeOf(ThreadEntry entry) => switch (entry) {
   Bubble(yours: true, :final blocks) => 'yours: ${idsOf(blocks)}',
   Bubble(:final blocks) => 'agent: ${idsOf(blocks)}',
   Run(:final lines) => 'run: ${idsOf(lines)}',
   CompactionLine(:final item) => 'compaction: ${item.id}',
+  PauseLine(:final item) => 'pause: ${item.id}',
   Attention(:final item) => 'attention: ${item.id}',
 };
 
@@ -151,6 +152,78 @@ void main() {
       'compaction: compact',
       'run: send',
     ]);
+  });
+
+  test("Given its agent's pause between calls, "
+      'when the thread is drawn, '
+      'then it is a line of its own between two runs.', () {
+    final at = DateTime(2026, 11, 6, 15, 10);
+
+    final items = [
+      ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+      Pause(id: 'paused-1', at: at),
+      ToolCall(id: 'send', at: at, name: 'Bash', summary: 'cmdr agent send'),
+    ];
+
+    final entries = entriesOf(items);
+
+    expect(entries.map(shapeOf), ['run: ls', 'pause: paused-1', 'run: send']);
+  });
+
+  test(
+    'Given your message the server keeps for a paused agent, and a line after it, '
+    'when the thread is drawn, '
+    'then the message waits at the end, after the line.',
+    () {
+      final at = DateTime(2026, 11, 6, 15, 11);
+
+      final items = [
+        YourMessage(
+          id: 'held:1',
+          at: at,
+          text: 'Ask @reviewer for a second pass.',
+          queued: true,
+          held: true,
+          heldFor: const ChatId(23),
+        ),
+        Pause(id: 'paused-1', at: at),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), ['pause: paused-1', 'yours: held:1']);
+    },
+  );
+
+  test('Given your message the server keeps until an agent is up, '
+      'when its bubble is drawn, '
+      'then it holds that message as the one kept.', () {
+    final held = YourMessage(
+      id: 'held:1',
+      at: DateTime(2026, 11, 6, 15, 11),
+      text: 'Ask @reviewer for a second pass.',
+      queued: true,
+      held: true,
+    );
+
+    final bubble = entriesOf([held]).single as Bubble;
+
+    expect(bubble.held, held);
+  });
+
+  test("Given your message queued in Claude's own queue, "
+      'when its bubble is drawn, '
+      'then it holds no message the server keeps.', () {
+    final queued = YourMessage(
+      id: 'live:q:1',
+      at: DateTime(2026, 11, 6, 15, 11),
+      text: 'And the same in dark theme.',
+      queued: true,
+    );
+
+    final bubble = entriesOf([queued]).single as Bubble;
+
+    expect(bubble.held, isNull);
   });
 
   test('Given an Allow? between calls, '

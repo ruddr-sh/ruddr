@@ -46,6 +46,9 @@ abstract class ChatListRow
     this.lastTurnEndedAt,
     this.cacheWarmUntil,
     this.autoCompact,
+    this.pausedAt,
+    this.pausing,
+    this.resuming,
   });
 
   factory ChatListRow({
@@ -72,6 +75,9 @@ abstract class ChatListRow
     DateTime? lastTurnEndedAt,
     DateTime? cacheWarmUntil,
     bool? autoCompact,
+    DateTime? pausedAt,
+    bool? pausing,
+    bool? resuming,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -140,6 +146,15 @@ abstract class ChatListRow
       autoCompact: jsonSerialization['autoCompact'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
+      pausedAt: jsonSerialization['pausedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['pausedAt']),
+      pausing: jsonSerialization['pausing'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['pausing']),
+      resuming: jsonSerialization['resuming'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['resuming']),
     );
   }
 
@@ -207,6 +222,19 @@ abstract class ChatListRow
   /// agent's default).
   bool? autoCompact;
 
+  /// When its agent paused (SPEC §21), its terminal gone and its session
+  /// kept; null while it runs, or once it ended.
+  DateTime? pausedAt;
+
+  /// Whether its agent is pausing now (SPEC §21): from the request, through
+  /// its turn's end, its compaction and its terminal's end, until it is
+  /// paused. A pause that can't finish leaves it as it was.
+  bool? pausing;
+
+  /// Whether its agent is resuming now (SPEC §21): from Resume's mark until
+  /// a terminal joins the chat.
+  bool? resuming;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -235,6 +263,9 @@ abstract class ChatListRow
     DateTime? lastTurnEndedAt = const _is.$UndefinedDateTime(),
     DateTime? cacheWarmUntil = const _is.$UndefinedDateTime(),
     bool? autoCompact,
+    DateTime? pausedAt = const _is.$UndefinedDateTime(),
+    bool? pausing,
+    bool? resuming,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -266,6 +297,9 @@ abstract class ChatListRow
       if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
       if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
       if (autoCompact != null) 'autoCompact': autoCompact,
+      if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
+      if (pausing != null) 'pausing': pausing,
+      if (resuming != null) 'resuming': resuming,
     };
   }
 
@@ -299,6 +333,9 @@ abstract class ChatListRow
       if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
       if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
       if (autoCompact != null) 'autoCompact': autoCompact,
+      if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
+      if (pausing != null) 'pausing': pausing,
+      if (resuming != null) 'resuming': resuming,
     };
   }
 
@@ -340,6 +377,9 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? lastTurnEndedAt,
     DateTime? cacheWarmUntil,
     bool? autoCompact,
+    DateTime? pausedAt,
+    bool? pausing,
+    bool? resuming,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -364,6 +404,9 @@ class _ChatListRowImpl extends ChatListRow {
          lastTurnEndedAt: lastTurnEndedAt,
          cacheWarmUntil: cacheWarmUntil,
          autoCompact: autoCompact,
+         pausedAt: pausedAt,
+         pausing: pausing,
+         resuming: resuming,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -395,6 +438,9 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? lastTurnEndedAt = const _is.$UndefinedDateTime(),
     DateTime? cacheWarmUntil = const _is.$UndefinedDateTime(),
     Object? autoCompact = _Undefined,
+    DateTime? pausedAt = const _is.$UndefinedDateTime(),
+    Object? pausing = _Undefined,
+    Object? resuming = _Undefined,
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -442,6 +488,9 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.cacheWarmUntil
           : cacheWarmUntil,
       autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
+      pausedAt: pausedAt is _is.UndefinedSentinel ? this.pausedAt : pausedAt,
+      pausing: pausing is bool? ? pausing : this.pausing,
+      resuming: resuming is bool? ? resuming : this.resuming,
     );
   }
 }

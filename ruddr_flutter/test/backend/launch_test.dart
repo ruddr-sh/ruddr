@@ -61,36 +61,36 @@ Future<ServerBackend> watchRows(FakeApi api) async {
 
 void main() {
   test('Given a launched chat its rows listed without an agent, '
-      'when you send to it, '
-      'then the message fails as having no agent.', () async {
+      'when you press its stop key, '
+      'then the key fails as having no agent.', () async {
     final api = FakeApi();
     final backend = await watchRows(api);
     await launch(backend);
     await api.list(listed());
 
-    final sent = backend.send(launched, 'Both widths, please.');
+    final pressed = backend.interrupt(launched);
 
-    await expectLater(sent, throwsStateError);
+    await expectLater(pressed, throwsStateError);
   });
 
   test('Given a launched chat its rows listed and then dropped, '
-      'when you send to it, '
-      'then the message fails as having no agent.', () async {
+      'when you press its stop key, '
+      'then the key fails as having no agent.', () async {
     final api = FakeApi();
     final backend = await watchRows(api);
     await launch(backend);
     await api.list(listed(agentId: 't9'));
     await api.list(dropped);
 
-    final sent = backend.send(launched, 'Both widths, please.');
+    final pressed = backend.interrupt(launched);
 
-    await expectLater(sent, throwsStateError);
+    await expectLater(pressed, throwsStateError);
   });
 
   test(
     'Given a launched chat its rows listed before its launch answered, and then dropped, '
-    'when you send to it, '
-    'then the message fails as having no agent.',
+    'when you press its stop key, '
+    'then the key fails as having no agent.',
     () async {
       final api = HeldLaunch();
       final backend = await watchRows(api);
@@ -100,9 +100,9 @@ void main() {
       await started;
       await api.list(dropped);
 
-      final sent = backend.send(launched, 'Both widths, please.');
+      final pressed = backend.interrupt(launched);
 
-      await expectLater(sent, throwsStateError);
+      await expectLater(pressed, throwsStateError);
     },
   );
 }

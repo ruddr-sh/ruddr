@@ -28,8 +28,12 @@ import 'agents/agent_view.dart' as _i7toboks;
 import 'agents/approval_request.dart' as _ivp3ei8d;
 import 'agents/bring_in_outcome.dart' as _ixn6xgka;
 import 'agents/bring_in_result.dart' as _i1cj2i24;
+import 'agents/chat_pause.dart' as _iz0ttvim;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
+import 'agents/held_dequeue.dart' as _iwdp4nuo;
+import 'agents/held_message.dart' as _izmubjjy;
+import 'agents/held_state.dart' as _iphg2u0l;
 import 'agents/launch_request.dart' as _i6r409nh;
 import 'agents/screen_view.dart' as _igpmwh8l;
 import 'agents/session_state.dart' as _id82vc12;
@@ -62,8 +66,12 @@ export 'agents/agent_view.dart';
 export 'agents/approval_request.dart';
 export 'agents/bring_in_outcome.dart';
 export 'agents/bring_in_result.dart';
+export 'agents/chat_pause.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
+export 'agents/held_dequeue.dart';
+export 'agents/held_message.dart';
+export 'agents/held_state.dart';
 export 'agents/launch_request.dart';
 export 'agents/screen_view.dart';
 export 'agents/session_state.dart';
@@ -111,8 +119,12 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ivp3ei8d.ApprovalRequest>,
           _isc.getType<_ixn6xgka.BringInOutcome>,
           _isc.getType<_i1cj2i24.BringInResult>,
+          _isc.getType<_iz0ttvim.ChatPause>,
           _isc.getType<_i05vqdbu.FleetEvent>,
           _isc.getType<_ibwbjfb4.FleetEventKind>,
+          _isc.getType<_iwdp4nuo.HeldDequeue>,
+          _isc.getType<_izmubjjy.HeldMessage>,
+          _isc.getType<_iphg2u0l.HeldState>,
           _isc.getType<_i6r409nh.LaunchRequest>,
           _isc.getType<_igpmwh8l.ScreenView>,
           _isc.getType<_id82vc12.SessionState>,
@@ -145,8 +157,12 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ivp3ei8d.ApprovalRequest?>,
           _isc.getType<_ixn6xgka.BringInOutcome?>,
           _isc.getType<_i1cj2i24.BringInResult?>,
+          _isc.getType<_iz0ttvim.ChatPause?>,
           _isc.getType<_i05vqdbu.FleetEvent?>,
           _isc.getType<_ibwbjfb4.FleetEventKind?>,
+          _isc.getType<_iwdp4nuo.HeldDequeue?>,
+          _isc.getType<_izmubjjy.HeldMessage?>,
+          _isc.getType<_iphg2u0l.HeldState?>,
           _isc.getType<_i6r409nh.LaunchRequest?>,
           _isc.getType<_igpmwh8l.ScreenView?>,
           _isc.getType<_id82vc12.SessionState?>,
@@ -197,8 +213,12 @@ class Protocol extends _isc.SerializationManager
           'ApprovalRequest',
           'BringInOutcome',
           'BringInResult',
+          'ChatPause',
           'FleetEvent',
           'FleetEventKind',
+          'HeldDequeue',
+          'HeldMessage',
+          'HeldState',
           'LaunchRequest',
           'ScreenView',
           'SessionState',
@@ -280,11 +300,23 @@ class Protocol extends _isc.SerializationManager
     if (t == _i1cj2i24.BringInResult) {
       return _i1cj2i24.BringInResult.fromJson(data) as T;
     }
+    if (t == _iz0ttvim.ChatPause) {
+      return _iz0ttvim.ChatPause.fromJson(data) as T;
+    }
     if (t == _i05vqdbu.FleetEvent) {
       return _i05vqdbu.FleetEvent.fromJson(data) as T;
     }
     if (t == _ibwbjfb4.FleetEventKind) {
       return _ibwbjfb4.FleetEventKind.fromJson(data) as T;
+    }
+    if (t == _iwdp4nuo.HeldDequeue) {
+      return _iwdp4nuo.HeldDequeue.fromJson(data) as T;
+    }
+    if (t == _izmubjjy.HeldMessage) {
+      return _izmubjjy.HeldMessage.fromJson(data) as T;
+    }
+    if (t == _iphg2u0l.HeldState) {
+      return _iphg2u0l.HeldState.fromJson(data) as T;
     }
     if (t == _i6r409nh.LaunchRequest) {
       return _i6r409nh.LaunchRequest.fromJson(data) as T;
@@ -388,12 +420,24 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i1cj2i24.BringInResult.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_iz0ttvim.ChatPause?>()) {
+      return (data != null ? _iz0ttvim.ChatPause.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i05vqdbu.FleetEvent?>()) {
       return (data != null ? _i05vqdbu.FleetEvent.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ibwbjfb4.FleetEventKind?>()) {
       return (data != null ? _ibwbjfb4.FleetEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_iwdp4nuo.HeldDequeue?>()) {
+      return (data != null ? _iwdp4nuo.HeldDequeue.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_izmubjjy.HeldMessage?>()) {
+      return (data != null ? _izmubjjy.HeldMessage.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iphg2u0l.HeldState?>()) {
+      return (data != null ? _iphg2u0l.HeldState.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_i6r409nh.LaunchRequest?>()) {
       return (data != null ? _i6r409nh.LaunchRequest.fromJson(data) : null)
@@ -580,8 +624,12 @@ class Protocol extends _isc.SerializationManager
       _ivp3ei8d.ApprovalRequest => 'ApprovalRequest',
       _ixn6xgka.BringInOutcome => 'BringInOutcome',
       _i1cj2i24.BringInResult => 'BringInResult',
+      _iz0ttvim.ChatPause => 'ChatPause',
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
+      _iwdp4nuo.HeldDequeue => 'HeldDequeue',
+      _izmubjjy.HeldMessage => 'HeldMessage',
+      _iphg2u0l.HeldState => 'HeldState',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
       _igpmwh8l.ScreenView => 'ScreenView',
       _id82vc12.SessionState => 'SessionState',
@@ -639,10 +687,18 @@ class Protocol extends _isc.SerializationManager
         return 'BringInOutcome';
       case _i1cj2i24.BringInResult():
         return 'BringInResult';
+      case _iz0ttvim.ChatPause():
+        return 'ChatPause';
       case _i05vqdbu.FleetEvent():
         return 'FleetEvent';
       case _ibwbjfb4.FleetEventKind():
         return 'FleetEventKind';
+      case _iwdp4nuo.HeldDequeue():
+        return 'HeldDequeue';
+      case _izmubjjy.HeldMessage():
+        return 'HeldMessage';
+      case _iphg2u0l.HeldState():
+        return 'HeldState';
       case _i6r409nh.LaunchRequest():
         return 'LaunchRequest';
       case _igpmwh8l.ScreenView():
@@ -728,11 +784,23 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'BringInResult') {
       return deserialize<_i1cj2i24.BringInResult>(data['data']);
     }
+    if (dataClassName == 'ChatPause') {
+      return deserialize<_iz0ttvim.ChatPause>(data['data']);
+    }
     if (dataClassName == 'FleetEvent') {
       return deserialize<_i05vqdbu.FleetEvent>(data['data']);
     }
     if (dataClassName == 'FleetEventKind') {
       return deserialize<_ibwbjfb4.FleetEventKind>(data['data']);
+    }
+    if (dataClassName == 'HeldDequeue') {
+      return deserialize<_iwdp4nuo.HeldDequeue>(data['data']);
+    }
+    if (dataClassName == 'HeldMessage') {
+      return deserialize<_izmubjjy.HeldMessage>(data['data']);
+    }
+    if (dataClassName == 'HeldState') {
+      return deserialize<_iphg2u0l.HeldState>(data['data']);
     }
     if (dataClassName == 'LaunchRequest') {
       return deserialize<_i6r409nh.LaunchRequest>(data['data']);

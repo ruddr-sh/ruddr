@@ -32,8 +32,13 @@ abstract class Chat
     this.coordinatorChatId,
     this.memberName,
     this.autoCompact,
+    bool? pausing,
+    this.pausedAt,
+    bool? resuming,
   }) : avatarSeed = avatarSeed ?? 'chat',
-       launchUnanswered = launchUnanswered ?? false;
+       launchUnanswered = launchUnanswered ?? false,
+       pausing = pausing ?? false,
+       resuming = resuming ?? false;
 
   factory Chat({
     int? id,
@@ -50,6 +55,9 @@ abstract class Chat
     int? coordinatorChatId,
     String? memberName,
     bool? autoCompact,
+    bool? pausing,
+    DateTime? pausedAt,
+    bool? resuming,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -80,6 +88,15 @@ abstract class Chat
       autoCompact: jsonSerialization['autoCompact'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
+      pausing: jsonSerialization['pausing'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['pausing']),
+      pausedAt: jsonSerialization['pausedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['pausedAt']),
+      resuming: jsonSerialization['resuming'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['resuming']),
     );
   }
 
@@ -112,9 +129,10 @@ abstract class Chat
   /// is named after its first message (SPEC §8.5).
   String? name;
 
-  /// The session it brings in (SPEC §8.5), Claude's session id or Codex's
-  /// thread id: the chat holds it from the request on, until it ends
-  /// without its agent having run.
+  /// The session it brings in (SPEC §8.5), or resumes once paused (§21):
+  /// Claude's session id or Codex's thread id. The chat holds it from the
+  /// request on, or from its pause, until it ends without its agent having
+  /// run.
   String? sessionId;
 
   /// Whether hc has yet to answer the launch of the agent that brings
@@ -139,6 +157,20 @@ abstract class Chat
   /// null for the agent's default, on for Claude and off for Codex.
   bool? autoCompact;
 
+  /// Whether its agent is pausing (SPEC §21): set, with [sessionId], before
+  /// its terminal is killed, so a restart finds it paused, never ended.
+  bool pausing;
+
+  /// When its agent paused (SPEC §21): its terminal gone, its session kept
+  /// in [sessionId] to resume. Cleared once the resumed agent joins it.
+  DateTime? pausedAt;
+
+  /// Whether its agent's resume is under way (SPEC §21, Resume runs once):
+  /// set before `terminal.run`, cleared when a terminal joins the chat.
+  /// While it stands, a second resume, or the server or its connection
+  /// coming back, replays it as a bring-in does (§8.5).
+  bool resuming;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -157,6 +189,9 @@ abstract class Chat
     int? coordinatorChatId,
     String? memberName,
     bool? autoCompact,
+    bool? pausing,
+    DateTime? pausedAt = const _isc.$UndefinedDateTime(),
+    bool? resuming,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -176,6 +211,9 @@ abstract class Chat
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
       if (autoCompact != null) 'autoCompact': autoCompact,
+      'pausing': pausing,
+      if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
+      'resuming': resuming,
     };
   }
 
@@ -197,6 +235,9 @@ abstract class Chat
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
       if (autoCompact != null) 'autoCompact': autoCompact,
+      'pausing': pausing,
+      if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
+      'resuming': resuming,
     };
   }
 
@@ -224,6 +265,9 @@ class _ChatImpl extends Chat {
     int? coordinatorChatId,
     String? memberName,
     bool? autoCompact,
+    bool? pausing,
+    DateTime? pausedAt,
+    bool? resuming,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -239,6 +283,9 @@ class _ChatImpl extends Chat {
          coordinatorChatId: coordinatorChatId,
          memberName: memberName,
          autoCompact: autoCompact,
+         pausing: pausing,
+         pausedAt: pausedAt,
+         resuming: resuming,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -260,6 +307,9 @@ class _ChatImpl extends Chat {
     Object? coordinatorChatId = _Undefined,
     Object? memberName = _Undefined,
     Object? autoCompact = _Undefined,
+    bool? pausing,
+    DateTime? pausedAt = const _isc.$UndefinedDateTime(),
+    bool? resuming,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -278,6 +328,9 @@ class _ChatImpl extends Chat {
           : this.coordinatorChatId,
       memberName: memberName is String? ? memberName : this.memberName,
       autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
+      pausing: pausing ?? this.pausing,
+      pausedAt: pausedAt is _isc.UndefinedSentinel ? this.pausedAt : pausedAt,
+      resuming: resuming ?? this.resuming,
     );
   }
 }

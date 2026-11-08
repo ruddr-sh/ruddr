@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../roles/roles.dart';
@@ -24,6 +26,25 @@ final class TeamService {
   /// The names starts are taking now, by coordinator chat: a start still
   /// pending holds its name (§20, Names).
   final _starting = <int, Set<String>>{};
+
+  /// The coordinators pausing (§21), which start no more members.
+  final _closed = <int>{};
+
+  /// Each team's starts settling, by coordinator chat: completed once the
+  /// last pending one ends.
+  final _settled = <int, Completer<void>>{};
+
+  /// Refuses new starts from [coordinatorChatId] (§21, A coordinator's
+  /// pause) and completes once those it accepted have ended, each started
+  /// or failed. [open] takes new ones again.
+  Future<void> closeStarts(int coordinatorChatId) {
+    _closed.add(coordinatorChatId);
+    if (_starting[coordinatorChatId]?.isEmpty ?? true) return Future.value();
+    return (_settled[coordinatorChatId] ??= Completer<void>()).future;
+  }
+
+  /// Takes new starts from [coordinatorChatId] again.
+  void openStarts(int coordinatorChatId) => _closed.remove(coordinatorChatId);
 
   /// Starts a member of the caller's team, as [startMember] does, and
   /// returns its name.
@@ -67,6 +88,12 @@ final class TeamService {
     }
     if (name != null) _checkName(name);
     final team = caller.chat.id!;
+    if (_closed.contains(team)) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'you are pausing: you start no more members',
+      );
+    }
     // From here to the reservation nothing is awaited: two starts with
     // one name make one member.
     final taken = _takenIn(team);
@@ -102,13 +129,17 @@ final class TeamService {
       return (name: chosen, chatId: member.chatId);
     } finally {
       starting.remove(chosen);
-      if (starting.isEmpty) _starting.remove(team);
+      if (starting.isEmpty) {
+        _starting.remove(team);
+        _settled.remove(team)?.complete();
+      }
     }
   }
 
   /// Types [text] into the agent of the caller's team member [name], as
   /// from the caller's terminal, so hc wraps it as from there (§9.4).
-  /// Returns the chat it went to.
+  /// A paused one resumes for it, and it waits on disk until that one is
+  /// ready (§21). Returns the chat it went to.
   ///
   /// Throws [AgentException]: `unauthorized` as [start]; `notFound` for a
   /// name no one in the team has; `invalid` for no text, or the caller's
@@ -121,14 +152,15 @@ final class TeamService {
     }
     final target = _resolve(caller.chat, name);
     final agent = agents.agentOf(target.id!);
-    if (target.endedAt != null || agent == null || !agent.live) {
+    if (target.pausedAt == null &&
+        (target.endedAt != null || agent == null || !agent.live)) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
         message: '$name has ended',
       );
     }
     try {
-      await agents.send(agent.id, text, caller: caller.agent.id);
+      await agents.sendToChat(target.id!, text, caller: caller.agent.id);
       return target.id!;
     } on AgentException catch (error) {
       throw switch (error.kind) {

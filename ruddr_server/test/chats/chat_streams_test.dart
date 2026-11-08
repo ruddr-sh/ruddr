@@ -177,18 +177,15 @@ void main() {
       () {
         late ChatWorld world;
         late AgentView agent;
-        late Object? failure;
+        late Object? outcome;
 
         setUpAll(() async {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch();
           world.terminals.refuseSend = 'unavailable';
-          try {
-            await world.agents.send(agent.id, 'Then check the docs');
-            failure = null;
-          } catch (error) {
-            failure = error;
-          }
+          outcome = await world.agents
+              .send(agent.id, 'Then check the docs')
+              .then<Object?>((waits) => waits, onError: (Object e) => e);
         });
 
         group('when the chat is watched,', () {
@@ -199,15 +196,15 @@ void main() {
             await until(() => events.isNotEmpty);
           });
 
-          test('then the send failed as not sent.', () {
-            expect(
-              (failure as AgentException?)?.kind,
-              AgentErrorKind.failed,
-            );
+          test('then the send waits in the server.', () {
+            expect(outcome, isTrue);
           });
 
-          test('then the resync holds no message waiting in the server.', () {
-            expect(events.first.items, isEmpty);
+          test('then the resync holds the message waiting in the server.', () {
+            expect(
+              [for (final item in events.first.items!) (item.text, item.held)],
+              [('Then check the docs', true)],
+            );
           });
         });
       },

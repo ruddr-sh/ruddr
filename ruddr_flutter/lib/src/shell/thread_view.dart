@@ -21,6 +21,7 @@ import 'attention.dart';
 import 'context_donut.dart';
 import 'info_run.dart';
 import 'message_text.dart';
+import 'pause.dart';
 import 'thread_state.dart';
 import 'time.dart';
 
@@ -509,6 +510,13 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             now: widget.now,
             arrivals: widget.arrivals,
             onInterrupt: widget.onInterrupt,
+            heldLine: switch (bubble.held) {
+              final message? => HeldLine(
+                chat: widget.chat.id,
+                message: message,
+              ),
+              null => null,
+            },
           ),
           final Run run => InfoRun(
             run: run,
@@ -530,6 +538,16 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
               null => null,
             },
           ),
+          // When it paused or resumed, or which member did, with when after
+          // it (the shell page, pauseone).
+          PauseLine(:final item) => InfoLineRow(
+            glyph: item.resumed ? Glyphs.resume : Glyphs.pause,
+            what: pauseLabel(item, widget.now),
+            detail: switch (pauseDetail(item, widget.now)) {
+              final at? => InfoDetail.plain(at),
+              null => null,
+            },
+          ),
         },
       ),
     );
@@ -541,7 +559,8 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 /// under the others; one from an older page is just there. A message you
 /// queued is dimmed, its ground and words alike, until the agent takes it,
 /// when it comes up to full; Queued and Interrupt and send are under it, at
-/// its right edge (the shell page, team).
+/// its right edge (the shell page, team), or, for one the server keeps
+/// until an agent is up, [heldLine].
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
@@ -549,6 +568,7 @@ class BubbleView extends StatefulWidget {
     required this.now,
     this.arrivals = const {},
     this.onInterrupt,
+    this.heldLine,
   });
 
   final Bubble bubble;
@@ -559,6 +579,10 @@ class BubbleView extends StatefulWidget {
 
   /// Ends the agent's turn, so that a queued message goes in.
   final VoidCallback? onInterrupt;
+
+  /// What a message the server keeps says under it in place of Queued and
+  /// Interrupt and send, as [HeldLine] does.
+  final Widget? heldLine;
 
   @override
   State<BubbleView> createState() => _BubbleViewState();
@@ -674,7 +698,9 @@ class _BubbleViewState extends State<BubbleView> {
               ),
             ),
           ),
-          Fold(child: queued ? _queuedLine(palette, who) : null),
+          Fold(
+            child: queued ? widget.heldLine ?? _queuedLine(palette, who) : null,
+          ),
         ],
       ),
     );

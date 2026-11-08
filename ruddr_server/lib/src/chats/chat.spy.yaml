@@ -20,9 +20,10 @@ fields:
   ### its agent's titles; null shows the latest title. A session brought in
   ### is named after its first message (SPEC §8.5).
   name: String?
-  ### The session it brings in (SPEC §8.5), Claude's session id or Codex's
-  ### thread id: the chat holds it from the request on, until it ends
-  ### without its agent having run.
+  ### The session it brings in (SPEC §8.5), or resumes once paused (§21):
+  ### Claude's session id or Codex's thread id. The chat holds it from the
+  ### request on, or from its pause, until it ends without its agent having
+  ### run.
   sessionId: String?
   ### Whether hc has yet to answer the launch of the agent that brings
   ### [sessionId] in (SPEC §8.5): set before `terminal.run`, and cleared by
@@ -53,3 +54,21 @@ fields:
   ### Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
   ### null for the agent's default, on for Claude and off for Codex.
   autoCompact: bool?
+  ### Whether its agent is pausing (SPEC §21): set, with [sessionId], before
+  ### its terminal is killed, so a restart finds it paused, never ended.
+  pausing: bool, default=false
+  ### When its agent paused (SPEC §21): its terminal gone, its session kept
+  ### in [sessionId] to resume. Cleared once the resumed agent joins it.
+  pausedAt: DateTime?
+  ### Whether its agent's resume is under way (SPEC §21, Resume runs once):
+  ### set before `terminal.run`, cleared when a terminal joins the chat.
+  ### While it stands, a second resume, or the server or its connection
+  ### coming back, replays it as a bring-in does (§8.5).
+  resuming: bool, default=false
+  ### The id of the transcript line that last let one of its held messages
+  ### go (SPEC §21): each line lets one go, in the order they were typed, so
+  ### a line up to it, read again as after a restart, lets none go.
+  heldLineId: String?, scope=serverOnly
+  ### What Claude's queue took of its held messages, whose dequeued lines
+  ### let none go (SPEC §21, HeldDequeue).
+  heldDequeues: List<HeldDequeue>?, scope=serverOnly

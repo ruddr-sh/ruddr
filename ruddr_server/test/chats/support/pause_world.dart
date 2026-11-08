@@ -1,0 +1,300 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/chats/compactions.dart';
+import 'package:ruddr_server/src/chats/pauses.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/team/team_service.dart';
+import 'package:ruddr_server/src/team/worktrees.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
+import 'package:serverpod/serverpod.dart' show Session;
+import 'package:test/test.dart';
+
+import '../../agents/support/fake_terminals.dart';
+import '../../hc/support/fake_core.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../transcripts/support/fixtures.dart';
+import 'chat_world.dart' show scratchGit;
+import 'compaction_world.dart' show claudeReply, claudeTurnEnd;
+
+/// The services pause and resume use, on a fake core, as `run` wires them
+/// (SPEC §21): agents, the team, transcripts, the chat list and streams,
+/// the compactor and pauses. Stopped after the test or group that started
+/// it.
+final class PauseWorld {
+  PauseWorld._(
+    this.core,
+    this.terminals,
+    this.agents,
+    this.team,
+    this.transcripts,
+    this.list,
+    this.streams,
+    this.compactor,
+    this.pauses,
+    this.logLines,
+  );
+
+  /// Starts the services on a new fake core, or on [core] and its
+  /// [terminals] as another server left them. [now] is the agents' clock,
+  /// [pausesNow] the pauses'; [settleAfter] how long after the server came back
+  /// a message left going settles; [sessionWithin] how long after its
+  /// terminal started an agent may report its session; [autoAfter] how
+  /// long without a turn a chat's agents pause on their own, looked at
+  /// every [autoEvery]; [roles] the roles a team starts members in;
+  /// [outside] the sessions that ran outside the app.
+  static Future<PauseWorld> start(
+    TestSessionBuilder sessionBuilder, {
+    FakeHcCore? core,
+    FakeTerminals? terminals,
+    DateTime Function()? now,
+    DateTime Function()? pausesNow,
+    Duration settleAfter = const Duration(seconds: 10),
+    Duration sessionWithin = const Duration(minutes: 1),
+    Duration autoAfter = const Duration(days: 7),
+    Duration autoEvery = const Duration(hours: 1),
+    Roles? roles,
+    OutsideSessions? outside,
+    WithSession? agentSessions,
+  }) async {
+    final hc = core ?? await FakeHcCore.start();
+    if (core == null) addTearDown(hc.stop);
+    final fakes = terminals ?? FakeTerminals(hc);
+    final gateway = HcGateway(
+      socketPath: hc.socketPath,
+      minBackoff: const Duration(milliseconds: 10),
+      maxBackoff: const Duration(milliseconds: 40),
+    );
+    Future<T> withSession<T>(Future<T> Function(Session) action) =>
+        action(sessionBuilder.build());
+    final logLines = <String>[];
+    final agents = AgentService(
+      gateway: gateway,
+      hooksDirectory: '/srv/ruddr/hooks',
+      withSession: agentSessions ?? withSession,
+      settleAfter: settleAfter,
+      roles: roles,
+      outside: outside,
+      now: now,
+      log: logLines.add,
+    );
+    final team = TeamService(
+      agents: agents,
+      worktrees: Worktrees(environment: scratchGit),
+    );
+    final log = CompactionLog(withSession: withSession);
+    final transcripts = TranscriptService(
+      gateway: gateway,
+      withSession: withSession,
+      chatOf: agents.chat,
+      senderChat: agents.chatAt,
+      teamTarget: team.lineTarget,
+      compactionCause: log.causeAt,
+      recordedLines: agents.pauseLinesOf,
+    );
+    agents.readTranscript = transcripts.page;
+    final list = ChatList(agents: agents, transcripts: transcripts);
+    final compactor = Compactor(
+      agents: agents,
+      transcripts: transcripts,
+      list: list,
+      log: log,
+      logLine: logLines.add,
+    );
+    final pauses = Pauses(
+      agents: agents,
+      list: list,
+      compactor: compactor,
+      team: team,
+      sessionWithin: sessionWithin,
+      autoAfter: autoAfter,
+      autoEvery: autoEvery,
+      now: pausesNow,
+      logLine: logLines.add,
+    );
+    final world = PauseWorld._(
+      hc,
+      fakes,
+      agents,
+      team,
+      transcripts,
+      list,
+      ChatStreams(agents: agents, transcripts: transcripts, list: list),
+      compactor,
+      pauses,
+      logLines,
+    );
+    transcripts.start();
+    await log.start();
+    await agents.start();
+    list.start();
+    compactor.start();
+    addTearDown(world.close);
+    await until(() => gateway.connected);
+    await pauses.start();
+    return world;
+  }
+
+  final FakeHcCore core;
+  final FakeTerminals terminals;
+  final AgentService agents;
+  final TeamService team;
+  final TranscriptService transcripts;
+  final ChatList list;
+  final ChatStreams streams;
+  final Compactor compactor;
+  final Pauses pauses;
+
+  /// What the services logged.
+  final List<String> logLines;
+
+  var _closed = false;
+
+  /// Stops this server's services; its rows, the core and its terminals
+  /// remain.
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await pauses.close();
+    await compactor.close();
+    await list.close();
+    await transcripts.close();
+    await agents.close();
+  }
+
+  /// Launches [kind] in a scratch folder, with [task] as its first message
+  /// if given, and waits for it in the fleet.
+  Future<AgentView> launch({
+    AgentKind kind = AgentKind.claude,
+    String? task,
+  }) async {
+    final folder = await Directory.systemTemp.createTemp('work.');
+    addTearDown(() => folder.delete(recursive: true));
+    final agent = await agents.launch(
+      LaunchRequest(kind: kind, cwd: folder.path, task: task),
+    );
+    await until(() => agents.agents.containsKey(agent.id));
+    return agent;
+  }
+
+  /// Labels [agentId]'s terminal as its SessionStart hook does: [sessionId]
+  /// is its current session, at [path], and every earlier label stays.
+  /// Waits for the gateway to show it.
+  Future<void> labelSession(
+    String agentId, {
+    required String sessionId,
+    required String path,
+    String source = 'startup',
+  }) async {
+    reportSession(agentId, sessionId: sessionId, path: path, source: source);
+    await until(
+      () =>
+          agents.gateway.terminals[agentId]?.labels['ruddr.transcript'] == path,
+    );
+  }
+
+  /// Labels [agentId]'s terminal as [labelSession] does, waiting for
+  /// nothing: what the label sets off may end the terminal at once.
+  void reportSession(
+    String agentId, {
+    required String sessionId,
+    required String path,
+    String source = 'startup',
+  }) {
+    final record = terminals.records[agentId]!;
+    final labels = {
+      ...(record['labels'] as Map).cast<String, String>(),
+      'ruddr.session': sessionId,
+      'ruddr.transcript': path,
+      'ruddr.source': source,
+      'ruddr.s.$sessionId': jsonEncode({
+        'path': path,
+        'source': source,
+        'at': 1794034700000,
+      }),
+    };
+    record['labels'] = labels;
+    terminals.push(agentId, 'labels', {'labels': labels});
+  }
+
+  /// Sets [agentId]'s status to [state], as hc tells it, and waits for the
+  /// fleet to show it.
+  Future<void> status(String agentId, String state) async {
+    terminals.status(agentId, state);
+    await until(() => agents.agents[agentId]?.status?.state.name == state);
+  }
+
+  /// What the server typed into [agentId], in order.
+  List<String> typedInto(String agentId) => [
+    for (final (method, params) in core.calls)
+      if (method == 'terminal.send' && params['terminal'] == agentId)
+        params['text']! as String,
+  ];
+
+  /// What hc was asked to do to [agentId], by method, in order.
+  List<String> callsTo(String agentId) => [
+    for (final (method, params) in core.calls)
+      if (params['terminal'] == agentId) method,
+  ];
+
+  /// The `terminal.run` calls hc was asked for [chatId]'s chat, their argv,
+  /// in order. Only that chat's: a server that starts resumes every paused
+  /// chat its database holds a waking message for (§21), earlier tests'
+  /// too.
+  List<List<String>> runsOf(int chatId) => [
+    for (final (method, params) in core.calls)
+      if (method == 'terminal.run' &&
+          (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
+        (params['argv']! as List).cast<String>(),
+  ];
+
+  /// Launches Claude reporting [session], with a transcript of one turn
+  /// that ended 5 seconds ago, idle, and pauses it (SPEC §21). Returns its
+  /// agent as it was before the pause, and its transcript's path.
+  Future<(AgentView, String)> pausedChat(String session) async {
+    final agent = await launch();
+    final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+    final path = '${(await scratchFolder()).path}/$session.jsonl';
+    await writeLines(path, [
+      claudeReply('reply', 'Ready.', at, tokens: 40000),
+      claudeTurnEnd('end', at),
+    ]);
+    await labelSession(agent.id, sessionId: session, path: path);
+    await status(agent.id, 'idle');
+    await pauses.pause(agent.chatId);
+    return (agent, path);
+  }
+
+  /// Waits for the agent that came back for [paused]'s chat, reports it
+  /// ready, and returns it.
+  Future<AgentView> readyResumed(AgentView paused) async {
+    await until(() => resumedAgentOf(paused) != null);
+    final resumed = resumedAgentOf(paused)!;
+    await status(resumed.id, 'idle');
+    return resumed;
+  }
+
+  /// [chatId]'s live agent now, or null.
+  AgentView? agentOf(int chatId) => agents.agentOf(chatId);
+
+  /// The live agent that came back for [paused]'s chat in another
+  /// terminal, or null.
+  AgentView? resumedAgentOf(AgentView paused) => agents.agents.values
+      .where(
+        (agent) =>
+            agent.chatId == paused.chatId &&
+            agent.live &&
+            agent.id != paused.id,
+      )
+      .firstOrNull;
+
+  /// [chatId]'s row now.
+  Chat chatOf(int chatId) => agents.chat(chatId)!;
+}

@@ -46,7 +46,8 @@ class Thread {
 
   /// The queued message that each message the agent took was, by id: it is
   /// drawn where that one was, and arrived when that one did, so that it
-  /// opens in only if no frame drew that one.
+  /// opens in only if no frame drew that one. Of a message that went through
+  /// two queues, the server's and then Claude's, it is the first one.
   final Map<String, String> fromQueue;
 
   /// The queued messages the agent took whose message hasn't come yet, by id,
@@ -461,22 +462,53 @@ class ThreadNotifier extends Notifier<Thread> {
       final took = switch (item) {
         YourMessage(queued: false, :final id, :final text)
             when !_paired.containsKey(id) =>
-          taken.entries.where((queued) => queued.value == text).firstOrNull,
+          taken.entries
+              .where((queued) => queued.value == text)
+              .firstOrNull
+              ?.key,
+        // Claude's own queue takes one the server kept, as hc typed it
+        // mid-turn, whether or not the server said yet that it went (SPEC
+        // §21), and the server's saying so later takes nothing more. It
+        // takes one kept before it was queued: a later one with its words
+        // is another message, so that two stay two.
+        YourMessage(
+          queued: true,
+          held: false,
+          :final id,
+          :final text,
+          at: final queuedAt,
+        )
+            when !_paired.containsKey(id) =>
+          next
+              .whereType<YourMessage>()
+              .where(
+                (kept) =>
+                    kept.held &&
+                    kept.text == text &&
+                    !kept.at.isAfter(queuedAt) &&
+                    !went.contains(kept.id),
+              )
+              .firstOrNull
+              ?.id,
         _ => null,
       };
       if (took != null) {
-        _paired[item.id] = took.key;
-        taken.remove(took.key);
-        _waits.remove(took.key)?.cancel();
-        next.removeWhere((old) => old.id == took.key);
-        went.add(took.key);
+        _paired[item.id] = took;
+        taken.remove(took);
+        _waits.remove(took)?.cancel();
+        next.removeWhere((old) => old.id == took);
+        went.add(took);
       }
       if (at >= 0) continue;
-      // A new one is drawn where its queued one was, if the thread held it;
-      // one taken from a queued one this change brought opens in as any new
-      // one does.
-      if (took != null && held.contains(took.key)) {
-        fromQueue[item.id] = took.key;
+      // A new one is drawn where its queued one was, if the thread held that
+      // one, or the one it took the place of, as Claude's queue takes one the
+      // server kept, whether it came in this change or an earlier one: it
+      // takes the first one's place, so that the window finds it in one step.
+      // One taken from a queued one this change brought for nothing the
+      // thread held opens in as any new one does.
+      if (took != null &&
+          (held.contains(took) || fromQueue.containsKey(took))) {
+        fromQueue[item.id] = fromQueue[took] ?? took;
       } else if (state.loaded) {
         arrived.add(item.id);
       }
@@ -512,6 +544,15 @@ class ThreadNotifier extends Notifier<Thread> {
           if (key != id) key: value,
       },
     );
+  }
+
+  /// Lets your message [id] go at once, which the server took back before it
+  /// went in (SPEC §21): no message of its comes to take its place, whether
+  /// the live tail has said it went or says so later.
+  void takenBack(String id) {
+    if (!ref.mounted) return;
+    _waits[id]?.cancel();
+    _letGo(id);
   }
 
   /// Stops each queued message the agent took from waiting, as the thread

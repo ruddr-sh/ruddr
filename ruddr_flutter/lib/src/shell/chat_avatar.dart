@@ -10,8 +10,9 @@ import 'time.dart';
 
 /// A chat's agent as its avatar shows it: in its project's colours, moving
 /// while it works, quiet once it has worked 10 minutes with nothing new and
-/// nothing running, and, with [dot], marked when it needs you or stopped. A
-/// coordinator's dot speaks for its team too: a member that stopped, or
+/// nothing running, faded and still while it is paused (the shell page,
+/// pauseone, note 2), and, with [dot], marked when it needs you or stopped.
+/// A coordinator's dot speaks for its team too: a member that stopped, or
 /// waits on an Allow?, marks it.
 class ChatAvatar extends HookConsumerWidget {
   const ChatAvatar({
@@ -49,9 +50,10 @@ class ChatAvatar extends HookConsumerWidget {
       colors: AvatarPalettes.of(chat.project),
       size: size,
       mark: mark,
-      working: chat.state == AgentState.working,
+      working: chat.state == AgentState.working && !chat.paused,
       quiet: chat.quietAt(now),
       ring: ring,
+      dim: chat.paused,
     );
   }
 }

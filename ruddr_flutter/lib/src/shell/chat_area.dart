@@ -26,6 +26,7 @@ import 'empty_states.dart';
 import 'input_while_shown.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'pause.dart';
 import 'screen_view.dart';
 import 'team.dart';
 import 'thread_state.dart';
@@ -271,6 +272,10 @@ class _ChatView extends ConsumerWidget {
                         ref.read(teamStripsProvider.notifier).toggle(chat.id),
                   ),
                 ],
+                // Pause, or Resume once paused, after its team (the shell
+                // page, pauseone, note 1).
+                if (draft == null)
+                  PauseButton(chat: chat, coordinator: coordinator, gap: 10),
               ],
             ),
           ),

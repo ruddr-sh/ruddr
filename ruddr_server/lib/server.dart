@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:serverpod/serverpod.dart';
@@ -10,6 +11,7 @@ import 'src/chats/chat_streams.dart';
 import 'src/chats/claude_windows.dart';
 import 'src/chats/compactions.dart';
 import 'src/chats/history_expiry.dart';
+import 'src/chats/pauses.dart';
 import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
@@ -84,8 +86,11 @@ Future<Serverpod> run(List<String> args) async {
     senderChat: agents.chatAt,
     teamTarget: team.lineTarget,
     compactionCause: compactions.causeAt,
+    recordedLines: agents.pauseLinesOf,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
+  // What was left going or typed settles against the transcript (§21).
+  agents.readTranscript = transcripts.page;
   final approvals = RuddrServices.approvals = ApprovalService(
     agents: agents,
     log: (message) => stderr.writeln('approvals: $message'),
@@ -120,6 +125,13 @@ Future<Serverpod> run(List<String> args) async {
     log: compactions,
     logLine: (message) => stderr.writeln('compaction: $message'),
   );
+  final pauses = RuddrServices.pauses = Pauses(
+    agents: agents,
+    list: chatList,
+    compactor: compactor,
+    team: team,
+    logLine: (message) => stderr.writeln('pause: $message'),
+  );
   await onLoopbackOnly(pod.start);
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
   transcripts.start();
@@ -128,6 +140,7 @@ Future<Serverpod> run(List<String> args) async {
   await agents.start();
   chatList.start();
   compactor.start();
+  unawaited(pauses.start());
   await history.start();
   return pod;
 }

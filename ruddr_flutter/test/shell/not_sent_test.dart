@@ -12,8 +12,8 @@ import 'thread_end_test.dart' as ended;
 /// settles (SPEC §9.6): it reports each send as not sent.
 class StillStarting extends FakeApi {
   @override
-  Future<void> send(String agentId, String text) async {
-    await super.send(agentId, text);
+  Future<bool> sendToChat(int chatId, String text) async {
+    await super.sendToChat(chatId, text);
     throw wire.AgentException(
       kind: wire.AgentErrorKind.failed,
       message: 'still starting… nothing was typed',
@@ -27,9 +27,10 @@ class PendingSend extends FakeApi {
   var sends = 0;
 
   @override
-  Future<void> send(String agentId, String text) async {
-    await super.send(agentId, text);
+  Future<bool> sendToChat(int chatId, String text) async {
+    await super.sendToChat(chatId, text);
     if (sends++ == 0) await first.future;
+    return false;
   }
 }
 
@@ -69,14 +70,16 @@ void main() {
 
       await queue.sendFromComposer(tester, 'And dark theme.');
       await tester.pump();
-      final sent = api.calls.where((call) => call.first == 'send').toList();
+      final sent = api.calls
+          .where((call) => call.first == 'sendToChat')
+          .toList();
       final queueLabels = find.textContaining('Queued').evaluate().length;
       api.first.complete();
       await tester.pump();
 
       expect(sent, [
-        ['send', 't7', 'Both widths, please.'],
-        ['send', 't7', 'And dark theme.'],
+        ['sendToChat', 1, 'Both widths, please.'],
+        ['sendToChat', 1, 'And dark theme.'],
       ]);
       expect(queueLabels, 0);
     },

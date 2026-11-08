@@ -94,6 +94,9 @@ class FakeBackend implements Backend {
     });
   }
 
+  /// The chats as the server lists them now.
+  List<Chat> get chats => _chats;
+
   /// Replaces the chats, as the server reports a change.
   set chats(List<Chat> chats) {
     _chats = List.unmodifiable(chats);
@@ -177,10 +180,42 @@ class FakeBackend implements Backend {
   }
 
   /// Takes [text] as Claude does: queued while its agent works, else a new
-  /// turn.
+  /// turn. As the server does, it keeps what is for an agent that isn't up
+  /// (SPEC §21): one paused or pausing, which it resumes, one still
+  /// starting, until [ready], or one an @ in it names among a coordinator's
+  /// paused members; and what comes after a message it keeps waits behind
+  /// it.
   @override
   Future<void> send(ChatId chat, String text) async {
     sent.add((chat, text));
+    final to = _chats.where((each) => each.id == chat).firstOrNull;
+    final named = to == null ? null : _pausedNamedIn(to, text);
+    final waiting =
+        _threads[chat]?.any((item) => item is YourMessage && item.held) ??
+        false;
+    if (to != null &&
+        (to.paused ||
+            to.pausing ||
+            _starting.contains(chat) ||
+            named != null ||
+            waiting)) {
+      write(chat, [
+        YourMessage(
+          id: 'held:${_made++}',
+          at: _clock.now(),
+          text: text,
+          queued: true,
+          held: true,
+          heldFor: named?.id,
+        ),
+      ]);
+      if (named != null) {
+        woken.add(named.id);
+      } else if (to.paused) {
+        woken.add(chat);
+      }
+      return;
+    }
     final working = _chats.any(
       (each) => each.id == chat && each.state == AgentState.working,
     );
@@ -199,9 +234,10 @@ class FakeBackend implements Backend {
   @override
   Future<void> interrupt(ChatId chat) async {
     interrupted.add(chat);
+    // Claude's own queue: not what the server keeps.
     final queued = [
       for (final item in _threads[chat] ?? const <ThreadItem>[])
-        if (item case YourMessage(queued: true)) item,
+        if (item case YourMessage(queued: true, held: false)) item,
     ];
     if (queued.isEmpty) return;
     write(
@@ -288,7 +324,9 @@ class FakeBackend implements Backend {
   }
 
   /// Starts a chat as the server does: its row says New chat until the agent
-  /// names it, and your task is its first message.
+  /// names it, and your task is its first message, which the server keeps
+  /// until the agent is ready, at its first idle, which [ready] brings (SPEC
+  /// §8.3, §21).
   @override
   Future<ChatId> launch({
     required AgentKind kind,
@@ -322,9 +360,78 @@ class FakeBackend implements Backend {
         seed: seed,
       ),
     ];
-    write(id, [YourMessage(id: 'm:${_made++}', at: now, text: task)]);
+    _starting.add(id);
+    write(id, [
+      YourMessage(
+        id: 'held:${_made++}',
+        at: now,
+        text: task,
+        queued: true,
+        held: true,
+      ),
+    ]);
     return id;
   }
+
+  /// Brings [chat]'s new agent to its first idle, as hc's first report does
+  /// (SPEC §8.3): its terminal joins its row, and what waited for it goes
+  /// in, its first message first.
+  void ready(ChatId chat) {
+    _starting.remove(chat);
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(
+                state: AgentState.idle,
+                agentId: each.agentId ?? 'started:${chat.value}',
+              )
+            : each,
+    ];
+    _drain(at: _clock.now());
+  }
+
+  /// Gives each agent what waits for it, as the server types it once that
+  /// agent is ready (SPEC §21, *What waits goes in first, once*): each
+  /// thread's kept messages, in the order they came, up to the first whose
+  /// agent isn't ready, its own chat's or the paused member an @ in it
+  /// named too. They go in as sent.
+  void _drain({required DateTime at}) {
+    for (final MapEntry(key: to, value: items) in _threads.entries.toList()) {
+      final going = <YourMessage>[];
+      for (final item in items) {
+        if (item case YourMessage(held: true, :final heldFor)) {
+          if (!_isReady(to) || (heldFor != null && !_isReady(heldFor))) break;
+          going.add(item);
+        }
+      }
+      if (going.isEmpty) continue;
+      write(
+        to,
+        [
+          for (final item in going)
+            YourMessage(id: 'm:${_made++}', at: at, text: item.text),
+        ],
+        gone: [for (final item in going) item.id],
+      );
+    }
+  }
+
+  /// Whether [chat]'s agent is ready to take what waits for it: at its
+  /// terminal, and neither pausing nor paused.
+  bool _isReady(ChatId chat) =>
+      !_starting.contains(chat) &&
+      _chats.any(
+        (each) =>
+            each.id == chat &&
+            each.agentId != null &&
+            !each.pausing &&
+            !each.paused,
+      );
+
+  /// The chats launched here whose agents haven't reached their first idle,
+  /// which [ready] brings: what comes for them waits, their first message
+  /// or not (SPEC §8.3).
+  final _starting = <ChatId>{};
 
   @override
   Future<List<Role>> roles() async => List.unmodifiable(roleFiles);
@@ -371,5 +478,110 @@ class FakeBackend implements Backend {
       for (final each in _chats)
         each.id == chat ? each.copyWith(autoCompact: on) : each,
     ];
+  }
+
+  /// Each chat whose agent was asked to pause, in order.
+  final pauses = <ChatId>[];
+
+  /// Each chat whose agent was asked to resume, in order.
+  final resumes = <ChatId>[];
+
+  /// Each paused chat a message sent woke, its own or one an @ named, in
+  /// order: its agent resumes as the server's would, once [resume] says so.
+  final woken = <ChatId>[];
+
+  /// Each message taken back, by its chat and its id, in order.
+  final cancelled = <(ChatId, String)>[];
+
+  /// Pauses [chat]'s agent as the server does once its turn has ended, which
+  /// the fake's agents have: its members first, then it, each with its line
+  /// in its chat and its coordinator's. The server answers once its pause is
+  /// under way, its row saying pausing until then (SPEC §21); here it is
+  /// done by then.
+  @override
+  Future<void> pause(ChatId chat) async {
+    pauses.add(chat);
+    _pause(chat);
+  }
+
+  void _pause(ChatId chat) {
+    final pausing = _chats.where((each) => each.id == chat).firstOrNull;
+    if (pausing == null || pausing.paused) return;
+    for (final member in pausing.members) {
+      _pause(member.chat);
+    }
+    final now = _clock.now();
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(
+                state: AgentState.idle,
+                agentId: null,
+                pausedAt: now,
+                pausing: false,
+              )
+            : each,
+    ];
+    _lines(pausing, at: now, resumed: false);
+  }
+
+  /// Resumes [chat]'s agent as the server does once it is up: its line in its
+  /// chat and its coordinator's, then what waited for it, in order. The
+  /// server's row says resuming until a terminal joins (SPEC §21); here one
+  /// has by then.
+  @override
+  Future<void> resume(ChatId chat) async {
+    resumes.add(chat);
+    final paused = _chats.where((each) => each.id == chat).firstOrNull;
+    if (paused == null || !paused.paused) return;
+    final now = _clock.now();
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(
+                state: AgentState.idle,
+                agentId: 'resumed:${chat.value}',
+                pausedAt: null,
+                resuming: false,
+              )
+            : each,
+    ];
+    _lines(paused, at: now, resumed: true);
+    _drain(at: now);
+  }
+
+  /// Takes [message] back from [chat]'s thread, as the server deletes it.
+  @override
+  Future<void> cancel(ChatId chat, String message) async {
+    cancelled.add((chat, message));
+    write(chat, const [], gone: [message]);
+  }
+
+  /// Writes [chat]'s pause or resume at [at], in its thread and, naming it,
+  /// in its coordinator's.
+  void _lines(Chat chat, {required DateTime at, required bool resumed}) {
+    final what = resumed ? 'resumed' : 'paused';
+    write(chat.id, [Pause(id: '$what:${_made++}', at: at, resumed: resumed)]);
+    if (chat.coordinator case final coordinator?) {
+      write(coordinator, [
+        Pause(
+          id: '$what:${_made++}',
+          at: at,
+          resumed: resumed,
+          member: chat.memberName,
+        ),
+      ]);
+    }
+  }
+
+  /// The paused member of [to]'s team an @ in [text] names, if any.
+  Chat? _pausedNamedIn(Chat to, String text) {
+    for (final member in to.members) {
+      final chat = _chats.where((each) => each.id == member.chat).firstOrNull;
+      if (chat == null || !chat.paused) continue;
+      final at = RegExp('(^|\\W)@${RegExp.escape(member.name)}(?!\\w)');
+      if (at.hasMatch(text)) return chat;
+    }
+    return null;
   }
 }

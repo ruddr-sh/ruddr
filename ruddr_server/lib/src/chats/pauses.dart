@@ -1,0 +1,525 @@
+import 'dart:async';
+
+import '../agents/agent_service.dart';
+import '../generated/protocol.dart';
+import '../team/team_service.dart';
+import 'chat_list.dart';
+import 'compactions.dart';
+
+/// Pauses one agent (SPEC §21): its terminal ends, its session stays on its
+/// chat, and resuming relaunches it with that session. A coordinator's
+/// pause takes its members. After a week without a turn, a chat's agents
+/// pause on their own, unless one is blocked on you.
+///
+/// A pause, for each agent:
+///
+/// 1. waits for its turn's end and nothing to wait (Compactor.settled); a
+///    pause now interrupts the turn instead, as does Pause now joining a
+///    pause that waits; before the agent reports a session, no longer than
+///    the session's time;
+/// 2. compacts it when its context is over the idle rule's threshold, so
+///    resuming doesn't cache it all again;
+/// 3. marks it pausing, with its session, in its lane, as `/compact` would
+///    go in (AgentService.markPausing): a message typed before the mark
+///    sends the pause back to 1, and from the mark on nothing is typed;
+/// 4. ends its terminal, and its end pauses the chat.
+///
+/// Before the agent reports a session, the pause waits for one until
+/// [sessionWithin] after its terminal started; an agent with none by then
+/// stops as Stop does.
+final class Pauses {
+  Pauses({
+    required this.agents,
+    required this.list,
+    required this.compactor,
+    required this.team,
+    this.sessionWithin = const Duration(minutes: 1),
+    this.compactWait = const Duration(minutes: 5),
+    this.autoAfter = const Duration(days: 7),
+    this.autoEvery = const Duration(hours: 1),
+    DateTime Function()? now,
+    void Function(String message)? logLine,
+  }) : _now = now ?? DateTime.now,
+       _logLine = logLine ?? ((_) {});
+
+  final AgentService agents;
+  final ChatList list;
+  final Compactor compactor;
+  final TeamService team;
+
+  /// How long after its terminal started an agent may report its session.
+  final Duration sessionWithin;
+
+  /// How long a pause waits for the compaction it sent to end.
+  final Duration compactWait;
+
+  /// How long without a turn before a chat's agents pause on their own.
+  final Duration autoAfter;
+
+  /// How often the server looks for agents to pause on their own.
+  final Duration autoEvery;
+
+  final DateTime Function() _now;
+  final void Function(String message) _logLine;
+
+  /// Each chat's pause while it runs: a second one shares it.
+  final _going = <int, Future<void>>{};
+
+  /// The chats whose running pause Pause now joined: one waiting for its
+  /// turn's end interrupts it instead, and so do its members'.
+  final _hurried = <int>{};
+  final _hurry = StreamController<int>.broadcast(sync: true);
+
+  /// The agents whose pause's own `/compact` runs: their turn doesn't end
+  /// an auto-pause.
+  final _compacting = <int>{};
+  Timer? _auto;
+
+  /// Finishes each pause a restart cut short, resumes each paused chat that
+  /// holds a message that wakes it, and looks for agents to pause on their
+  /// own now and every [autoEvery].
+  Future<void> start() async {
+    _auto = Timer.periodic(autoEvery, (_) => _autoPause());
+    try {
+      await agents.untilRead();
+    } on AgentException catch (error) {
+      _logLine('could not look at the paused chats: ${error.message}');
+      return;
+    }
+    for (final chat in agents.chats.values) {
+      final chatId = chat.id!;
+      if (chat.pausing && (agents.agentOf(chatId)?.live ?? false)) {
+        // Marked before the restart: nothing more is typed, it ends.
+        unawaited(_logged(chatId, agents.endForPause(chatId)));
+      } else if (chat.pausedAt != null &&
+          agents.wakingHeld(chatId) &&
+          !chat.resuming) {
+        unawaited(_logged(chatId, agents.resume(chatId)));
+      }
+    }
+    _autoPause();
+  }
+
+  Future<void> close() async {
+    _auto?.cancel();
+    await _hurry.close();
+  }
+
+  /// Starts pausing chat [chatId]'s agent (§21, The calls answer at once),
+  /// as [pause] does, and completes once its pause is under way: the chat
+  /// is this server's and its agent live; at once for one paused already.
+  /// Its row says pausing until the agent is paused; a pause that can't
+  /// finish leaves it as it was, the log saying why.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `stopped` for one with no live agent.
+  Future<void> begin(int chatId, {bool now = false}) async {
+    await agents.untilRead();
+    final chat = agents.chat(chatId);
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (chat.pausedAt != null) return;
+    _live(chatId);
+    unawaited(
+      pause(chatId, now: now).then<void>(
+        (_) {},
+        onError: (Object error) {
+          _logLine('chat $chatId\'s pause didn\'t finish: $error');
+        },
+      ),
+    );
+  }
+
+  /// Pauses chat [chatId]'s agent (§21), and completes once it is paused;
+  /// at once for one paused already. With [now], it interrupts the turn
+  /// instead of waiting for its end. A coordinator first refuses new
+  /// starts, lets those it accepted end, pauses its members, then itself.
+  /// A second pause while one runs shares it; Pause now joins one that
+  /// waits for its turn's end, which then interrupts it.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `stopped` for one with no live agent, or whose agent ended
+  /// while it waited.
+  Future<void> pause(int chatId, {bool now = false}) {
+    if (now && _going.containsKey(chatId) && _hurried.add(chatId)) {
+      _hurry.add(chatId);
+    }
+    return _once(chatId, () => _pause(chatId, now: now, auto: null));
+  }
+
+  Future<void> _once(int chatId, Future<void> Function() pause) {
+    if (_going[chatId] case final going?) return going;
+    final paused = pause();
+    _going[chatId] = paused;
+    unawaited(
+      paused.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+        if (identical(_going[chatId], paused)) {
+          _going.remove(chatId);
+          _hurried.remove(chatId);
+        }
+      }),
+    );
+    return paused;
+  }
+
+  /// Whether [chatId]'s pause goes now: asked so, or joined by Pause now,
+  /// its own or its coordinator's.
+  bool _isNow(int chatId, bool now) {
+    if (now || _hurried.contains(chatId)) return true;
+    final coordinator = agents.chat(chatId)?.coordinatorChatId;
+    return coordinator != null && _hurried.contains(coordinator);
+  }
+
+  Future<void> _pause(
+    int chatId, {
+    required bool now,
+    required _AutoPause? auto,
+  }) async {
+    await agents.untilRead();
+    final chat = agents.chat(chatId);
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (chat.pausedAt != null) return;
+    _live(chatId);
+    final coordinator = chat.coordinatorChatId == null;
+    if (coordinator) agents.teamPausing(chatId, on: true);
+    // Its row says pausing from here until its agent is paused (§21).
+    list.pauseUnderWay(chatId, on: true);
+    try {
+      if (coordinator) {
+        // No new member, those it started ended or in, then each of them.
+        await team.closeStarts(chatId);
+        final members = [
+          for (final member in agents.chats.values)
+            if (member.coordinatorChatId == chatId &&
+                (agents.agentOf(member.id!)?.live ?? false))
+              member.id!,
+        ];
+        await Future.wait([
+          for (final member in members)
+            _once(
+              member,
+              () => _pause(member, now: now, auto: auto),
+            ).catchError((Object error) {
+              _logLine('could not pause chat $member: $error');
+            }),
+        ]);
+      }
+      await _pauseOne(chatId, now: now, auto: auto);
+    } finally {
+      list.pauseUnderWay(chatId, on: false);
+      if (coordinator) {
+        team.openStarts(chatId);
+        agents.teamPausing(chatId, on: false);
+      }
+    }
+  }
+
+  /// Steps 1 to 4 for [chatId]'s agent.
+  Future<void> _pauseOne(
+    int chatId, {
+    required bool now,
+    required _AutoPause? auto,
+  }) async {
+    while (true) {
+      // 1. Its turn's end, or a pause now's interruption; Pause now
+      // joining while it waits interrupts the turn it waits for.
+      var hurried = _isNow(chatId, now);
+      var interrupted = false;
+      while (true) {
+        if (hurried &&
+            !interrupted &&
+            !compactor.settled(chatId, byTurn: false)) {
+          interrupted = true;
+          await agents.interrupt(_live(chatId).id);
+        }
+        final waited = hurried;
+        final ready = await _untilReady(
+          chatId,
+          () =>
+              compactor.settled(chatId, byTurn: !waited) ||
+              (!waited && _isNow(chatId, now)),
+        );
+        _live(chatId);
+        if (!ready) {
+          // Its session's time ran out while it waited (§21).
+          _logLine('chat $chatId reported no session to resume: stopping it');
+          await agents.stop(_live(chatId).id);
+          return;
+        }
+        hurried = _isNow(chatId, now);
+        if (waited || !hurried || compactor.settled(chatId)) break;
+      }
+      auto?.check();
+      // 2. Its compaction, when its context is over the threshold.
+      if ((list.rowOf(chatId)?.contextTokens ?? 0) > compactor.threshold) {
+        _compacting.add(chatId);
+        try {
+          // After Pause now's interruption as after a turn's end.
+          if (await compactor.compactFor(
+            chatId,
+            CompactionCause.pause,
+            byTurn: !hurried,
+          )) {
+            final compacted = await _until(
+              () =>
+                  ((list.rowOf(chatId)?.contextTokens ?? 0) <=
+                          compactor.threshold &&
+                      compactor.settled(chatId, byTurn: false)) ||
+                  !_isLive(chatId),
+              timeout: compactWait,
+            );
+            if (!compacted) {
+              _logLine(
+                'chat $chatId\'s compaction didn\'t end in time: pausing',
+              );
+            }
+          }
+        } finally {
+          _compacting.remove(chatId);
+          auto?.rebase(chatId);
+        }
+        _live(chatId);
+      }
+      // 3. The session, then the mark in its lane.
+      final session = await _sessionOf(chatId);
+      if (session == null) {
+        _logLine('chat $chatId reported no session to resume: stopping it');
+        await agents.stop(_live(chatId).id);
+        return;
+      }
+      auto?.check();
+      final marked = await agents.markPausing(
+        chatId,
+        session,
+        ready: () =>
+            compactor.settled(chatId, byTurn: !hurried) &&
+            !(auto?.ended ?? false),
+      );
+      if (marked) break;
+      // A message went in before the mark: its turn first.
+      auto?.check();
+    }
+    // 4. Its terminal's end.
+    await agents.endForPause(chatId);
+  }
+
+  /// Waits until [ready], or [chatId]'s agent ends; while it reports no
+  /// session, only until [sessionWithin] after its terminal started
+  /// (§21, Pause needs the session). False when that time ran out first.
+  Future<bool> _untilReady(int chatId, bool Function() ready) async {
+    bool done() => ready() || !_isLive(chatId);
+    while (true) {
+      if (done()) return true;
+      if (agents.sessionOf(chatId) != null) return _until(done);
+      final left = _sessionLeft(chatId);
+      if (left.isNegative) return false;
+      final reached = await _until(
+        () => done() || agents.sessionOf(chatId) != null,
+        timeout: left,
+      );
+      if (!reached) return false;
+    }
+  }
+
+  /// How long [chatId]'s agent has left to report its session.
+  Duration _sessionLeft(int chatId) {
+    final started = agents.startedAt(chatId) ?? _now();
+    return started.add(sessionWithin).difference(_now());
+  }
+
+  /// The session [chatId]'s agent reports, waiting for it until
+  /// [sessionWithin] after its terminal started; null when none came.
+  Future<String?> _sessionOf(int chatId) async {
+    if (agents.sessionOf(chatId) case final session?) return session;
+    final left = _sessionLeft(chatId);
+    if (!left.isNegative) {
+      await _until(
+        () => agents.sessionOf(chatId) != null || !_isLive(chatId),
+        timeout: left,
+      );
+    }
+    _live(chatId);
+    return agents.sessionOf(chatId);
+  }
+
+  bool _isLive(int chatId) => agents.agentOf(chatId)?.live ?? false;
+
+  /// [chatId]'s live agent. Throws [AgentException] `stopped` when it has
+  /// none.
+  AgentView _live(int chatId) {
+    final agent = agents.agentOf(chatId);
+    if (agent == null || !agent.live) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'chat $chatId has no agent running to pause',
+      );
+    }
+    return agent;
+  }
+
+  /// Waits until [done], as the chats, the fleet, hc's answers and the held
+  /// messages move; false when [timeout] passed first.
+  Future<bool> _until(bool Function() done, {Duration? timeout}) async {
+    if (done()) return true;
+    final reached = Completer<bool>();
+    void check(Object? _) {
+      if (!reached.isCompleted && done()) reached.complete(true);
+    }
+
+    final subscriptions = [
+      list.changes.listen(check),
+      agents.watchFleet().listen(check),
+      agents.lanesAnswered.listen(check),
+      agents.chatChanges.listen(check),
+      agents.heldGone.listen(check),
+      _hurry.stream.listen(check),
+    ];
+    final timer = timeout == null
+        ? null
+        : Timer(timeout, () {
+            if (!reached.isCompleted) reached.complete(false);
+          });
+    try {
+      return await reached.future;
+    } finally {
+      timer?.cancel();
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
+      }
+    }
+  }
+
+  /// Pauses the agents of each chat that had no turn for [autoAfter],
+  /// unless one of them, a coordinator's members included, is in a turn,
+  /// as one blocked on you is (§21). A turn in any of them, but the pause's
+  /// own `/compact`, ends it: an agent already marked still pauses, the
+  /// rest stay live.
+  void _autoPause() {
+    final due = _now().subtract(autoAfter);
+    for (final chat in agents.chats.values.toList()) {
+      final chatId = chat.id!;
+      // A member's team pauses with its coordinator.
+      if (chat.coordinatorChatId case final coordinator?
+          when agents.agentOf(coordinator)?.live ?? false) {
+        continue;
+      }
+      final agent = agents.agentOf(chatId);
+      if (agent == null ||
+          !agent.live ||
+          chat.pausing ||
+          _going.containsKey(chatId)) {
+        continue;
+      }
+      final team = [
+        chatId,
+        for (final member in agents.chats.values)
+          if (member.coordinatorChatId == chatId &&
+              (agents.agentOf(member.id!)?.live ?? false))
+            member.id!,
+      ];
+      if (!team.every((each) => _lastTurn(each).isBefore(due))) continue;
+      if (team.any((each) => !_resting(each))) continue;
+      _logLine('chat $chatId had no turn for $autoAfter: pausing it');
+      final auto = _AutoPause(this, team)..watch();
+      unawaited(
+        _once(chatId, () => _pause(chatId, now: false, auto: auto))
+            .then<void>(
+              (_) {},
+              onError: (Object error) {
+                _logLine('chat $chatId\'s auto-pause stopped: $error');
+              },
+            )
+            .whenComplete(auto.close),
+      );
+    }
+  }
+
+  /// Whether [chatId]'s agent is out of any turn: idle or done.
+  bool _resting(int chatId) {
+    final state = agents.agentOf(chatId)?.status?.state;
+    return state == AgentState.idle || state == AgentState.done;
+  }
+
+  /// When [chatId]'s agent last had a turn, or began, or came back.
+  DateTime _lastTurn(int chatId) => [
+    agents.chat(chatId)!.createdAt,
+    ?list.rowOf(chatId)?.lastTurnEndedAt,
+    ?agents.lastResumedAt(chatId),
+  ].reduce((a, b) => a.isAfter(b) ? a : b);
+
+  Future<void> _logged(int chatId, Future<Object?> step) => step.then<void>(
+    (_) {},
+    onError: (Object error) {
+      _logLine('could not finish chat $chatId\'s pause or resume: $error');
+    },
+  );
+}
+
+/// One auto-pause of a chat's [team] (§21), which a turn in any of them
+/// ends, but the pause's own `/compact`.
+final class _AutoPause {
+  _AutoPause(this.pauses, this.team);
+
+  final Pauses pauses;
+  final List<int> team;
+
+  /// Whether a turn ended it.
+  bool ended = false;
+
+  final _turns = <int, DateTime?>{};
+  final _subscriptions = <StreamSubscription<Object?>>[];
+
+  void watch() {
+    for (final chatId in team) {
+      _turns[chatId] = pauses.list.rowOf(chatId)?.lastTurnEndedAt;
+    }
+    _subscriptions
+      ..add(pauses.list.changes.listen((_) => _look()))
+      ..add(pauses.agents.watchFleet().listen((_) => _look()));
+  }
+
+  void _look() {
+    if (ended) return;
+    for (final chatId in team) {
+      if (pauses._compacting.contains(chatId)) continue;
+      // A paused one, its terminal gone, is out of the watch.
+      if (pauses.agents.agentOf(chatId) == null) continue;
+      if (!pauses._resting(chatId) ||
+          pauses.list.rowOf(chatId)?.lastTurnEndedAt != _turns[chatId]) {
+        ended = true;
+        pauses._logLine('chat $chatId had a turn: its auto-pause ends');
+        return;
+      }
+    }
+  }
+
+  /// [chatId]'s turn as it is after its pause's own `/compact`.
+  void rebase(int chatId) =>
+      _turns[chatId] = pauses.list.rowOf(chatId)?.lastTurnEndedAt;
+
+  /// Throws once a turn ended it, before an agent's mark.
+  void check() {
+    _look();
+    if (ended) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'a turn ended the auto-pause',
+      );
+    }
+  }
+
+  Future<void> close() async {
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+  }
+}

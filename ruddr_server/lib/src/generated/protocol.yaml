@@ -8,6 +8,10 @@ agents:
   - screen:
   - keys:
   - stop:
+  - pause:
+  - resume:
+  - sendToChat:
+  - cancel:
 approvals:
   - answer:
 chat:

@@ -753,3 +753,79 @@ abstract final class CompactionState {
     line,
   ];
 }
+
+/// The shell page's pauseone state (`design/shell/index.html#d-pauseone`)
+/// in its own words, as far as this round backs it: Search's coordinator at
+/// rest at 212k with its team, its reviewer paused at 15:10, and your
+/// message, whose @ names the reviewer, waiting for it to resume.
+abstract final class PauseOneState {
+  /// When Search's reviewer paused.
+  static final pausedAt = DateTime(2026, 11, 6, 15, 10);
+
+  /// When you asked for the reviewer, a minute later.
+  static final askedAt = DateTime(2026, 11, 6, 15, 11);
+
+  /// When the drawing was drawn.
+  static final drawnAt = DateTime(2026, 11, 6, 15, 12);
+
+  /// Search's reviewer, paused: its terminal gone, so hc has no word for it,
+  /// and its session kept.
+  static final reviewer = TeamState.member(
+    id: 23,
+    name: 'reviewer',
+    title: 'Second opinion on both layouts',
+    of: ChatState.search,
+    kind: AgentKind.codex,
+    seed: 'aakn',
+  ).copyWith(pausedAt: pausedAt);
+
+  /// Search's coordinator, at rest at 212k of Claude's window, with its
+  /// team.
+  static final search = TeamState.search.copyWith(
+    state: AgentState.idle,
+    word: 'idle',
+    context: const AgentContext(tokens: 212000, window: 600000),
+  );
+
+  /// Every chat as the pauseone state draws it: the team state's, with
+  /// Search at rest and its reviewer paused.
+  static final chats = [
+    for (final chat in TeamState.chats)
+      chat.id == search.id
+          ? search
+          : chat.id == reviewer.id
+          ? reviewer
+          : chat,
+  ];
+
+  /// Every chat as [chats] has it, with no agent at work, so that the window
+  /// can come to rest.
+  static final atRest = [
+    for (final chat in chats)
+      chat.state == AgentState.working
+          ? chat.copyWith(state: AgentState.idle, word: 'idle')
+          : chat,
+  ];
+
+  /// The reviewer's pause, as its coordinator's thread has it.
+  static final pause = Pause(id: 'paused-1', at: pausedAt, member: 'reviewer');
+
+  /// Your message for the reviewer, which waits for it to resume.
+  static final forReviewer = YourMessage(
+    id: 'held:1',
+    at: askedAt,
+    text: 'Ask @reviewer for a second pass on B with no history.',
+    queued: true,
+    held: true,
+    heldFor: reviewer.id,
+  );
+
+  /// Search's thread as the pauseone state draws it: the team state's up to
+  /// the coordinator's reply, then the reviewer's pause and your message
+  /// for it.
+  static final searchThread = <ThreadItem>[
+    ...TeamState.searchThread.takeWhile((item) => item.id != 'team-9'),
+    pause,
+    forReviewer,
+  ];
+}

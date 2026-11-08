@@ -11,11 +11,12 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fake_terminals.dart';
+import 'support/held_messages.dart';
 import 'support/timer_gate.dart';
 
-/// What becomes of a launch's first task (SPEC §8.3, §12.3): it goes only
-/// into the chat's own agent, and a task that doesn't go in reaches the
-/// chat's watchers as a line only the live tail brings.
+/// What becomes of a launch's first task (SPEC §8.3, §21): it goes only
+/// into the chat's own agent, and waits on disk as any waiting message
+/// does: a refusal sends it back to waiting, and a lost answer is settled.
 void main() {
   withServerpod('First task outcomes', (sessionBuilder, endpoints) {
     /// A service on a new fake core, connected.
@@ -23,6 +24,7 @@ void main() {
     start({
       DateTime Function()? now,
       Duration firstTaskRetry = const Duration(milliseconds: 20),
+      Duration settleAfter = const Duration(seconds: 10),
     }) async {
       final core = await FakeHcCore.start();
       addTearDown(core.stop);
@@ -36,6 +38,7 @@ void main() {
         hooksDirectory: '/scratch/hooks',
         withSession: <T>(action) => action(sessionBuilder.build()),
         firstTaskRetry: firstTaskRetry,
+        settleAfter: settleAfter,
         now: now,
       );
       await agents.start();
@@ -124,42 +127,83 @@ void main() {
     group(
       'Given a watched chat launched with the task "Say hi", whose agent is blocked on a card,',
       () {
+        late FakeHcCore core;
         late FakeTerminals terminals;
-        late AgentService agents;
         late AgentView agent;
         late List<ChatEvent> events;
 
         setUpAll(() async {
           final world = await start();
-          (terminals, agents) = (world.terminals, world.agents);
-          agent = await launch(agents, 'Say hi');
-          events = await watch(agents, agent.chatId);
+          (core, terminals) = (world.core, world.terminals);
+          agent = await launch(world.agents, 'Say hi');
+          events = await watch(world.agents, agent.chatId);
           terminals.refuseSend = 'blocked';
         });
 
-        group('when it reports idle,', () {
+        group('when it reports idle and hc refuses the first message,', () {
           late List<ChatItem> lines;
+          late List<(String, HeldState)> held;
 
           setUpAll(() async {
             terminals.status(agent.id, 'idle');
-            await until(() => notices(events).isNotEmpty);
-            await agents.gateway.get(agent.id);
+            await until(() => typed(core).isNotEmpty);
+            await untilHeld(sessionBuilder, agent.chatId, [
+              ('Say hi', HeldState.waiting),
+            ]);
             lines = notices(events);
+            held = await heldOnDisk(sessionBuilder, agent.chatId);
+          });
+
+          test('then the chat is told nothing.', () {
+            expect(lines, isEmpty);
           });
 
           test(
-            'then the chat is told the first message didn\'t go in, with hc\'s reason.',
+            'then the first message waits on disk for the next readiness.',
             () {
-              expect(lines.map((line) => line.text), [
-                'Your first message didn\'t go in: refused: blocked',
-              ]);
+              expect(held, [('Say hi', HeldState.waiting)]);
             },
           );
-
-          test('then the line\'s id marks it as only the live tail\'s.', () {
-            expect(lines.single.id, startsWith('live:'));
-          });
         });
+      },
+    );
+
+    group(
+      'Given a watched chat launched with the task "Say hi", whose first message hc refused as blocked at its first readiness,',
+      () {
+        late FakeHcCore core;
+        late FakeTerminals terminals;
+        late AgentService agents;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final world = await start();
+          (core, terminals, agents) = (
+            world.core,
+            world.terminals,
+            world.agents,
+          );
+          agent = await launch(agents, 'Say hi');
+          terminals.refuseSend = 'blocked';
+          terminals.status(agent.id, 'idle');
+          await until(() => typed(core).isNotEmpty);
+          await untilHeld(sessionBuilder, agent.chatId, [
+            ('Say hi', HeldState.waiting),
+          ]);
+          terminals.refuseSend = null;
+        });
+
+        test(
+          'when it reports idle again, '
+          'then the first message is typed into it again.',
+          () async {
+            terminals.status(agent.id, 'idle');
+            await until(() => typed(core).length > 1);
+            await agents.gateway.get(agent.id);
+
+            expect(typed(core), [(agent.id, 'Say hi'), (agent.id, 'Say hi')]);
+          },
+        );
       },
     );
 
@@ -171,10 +215,14 @@ void main() {
         late AgentView agent;
         late List<ChatEvent> events;
         late DateTime clock;
+        late TimerGate retry;
 
         setUpAll(() async {
           clock = DateTime.now();
-          final world = await start(now: () => clock);
+          retry = TimerGate(const Duration(hours: 1));
+          final world = await retry.run(
+            () => start(now: () => clock, firstTaskRetry: retry.delay),
+          );
           (core, terminals) = (world.core, world.terminals);
           agent = await launch(world.agents, 'Say hi');
           events = await watch(world.agents, agent.chatId);
@@ -186,14 +234,20 @@ void main() {
           () {
             late List<ChatItem> beforeDeadline;
             late List<ChatItem> lines;
+            late List<(String, HeldState)> held;
 
             setUpAll(() async {
               terminals.status(agent.id, 'idle');
-              await until(() => typed(core).length >= 2);
+              await until(() => retry.pending);
               beforeDeadline = notices(events);
               clock = clock.add(const Duration(seconds: 21));
-              await until(() => notices(events).isNotEmpty);
+              retry.fire();
+              await until(() => typed(core).length > 1);
+              await untilHeld(sessionBuilder, agent.chatId, [
+                ('Say hi', HeldState.waiting),
+              ]);
               lines = notices(events);
+              held = await heldOnDisk(sessionBuilder, agent.chatId);
             });
 
             test(
@@ -204,11 +258,16 @@ void main() {
             );
 
             test(
-              'then the chat is told the first message didn\'t go in, with hc\'s reason.',
+              'then the chat is told nothing after the deadline either.',
               () {
-                expect(lines.map((line) => line.text), [
-                  'Your first message didn\'t go in: refused: unavailable',
-                ]);
+                expect(lines, isEmpty);
+              },
+            );
+
+            test(
+              'then the first message waits on disk for the next readiness.',
+              () {
+                expect(held, [('Say hi', HeldState.waiting)]);
               },
             );
           },
@@ -219,16 +278,26 @@ void main() {
     group(
       'Given a watched chat launched with the task "Say hi", whose agent\'s send hc types and loses the answer to,',
       () {
+        late FakeHcCore core;
         late FakeTerminals terminals;
+        late AgentService agents;
         late AgentView agent;
         late List<ChatEvent> events;
+        late TimerGate settle;
 
         setUpAll(() async {
-          final world = await start();
-          terminals = world.terminals;
-          agent = await launch(world.agents, 'Say hi');
-          events = await watch(world.agents, agent.chatId);
-          final core = world.core;
+          final clock = DateTime.now();
+          settle = TimerGate(const Duration(hours: 1));
+          final world = await settle.run(
+            () => start(now: () => clock, settleAfter: settle.delay),
+          );
+          (core, terminals, agents) = (
+            world.core,
+            world.terminals,
+            world.agents,
+          );
+          agent = await launch(agents, 'Say hi');
+          events = await watch(agents, agent.chatId);
           final answer = core.onCall;
           core.onCall = (method, params) {
             if (method != 'terminal.send') return answer(method, params);
@@ -239,16 +308,34 @@ void main() {
           };
         });
 
-        test(
-          'when it reports idle, '
-          'then the chat is told the first message may not have gone in.',
-          () async {
-            terminals.status(agent.id, 'idle');
-            await until(() => notices(events).isNotEmpty);
+        group(
+          'when it reports idle, and the settle time passes with no transcript holding it,',
+          () {
+            late List<ChatItem> lines;
+            late List<(String, String)> calls;
 
-            expect(notices(events).map((line) => line.text), [
-              'Your first message may not have gone in: its answer was lost',
-            ]);
+            setUpAll(() async {
+              terminals.status(agent.id, 'idle');
+              await until(
+                () =>
+                    core.connections >= 2 &&
+                    agents.gateway.connected &&
+                    settle.pending,
+              );
+              settle.fire();
+              await until(() => typed(core).length > 1);
+              await agents.gateway.get(agent.id);
+              lines = notices(events);
+              calls = typed(core);
+            });
+
+            test('then the chat is told nothing.', () {
+              expect(lines, isEmpty);
+            });
+
+            test('then the first message is typed into it again.', () {
+              expect(calls, [(agent.id, 'Say hi'), (agent.id, 'Say hi')]);
+            });
           },
         );
       },

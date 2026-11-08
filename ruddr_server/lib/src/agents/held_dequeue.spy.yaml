@@ -1,0 +1,9 @@
+### A message of yours or another agent's that Claude's queue took (SPEC
+### §21): its enqueue let its held message go, so the line its dequeue
+### records, no earlier than [at], lets none go. Kept on its chat, so a
+### restart between the two keeps it.
+class: HeldDequeue
+fields:
+  text: String
+  ### When its enqueue was recorded.
+  at: DateTime

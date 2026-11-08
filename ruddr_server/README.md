@@ -187,10 +187,9 @@ first task isn't in argv: the server types it with `terminal.send` at the
 agent's first `idle`, trying again while hc says it's still starting, for
 up to those 20 s, so hc never refuses what you send next. It goes only into
 the chat's own agent, and waits with a chat a lost launch kept (below) until
-its terminal joins it. One that doesn't go in reaches the chat's watchers as
-an information line, live only: "Your first message didn't go in:" and hc's
-reason, or "Your first message may not have gone in: its answer was lost"
-when hc may have typed it, as the transcript then shows.
+its terminal joins it. Until then it waits on disk as any waiting message
+does (below, Pause and resume): a refusal sends it back to waiting for the
+agent's next readiness, and a lost answer is settled.
 
 Only hc's refusal removes a launch's chat row (SPEC §12.3): an error
 answer, or a call that never left for want of a connection. When hc's answer
@@ -506,14 +505,16 @@ it, and a `historyExpiry` event follows each move: a setting changed at
 once, a transcript written or deleted within 30 s, as the followed chats'
 files are looked at again. Tests give the server a scratch `HOME`.
 
-The server keeps no queue for a live agent (§9.6): `agents.send` types the
-message at once with `terminal.send`, and with `interrupt` presses the stop
-key first, with no wait. Claude Code queues what arrives mid-turn, and the
-chat shows that queue from the transcript. A send hc refuses, for a blocked
-agent or a launch still starting, fails as not sent. A tool's text in a chat
-item is cut at 4 KB, with `truncated` set.
+The server keeps no queue for a live agent with nothing waiting (§9.6):
+`agents.send` types the message at once with `terminal.send`, and with
+`interrupt` presses the stop key first, with no wait. Claude Code queues
+what arrives mid-turn, and the chat shows that queue from the transcript. A
+send hc refuses, for a blocked agent or a launch still starting, fails as not
+sent. While a message waits for the agent in the database (below, Pause and
+resume), a new one waits after it. A tool's text in a chat item is cut at
+4 KB, with `truncated` set.
 
-Everything the server types into an agent, a send, a launch's first task and
+Everything the server types into an agent, a send, a waiting message and
 `/compact`, goes through one lane per agent (§22, One way in), in order: each
 call is written to hc as it is asked for, never held back for hc's answer to
 an earlier one, Interrupt and send's stop key included, and the lane counts
@@ -562,6 +563,67 @@ marks no trigger, is its own, the full window's. A page reads a Codex
 compaction's before as the stream does, from the lines before it, past the
 page's start too. A settings file that can't be read is named in the log,
 never quoted.
+
+### Pause and resume
+
+`lib/src/chats/pauses.dart` pauses an agent (SPEC §21): `agents.pause(chatId,
+now)` answers once the pause is under way, its refusals at once, and the
+chat's row says `pausing` from the request until the agent is paused; a
+pause that can't finish leaves the row as it was, and the server's log says
+why. The pause waits for its turn's end (with `now`, presses the stop key
+instead; Pause now joins a pause that waits, which then presses it),
+compacts it when its context is over 150k (the compaction line's cause is
+`pause`), after Pause now's interruption too, then marks the chat `pausing`
+with its session, in its lane, as `/compact` would go in, and ends its
+terminal; its end pauses the chat (`pausedAt`), never ends it. A message
+typed before the mark sends the pause back to its turn's end; from the mark
+on, nothing is typed. An agent with no session a minute after its terminal
+started stops as Stop does, even while the pause waits for its turn. A
+coordinator's pause refuses new starts from it, lets those it accepted end,
+pauses its members, then itself; meanwhile another agent's message to one of
+its team waits for that one's next resume and resumes nobody. After a week
+without a turn, a chat's agents pause on their own, looked at every hour,
+unless one is in a turn; a turn but the pause's own `/compact` ends it. A
+restart finishes a pause it cut short, and a chat whose terminal hc no
+longer has (WSL restarted) reads as paused when it had a session.
+
+`agents.resume(chatId)` marks the chat `resuming`, which its row shows, and
+relaunches its agent with its session in its folder; the mark goes when a
+terminal joins the chat. Its revival is a bring-in's: a terminal that ends
+while the row is written ends the chat, and a late one is a second, stopped.
+A second Resume while it stands, or the server or its connection coming
+back, replays it as a bring-in does: the terminal hc reports for the chat or
+its session joins it, or the launch runs again. Resuming a coordinator
+brings back only itself.
+
+What comes for an agent that isn't ready waits in the `held_message` table:
+a new chat's first message, or one hc refuses as still starting, which
+takes its place as it is sent to an agent that never reported, so what comes
+meanwhile waits behind it, whatever came since its refusal; a message
+for a paused, pausing or resuming agent (`agents.sendToChat` resumes a
+paused one for it); and yours naming paused members of the chat's team with
+an `@`, which resumes each of them and waits until the first is ready, or
+its chat ends. They go in once each, in the order the server received them
+(`seq`, after a restart too), each taking its place before its insert
+lands: marked `going` before hc types one, `typed`
+once hc answers, back to `waiting` on a refusal, and deleted once the
+transcript holds it. Each transcript line takes one, in the order they were
+typed, and the chat keeps the last that did (`heldLineId`, server only),
+so a line read again, after a restart too, takes none. An enqueue in
+Claude's queue takes one, and the chat keeps it (`heldDequeues`, server
+only) until its dequeued line comes, which takes none, a restart between
+them too. One
+left going after a lost answer or a restart is settled once its agent is
+idle 10 s after the server or its connection came back, its transcript read
+back as far as the oldest one typed or going: one the transcript holds by
+then goes, the rest wait again. `agents.cancel(chatId, messageId)` deletes
+one not yet going. A chat's
+resync lists them as queued items marked `held`, an `@`'s naming the member
+it waits for (`toName`, `toChatId`), and `removedIds` tells when one goes.
+Each pause is a row of `chat_pause`, so a chat's pages show its "Paused at"
+and "Resumed at" lines (`paused`, `resumed`), a coordinator's its members'
+too, after a restart as well; a server that starts writes the record a
+failed write lost.
 
 ## Approvals
 

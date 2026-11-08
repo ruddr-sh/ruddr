@@ -30,6 +30,7 @@ abstract class ChatItem
     this.artifactTitle,
     required this.running,
     required this.queued,
+    bool? held,
     this.fromTerminal,
     this.fromName,
     this.fromChatId,
@@ -40,7 +41,7 @@ abstract class ChatItem
     this.contextBefore,
     this.contextAfter,
     required this.at,
-  });
+  }) : held = held ?? false;
 
   factory ChatItem({
     required String id,
@@ -55,6 +56,7 @@ abstract class ChatItem
     String? artifactTitle,
     required bool running,
     required bool queued,
+    bool? held,
     String? fromTerminal,
     String? fromName,
     int? fromChatId,
@@ -85,6 +87,9 @@ abstract class ChatItem
       artifactTitle: jsonSerialization['artifactTitle'] as String?,
       running: _isc.BoolJsonExtension.fromJson(jsonSerialization['running']),
       queued: _isc.BoolJsonExtension.fromJson(jsonSerialization['queued']),
+      held: jsonSerialization['held'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['held']),
       fromTerminal: jsonSerialization['fromTerminal'] as String?,
       fromName: jsonSerialization['fromName'] as String?,
       fromChatId: jsonSerialization['fromChatId'] as int?,
@@ -133,8 +138,14 @@ abstract class ChatItem
   bool running;
 
   /// A message you sent mid-turn that the agent hasn't taken yet: live
-  /// only, never on a page. Its id starts with `live:q:`.
+  /// only, never on a page. Its id starts with `live:q:`, or `held:` for
+  /// one [held].
   bool queued;
+
+  /// A message the server keeps on disk for the chat's agent until it is
+  /// ready (SPEC §21), which Cancel deletes while it waits: queued, not
+  /// yet Claude's own.
+  bool held;
 
   /// A message from another agent ([ChatItemKind.fromAgent]): the hc
   /// terminal that sent it, as hc wraps it (`t7`).
@@ -149,11 +160,13 @@ abstract class ChatItem
 
   /// A team line ([ChatItemKind.startedAgent], [ChatItemKind.toAgent]):
   /// the member it names as the call typed it (`--name` or the role for a
-  /// start; `coordinator` for a member's coordinator).
+  /// start; `coordinator` for a member's coordinator). A [held] message's:
+  /// the paused member its @ named, resuming for it, which it waits for.
   String? toName;
 
   /// The chat of the member [toName] named when the call ran, when the
-  /// server can tell: the one that start made, or the one a send reached.
+  /// server can tell: the one that start made, or the one a send reached;
+  /// a [held] message's, the one resuming.
   int? toChatId;
 
   /// A team line's result, the line the agents' CLI printed, when the same
@@ -188,6 +201,7 @@ abstract class ChatItem
     String? artifactTitle,
     bool? running,
     bool? queued,
+    bool? held,
     String? fromTerminal,
     String? fromName,
     int? fromChatId,
@@ -215,6 +229,7 @@ abstract class ChatItem
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
       'running': running,
       'queued': queued,
+      'held': held,
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
       if (fromName != null) 'fromName': fromName,
       if (fromChatId != null) 'fromChatId': fromChatId,
@@ -244,6 +259,7 @@ abstract class ChatItem
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
       'running': running,
       'queued': queued,
+      'held': held,
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
       if (fromName != null) 'fromName': fromName,
       if (fromChatId != null) 'fromChatId': fromChatId,
@@ -279,6 +295,7 @@ class _ChatItemImpl extends ChatItem {
     String? artifactTitle,
     required bool running,
     required bool queued,
+    bool? held,
     String? fromTerminal,
     String? fromName,
     int? fromChatId,
@@ -302,6 +319,7 @@ class _ChatItemImpl extends ChatItem {
          artifactTitle: artifactTitle,
          running: running,
          queued: queued,
+         held: held,
          fromTerminal: fromTerminal,
          fromName: fromName,
          fromChatId: fromChatId,
@@ -331,6 +349,7 @@ class _ChatItemImpl extends ChatItem {
     Object? artifactTitle = _Undefined,
     bool? running,
     bool? queued,
+    bool? held,
     Object? fromTerminal = _Undefined,
     Object? fromName = _Undefined,
     Object? fromChatId = _Undefined,
@@ -357,6 +376,7 @@ class _ChatItemImpl extends ChatItem {
           : this.artifactTitle,
       running: running ?? this.running,
       queued: queued ?? this.queued,
+      held: held ?? this.held,
       fromTerminal: fromTerminal is String? ? fromTerminal : this.fromTerminal,
       fromName: fromName is String? ? fromName : this.fromName,
       fromChatId: fromChatId is int? ? fromChatId : this.fromChatId,

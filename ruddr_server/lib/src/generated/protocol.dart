@@ -29,8 +29,12 @@ import 'agents/agent_view.dart' as _i7toboks;
 import 'agents/approval_request.dart' as _ivp3ei8d;
 import 'agents/bring_in_outcome.dart' as _ixn6xgka;
 import 'agents/bring_in_result.dart' as _i1cj2i24;
+import 'agents/chat_pause.dart' as _iz0ttvim;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
+import 'agents/held_dequeue.dart' as _iwdp4nuo;
+import 'agents/held_message.dart' as _izmubjjy;
+import 'agents/held_state.dart' as _iphg2u0l;
 import 'agents/launch_request.dart' as _i6r409nh;
 import 'agents/screen_view.dart' as _igpmwh8l;
 import 'agents/session_state.dart' as _id82vc12;
@@ -63,8 +67,12 @@ export 'agents/agent_view.dart';
 export 'agents/approval_request.dart';
 export 'agents/bring_in_outcome.dart';
 export 'agents/bring_in_result.dart';
+export 'agents/chat_pause.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
+export 'agents/held_dequeue.dart';
+export 'agents/held_message.dart';
+export 'agents/held_state.dart';
 export 'agents/launch_request.dart';
 export 'agents/screen_view.dart';
 export 'agents/session_state.dart';
@@ -111,8 +119,12 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivp3ei8d.ApprovalRequest>,
           _is.getType<_ixn6xgka.BringInOutcome>,
           _is.getType<_i1cj2i24.BringInResult>,
+          _is.getType<_iz0ttvim.ChatPause>,
           _is.getType<_i05vqdbu.FleetEvent>,
           _is.getType<_ibwbjfb4.FleetEventKind>,
+          _is.getType<_iwdp4nuo.HeldDequeue>,
+          _is.getType<_izmubjjy.HeldMessage>,
+          _is.getType<_iphg2u0l.HeldState>,
           _is.getType<_i6r409nh.LaunchRequest>,
           _is.getType<_igpmwh8l.ScreenView>,
           _is.getType<_id82vc12.SessionState>,
@@ -145,8 +157,12 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivp3ei8d.ApprovalRequest?>,
           _is.getType<_ixn6xgka.BringInOutcome?>,
           _is.getType<_i1cj2i24.BringInResult?>,
+          _is.getType<_iz0ttvim.ChatPause?>,
           _is.getType<_i05vqdbu.FleetEvent?>,
           _is.getType<_ibwbjfb4.FleetEventKind?>,
+          _is.getType<_iwdp4nuo.HeldDequeue?>,
+          _is.getType<_izmubjjy.HeldMessage?>,
+          _is.getType<_iphg2u0l.HeldState?>,
           _is.getType<_i6r409nh.LaunchRequest?>,
           _is.getType<_igpmwh8l.ScreenView?>,
           _is.getType<_id82vc12.SessionState?>,
@@ -171,6 +187,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _is.getType<List<_i7toboks.AgentView>>,
           _is.getType<List<_i7toboks.AgentView>?>,
+          _is.getType<List<_iwdp4nuo.HeldDequeue>>,
+          _is.getType<List<_iwdp4nuo.HeldDequeue>?>,
           _is.getType<List<_i9o1x8ky.ChatItem>>,
           _is.getType<List<_i9o1x8ky.ChatItem>?>,
           _is.getType<List<String>>,
@@ -197,8 +215,12 @@ class Protocol extends _is.DatabaseSerializationManager
           'ApprovalRequest',
           'BringInOutcome',
           'BringInResult',
+          'ChatPause',
           'FleetEvent',
           'FleetEventKind',
+          'HeldDequeue',
+          'HeldMessage',
+          'HeldState',
           'LaunchRequest',
           'ScreenView',
           'SessionState',
@@ -335,9 +357,102 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'bool?',
         ),
+        _isp.ColumnDefinition(
+          name: 'pausing',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pausedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'resuming',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'heldLineId',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'heldDequeues',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:HeldDequeue>?',
+        ),
       ],
       foreignKeys: [],
       indexes: [],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'chat_pause',
+      dartName: 'ChatPause',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pausedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'resumedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'chat_pause_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'chat_pause_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
       managed: true,
     ),
     _isp.TableDefinition(
@@ -485,6 +600,105 @@ class Protocol extends _is.DatabaseSerializationManager
       ],
       managed: true,
     ),
+    _isp.TableDefinition(
+      name: 'held_message',
+      dartName: 'HeldMessage',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'text',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'caller',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'seq',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'state',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:HeldState',
+          columnDefault: '\'waiting\'',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sentAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'forChatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'wakes',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'true',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'held_message_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'held_message_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
     ..._isp.Protocol.targetTableDefinitions,
   ];
 
@@ -545,11 +759,23 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i1cj2i24.BringInResult) {
       return _i1cj2i24.BringInResult.fromJson(data) as T;
     }
+    if (t == _iz0ttvim.ChatPause) {
+      return _iz0ttvim.ChatPause.fromJson(data) as T;
+    }
     if (t == _i05vqdbu.FleetEvent) {
       return _i05vqdbu.FleetEvent.fromJson(data) as T;
     }
     if (t == _ibwbjfb4.FleetEventKind) {
       return _ibwbjfb4.FleetEventKind.fromJson(data) as T;
+    }
+    if (t == _iwdp4nuo.HeldDequeue) {
+      return _iwdp4nuo.HeldDequeue.fromJson(data) as T;
+    }
+    if (t == _izmubjjy.HeldMessage) {
+      return _izmubjjy.HeldMessage.fromJson(data) as T;
+    }
+    if (t == _iphg2u0l.HeldState) {
+      return _iphg2u0l.HeldState.fromJson(data) as T;
     }
     if (t == _i6r409nh.LaunchRequest) {
       return _i6r409nh.LaunchRequest.fromJson(data) as T;
@@ -653,12 +879,24 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i1cj2i24.BringInResult.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_iz0ttvim.ChatPause?>()) {
+      return (data != null ? _iz0ttvim.ChatPause.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i05vqdbu.FleetEvent?>()) {
       return (data != null ? _i05vqdbu.FleetEvent.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ibwbjfb4.FleetEventKind?>()) {
       return (data != null ? _ibwbjfb4.FleetEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_iwdp4nuo.HeldDequeue?>()) {
+      return (data != null ? _iwdp4nuo.HeldDequeue.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_izmubjjy.HeldMessage?>()) {
+      return (data != null ? _izmubjjy.HeldMessage.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iphg2u0l.HeldState?>()) {
+      return (data != null ? _iphg2u0l.HeldState.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i6r409nh.LaunchRequest?>()) {
       return (data != null ? _i6r409nh.LaunchRequest.fromJson(data) : null)
@@ -748,6 +986,20 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_i7toboks.AgentView>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_iwdp4nuo.HeldDequeue>) {
+      return (data as List)
+              .map((e) => deserialize<_iwdp4nuo.HeldDequeue>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_iwdp4nuo.HeldDequeue>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iwdp4nuo.HeldDequeue>(e))
                     .toList()
               : null)
           as T;
@@ -855,8 +1107,12 @@ class Protocol extends _is.DatabaseSerializationManager
       _ivp3ei8d.ApprovalRequest => 'ApprovalRequest',
       _ixn6xgka.BringInOutcome => 'BringInOutcome',
       _i1cj2i24.BringInResult => 'BringInResult',
+      _iz0ttvim.ChatPause => 'ChatPause',
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
+      _iwdp4nuo.HeldDequeue => 'HeldDequeue',
+      _izmubjjy.HeldMessage => 'HeldMessage',
+      _iphg2u0l.HeldState => 'HeldState',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
       _igpmwh8l.ScreenView => 'ScreenView',
       _id82vc12.SessionState => 'SessionState',
@@ -914,10 +1170,18 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'BringInOutcome';
       case _i1cj2i24.BringInResult():
         return 'BringInResult';
+      case _iz0ttvim.ChatPause():
+        return 'ChatPause';
       case _i05vqdbu.FleetEvent():
         return 'FleetEvent';
       case _ibwbjfb4.FleetEventKind():
         return 'FleetEventKind';
+      case _iwdp4nuo.HeldDequeue():
+        return 'HeldDequeue';
+      case _izmubjjy.HeldMessage():
+        return 'HeldMessage';
+      case _iphg2u0l.HeldState():
+        return 'HeldState';
       case _i6r409nh.LaunchRequest():
         return 'LaunchRequest';
       case _igpmwh8l.ScreenView():
@@ -1007,11 +1271,23 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'BringInResult') {
       return deserialize<_i1cj2i24.BringInResult>(data['data']);
     }
+    if (dataClassName == 'ChatPause') {
+      return deserialize<_iz0ttvim.ChatPause>(data['data']);
+    }
     if (dataClassName == 'FleetEvent') {
       return deserialize<_i05vqdbu.FleetEvent>(data['data']);
     }
     if (dataClassName == 'FleetEventKind') {
       return deserialize<_ibwbjfb4.FleetEventKind>(data['data']);
+    }
+    if (dataClassName == 'HeldDequeue') {
+      return deserialize<_iwdp4nuo.HeldDequeue>(data['data']);
+    }
+    if (dataClassName == 'HeldMessage') {
+      return deserialize<_izmubjjy.HeldMessage>(data['data']);
+    }
+    if (dataClassName == 'HeldState') {
+      return deserialize<_iphg2u0l.HeldState>(data['data']);
     }
     if (dataClassName == 'LaunchRequest') {
       return deserialize<_i6r409nh.LaunchRequest>(data['data']);
@@ -1094,6 +1370,10 @@ class Protocol extends _is.DatabaseSerializationManager
       }
     }
     switch (t) {
+      case _iz0ttvim.ChatPause:
+        return _iz0ttvim.ChatPause.t;
+      case _izmubjjy.HeldMessage:
+        return _izmubjjy.HeldMessage.t;
       case _i9taiusw.Chat:
         return _i9taiusw.Chat.t;
       case _iyntk669.Compaction:

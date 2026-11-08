@@ -11,8 +11,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../agents/held_dequeue.dart' as _iu7lobw4;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
 /// agent's transcripts; the row holds pointers only.
@@ -35,8 +37,15 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.tokenHash,
     this.tokenSecret,
     this.autoCompact,
+    bool? pausing,
+    this.pausedAt,
+    bool? resuming,
+    this.heldLineId,
+    this.heldDequeues,
   }) : avatarSeed = avatarSeed ?? 'chat',
-       launchUnanswered = launchUnanswered ?? false;
+       launchUnanswered = launchUnanswered ?? false,
+       pausing = pausing ?? false,
+       resuming = resuming ?? false;
 
   factory Chat({
     int? id,
@@ -56,6 +65,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? tokenHash,
     String? tokenSecret,
     bool? autoCompact,
+    bool? pausing,
+    DateTime? pausedAt,
+    bool? resuming,
+    String? heldLineId,
+    List<_iu7lobw4.HeldDequeue>? heldDequeues,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -89,6 +103,21 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       autoCompact: jsonSerialization['autoCompact'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
+      pausing: jsonSerialization['pausing'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['pausing']),
+      pausedAt: jsonSerialization['pausedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['pausedAt']),
+      resuming: jsonSerialization['resuming'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['resuming']),
+      heldLineId: jsonSerialization['heldLineId'] as String?,
+      heldDequeues: jsonSerialization['heldDequeues'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iu7lobw4.HeldDequeue>>(
+              jsonSerialization['heldDequeues'],
+            ),
     );
   }
 
@@ -123,9 +152,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// is named after its first message (SPEC §8.5).
   String? name;
 
-  /// The session it brings in (SPEC §8.5), Claude's session id or Codex's
-  /// thread id: the chat holds it from the request on, until it ends
-  /// without its agent having run.
+  /// The session it brings in (SPEC §8.5), or resumes once paused (§21):
+  /// Claude's session id or Codex's thread id. The chat holds it from the
+  /// request on, or from its pause, until it ends without its agent having
+  /// run.
   String? sessionId;
 
   /// Whether hc has yet to answer the launch of the agent that brings
@@ -165,6 +195,29 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// null for the agent's default, on for Claude and off for Codex.
   bool? autoCompact;
 
+  /// Whether its agent is pausing (SPEC §21): set, with [sessionId], before
+  /// its terminal is killed, so a restart finds it paused, never ended.
+  bool pausing;
+
+  /// When its agent paused (SPEC §21): its terminal gone, its session kept
+  /// in [sessionId] to resume. Cleared once the resumed agent joins it.
+  DateTime? pausedAt;
+
+  /// Whether its agent's resume is under way (SPEC §21, Resume runs once):
+  /// set before `terminal.run`, cleared when a terminal joins the chat.
+  /// While it stands, a second resume, or the server or its connection
+  /// coming back, replays it as a bring-in does (§8.5).
+  bool resuming;
+
+  /// The id of the transcript line that last let one of its held messages
+  /// go (SPEC §21): each line lets one go, in the order they were typed, so
+  /// a line up to it, read again as after a restart, lets none go.
+  String? heldLineId;
+
+  /// What Claude's queue took of its held messages, whose dequeued lines
+  /// let none go (SPEC §21, HeldDequeue).
+  List<_iu7lobw4.HeldDequeue>? heldDequeues;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -189,6 +242,12 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? tokenHash,
     String? tokenSecret,
     bool? autoCompact,
+    bool? pausing,
+    DateTime? pausedAt = const _is.$UndefinedDateTime(),
+    bool? resuming,
+    String? heldLineId,
+    List<_iu7lobw4.HeldDequeue>? heldDequeues =
+        const _is.$UndefinedList<_iu7lobw4.HeldDequeue>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -211,6 +270,12 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (tokenHash != null) 'tokenHash': tokenHash,
       if (tokenSecret != null) 'tokenSecret': tokenSecret,
       if (autoCompact != null) 'autoCompact': autoCompact,
+      'pausing': pausing,
+      if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
+      'resuming': resuming,
+      if (heldLineId != null) 'heldLineId': heldLineId,
+      if (heldDequeues != null)
+        'heldDequeues': heldDequeues?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -232,6 +297,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
       if (autoCompact != null) 'autoCompact': autoCompact,
+      'pausing': pausing,
+      if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
+      'resuming': resuming,
     };
   }
 
@@ -284,6 +352,11 @@ class _ChatImpl extends Chat {
     String? tokenHash,
     String? tokenSecret,
     bool? autoCompact,
+    bool? pausing,
+    DateTime? pausedAt,
+    bool? resuming,
+    String? heldLineId,
+    List<_iu7lobw4.HeldDequeue>? heldDequeues,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -302,6 +375,11 @@ class _ChatImpl extends Chat {
          tokenHash: tokenHash,
          tokenSecret: tokenSecret,
          autoCompact: autoCompact,
+         pausing: pausing,
+         pausedAt: pausedAt,
+         resuming: resuming,
+         heldLineId: heldLineId,
+         heldDequeues: heldDequeues,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -326,6 +404,12 @@ class _ChatImpl extends Chat {
     Object? tokenHash = _Undefined,
     Object? tokenSecret = _Undefined,
     Object? autoCompact = _Undefined,
+    bool? pausing,
+    DateTime? pausedAt = const _is.$UndefinedDateTime(),
+    bool? resuming,
+    Object? heldLineId = _Undefined,
+    List<_iu7lobw4.HeldDequeue>? heldDequeues =
+        const _is.$UndefinedList<_iu7lobw4.HeldDequeue>(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -347,6 +431,13 @@ class _ChatImpl extends Chat {
       tokenHash: tokenHash is String? ? tokenHash : this.tokenHash,
       tokenSecret: tokenSecret is String? ? tokenSecret : this.tokenSecret,
       autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
+      pausing: pausing ?? this.pausing,
+      pausedAt: pausedAt is _is.UndefinedSentinel ? this.pausedAt : pausedAt,
+      resuming: resuming ?? this.resuming,
+      heldLineId: heldLineId is String? ? heldLineId : this.heldLineId,
+      heldDequeues: heldDequeues is _is.UndefinedSentinel
+          ? this.heldDequeues?.map((e0) => e0.copyWith()).toList()
+          : heldDequeues,
     );
   }
 }
@@ -437,6 +528,33 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.autoCompact,
     value,
   );
+
+  _is.ColumnValue<bool, bool> pausing(bool value) => _is.ColumnValue(
+    table.pausing,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> pausedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.pausedAt,
+        value,
+      );
+
+  _is.ColumnValue<bool, bool> resuming(bool value) => _is.ColumnValue(
+    table.resuming,
+    value,
+  );
+
+  _is.ColumnValue<String, String> heldLineId(String? value) => _is.ColumnValue(
+    table.heldLineId,
+    value,
+  );
+
+  _is.ColumnValue<List<_iu7lobw4.HeldDequeue>, List<_iu7lobw4.HeldDequeue>>
+  heldDequeues(List<_iu7lobw4.HeldDequeue>? value) => _is.ColumnValue(
+    table.heldDequeues,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -509,6 +627,28 @@ class ChatTable extends _is.Table<int?> {
       'autoCompact',
       this,
     );
+    pausing = _is.ColumnBool(
+      'pausing',
+      this,
+      hasDefault: true,
+    );
+    pausedAt = _is.ColumnDateTime(
+      'pausedAt',
+      this,
+    );
+    resuming = _is.ColumnBool(
+      'resuming',
+      this,
+      hasDefault: true,
+    );
+    heldLineId = _is.ColumnString(
+      'heldLineId',
+      this,
+    );
+    heldDequeues = _is.ColumnSerializable<List<_iu7lobw4.HeldDequeue>>(
+      'heldDequeues',
+      this,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -537,9 +677,10 @@ class ChatTable extends _is.Table<int?> {
   /// is named after its first message (SPEC §8.5).
   late final _is.ColumnString name;
 
-  /// The session it brings in (SPEC §8.5), Claude's session id or Codex's
-  /// thread id: the chat holds it from the request on, until it ends
-  /// without its agent having run.
+  /// The session it brings in (SPEC §8.5), or resumes once paused (§21):
+  /// Claude's session id or Codex's thread id. The chat holds it from the
+  /// request on, or from its pause, until it ends without its agent having
+  /// run.
   late final _is.ColumnString sessionId;
 
   /// Whether hc has yet to answer the launch of the agent that brings
@@ -579,6 +720,29 @@ class ChatTable extends _is.Table<int?> {
   /// null for the agent's default, on for Claude and off for Codex.
   late final _is.ColumnBool autoCompact;
 
+  /// Whether its agent is pausing (SPEC §21): set, with [sessionId], before
+  /// its terminal is killed, so a restart finds it paused, never ended.
+  late final _is.ColumnBool pausing;
+
+  /// When its agent paused (SPEC §21): its terminal gone, its session kept
+  /// in [sessionId] to resume. Cleared once the resumed agent joins it.
+  late final _is.ColumnDateTime pausedAt;
+
+  /// Whether its agent's resume is under way (SPEC §21, Resume runs once):
+  /// set before `terminal.run`, cleared when a terminal joins the chat.
+  /// While it stands, a second resume, or the server or its connection
+  /// coming back, replays it as a bring-in does (§8.5).
+  late final _is.ColumnBool resuming;
+
+  /// The id of the transcript line that last let one of its held messages
+  /// go (SPEC §21): each line lets one go, in the order they were typed, so
+  /// a line up to it, read again as after a restart, lets none go.
+  late final _is.ColumnString heldLineId;
+
+  /// What Claude's queue took of its held messages, whose dequeued lines
+  /// let none go (SPEC §21, HeldDequeue).
+  late final _is.ColumnSerializable<List<_iu7lobw4.HeldDequeue>> heldDequeues;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -598,6 +762,11 @@ class ChatTable extends _is.Table<int?> {
     tokenHash,
     tokenSecret,
     autoCompact,
+    pausing,
+    pausedAt,
+    resuming,
+    heldLineId,
+    heldDequeues,
   ];
 }
 

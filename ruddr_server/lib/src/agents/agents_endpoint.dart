@@ -59,4 +59,30 @@ class AgentsEndpoint extends Endpoint {
   /// Ends the agent's program and removes its terminal.
   Future<void> stop(Session session, String agentId) =>
       RuddrServices.agents.stop(agentId);
+
+  /// Pauses chat [chatId]'s agent (§21): once its turn ends, compacted when
+  /// its context is over 150k, its terminal ends and its session stays. A
+  /// coordinator's members pause first. With [now], it doesn't wait for the
+  /// turn's end, and joins a pause that does. Answers once the pause is
+  /// under way, its refusals at once (The calls answer at once); the
+  /// chat's row says pausing until its agent is paused.
+  Future<void> pause(Session session, int chatId, {bool? now}) =>
+      RuddrServices.pauses.begin(chatId, now: now ?? false);
+
+  /// Resumes chat [chatId]'s paused agent with its session, in its folder
+  /// (§21); a coordinator's members stay paused. Returns its agent.
+  Future<AgentView> resume(Session session, int chatId) =>
+      RuddrServices.agents.resume(chatId);
+
+  /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
+  /// live and nothing waits, as [send]; else kept until it takes it, after
+  /// what waits, and a paused agent resumes for it. Returns whether it
+  /// waits.
+  Future<bool> sendToChat(Session session, int chatId, String text) =>
+      RuddrServices.agents.sendToChat(chatId, text);
+
+  /// Cancels chat [chatId]'s waiting message [messageId], the id its item
+  /// has, before it is marked going in (§21).
+  Future<void> cancel(Session session, int chatId, String messageId) =>
+      RuddrServices.agents.cancelHeld(chatId, messageId);
 }

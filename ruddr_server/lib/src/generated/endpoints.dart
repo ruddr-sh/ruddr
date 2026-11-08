@@ -239,6 +239,100 @@ class Endpoints extends _is.EndpointDispatch {
                 params['agentId'],
               ),
         ),
+        'pause': _is.MethodConnector(
+          name: 'pause',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'now': _is.ParameterDescription(
+              name: 'now',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).pause(
+                    session,
+                    params['chatId'],
+                    now: params['now'],
+                  ),
+        ),
+        'resume': _is.MethodConnector(
+          name: 'resume',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).resume(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'sendToChat': _is.MethodConnector(
+          name: 'sendToChat',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).sendToChat(
+                    session,
+                    params['chatId'],
+                    params['text'],
+                  ),
+        ),
+        'cancel': _is.MethodConnector(
+          name: 'cancel',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'messageId': _is.ParameterDescription(
+              name: 'messageId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).cancel(
+                    session,
+                    params['chatId'],
+                    params['messageId'],
+                  ),
+        ),
         'watchFleet': _is.MethodStreamConnector(
           name: 'watchFleet',
           params: {},

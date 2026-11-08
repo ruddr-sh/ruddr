@@ -43,3 +43,13 @@ fields:
   ### Whether the idle rule compacts its agent (Chat.autoCompact, or the
   ### agent's default).
   autoCompact: bool?
+  ### When its agent paused (SPEC §21), its terminal gone and its session
+  ### kept; null while it runs, or once it ended.
+  pausedAt: DateTime?
+  ### Whether its agent is pausing now (SPEC §21): from the request, through
+  ### its turn's end, its compaction and its terminal's end, until it is
+  ### paused. A pause that can't finish leaves it as it was.
+  pausing: bool?
+  ### Whether its agent is resuming now (SPEC §21): from Resume's mark until
+  ### a terminal joins the chat.
+  resuming: bool?

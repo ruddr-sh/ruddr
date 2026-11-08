@@ -74,6 +74,20 @@ abstract interface class Backend {
   /// Turns the idle rule on or off for [chat] alone (SPEC §22): whether its
   /// agent compacts once idle 50 minutes with a context over 150k.
   Future<void> setAutoCompact(ChatId chat, {required bool on});
+
+  /// Pauses [chat]'s agent (SPEC §21): once its turn ends, compacted when
+  /// its context is over 150k, its terminal ends and its session stays. A
+  /// coordinator's members pause first.
+  Future<void> pause(ChatId chat);
+
+  /// Resumes [chat]'s paused agent with its session, in its folder (SPEC
+  /// §21). A coordinator comes back alone: a member resumes when something
+  /// writes to it.
+  Future<void> resume(ChatId chat);
+
+  /// Takes back [message], a message of [chat]'s the server keeps until an
+  /// agent is up (SPEC §21), before it goes in.
+  Future<void> cancel(ChatId chat, String message);
 }
 
 /// The keys that aren't characters, by the name [Backend.keys] takes.
