@@ -14,6 +14,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/system_bars.dart';
+import '../widgets/zoom.dart';
 import 'chat_screen.dart';
 import 'emergency_screen.dart';
 import 'home.dart';
@@ -36,8 +37,16 @@ import 'phone_page.dart';
 /// takes none, its menus and sheets included, and a chat takes none while
 /// its agent's screen is asked for or over it. Back gives the chat its
 /// keyboard again, if it had it as the screen was asked for.
+///
+/// Every screen and sheet draws at [zoom] times its sizes, as the shell
+/// page's phone does (app.css's `.ph-screen`), while Android's bars, and a
+/// desktop window's title bar, keep theirs.
 class PhoneShell extends ConsumerStatefulWidget {
   const PhoneShell({super.key});
+
+  /// How many times their sizes the phone's screens draw: 7% bigger than
+  /// first drawn, 15/14 of them (shell.md, *The phone's scale*).
+  static const zoom = 15 / 14;
 
   @override
   ConsumerState<PhoneShell> createState() => _PhoneShellState();
@@ -84,57 +93,60 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
           children: [
             if (frame != null) TitleBar(frame: frame),
             Expanded(
-              child: NavigatorPopHandler<void>(
-                onPopWithResult: (_) => _navigator.currentState?.maybePop(),
-                child: Navigator(
-                  key: _navigator,
-                  pages: [
-                    const PhonePage(
-                      key: _home,
-                      child: BetweenBars(child: Home()),
-                    ),
-                    if (open != null)
-                      PhonePage(
-                        key: ValueKey<Object?>(open.known),
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing typed or tapped reaches its chat once it
-                          // leaves: with Back, for another chat or a new
-                          // one, for its agent's screen, as its chat goes
-                          // from the list, or as it takes its new chat's key.
-                          child: InputWhileShown(
-                            shows: (ref) => chatAreaShows(ref, open.known),
-                            child: _KeyboardBack(child: open.screen),
-                          ),
-                        ),
+              child: Zoom(
+                factor: PhoneShell.zoom,
+                child: NavigatorPopHandler<void>(
+                  onPopWithResult: (_) => _navigator.currentState?.maybePop(),
+                  child: Navigator(
+                    key: _navigator,
+                    pages: [
+                      const PhonePage(
+                        key: _home,
+                        child: BetweenBars(child: Home()),
                       ),
-                    if ((draft, chat) case (
-                      null,
-                      final chat?,
-                    ) when screen == chat.id)
-                      PhonePage(
-                        key: _screen,
-                        duration: Motion.of(context).long,
-                        // Its chat carries on under it, so what arrives
-                        // there meanwhile is there in full as Back takes the
-                        // screen off, and opens in no more.
-                        opaque: false,
-                        child: BetweenBars(
-                          // No key or tap reaches its agent once it leaves:
-                          // with Back, for another chat or a new one, or as
-                          // its chat goes from the list.
-                          child: InputWhileShown(
-                            shows: (ref) => chatAreaShows(
-                              ref,
-                              keys[chat.id] ?? chat.id,
-                              screen: true,
+                      if (open != null)
+                        PhonePage(
+                          key: ValueKey<Object?>(open.known),
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing typed or tapped reaches its chat once it
+                            // leaves: with Back, for another chat or a new
+                            // one, for its agent's screen, as its chat goes
+                            // from the list, or as it takes its new chat's key.
+                            child: InputWhileShown(
+                              shows: (ref) => chatAreaShows(ref, open.known),
+                              child: _KeyboardBack(child: open.screen),
                             ),
-                            child: EmergencyScreen(chat: chat),
                           ),
                         ),
-                      ),
-                  ],
-                  onDidRemovePage: _closed,
+                      if ((draft, chat) case (
+                        null,
+                        final chat?,
+                      ) when screen == chat.id)
+                        PhonePage(
+                          key: _screen,
+                          duration: Motion.of(context).long,
+                          // Its chat carries on under it, so what arrives
+                          // there meanwhile is there in full as Back takes the
+                          // screen off, and opens in no more.
+                          opaque: false,
+                          child: BetweenBars(
+                            // No key or tap reaches its agent once it leaves:
+                            // with Back, for another chat or a new one, or as
+                            // its chat goes from the list.
+                            child: InputWhileShown(
+                              shows: (ref) => chatAreaShows(
+                                ref,
+                                keys[chat.id] ?? chat.id,
+                                screen: true,
+                              ),
+                              child: EmergencyScreen(chat: chat),
+                            ),
+                          ),
+                        ),
+                    ],
+                    onDidRemovePage: _closed,
+                  ),
                 ),
               ),
             ),

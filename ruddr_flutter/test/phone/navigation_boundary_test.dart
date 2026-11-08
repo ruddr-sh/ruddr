@@ -2,6 +2,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
+import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/title_bar.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
@@ -124,7 +125,7 @@ void main() {
   testWidgets(
     'Given a new chat with thirty folders in a narrow desktop window, '
     'when its folder sheet opens, '
-    'then its gap starts below the desktop title bar and keeps the chip visible.',
+    'then its gap, at the phone\'s scale, starts below the desktop title bar and keeps the chip visible.',
     (tester) async {
       const window = Size(500, 700);
       setWindowSize(tester, window);
@@ -152,7 +153,10 @@ void main() {
       await settle(tester);
 
       final menu = tester.getRect(find.byType(MenuPanel));
-      expect(menu.top - titleBar.bottom, 72);
+      expect(
+        menu.top - titleBar.bottom,
+        moreOrLessEquals(72 * PhoneShell.zoom),
+      );
       expect(menu.bottom, window.height);
       expect(tester.getRect(chip).bottom, lessThanOrEqualTo(menu.top));
     },

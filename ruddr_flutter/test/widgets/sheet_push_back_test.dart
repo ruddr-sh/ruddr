@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
@@ -55,7 +56,8 @@ void main() {
       await pull.moveBy(const Offset(0, -70));
       await tester.pump();
       final back = tester.getRect(menu).top;
-      final scrolled = scroll.pixels;
+      // The menu scrolls in its own measure, the screen's over its zoom.
+      final scrolled = scroll.pixels * PhoneShell.zoom;
       await pull.up();
       await settle(tester);
 

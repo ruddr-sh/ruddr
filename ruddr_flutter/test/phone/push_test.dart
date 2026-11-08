@@ -2,6 +2,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
+import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
@@ -90,7 +91,9 @@ void main() {
 
       expect(
         tester.getRect(find.byType(ChatScreen)),
-        Rect.fromLTRB(0, 24, phoneDrawing.width, phoneDrawing.height - 16),
+        rectMoreOrLessEquals(
+          Rect.fromLTRB(0, 24, phoneDrawing.width, phoneDrawing.height - 16),
+        ),
       );
     },
   );
@@ -360,7 +363,7 @@ void main() {
 
         expect(
           tester.getRect(find.byType(MenuPanel)).bottom,
-          phoneDrawing.height,
+          moreOrLessEquals(phoneDrawing.height),
         );
       });
     },
@@ -369,41 +372,45 @@ void main() {
   group(
     'Given a new chat pushed over Home under a 24 px status bar with more folders than its folder menu has room for,',
     () {
-      testWidgets('when you open its folder menu, '
-          'then 72 px of scrim stand between the status bar and the menu.', (
-        tester,
-      ) async {
-        setPhoneDrawingSize(tester);
-        tester.view.padding = const FakeViewPadding(top: 24);
-        final chats = [
-          ChatState.search,
-          for (var index = 0; index < 30; index++)
-            Chat(
-              id: ChatId(100 + index),
-              name: 'Task $index',
-              project: 'Folder $index',
-              folder: '/scratch/Folder $index',
-              latestAt: DateTime(
-                2026,
-                11,
-                7,
-              ).subtract(Duration(minutes: index)),
-            ),
-        ];
-        setPhoneDrawingSize(tester);
-        await pumpApp(
-          tester,
-          backend: FakeBackend(chats: chats),
-          seeds: () => 'as56',
-        );
-        await tester.tap(findGlyph(Glyphs.plus));
-        await settle(tester);
+      testWidgets(
+        'when you open its folder menu, '
+        'then 72 px of scrim, at the phone\'s scale, stand between the status bar and the menu.',
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          tester.view.padding = const FakeViewPadding(top: 24);
+          final chats = [
+            ChatState.search,
+            for (var index = 0; index < 30; index++)
+              Chat(
+                id: ChatId(100 + index),
+                name: 'Task $index',
+                project: 'Folder $index',
+                folder: '/scratch/Folder $index',
+                latestAt: DateTime(
+                  2026,
+                  11,
+                  7,
+                ).subtract(Duration(minutes: index)),
+              ),
+          ];
+          setPhoneDrawingSize(tester);
+          await pumpApp(
+            tester,
+            backend: FakeBackend(chats: chats),
+            seeds: () => 'as56',
+          );
+          await tester.tap(findGlyph(Glyphs.plus));
+          await settle(tester);
 
-        await tester.tap(find.widgetWithText(HeaderChip, 'Folder 0'));
-        await settle(tester);
+          await tester.tap(find.widgetWithText(HeaderChip, 'Folder 0'));
+          await settle(tester);
 
-        expect(tester.getRect(find.byType(MenuPanel)).top, 24 + 72);
-      });
+          expect(
+            tester.getRect(find.byType(MenuPanel)).top,
+            moreOrLessEquals(24 + 72 * PhoneShell.zoom),
+          );
+        },
+      );
 
       testWidgets('when you open its folder menu, '
           'then its folder chip stays in sight above the menu.', (

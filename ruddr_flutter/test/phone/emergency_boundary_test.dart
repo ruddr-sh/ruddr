@@ -208,9 +208,12 @@ void main() {
 
       final after = tester.getRect(viewport);
       expect(after.topLeft, before.topLeft);
-      expect(after.height, before.height - 300);
+      expect(after.height, moreOrLessEquals(before.height - 300));
       expect(tester.getRect(send).size, sendBefore.size);
-      expect(tester.getRect(send).bottom, sendBefore.bottom - 300);
+      expect(
+        tester.getRect(send).bottom,
+        moreOrLessEquals(sendBefore.bottom - 300),
+      );
     },
   );
 

@@ -49,7 +49,9 @@ void main() {
 
       expect(
         tester.getRect(find.byType(Home)),
-        Rect.fromLTRB(0, 24, phoneDrawing.width, phoneDrawing.height - 16),
+        rectMoreOrLessEquals(
+          Rect.fromLTRB(0, 24, phoneDrawing.width, phoneDrawing.height - 16),
+        ),
       );
     },
   );
@@ -132,11 +134,13 @@ void main() {
 
       expect(
         tester.getRect(find.byType(Home)),
-        Rect.fromLTRB(
-          padding.left / ratio,
-          padding.top / ratio,
-          phoneDrawing.width - padding.right / ratio,
-          phoneDrawing.height - padding.bottom / ratio,
+        rectMoreOrLessEquals(
+          Rect.fromLTRB(
+            padding.left / ratio,
+            padding.top / ratio,
+            phoneDrawing.width - padding.right / ratio,
+            phoneDrawing.height - padding.bottom / ratio,
+          ),
         ),
       );
     },
@@ -156,11 +160,13 @@ void main() {
 
     expect(
       tester.getRect(find.byType(Home)),
-      Rect.fromLTRB(
-        padding.left,
-        padding.top,
-        phoneDrawing.width - padding.right,
-        phoneDrawing.height - padding.bottom,
+      rectMoreOrLessEquals(
+        Rect.fromLTRB(
+          padding.left,
+          padding.top,
+          phoneDrawing.width - padding.right,
+          phoneDrawing.height - padding.bottom,
+        ),
       ),
     );
   });

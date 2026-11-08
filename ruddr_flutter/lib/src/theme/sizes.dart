@@ -55,7 +55,8 @@ class Sizes {
     composerMargin: EdgeInsets.fromLTRB(24, 0, 24, 14),
   );
 
-  /// The phone's: app.css's `.phone` rules.
+  /// The phone's: app.css's `.phone` rules, which the phone's screen draws
+  /// 15/14 times as large, as app.css's `.ph-screen` zooms them.
   static const phone = Sizes._(
     base: 14,
     rowName: 15,
