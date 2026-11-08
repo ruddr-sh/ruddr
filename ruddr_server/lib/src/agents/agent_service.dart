@@ -136,6 +136,15 @@ final class AgentService {
   /// Each chat's end while it is written to its row.
   final _endWrites = <int, Future<void>>{};
 
+  /// Each terminal's session as this server first saw it report it, and
+  /// in what order: which of two had a session first (§8.5).
+  final _sessionSeen = <String, ({String session, int at, int seq})>{};
+  var _sessionSeq = 0;
+
+  /// The second agents on a chat or session stopped (§8.5): each stays
+  /// stopped, one kill and one line, until its terminal is gone.
+  final _stoppingSeconds = <String>{};
+
   /// The chat rows [start] reads, which the server can serve before:
   /// [loaded] waits for them.
   final _loaded = Completer<void>()..future.ignore();
@@ -305,13 +314,15 @@ final class AgentService {
   /// that doesn't exist is refused as invalid. The chat keeps the request's
   /// avatar seed, or one drawn here when it has none (§12.2).
   ///
-  /// With a session, the agent resumes it (§8.5): one of the folder's that
-  /// no chat holds, with no first message. Refused: a session a chat holds
-  /// (`invalid`), one whose transcript isn't in the folder (`notFound`),
-  /// and a Claude session that runs, or may (`running`), unless the request
-  /// asks to stop it. Then the chat exists at once, says it waits, and the
-  /// session's process ends once its record says it's idle, before the
-  /// launch. The chat is named after the session's first message.
+  /// With a session, the agent resumes it (§8.5), as [bringIn] does: one
+  /// of the folder's that no chat holds, with no first message, or the
+  /// chat that holds it, its agent there already or its stuck launch gone
+  /// again. Refused: any other session a chat holds (`invalid`), one whose
+  /// transcript isn't in the folder (`notFound`), and a Claude session that
+  /// runs, or may (`running`), unless the request asks to stop it. Then the
+  /// chat exists at once, says it waits, and the session's process ends
+  /// once its record says it's idle, before the launch. The chat is named
+  /// after the session's first message.
   ///
   /// Only hc's refusal removes the chat row (§12.3). When its answer is
   /// lost, hc may have run the agent: the row stays, and the launch returns
@@ -320,7 +331,41 @@ final class AgentService {
   /// first snapshot, so a session a chat holds is never taken for a free
   /// one and no process is signalled before both are read; it fails as
   /// `unavailable` when hc's first try gives no snapshot.
-  Future<AgentView> launch(LaunchRequest request) async {
+  Future<AgentView> launch(LaunchRequest request) async =>
+      (await _launch(request)).agent;
+
+  /// Brings [request]'s session in (§8.5), again as often as it's asked:
+  ///
+  /// - **Brought in.** No chat holds it: a new chat resumes it, as
+  ///   [launch] does.
+  /// - **Already in.** The chat that holds it has its agent running, hc
+  ///   reporting its terminal: that chat's live agent, and nothing else is
+  ///   done. A terminal the chat was still waiting on, or a late one live
+  ///   after its own ended, becomes its own first.
+  /// - **Replayed.** The chat that brings it in has a launch hc never
+  ///   answered ([Chat.launchUnanswered]), and nothing tells it ran: hc's
+  ///   snapshot shows no terminal for that chat or session, and for Claude
+  ///   no live process's record names the session. The same chat launches
+  ///   again, with the same labels, and holds the session through it.
+  ///
+  /// A repeat names the chat's folder and kind: one naming another is
+  /// refused as `notFound`, as a session whose transcript isn't in that
+  /// folder is. Anything else is refused as [launch] refuses it; a request
+  /// with no session is refused as invalid.
+  Future<BringInResult> bringIn(LaunchRequest request) async {
+    if (_given(request.session) == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'name the session to bring in',
+      );
+    }
+    final (:outcome, :agent) = await _launch(request);
+    return BringInResult(outcome: outcome, agent: agent);
+  }
+
+  Future<({BringInOutcome outcome, AgentView agent})> _launch(
+    LaunchRequest request,
+  ) async {
     await _readBoth();
     if (request.kind == AgentKind.unknown) {
       throw AgentException(
@@ -346,6 +391,23 @@ final class AgentService {
     final coming = session == null
         ? null
         : await _toBringIn(request, cwd, session);
+    switch (coming) {
+      case _AlreadyIn(:final agent):
+        _bringing.remove(session);
+        return (outcome: BringInOutcome.alreadyIn, agent: agent);
+      case _Stuck(:final chat):
+        try {
+          return (
+            outcome: BringInOutcome.replayed,
+            agent: await _replay(chat, request, session!),
+          );
+        } finally {
+          _bringing.remove(session);
+        }
+      case _Coming() || null:
+        break;
+    }
+    final fresh = coming as _Coming?;
     final Chat chat;
     try {
       chat = await withSession(
@@ -359,7 +421,7 @@ final class AgentService {
               final seed? when seed.isNotEmpty => seed,
               _ => _drawSeed(),
             },
-            name: coming?.found.firstMessage,
+            name: fresh?.found.firstMessage,
             // The hold on the session, on disk from here (§8.5).
             sessionId: session,
           ),
@@ -370,7 +432,7 @@ final class AgentService {
     }
     _chats[chat.id!] = chat;
     _launching.add(chat.id!);
-    final running = coming?.run;
+    final running = fresh?.run;
     if (running != null) {
       // The chat exists from the request on, while its session stops.
       _announce(chat);
@@ -455,7 +517,10 @@ final class AgentService {
         }
         throw _agentError(error) ?? error;
       }
-      return await _lost(chat.id!, error);
+      return (
+        outcome: BringInOutcome.broughtIn,
+        agent: await _lost(chat.id!, error),
+      );
     }
     _launching.remove(chat.id);
     // Only the address: the terminal may have ended already, and its end
@@ -471,16 +536,25 @@ final class AgentService {
       hcAddress: terminal.address,
       launchUnanswered: false,
     );
-    return _views[terminal.address] ??
-        agentViewOf(
-          terminal,
-          chatId: chat.id!,
-          now: _now(),
-          attentionAfter: attentionAfter,
-          dialogAfter: dialogAfter,
-          movedPastAfter: movedPastAfter,
-        );
+    _stopSeconds();
+    return (
+      outcome: BringInOutcome.broughtIn,
+      agent: _viewFor(terminal, chat.id!),
+    );
   }
+
+  /// [terminal]'s view in the fleet, or as it would be there as [chatId]'s
+  /// agent.
+  AgentView _viewFor(HcTerminal terminal, int chatId) =>
+      _views[terminal.address] ??
+      agentViewOf(
+        terminal,
+        chatId: chatId,
+        now: _now(),
+        attentionAfter: attentionAfter,
+        dialogAfter: dialogAfter,
+        movedPastAfter: movedPastAfter,
+      );
 
   /// Writes to [chatId]'s row whether hc has yet to answer its launch.
   /// A failed write to clear it is logged: the hold stays, the safe way.
@@ -523,8 +597,9 @@ final class AgentService {
       value == null || value.isEmpty ? null : value;
 
   /// The checks of a session coming in (§8.5), which hold it from here:
+  /// what the chat that holds it, if one does, comes to ([_heldBy]); else
   /// its transcript in [cwd], and, for Claude, whether it runs.
-  Future<({FoundSession found, ClaudeRun? run})> _toBringIn(
+  Future<_BringIn> _toBringIn(
     LaunchRequest request,
     String cwd,
     String session,
@@ -563,22 +638,19 @@ final class AgentService {
     }
     _bringing.add(session);
     try {
-      final holder = await _holderOf(session);
-      if (holder != null) {
-        throw refused(AgentErrorKind.invalid, 'session $session is $holder');
-      }
+      if (await _heldBy(session, kind, cwd) case final held?) return held;
       final found = await outside.find(kind, cwd, session);
       if (found == null) {
         throw refused(AgentErrorKind.notFound, 'no session $session in $cwd');
       }
-      if (kind != AgentKind.claude) return (found: found, run: null);
+      if (kind != AgentKind.claude) return _Coming(found, null);
       final run = (await outside.claudeRuns()).of(session);
       switch (run.state) {
         case SessionState.notRunning:
-          return (found: found, run: null);
+          return _Coming(found, null);
         case SessionState.runningIdle || SessionState.runningBusy
             when request.stop ?? false:
-          return (found: found, run: run);
+          return _Coming(found, run);
         case SessionState.runningIdle || SessionState.runningBusy:
           final doing = run.state == SessionState.runningIdle ? 'idle' : 'busy';
           throw refused(
@@ -599,20 +671,226 @@ final class AgentService {
     }
   }
 
+  /// What a bring-in of [session], of [kind] in [cwd], comes to when a chat
+  /// holds it (§8.5), or null when none does: the chat's live agent when hc
+  /// reports one, adopted if the chat was waiting on it or its own ended; a
+  /// replay of the chat's launch when hc never answered it and nothing tells
+  /// it ran. A repeat names the chat's folder and kind: one naming another
+  /// is refused, as a session whose transcript isn't in that folder is.
+  /// Throws the refusal otherwise.
+  Future<_BringIn?> _heldBy(String session, AgentKind kind, String cwd) async {
+    final holder = await _holderOf(session);
+    if (holder == null) return null;
+    AgentException refused() => AgentException(
+      kind: AgentErrorKind.invalid,
+      message: 'session $session is $holder',
+    );
+    final labelled = _labelledWith(session);
+    final row = _rowHolderOf(session);
+    final chatId =
+        row?.id ??
+        (labelled == null ? null : chatIdOf(labelled)) ??
+        await _transcriptHolderOf(session);
+    final chat = _chats[chatId];
+    if (chat != null && (chat.agentKind != kind || chat.cwd != cwd)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no session $session in $cwd',
+      );
+    }
+    if (chat == null || _launching.contains(chat.id)) throw refused();
+    // Its agent runs: the chat's own terminal, or the one hc reports for it.
+    final own = gateway.terminals[chat.hcAddress ?? ''];
+    final reported = _reportedFor(chat.id!);
+    final running = [
+      own,
+      reported,
+      labelled,
+    ].where((terminal) => terminal?.live ?? false).firstOrNull;
+    if (running != null && chatIdOf(running) == chat.id) {
+      // One it waited on, or a late one after its own ended, becomes its own.
+      if (running.address != chat.hcAddress) {
+        await _adopt(running, replacing: true);
+      }
+      final address = _chats[chat.id]?.hcAddress;
+      final agent = switch (gateway.terminals[address ?? '']) {
+        final adopted? when adopted.live => adopted,
+        _ => running,
+      };
+      return _AlreadyIn(_viewFor(agent, chat.id!));
+    }
+    if (chat != row ||
+        !chat.launchUnanswered ||
+        chat.agentKind != kind ||
+        labelled != null ||
+        reported != null) {
+      throw refused();
+    }
+    if (kind == AgentKind.claude) {
+      final run = (await outside!.claudeRuns()).of(session);
+      if (run.state != SessionState.notRunning) throw refused();
+    }
+    // Read again with nothing awaited before the replay.
+    if (_launching.contains(chat.id) ||
+        _reportedFor(chat.id!) != null ||
+        _labelledWith(session) != null ||
+        !(_chats[chat.id]?.launchUnanswered ?? false)) {
+      throw refused();
+    }
+    return _Stuck(_chats[chat.id]!);
+  }
+
+  /// Launches [chat] again, its launch of [session] stuck (§8.5): with the
+  /// same labels, in its folder, the hold on the session kept until hc
+  /// answers or its terminal joins it. A refusal leaves the chat as it was,
+  /// since its first launch may still run; a lost answer keeps it as
+  /// [launch] does. Returns the agent hc ran.
+  Future<AgentView> _replay(
+    Chat chat,
+    LaunchRequest request,
+    String session,
+  ) async {
+    final chatId = chat.id!;
+    _launching.add(chatId);
+    _log(
+      'chat $chatId\'s launch of session $session had no answer and hc shows '
+      'nothing of it: launching it again',
+    );
+    final recipe = LaunchRecipe.forAgent(
+      kind: chat.agentKind,
+      chatId: chatId,
+      hooksDirectory: hooksDirectory,
+      model: _given(request.model),
+      effort: _given(request.effort),
+      session: session,
+    );
+    // The terminals whose end the server sees until the revival is
+    // written: the chat has no terminal then, so their end ends nothing. A
+    // resync's snapshot is the whole truth: a terminal known before that it
+    // doesn't list has ended too. A terminal is known from every source the
+    // replay learns one from: the mirror as it starts, each added or
+    // changed event, each resync's snapshot, and the run's reply.
+    final ended = <String>{};
+    final known = gateway.terminals.keys.toSet();
+    final ends = gateway.changes.listen((change) {
+      switch (change) {
+        case HcAdded(:final terminal) || HcChanged(:final terminal):
+          known.add(terminal.address);
+          if (!terminal.live) ended.add(terminal.address);
+        case HcRemoved(:final terminal):
+          known.remove(terminal.address);
+          ended.add(terminal.address);
+        case HcResync(:final terminals):
+          ended.addAll([
+            for (final address in known)
+              if (!terminals.containsKey(address)) address,
+            for (final terminal in terminals.values)
+              if (!terminal.live) terminal.address,
+          ]);
+          known
+            ..clear()
+            ..addAll(terminals.keys);
+      }
+    });
+    final HcTerminal terminal;
+    try {
+      terminal = await gateway.run(
+        argv: recipe.argv,
+        cwd: chat.cwd,
+        env: recipe.env,
+        labels: recipe.labels,
+        timeout: runTimeout,
+      );
+    } on Object catch (error) {
+      unawaited(ends.cancel());
+      _launching.remove(chatId);
+      if (_refused(error)) throw _agentError(error) ?? error;
+      return _lost(chatId, error);
+    }
+    // The reply names it even when every event of it was missed.
+    known.add(terminal.address);
+    if (!terminal.live) ended.add(terminal.address);
+    // From here only its terminal ends the chat. An end already being
+    // written, as when the wait for the first launch's terminal ran out
+    // while hc ran this one, is written and shows first: the chat comes
+    // back after it, in its row as in what shows (§12.3).
+    _unclaimed.remove(chatId)?.cancel();
+    final Chat revived;
+    try {
+      if (_endWrites[chatId] case final ending?) await ending;
+      revived = _chats[chatId]!.copyWith(
+        hcAddress: terminal.address,
+        launchUnanswered: false,
+        endedAt: null,
+      );
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          revived,
+          columns: (t) => [t.hcAddress, t.launchUnanswered, t.endedAt],
+        ),
+      );
+    } finally {
+      _launching.remove(chatId);
+      unawaited(ends.cancel());
+    }
+    _chats[chatId] = revived;
+    _announce(revived);
+    // A terminal that ended or went before the revival was written, its
+    // end read while the chat had no terminal, ends the chat now, as any
+    // terminal that ends does.
+    if (ended.contains(terminal.address) ||
+        !await _stillRuns(terminal.address)) {
+      await _ended(chatId);
+    }
+    _stopSeconds();
+    return _viewFor(terminal, chatId);
+  }
+
+  /// Whether the terminal at [address] still runs: as the mirror shows it,
+  /// else as hc answers for it, gone when hc no longer has it. A read that
+  /// fails tells nothing: it runs as far as anyone knows, for a terminal
+  /// whose end the server hasn't seen.
+  Future<bool> _stillRuns(String address) async {
+    if (gateway.terminals[address] case final known?) return known.live;
+    try {
+      return (await gateway.get(address)).live;
+    } on HcException catch (error) {
+      if (error.kind == 'not_found') return false;
+      _log('could not tell whether $address runs: $error');
+      return true;
+    } on Object catch (error) {
+      _log('could not tell whether $address runs: $error');
+      return true;
+    }
+  }
+
   /// What holds [session] (§8.5), as "chat 12's", or null: a terminal of
   /// the app labelled with it, a chat whose row brings it in, or a chat's
   /// transcript row.
   Future<String?> _holderOf(String session) async {
     final held = _labelHolderOf(session) ?? _chatHolderOf(session);
     if (held != null) return held;
+    final chatId = await _transcriptHolderOf(session);
+    return chatId == null ? null : 'chat $chatId\'s';
+  }
+
+  /// The chat whose transcript row names [session], or null.
+  Future<int?> _transcriptHolderOf(String session) async {
     final row = await withSession(
       (db) => ChatTranscript.db.findFirstRow(
         db,
         where: (t) => t.sessionId.equals(session),
       ),
     );
-    return row == null ? null : 'chat ${row.chatId}\'s';
+    return row?.chatId;
   }
+
+  /// The app's terminal labelled with [session], or null: read from the
+  /// mirror, with nothing awaited.
+  HcTerminal? _labelledWith(String session) => gateway.terminals.values
+      .where((terminal) => terminal.labels.containsKey('command.s.$session'))
+      .firstOrNull;
 
   /// The app's terminal labelled with [session], as its holder, or null:
   /// read from the mirror, with nothing awaited.
@@ -630,15 +908,16 @@ final class AgentService {
   /// The chat whose row brings [session] in and still holds it, as its
   /// holder, or null: "coming in already" while that chat's launch hasn't
   /// had hc's answer, as while the session stops outside.
-  String? _chatHolderOf(String session) {
-    for (final chat in _chats.values) {
-      if (chat.sessionId != session || !_holds(chat)) continue;
-      return _launching.contains(chat.id)
-          ? 'coming in already'
-          : 'chat ${chat.id}\'s';
-    }
-    return null;
-  }
+  String? _chatHolderOf(String session) => switch (_rowHolderOf(session)) {
+    null => null,
+    final chat when _launching.contains(chat.id) => 'coming in already',
+    final chat => 'chat ${chat.id}\'s',
+  };
+
+  /// The chat whose row brings [session] in and still holds it, or null.
+  Chat? _rowHolderOf(String session) => _chats.values
+      .where((chat) => chat.sessionId == session && _holds(chat))
+      .firstOrNull;
 
   /// Whether [chat] holds the session its row names: until it ends, and
   /// after, once its agent ran; one that ended before its agent ran, as a
@@ -784,16 +1063,7 @@ final class AgentService {
     final terminal = _reportedFor(chatId);
     if (terminal != null) {
       await _adopt(terminal);
-      final view =
-          _views[terminal.address] ??
-          agentViewOf(
-            terminal,
-            chatId: chatId,
-            now: _now(),
-            attentionAfter: attentionAfter,
-            dialogAfter: dialogAfter,
-            movedPastAfter: movedPastAfter,
-          );
+      final view = _viewFor(terminal, chatId);
       _log(
         'hc\'s answer to chat $chatId\'s launch was lost ($error), but it '
         'reported ${terminal.address}',
@@ -829,17 +1099,25 @@ final class AgentService {
   }
 
   /// Gives [terminal] to the chat its `command.chat` names when that chat
-  /// has no terminal yet: a launch whose answer hc lost (§12.3). A chat
-  /// that ended waiting for it comes back with a live one. The address is
+  /// has no terminal yet: a launch whose answer hc lost (§12.3); or, when
+  /// [replacing], when the chat's own has ended, as a bring-in finding it
+  /// already in with a late one live does (§8.5). A chat that ended waiting
+  /// for it comes back with a live one. The address is
   /// the chat's only once the row holds it: a failed write leaves the chat
   /// as it was, for the next report of the terminal to try again.
   /// Completes once the row holds it, or the write failed.
-  Future<void> _adopt(HcTerminal terminal) async {
+  Future<void> _adopt(HcTerminal terminal, {bool replacing = false}) async {
     final chatId = chatIdOf(terminal);
+    // Whether [chat] has its terminal: one, and, when [replacing], live.
+    bool has(Chat chat) =>
+        chat.hcAddress != null &&
+        (!replacing ||
+            chat.hcAddress == terminal.address ||
+            (gateway.terminals[chat.hcAddress]?.live ?? false));
     final before = _chats[chatId];
     if (chatId == null ||
         before == null ||
-        before.hcAddress != null ||
+        has(before) ||
         _launching.contains(chatId) ||
         !_adopting.add(chatId)) {
       return;
@@ -849,7 +1127,7 @@ final class AgentService {
       // one's; then the chat as it is.
       if (_endWrites[chatId] case final ending?) await ending;
       final chat = _chats[chatId];
-      if (chat == null || chat.hcAddress != null) return;
+      if (chat == null || has(chat)) return;
       final revived = chat.endedAt != null && terminal.live;
       try {
         await withSession(
@@ -872,7 +1150,7 @@ final class AgentService {
         return;
       }
       final current = _chats[chatId];
-      if (current == null || current.hcAddress != null) return;
+      if (current == null || has(current)) return;
       _unclaimed.remove(chatId)?.cancel();
       _chats[chatId] = current.copyWith(
         hcAddress: terminal.address,
@@ -886,6 +1164,8 @@ final class AgentService {
         _chats[chatId] = _chats[chatId]!.copyWith(endedAt: null);
         _endChat(chatId);
       }
+      // Any other terminal hc reported for it is a second one now.
+      _stopSeconds();
     } finally {
       _adopting.remove(chatId);
     }
@@ -1054,6 +1334,7 @@ final class AgentService {
   void _onChange(HcChange change) {
     switch (change) {
       case HcResync(:final terminals):
+        _forgetUnlisted(terminals);
         _views.clear();
         for (final terminal in terminals.values) {
           final view = _viewOf(terminal);
@@ -1065,11 +1346,183 @@ final class AgentService {
         _fleet.add(_snapshot());
       case HcAdded(:final terminal) || HcChanged(:final terminal):
         _update(terminal);
-        if (!terminal.live) _endChat(chatIdOf(terminal));
+        if (!terminal.live && _isTheChats(terminal)) {
+          _endChat(chatIdOf(terminal));
+        }
       case HcRemoved(:final terminal):
         _drop(terminal.address);
-        _endChat(chatIdOf(terminal));
+        _sessionSeen.remove(terminal.address);
+        _stoppingSeconds.remove(terminal.address);
+        if (_isTheChats(terminal)) _endChat(chatIdOf(terminal));
     }
+  }
+
+  /// Drops what the server kept for each terminal a resync's snapshot
+  /// doesn't list, as its removal would: gone while hc was away, it is never
+  /// reported removed.
+  void _forgetUnlisted(Map<String, HcTerminal> terminals) {
+    bool unlisted(String address) => !terminals.containsKey(address);
+    _stoppingSeconds.removeWhere(unlisted);
+    _sessionSeen.removeWhere((address, _) => unlisted(address));
+    _strangers.removeWhere(unlisted);
+    for (final address in _readiness.keys.where(unlisted).toList()) {
+      _readiness.remove(address)?.cancel();
+    }
+    for (final address in _dialogs.keys.where(unlisted).toList()) {
+      _dialogs.remove(address)?.timer.cancel();
+    }
+  }
+
+  /// Whether [terminal] is its chat's agent, or may be: the chat's row
+  /// names it, or no terminal yet. A second one ending ends nothing.
+  bool _isTheChats(HcTerminal terminal) {
+    final own = _chats[chatIdOf(terminal)]?.hcAddress;
+    return own == null || own == terminal.address;
+  }
+
+  /// The chat that keeps its agent when [terminal] is a second one on a
+  /// chat or a session (§8.5), or null. Only the app's terminals count, the
+  /// ones a chat of this server launched: a stranger is never a second, nor
+  /// keeps anything.
+  ///
+  /// - **On a chat:** another live terminal for the chat its `command.chat`
+  ///   names, while the chat's own runs: the chat keeps its own.
+  /// - **On a session:** a live terminal reporting a session
+  ///   (`command.session`) that a live terminal of another chat had first,
+  ///   whatever the chats: that chat keeps it.
+  int? _secondFor(HcTerminal terminal) {
+    final chatId = chatIdOf(terminal);
+    if (chatId == null || !_chats.containsKey(chatId)) return null;
+    if (_secondOnChat(terminal)) return chatId;
+    final session = terminal.labels['command.session'];
+    if (session == null || !terminal.live) return null;
+    final since = _sessionSince(terminal, session);
+    for (final other in gateway.terminals.values) {
+      final otherChat = chatIdOf(other);
+      if (other.address == terminal.address ||
+          !other.live ||
+          other.labels['command.session'] != session ||
+          otherChat == null ||
+          otherChat == chatId ||
+          !_chats.containsKey(otherChat) ||
+          _secondOnChat(other)) {
+        continue;
+      }
+      final first = _sessionSince(other, session);
+      if (first.at < since.at ||
+          (first.at == since.at && first.seq < since.seq)) {
+        return otherChat;
+      }
+    }
+    return null;
+  }
+
+  /// Whether [terminal] is a second one on its chat: the chat's own is
+  /// another, and runs.
+  bool _secondOnChat(HcTerminal terminal) {
+    final own = _chats[chatIdOf(terminal)]?.hcAddress;
+    return own != null &&
+        own != terminal.address &&
+        (gateway.terminals[own]?.live ?? false);
+  }
+
+  /// When [terminal] took [session], to tell which of two had it first:
+  /// the time its SessionStart hook wrote in `command.s.<session>`, else
+  /// when this server first saw it report the session; then the order this
+  /// server first saw them in.
+  ({int at, int seq}) _sessionSince(HcTerminal terminal, String session) {
+    var seen = _sessionSeen[terminal.address];
+    if (seen == null || seen.session != session) {
+      seen = (
+        session: session,
+        at: DateTime.now().millisecondsSinceEpoch,
+        seq: _sessionSeq++,
+      );
+      _sessionSeen[terminal.address] = seen;
+    }
+    final hook = terminal.labels['command.s.$session'];
+    int? hookAt;
+    if (hook != null) {
+      try {
+        if (jsonDecode(hook) case {'at': final int at}) hookAt = at;
+      } on FormatException {
+        // A label the hook didn't write: when this server saw it.
+      }
+    }
+    return (at: hookAt ?? seen.at, seq: seen.seq);
+  }
+
+  /// Never two agents on one chat or session (§8.5): leaves each second
+  /// one hc reports out of the fleet, and stops it while it runs.
+  void _stopSeconds() {
+    for (final terminal in gateway.terminals.values.toList()) {
+      if (_secondFor(terminal) case final keeper?) _keep(terminal, keeper);
+    }
+  }
+
+  /// [_stopSeconds] for the live terminals other than [besides] that report
+  /// [session].
+  void _stopSecondsOn(String session, {required String besides}) {
+    for (final terminal in gateway.terminals.values.toList()) {
+      if (terminal.address == besides ||
+          !terminal.live ||
+          terminal.labels['command.session'] != session) {
+        continue;
+      }
+      if (_secondFor(terminal) case final keeper?) _keep(terminal, keeper);
+    }
+  }
+
+  /// [keeper]'s chat keeps its own agent, or the session, over [terminal],
+  /// a second one: [terminal] leaves the fleet, the chat's own view going to
+  /// the apps again, and while it runs it is stopped, once, [terminal]'s
+  /// chat told who keeps it. A second on the chat is removed as Stop does;
+  /// one on the session, another chat's own agent, is ended, and its chat
+  /// with it.
+  void _keep(HcTerminal terminal, int keeper) {
+    final address = terminal.address;
+    if (_views.containsKey(address)) {
+      _drop(address);
+      if (_views[_chats[keeper]?.hcAddress] case final view?) {
+        _fleet.add(FleetEvent(kind: FleetEventKind.changed, agent: view));
+      }
+    }
+    if (!terminal.live || !_stoppingSeconds.add(address)) return;
+    // A second is always a known chat's terminal.
+    final chatId = chatIdOf(terminal) ?? keeper;
+    _log(
+      '$address is a second agent on chat $keeper or its session: '
+      'stopping it',
+    );
+    _tell(
+      null,
+      chatId,
+      'second',
+      chatId == keeper
+          ? 'A second agent started on this session and was stopped: this '
+                'chat keeps its own'
+          : 'A second agent started on this session and was stopped: chat '
+                '$keeper keeps the session',
+    );
+    unawaited(() async {
+      try {
+        var now = await gateway.kill(address);
+        // A second on a session is its own chat's agent: that chat ends,
+        // its terminal kept as an ended agent's is. One on a chat is no
+        // chat's own, and goes.
+        if (chatId != keeper) return;
+        final deadline = _now().add(stopWait);
+        while (now.live && _now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          now = await gateway.get(address);
+        }
+        await gateway.rm(address);
+      } on Object catch (error) {
+        _log('could not stop $address, a second agent: $error');
+        // Its next change tries again.
+        _stoppingSeconds.remove(address);
+      }
+    }());
   }
 
   /// Puts [terminal]'s view in the fleet, telling the apps if it changed.
@@ -1192,6 +1645,15 @@ final class AgentService {
         );
       }
       return null;
+    }
+    if (_secondFor(terminal) case final keeper?) {
+      _keep(terminal, keeper);
+      return null;
+    }
+    // It may have had its session first, though it reports it later: every
+    // other of the app's terminals on it is then the second.
+    if (terminal.labels['command.session'] case final session?) {
+      _stopSecondsOn(session, besides: terminal.address);
     }
     unawaited(_adopt(terminal));
     _watchReadiness(terminal);
@@ -1323,4 +1785,31 @@ final class AgentService {
 
   static bool _same(AgentView a, AgentView b) =>
       jsonEncode(a.toJson()) == jsonEncode(b.toJson());
+}
+
+/// What a bring-in comes to (§8.5).
+sealed class _BringIn {}
+
+/// A session no chat holds, coming in to a new chat: its transcript, and
+/// the run that names it outside, to stop first.
+final class _Coming extends _BringIn {
+  _Coming(this.found, this.run);
+
+  final FoundSession found;
+  final ClaudeRun? run;
+}
+
+/// A session whose chat's agent runs it already.
+final class _AlreadyIn extends _BringIn {
+  _AlreadyIn(this.agent);
+
+  final AgentView agent;
+}
+
+/// A session whose chat's launch is stuck: hc never answered it and
+/// nothing tells it ran.
+final class _Stuck extends _BringIn {
+  _Stuck(this.chat);
+
+  final Chat chat;
 }

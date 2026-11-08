@@ -126,10 +126,10 @@ void main() {
         result = await bringIn([folder, brought, '--model', 'haiku']);
       });
 
-      test('then it prints the new chat\'s id.', () {
+      test('then it says it brought it in, naming the new chat.', () {
         expect(
           result.stdout,
-          matches(RegExp(r'^chat \d+\n$')),
+          matches(RegExp(r'^brought in \(chat \d+\)\n$')),
           reason: '${result.stderr}',
         );
       });
@@ -148,6 +148,36 @@ void main() {
           brought,
         ]);
         expect(run['cwd'], folder);
+      });
+
+      group('and brings it in again while its agent runs,', () {
+        late ProcessResult again;
+        late int runs;
+
+        setUpAll(() async {
+          final before = core.calls.where((c) => c.$1 == 'terminal.run');
+          final runsBefore = before.length;
+          again = await bringIn([folder, brought]);
+          runs =
+              core.calls.where((c) => c.$1 == 'terminal.run').length -
+              runsBefore;
+        });
+
+        test('then it says it is already in, naming the same chat.', () {
+          final chat = RegExp(
+            r'\(chat (\d+)\)',
+          ).firstMatch(result.stdout as String)![1];
+
+          expect(
+            (again.stdout, again.exitCode),
+            ('already in (chat $chat)\n', 0),
+            reason: '${again.stderr}',
+          );
+        });
+
+        test('then hc ran nothing more.', () {
+          expect(runs, 0);
+        });
       });
     });
 

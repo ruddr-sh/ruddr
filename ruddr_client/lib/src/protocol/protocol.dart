@@ -23,6 +23,8 @@ import 'agents/agent_status_view.dart' as _i78drb9x;
 import 'agents/agent_stop.dart' as _iezswjo8;
 import 'agents/agent_view.dart' as _i7toboks;
 import 'agents/approval_request.dart' as _ivp3ei8d;
+import 'agents/bring_in_outcome.dart' as _ixn6xgka;
+import 'agents/bring_in_result.dart' as _i1cj2i24;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
 import 'agents/launch_request.dart' as _i6r409nh;
@@ -50,6 +52,8 @@ export 'agents/agent_status_view.dart';
 export 'agents/agent_stop.dart';
 export 'agents/agent_view.dart';
 export 'agents/approval_request.dart';
+export 'agents/bring_in_outcome.dart';
+export 'agents/bring_in_result.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
 export 'agents/launch_request.dart';
@@ -92,6 +96,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iezswjo8.AgentStop>,
           _isc.getType<_i7toboks.AgentView>,
           _isc.getType<_ivp3ei8d.ApprovalRequest>,
+          _isc.getType<_ixn6xgka.BringInOutcome>,
+          _isc.getType<_i1cj2i24.BringInResult>,
           _isc.getType<_i05vqdbu.FleetEvent>,
           _isc.getType<_ibwbjfb4.FleetEventKind>,
           _isc.getType<_i6r409nh.LaunchRequest>,
@@ -119,6 +125,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iezswjo8.AgentStop?>,
           _isc.getType<_i7toboks.AgentView?>,
           _isc.getType<_ivp3ei8d.ApprovalRequest?>,
+          _isc.getType<_ixn6xgka.BringInOutcome?>,
+          _isc.getType<_i1cj2i24.BringInResult?>,
           _isc.getType<_i05vqdbu.FleetEvent?>,
           _isc.getType<_ibwbjfb4.FleetEventKind?>,
           _isc.getType<_i6r409nh.LaunchRequest?>,
@@ -160,6 +168,8 @@ class Protocol extends _isc.SerializationManager
           'AgentStop',
           'AgentView',
           'ApprovalRequest',
+          'BringInOutcome',
+          'BringInResult',
           'FleetEvent',
           'FleetEventKind',
           'LaunchRequest',
@@ -231,6 +241,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ivp3ei8d.ApprovalRequest) {
       return _ivp3ei8d.ApprovalRequest.fromJson(data) as T;
+    }
+    if (t == _ixn6xgka.BringInOutcome) {
+      return _ixn6xgka.BringInOutcome.fromJson(data) as T;
+    }
+    if (t == _i1cj2i24.BringInResult) {
+      return _i1cj2i24.BringInResult.fromJson(data) as T;
     }
     if (t == _i05vqdbu.FleetEvent) {
       return _i05vqdbu.FleetEvent.fromJson(data) as T;
@@ -315,6 +331,14 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_ivp3ei8d.ApprovalRequest?>()) {
       return (data != null ? _ivp3ei8d.ApprovalRequest.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ixn6xgka.BringInOutcome?>()) {
+      return (data != null ? _ixn6xgka.BringInOutcome.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i1cj2i24.BringInResult?>()) {
+      return (data != null ? _i1cj2i24.BringInResult.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i05vqdbu.FleetEvent?>()) {
@@ -464,6 +488,8 @@ class Protocol extends _isc.SerializationManager
       _iezswjo8.AgentStop => 'AgentStop',
       _i7toboks.AgentView => 'AgentView',
       _ivp3ei8d.ApprovalRequest => 'ApprovalRequest',
+      _ixn6xgka.BringInOutcome => 'BringInOutcome',
+      _i1cj2i24.BringInResult => 'BringInResult',
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
@@ -514,6 +540,10 @@ class Protocol extends _isc.SerializationManager
         return 'AgentView';
       case _ivp3ei8d.ApprovalRequest():
         return 'ApprovalRequest';
+      case _ixn6xgka.BringInOutcome():
+        return 'BringInOutcome';
+      case _i1cj2i24.BringInResult():
+        return 'BringInResult';
       case _i05vqdbu.FleetEvent():
         return 'FleetEvent';
       case _ibwbjfb4.FleetEventKind():
@@ -586,6 +616,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ApprovalRequest') {
       return deserialize<_ivp3ei8d.ApprovalRequest>(data['data']);
+    }
+    if (dataClassName == 'BringInOutcome') {
+      return deserialize<_ixn6xgka.BringInOutcome>(data['data']);
+    }
+    if (dataClassName == 'BringInResult') {
+      return deserialize<_i1cj2i24.BringInResult>(data['data']);
     }
     if (dataClassName == 'FleetEvent') {
       return deserialize<_i05vqdbu.FleetEvent>(data['data']);

@@ -1,0 +1,91 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+/// Whether clicks and taps reach a view: only while the gate is [open]. As it
+/// closes, a press under way in the view comes to nothing. What the view
+/// shows elsewhere, such as a popover's menu or sheet in the overlay, goes by
+/// the same gate ([around]).
+class PointerGate {
+  var _open = true;
+
+  /// The pointers pressed in what the gate guards, which it lets go of as it
+  /// closes.
+  final _pressed = <int>{};
+
+  bool get open => _open;
+
+  /// Opens the gate or, as its view starts to leave, closes it: a click or
+  /// tap that comes after reaches nothing it guards, and a press under way
+  /// in it is cancelled, so that its tap never fires.
+  set open(bool value) {
+    _open = value;
+    if (value) return;
+    _pressed.forEach(GestureBinding.instance.cancelPointer);
+    _pressed.clear();
+  }
+
+  /// [child] under the gate, asked as each pointer goes down.
+  Widget guard(Widget child) => _PointerWhile(
+    takes: () => _open,
+    child: Listener(
+      // Every press in it, also one that a control's enlarged touch target
+      // takes from beside the control, straight to the control.
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) => _pressed.add(event.pointer),
+      onPointerUp: (event) => _pressed.remove(event.pointer),
+      onPointerCancel: (event) => _pressed.remove(event.pointer),
+      child: child,
+    ),
+  );
+
+  /// [child], which a view above [context] shows outside its own subtree, as
+  /// a popover's panel in the overlay, under that view's gate, if it has one.
+  /// The gate hears every press within [child], so [child] is what the view
+  /// shows and nothing around it: a menu's panel, not the box as wide as the
+  /// window that places it.
+  static Widget around(BuildContext context, Widget child) =>
+      switch (context.getInheritedWidgetOfExactType<PointerGateScope>()) {
+        final scope? => scope.gate.guard(child),
+        null => child,
+      };
+}
+
+/// Makes [gate] the gate of what [child] shows elsewhere ([PointerGate.around]).
+class PointerGateScope extends InheritedWidget {
+  const PointerGateScope({super.key, required this.gate, required super.child});
+
+  final PointerGate gate;
+
+  @override
+  bool updateShouldNotify(PointerGateScope oldWidget) =>
+      !identical(gate, oldWidget.gate);
+}
+
+/// Lets a click or tap reach its child only while [takes] says so, which it
+/// asks as each comes.
+class _PointerWhile extends SingleChildRenderObjectWidget {
+  const _PointerWhile({required this.takes, super.child});
+
+  final bool Function() takes;
+
+  @override
+  _RenderPointerWhile createRenderObject(BuildContext context) =>
+      _RenderPointerWhile(takes);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPointerWhile renderObject,
+  ) => renderObject.takes = takes;
+}
+
+class _RenderPointerWhile extends RenderProxyBox {
+  _RenderPointerWhile(this.takes);
+
+  bool Function() takes;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      takes() && super.hitTest(result, position: position);
+}

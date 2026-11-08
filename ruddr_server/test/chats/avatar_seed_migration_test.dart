@@ -101,7 +101,7 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
         test(
           'then the migrated columns agree with a fresh generated schema.',
           () {
-            expect(columns, expectedColumns);
+            expect(columns, expectedColumns, reason: output);
           },
         );
 
@@ -115,6 +115,7 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
             expect(
               seeds,
               '${ids[0]}|chat ${ids[0]}\n${ids[1]}|chat ${ids[1]}\n',
+              reason: output,
             );
           },
         );
@@ -190,6 +191,10 @@ Future<(int, String)> _startAndStop(String directory) async {
         await response.drain<void>();
         readyz = response.statusCode;
       } on SocketException {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      } on HttpException {
+        // A server still starting can take the connection and close it
+        // before it answers.
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
     }

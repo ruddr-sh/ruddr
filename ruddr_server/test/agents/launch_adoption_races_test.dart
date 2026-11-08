@@ -185,10 +185,15 @@ void main() {
             await pending;
             appearance.fire();
             final id = agents.chats.keys.reduce((a, b) => a > b ? a : b);
-            saved = (await eventually(
-              () => row(id),
-              (value) => value?.endedAt != null,
-            ))!;
+            // The list's row, as the tests read it: a chat's end shows only
+            // once its row is written (SPEC §12.3), so the row can land
+            // before the list hears of it.
+            await until(
+              () => list.rows.any(
+                (value) => value.chatId == id && value.stopped != null,
+              ),
+            );
+            saved = (await row(id))!;
             rows = List.of(list.rows);
           });
 

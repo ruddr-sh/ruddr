@@ -19,6 +19,8 @@ import 'package:command_server/src/generated/agents/agent_session.dart'
     as _ig0kdj1f;
 import 'package:command_server/src/generated/agents/agent_view.dart'
     as _il5qgntz;
+import 'package:command_server/src/generated/agents/bring_in_result.dart'
+    as _ikuefu3m;
 import 'package:command_server/src/generated/agents/fleet_event.dart'
     as _iuyo31dr;
 import 'package:command_server/src/generated/agents/launch_request.dart'
@@ -269,6 +271,37 @@ class _AgentsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_il5qgntz.AgentView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ikuefu3m.BringInResult> bringIn(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ie3a2n03.LaunchRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'bringIn',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'bringIn',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ikuefu3m.BringInResult>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

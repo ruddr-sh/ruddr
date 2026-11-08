@@ -12,6 +12,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'glyph.dart';
+import 'pointer_gate.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
 
@@ -226,7 +227,14 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
                   child: ScaleTransition(
                     scale: _growing,
                     alignment: Alignment.topLeft,
-                    child: widget.panel(context, _close),
+                    // The menu takes clicks only while the view of its
+                    // control does: a leaving chat's menu takes none. Its
+                    // gate is the panel's, as large as it is drawn, since
+                    // the follower around it spans the window.
+                    child: PointerGate.around(
+                      context,
+                      widget.panel(context, _close),
+                    ),
                   ),
                 ),
               ),
@@ -394,6 +402,10 @@ class _SheetRoute extends PopupRoute<void> {
   CapturedThemes? _themes;
   Widget? _panel;
 
+  /// The gate of the view that opened it, as last found while what opened it
+  /// was there.
+  PointerGate? _gate;
+
   var _gone = false;
 
   /// The scrim a sheet that needs more room than it has leaves above it,
@@ -554,6 +566,18 @@ class _SheetRoute extends PopupRoute<void> {
     return _themes?.wrap(child) ?? child;
   }
 
+  /// [child] under the gate of the view that opened it: the sheet and its
+  /// scrim take taps only while that view does, so a leaving chat's take
+  /// none ([PointerGate.around]).
+  Widget _gated(Widget child) {
+    if (_popover case final popover? when popover.mounted) {
+      _gate = popover.context
+          .getInheritedWidgetOfExactType<PointerGateScope>()
+          ?.gate;
+    }
+    return _gate?.guard(child) ?? child;
+  }
+
   Widget _buildPanel(BuildContext context) {
     if (_popover case final popover? when popover.mounted) {
       _panel = popover.widget.panel(context, _close);
@@ -567,18 +591,21 @@ class _SheetRoute extends PopupRoute<void> {
       builder: (context) {
         final scrim = Palette.of(context).scrim;
         final animation = this.animation!;
-        // Going back down, it lets a tap through to what is under it.
+        // Going back down, it lets a tap through to what is under it, and
+        // its gate, inside, hears none.
         return ListenableBuilder(
           listenable: animation,
           builder: (context, barrier) => IgnorePointer(
             ignoring: !animation.isForwardOrCompleted,
             child: barrier,
           ),
-          child: AnimatedModalBarrier(
-            color: animation.drive(
-              ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
+          child: _gated(
+            AnimatedModalBarrier(
+              color: animation.drive(
+                ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
+              ),
+              onDismiss: _close,
             ),
-            onDismiss: _close,
           ),
         );
       },
@@ -637,49 +664,54 @@ class _SheetPageState extends State<_SheetPage> {
         },
         child: Semantics(
           container: true,
-          // The screen it spans, under a window's title bar when one stands
-          // above the screen.
-          child: LayoutBuilder(
-            builder: (context, screen) {
-              // The room above the keyboard and under the system's bar, less
-              // the gap, which a panel taller than it scrolls in, as
-              // MenuPanel does.
-              final room = math.max(
-                0.0,
-                screen.maxHeight -
-                    keyboard -
-                    MediaQuery.paddingOf(context).top -
-                    _SheetRoute._gap,
-              );
-              return Stack(
-                children: [
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: keyboard,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: room),
-                      child: SlideTransition(
-                        position: _rising,
-                        child: GestureDetector(
-                          onVerticalDragUpdate: (details) =>
-                              route.follow(details.primaryDelta!),
-                          onVerticalDragEnd: (details) =>
-                              route.let(details.velocity.pixelsPerSecond.dy),
-                          child: _Sheet(
-                            scroll: route._scroll,
-                            child: KeyedSubtree(
-                              key: route._sheet,
-                              child: route._buildPanel(context),
+          // The sheet takes taps only while the view of its control does, as
+          // its scrim does. Going down, its route takes none, and its gate
+          // hears none.
+          child: route._gated(
+            // The screen it spans, under a window's title bar when one
+            // stands above the screen.
+            LayoutBuilder(
+              builder: (context, screen) {
+                // The room above the keyboard and under the system's bar, less
+                // the gap, which a panel taller than it scrolls in, as
+                // MenuPanel does.
+                final room = math.max(
+                  0.0,
+                  screen.maxHeight -
+                      keyboard -
+                      MediaQuery.paddingOf(context).top -
+                      _SheetRoute._gap,
+                );
+                return Stack(
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: keyboard,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: room),
+                        child: SlideTransition(
+                          position: _rising,
+                          child: GestureDetector(
+                            onVerticalDragUpdate: (details) =>
+                                route.follow(details.primaryDelta!),
+                            onVerticalDragEnd: (details) =>
+                                route.let(details.velocity.pixelsPerSecond.dy),
+                            child: _Sheet(
+                              scroll: route._scroll,
+                              child: KeyedSubtree(
+                                key: route._sheet,
+                                child: route._buildPanel(context),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),

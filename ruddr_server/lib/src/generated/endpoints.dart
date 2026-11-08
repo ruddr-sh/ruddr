@@ -72,6 +72,25 @@ class Endpoints extends _is.EndpointDispatch {
                     params['request'],
                   ),
         ),
+        'bringIn': _is.MethodConnector(
+          name: 'bringIn',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_ie3a2n03.LaunchRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).bringIn(
+                    session,
+                    params['request'],
+                  ),
+        ),
         'sessions': _is.MethodConnector(
           name: 'sessions',
           params: {

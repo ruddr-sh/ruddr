@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:command_client/command_client.dart' as wire;
 import 'package:command_flutter/src/backend/reconnecting.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,11 +31,52 @@ class Openings {
   }
 }
 
+/// A server the stream's openings reach, which goes away and listens again
+/// on the test's fake time.
+class Server {
+  Server(this.clock);
+
+  /// The test's fake time.
+  final Clock clock;
+
+  var listening = true;
+
+  /// When each opening came, whether the server listened or not.
+  final tries = <DateTime>[];
+
+  /// How many openings it took while it listened.
+  var opened = 0;
+
+  StreamController<int>? _open;
+
+  Stream<int> open() {
+    tries.add(clock.now());
+    if (!listening) return Stream.error(const wire.WebSocketClosedException());
+    opened++;
+    final stream = _open = StreamController<int>();
+    return stream.stream;
+  }
+
+  /// Goes away: the stream open now drops, as a closed WebSocket does, and
+  /// each opening fails until it listens again.
+  void goAway() {
+    listening = false;
+    _open?.addError(const wire.WebSocketClosedException());
+    unawaited(_open?.close());
+  }
+}
+
 void main() {
   test('Given the first try after a drop, '
       'when the app asks how long to wait, '
       'then it is half a second.', () {
     expect(backoff(0), const Duration(milliseconds: 500));
+  });
+
+  test('Given the third try in a row, '
+      'when the app asks how long to wait, '
+      'then it is two seconds.', () {
+    expect(backoff(2), const Duration(seconds: 2));
   });
 
   test('Given the fourth try in a row, '
@@ -43,11 +85,61 @@ void main() {
     expect(backoff(3), const Duration(seconds: 4));
   });
 
+  test('Given the fifth try in a row, '
+      'when the app asks how long to wait, '
+      'then it is still four seconds.', () {
+    expect(backoff(4), const Duration(seconds: 4));
+  });
+
   test('Given the twentieth try in a row, '
       'when the app asks how long to wait, '
-      'then it is half a minute.', () {
-    expect(backoff(19), const Duration(seconds: 30));
+      'then it is still four seconds.', () {
+    expect(backoff(19), const Duration(seconds: 4));
   });
+
+  testWidgets('Given the server away for 20 s after the stream dropped, '
+      'when it listens again, '
+      'then the stream is open again within 4 s.', (tester) async {
+    final server = Server(tester.binding.clock);
+    final listening = reconnecting(server.open).listen((_) {});
+    await tester.pump();
+    server.goAway();
+    await tester.pump(const Duration(seconds: 20));
+
+    server.listening = true;
+    await tester.pump(const Duration(seconds: 4));
+    final opened = server.opened;
+    unawaited(listening.cancel());
+    await tester.pump();
+
+    expect(opened, 2);
+  });
+
+  testWidgets(
+    'Given the server away for 2 minutes after the stream dropped, '
+    'when it listens again, '
+    'then the app tried at most 4 s apart and the stream is open again within 4 s.',
+    (tester) async {
+      final server = Server(tester.binding.clock);
+      final listening = reconnecting(server.open).listen((_) {});
+      await tester.pump();
+      server.goAway();
+      await tester.pump(const Duration(minutes: 2));
+
+      server.listening = true;
+      await tester.pump(const Duration(seconds: 4));
+      final tries = server.tries;
+      final opened = server.opened;
+      unawaited(listening.cancel());
+      await tester.pump();
+
+      expect([
+        for (var each = 1; each < tries.length; each++)
+          tries[each].difference(tries[each - 1]),
+      ], everyElement(lessThanOrEqualTo(const Duration(seconds: 4))));
+      expect(opened, 2);
+    },
+  );
 
   group('Given a stream that reconnects,', () {
     late Openings openings;

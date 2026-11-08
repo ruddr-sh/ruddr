@@ -17,7 +17,7 @@ import '../widgets/popover.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
 import 'empty_states.dart';
-import 'keyboard_while_shown.dart';
+import 'input_while_shown.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'screen_view.dart';
@@ -163,9 +163,10 @@ class _ChatView extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final draft = this.draft;
-    // Nothing typed reaches its chat once it leaves: for another chat or a
-    // new one, for its agent's screen, or as its chat goes from the list.
-    return KeyboardWhileShown(
+    // Nothing typed or clicked reaches its chat once it leaves: for another
+    // chat or a new one, for its agent's screen, as its chat goes from the
+    // list, or as its view takes its new chat's key.
+    return InputWhileShown(
       shows: (ref) => chatAreaShows(ref, known),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

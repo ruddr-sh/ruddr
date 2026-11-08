@@ -4,13 +4,13 @@ import 'package:command_client/command_client.dart' as wire;
 
 /// How long the app waits before it opens a dropped stream again, after
 /// [attempt] tries in a row that brought nothing: half a second, doubling to
-/// half a minute (SPEC §12.4).
+/// 4 s, where it stays, so that a stream is back within 4 s of the server
+/// listening again, however long it was away (SPEC §12.4).
 Duration backoff(int attempt) {
   const first = Duration(milliseconds: 500);
-  const longest = Duration(seconds: 30);
-  if (attempt >= 6) return longest;
-  final wait = first * (1 << attempt);
-  return wait > longest ? longest : wait;
+  const longest = Duration(seconds: 4);
+  if (attempt >= 3) return longest;
+  return first * (1 << attempt);
 }
 
 /// The events of what [open] opens, opened again each time it ends, as when

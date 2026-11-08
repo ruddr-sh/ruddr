@@ -27,10 +27,52 @@ Finder groundOf(String text) => find.descendant(
 Rect bubbleRect(WidgetTester tester, String text) =>
     tester.getRect(groundOf(text));
 
-/// The colour the bubble that holds [text] is drawn on.
-Color groundColour(WidgetTester tester, String text) =>
-    (tester.widget<DecoratedBox>(groundOf(text)).decoration as BoxDecoration)
-        .color!;
+/// How much of a message waiting in the agent's queue shows, its ground and
+/// words alike: the shell page's `.pending .bubble`.
+const queuedDim = .45;
+
+/// [colour] as a message waiting in the agent's queue shows it.
+Color dimmed(Color colour) => colour.withValues(alpha: colour.a * queuedDim);
+
+/// [colour] as what [finder] finds in a bubble shows it, through each fade
+/// between it and its bubble.
+Color _asShown(WidgetTester tester, Finder finder, Color colour) {
+  var shows = 1.0;
+  tester.element(finder).visitAncestorElements((ancestor) {
+    switch (ancestor.widget) {
+      case Opacity(:final opacity):
+        shows *= opacity;
+      case FadeTransition(:final opacity):
+        shows *= opacity.value;
+      case BubbleView():
+        return false;
+    }
+    return true;
+  });
+  return colour.withValues(alpha: colour.a * shows);
+}
+
+/// The colour the bubble that holds [text] is drawn on, as it shows.
+Color groundColour(WidgetTester tester, String text) => _asShown(
+  tester,
+  groundOf(text),
+  (tester.widget<DecoratedBox>(groundOf(text)).decoration as BoxDecoration)
+      .color!,
+);
+
+/// The colour the words of the bubble that holds [text] are drawn in, as
+/// they show.
+Color wordsColour(WidgetTester tester, String text) {
+  final words = find.descendant(
+    of: inThread(text),
+    matching: find.byType(RichText),
+  );
+  return _asShown(
+    tester,
+    words,
+    tester.widget<RichText>(words).text.style!.color!,
+  );
+}
 
 /// How tall the piece of the thread that holds [text] shows as it opens or
 /// as what is under its bubble folds.
@@ -166,32 +208,34 @@ void main() {
       ]);
     });
 
-    testWidgets(
-      'when you send a message, '
-      'then it waits on no ground, Queued with Interrupt and send under it.',
-      (tester) async {
-        final backend = FakeBackend(
-          chats: ChatState.chats,
-          threads: {
-            ChatState.designPages.id: [asked('Draw the Projects view.')],
-          },
-        );
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.designPages.id);
+    testWidgets('when you send a message, '
+        'then it waits dimmed, Queued with Interrupt and send under it.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [asked('Draw the Projects view.')],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
 
-        await sendFromComposer(tester, 'And the same in dark theme.');
-        await deliver(tester);
-        await tester.pump(motionLimit);
+      await sendFromComposer(tester, 'And the same in dark theme.');
+      await deliver(tester);
+      await tester.pump(motionLimit);
 
-        final bubble = bubbleRect(tester, 'And the same in dark theme.');
-        expect(groundColour(tester, 'And the same in dark theme.').a, 0);
-        expect(find.textContaining('Queued · '), findsOneWidget);
-        expect(
-          tester.getRect(find.text('Interrupt and send')).top,
-          greaterThanOrEqualTo(bubble.bottom),
-        );
-      },
-    );
+      final bubble = bubbleRect(tester, 'And the same in dark theme.');
+      expect(
+        groundColour(tester, 'And the same in dark theme.'),
+        dimmed(Palette.light.me),
+      );
+      expect(find.textContaining('Queued · '), findsOneWidget);
+      expect(
+        tester.getRect(find.text('Interrupt and send')).top,
+        greaterThanOrEqualTo(bubble.bottom),
+      );
+    });
 
     testWidgets('when you send a message and the agent goes on, '
         'then your message waits at the end.', (tester) async {
@@ -322,7 +366,7 @@ void main() {
     });
 
     testWidgets('when the agent takes it, '
-        'then Queued starts folding away as its ground fills in.', (
+        'then Queued starts folding away as it comes up to full.', (
       tester,
     ) async {
       final backend = FakeBackend(
@@ -375,7 +419,7 @@ void main() {
     });
 
     testWidgets('when the agent takes it, '
-        'then within motion.md\'s limit Queued is gone and its ground is in.', (
+        'then within motion.md\'s limit Queued is gone and it shows in full.', (
       tester,
     ) async {
       final backend = FakeBackend(
@@ -669,9 +713,7 @@ void main() {
 
   testWidgets('Given reduced motion and your message queued in Design pages, '
       'when the agent takes it, '
-      'then the next frame shows it on its ground without Queued.', (
-    tester,
-  ) async {
+      'then the next frame shows it in full without Queued.', (tester) async {
     setReducedMotion(tester);
     final backend = FakeBackend(
       chats: ChatState.chats,

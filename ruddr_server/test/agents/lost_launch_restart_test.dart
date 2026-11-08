@@ -94,7 +94,8 @@ void main() {
           });
 
           group(
-            'when the server restarts before hc reports the launch and the session is brought in again,',
+            'when the server restarts before hc reports the launch and the session is brought in again, '
+            'and hc then runs the first launch,',
             () {
               late AgentService restarted;
               late List<AgentSession> offered;
@@ -119,7 +120,14 @@ void main() {
                     ),
                   ),
                 );
-                normal('terminal.run', firstRun);
+                final late =
+                    (normal('terminal.run', firstRun) as Map)['address'];
+                await until(
+                  () => core.calls.any(
+                    (call) =>
+                        call.$1 == 'terminal.rm' && call.$2['terminal'] == late,
+                  ),
+                );
                 await until(() => restarted.agentOf(chatId)?.live ?? false);
                 writers = [
                   for (final agent in restarted.agents.values)
@@ -136,15 +144,15 @@ void main() {
               );
 
               test(
-                'then the retry is refused and only the original writer runs.',
+                'then the retry launches it again in that chat, and one agent runs the session.',
                 () {
                   expect(writers, [chatId]);
                   expect(
                     retry,
-                    isA<AgentException>().having(
-                      (e) => e.kind,
-                      'kind',
-                      AgentErrorKind.invalid,
+                    isA<AgentView>().having(
+                      (agent) => agent.chatId,
+                      'chatId',
+                      chatId,
                     ),
                   );
                 },
