@@ -208,8 +208,8 @@ class EndpointChat extends _isc.EndpointRef {
       );
 }
 
-/// The rail's rows (SPEC §12.3), and the chats' names (§19). Errors are
-/// [AgentException]s.
+/// The rail's rows (SPEC §12.3), the chats' names (§19), and their
+/// compaction (§22). Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointChats extends _isc.EndpointRef {
   EndpointChats(_isc.EndpointCaller caller) : super(caller);
@@ -241,6 +241,30 @@ class EndpointChats extends _isc.EndpointRef {
     {
       'chatId': chatId,
       'name': name,
+    },
+  );
+
+  /// Compacts chat [chatId]'s agent: `/compact` goes in once its turn has
+  /// ended and nothing waits, at once when that is so already. Its line
+  /// shows you as the cause.
+  _ida.Future<void> compact(int chatId) => caller.callServerEndpoint<void>(
+    'chats',
+    'compact',
+    {'chatId': chatId},
+  );
+
+  /// Turns the idle rule on or off for chat [chatId]: whether the server
+  /// compacts its agent after 50 idle minutes with a context over 150k
+  /// tokens. The last call wins.
+  _ida.Future<void> setAutoCompact(
+    int chatId,
+    bool on,
+  ) => caller.callServerEndpoint<void>(
+    'chats',
+    'setAutoCompact',
+    {
+      'chatId': chatId,
+      'on': on,
     },
   );
 }

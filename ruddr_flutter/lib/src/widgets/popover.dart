@@ -41,6 +41,7 @@ class Popover extends StatefulWidget {
     required this.panel,
     this.gap = 6,
     this.openOn,
+    this.over = false,
   });
 
   /// The control, given what opens and closes the popover.
@@ -51,6 +52,12 @@ class Popover extends StatefulWidget {
 
   /// The room between the control and what floats under it.
   final double gap;
+
+  /// Whether it floats over the control instead, its right edge on the
+  /// control's, as from a control at the window's foot such as the
+  /// composer's: it grows from there and folds back into it, and keeps
+  /// under the system's bar at the screen's top.
+  final bool over;
 
   /// What opens it when it changes, as something asks you what the control
   /// sets.
@@ -202,6 +209,29 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     // The sheet, a route built apart from here, comes again after this
     // frame with what it shows.
     _sheet?.refresh(_motion);
+    final anchor = TapRegion(
+      groupId: this,
+      child: widget.anchor(context, _toggle),
+    );
+    if (widget.over) {
+      // Laid out from where the control is, rather than following it as a
+      // layer does, so that what it holds can float tips of its own.
+      return OverlayPortal.overlayChildLayoutBuilder(
+        controller: _portal,
+        overlayChildBuilder: (context, info) => CustomSingleChildLayout(
+          delegate: _OverControl(
+            control: MatrixUtils.transformRect(
+              info.childPaintTransform,
+              Offset.zero & info.childSize,
+            ),
+            gap: widget.gap,
+            top: MediaQuery.paddingOf(context).top,
+          ),
+          child: _floating(context, from: Alignment.bottomRight),
+        ),
+        child: anchor,
+      );
+    }
     return CompositedTransformTarget(
       link: _link,
       child: OverlayPortal(
@@ -219,32 +249,69 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
                   MediaQuery.sizeOf(context).height -
                   MediaQuery.viewInsetsOf(context).bottom -
                   MediaQuery.paddingOf(context).bottom,
-              child: TapRegion(
-                groupId: this,
-                onTapOutside: (_) => _close(),
-                child: FadeTransition(
-                  opacity: _growing,
-                  child: ScaleTransition(
-                    scale: _growing,
-                    alignment: Alignment.topLeft,
-                    // The menu takes clicks only while the view of its
-                    // control does: a leaving chat's menu takes none. Its
-                    // gate is the panel's, as large as it is drawn, since
-                    // the follower around it spans the window.
-                    child: PointerGate.around(
-                      context,
-                      widget.panel(context, _close),
-                    ),
-                  ),
-                ),
-              ),
+              child: _floating(context, from: Alignment.topLeft),
             ),
           ),
         ),
-        child: TapRegion(groupId: this, child: widget.anchor(context, _toggle)),
+        child: anchor,
       ),
     );
   }
+
+  /// What floats, growing from its corner [from], on the control's side.
+  Widget _floating(BuildContext context, {required Alignment from}) =>
+      TapRegion(
+        groupId: this,
+        onTapOutside: (_) => _close(),
+        child: FadeTransition(
+          opacity: _growing,
+          child: ScaleTransition(
+            scale: _growing,
+            alignment: from,
+            // The menu takes clicks only while the view of its control
+            // does: a leaving chat's menu takes none. Its gate is the
+            // panel's, as large as it is drawn, since what lays it out
+            // spans the window.
+            child: PointerGate.around(context, widget.panel(context, _close)),
+          ),
+        ),
+      );
+}
+
+/// Lays what floats over [control], its right edge on the control's and its
+/// foot [gap] over it, given the room from there to [gap] under [top], the
+/// system's bar at the screen's top: what doesn't fit scrolls (PopPanel).
+class _OverControl extends SingleChildLayoutDelegate {
+  const _OverControl({
+    required this.control,
+    required this.gap,
+    required this.top,
+  });
+
+  /// Where the control is, in the window.
+  final Rect control;
+
+  final double gap;
+  final double top;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        maxWidth: constraints.maxWidth,
+        maxHeight: math.max(0, control.top - gap - top - gap),
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    math.max(0, control.right - childSize.width),
+    control.top - gap - childSize.height,
+  );
+
+  @override
+  bool shouldRelayout(_OverControl oldDelegate) =>
+      oldDelegate.control != control ||
+      oldDelegate.gap != gap ||
+      oldDelegate.top != top;
 }
 
 /// What floats under [control], given no more height than the room from
@@ -899,6 +966,70 @@ class MenuPanel extends StatelessWidget {
       child: DefaultTextStyle.merge(
         style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
         child: items,
+      ),
+    );
+  }
+}
+
+/// A popover's panel (app.css's `.pop`): the surface, outlined and floating
+/// as a menu's, with room around what it holds, each part 8 px from the
+/// next, which scrolls when it needs more room than it has. In the phone's
+/// sheet it spans the screen, which gives it its width, with its top corners
+/// rounded.
+class PopPanel extends StatelessWidget {
+  const PopPanel({super.key, required this.width, required this.children});
+
+  /// Its width, as the page gives it. Its line goes around it, as the page's
+  /// outline does.
+  final double width;
+
+  final List<Widget> children;
+
+  /// How thick its line is.
+  static const _line = 1.0;
+
+  /// The room between its parts.
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final sheet = _Sheet.of(context);
+    final parts = SingleChildScrollView(
+      primary: false,
+      controller: sheet?.scroll,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, part) in children.indexed) ...[
+            if (index > 0) const SizedBox(height: _gap),
+            part,
+          ],
+        ],
+      ),
+    );
+    return Container(
+      width: sheet != null ? null : width + 2 * _line,
+      // In the phone's sheet, its ground runs under the system's bar at the
+      // screen's foot.
+      padding: EdgeInsets.fromLTRB(
+        14,
+        12,
+        14,
+        12 + (sheet != null ? MediaQuery.paddingOf(context).bottom : 0),
+      ),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: sheet != null
+            ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
+            : BorderRadius.circular(Radii.float),
+        border: Border.all(color: palette.line, width: _line),
+        boxShadow: Shadows.float(Theme.of(context).brightness),
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: FontSizes.m, color: palette.ink),
+        child: parts,
       ),
     );
   }

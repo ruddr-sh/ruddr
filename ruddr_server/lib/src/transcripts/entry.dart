@@ -13,13 +13,45 @@ final class Skipped extends TranscriptEntry {
 
 /// A line drawn as [item].
 final class ItemEntry extends TranscriptEntry {
-  const ItemEntry(this.item, {this.transient = false});
+  const ItemEntry(this.item, {this.transient = false, this.context});
 
   final ChatItem item;
 
   /// Drawn only until its call ends ([CallEnded] with its `toolCallId`):
   /// Codex's call lines, whose CommandExecution item carries the result.
   final bool transient;
+
+  /// The agent's context the line tells, as Claude's assistant lines do.
+  final ContextReading? context;
+}
+
+/// The agent's context as a line tells it (SPEC §22): its size in
+/// [tokens], and, when the line names them, the [model] it ran on and the
+/// [window] it is measured against.
+final class ContextReading {
+  const ContextReading({
+    required this.tokens,
+    required this.at,
+    this.model,
+    this.window,
+  });
+
+  final int tokens;
+  final DateTime at;
+
+  /// Claude's model, whose auto-compact window the settings may set.
+  final String? model;
+
+  /// Codex's model window.
+  final int? window;
+}
+
+/// A line that draws nothing and tells the agent's context: Codex's
+/// `token_count`.
+final class ContextEntry extends TranscriptEntry {
+  const ContextEntry(this.reading);
+
+  final ContextReading reading;
 }
 
 /// A call's output that draws nothing itself: it ends the transient item of

@@ -35,6 +35,12 @@ abstract interface class ServerApi {
 
   /// `chats.rename(chatId, name)`.
   Future<void> rename(int chatId, String? name);
+
+  /// `chats.compact(chatId)`.
+  Future<void> compact(int chatId);
+
+  /// `chats.setAutoCompact(chatId, on)`.
+  Future<void> setAutoCompact(int chatId, bool on);
 }
 
 /// The server's endpoints through its generated client.
@@ -87,4 +93,11 @@ class ClientApi implements ServerApi {
   @override
   Future<void> rename(int chatId, String? name) =>
       client.chats.rename(chatId, name);
+
+  @override
+  Future<void> compact(int chatId) => client.chats.compact(chatId);
+
+  @override
+  Future<void> setAutoCompact(int chatId, bool on) =>
+      client.chats.setAutoCompact(chatId, on);
 }

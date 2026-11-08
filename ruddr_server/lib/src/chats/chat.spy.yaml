@@ -50,3 +50,6 @@ fields:
   ### token holds on disk before its agent can call, whichever launch hc
   ### runs. Never sent.
   tokenSecret: String?, scope=serverOnly
+  ### Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
+  ### null for the agent's default, on for Claude and off for Codex.
+  autoCompact: bool?

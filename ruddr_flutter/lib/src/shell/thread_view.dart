@@ -18,6 +18,7 @@ import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'attention.dart';
+import 'context_donut.dart';
 import 'info_run.dart';
 import 'message_text.dart';
 import 'thread_state.dart';
@@ -519,15 +520,14 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             chat: widget.chat,
             now: widget.now,
           ),
+          // Why it ran, and the context it freed, as the page's line says
+          // (the shell page's compaction state, note 4).
           CompactionLine(:final item) => InfoLineRow(
             glyph: Glyphs.compact,
-            // Why it ran, as the page's line says (shell page, compaction).
-            // The idle rule and Pause all, and the context it freed, come
-            // with step 2.
-            what: switch (item.cause) {
-              CompactionCause.you => 'Compacted by you',
-              CompactionCause.fullWindow => 'Compacted as the window filled',
-              null => 'Compacted',
+            what: compactionLabel(item.cause),
+            detail: switch (compactionFigures(item)) {
+              final figures? => InfoDetail.plain(figures),
+              null => null,
             },
           ),
         },

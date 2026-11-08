@@ -9,6 +9,7 @@ import '../transcripts/chat_tail.dart';
 import '../transcripts/pager.dart';
 import '../transcripts/summary.dart';
 import '../transcripts/transcript_service.dart';
+import 'claude_windows.dart';
 
 /// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
 /// marks): every chat with its agent's status, its latest message, when its
@@ -24,11 +25,19 @@ final class ChatList {
   ChatList({
     required this.agents,
     required this.transcripts,
+    this.windows,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
   final AgentService agents;
   final TranscriptService transcripts;
+
+  /// Claude's auto-compact windows, from its settings (§22); none without.
+  final ClaudeWindows? windows;
+
+  /// How long Claude's cache stays warm after a turn's end (§22).
+  static const cacheLife = Duration(hours: 1);
+
   final void Function(String message) _log;
   final _rows = <int, ChatListRow>{};
   final _running = <int, Map<String, ChatItem>>{};
@@ -46,6 +55,9 @@ final class ChatList {
   /// Each chat's agent's latest title, which its row shows while you have
   /// given it no name of yours (§19).
   final _title = <int, String>{};
+
+  /// Each chat's agent's context, from its transcripts (§22).
+  final _context = <int, _Context>{};
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<Chat>? _chatChanges;
@@ -116,6 +128,12 @@ final class ChatList {
     );
     return controller.stream;
   }
+
+  /// [chatId]'s row now, or null.
+  ChatListRow? rowOf(int chatId) => _rows[chatId];
+
+  /// Each row's change, as [watchList] tells it.
+  Stream<ChatListEvent> get changes => _changes.stream;
 
   /// Every row, the most recently active first.
   List<ChatListRow> get rows =>
@@ -189,7 +207,10 @@ final class ChatList {
       _addRow(chat);
       return;
     }
-    final named = row.copyWith(name: _nameOf(chatId));
+    final named = _withContext(
+      chatId,
+      row.copyWith(name: _nameOf(chatId)),
+    );
     // A row with an agent hears of its stop from the fleet.
     _update(
       chatId,
@@ -269,6 +290,13 @@ final class ChatList {
         var next = row;
         for (final item in items) {
           switch (item.kind) {
+            case ChatItemKind.compaction:
+              // What it left, which a later reading tells again (§22).
+              (_context[chatId] ??= _Context()).take(
+                tokens: item.contextAfter,
+                at: item.at,
+              );
+              next = _withContext(chatId, next);
             case ChatItemKind.userText || ChatItemKind.assistantText
                 when !item.queued:
               next = next.copyWith(
@@ -285,9 +313,22 @@ final class ChatList {
         removedIds.forEach(running.remove);
         _update(chatId, next);
         _setRunning(chatId);
-      case TailTurnFinished() || TailSwitched():
+      case TailTurnFinished(:final at):
+        running.clear();
+        (_context[chatId] ??= _Context()).ended(at);
+        _update(chatId, _withContext(chatId, row));
+        _setRunning(chatId);
+      case TailSwitched():
         running.clear();
         _setRunning(chatId);
+      case TailContext(:final reading):
+        (_context[chatId] ??= _Context()).take(
+          tokens: reading.tokens,
+          at: reading.at,
+          model: reading.model,
+          window: reading.window,
+        );
+        _update(chatId, _withContext(chatId, row));
       case TailTitle(:final title):
         _titles[chatId] = (_titles[chatId] ?? 0) + 1;
         _title[chatId] = title;
@@ -295,6 +336,24 @@ final class ChatList {
       case TailWrote(:final at):
         _update(chatId, row.copyWith(latestLineAt: at));
     }
+  }
+
+  /// [row] with [chatId]'s context as its transcripts told it (§22): the
+  /// window Claude's settings give its model, or Codex's own; Claude's
+  /// cache warm for an hour after the turn's end; and whether the idle
+  /// rule compacts it.
+  ChatListRow _withContext(int chatId, ChatListRow row) {
+    final chat = agents.chat(chatId);
+    final context = _context[chatId];
+    final claude = row.agentKind == AgentKind.claude;
+    final ended = context?.lastTurnEndedAt;
+    return row.copyWith(
+      contextTokens: context?.tokens,
+      contextWindow: claude ? windows?.of(context?.model) : context?.window,
+      lastTurnEndedAt: ended,
+      cacheWarmUntil: claude && ended != null ? ended.add(cacheLife) : null,
+      autoCompact: chat?.autoCompact ?? claude,
+    );
   }
 
   /// Shows the newest call running in [chatId], or none.
@@ -365,9 +424,19 @@ final class ChatList {
           (row.latestMessageAt == null ||
               message.at.isAfter(row.latestMessageAt!));
       final lineAt = summary.latestLineAt;
+      final context = _context[chat.id!] ??= _Context();
+      if (summary.contextRead) {
+        context.take(
+          tokens: summary.contextTokens,
+          at: summary.contextAt,
+          model: summary.contextModel,
+          window: summary.contextWindow,
+        );
+      }
+      if (summary.lastTurnEndedAt case final at?) context.ended(at);
       _update(
         chat.id!,
-        row.copyWith(
+        _withContext(chat.id!, row).copyWith(
           name: _nameOf(chat.id!),
           latestMessage: newer ? message.text : row.latestMessage,
           latestMessageAt: newer ? message.at : row.latestMessageAt,
@@ -463,5 +532,35 @@ final class ChatList {
     coordinatorChatId: chat.coordinatorChatId,
     memberName: chat.memberName,
     members: members,
+    autoCompact: chat.autoCompact ?? chat.agentKind == AgentKind.claude,
   );
+}
+
+/// What a chat's transcripts told of its agent's context (§22), the newest
+/// winning: a summary read while the tail told newer keeps the tail's.
+final class _Context {
+  int? tokens;
+  DateTime? at;
+  String? model;
+  int? window;
+  DateTime? lastTurnEndedAt;
+
+  void take({
+    required int? tokens,
+    required DateTime? at,
+    String? model,
+    int? window,
+  }) {
+    final known = this.at;
+    if (known != null && at != null && at.isBefore(known)) return;
+    this.tokens = tokens;
+    this.at = at;
+    if (model != null) this.model = model;
+    if (window != null) this.window = window;
+  }
+
+  void ended(DateTime at) {
+    final known = lastTurnEndedAt;
+    if (known == null || at.isAfter(known)) lastTurnEndedAt = at;
+  }
 }

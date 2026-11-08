@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
@@ -49,6 +50,7 @@ class Composer extends HookConsumerWidget {
     required this.onSend,
     this.ready,
     this.status,
+    this.beside,
     this.autofocus = false,
   });
 
@@ -71,6 +73,10 @@ class Composer extends HookConsumerWidget {
   /// be (SPEC §9.6, *Between blocks*). It changes in place, and the line
   /// opens and folds as the work starts and ends.
   final String? status;
+
+  /// What sits before Send, as the context donut does (the shell page's
+  /// compaction state).
+  final Widget? beside;
 
   final bool autofocus;
 
@@ -178,9 +184,25 @@ class Composer extends HookConsumerWidget {
                   children: [
                     Flexible(child: ComposerMarks(child: column!)),
                     const SizedBox(height: _gap),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: SendButton(onPressed: send, size: _send),
+                    Row(
+                      children: [
+                        const Spacer(),
+                        // What sits before Send fades in once there is
+                        // something, and out once there isn't (motion.md).
+                        AnimatedSwitcher(
+                          duration: Motion.of(context).short,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          child: switch (beside) {
+                            final beside? => Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 8),
+                              child: beside,
+                            ),
+                            null => null,
+                          },
+                        ),
+                        SendButton(onPressed: send, size: _send),
+                      ],
                     ),
                   ],
                 ),

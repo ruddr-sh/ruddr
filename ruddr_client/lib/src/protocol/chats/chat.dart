@@ -31,6 +31,7 @@ abstract class Chat
     this.role,
     this.coordinatorChatId,
     this.memberName,
+    this.autoCompact,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false;
 
@@ -48,6 +49,7 @@ abstract class Chat
     String? role,
     int? coordinatorChatId,
     String? memberName,
+    bool? autoCompact,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -75,6 +77,9 @@ abstract class Chat
       role: jsonSerialization['role'] as String?,
       coordinatorChatId: jsonSerialization['coordinatorChatId'] as int?,
       memberName: jsonSerialization['memberName'] as String?,
+      autoCompact: jsonSerialization['autoCompact'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
     );
   }
 
@@ -130,6 +135,10 @@ abstract class Chat
   /// else its role, numbered when taken. Not the chat's name.
   String? memberName;
 
+  /// Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
+  /// null for the agent's default, on for Claude and off for Codex.
+  bool? autoCompact;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -147,6 +156,7 @@ abstract class Chat
     String? role,
     int? coordinatorChatId,
     String? memberName,
+    bool? autoCompact,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -165,6 +175,7 @@ abstract class Chat
       if (role != null) 'role': role,
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
+      if (autoCompact != null) 'autoCompact': autoCompact,
     };
   }
 
@@ -185,6 +196,7 @@ abstract class Chat
       if (role != null) 'role': role,
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
+      if (autoCompact != null) 'autoCompact': autoCompact,
     };
   }
 
@@ -211,6 +223,7 @@ class _ChatImpl extends Chat {
     String? role,
     int? coordinatorChatId,
     String? memberName,
+    bool? autoCompact,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -225,6 +238,7 @@ class _ChatImpl extends Chat {
          role: role,
          coordinatorChatId: coordinatorChatId,
          memberName: memberName,
+         autoCompact: autoCompact,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -245,6 +259,7 @@ class _ChatImpl extends Chat {
     Object? role = _Undefined,
     Object? coordinatorChatId = _Undefined,
     Object? memberName = _Undefined,
+    Object? autoCompact = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -262,6 +277,7 @@ class _ChatImpl extends Chat {
           ? coordinatorChatId
           : this.coordinatorChatId,
       memberName: memberName is String? ? memberName : this.memberName,
+      autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../shell/chat_name.dart';
+import '../shell/context_donut.dart';
 import '../shell/input_while_shown.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
@@ -73,9 +74,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // So are the chats seen at a terminal, so that a member whose terminal
     // went reads as ended wherever its row shows later.
     ref.listen(hadTerminalProvider, (_, _) {});
-    // And the names kept from a chat's name field, which hear each row as it
-    // comes until it brings them, whether or not their chat is open.
+    // And the names kept from a chat's name field, and the idle rules as you
+    // turned them, which hear each row as it comes until it brings them,
+    // whether or not their chat or its sheet is open.
     ref.listen(keptNamesProvider, (_, _) {});
+    ref.listen(keptRulesProvider, (_, _) {});
     final draft = ref.watch(newChatProvider);
     final chat = ref.watch(openChatProvider);
     final keys = ref.watch(chatKeysProvider);

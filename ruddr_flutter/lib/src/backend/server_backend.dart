@@ -258,6 +258,13 @@ final class ServerBackend implements Backend {
       _api.rename(chat.value, name);
 
   @override
+  Future<void> compact(ChatId chat) => _api.compact(chat.value);
+
+  @override
+  Future<void> setAutoCompact(ChatId chat, {required bool on}) =>
+      _api.setAutoCompact(chat.value, on);
+
+  @override
   Future<List<Role>> roles() async => [
     for (final role in await _api.roles()) roleOf(role),
   ];

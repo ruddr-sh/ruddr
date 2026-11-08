@@ -33,6 +33,10 @@ abstract class ChatEvent
     this.screenText,
     this.duration,
     this.historyExpiresAt,
+    this.contextTokens,
+    this.contextWindow,
+    this.lastTurnEndedAt,
+    this.cacheWarmUntil,
   });
 
   factory ChatEvent({
@@ -46,6 +50,10 @@ abstract class ChatEvent
     String? screenText,
     Duration? duration,
     DateTime? historyExpiresAt,
+    int? contextTokens,
+    int? contextWindow,
+    DateTime? lastTurnEndedAt,
+    DateTime? cacheWarmUntil,
   }) = _ChatEventImpl;
 
   factory ChatEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -88,6 +96,18 @@ abstract class ChatEvent
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['historyExpiresAt'],
             ),
+      contextTokens: jsonSerialization['contextTokens'] as int?,
+      contextWindow: jsonSerialization['contextWindow'] as int?,
+      lastTurnEndedAt: jsonSerialization['lastTurnEndedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['lastTurnEndedAt'],
+            ),
+      cacheWarmUntil: jsonSerialization['cacheWarmUntil'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['cacheWarmUntil'],
+            ),
     );
   }
 
@@ -127,6 +147,20 @@ abstract class ChatEvent
   /// (SPEC §9.1); null for a Codex chat, or one with no transcript left.
   DateTime? historyExpiresAt;
 
+  /// resync and context: the agent's context now, in tokens, and the
+  /// window it is measured against (SPEC §22): Claude's auto-compact window
+  /// for its model, as its settings set it, or Codex's model window; null
+  /// when unknown.
+  int? contextTokens;
+
+  int? contextWindow;
+
+  /// resync and context: when the agent's last turn ended, and until when
+  /// Claude's cache is warm, an hour after it; null for Codex's.
+  DateTime? lastTurnEndedAt;
+
+  DateTime? cacheWarmUntil;
+
   /// Returns a shallow copy of this [ChatEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -143,6 +177,10 @@ abstract class ChatEvent
     String? screenText,
     Duration? duration = const _isc.$UndefinedDuration(),
     DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
+    int? contextTokens,
+    int? contextWindow,
+    DateTime? lastTurnEndedAt = const _isc.$UndefinedDateTime(),
+    DateTime? cacheWarmUntil = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -160,6 +198,10 @@ abstract class ChatEvent
       if (duration != null) 'duration': duration?.toJson(),
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
+      if (contextTokens != null) 'contextTokens': contextTokens,
+      if (contextWindow != null) 'contextWindow': contextWindow,
+      if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
+      if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
     };
   }
 
@@ -182,6 +224,10 @@ abstract class ChatEvent
       if (duration != null) 'duration': duration?.toJson(),
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
+      if (contextTokens != null) 'contextTokens': contextTokens,
+      if (contextWindow != null) 'contextWindow': contextWindow,
+      if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
+      if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
     };
   }
 
@@ -215,6 +261,10 @@ class _ChatEventImpl extends ChatEvent {
     String? screenText,
     Duration? duration,
     DateTime? historyExpiresAt,
+    int? contextTokens,
+    int? contextWindow,
+    DateTime? lastTurnEndedAt,
+    DateTime? cacheWarmUntil,
   }) : super._(
          kind: kind,
          items: items,
@@ -226,6 +276,10 @@ class _ChatEventImpl extends ChatEvent {
          screenText: screenText,
          duration: duration,
          historyExpiresAt: historyExpiresAt,
+         contextTokens: contextTokens,
+         contextWindow: contextWindow,
+         lastTurnEndedAt: lastTurnEndedAt,
+         cacheWarmUntil: cacheWarmUntil,
        );
 
   /// Returns a shallow copy of this [ChatEvent]
@@ -245,6 +299,10 @@ class _ChatEventImpl extends ChatEvent {
     Object? screenText = _Undefined,
     Duration? duration = const _isc.$UndefinedDuration(),
     DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
+    Object? contextTokens = _Undefined,
+    Object? contextWindow = _Undefined,
+    DateTime? lastTurnEndedAt = const _isc.$UndefinedDateTime(),
+    DateTime? cacheWarmUntil = const _isc.$UndefinedDateTime(),
   }) {
     return ChatEvent(
       kind: kind ?? this.kind,
@@ -269,6 +327,14 @@ class _ChatEventImpl extends ChatEvent {
       historyExpiresAt: historyExpiresAt is _isc.UndefinedSentinel
           ? this.historyExpiresAt
           : historyExpiresAt,
+      contextTokens: contextTokens is int? ? contextTokens : this.contextTokens,
+      contextWindow: contextWindow is int? ? contextWindow : this.contextWindow,
+      lastTurnEndedAt: lastTurnEndedAt is _isc.UndefinedSentinel
+          ? this.lastTurnEndedAt
+          : lastTurnEndedAt,
+      cacheWarmUntil: cacheWarmUntil is _isc.UndefinedSentinel
+          ? this.cacheWarmUntil
+          : cacheWarmUntil,
     );
   }
 }

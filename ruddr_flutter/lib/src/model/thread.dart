@@ -70,15 +70,37 @@ final class ToolCall extends ThreadItem {
 /// Where the agent's context was compacted. The chat keeps all that came
 /// before it (shell.md, *Compaction keeps the history*).
 final class Compaction extends ThreadItem {
-  const Compaction({required super.id, required super.at, this.cause});
+  const Compaction({
+    required super.id,
+    required super.at,
+    this.cause,
+    this.before,
+    this.after,
+  });
 
-  /// Why it ran, when the transcript says (SPEC §9.4).
+  /// Why it ran, when the server can tell (SPEC §22).
   final CompactionCause? cause;
+
+  /// The agent's context before it and after it, in tokens, when the
+  /// transcript tells: Codex's gives no after.
+  final int? before;
+  final int? after;
 }
 
-/// Why a compaction ran, as Claude records it: you asked with `/compact`, or
-/// the context filled its window.
-enum CompactionCause { you, fullWindow }
+/// Why a compaction ran (SPEC §22).
+enum CompactionCause {
+  /// The idle rule: over 150k and idle 50 min.
+  idle,
+
+  /// You: Compact now, or `/compact` typed in its terminal.
+  you,
+
+  /// Pause, which compacts what it pauses.
+  pause,
+
+  /// The agent's own, as the context filled its window.
+  fullWindow,
+}
 
 /// What the agent's program says outside the conversation, such as a turn
 /// cut short, or a key you pressed on its screen.

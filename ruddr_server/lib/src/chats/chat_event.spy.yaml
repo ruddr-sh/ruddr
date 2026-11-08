@@ -29,3 +29,13 @@ fields:
   ### transcripts, the soonest of their last writes plus cleanupPeriodDays
   ### (SPEC §9.1); null for a Codex chat, or one with no transcript left.
   historyExpiresAt: DateTime?
+  ### resync and context: the agent's context now, in tokens, and the
+  ### window it is measured against (SPEC §22): Claude's auto-compact window
+  ### for its model, as its settings set it, or Codex's model window; null
+  ### when unknown.
+  contextTokens: int?
+  contextWindow: int?
+  ### resync and context: when the agent's last turn ended, and until when
+  ### Claude's cache is warm, an hour after it; null for Codex's.
+  lastTurnEndedAt: DateTime?
+  cacheWarmUntil: DateTime?

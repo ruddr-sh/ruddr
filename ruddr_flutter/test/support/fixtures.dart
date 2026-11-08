@@ -674,3 +674,82 @@ abstract final class TeamState {
     ),
   ];
 }
+
+/// The shell page's compaction state (`design/shell/index.html#d-compaction`)
+/// in its own words, as far as this round backs it: Search's coordinator at
+/// rest with its team, compacted after 50 minutes idle from 212k to 31k a
+/// minute before the drawing, its cache warm again with 59 minutes left.
+abstract final class CompactionState {
+  /// When the compaction's turn ended: Claude's `/compact` is a turn of its
+  /// own, whose end warms the cache again.
+  static final compactedAt = DateTime(2026, 11, 6, 15, 20);
+
+  /// When the drawing was drawn, a minute after it.
+  static final drawnAt = DateTime(2026, 11, 6, 15, 21);
+
+  /// Claude's auto-compact window, as the owner's settings give it.
+  static const window = 600000;
+
+  /// Search's coordinator after its compaction: at rest, as hc's word says,
+  /// at 31k of Claude's window, its idle rule on.
+  static final search = TeamState.search.copyWith(
+    state: AgentState.idle,
+    word: 'idle',
+    context: const AgentContext(tokens: 31200, window: window),
+    turnEndedAt: compactedAt,
+    cacheWarmUntil: compactedAt.add(const Duration(hours: 1)),
+    autoCompact: true,
+  );
+
+  /// Every chat as the compaction state draws it: the team state's at rest,
+  /// with Search's compacted.
+  static final chats = [
+    for (final chat in TeamState.atRest) chat.id == search.id ? search : chat,
+  ];
+
+  /// The compaction's line.
+  static final compaction = Compaction(
+    id: 'compaction-1',
+    at: compactedAt,
+    cause: CompactionCause.idle,
+    before: 212000,
+    after: 31200,
+  );
+
+  /// Search's thread as the compaction state draws it: the team state's up
+  /// to the coordinator's reply, then the compaction's line.
+  static final searchThread = <ThreadItem>[
+    ...TeamState.searchThread.takeWhile((item) => item.id != 'team-9'),
+    compaction,
+  ];
+
+  /// Every chat as the compaction state draws it, with [chat] in its place.
+  static List<Chat> withChat(Chat chat) => [
+    for (final each in chats) each.id == chat.id ? chat : each,
+  ];
+
+  /// Search's coordinator at rest, as hc's word says, since its turn ended
+  /// at [ended], with [tokens] of its [window], Claude's cache warm until
+  /// [warmUntil], and its idle rule on as [autoCompact] says.
+  static Chat searchAtRest({
+    required int tokens,
+    required int window,
+    required DateTime ended,
+    required DateTime warmUntil,
+    required bool autoCompact,
+  }) => search.copyWith(
+    state: AgentState.idle,
+    word: 'idle',
+    context: AgentContext(tokens: tokens, window: window),
+    turnEndedAt: ended,
+    cacheWarmUntil: warmUntil,
+    autoCompact: autoCompact,
+  );
+
+  /// Search's thread as the team state draws it up to the coordinator's
+  /// reply, then [line].
+  static List<ThreadItem> threadEndingIn(ThreadItem line) => [
+    ...TeamState.searchThread.takeWhile((item) => item.id != 'team-9'),
+    line,
+  ];
+}

@@ -32,8 +32,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are seven of them.', () {
-      expect(fixtures.length, 7);
+        'then there are nine of them.', () {
+      expect(fixtures.length, 9);
     });
 
     test(
@@ -114,6 +114,10 @@ void main() {
           'title',
           'content',
           'message.id',
+          'message.model',
+          'message.usage.input_tokens',
+          'message.usage.cache_creation_input_tokens',
+          'message.usage.cache_read_input_tokens',
           'message.content',
           'message.content[].type',
           'message.content[].text',
@@ -134,6 +138,8 @@ void main() {
           'attachment.prompt[].type',
           'attachment.prompt[].text',
           'compactMetadata.trigger',
+          'compactMetadata.preTokens',
+          'compactMetadata.postTokens',
           'origin.kind',
         };
         const codex = {
@@ -160,6 +166,8 @@ void main() {
           'payload.item.command',
           'payload.item.command[]',
           'payload.item.aggregated_output',
+          'payload.info.last_token_usage.input_tokens',
+          'payload.info.model_context_window',
         };
         Iterable<String> fields(Object? value, String path) sync* {
           switch (value) {
@@ -218,7 +226,10 @@ void main() {
                 (line['message'] as Map)['content'],
         ];
 
-        expect(summaries, ['[summary removed by the sanitizer]']);
+        expect(summaries, [
+          '[summary removed by the sanitizer]',
+          '[summary removed by the sanitizer]',
+        ]);
       },
     );
 

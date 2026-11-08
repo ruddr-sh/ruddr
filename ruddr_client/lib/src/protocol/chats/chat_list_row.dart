@@ -41,6 +41,11 @@ abstract class ChatListRow
     this.coordinatorChatId,
     this.memberName,
     this.members,
+    this.contextTokens,
+    this.contextWindow,
+    this.lastTurnEndedAt,
+    this.cacheWarmUntil,
+    this.autoCompact,
   });
 
   factory ChatListRow({
@@ -62,6 +67,11 @@ abstract class ChatListRow
     int? coordinatorChatId,
     String? memberName,
     List<_i293g6mk.TeamMember>? members,
+    int? contextTokens,
+    int? contextWindow,
+    DateTime? lastTurnEndedAt,
+    DateTime? cacheWarmUntil,
+    bool? autoCompact,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -115,6 +125,21 @@ abstract class ChatListRow
           : _iiuo4gst.Protocol().deserialize<List<_i293g6mk.TeamMember>>(
               jsonSerialization['members'],
             ),
+      contextTokens: jsonSerialization['contextTokens'] as int?,
+      contextWindow: jsonSerialization['contextWindow'] as int?,
+      lastTurnEndedAt: jsonSerialization['lastTurnEndedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['lastTurnEndedAt'],
+            ),
+      cacheWarmUntil: jsonSerialization['cacheWarmUntil'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['cacheWarmUntil'],
+            ),
+      autoCompact: jsonSerialization['autoCompact'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
     );
   }
 
@@ -166,6 +191,22 @@ abstract class ChatListRow
   /// status.
   List<_i293g6mk.TeamMember>? members;
 
+  /// The agent's context now, in tokens, and the window it is measured
+  /// against (SPEC §22; ChatEvent.contextTokens); null when unknown.
+  int? contextTokens;
+
+  int? contextWindow;
+
+  /// When the agent's last turn ended, and until when Claude's cache is
+  /// warm; null for Codex's.
+  DateTime? lastTurnEndedAt;
+
+  DateTime? cacheWarmUntil;
+
+  /// Whether the idle rule compacts its agent (Chat.autoCompact, or the
+  /// agent's default).
+  bool? autoCompact;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -189,6 +230,11 @@ abstract class ChatListRow
     String? memberName,
     List<_i293g6mk.TeamMember>? members =
         const _isc.$UndefinedList<_i293g6mk.TeamMember>(),
+    int? contextTokens,
+    int? contextWindow,
+    DateTime? lastTurnEndedAt = const _isc.$UndefinedDateTime(),
+    DateTime? cacheWarmUntil = const _isc.$UndefinedDateTime(),
+    bool? autoCompact,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -215,6 +261,11 @@ abstract class ChatListRow
       if (memberName != null) 'memberName': memberName,
       if (members != null)
         'members': members?.toJson(valueToJson: (v) => v.toJson()),
+      if (contextTokens != null) 'contextTokens': contextTokens,
+      if (contextWindow != null) 'contextWindow': contextWindow,
+      if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
+      if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
+      if (autoCompact != null) 'autoCompact': autoCompact,
     };
   }
 
@@ -243,6 +294,11 @@ abstract class ChatListRow
       if (memberName != null) 'memberName': memberName,
       if (members != null)
         'members': members?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (contextTokens != null) 'contextTokens': contextTokens,
+      if (contextWindow != null) 'contextWindow': contextWindow,
+      if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
+      if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
+      if (autoCompact != null) 'autoCompact': autoCompact,
     };
   }
 
@@ -279,6 +335,11 @@ class _ChatListRowImpl extends ChatListRow {
     int? coordinatorChatId,
     String? memberName,
     List<_i293g6mk.TeamMember>? members,
+    int? contextTokens,
+    int? contextWindow,
+    DateTime? lastTurnEndedAt,
+    DateTime? cacheWarmUntil,
+    bool? autoCompact,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -298,6 +359,11 @@ class _ChatListRowImpl extends ChatListRow {
          coordinatorChatId: coordinatorChatId,
          memberName: memberName,
          members: members,
+         contextTokens: contextTokens,
+         contextWindow: contextWindow,
+         lastTurnEndedAt: lastTurnEndedAt,
+         cacheWarmUntil: cacheWarmUntil,
+         autoCompact: autoCompact,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -324,6 +390,11 @@ class _ChatListRowImpl extends ChatListRow {
     Object? memberName = _Undefined,
     List<_i293g6mk.TeamMember>? members =
         const _isc.$UndefinedList<_i293g6mk.TeamMember>(),
+    Object? contextTokens = _Undefined,
+    Object? contextWindow = _Undefined,
+    DateTime? lastTurnEndedAt = const _isc.$UndefinedDateTime(),
+    DateTime? cacheWarmUntil = const _isc.$UndefinedDateTime(),
+    Object? autoCompact = _Undefined,
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -362,6 +433,15 @@ class _ChatListRowImpl extends ChatListRow {
       members: members is _isc.UndefinedSentinel
           ? this.members?.map((e0) => e0.copyWith()).toList()
           : members,
+      contextTokens: contextTokens is int? ? contextTokens : this.contextTokens,
+      contextWindow: contextWindow is int? ? contextWindow : this.contextWindow,
+      lastTurnEndedAt: lastTurnEndedAt is _isc.UndefinedSentinel
+          ? this.lastTurnEndedAt
+          : lastTurnEndedAt,
+      cacheWarmUntil: cacheWarmUntil is _isc.UndefinedSentinel
+          ? this.cacheWarmUntil
+          : cacheWarmUntil,
+      autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
     );
   }
 }

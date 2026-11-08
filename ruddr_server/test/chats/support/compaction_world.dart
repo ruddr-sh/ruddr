@@ -1,0 +1,276 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/chats/claude_windows.dart';
+import 'package:ruddr_server/src/chats/compactions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/transcripts/transcript_service.dart';
+import 'package:serverpod/serverpod.dart' show Session;
+import 'package:test/test.dart';
+
+import '../../agents/support/fake_terminals.dart';
+import '../../hc/support/fake_core.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+
+/// The chat services on a fake core as `run` wires them for the context and
+/// compaction (SPEC §22): agents, transcripts whose compaction lines take
+/// the log's causes, the chat list with Claude's windows, the chat streams
+/// and the compactor. Stopped after the test or group that started it.
+final class CompactionWorld {
+  CompactionWorld._(
+    this.core,
+    this.terminals,
+    this.agents,
+    this.transcripts,
+    this.list,
+    this.streams,
+    this.log,
+    this.compactor,
+    this.logLines,
+  );
+
+  /// Starts the services on a new fake core, or on [core] and its
+  /// [terminals] as another server left them; [settingsPath] is Claude's
+  /// settings file, which gives its windows, and [idleAfter] how long the
+  /// idle rule waits after a turn's end.
+  static Future<CompactionWorld> start(
+    TestSessionBuilder sessionBuilder, {
+    String? settingsPath,
+    Duration idleAfter = const Duration(minutes: 50),
+    FakeHcCore? core,
+    FakeTerminals? terminals,
+  }) async {
+    final hc = core ?? await FakeHcCore.start();
+    if (core == null) addTearDown(hc.stop);
+    final fakes = terminals ?? FakeTerminals(hc);
+    final gateway = HcGateway(
+      socketPath: hc.socketPath,
+      minBackoff: const Duration(milliseconds: 10),
+      maxBackoff: const Duration(milliseconds: 40),
+    );
+    Future<T> withSession<T>(Future<T> Function(Session) action) =>
+        action(sessionBuilder.build());
+    final logLines = <String>[];
+    final agents = AgentService(
+      gateway: gateway,
+      hooksDirectory: '/srv/ruddr/hooks',
+      withSession: withSession,
+    );
+    final log = CompactionLog(withSession: withSession);
+    final transcripts = TranscriptService(
+      gateway: gateway,
+      withSession: withSession,
+      chatOf: agents.chat,
+      compactionCause: log.causeAt,
+    );
+    final list = ChatList(
+      agents: agents,
+      transcripts: transcripts,
+      windows: ClaudeWindows(settingsPath: settingsPath),
+    );
+    final world = CompactionWorld._(
+      hc,
+      fakes,
+      agents,
+      transcripts,
+      list,
+      ChatStreams(agents: agents, transcripts: transcripts, list: list),
+      log,
+      Compactor(
+        agents: agents,
+        transcripts: transcripts,
+        list: list,
+        log: log,
+        idleAfter: idleAfter,
+        logLine: logLines.add,
+      ),
+      logLines,
+    );
+    await log.start();
+    transcripts.start();
+    await agents.start();
+    list.start();
+    world.compactor.start();
+    addTearDown(world.close);
+    await until(() => gateway.connected);
+    return world;
+  }
+
+  final FakeHcCore core;
+  final FakeTerminals terminals;
+  final AgentService agents;
+  final TranscriptService transcripts;
+  final ChatList list;
+  final ChatStreams streams;
+  final CompactionLog log;
+  final Compactor compactor;
+
+  /// What the compactor logged.
+  final List<String> logLines;
+
+  var _closed = false;
+
+  /// Stops this server's services; its rows, the core and its terminals
+  /// remain.
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await compactor.close();
+    await list.close();
+    await transcripts.close();
+    await agents.close();
+  }
+
+  /// Launches [kind] in a scratch folder and waits for it in the fleet.
+  Future<AgentView> launch({AgentKind kind = AgentKind.claude}) async {
+    final folder = await Directory.systemTemp.createTemp('work.');
+    addTearDown(() => folder.delete(recursive: true));
+    final agent = await agents.launch(
+      LaunchRequest(kind: kind, cwd: folder.path),
+    );
+    await until(() => agents.agents.containsKey(agent.id));
+    return agent;
+  }
+
+  /// Labels [agentId]'s terminal as its SessionStart hook does: [path] is
+  /// its current transcript.
+  Future<void> labelSession(String agentId, String path) async {
+    const sessionId = 'probe-session';
+    final record = terminals.records[agentId]!;
+    final labels = {
+      ...(record['labels'] as Map).cast<String, String>(),
+      'ruddr.session': sessionId,
+      'ruddr.transcript': path,
+      'ruddr.source': 'startup',
+      'ruddr.s.$sessionId': jsonEncode({
+        'path': path,
+        'source': 'startup',
+        'at': 1794034700000,
+      }),
+    };
+    record['labels'] = labels;
+    terminals.push(agentId, 'labels', {'labels': labels});
+    await until(
+      () =>
+          agents.gateway.terminals[agentId]?.labels['ruddr.transcript'] == path,
+    );
+  }
+
+  /// Sets [agentId]'s status to [state], as hc tells it, and waits for the
+  /// fleet to show it.
+  Future<void> status(String agentId, String state) async {
+    terminals.status(agentId, state);
+    await until(() => agents.agents[agentId]?.status?.state.name == state);
+  }
+
+  /// What the server typed into [agentId], in order.
+  List<String> typedInto(String agentId) => [
+    for (final (method, params) in core.calls)
+      if (method == 'terminal.send' && params['terminal'] == agentId)
+        params['text']! as String,
+  ];
+
+  /// Holds hc's answer to every send until [release] completes.
+  void holdSends(Future<void> release) {
+    final answer = core.onCall;
+    core.onCall = (method, params) => method == 'terminal.send'
+        ? release.then((_) => answer(method, params))
+        : answer(method, params);
+  }
+
+  /// [chatId]'s row now.
+  ChatListRow rowOf(int chatId) => list.rowOf(chatId)!;
+}
+
+/// Writes Claude's `settings.json` with [settings] in a scratch folder, and
+/// returns its path.
+Future<String> claudeSettings(Map<String, Object?> settings) async {
+  final folder = await Directory.systemTemp.createTemp('claude.');
+  addTearDown(() => folder.delete(recursive: true));
+  final file = File('${folder.path}/settings.json');
+  await file.writeAsString(jsonEncode(settings));
+  return file.path;
+}
+
+/// A prompt of yours, as Claude records it.
+String claudePrompt(String id, String text, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {'content': text},
+});
+
+/// Claude's reply [text], whose request read a context of [tokens] on
+/// [model]: input, cache creation and cache read tokens together.
+String claudeReply(
+  String id,
+  String text,
+  DateTime at, {
+  required int tokens,
+  String model = 'claude-haiku-5-5',
+}) => jsonEncode({
+  'type': 'assistant',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'model': model,
+    'id': 'msg_$id',
+    'content': [
+      {'type': 'text', 'text': text},
+    ],
+    'usage': {
+      'input_tokens': 2,
+      'cache_creation_input_tokens': 1000,
+      'cache_read_input_tokens': tokens - 1002,
+    },
+  },
+});
+
+/// The end of Claude's turn.
+String claudeTurnEnd(String id, DateTime at) => jsonEncode({
+  'type': 'system',
+  'subtype': 'turn_duration',
+  'durationMs': 1000,
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+});
+
+/// Claude's compaction, by [trigger], of [before] tokens to [after].
+String claudeCompaction(
+  String id,
+  DateTime at, {
+  required String trigger,
+  required int before,
+  required int after,
+}) => jsonEncode({
+  'type': 'system',
+  'subtype': 'compact_boundary',
+  'content': 'Conversation compacted',
+  'compactMetadata': {
+    'trigger': trigger,
+    'preTokens': before,
+    'postTokens': after,
+  },
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+});
+
+/// [text] put in Claude's own queue.
+String claudeEnqueue(String text, DateTime at) => jsonEncode({
+  'type': 'queue-operation',
+  'operation': 'enqueue',
+  'timestamp': at.toUtc().toIso8601String(),
+  'content': text,
+});
+
+/// The oldest message of Claude's own queue taken out.
+String claudeDequeue(DateTime at) => jsonEncode({
+  'type': 'queue-operation',
+  'operation': 'dequeue',
+  'timestamp': at.toUtc().toIso8601String(),
+});

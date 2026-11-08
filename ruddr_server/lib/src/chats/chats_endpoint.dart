@@ -3,8 +3,8 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../services.dart';
 
-/// The rail's rows (SPEC §12.3), and the chats' names (§19). Errors are
-/// [AgentException]s.
+/// The rail's rows (SPEC §12.3), the chats' names (§19), and their
+/// compaction (§22). Errors are [AgentException]s.
 class ChatsEndpoint extends Endpoint {
   /// Every chat, the most recently active first, then each change.
   Stream<ChatListEvent> watchList(Session session) =>
@@ -15,4 +15,16 @@ class ChatsEndpoint extends Endpoint {
   /// shows again. The last call wins.
   Future<void> rename(Session session, int chatId, String? name) =>
       RuddrServices.agents.rename(chatId, name);
+
+  /// Compacts chat [chatId]'s agent: `/compact` goes in once its turn has
+  /// ended and nothing waits, at once when that is so already. Its line
+  /// shows you as the cause.
+  Future<void> compact(Session session, int chatId) =>
+      RuddrServices.compactor.compact(chatId);
+
+  /// Turns the idle rule on or off for chat [chatId]: whether the server
+  /// compacts its agent after 50 idle minutes with a context over 150k
+  /// tokens. The last call wins.
+  Future<void> setAutoCompact(Session session, int chatId, bool on) =>
+      RuddrServices.agents.setAutoCompact(chatId, on);
 }

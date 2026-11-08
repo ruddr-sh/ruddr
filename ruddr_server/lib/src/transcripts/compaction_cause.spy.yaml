@@ -1,0 +1,12 @@
+### Why a compaction ran (SPEC §22): the idle rule, you (Compact now, or
+### `/compact` typed in the terminal), Pause, or the agent's own at its full
+### window (Claude's `trigger: auto`).
+enum: CompactionCause
+serialized: byName
+default: unknown
+values:
+  - idle
+  - you
+  - pause
+  - fullWindow
+  - unknown

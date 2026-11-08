@@ -353,4 +353,23 @@ class FakeBackend implements Backend {
             : each,
     ];
   }
+
+  /// Each chat whose agent was asked to compact, in order.
+  final compacted = <ChatId>[];
+
+  @override
+  Future<void> compact(ChatId chat) async => compacted.add(chat);
+
+  /// Each turn of the idle rule asked for, as asked.
+  final autoCompacts = <(ChatId, bool)>[];
+
+  @override
+  Future<void> setAutoCompact(ChatId chat, {required bool on}) async {
+    autoCompacts.add((chat, on));
+    // Its row says so, as the server's does.
+    chats = [
+      for (final each in _chats)
+        each.id == chat ? each.copyWith(autoCompact: on) : each,
+    ];
+  }
 }

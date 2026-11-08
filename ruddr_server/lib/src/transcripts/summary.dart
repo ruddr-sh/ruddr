@@ -19,10 +19,37 @@ final class TranscriptSummary {
 
   /// The call still running at the end, if its turn has not finished.
   ChatItem? runningCall;
+
+  /// The agent's context at the end (SPEC §22): the newest reading's, or
+  /// what a compaction after it left, none when it doesn't tell; and when.
+  int? contextTokens;
+  DateTime? contextAt;
+
+  /// Whether the newest reading or compaction was read.
+  bool contextRead = false;
+
+  /// The model the newest reading names (Claude's), and the window it
+  /// gives (Codex's).
+  String? contextModel;
+  int? contextWindow;
+
+  /// When the newest turn ended.
+  DateTime? lastTurnEndedAt;
+
+  void _read(ContextReading reading) {
+    if (!contextRead) {
+      contextTokens = reading.tokens;
+      contextAt = reading.at;
+      contextRead = true;
+    }
+    contextModel ??= reading.model;
+    contextWindow ??= reading.window;
+  }
 }
 
 /// Reads [files], newest last, backwards from their end until it has a
-/// title and a message and knows what runs, or has read [maxScan] bytes.
+/// title and a message, knows what runs, the context and the newest turn's
+/// end, or has read [maxScan] bytes.
 ///
 /// The running call is the newest call with no result since the turn's
 /// last end, whatever ended after it. Every byte read counts against
@@ -40,7 +67,10 @@ Future<TranscriptSummary> summarize(
   bool known() =>
       summary.title != null &&
       summary.latestMessage != null &&
-      (summary.runningCall != null || turnEnded);
+      (summary.runningCall != null || turnEnded) &&
+      summary.contextRead &&
+      (summary.contextModel != null || summary.contextWindow != null) &&
+      summary.lastTurnEndedAt != null;
   for (final file in files.reversed) {
     if (budget.spent) break;
     final source = File(file.path);
@@ -55,11 +85,20 @@ Future<TranscriptSummary> summarize(
         switch (adapter.parse(text)) {
           case TitleEntry(:final title):
             summary.title ??= title;
-          case TurnFinished():
+          case TurnFinished(:final at):
             turnEnded = true;
+            summary.lastTurnEndedAt ??= at;
+          case ContextEntry(:final reading):
+            summary._read(reading);
           case CallEnded(:final callId):
             ended.add(callId);
-          case ItemEntry(:final item):
+          case ItemEntry(:final item, :final context):
+            if (item.kind == ChatItemKind.compaction && !summary.contextRead) {
+              summary.contextTokens = item.contextAfter;
+              summary.contextAt = item.at;
+              summary.contextRead = true;
+            }
+            if (context != null) summary._read(context);
             switch (item.kind) {
               case ChatItemKind.userText || ChatItemKind.assistantText
                   when !item.queued:

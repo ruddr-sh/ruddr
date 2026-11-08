@@ -34,6 +34,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.memberName,
     this.tokenHash,
     this.tokenSecret,
+    this.autoCompact,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false;
 
@@ -54,6 +55,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? memberName,
     String? tokenHash,
     String? tokenSecret,
+    bool? autoCompact,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -84,6 +86,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       memberName: jsonSerialization['memberName'] as String?,
       tokenHash: jsonSerialization['tokenHash'] as String?,
       tokenSecret: jsonSerialization['tokenSecret'] as String?,
+      autoCompact: jsonSerialization['autoCompact'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
     );
   }
 
@@ -156,6 +161,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// runs. Never sent.
   String? tokenSecret;
 
+  /// Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
+  /// null for the agent's default, on for Claude and off for Codex.
+  bool? autoCompact;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -179,6 +188,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? memberName,
     String? tokenHash,
     String? tokenSecret,
+    bool? autoCompact,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -200,6 +210,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (memberName != null) 'memberName': memberName,
       if (tokenHash != null) 'tokenHash': tokenHash,
       if (tokenSecret != null) 'tokenSecret': tokenSecret,
+      if (autoCompact != null) 'autoCompact': autoCompact,
     };
   }
 
@@ -220,6 +231,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (role != null) 'role': role,
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
+      if (autoCompact != null) 'autoCompact': autoCompact,
     };
   }
 
@@ -271,6 +283,7 @@ class _ChatImpl extends Chat {
     String? memberName,
     String? tokenHash,
     String? tokenSecret,
+    bool? autoCompact,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -288,6 +301,7 @@ class _ChatImpl extends Chat {
          memberName: memberName,
          tokenHash: tokenHash,
          tokenSecret: tokenSecret,
+         autoCompact: autoCompact,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -311,6 +325,7 @@ class _ChatImpl extends Chat {
     Object? memberName = _Undefined,
     Object? tokenHash = _Undefined,
     Object? tokenSecret = _Undefined,
+    Object? autoCompact = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -331,6 +346,7 @@ class _ChatImpl extends Chat {
       memberName: memberName is String? ? memberName : this.memberName,
       tokenHash: tokenHash is String? ? tokenHash : this.tokenHash,
       tokenSecret: tokenSecret is String? ? tokenSecret : this.tokenSecret,
+      autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
     );
   }
 }
@@ -416,6 +432,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.tokenSecret,
     value,
   );
+
+  _is.ColumnValue<bool, bool> autoCompact(bool? value) => _is.ColumnValue(
+    table.autoCompact,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -484,6 +505,10 @@ class ChatTable extends _is.Table<int?> {
       'tokenSecret',
       this,
     );
+    autoCompact = _is.ColumnBool(
+      'autoCompact',
+      this,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -550,6 +575,10 @@ class ChatTable extends _is.Table<int?> {
   /// runs. Never sent.
   late final _is.ColumnString tokenSecret;
 
+  /// Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
+  /// null for the agent's default, on for Claude and off for Codex.
+  late final _is.ColumnBool autoCompact;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -568,6 +597,7 @@ class ChatTable extends _is.Table<int?> {
     memberName,
     tokenHash,
     tokenSecret,
+    autoCompact,
   ];
 }
 

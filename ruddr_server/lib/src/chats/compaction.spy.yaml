@@ -1,0 +1,17 @@
+### A `/compact` the server sent a chat's agent (SPEC §22), recorded before
+### it goes in: the chat's compaction line takes its cause. A row with no
+### content.
+class: Compaction
+table: compaction
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  cause: CompactionCause
+  ### When the server sent it; for a dropped one, its idle stretch's start.
+  at: DateTime
+  ### Whether it is the idle rule's attempt, dropped since the agent wasn't
+  ### ready (§22): no `/compact` went in and it names no line, but its idle
+  ### stretch has had its turn, before a restart too.
+  dropped: bool, default=false
+indexes:
+  compaction_chat_idx:
+    fields: chatId

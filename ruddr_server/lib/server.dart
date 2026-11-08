@@ -7,6 +7,8 @@ import 'src/agents/outside_sessions.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_streams.dart';
+import 'src/chats/claude_windows.dart';
+import 'src/chats/compactions.dart';
 import 'src/chats/history_expiry.dart';
 import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
@@ -74,12 +76,14 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('agents: $message'),
   );
   final team = RuddrServices.team = TeamService(agents: agents);
+  final compactions = CompactionLog(withSession: withSession);
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
     withSession: withSession,
     chatOf: agents.chat,
     senderChat: agents.chatAt,
     teamTarget: team.lineTarget,
+    compactionCause: compactions.causeAt,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   final approvals = RuddrServices.approvals = ApprovalService(
@@ -93,22 +97,37 @@ Future<Serverpod> run(List<String> args) async {
     home: Platform.environment['HOME'],
     log: (message) => stderr.writeln('history: $message'),
   );
+  final chatList = RuddrServices.chatList = ChatList(
+    agents: agents,
+    transcripts: transcripts,
+    // Claude's own settings, read only: its auto-compact windows (§22).
+    windows: ClaudeWindows(
+      settingsPath: home == null ? null : '$home/.claude/settings.json',
+      log: (message) => stderr.writeln('chats: $message'),
+    ),
+    log: (message) => stderr.writeln('chats: $message'),
+  );
   RuddrServices.chats = ChatStreams(
     agents: agents,
     transcripts: transcripts,
     history: history,
+    list: chatList,
   );
-  final chatList = RuddrServices.chatList = ChatList(
+  final compactor = RuddrServices.compactor = Compactor(
     agents: agents,
     transcripts: transcripts,
-    log: (message) => stderr.writeln('chats: $message'),
+    list: chatList,
+    log: compactions,
+    logLine: (message) => stderr.writeln('compaction: $message'),
   );
   await onLoopbackOnly(pod.start);
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
   transcripts.start();
   approvals.start();
+  await compactions.start();
   await agents.start();
   chatList.start();
+  compactor.start();
   await history.start();
   return pod;
 }

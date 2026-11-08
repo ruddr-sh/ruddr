@@ -443,6 +443,124 @@ void main() {
   );
 
   testWidgets(
+    'Given First and then Search kept for Search, both waiting on the server, its row still saying Search, '
+    'when the server takes Search, and then the row brings First, '
+    'then the header shows Search.',
+    (tester) async {
+      final backend = LateRows(chats: ChatState.atRest);
+      await openNameField(
+        tester,
+        ChatState.search.id,
+        name: 'Search',
+        backend: backend,
+      );
+      await keep(tester, 'First');
+      await clickName(tester, 'First');
+      await keep(tester, 'Search');
+
+      backend.asked.last.answer.complete();
+      await deliver(tester);
+      backend.chats = named(ChatState.search.id, 'First');
+      await deliver(tester);
+
+      expect(shownName(tester), 'Search');
+    },
+  );
+
+  testWidgets(
+    'Given Search cleared, and then First and Search kept for it, all waiting on the server, its row still saying Search, '
+    "when the server refuses First and takes Search, and then the row brings the agent's title the clearing gave it, "
+    'then the header shows Search.',
+    (tester) async {
+      final backend = LateRows(chats: ChatState.atRest);
+      await openNameField(
+        tester,
+        ChatState.search.id,
+        name: 'Search',
+        backend: backend,
+      );
+      await keep(tester, '');
+      await clickName(tester, 'Search');
+      await keep(tester, 'First');
+      await clickName(tester, 'First');
+      await keep(tester, 'Search');
+
+      backend.asked[1].answer.completeError(StateError('Refused.'));
+      await deliver(tester);
+      backend.asked.last.answer.complete();
+      await deliver(tester);
+      backend.chats = named(ChatState.search.id, 'Agent title');
+      await deliver(tester);
+
+      expect(shownName(tester), 'Search');
+    },
+  );
+
+  testWidgets(
+    "Given Search cleared and taken by the server, and the server listing every chat again with the agent's title, "
+    "when First and then the title are kept for it, the server refuses First and takes the title, and another device's Theirs comes, "
+    'then the header shows Theirs.',
+    (tester) async {
+      final backend = LateRows(chats: ChatState.atRest);
+      await openNameField(
+        tester,
+        ChatState.search.id,
+        name: 'Search',
+        backend: backend,
+      );
+      await keep(tester, '');
+      backend.asked.single.answer.complete();
+      await deliver(tester);
+      backend.relist(named(ChatState.search.id, 'Agent title'));
+      await deliver(tester);
+
+      await clickName(tester, 'Agent title');
+      await keep(tester, 'First');
+      await clickName(tester, 'First');
+      await keep(tester, 'Agent title');
+      backend.asked[1].answer.completeError(StateError('Refused.'));
+      await deliver(tester);
+      backend.asked.last.answer.complete();
+      await deliver(tester);
+      backend.chats = named(ChatState.search.id, 'Theirs');
+      await deliver(tester);
+
+      expect(shownName(tester), 'Theirs');
+    },
+  );
+
+  testWidgets(
+    'Given Search cleared, and then First and Search kept for it, all waiting on the server, its row still saying Search, '
+    "when the server refuses First, takes Search and then the clearing, with no row for it, and another device's Theirs comes, "
+    'then the header shows Theirs.',
+    (tester) async {
+      final backend = LateRows(chats: ChatState.atRest);
+      await openNameField(
+        tester,
+        ChatState.search.id,
+        name: 'Search',
+        backend: backend,
+      );
+      await keep(tester, '');
+      await clickName(tester, 'Search');
+      await keep(tester, 'First');
+      await clickName(tester, 'First');
+      await keep(tester, 'Search');
+
+      backend.asked[1].answer.completeError(StateError('Refused.'));
+      await deliver(tester);
+      backend.asked.last.answer.complete();
+      await deliver(tester);
+      backend.asked.first.answer.complete();
+      await deliver(tester);
+      backend.chats = named(ChatState.search.id, 'Theirs');
+      await deliver(tester);
+
+      expect(shownName(tester), 'Theirs');
+    },
+  );
+
+  testWidgets(
     'Given First and then Second kept for Search, both taken by the server before their rows came, '
     'when the row brings First, and Second a frame later, '
     'then the header shows Second in both frames.',

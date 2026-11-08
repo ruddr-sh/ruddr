@@ -65,6 +65,15 @@ abstract interface class Backend {
   /// agent's titles. Null clears it, and its agent's latest title shows
   /// again (shell.md, *Names are yours to change*).
   Future<void> rename(ChatId chat, String? name);
+
+  /// Compacts [chat]'s agent's context (SPEC §22): `/compact` goes in once
+  /// its turn has ended and nothing waits, at once when that is so already,
+  /// and its line gives you as the cause.
+  Future<void> compact(ChatId chat);
+
+  /// Turns the idle rule on or off for [chat] alone (SPEC §22): whether its
+  /// agent compacts once idle 50 minutes with a context over 150k.
+  Future<void> setAutoCompact(ChatId chat, {required bool on});
 }
 
 /// The keys that aren't characters, by the name [Backend.keys] takes.

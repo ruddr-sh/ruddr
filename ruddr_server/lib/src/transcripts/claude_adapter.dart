@@ -24,7 +24,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final at = entryTime(json['timestamp']);
     return switch (json['type']) {
       'user' => _user(json, at),
-      'assistant' => _assistant(json, at),
+      'assistant' => _withContext(_assistant(json, at), json, at),
       'queue-operation' => _queue(json, at),
       'attachment' => _attachment(json, at),
       'frame-link' => _frameLink(json, at),
@@ -194,6 +194,44 @@ final class ClaudeAdapter implements TranscriptAdapter {
     };
   }
 
+  /// [entry], an assistant line's, with the context its usage tells: the
+  /// input, cache creation and cache read tokens of its message (SPEC §22),
+  /// on the model it names. A line that draws nothing still tells it.
+  static TranscriptEntry _withContext(
+    TranscriptEntry entry,
+    Map<String, Object?> json,
+    DateTime at,
+  ) {
+    final message = json['message'];
+    if (message is! Map) return entry;
+    final usage = message['usage'];
+    if (usage is! Map) return entry;
+    var tokens = 0;
+    for (final field in const [
+      'input_tokens',
+      'cache_creation_input_tokens',
+      'cache_read_input_tokens',
+    ]) {
+      if (usage[field] case final int count) tokens += count;
+    }
+    // An error Claude Code writes itself counts none.
+    if (tokens == 0) return entry;
+    final reading = ContextReading(
+      tokens: tokens,
+      at: at,
+      model: stringOf(message['model']),
+    );
+    return switch (entry) {
+      ItemEntry(:final item, :final transient) => ItemEntry(
+        item,
+        transient: transient,
+        context: reading,
+      ),
+      Skipped() => ContextEntry(reading),
+      _ => entry,
+    };
+  }
+
   /// The team line of a Bash call of the agents' CLI in a taught form
   /// (§19, §20), or null.
   static TeamCall? _teamCall(Map<dynamic, dynamic> block) =>
@@ -288,12 +326,16 @@ final class ClaudeAdapter implements TranscriptAdapter {
       case 'compact_boundary':
         if (id is! String) return const Skipped();
         final metadata = json['compactMetadata'];
+        // The trigger, `manual` or `auto`, tells the cause (§22).
         return ItemEntry(
-          chatItem(
-            id: id,
-            kind: ChatItemKind.compaction,
-            at: at,
+          chatItem(id: id, kind: ChatItemKind.compaction, at: at).copyWith(
             text: metadata is Map ? stringOf(metadata['trigger']) : null,
+            contextBefore: metadata is Map
+                ? _count(metadata['preTokens'])
+                : null,
+            contextAfter: metadata is Map
+                ? _count(metadata['postTokens'])
+                : null,
           ),
         );
       // Every turn's hook summary, and a local command's output: Claude
@@ -309,6 +351,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
       chatItem(id: id, kind: ChatItemKind.notice, at: at, text: text),
     );
   }
+
+  static int? _count(Object? value) =>
+      value is int && value >= 0 ? value : null;
 
   /// What Claude Code names a background task's notice by: a user line's
   /// `origin.kind`, a queued command's `commandMode` (2.1.319).

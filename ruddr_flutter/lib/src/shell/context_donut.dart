@@ -1,0 +1,603 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/thread.dart';
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/toggle_switch.dart';
+import '../widgets/touch_target.dart';
+import 'kept_choices.dart';
+import 'thread_state.dart';
+import 'time.dart';
+
+// A chat's context and its compaction (SPEC §22; the shell page's
+// compaction state): the donut beside Send, its popover, and the words of
+// the line a compaction leaves.
+
+/// [tokens] as the donut and the compaction line say them: in thousands,
+/// rounded down, so that the figure passes 150k only as the context does;
+/// under a thousand, as they are.
+String tokensLabel(int tokens) =>
+    tokens < 1000 ? '$tokens' : '${tokens ~/ 1000}k';
+
+/// Why a compaction with [cause] ran, as its line says it.
+String compactionLabel(CompactionCause? cause) => switch (cause) {
+  CompactionCause.idle =>
+    'Compacted after ${AgentContext.idle.inMinutes} min idle',
+  CompactionCause.pause => 'Compacted as it paused',
+  CompactionCause.you => 'Compacted by you',
+  CompactionCause.fullWindow => 'Compacted as the window filled',
+  null => 'Compacted',
+};
+
+/// The context [compaction] freed, as its line gives it after why it ran:
+/// before and after, from before alone when Codex gives no after, and
+/// nothing when the transcript tells neither.
+String? compactionFigures(Compaction compaction) =>
+    switch ((compaction.before, compaction.after)) {
+      (final before?, final after?) =>
+        '${tokensLabel(before)} → ${tokensLabel(after)}',
+      (final before?, null) => 'from ${tokensLabel(before)}',
+      _ => null,
+    };
+
+/// How many minutes [left] is, rounded up.
+int _minutesIn(Duration left) {
+  const minute = Duration(minutes: 1);
+  return (left.inMicroseconds + minute.inMicroseconds - 1) ~/
+      minute.inMicroseconds;
+}
+
+/// When a countdown to [at] next says another minute after [now], in
+/// minutes rounded up as [_minutesIn] gives them.
+DateTime _nextMinute(DateTime at, DateTime now) =>
+    at.subtract(Duration(minutes: _minutesIn(at.difference(now)) - 1));
+
+/// [chat]'s cache, as its popover says it after Cache: warm, with the
+/// minutes left, rounded up; then cold since it went, as the Overview's rows
+/// say it, or cold alone before Claude's first turn has ended.
+String cacheLabel(Chat chat, DateTime now) {
+  final until = chat.cacheWarmUntil;
+  if (until == null) return 'cold';
+  if (now.isBefore(until)) {
+    return 'warm, ${_minutesIn(until.difference(now))} min left';
+  }
+  final when = stampLabel(until, now);
+  return 'cold since ${when == 'Yesterday' ? 'yesterday' : when}';
+}
+
+/// When [cacheLabel] of [chat] next changes after [now]: at each minute
+/// while it is warm, then as the day it went is said again.
+DateTime? cacheLabelChanges(Chat chat, DateTime now) {
+  final until = chat.cacheWarmUntil;
+  if (until == null) return null;
+  if (now.isBefore(until)) return _nextMinute(until, now);
+  return stampLabelChanges(until, now);
+}
+
+/// Whether [chat]'s agent is where the idle rule's `/compact` can go in
+/// (SPEC §22): live, its turn ended as hc's word tells it, idle or done,
+/// which an agent gone has none of and a block isn't, and no Allow?
+/// waiting on you.
+bool _atRest(Chat chat) =>
+    chat.state == AgentState.idle &&
+    (chat.word == 'idle' || chat.word == 'done') &&
+    chat.approvals.isEmpty;
+
+/// When the idle rule compacts [chat]'s agent, while it is due: its rule
+/// on, over 150k, at rest since its last turn ended, and nothing [waiting]
+/// in its queue, as a message you sent while it worked does until it takes
+/// it (SPEC §22). Null while it isn't due.
+DateTime? idleCompactionAt(Chat chat, {required bool waiting}) {
+  final ended = chat.turnEndedAt;
+  if (!chat.autoCompact ||
+      !(chat.context?.over ?? false) ||
+      ended == null ||
+      waiting ||
+      !_atRest(chat)) {
+    return null;
+  }
+  return ended.add(AgentContext.idle);
+}
+
+/// What the idle rule's switch tells on hover (the compaction state, note
+/// 3): the rule, and while it's on, whether it is due, with its countdown,
+/// in minutes rounded up, once it is. Past its time with no compaction, the
+/// rule's was dropped until the next idle stretch (SPEC §22), so it isn't
+/// due. With a message [waiting] in its queue, it isn't due either.
+String ruleTip(Chat chat, DateTime now, {required bool waiting}) {
+  final rule =
+      'Idle rule: over ${tokensLabel(AgentContext.rule)} and idle '
+      '${AgentContext.idle.inMinutes} min.';
+  if (!chat.autoCompact) return rule;
+  final at = idleCompactionAt(chat, waiting: waiting);
+  if (at == null || !now.isBefore(at)) return '$rule Not due.';
+  return '$rule Compacts in ${_minutesIn(at.difference(now))} min.';
+}
+
+/// When [ruleTip] of [chat] next changes after [now]: at each minute of its
+/// countdown, and at its end.
+DateTime? ruleTipChanges(Chat chat, DateTime now, {required bool waiting}) =>
+    switch (idleCompactionAt(chat, waiting: waiting)) {
+      final at? when now.isBefore(at) => _nextMinute(at, now),
+      _ => null,
+    };
+
+/// The context donut beside Send (app.css's `.ctxd`): [agentContext] in
+/// figures, then a ring that fills as it does against its window, with a
+/// tick at the idle rule's 150k (the compaction state, note 1). It opens
+/// [chat]'s context over it, or as the phone's sheet on the phone.
+class ContextDonut extends StatelessWidget {
+  const ContextDonut({
+    super.key,
+    required this.chat,
+    required this.agentContext,
+  });
+
+  final ChatId chat;
+  final AgentContext agentContext;
+
+  @override
+  Widget build(BuildContext context) => Popover(
+    over: true,
+    anchor: (_, toggle) =>
+        _DonutButton(agentContext: agentContext, onTap: toggle),
+    panel: (_, close) => ContextPanel(chat: chat, onCompact: close),
+  );
+}
+
+/// The donut's control: its figure and its ring, on no ground until
+/// hovered.
+class _DonutButton extends HookWidget {
+  const _DonutButton({required this.agentContext, required this.onTap});
+
+  final AgentContext agentContext;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final figure = tokensLabel(agentContext.tokens);
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        label: 'Context',
+        value: '$figure of ${tokensLabel(agentContext.window)}',
+        onTap: onTap,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            onTap: onTap,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, content) => Container(
+                height: 24,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: palette.hoverRaised.withValues(
+                    alpha: palette.hoverRaised.a * t,
+                  ),
+                  borderRadius: BorderRadius.circular(Radii.control),
+                ),
+                child: content,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    figure,
+                    style: TextStyle(
+                      fontFamily: Fonts.mono,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      height: 1,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: palette.ink3,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Donut(agentContext: agentContext),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The donut's ring, 16 px across (app.css's `.donut`): [agentContext]
+/// against its window, from the top around, darker once over 150k, and a
+/// tick across it at 150k. It sweeps to a new value, as a value that
+/// changes does (motion.md).
+class Donut extends StatelessWidget {
+  const Donut({super.key, required this.agentContext});
+
+  final AgentContext agentContext;
+
+  /// How wide and tall it is.
+  static const size = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: agentContext.filled),
+      duration: Motion.of(context).medium,
+      curve: Motion.curve,
+      builder: (context, filled, _) => CustomPaint(
+        size: const Size.square(size),
+        painter: DonutPainter(
+          filled: filled,
+          mark: agentContext.mark,
+          ring: palette.line2,
+          // Darker past 150k: as the sweep passes the tick.
+          fill: filled > agentContext.mark ? palette.ink2 : palette.ink3,
+          tick: palette.ink,
+        ),
+      ),
+    );
+  }
+}
+
+/// Paints the donut as the page's `#i-donut` draws it in its 16 px: the
+/// ring, the context [filled] along it in [fill], and the tick at [mark].
+class DonutPainter extends CustomPainter {
+  const DonutPainter({
+    required this.filled,
+    required this.mark,
+    required this.ring,
+    required this.fill,
+    required this.tick,
+  });
+
+  /// How much of the ring the context fills, from none to all of it.
+  final double filled;
+
+  /// Where along the ring the idle rule's 150k is.
+  final double mark;
+
+  final Color ring;
+  final Color fill;
+  final Color tick;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / Donut.size);
+    const center = Offset(8, 8);
+    const radius = 6.0;
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6;
+    canvas.drawCircle(center, radius, stroke..color = ring);
+    if (filled > 0) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        filled * 2 * math.pi,
+        false,
+        stroke..color = fill,
+      );
+    }
+    // Across the ring and out past it, as the page's tick at 3 o'clock is
+    // for 150k of 600k.
+    final angle = -math.pi / 2 + mark * 2 * math.pi;
+    final along = Offset(math.cos(angle), math.sin(angle));
+    canvas.drawLine(
+      center + along * 4.2,
+      center + along * 7.6,
+      Paint()
+        ..color = tick
+        ..strokeWidth = 1.4,
+    );
+  }
+
+  @override
+  bool shouldRepaint(DonutPainter oldDelegate) =>
+      oldDelegate.filled != filled ||
+      oldDelegate.mark != mark ||
+      oldDelegate.ring != ring ||
+      oldDelegate.fill != fill ||
+      oldDelegate.tick != tick;
+}
+
+/// A chat's context popover (the compaction state, notes 2 and 3): its
+/// context against its window, on a meter ticked at 150k; Claude's cache;
+/// Compact when idle, whose tip is the rule; and Compact now at its foot.
+/// Codex's has the meter and Compact now alone: its idle rule stays off. It
+/// reads the chat's row itself, as a sheet's panel does.
+class ContextPanel extends HookConsumerWidget {
+  const ContextPanel({super.key, required this.chat, required this.onCompact});
+
+  final ChatId chat;
+
+  /// What else Compact now does: it closes the popover.
+  final VoidCallback onCompact;
+
+  /// Its width, as the page gives it.
+  static const width = 296.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final row = ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+      ),
+    );
+    // The row as shown: with the idle rule as you last turned it, until the
+    // server took it and the row brought it.
+    final turned = ref.watch(keptRulesProvider.select((kept) => kept[chat]));
+    final shown = row?.copyWith(autoCompact: turned ?? row.autoCompact);
+    // A message waiting in its agent's queue holds the idle rule back, as
+    // nothing may wait when `/compact` goes in (SPEC §22).
+    final waiting = ref.watch(
+      threadProvider(chat).select(
+        (thread) =>
+            thread.items.any((item) => item is YourMessage && item.queued),
+      ),
+    );
+    final now = useTime(ref.watch(clockProvider), (now) {
+      if (shown == null) return null;
+      final changes = [
+        ?cacheLabelChanges(shown, now),
+        ?ruleTipChanges(shown, now, waiting: waiting),
+      ];
+      return changes.isEmpty
+          ? null
+          : changes.reduce((a, b) => a.isBefore(b) ? a : b);
+    });
+    final held = shown?.context;
+    if (shown == null || held == null) return const SizedBox.shrink();
+    final claude = shown.kind == AgentKind.claude;
+
+    void turn(bool on) =>
+        ref.read(keptRulesProvider.notifier).turn(chat, on: on);
+
+    void compact() {
+      unawaited(
+        ref
+            .read(backendProvider)
+            .compact(chat)
+            .catchError(
+              (Object error, StackTrace stack) =>
+                  _report(error, stack, 'while compacting a chat'),
+            ),
+      );
+      onCompact();
+    }
+
+    final compactNow = IconButtonGhost(
+      glyph: Glyphs.compact,
+      label: 'Compact now',
+      onPressed: compact,
+    );
+    return PopPanel(
+      width: width,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            const Text(
+              'Context',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const Spacer(),
+            Text(
+              '${tokensLabel(held.tokens)} of ${tokensLabel(held.window)}',
+              style: TextStyle(
+                fontFamily: Fonts.mono,
+                fontSize: 12,
+                color: palette.ink3,
+              ),
+            ),
+          ],
+        ),
+        ContextMeter(agentContext: held),
+        if (claude)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  const SizedBox(width: 64, child: Text('Cache')),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(cacheLabel(shown, now))),
+                ],
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Row(
+            children: [
+              if (claude)
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    // The rule tells itself on a hover, and on the phone on
+                    // a long press, as a tip does there.
+                    child: Tooltip(
+                      message: ruleTip(shown, now, waiting: waiting),
+                      child: ToggleSwitch(
+                        on: shown.autoCompact,
+                        label: 'Compact when idle',
+                        onChanged: turn,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              if (FormFactor.of(context) == FormFactor.phone)
+                compactNow
+              else
+                Tooltip(message: 'Compact now', child: compactNow),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Reports [error], which came [doing], as while turning the idle rule.
+void _report(Object error, StackTrace stack, String doing) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'ruddr',
+      context: ErrorDescription(doing),
+    ),
+  );
+}
+
+/// The idle rule of each chat as you last turned it, which its context's
+/// popover shows in place of its row's (SPEC §22), by [KeptChoices]' rule:
+/// until the server took it and the row brought it, and the latest's
+/// refusal turns it back. Each refusal is reported.
+final keptRulesProvider = NotifierProvider<KeptRules, Map<ChatId, bool>>(
+  KeptRules.new,
+);
+
+class KeptRules extends KeptChoices<bool> {
+  @override
+  bool shownBy(Chat row) => row.autoCompact;
+
+  /// Turns [chat]'s idle rule [on], or off.
+  void turn(ChatId chat, {required bool on}) => choose(
+    chat,
+    on,
+    () => ref.read(backendProvider).setAutoCompact(chat, on: on),
+  );
+
+  @override
+  void refused(Object error, StackTrace stack) =>
+      _report(error, stack, 'while turning the idle rule');
+}
+
+/// The popover's meter (app.css's `.meter.lg` and its `.ticks`):
+/// [agentContext] along its window, darker once over 150k, with the tick at
+/// 150k across it, and 0 and 150k under it.
+class ContextMeter extends StatelessWidget {
+  const ContextMeter({super.key, required this.agentContext});
+
+  final AgentContext agentContext;
+
+  /// How tall its bar is, and how far its tick reaches over and under it.
+  static const _bar = 8.0;
+  static const _past = 3.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final figures = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 10.5,
+      height: 1,
+      color: palette.ink3,
+    );
+    final mark = agentContext.mark;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: _bar,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.well,
+                        borderRadius: BorderRadius.circular(3),
+                        border: Border.all(color: palette.line),
+                      ),
+                    ),
+                  ),
+                  // It moves to a new value as the donut sweeps to it,
+                  // darker past the tick.
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: agentContext.filled),
+                    duration: Motion.of(context).medium,
+                    curve: Motion.curve,
+                    builder: (context, filled, _) => Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: width * filled,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: filled > mark ? palette.ink2 : palette.ink3,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: width * mark,
+                    top: -_past,
+                    bottom: -_past,
+                    width: 2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.ink,
+                        borderRadius: BorderRadius.circular(1),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              height: 14,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(left: 0, top: 0, child: Text('0', style: figures)),
+                  Positioned(
+                    left: width * mark,
+                    top: 0,
+                    child: FractionalTranslation(
+                      translation: const Offset(-.5, 0),
+                      child: Text(
+                        tokensLabel(AgentContext.rule),
+                        style: figures,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

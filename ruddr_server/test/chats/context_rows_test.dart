@@ -1,0 +1,503 @@
+import 'dart:async';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../transcripts/support/fixtures.dart';
+import 'support/compaction_world.dart';
+
+void main() {
+  withServerpod('A chat\'s context', (sessionBuilder, endpoints) {
+    /// Starts a world on Claude's [settings], launches [kind] and labels
+    /// its transcript, a scratch file of [lines], and waits for its row to
+    /// tell a context.
+    Future<(CompactionWorld, AgentView, String)> chatOf(
+      List<String> lines, {
+      AgentKind kind = AgentKind.claude,
+      Map<String, Object?> settings = const {},
+    }) async {
+      final world = await CompactionWorld.start(
+        sessionBuilder,
+        settingsPath: await claudeSettings(settings),
+      );
+      final agent = await world.launch(kind: kind);
+      final path = '${(await scratchFolder()).path}/transcript.jsonl';
+      await writeLines(path, lines);
+      await world.labelSession(agent.id, path);
+      await until(() => world.rowOf(agent.chatId).contextTokens != null);
+      return (world, agent, path);
+    }
+
+    const haikuWindow = {
+      'modelSettings': {
+        'claude-haiku-5-5': {'autoCompactWindow': 200000},
+      },
+    };
+
+    group(
+      'Given a Claude chat whose transcript is the compacted probe\'s, and Claude\'s settings giving claude-haiku-5-5 a 200000-token window,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, agent, _) = await chatOf(
+            fixtureLines('claude/compacted.jsonl'),
+            settings: haikuWindow,
+          );
+        });
+
+        group('when its row is read,', () {
+          late ChatListRow row;
+
+          setUpAll(() {
+            row = world.rowOf(agent.chatId);
+          });
+
+          test(
+            'then it tells the context of the last reply against its model\'s window.',
+            () {
+              expect((row.contextTokens, row.contextWindow), (45718, 200000));
+            },
+          );
+
+          test(
+            'then it tells the last turn\'s end, and the cache warm until an hour after it.',
+            () {
+              expect(
+                (row.lastTurnEndedAt, row.cacheWarmUntil),
+                (
+                  DateTime.utc(2026, 11, 8, 7, 24, 42, 120),
+                  DateTime.utc(2026, 11, 8, 8, 24, 42, 120),
+                ),
+              );
+            },
+          );
+
+          test(
+            'then the idle rule is on for it, as for every Claude chat.',
+            () {
+              expect(row.autoCompact, isTrue);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a Claude chat read from the compacted probe\'s transcript, and Claude\'s settings giving claude-haiku-5-5 a 200000-token window,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          (world, agent, path) = await chatOf(
+            fixtureLines('claude/compacted.jsonl'),
+            settings: haikuWindow,
+          );
+        });
+
+        group(
+          'when a reply read at 52000 tokens on claude-opus-5-5 comes, followed by its turn\'s end,',
+          () {
+            late ChatListRow row;
+
+            setUpAll(() async {
+              await appendLines(path, [
+                claudeReply(
+                  'r9',
+                  'Done.',
+                  DateTime.utc(2026, 11, 8, 7, 30),
+                  tokens: 52000,
+                  model: 'claude-opus-5-5',
+                ),
+                claudeTurnEnd('e9', DateTime.utc(2026, 11, 8, 7, 30, 2)),
+              ]);
+              await until(
+                () =>
+                    world.rowOf(agent.chatId).lastTurnEndedAt ==
+                    DateTime.utc(2026, 11, 8, 7, 30, 2),
+              );
+              row = world.rowOf(agent.chatId);
+            });
+
+            test(
+              'then its row tells the new reading, with no window, since the settings set none for that model.',
+              () {
+                expect((row.contextTokens, row.contextWindow), (52000, null));
+              },
+            );
+
+            test(
+              'then its row tells the new turn\'s end, and the cache warm until an hour after it.',
+              () {
+                expect(row.cacheWarmUntil, DateTime.utc(2026, 11, 8, 8, 30, 2));
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude chat read from the compacted probe\'s transcript, and Claude\'s settings giving claude-haiku-5-5 a 200000-token window,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          (world, agent, path) = await chatOf(
+            fixtureLines('claude/compacted.jsonl'),
+            settings: haikuWindow,
+          );
+        });
+
+        group(
+          'when a reply read at 52000 tokens comes, and Claude compacts that context to 9000 tokens,',
+          () {
+            setUpAll(() async {
+              await appendLines(path, [
+                claudeReply(
+                  'r10',
+                  'Done again.',
+                  DateTime.utc(2026, 11, 8, 7, 35),
+                  tokens: 52000,
+                ),
+                claudeCompaction(
+                  'c9',
+                  DateTime.utc(2026, 11, 8, 7, 40),
+                  trigger: 'manual',
+                  before: 52000,
+                  after: 9000,
+                ),
+              ]);
+              await until(
+                () => world.rowOf(agent.chatId).contextTokens == 9000,
+              );
+            });
+
+            test('then its row tells what the compaction left.', () {
+              expect(world.rowOf(agent.chatId).contextTokens, 9000);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude chat whose transcript ends with Claude\'s compaction of 52000 tokens to 9000,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final at = DateTime.utc(2026, 11, 8, 7);
+          (world, agent, _) = await chatOf([
+            claudePrompt('p1', 'Write it.', at),
+            claudeReply(
+              'r1',
+              'Written.',
+              at.add(const Duration(seconds: 10)),
+              tokens: 52000,
+            ),
+            claudeTurnEnd('e1', at.add(const Duration(seconds: 11))),
+            claudeCompaction(
+              'c1',
+              at.add(const Duration(minutes: 10)),
+              trigger: 'manual',
+              before: 52000,
+              after: 9000,
+            ),
+          ]);
+        });
+
+        test('when its row is read, '
+            'then it tells what the compaction left.', () {
+          expect(world.rowOf(agent.chatId).contextTokens, 9000);
+        });
+      },
+    );
+
+    group(
+      'Given an ended Claude chat whose transcript ends with Claude\'s compaction of 52000 tokens to 9000, after its turn\'s end,',
+      () {
+        late CompactionWorld world;
+        late Chat ended;
+
+        setUpAll(() async {
+          final at = DateTime.utc(2026, 11, 8, 7);
+          final path = '${(await scratchFolder()).path}/ended.jsonl';
+          await writeLines(path, [
+            claudePrompt('p1', 'Write it.', at),
+            claudeReply(
+              'r1',
+              'Written.',
+              at.add(const Duration(seconds: 10)),
+              tokens: 52000,
+            ),
+            claudeTurnEnd('e1', at.add(const Duration(seconds: 11))),
+            claudeCompaction(
+              'c1',
+              at.add(const Duration(minutes: 10)),
+              trigger: 'manual',
+              before: 52000,
+              after: 9000,
+            ),
+          ]);
+          final session = sessionBuilder.build();
+          ended = await Chat.db.insertRow(
+            session,
+            Chat(
+              agentKind: AgentKind.claude,
+              cwd: '/work/ended',
+              hcAddress: 't80',
+              createdAt: at,
+              endedAt: at.add(const Duration(minutes: 20)),
+            ),
+          );
+          await ChatTranscript.db.insertRow(
+            session,
+            ChatTranscript(
+              chatId: ended.id!,
+              sessionId: 'ended',
+              path: path,
+              source: 'startup',
+              at: at,
+            ),
+          );
+          world = await CompactionWorld.start(sessionBuilder);
+          await until(
+            () => world.list.rowOf(ended.id!)?.lastTurnEndedAt != null,
+          );
+        });
+
+        group('when its row is read,', () {
+          late ChatListRow row;
+
+          setUpAll(() {
+            row = world.rowOf(ended.id!);
+          });
+
+          test('then it tells what the compaction left.', () {
+            expect(row.contextTokens, 9000);
+          });
+
+          test(
+            'then it tells its last turn\'s end, and the cache warm until an hour after it.',
+            () {
+              expect(
+                (row.lastTurnEndedAt, row.cacheWarmUntil),
+                (
+                  DateTime.utc(2026, 11, 8, 7, 0, 11),
+                  DateTime.utc(2026, 11, 8, 8, 0, 11),
+                ),
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a watched Claude chat read from the compacted probe\'s transcript, and Claude\'s settings giving claude-haiku-5-5 a 200000-token window,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+        late String path;
+        late List<ChatEvent> events;
+
+        setUpAll(() async {
+          (world, agent, path) = await chatOf(
+            fixtureLines('claude/compacted.jsonl'),
+            settings: haikuWindow,
+          );
+          events = [];
+          final watching = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watching.cancel);
+          await until(() => events.isNotEmpty);
+        });
+
+        test(
+          'when its initial stream event is read, '
+          'then its resync tells the context, the window, the last turn\'s end and the cache\'s.',
+          () {
+            final resync = events.first;
+            expect(
+              (
+                resync.kind,
+                resync.contextTokens,
+                resync.contextWindow,
+                resync.lastTurnEndedAt,
+                resync.cacheWarmUntil,
+              ),
+              (
+                ChatEventKind.resync,
+                45718,
+                200000,
+                DateTime.utc(2026, 11, 8, 7, 24, 42, 120),
+                DateTime.utc(2026, 11, 8, 8, 24, 42, 120),
+              ),
+            );
+          },
+        );
+
+        group('when a reply read at 61000 tokens comes,', () {
+          late List<ChatEvent> contexts;
+
+          setUpAll(() async {
+            await appendLines(path, [
+              claudeReply(
+                'r9',
+                'Done.',
+                DateTime.utc(2026, 11, 8, 7, 30),
+                tokens: 61000,
+              ),
+            ]);
+            await until(
+              () => events.any((event) => event.kind == ChatEventKind.context),
+            );
+            contexts = [
+              for (final event in events)
+                if (event.kind == ChatEventKind.context) event,
+            ];
+          });
+
+          test(
+            'then one context event tells its reading, with the window and the last turn\'s end as they were.',
+            () {
+              expect(
+                [
+                  for (final event in contexts)
+                    (
+                      event.contextTokens,
+                      event.contextWindow,
+                      event.lastTurnEndedAt,
+                      event.cacheWarmUntil,
+                    ),
+                ],
+                [
+                  (
+                    61000,
+                    200000,
+                    DateTime.utc(2026, 11, 8, 7, 24, 42, 120),
+                    DateTime.utc(2026, 11, 8, 8, 24, 42, 120),
+                  ),
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group('Given a Codex chat whose transcript is the compacted probe\'s,', () {
+      late CompactionWorld world;
+      late AgentView agent;
+
+      setUpAll(() async {
+        (world, agent, _) = await chatOf(
+          fixtureLines('codex/compacted.jsonl'),
+          kind: AgentKind.codex,
+          settings: haikuWindow,
+        );
+      });
+
+      group('when its row is read,', () {
+        late ChatListRow row;
+
+        setUpAll(() {
+          row = world.rowOf(agent.chatId);
+        });
+
+        test(
+          'then it tells the context of the last token count against the window Codex gave.',
+          () {
+            expect((row.contextTokens, row.contextWindow), (23116, 258400));
+          },
+        );
+
+        test('then it tells the last turn\'s end, and no cache.', () {
+          expect(
+            (row.lastTurnEndedAt, row.cacheWarmUntil),
+            (
+              DateTime.utc(2026, 11, 8, 7, 25, 54, 220),
+              null,
+            ),
+          );
+        });
+
+        test('then the idle rule is off for it, as for every Codex chat.', () {
+          expect(row.autoCompact, isFalse);
+        });
+      });
+    });
+
+    group('Given a Claude chat,', () {
+      late CompactionWorld world;
+      late AgentView agent;
+
+      setUpAll(() async {
+        world = await CompactionWorld.start(sessionBuilder);
+        agent = await world.launch();
+      });
+
+      group('when you turn its idle rule off,', () {
+        late List<ChatListEvent> events;
+        late Chat? stored;
+
+        setUpAll(() async {
+          events = [];
+          final watching = world.list.watchList().listen(events.add);
+          addTearDown(watching.cancel);
+          await until(() => events.isNotEmpty);
+          await world.agents.setAutoCompact(agent.chatId, false);
+          await until(() => world.rowOf(agent.chatId).autoCompact == false);
+          stored = await Chat.db.findById(sessionBuilder.build(), agent.chatId);
+        });
+
+        test('then its row tells it off.', () {
+          expect(
+            (events.last.row?.chatId, events.last.row?.autoCompact),
+            (
+              agent.chatId,
+              false,
+            ),
+          );
+        });
+
+        test('then its chat keeps it off.', () {
+          expect(stored?.autoCompact, isFalse);
+        });
+      });
+    });
+
+    group('Given a server with no chat 999,', () {
+      late CompactionWorld world;
+
+      setUpAll(() async {
+        world = await CompactionWorld.start(sessionBuilder);
+      });
+
+      test(
+        'when you turn chat 999\'s idle rule off, '
+        'then it fails as not found.',
+        () async {
+          await expectLater(
+            world.agents.setAutoCompact(999, false),
+            throwsA(
+              isA<AgentException>().having(
+                (error) => error.kind,
+                'kind',
+                AgentErrorKind.notFound,
+              ),
+            ),
+          );
+        },
+      );
+    });
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}

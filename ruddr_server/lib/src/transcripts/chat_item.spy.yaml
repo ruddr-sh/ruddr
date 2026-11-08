@@ -42,4 +42,10 @@ fields:
   ### transcript line holds it (Codex). Claude's comes as the toolResult
   ### with the line's toolCallId.
   result: String?
+  ### A compaction line ([ChatItemKind.compaction]): why it ran, and the
+  ### agent's context before and after it, in tokens, when the transcript
+  ### tells (SPEC §22). Codex's gives no after.
+  compactionCause: CompactionCause?
+  contextBefore: int?
+  contextAfter: int?
   at: DateTime

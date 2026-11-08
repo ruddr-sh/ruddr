@@ -106,6 +106,13 @@ class FakeApi implements ServerApi {
   Future<void> rename(int chatId, String? name) async =>
       calls.add(['rename', chatId, name]);
 
+  @override
+  Future<void> compact(int chatId) async => calls.add(['compact', chatId]);
+
+  @override
+  Future<void> setAutoCompact(int chatId, bool on) async =>
+      calls.add(['setAutoCompact', chatId, on]);
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     lists.last.add(event);

@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
+import '../transcripts/compaction_cause.dart' as _i2r63wp3;
 
 /// One item of a chat, from one transcript line (SPEC §9, §12.2).
 abstract class ChatItem
@@ -35,6 +36,9 @@ abstract class ChatItem
     this.toName,
     this.toChatId,
     this.result,
+    this.compactionCause,
+    this.contextBefore,
+    this.contextAfter,
     required this.at,
   });
 
@@ -57,6 +61,9 @@ abstract class ChatItem
     String? toName,
     int? toChatId,
     String? result,
+    _i2r63wp3.CompactionCause? compactionCause,
+    int? contextBefore,
+    int? contextAfter,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -84,6 +91,13 @@ abstract class ChatItem
       toName: jsonSerialization['toName'] as String?,
       toChatId: jsonSerialization['toChatId'] as int?,
       result: jsonSerialization['result'] as String?,
+      compactionCause: jsonSerialization['compactionCause'] == null
+          ? null
+          : _i2r63wp3.CompactionCause.fromJson(
+              (jsonSerialization['compactionCause'] as String),
+            ),
+      contextBefore: jsonSerialization['contextBefore'] as int?,
+      contextAfter: jsonSerialization['contextAfter'] as int?,
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -147,6 +161,15 @@ abstract class ChatItem
   /// with the line's toolCallId.
   String? result;
 
+  /// A compaction line ([ChatItemKind.compaction]): why it ran, and the
+  /// agent's context before and after it, in tokens, when the transcript
+  /// tells (SPEC §22). Codex's gives no after.
+  _i2r63wp3.CompactionCause? compactionCause;
+
+  int? contextBefore;
+
+  int? contextAfter;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -171,6 +194,9 @@ abstract class ChatItem
     String? toName,
     int? toChatId,
     String? result,
+    _i2r63wp3.CompactionCause? compactionCause,
+    int? contextBefore,
+    int? contextAfter,
     DateTime? at,
   });
   @override
@@ -195,6 +221,9 @@ abstract class ChatItem
       if (toName != null) 'toName': toName,
       if (toChatId != null) 'toChatId': toChatId,
       if (result != null) 'result': result,
+      if (compactionCause != null) 'compactionCause': compactionCause?.toJson(),
+      if (contextBefore != null) 'contextBefore': contextBefore,
+      if (contextAfter != null) 'contextAfter': contextAfter,
       'at': at.toJson(),
     };
   }
@@ -221,6 +250,9 @@ abstract class ChatItem
       if (toName != null) 'toName': toName,
       if (toChatId != null) 'toChatId': toChatId,
       if (result != null) 'result': result,
+      if (compactionCause != null) 'compactionCause': compactionCause?.toJson(),
+      if (contextBefore != null) 'contextBefore': contextBefore,
+      if (contextAfter != null) 'contextAfter': contextAfter,
       'at': at.toJson(),
     };
   }
@@ -253,6 +285,9 @@ class _ChatItemImpl extends ChatItem {
     String? toName,
     int? toChatId,
     String? result,
+    _i2r63wp3.CompactionCause? compactionCause,
+    int? contextBefore,
+    int? contextAfter,
     required DateTime at,
   }) : super._(
          id: id,
@@ -273,6 +308,9 @@ class _ChatItemImpl extends ChatItem {
          toName: toName,
          toChatId: toChatId,
          result: result,
+         compactionCause: compactionCause,
+         contextBefore: contextBefore,
+         contextAfter: contextAfter,
          at: at,
        );
 
@@ -299,6 +337,9 @@ class _ChatItemImpl extends ChatItem {
     Object? toName = _Undefined,
     Object? toChatId = _Undefined,
     Object? result = _Undefined,
+    Object? compactionCause = _Undefined,
+    Object? contextBefore = _Undefined,
+    Object? contextAfter = _Undefined,
     DateTime? at,
   }) {
     return ChatItem(
@@ -322,6 +363,11 @@ class _ChatItemImpl extends ChatItem {
       toName: toName is String? ? toName : this.toName,
       toChatId: toChatId is int? ? toChatId : this.toChatId,
       result: result is String? ? result : this.result,
+      compactionCause: compactionCause is _i2r63wp3.CompactionCause?
+          ? compactionCause
+          : this.compactionCause,
+      contextBefore: contextBefore is int? ? contextBefore : this.contextBefore,
+      contextAfter: contextAfter is int? ? contextAfter : this.contextAfter,
       at: at ?? this.at,
     );
   }

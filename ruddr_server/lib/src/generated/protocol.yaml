@@ -16,6 +16,8 @@ chat:
 chats:
   - watchList:
   - rename:
+  - compact:
+  - setAutoCompact:
 roles:
   - list:
 team:

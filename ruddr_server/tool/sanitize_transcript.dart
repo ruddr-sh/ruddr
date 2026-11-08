@@ -37,6 +37,10 @@ const claudeDrawn = {
   'title',
   'content',
   'message.id',
+  'message.model',
+  'message.usage.input_tokens',
+  'message.usage.cache_creation_input_tokens',
+  'message.usage.cache_read_input_tokens',
   'message.content',
   'message.content[].type',
   'message.content[].text',
@@ -57,6 +61,8 @@ const claudeDrawn = {
   'attachment.prompt[].type',
   'attachment.prompt[].text',
   'compactMetadata.trigger',
+  'compactMetadata.preTokens',
+  'compactMetadata.postTokens',
   'origin.kind',
 };
 
@@ -97,6 +103,8 @@ const codexDrawn = {
   'payload.item.command',
   'payload.item.command[]',
   'payload.item.aggregated_output',
+  'payload.info.last_token_usage.input_tokens',
+  'payload.info.model_context_window',
 };
 
 /// The fields the Codex adapter reads to skip a line.

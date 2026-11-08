@@ -6,6 +6,9 @@ import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
 
+/// What one window of a page tells of the context (§22).
+typedef _WindowContext = ({String? open, bool sets, int? last});
+
 /// One of a chat's transcripts, oldest first in a chat's list.
 final class TranscriptFile {
   const TranscriptFile({required this.key, required this.path});
@@ -71,33 +74,124 @@ final class TranscriptPager {
     final chunks = <List<ChatItem>>[];
     var count = 0;
     var scanned = 0;
+    // A compaction whose context before it lies in lines older than its
+    // window's (§22): it takes what they leave, as the stream reads it.
+    ({List<ChatItem> chunk, String id})? waiting;
+    void fill(({List<ChatItem> chunk, String id}) open, int? tokens) {
+      final at = open.chunk.indexWhere((item) => item.id == open.id);
+      if (at < 0) return;
+      open.chunk[at] = open.chunk[at].copyWith(contextBefore: tokens);
+    }
+
+    Future<TranscriptPage> done(PagePosition? next) async {
+      if (waiting case final open? when next != null) {
+        if (await _contextBefore(files, next) case (:final tokens)) {
+          fill(open, tokens);
+        }
+      }
+      return (items: [for (final chunk in chunks) ...chunk], before: next);
+    }
+
     while (index >= 0) {
       final file = files[index];
       final read = await _readBackwards(
         file,
         end: end,
         enough: () => count >= minItems || scanned >= maxScan,
-        onChunk: (items, bytes) {
-          chunks.insert(0, items);
+        onChunk: (items, bytes, context) {
+          final chunk = List.of(items);
+          chunks.insert(0, chunk);
           count += items.length;
           scanned += bytes;
+          if (context == null) return;
+          if (waiting case final open? when context.sets) {
+            fill(open, context.last);
+            waiting = null;
+          }
+          if (context.open case final id?) waiting = (chunk: chunk, id: id);
         },
         newestAt: () => chunks.expand((c) => c).firstOrNull?.at,
       );
-      if (read > 0) {
-        return (
-          items: [for (final chunk in chunks) ...chunk],
-          before: PagePosition(index, read),
-        );
-      }
+      if (read > 0) return done(PagePosition(index, read));
       index--;
       end = null;
       if (count >= minItems || scanned >= maxScan) break;
     }
-    return (
-      items: [for (final chunk in chunks) ...chunk],
-      before: index >= 0 ? PagePosition(index) : null,
-    );
+    return done(index >= 0 ? PagePosition(index) : null);
+  }
+
+  /// The context the lines before [position] leave (§22): the newest
+  /// reading's tokens, or what a compaction after it left. Null when none
+  /// is found within [maxScan] bytes.
+  Future<({int? tokens})?> _contextBefore(
+    List<TranscriptFile> files,
+    PagePosition position,
+  ) async {
+    final budget = ReadBudget(maxScan);
+    try {
+      for (var index = position.index; index >= 0; index--) {
+        final source = File(files[index].path);
+        if (!await source.exists()) continue;
+        final raf = await source.open();
+        try {
+          final end =
+              (index == position.index ? position.offset : null) ??
+              await lastLineEnd(raf, await raf.length(), budget: budget);
+          await for (final (offset: _, :text) in linesBefore(
+            raf,
+            end,
+            maxWindow: maxWindow,
+            budget: budget,
+          )) {
+            if (text == null) continue;
+            if (_context(adapter.parse(text)) case final context?) {
+              return context;
+            }
+          }
+        } finally {
+          await raf.close();
+        }
+        if (budget.spent) return null;
+      }
+      return null;
+    } finally {
+      // What it read there is older than the page, and draws nothing.
+      adapter.settle(const []);
+    }
+  }
+
+  /// The context [entry] tells (§22): a reading's tokens, or what its
+  /// compaction left; null when it tells none.
+  static ({int? tokens})? _context(TranscriptEntry entry) => switch (entry) {
+    ContextEntry(:final reading) => (tokens: reading.tokens),
+    ItemEntry(:final item) when item.kind == ChatItemKind.compaction => (
+      tokens: item.contextAfter,
+    ),
+    ItemEntry(context: final reading?) => (tokens: reading.tokens),
+    _ => null,
+  };
+
+  /// What a window's [entries] tell of the context (§22): its compaction
+  /// that reads its before from older lines, the first, told before any
+  /// other context, and with none of its own; whether they tell any; and
+  /// what the last leaves.
+  static _WindowContext _windowContext(List<TranscriptEntry> entries) {
+    String? open;
+    var sets = false;
+    int? last;
+    for (final entry in entries) {
+      final context = _context(entry);
+      if (context == null) continue;
+      if (!sets &&
+          entry is ItemEntry &&
+          entry.item.kind == ChatItemKind.compaction &&
+          entry.item.contextBefore == null) {
+        open = entry.item.id;
+      }
+      sets = true;
+      last = context.tokens;
+    }
+    return (open: open, sets: sets, last: last);
   }
 
   /// Reads [file] backwards from [end] until [enough], handing each chunk's
@@ -107,7 +201,12 @@ final class TranscriptPager {
     TranscriptFile file, {
     required int? end,
     required bool Function() enough,
-    required void Function(List<ChatItem> items, int bytes) onChunk,
+    required void Function(
+      List<ChatItem> items,
+      int bytes,
+      _WindowContext? context,
+    )
+    onChunk,
     required DateTime? Function() newestAt,
   }) async {
     final source = File(file.path);
@@ -126,6 +225,8 @@ final class TranscriptPager {
         for (final line in _lines(ahead, 0, aheadEnd + 1)) {
           _collectEnds(adapter.parse(line), ended);
         }
+        // What it read there is newer than the page, and draws nothing.
+        adapter.settle(const []);
       }
       var size = window;
       while (stop > 0 && !enough()) {
@@ -146,13 +247,17 @@ final class TranscriptPager {
             }
             // Without a budget it always finds the start.
             final lineStart = (await _lineStart(raf, from))!;
-            onChunk([
-              chatItem(
-                id: '${file.key}@$lineStart',
-                kind: ChatItemKind.tooLarge,
-                at: newestAt() ?? (await source.lastModified()).toUtc(),
-              ),
-            ], stop - lineStart);
+            onChunk(
+              [
+                chatItem(
+                  id: '${file.key}@$lineStart',
+                  kind: ChatItemKind.tooLarge,
+                  at: newestAt() ?? (await source.lastModified()).toUtc(),
+                ),
+              ],
+              stop - lineStart,
+              null,
+            );
             stop = lineStart;
             size = window;
             continue;
@@ -172,6 +277,7 @@ final class TranscriptPager {
               if (entry is ItemEntry) ?_drawn(entry, ended),
           ]),
           bytes.length - first,
+          _windowContext(entries),
         );
         stop = from + first;
         size = window;

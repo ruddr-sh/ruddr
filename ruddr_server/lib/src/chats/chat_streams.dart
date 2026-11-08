@@ -5,6 +5,7 @@ import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
+import 'chat_list.dart';
 import 'history_expiry.dart';
 
 /// One chat as the app reads it (SPEC §12.3, §12.4): its history in pages,
@@ -16,11 +17,16 @@ final class ChatStreams {
     required this.agents,
     required this.transcripts,
     this.history,
+    this.list,
     this.screenWait = const Duration(seconds: 2),
   });
 
   final AgentService agents;
   final TranscriptService transcripts;
+
+  /// The rail's rows, whose context a stream sends (§22); without it, a
+  /// stream tells none.
+  final ChatList? list;
 
   /// When Claude deletes each chat's history (§9.1); without it, a chat
   /// says nothing of it.
@@ -113,6 +119,10 @@ final class ChatStreams {
         // didn't finish (§8.5); then Claude's own queue, as its transcript
         // records it (§9.4).
         final queued = [?agents.bringLine(chatId), ...?tail?.queued];
+        var context = switch (list?.rowOf(chatId)) {
+          final row? => _contextOf(row),
+          null => null,
+        };
         // The date as the moves start flowing: each move after it comes
         // after the resync, which must not read a later one.
         final historyAt = expiry?.current;
@@ -128,8 +138,33 @@ final class ChatStreams {
                 ? await _screenOf(agentId!)
                 : null,
             historyExpiresAt: historyAt,
+            contextTokens: context?.tokens,
+            contextWindow: context?.window,
+            lastTurnEndedAt: context?.endedAt,
+            cacheWarmUntil: context?.warmUntil,
           ),
         );
+        // The context as the rail's row tells it (§22), each time it moves.
+        if (list case final list?) {
+          subscriptions.add(
+            list.changes.listen((event) {
+              final row = event.row;
+              if (row == null || row.chatId != chatId) return;
+              final now = _contextOf(row);
+              if (now == context) return;
+              context = now;
+              send(
+                () => ChatEvent(
+                  kind: ChatEventKind.context,
+                  contextTokens: now.tokens,
+                  contextWindow: now.window,
+                  lastTurnEndedAt: now.endedAt,
+                  cacheWarmUntil: now.warmUntil,
+                ),
+              );
+            }),
+          );
+        }
         if (expiry case final expiry?) {
           subscriptions.add(
             expiry.moves.listen((at) {
@@ -292,7 +327,8 @@ final class ChatStreams {
                 TailSwitched() => ChatEvent(
                   kind: ChatEventKind.transcriptSwitched,
                 ),
-                TailTitle() || TailWrote() => null,
+                // The rail's row tells the context, the window with it.
+                TailTitle() || TailWrote() || TailContext() => null,
               };
               if (out != null) send(() => out);
             },
@@ -316,6 +352,14 @@ final class ChatStreams {
     );
     return controller.stream;
   }
+
+  /// What [row] tells of its agent's context, as the stream sends it.
+  static _ContextNow _contextOf(ChatListRow row) => (
+    tokens: row.contextTokens,
+    window: row.contextWindow,
+    endedAt: row.lastTurnEndedAt,
+    warmUntil: row.cacheWarmUntil,
+  );
 
   /// The stream [open] opens once the chat rows are read. A cancel while
   /// it waits finishes at once, and opens nothing.
@@ -395,3 +439,11 @@ final class ChatStreams {
   static bool _same(AgentStatusView? a, AgentStatusView? b) =>
       jsonEncode(a?.toJson()) == jsonEncode(b?.toJson());
 }
+
+/// A chat's context as its stream sends it (§22).
+typedef _ContextNow = ({
+  int? tokens,
+  int? window,
+  DateTime? endedAt,
+  DateTime? warmUntil,
+});

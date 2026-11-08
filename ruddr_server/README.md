@@ -513,6 +513,56 @@ chat shows that queue from the transcript. A send hc refuses, for a blocked
 agent or a launch still starting, fails as not sent. A tool's text in a chat
 item is cut at 4 KB, with `truncated` set.
 
+Everything the server types into an agent, a send, a launch's first task and
+`/compact`, goes through one lane per agent (§22, One way in), in order: each
+call is written to hc as it is asked for, never held back for hc's answer to
+an earlier one, Interrupt and send's stop key included, and the lane counts
+those hc hasn't answered. A send hc refuses was never typed, and starts no
+turn to wait for; another send still waiting keeps its own.
+
+### Context and compaction
+
+Each row tells its agent's context (SPEC §22), from its transcripts:
+`contextTokens`, Claude's last assistant line's `message.usage` (input, cache
+creation and cache read tokens) or Codex's last `token_count`
+(`last_token_usage.input_tokens`), or what a compaction after it left;
+`contextWindow`, for Claude the `modelSettings.<model>.autoCompactWindow` of
+`~/.claude/settings.json` for the model its last reading names, else the
+file's top-level `autoCompactWindow`, else none, and for Codex its
+`model_context_window`; `lastTurnEndedAt`; and `cacheWarmUntil`, an hour
+after it, for Claude only. The server reads the settings again whenever the
+file's size or modification time changes, and never writes or copies them.
+`chat.watch`'s `resync` holds the same four, and a `context` event follows
+each change. A compaction line tells `contextBefore` and `contextAfter`
+(Codex's before is its last reading, its after unknown) and
+`compactionCause`.
+
+`lib/src/chats/compactions.dart` sends `/compact`. `chats.compact(chatId)`
+sends it for you; `chats.setAutoCompact(chatId, on)` turns the idle rule on
+or off for a chat, on by default for Claude and off for Codex. The rule
+sends it 50 minutes after a turn's end when the context is over 150k tokens,
+at most once per idle stretch, timed from each row's last turn's end, so a
+restart times it again from the transcripts, and an overdue one fires at
+once; an idle record in the stretch, from before the restart too, means it
+ran, and so does a dropped attempt, which the table keeps as a row of its
+own (`dropped`, at the stretch's start) that names no line. A Compact you
+asked for that became ready while another `/compact` of its chat was going
+in tries again once that one is done. Either goes in only when the agent's last turn has ended and
+nothing waits: hc tells it idle or done, hc has answered all the lane typed,
+Claude's own queue is empty, and the transcript ended a turn after the last
+thing the server typed that starts one. Yours waits until then; the rule's
+is dropped until the next idle stretch. Just before it goes in, the whole
+rule is checked again. Before it goes in, the server records it in the
+`compaction` table (chat, cause, time), and drops the record when it
+doesn't go in after all. Claude's own compaction (`trigger: auto`) is the
+full window's: the server's `/compact` always reads `manual`. Any other line
+takes the cause of the newest record at or before it within 15 minutes;
+without one, Claude's is yours, typed in the terminal, and Codex's, which
+marks no trigger, is its own, the full window's. A page reads a Codex
+compaction's before as the stream does, from the lines before it, past the
+page's start too. A settings file that can't be read is named in the log,
+never quoted.
+
 ## Approvals
 
 `lib/src/approvals/` holds the Allow? cards (SPEC §10). An agent's pending

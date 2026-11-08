@@ -67,6 +67,17 @@ Chat chatOf(wire.ChatListRow row, {String? screen}) {
       for (final member in row.members ?? const <wire.TeamMember>[])
         Member(chat: ChatId(member.chatId), name: member.name),
     ],
+    context: switch ((row.contextTokens, row.contextWindow)) {
+      (final tokens?, final window?) => AgentContext(
+        tokens: tokens,
+        window: window,
+      ),
+      _ => null,
+    },
+    turnEndedAt: row.lastTurnEndedAt,
+    cacheWarmUntil: row.cacheWarmUntil,
+    // The server's default: on for Claude, off for Codex (SPEC §22).
+    autoCompact: row.autoCompact ?? row.agentKind == wire.AgentKind.claude,
   );
 }
 
@@ -157,11 +168,22 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.compaction => Compaction(
       id: id,
       at: at,
-      cause: switch (text) {
-        'manual' => CompactionCause.you,
-        'auto' => CompactionCause.fullWindow,
-        _ => null,
+      // Why it ran, as the server tells it (SPEC §22), or as Claude's
+      // trigger says it when the server doesn't.
+      cause: switch (item.compactionCause) {
+        wire.CompactionCause.idle => CompactionCause.idle,
+        wire.CompactionCause.you => CompactionCause.you,
+        wire.CompactionCause.pause => CompactionCause.pause,
+        wire.CompactionCause.fullWindow => CompactionCause.fullWindow,
+        wire.CompactionCause.unknown => null,
+        null => switch (text) {
+          'manual' => CompactionCause.you,
+          'auto' => CompactionCause.fullWindow,
+          _ => null,
+        },
       },
+      before: item.contextBefore,
+      after: item.contextAfter,
     ),
     // The agent's own calls of the agents' CLI (SPEC §20), each one line in
     // place of its tool call; what the CLI printed comes with Codex's.

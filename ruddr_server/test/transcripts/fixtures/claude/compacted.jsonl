@@ -1,0 +1,110 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"78404309-f6a3-437f-bdc7-9853f94d3381","timestamp":"2026-11-08T07:23:10.625Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Write a 300-word paragraph about rivers."},"uuid":"93b1e55c-0c6e-42bd-88a2-065e283e3c2c","timestamp":"2026-11-08T07:23:53.850Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"ff72e164-c30d-489d-ae51-e35531cbd79d","timestamp":"2026-11-08T07:23:53.848Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"1677ec02-1e8c-4fa8-8e85-aedcf9491828","timestamp":"2026-11-08T07:23:53.849Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"7acb861a-f558-4240-adea-b7efbee51475","timestamp":"2026-11-08T07:23:53.849Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"e2417f23-1414-40f1-bf93-26d11243f82d","timestamp":"2026-11-08T07:23:53.849Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"865daac0-4029-4370-b013-cc6701d135b7","timestamp":"2026-11-08T07:23:53.849Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"d1cdcd05-e568-4e1e-b1ae-b222e8c3f85c","timestamp":"2026-11-08T07:23:53.849Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"91c2369b-a2d0-43f2-876e-3157d438c021","timestamp":"2026-11-08T07:23:53.849Z"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"7cf5f8a0-5aad-424e-a643-75fb02bbb3b3","timestamp":"2026-11-08T07:23:53.901Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"b507f186-259f-4379-a915-a4b2ffced35c","timestamp":"2026-11-08T07:23:53.901Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"80744d36-4bab-4bb1-8c16-e55e7d192eaa","timestamp":"2026-11-08T07:23:53.901Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"dc293444-5e80-4fd1-a985-533ea4a6d1f8","timestamp":"2026-11-08T07:23:53.905Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"a26dd6ce-50e6-4de6-92eb-e2f8e6f2b272","timestamp":"2026-11-08T07:23:53.906Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"96ad09f6-4911-405a-8591-e27ea0e48a57","timestamp":"2026-11-08T07:23:53.908Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-shape","timestamp":"2026-11-08T07:23:54.239Z"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-08T07:23:54.239Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"ai-title","aiTitle":"Paragraph about rivers"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011Cgq4UGLcgEeRbJ3e2Tj5p","content":[{"type":"thinking","thinking":""}],"usage":{"input_tokens":2,"cache_creation_input_tokens":17252,"cache_read_input_tokens":27108}},"type":"assistant","uuid":"a76a2667-ea91-4943-8343-1c2dd03f72fd","timestamp":"2026-11-08T07:24:03.336Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011Cgq4UGLcgEeRbJ3e2Tj5p","content":[{"type":"text","text":"Rivers are among the oldest and most persistent forces shaping the surface of the Earth. Born from rain, snowmelt, and mountain springs, they gather into trickling streams that merge into larger channels until they reach the sea. Along the way, they carve valleys through stone, grinding boulders into pebbles and pebbles into sand, and carrying that sediment downstream to build fertile floodplains and deltas. Few natural features have shaped human history as deeply. Civilization has long depended on them. The Nile sustained ancient Egypt with its annual floods, the Tigris and Euphrates nurtured Mesopotamia, and the Yangtze and Ganges still support hundreds of millions of people today. Rivers provide drinking water, irrigation, transportation, and food, and they have long served as natural borders between nations and cultures. Yet they are also endlessly restless. A river constantly shifts its course, meandering across plains, cutting off old loops to form oxbow lakes, and occasionally breaking its banks in violent floods that reshape entire landscapes. Ecologically, rivers sustain an extraordinary and varied web of life, from microscopic plankton and migrating salmon to herons, otters, and riverside forests. Their health is a reliable measure of the wider environment, since pollution, dams, and drought quickly reveal themselves in the water. Rivers also teach patience, since their slow work of erosion can reshape a canyon over millennia. Today, many rivers face serious and growing pressure from climate change, overuse, and industrial waste, prompting efforts to restore floodplains, remove obsolete dams, and protect wetlands. Whether a broad, slow waterway through a city or a narrow mountain torrent, a river reminds us that the land is always in motion and that water, patient and relentless, is always finding its way back to the sea."}],"usage":{"input_tokens":2,"cache_creation_input_tokens":17252,"cache_read_input_tokens":27108}},"type":"assistant","uuid":"6a36e1dd-315e-4e45-8bb3-fb8ce9bd54c6","timestamp":"2026-11-08T07:24:04.924Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"91058fbf-ad70-45b1-a5df-bc4b9078ea49","timestamp":"2026-11-08T07:24:04.934Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"96a5e938-1396-413f-a319-1cd29834d91c","timestamp":"2026-11-08T07:24:04.961Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-08T07:24:04.963Z","uuid":"54c16011-4275-4c72-89cf-28429009576f"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":11141,"timestamp":"2026-11-08T07:24:04.969Z","uuid":"31c7fe53-fdc2-4eb4-b17d-d4194cebf762","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Paragraph about rivers"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"/compact"},"uuid":"6dc4cdcf-45b5-4f21-a786-d6b0e2112549","timestamp":"2026-11-08T07:24:35.219Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Paragraph about rivers"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"tools-used"}
+{"isSidechain":false,"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"manual","preTokens":47224,"postTokens":8033},"uuid":"7ed30a14-dc95-4130-abfd-a48f0765cc47","timestamp":"2026-11-08T07:24:40.303Z"}
+{"isSidechain":false,"type":"user","isCompactSummary":true,"uuid":"7decc12e-acdb-48d6-97a1-f5c05c1f33b4","timestamp":"2026-11-08T07:24:40.247Z","message":{"content":"[summary removed by the sanitizer]"}}
+{"isSidechain":false,"type":"user","isMeta":true,"uuid":"71cb22e3-2907-495f-877f-b3f370f79b9a","timestamp":"2026-11-08T07:24:35.227Z"}
+{"isSidechain":false,"type":"user","uuid":"0d811532-10cb-4b38-856b-3af788c6f6fe","timestamp":"2026-11-08T07:24:35.227Z"}
+{"isSidechain":false,"type":"user","uuid":"8023d0a9-d553-49b6-8478-5304c32657a6","timestamp":"2026-11-08T07:24:40.402Z"}
+{"isSidechain":false,"attachment":{"type":"file"},"type":"attachment","uuid":"7d2250e1-baa8-487d-8b78-fcf7e3b21f29","timestamp":"2026-11-08T07:24:40.256Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"86fdac86-8661-4507-b5d6-fef5ffc61852","timestamp":"2026-11-08T07:24:40.276Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"37e4b98c-24a4-4b00-b3f4-227817cd1d77","timestamp":"2026-11-08T07:24:40.276Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"30a3c195-34e9-4ca5-839b-1b6b432e4b01","timestamp":"2026-11-08T07:24:40.276Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"0d9b0e7b-de7c-486a-a4ff-543f328499cd","timestamp":"2026-11-08T07:24:40.276Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"b3f29036-0541-4f93-a51d-35cbdc61957d","timestamp":"2026-11-08T07:24:40.276Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"dbc04681-a22f-476b-bd41-38556ff60232","timestamp":"2026-11-08T07:24:40.276Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"bde0ed3b-5528-4989-8600-a3ebf701ccfd","timestamp":"2026-11-08T07:24:40.287Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Paragraph about rivers"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Reply with one word: after."},"uuid":"5d4bfc91-f42a-40a2-abbd-f7a1e9ded7d3","timestamp":"2026-11-08T07:24:40.554Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"d366fd0e-812d-4d9a-a805-1df1d7319c0c","timestamp":"2026-11-08T07:24:40.554Z"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"f42c8c06-4054-443d-86c5-8758d2d42596","timestamp":"2026-11-08T07:24:40.605Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"ec1c28a1-5081-4491-9a9e-c230eca6e73e","timestamp":"2026-11-08T07:24:40.605Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"ff0bba49-f0d8-43f5-b935-92e0d80247c7","timestamp":"2026-11-08T07:24:40.605Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"aa887a27-2c0c-44f2-a481-48d6a1a9ce37","timestamp":"2026-11-08T07:24:40.609Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"7f5c4461-ebeb-4325-9152-bf86e3669a90","timestamp":"2026-11-08T07:24:40.610Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"8738a4c8-25df-41b8-ad00-f2270782b5ce","timestamp":"2026-11-08T07:24:40.612Z"}
+{"type":"api-request-shape","timestamp":"2026-11-08T07:24:40.639Z"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-08T07:24:40.639Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Paragraph about rivers"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011Cgq4XgX11Kxj6R4sRoZc7","content":[{"type":"thinking","thinking":""}],"usage":{"input_tokens":2,"cache_creation_input_tokens":15850,"cache_read_input_tokens":29866}},"type":"assistant","uuid":"a451ff77-74e3-4b3a-bc65-c7259f5ccae1","timestamp":"2026-11-08T07:24:42.020Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011Cgq4XgX11Kxj6R4sRoZc7","content":[{"type":"text","text":"after"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":15850,"cache_read_input_tokens":29866}},"type":"assistant","uuid":"2bd6e381-01e7-469a-bbb0-373b224570d1","timestamp":"2026-11-08T07:24:42.089Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"dd99bbea-ad3b-4f94-bde7-20789dfe4649","timestamp":"2026-11-08T07:24:42.102Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"85d7db01-79a0-4f83-9ba5-501dac2ad1c9","timestamp":"2026-11-08T07:24:42.117Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-08T07:24:42.118Z","uuid":"9c45626a-ceb5-42e2-92b4-74eadea220a0"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1573,"timestamp":"2026-11-08T07:24:42.120Z","uuid":"962760db-0641-4d61-87c2-88a740fd4a42","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Paragraph about rivers"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"cost-state"}
+{"type":"cost-state"}

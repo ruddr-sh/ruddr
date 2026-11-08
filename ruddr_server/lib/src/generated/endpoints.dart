@@ -371,6 +371,50 @@ class Endpoints extends _is.EndpointDispatch {
                 params['name'],
               ),
         ),
+        'compact': _is.MethodConnector(
+          name: 'compact',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).compact(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'setAutoCompact': _is.MethodConnector(
+          name: 'setAutoCompact',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'on': _is.ParameterDescription(
+              name: 'on',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint)
+                  .setAutoCompact(
+                    session,
+                    params['chatId'],
+                    params['on'],
+                  ),
+        ),
         'watchList': _is.MethodStreamConnector(
           name: 'watchList',
           params: {},

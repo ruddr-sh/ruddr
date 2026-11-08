@@ -63,6 +63,7 @@ final class TranscriptService {
     required this.chatOf,
     this.senderChat,
     this.teamTarget,
+    this.compactionCause,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     void Function(String message)? log,
   }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
@@ -83,6 +84,11 @@ final class TranscriptService {
   /// its call printed it acted on (TeamService.lineTarget): what a start or
   /// a send names as its member's chat (§20). None without it.
   final int? Function(int chatId, ChatItemKind kind, int printed)? teamTarget;
+
+  /// Why chat `chatId`'s compaction at `at` ran, as the server recorded the
+  /// `/compact` it sent (CompactionLog.causeAt), or null: else a line is
+  /// the full window's when Claude's own, or yours (§22).
+  final CompactionCause? Function(int chatId, DateTime at)? compactionCause;
 
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;
   final void Function(String message) _log;
@@ -163,7 +169,13 @@ final class TranscriptService {
   /// A tail's, with its [resends], sends a team line again when its call's
   /// output comes.
   TranscriptAdapter _adapterOf(Chat chat, {_Resends? resends}) {
-    var adapter = adapterFor(chat.agentKind);
+    TranscriptAdapter adapter = _WithCompactions(
+      adapterFor(chat.agentKind),
+      chat.id!,
+      compactionCause,
+      live: resends != null,
+      codex: chat.agentKind == AgentKind.codex,
+    );
     if (teamTarget case final target?) {
       final chatId = chat.id!;
       adapter = _WithTeamTargets(
@@ -182,6 +194,13 @@ final class TranscriptService {
     final senderChat = this.senderChat;
     return senderChat == null ? adapter : _WithSenderChats(adapter, senderChat);
   }
+
+  /// Whether [chatId]'s agent's own queue is empty now, as its live tails
+  /// read it; null with no tail open.
+  bool? queueEmpty(int chatId) => switch (_tails[chatId]) {
+    final tails? when tails.isNotEmpty => tails.first.queueEmpty,
+    _ => null,
+  };
 
   /// The team lines of [chatId]'s current transcript that wait for their
   /// output: those of the transcript before it go with it, and a chat with
@@ -469,13 +488,15 @@ final class _WithTeamTargets implements TranscriptAdapter {
 
   @override
   TranscriptEntry parse(String line) => switch (inner.parse(line)) {
-    ItemEntry(:final item, :final transient) when _isTeamLine(item) =>
-      ItemEntry(_named(item), transient: transient),
-    ItemEntry(:final item)
-        when item.kind == ChatItemKind.toolResult && item.toolCallId != null =>
+    ItemEntry(:final item, :final transient, :final context)
+        when _isTeamLine(item) =>
+      ItemEntry(_named(item), transient: transient, context: context),
+    final ItemEntry entry
+        when entry.item.kind == ChatItemKind.toolResult &&
+            entry.item.toolCallId != null =>
       () {
-        _read(item.toolCallId!, printedChatOf(item.text ?? ''));
-        return ItemEntry(item);
+        _read(entry.item.toolCallId!, printedChatOf(entry.item.text ?? ''));
+        return entry;
       }(),
     final entry => entry,
   };
@@ -575,6 +596,71 @@ final class _TeamLinesAwaiting {
   ChatItem? answer(String callId) => _waiting.remove(callId);
 }
 
+/// [inner], with each compaction line's cause (§22): the full window for
+/// Claude's own (`trigger: auto`), since the server's `/compact` always
+/// reads `manual`; else the recorded `/compact` the server sent before it;
+/// else yours for Claude's, and the full window for Codex's, its own, as it
+/// marks no trigger. A Codex line, which tells no before, takes the newest
+/// context read before it.
+final class _WithCompactions implements TranscriptAdapter {
+  _WithCompactions(
+    this.inner,
+    this.chatId,
+    this.causeOf, {
+    required this.live,
+    required this.codex,
+  });
+
+  final TranscriptAdapter inner;
+  final int chatId;
+  final CompactionCause? Function(int chatId, DateTime at)? causeOf;
+
+  /// Whether a tail reads it, on and on; a page reads window by window,
+  /// each from its start, newest first.
+  final bool live;
+
+  /// Whether [inner] reads Codex's transcripts.
+  final bool codex;
+
+  /// The newest context read before the line read now.
+  int? _latest;
+
+  @override
+  List<String> get queueHints => inner.queueHints;
+
+  @override
+  TranscriptEntry parse(String line) {
+    final entry = inner.parse(line);
+    switch (entry) {
+      case ContextEntry(:final reading):
+        _latest = reading.tokens;
+      case ItemEntry(:final item, :final transient, :final context):
+        if (item.kind == ChatItemKind.compaction) {
+          final cause = item.text == 'auto'
+              ? CompactionCause.fullWindow
+              : causeOf?.call(chatId, item.at) ??
+                    (codex ? CompactionCause.fullWindow : CompactionCause.you);
+          final drawn = item.copyWith(
+            compactionCause: cause,
+            contextBefore: item.contextBefore ?? _latest,
+          );
+          _latest = item.contextAfter;
+          return ItemEntry(drawn, transient: transient, context: context);
+        }
+        if (context != null) _latest = context.tokens;
+      default:
+    }
+    return entry;
+  }
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) {
+    // A page's next window is older: what this one read came after it.
+    if (!live) _latest = null;
+    return inner.settle(items);
+  }
+}
+
 /// [inner], with each message from another agent naming its sender's chat.
 final class _WithSenderChats implements TranscriptAdapter {
   const _WithSenderChats(this.inner, this.senderChat);
@@ -590,11 +676,12 @@ final class _WithSenderChats implements TranscriptAdapter {
 
   @override
   TranscriptEntry parse(String line) => switch (inner.parse(line)) {
-    ItemEntry(:final item, :final transient)
+    ItemEntry(:final item, :final transient, :final context)
         when item.kind == ChatItemKind.fromAgent && item.fromTerminal != null =>
       ItemEntry(
         item.copyWith(fromChatId: senderChat(item.fromTerminal!, item.at)),
         transient: transient,
+        context: context,
       ),
     final entry => entry,
   };

@@ -21,6 +21,7 @@ import '../widgets/popover.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart';
 import 'composer.dart';
+import 'context_donut.dart';
 import 'empty_states.dart';
 import 'input_while_shown.dart';
 import 'new_chat.dart';
@@ -349,6 +350,14 @@ class ChatBody extends ConsumerWidget {
       status: switch (chat) {
         Chat(state: AgentState.working, :final status?) when draft == null =>
           '${chat.kind.label} is working: $status',
+        _ => null,
+      },
+      // Its agent's context, once the server knows it (SPEC §22).
+      beside: switch (chat.context) {
+        final context? when draft == null => ContextDonut(
+          chat: chat.id,
+          agentContext: context,
+        ),
         _ => null,
       },
     );

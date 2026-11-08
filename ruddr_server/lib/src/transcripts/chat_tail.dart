@@ -45,6 +45,15 @@ final class TailWrote extends TailEvent {
   final DateTime at;
 }
 
+/// The agent's context, as the newest reading among the lines read tells
+/// it (SPEC §22), after the items flushed with it. A compaction among them
+/// tells its own, newer, by its item.
+final class TailContext extends TailEvent {
+  const TailContext(this.reading);
+
+  final ContextReading reading;
+}
+
 /// The tail moved to another transcript: a `/clear`, a resume.
 final class TailSwitched extends TailEvent {
   const TailSwitched({required this.key, required this.path});
@@ -100,6 +109,10 @@ final class ChatTail {
 
   /// Your messages queued now, oldest first.
   List<ChatItem> get queued => List.unmodifiable(_queued.nonNulls);
+
+  /// Whether the agent's own queue is empty now: yours, another agent's
+  /// and its notices alike.
+  bool get queueEmpty => _queued.isEmpty;
 
   /// Resolves once the tail has found where it starts in its transcript.
   Future<void> get ready => _ready;
@@ -224,11 +237,18 @@ final class ChatTail {
   void _onLines(List<TailLine> lines) {
     final items = <ChatItem>[];
     final removed = <String>[];
+    // The newest context reading the lines told.
+    ContextReading? reading;
     void flush() {
-      if (items.isEmpty && removed.isEmpty) return;
-      _events.add(TailItems(adapter.settle(List.of(items)), List.of(removed)));
-      items.clear();
-      removed.clear();
+      if (items.isNotEmpty || removed.isNotEmpty) {
+        _events.add(
+          TailItems(adapter.settle(List.of(items)), List.of(removed)),
+        );
+        items.clear();
+        removed.clear();
+      }
+      if (reading case final reading?) _events.add(TailContext(reading));
+      reading = null;
     }
 
     for (final line in lines) {
@@ -244,8 +264,11 @@ final class ChatTail {
         continue;
       }
       switch (adapter.parse(text)) {
-        case ItemEntry(:final item):
+        case ItemEntry(:final item, :final context):
           items.add(item);
+          if (context != null) reading = context;
+        case ContextEntry(reading: final read):
+          reading = read;
         case CallEnded(:final callId):
           removed.add(callId);
         case Enqueued(yours: false):

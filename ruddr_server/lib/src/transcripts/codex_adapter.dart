@@ -30,6 +30,7 @@ final class CodexAdapter implements TranscriptAdapter {
         final Map<dynamic, dynamic> item => _item(item, at),
         _ => const Skipped(),
       },
+      ('event_msg', 'token_count') => _context(payload['info'], at),
       ('event_msg', 'task_complete') => TurnFinished(
         at: at,
         duration: switch (payload['duration_ms']) {
@@ -51,6 +52,24 @@ final class CodexAdapter implements TranscriptAdapter {
         },
       _ => const Skipped(),
     };
+  }
+
+  /// The context a `token_count` tells (SPEC §22): its last request's
+  /// input tokens, cached ones included, against the model's window. The
+  /// one after a compaction counts none, and tells nothing.
+  static TranscriptEntry _context(Object? info, DateTime at) {
+    if (info is! Map) return const Skipped();
+    final usage = info['last_token_usage'];
+    final tokens = usage is Map ? usage['input_tokens'] : null;
+    if (tokens is! int || tokens <= 0) return const Skipped();
+    final window = info['model_context_window'];
+    return ContextEntry(
+      ContextReading(
+        tokens: tokens,
+        at: at,
+        window: window is int && window > 0 ? window : null,
+      ),
+    );
   }
 
   TranscriptEntry _item(Map<dynamic, dynamic> item, DateTime at) {

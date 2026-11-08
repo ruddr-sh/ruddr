@@ -2,6 +2,7 @@ import 'agents/agent_service.dart';
 import 'approvals/approval_service.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
+import 'chats/compactions.dart';
 import 'roles/roles.dart';
 import 'team/team_service.dart';
 import 'transcripts/transcript_service.dart';
@@ -66,4 +67,13 @@ abstract final class RuddrServices {
       _team ?? (throw StateError('the team is not set up'));
 
   static set team(TeamService? team) => _team = team;
+
+  static Compactor? _compactor;
+
+  /// The `/compact`s the server sends (§22). Throws [StateError] before
+  /// `run` set it up.
+  static Compactor get compactor =>
+      _compactor ?? (throw StateError('the compactor is not set up'));
+
+  static set compactor(Compactor? compactor) => _compactor = compactor;
 }

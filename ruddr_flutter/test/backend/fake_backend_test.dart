@@ -160,4 +160,18 @@ void main() {
 
     expect(changes.single.expiry?.at, DateTime(2026, 12, 18, 9, 40));
   });
+
+  test('Given Search compacted, its idle rule on, '
+      'when its idle rule is turned off, '
+      'then its row says so, as the server lists it again.', () async {
+    final backend = FakeBackend(chats: CompactionState.chats);
+
+    await backend.setAutoCompact(CompactionState.search.id, on: false);
+    final listed = await backend.watchChats().first;
+
+    expect(
+      listed.singleWhere((chat) => chat.id == CompactionState.search.id),
+      isA<Chat>().having((chat) => chat.autoCompact, 'its idle rule', isFalse),
+    );
+  });
 }

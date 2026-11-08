@@ -128,6 +128,7 @@ final class AgentService {
   /// ready, or the chat ends.
   final _firstTasks = <int, String>{};
   final _liveLines = StreamController<LiveLine>.broadcast(sync: true);
+  final _lanesAnswered = StreamController<String>.broadcast(sync: true);
 
   /// Counts the live lines, so each line's id is its own even when the
   /// clock steps back.
@@ -148,6 +149,19 @@ final class AgentService {
 
   /// Each chat's renames, written one at a time in the order they came.
   final _renames = <int, Future<void>>{};
+
+  /// Each chat's idle-rule switches, written one at a time in the order
+  /// they came.
+  final _autoCompacts = <int, Future<void>>{};
+
+  /// How many of what the server typed into each agent hc hasn't answered
+  /// yet, by hc address (SPEC §22, One way in).
+  final _unanswered = <String, int>{};
+
+  /// When the server typed into each agent what may start its turn and hc
+  /// hasn't refused, by hc address, oldest first: each typing its own
+  /// record, so a refusal takes out only its own.
+  final _typings = <String, List<_Typing>>{};
 
   /// Each terminal's session as this server first saw it report it, and
   /// in what order: which of two had a session first (§8.5).
@@ -239,6 +253,7 @@ final class AgentService {
     await gateway.stop();
     await _fleet.close();
     await _liveLines.close();
+    await _lanesAnswered.close();
     await _chatChanges.close();
   }
 
@@ -284,6 +299,143 @@ final class AgentService {
       if (known == handle && isTokenOf(token, secret)) return chat;
     }
     return null;
+  }
+
+  /// Turns the idle rule on or off for chat [chatId] (SPEC §22): whether
+  /// the server compacts its agent once it has been idle a while with a
+  /// large context. Its row keeps it; the last call wins, from any device.
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's.
+  Future<void> setAutoCompact(int chatId, bool on) async {
+    if (!_isLoaded) await loaded;
+    if (!_chats.containsKey(chatId)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final previous = _autoCompacts[chatId] ?? Future<void>.value();
+    final written = previous.then((_) async {
+      final chat = _chats[chatId];
+      if (chat == null) return;
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          chat.copyWith(autoCompact: on),
+          columns: (t) => [t.autoCompact],
+        ),
+      );
+      // Only the switch: any other write may have changed the row meanwhile.
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = current.copyWith(autoCompact: on);
+        _announce(_chats[chatId]!);
+      }
+    });
+    final tracked = _autoCompacts[chatId] = written.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    unawaited(
+      tracked.whenComplete(() {
+        if (identical(_autoCompacts[chatId], tracked)) {
+          _autoCompacts.remove(chatId);
+        }
+      }),
+    );
+    return written;
+  }
+
+  /// Types with [type], one hc call, into [agentId] at once, in the order
+  /// the server asks (SPEC §22, One way in): it never waits for hc's answer
+  /// to what went in before (§8.3), and counts it as unanswered until its
+  /// own answer comes. What [startsTurn] may start the agent's turn, so the
+  /// server notes when it typed it, unless hc refuses it: then nothing went
+  /// in.
+  Future<T> _inLane<T>(
+    String agentId,
+    Future<T> Function() type, {
+    bool startsTurn = true,
+  }) {
+    _unanswered[agentId] = (_unanswered[agentId] ?? 0) + 1;
+    final typing = _Typing(_now());
+    if (startsTurn) (_typings[agentId] ??= []).add(typing);
+    // Up to its first wait now: the call is written to hc in this order.
+    final typed = Future.sync(type);
+    unawaited(
+      typed
+          .then<void>(
+            (_) {
+              // Typed: what came before it no longer tells the newest.
+              final typings = _typings[agentId];
+              final index = typings?.indexWhere((t) => identical(t, typing));
+              if (index != null && index > 0) typings!.removeRange(0, index);
+            },
+            onError: (Object error) {
+              // Refused, it starts no turn: only its own typing goes.
+              if (!startsTurn || !_refused(error)) return;
+              final typings = _typings[agentId];
+              typings?.removeWhere((t) => identical(t, typing));
+              if (typings?.isEmpty ?? false) _typings.remove(agentId);
+            },
+          )
+          .whenComplete(() {
+            final left = (_unanswered[agentId] ?? 1) - 1;
+            if (left > 0) {
+              _unanswered[agentId] = left;
+            } else {
+              _unanswered.remove(agentId);
+              if (!_lanesAnswered.isClosed) _lanesAnswered.add(agentId);
+            }
+          }),
+    );
+    return typed;
+  }
+
+  /// How many of what the server typed into [agentId] hc hasn't answered
+  /// yet.
+  int unansweredIn(String agentId) => _unanswered[agentId] ?? 0;
+
+  /// Each agent, by its id, once hc has answered all the server typed into
+  /// it.
+  Stream<String> get lanesAnswered => _lanesAnswered.stream;
+
+  /// When the server last typed into [agentId] what may start its turn,
+  /// and hc didn't refuse; null for none.
+  DateTime? typedAt(String agentId) => _typings[agentId]?.lastOrNull?.at;
+
+  /// Types [text] into [agentId] if [ready] says so, as it does just before
+  /// and once [before] has run: the way `/compact` goes in (§22), recorded
+  /// first, and starting no turn. When it doesn't go in after [before] ran,
+  /// as [ready] says no then or hc refuses it, [undo] runs. Returns whether
+  /// it went in.
+  Future<bool> typeWhenReady(
+    String agentId,
+    String text, {
+    required bool Function() ready,
+    Future<void> Function()? before,
+    Future<void> Function()? undo,
+  }) async {
+    _agent(agentId);
+    if (!ready()) return false;
+    await before?.call();
+    // What came in while it was recorded may be waiting now.
+    if (!ready()) {
+      await undo?.call();
+      return false;
+    }
+    try {
+      await _inLane(
+        agentId,
+        startsTurn: false,
+        () => gateway.send(agentId, text),
+      );
+    } on Object catch (error) {
+      // A lost answer may have typed it: only a refusal undoes.
+      if (_refused(error)) await undo?.call();
+      throw _agentError(error) ?? error;
+    }
+    return true;
   }
 
   /// Names chat [chatId] [name], yours (§19): the rail shows it over its
@@ -1397,8 +1549,10 @@ final class AgentService {
   /// themselves, and the transcript shows their queue (§9.6). With
   /// [interrupt], presses the agent's stop key first, then types at once.
   ///
-  /// The server keeps no queue: a send hc refuses, for a blocked agent or a
-  /// launch still starting, is not sent, and fails with hc's reason.
+  /// It goes in through the agent's lane (§22), in order, never waiting
+  /// for hc's answer to an earlier call, the stop key's included: Claude
+  /// Code and Codex keep the queue. A send hc refuses, for a blocked agent
+  /// or a launch still starting, is not sent, and fails with hc's reason.
   Future<void> send(
     String agentId,
     String text, {
@@ -1406,8 +1560,19 @@ final class AgentService {
     String? caller,
   }) async {
     _agent(agentId);
-    if (interrupt) await _hc(() => gateway.interrupt(agentId));
-    await _hc(() => gateway.send(agentId, text, caller: caller));
+    // Both calls go to hc now, the key first; then their answers.
+    final stopped = interrupt
+        ? _inLane(
+            agentId,
+            startsTurn: false,
+            () => gateway.interrupt(agentId),
+          )
+        : null;
+    final typed = _inLane(
+      agentId,
+      () => gateway.send(agentId, text, caller: caller),
+    );
+    await _hc(() => Future.wait<Object?>([?stopped, typed]));
   }
 
   /// The agent's screen as text, and when it was read, for the screen view
@@ -1772,7 +1937,7 @@ final class AgentService {
     unawaited(() async {
       while (true) {
         try {
-          await gateway.send(address, task);
+          await _inLane(address, () => gateway.send(address, task));
           return;
         } on HcException catch (error) {
           if (error.kind != 'unavailable' || !_now().isBefore(until)) {
@@ -1989,6 +2154,14 @@ final class AgentService {
 }
 
 /// What a bring-in comes to (§8.5).
+/// One typing of what may start an agent's turn (§22), its own object, so
+/// that a refusal takes out only it.
+final class _Typing {
+  _Typing(this.at);
+
+  final DateTime at;
+}
+
 /// A member's place in its team (§19, §20): its coordinator's chat, its
 /// name there, and the coordinator's terminal it runs as a child of.
 typedef _Member = ({int coordinatorChatId, String name, String parent});

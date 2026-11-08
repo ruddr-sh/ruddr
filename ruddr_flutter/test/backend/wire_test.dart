@@ -96,6 +96,70 @@ void main() {
     expect(chat.running, isTrue);
   });
 
+  test("Given Retry fix's row at 31,200 tokens of a 600,000 window, "
+      'when the app maps it, '
+      "then its agent's context is 31,200 tokens of 600,000.", () {
+    final chat = chatOf(
+      retryFixRow().copyWith(contextTokens: 31200, contextWindow: 600000),
+    );
+
+    expect(chat.context, const AgentContext(tokens: 31200, window: 600000));
+  });
+
+  test(
+    "Given a row whose agent's context the server doesn't know yet, with its window known, "
+    'when the app maps it, '
+    'then the chat has no context.',
+    () {
+      final chat = chatOf(retryFixRow().copyWith(contextWindow: 600000));
+
+      expect(chat.context, isNull);
+    },
+  );
+
+  test(
+    "Given a row whose agent's last turn ended at 15:20, its cache warm until 16:20, "
+    'when the app maps it, '
+    'then the chat has both.',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(
+          lastTurnEndedAt: DateTime.utc(2026, 11, 6, 15, 20),
+          cacheWarmUntil: DateTime.utc(2026, 11, 6, 16, 20),
+        ),
+      );
+
+      expect(
+        (chat.turnEndedAt, chat.cacheWarmUntil),
+        (DateTime.utc(2026, 11, 6, 15, 20), DateTime.utc(2026, 11, 6, 16, 20)),
+      );
+    },
+  );
+
+  test('Given a row whose idle rule is off, '
+      'when the app maps it, '
+      "then the chat's idle rule is off.", () {
+    final chat = chatOf(retryFixRow().copyWith(autoCompact: false));
+
+    expect(chat.autoCompact, isFalse);
+  });
+
+  test("Given a Claude row that doesn't say whether its idle rule is on, "
+      'when the app maps it, '
+      "then the chat's idle rule is on, as the server's is for Claude.", () {
+    final chat = chatOf(retryFixRow());
+
+    expect(chat.autoCompact, isTrue);
+  });
+
+  test("Given a Codex row that doesn't say whether its idle rule is on, "
+      'when the app maps it, '
+      "then the chat's idle rule is off, as the server's is for Codex.", () {
+    final chat = chatOf(retryFixRow(kind: wire.AgentKind.codex));
+
+    expect(chat.autoCompact, isFalse);
+  });
+
   group(
     'Given Retry fix\'s row, its agent blocked on the push\'s Allow? from its hook, '
     'when the app maps it,',
@@ -385,6 +449,92 @@ void main() {
       );
 
       expect((item as Compaction).cause, CompactionCause.fullWindow);
+    });
+
+    test(
+      "when the app maps a compaction the server says the idle rule ran, which Claude's trigger calls manual, "
+      'then it is a compaction of the idle rule.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.compaction,
+            text: 'manual',
+          ).copyWith(compactionCause: wire.CompactionCause.idle),
+        );
+
+        expect((item as Compaction).cause, CompactionCause.idle);
+      },
+    );
+
+    test(
+      "when the app maps a compaction the server says Pause all ran, which Claude's trigger calls manual, "
+      'then it is a compaction of the pause.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.compaction,
+            text: 'manual',
+          ).copyWith(compactionCause: wire.CompactionCause.pause),
+        );
+
+        expect((item as Compaction).cause, CompactionCause.pause);
+      },
+    );
+
+    test(
+      "when the app maps a compaction the server says you asked for, with no trigger of Claude's, as Codex's, "
+      'then it is a compaction of yours.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.compaction,
+          ).copyWith(compactionCause: wire.CompactionCause.you),
+        );
+
+        expect((item as Compaction).cause, CompactionCause.you);
+      },
+    );
+
+    test(
+      "when the app maps a compaction the server says filled the window, with no trigger of Claude's, as Codex's, "
+      'then it is a compaction of the full window.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.compaction,
+          ).copyWith(compactionCause: wire.CompactionCause.fullWindow),
+        );
+
+        expect((item as Compaction).cause, CompactionCause.fullWindow);
+      },
+    );
+
+    test(
+      "when the app maps a compaction of a cause it doesn't know, which Claude's trigger calls auto, "
+      'then it is a compaction with no cause.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.compaction,
+            text: 'auto',
+          ).copyWith(compactionCause: wire.CompactionCause.unknown),
+        );
+
+        expect((item as Compaction).cause, isNull);
+      },
+    );
+
+    test('when the app maps a compaction from 212,000 tokens to 31,200, '
+        'then it is a compaction from 212,000 to 31,200.', () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.compaction).copyWith(
+          compactionCause: wire.CompactionCause.idle,
+          contextBefore: 212000,
+          contextAfter: 31200,
+        ),
+      );
+
+      expect(((item as Compaction).before, item.after), (212000, 31200));
     });
 
     test('when the app maps an artifact, '

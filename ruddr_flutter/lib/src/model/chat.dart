@@ -94,6 +94,40 @@ class ScreenText {
   final DateTime readAt;
 }
 
+/// An agent's context: the tokens it holds, against the window it is
+/// measured by (SPEC §22), Claude's auto-compact window or Codex's model
+/// window.
+@immutable
+class AgentContext {
+  const AgentContext({required this.tokens, required this.window});
+
+  /// The idle rule's mark (SPEC §22): an agent over it compacts once it has
+  /// been idle for [idle].
+  static const rule = 150000;
+
+  /// How long the idle rule waits after the agent's turn ends.
+  static const idle = Duration(minutes: 50);
+
+  final int tokens;
+  final int window;
+
+  /// Whether it is over the idle rule's mark.
+  bool get over => tokens > rule;
+
+  /// How much of the window it fills, from none to all of it.
+  double get filled => window > 0 ? (tokens / window).clamp(0, 1) : 0;
+
+  /// Where the idle rule's mark is in the window, from its start to its end.
+  double get mark => window > 0 ? (rule / window).clamp(0, 1) : 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentContext && other.tokens == tokens && other.window == window;
+
+  @override
+  int get hashCode => Object.hash(tokens, window);
+}
+
 /// The project a folder holds: this round, its repository's name.
 String projectOf(String folder) =>
     folder.split('/').where((part) => part.isNotEmpty).lastOrNull ?? folder;
@@ -123,6 +157,10 @@ class Chat {
     this.coordinator,
     this.memberName,
     this.members = const [],
+    this.context,
+    this.turnEndedAt,
+    this.cacheWarmUntil,
+    this.autoCompact = false,
   });
 
   /// How long a working agent goes without anything new, and with nothing
@@ -202,6 +240,20 @@ class Chat {
   /// too.
   final List<Member> members;
 
+  /// Its agent's context (SPEC §22); null while the server doesn't know it,
+  /// as before its first turn ends.
+  final AgentContext? context;
+
+  /// When its agent's last turn ended; null before the first did.
+  final DateTime? turnEndedAt;
+
+  /// Until when Claude's cache of its context is warm, an hour after its
+  /// last turn ended; null for Codex's, and before Claude's first turn ends.
+  final DateTime? cacheWarmUntil;
+
+  /// Whether the idle rule compacts its agent (SPEC §22).
+  final bool autoCompact;
+
   /// Whether its agent's stop needs you on its own: it stopped, and not at
   /// Claude's own dialog, whose Allow? stands for the stop it caused.
   bool get stopNeedsYou =>
@@ -226,7 +278,7 @@ class Chat {
   };
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
-  /// [running], [stop] or [status] says changed.
+  /// [running], [stop], [word], [status] or its context says changed.
   Chat copyWith({
     String? name,
     bool? titled,
@@ -236,7 +288,12 @@ class Chat {
     DateTime? latestAt,
     bool? running,
     AgentStop? stop,
+    String? word,
     String? status,
+    AgentContext? context,
+    DateTime? turnEndedAt,
+    DateTime? cacheWarmUntil,
+    bool? autoCompact,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -252,13 +309,17 @@ class Chat {
     kind: kind,
     agentId: agentId,
     stop: stop ?? this.stop,
-    word: word,
+    word: word ?? this.word,
     status: status ?? this.status,
     since: since,
     attention: attention,
     coordinator: coordinator,
     memberName: memberName,
     members: members,
+    context: context ?? this.context,
+    turnEndedAt: turnEndedAt ?? this.turnEndedAt,
+    cacheWarmUntil: cacheWarmUntil ?? this.cacheWarmUntil,
+    autoCompact: autoCompact ?? this.autoCompact,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -281,6 +342,10 @@ class Chat {
     coordinator: coordinator,
     memberName: memberName,
     members: members,
+    context: context,
+    turnEndedAt: turnEndedAt,
+    cacheWarmUntil: cacheWarmUntil,
+    autoCompact: autoCompact,
   );
 }
 

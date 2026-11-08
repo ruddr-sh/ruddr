@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import 'touch_target.dart';
+
+/// A switch and its words, which a tap anywhere on turns (app.css's
+/// `input.ui.switch` in an `.opt-l`): the knob on the left on grey while
+/// off, on the right on the accent while on. Its knob slides across, and
+/// its ground fades, as a value that changes (motion.md).
+class ToggleSwitch extends StatelessWidget {
+  const ToggleSwitch({
+    super.key,
+    required this.on,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final bool on;
+
+  /// Its words, after it.
+  final String label;
+
+  /// Takes what it turns to.
+  final ValueChanged<bool> onChanged;
+
+  /// Its track, and the knob on it (`input.ui.switch`).
+  static const _width = 30.0;
+  static const _height = 18.0;
+  static const _knob = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    return TouchTarget(
+      child: Semantics(
+        toggled: on,
+        label: label,
+        onTap: () => onChanged(!on),
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(!on),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: motion.short,
+                  curve: Motion.curve,
+                  width: _width,
+                  height: _height,
+                  padding: const EdgeInsets.all((_height - _knob) / 2),
+                  alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+                  decoration: BoxDecoration(
+                    color: on ? palette.accent : palette.ink4,
+                    borderRadius: BorderRadius.circular(_height / 2),
+                  ),
+                  child: Container(
+                    width: _knob,
+                    height: _knob,
+                    decoration: BoxDecoration(
+                      color: palette.knob,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

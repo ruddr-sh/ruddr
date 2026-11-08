@@ -46,10 +46,11 @@ Future<void> pumpApp(
 }
 
 /// A clock that reads the time the page's rows were drawn at when the test
-/// starts, and moves on with the test's own time.
-Clock drawingClock() {
+/// starts, or [at] when given, and moves on with the test's own time.
+Clock drawingClock([DateTime? at]) {
   final start = clock.now();
-  return Clock(() => ChatState.drawnAt.add(clock.now().difference(start)));
+  final drawn = at ?? ChatState.drawnAt;
+  return Clock(() => drawn.add(clock.now().difference(start)));
 }
 
 /// Lets what the backend just reported reach the window: its stream delivers
