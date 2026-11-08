@@ -10,12 +10,20 @@ class PhonePage extends Page<void> {
   const PhonePage({
     required super.key,
     this.duration = Duration.zero,
+    this.opaque = true,
     required this.child,
   });
 
   /// How long it takes to slide in or out: Motion's long one, which reduced
   /// motion makes instant.
   final Duration duration;
+
+  /// Whether what's under it rests once it has slid in, unseen and still, as
+  /// Home does under a chat. Otherwise what's under it goes on out of sight,
+  /// laid out and moving as it would in sight, as a chat does under its
+  /// agent's screen, so that what came to it meanwhile is there in full as
+  /// Back takes the screen off.
+  final bool opaque;
 
   final Widget child;
 
@@ -41,6 +49,9 @@ class _PhoneRoute extends PageRoute<void> {
 
   @override
   Duration get reverseTransitionDuration => _page.duration;
+
+  @override
+  bool get opaque => _page.opaque;
 
   @override
   Color? get barrierColor => null;
@@ -89,9 +100,14 @@ class _PhoneRoute extends PageRoute<void> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => SlideTransition(
-    position: _fromTheRight.animate(_sliding ??= Motion.curved(animation)),
-    child: child,
+  ) => Offstage(
+    // Once a screen has slid in over it, it is out of sight, as it goes on
+    // there while that screen leaves it running ([PhonePage.opaque]).
+    offstage: secondaryAnimation.isCompleted,
+    child: SlideTransition(
+      position: _fromTheRight.animate(_sliding ??= Motion.curved(animation)),
+      child: child,
+    ),
   );
 
   @override

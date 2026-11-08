@@ -53,6 +53,7 @@ class InputWhileShown extends HookConsumerWidget {
       descendantsAreFocusable: shown,
     );
     final pointer = useMemoized(PointerGate.new)..open = shown;
+    useEffect(() => pointer.dispose, [pointer]);
     void moved() {
       final shown = shows(ref);
       keyboard.descendantsAreFocusable = shown;

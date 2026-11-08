@@ -7,6 +7,7 @@ import '../shell/screen_view.dart';
 import '../shell/time.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/least_height.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'app_bar.dart';
@@ -17,11 +18,20 @@ import 'app_bar.dart';
 /// layout holds; then the keys a phone's keyboard lacks, one press per tap;
 /// then where you type to the agent, which goes in with Enter. Ctrl+C asks
 /// first, in place of where you type, and the other keys, the keyboard's
-/// included, wait for your answer. It stands on the keyboard when one is up.
+/// included, wait for your answer. It stands on the keyboard when one is up,
+/// and over one that leaves little room it gives way from the top, as the
+/// desktop's screen view does: the screen's text first, then its app bar,
+/// keeping the keys and where you type whole above the keyboard.
 class EmergencyScreen extends HookConsumerWidget {
   const EmergencyScreen({super.key, required this.chat});
 
   final Chat chat;
+
+  /// How tall it is at the least: its app bar, the keys and where you type,
+  /// with the room between them and under it, the screen's text then having
+  /// none.
+  static const least =
+      PhoneAppBar.height + _gap + _Keys.height + _gap + _typeHeight + _foot;
 
   /// The type size of the app bar's first line (`.ab-t b`).
   static const _titleSize = 16.0;
@@ -32,6 +42,9 @@ class EmergencyScreen extends HookConsumerWidget {
   /// The room between the screen, the keys and where you type (the view's
   /// grid gap).
   static const _gap = 12.0;
+
+  /// The room under where you type.
+  static const _foot = 10.0;
 
   /// How the keys show while they wait: as what has nothing to do
   /// (`.btn.off`).
@@ -63,8 +76,9 @@ class EmergencyScreen extends HookConsumerWidget {
       if (yes) keys.press('ctrl+c');
     }
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final screen = Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -106,7 +120,7 @@ class EmergencyScreen extends HookConsumerWidget {
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, _foot),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -169,6 +183,9 @@ class EmergencyScreen extends HookConsumerWidget {
         ],
       ),
     );
+    // Over a keyboard that leaves it less room than that, it keeps its least
+    // above the keyboard, and its top goes out of sight.
+    return LeastHeight(least: least + keyboard, child: screen);
   }
 }
 
@@ -224,6 +241,9 @@ class _Keys extends StatelessWidget {
 
   /// Whether a tap presses a key, which it doesn't while Ctrl+C asks.
   final bool enabled;
+
+  /// How tall the keys are: two rows of them, a gap apart.
+  static const height = _Key.height + _gap + _Key.height;
 
   /// The room between keys.
   static const _gap = 8.0;
@@ -312,6 +332,9 @@ class _Key extends StatefulWidget {
   final bool hot;
   final bool arrow;
 
+  /// How tall a key is, its edge included.
+  static const height = 44.0;
+
   @override
   State<_Key> createState() => _KeyState();
 }
@@ -342,7 +365,7 @@ class _KeyState extends State<_Key> {
             builder: (context, t, label) => Transform.translate(
               offset: Offset(0, t),
               child: Container(
-                height: 44,
+                height: _Key.height,
                 decoration: BoxDecoration(
                   color: palette.line2,
                   borderRadius: BorderRadius.circular(8),

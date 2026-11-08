@@ -18,6 +18,9 @@ class PhoneAppBar extends StatelessWidget {
   /// (`.appbar h4`).
   static const headingSize = 20.0;
 
+  /// How tall the bar is.
+  static const height = 56.0;
+
   /// What ← does, when the bar has it (`.appbar .back`).
   final VoidCallback? onBack;
 
@@ -29,7 +32,7 @@ class PhoneAppBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final onBack = this.onBack;
     return Container(
-      height: 56,
+      height: height,
       padding: EdgeInsets.fromLTRB(onBack == null ? 16 : 8, 0, 8, 0),
       child: Row(
         children: [

@@ -8,6 +8,7 @@ import 'package:command_flutter/src/shell/open_chat.dart';
 import 'package:command_flutter/src/widgets/chips.dart';
 import 'package:command_flutter/src/widgets/glyph.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -244,6 +245,32 @@ void main() {
       expect(leaving.hasKeyboard(tester, composer), isTrue);
     },
   );
+
+  testWidgets('Given Retry fix\'s agent\'s screen open on the phone, '
+      'with the keyboard in its composer as the screen opened, '
+      'when Retry fix closes along with its screen, '
+      'then its composer does not take the keyboard back.', (tester) async {
+    setPhoneDrawingSize(tester);
+    final backend = FakeBackend(
+      chats: [FailedState.blocked],
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
+    await emergency.pumpThrough(tester);
+    final composer = leaving.composerOf('Message Retry fix…');
+    await tester.showKeyboard(composer);
+    await tester.pump();
+    final keyboard = tester.widget<EditableText>(composer).focusNode;
+    await tester.tap(find.text('Open screen'));
+    await emergency.pumpThrough(tester);
+
+    // Its screen first, and then the chat, at once.
+    storeOf(tester).read(openChatIdProvider.notifier).close();
+    await tester.idle();
+
+    expect(keyboard.hasFocus, isFalse);
+  });
 
   testWidgets('Given a new chat\'s role sheet up on the phone, '
       'when another new chat opens and Codex is tapped in the old sheet before the next frame, '

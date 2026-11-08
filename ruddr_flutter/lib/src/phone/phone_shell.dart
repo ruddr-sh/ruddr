@@ -1,7 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../backend/backend.dart';
 import '../shell/input_while_shown.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
@@ -10,6 +12,7 @@ import '../shell/title_bar.dart';
 import '../shell/window_frame.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/pointer_gate.dart';
 import '../widgets/system_bars.dart';
 import 'chat_screen.dart';
 import 'emergency_screen.dart';
@@ -29,8 +32,10 @@ import 'phone_page.dart';
 /// that + opens, and over a chat its agent's screen, from Open screen on its
 /// card. Back, from the app bar's ← or Android's, takes the top one off and
 /// closes it. A screen takes the keyboard, clicks and taps only while what is
-/// open still shows it, so one on its way out takes none, its menus and
-/// sheets included.
+/// open shows it, as the desktop's chat area does, so one on its way out
+/// takes none, its menus and sheets included, and a chat takes none while
+/// its agent's screen is asked for or over it. Back gives the chat its
+/// keyboard again, if it had it as the screen was asked for.
 class PhoneShell extends ConsumerStatefulWidget {
   const PhoneShell({super.key});
 
@@ -95,11 +100,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         child: BetweenBars(
                           // Nothing typed or tapped reaches its chat once it
                           // leaves: with Back, for another chat or a new
-                          // one, as its chat goes from the list, or as it
-                          // takes its new chat's key.
+                          // one, for its agent's screen, as its chat goes
+                          // from the list, or as it takes its new chat's key.
                           child: InputWhileShown(
-                            shows: (ref) => _shows(ref, open.known),
-                            child: open.screen,
+                            shows: (ref) => chatAreaShows(ref, open.known),
+                            child: _KeyboardBack(child: open.screen),
                           ),
                         ),
                       ),
@@ -110,12 +115,16 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                       PhonePage(
                         key: _screen,
                         duration: Motion.of(context).long,
+                        // Its chat carries on under it, so what arrives
+                        // there meanwhile is there in full as Back takes the
+                        // screen off, and opens in no more.
+                        opaque: false,
                         child: BetweenBars(
                           // No key or tap reaches its agent once it leaves:
                           // with Back, for another chat or a new one, or as
                           // its chat goes from the list.
                           child: InputWhileShown(
-                            shows: (ref) => _shows(
+                            shows: (ref) => chatAreaShows(
                               ref,
                               keys[chat.id] ?? chat.id,
                               screen: true,
@@ -149,20 +158,53 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   }
 }
 
-/// Whether the phone shows the screen of the chat known by [known], the key
-/// its new chat had or its id: its chat's, over Home, or with [screen] its
-/// agent's, over its chat. It reads what decides what [PhoneShell] pushes,
-/// which tells each change at once, before the frame in which a screen
-/// starts to go. A chat's screen still shows under its agent's, which Back
-/// takes off to come back to it.
-bool _shows(WidgetRef ref, Object? known, {bool screen = false}) {
-  if (ref.read(newChatProvider) case final draft?) {
-    return !screen && draft.key == known;
+/// [child], a chat's screen under its gate ([InputWhileShown]), whose
+/// keyboard comes back as the gate opens again, as Back takes its agent's
+/// screen off it: what in it had the keyboard as the gate closed has it
+/// again, unless the gate closes once more before it can.
+class _KeyboardBack extends HookWidget {
+  const _KeyboardBack({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final within = useFocusNode(
+      debugLabel: 'Keyboard back',
+      canRequestFocus: false,
+      skipTraversal: true,
+    );
+    final gate = context
+        .getInheritedWidgetOfExactType<PointerGateScope>()
+        ?.gate;
+    useEffect(() {
+      if (gate == null) return null;
+      FocusNode? had;
+      void moved() {
+        if (!gate.open) {
+          // The keyboard goes only once the work at hand is done, so what
+          // had it still has it now.
+          had = within.hasFocus ? FocusManager.instance.primaryFocus : null;
+          return;
+        }
+        final back = had;
+        had = null;
+        if (back == null) return;
+        // Once that work is done, as what opened the gate may close it again
+        // first, as a chat does that closes its screen on its way to Home:
+        // then the gate keeps the keyboard from it.
+        scheduleMicrotask(() {
+          if (back.context?.mounted ?? false) back.requestFocus();
+        });
+      }
+
+      gate.addListener(moved);
+      return () => gate.removeListener(moved);
+    }, [gate]);
+    return Focus.withExternalFocusNode(
+      focusNode: within,
+      includeSemantics: false,
+      child: child,
+    );
   }
-  final id = ref.read(openChatIdProvider);
-  final listed =
-      ref.read(chatsProvider).value?.any((chat) => chat.id == id) ?? false;
-  return listed &&
-      (ref.read(chatKeysProvider)[id] ?? id) == known &&
-      (!screen || ref.read(openScreenProvider) == id);
 }

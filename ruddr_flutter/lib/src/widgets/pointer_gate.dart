@@ -5,8 +5,9 @@ import 'package:flutter/widgets.dart';
 /// Whether clicks and taps reach a view: only while the gate is [open]. As it
 /// closes, a press under way in the view comes to nothing. What the view
 /// shows elsewhere, such as a popover's menu or sheet in the overlay, goes by
-/// the same gate ([around]).
-class PointerGate {
+/// the same gate ([around]), and what follows it otherwise, such as the
+/// keyboard of a sheet in a route of its own, hears it open and close.
+class PointerGate extends ChangeNotifier {
   var _open = true;
 
   /// The pointers pressed in what the gate guards, which it lets go of as it
@@ -17,12 +18,16 @@ class PointerGate {
 
   /// Opens the gate or, as its view starts to leave, closes it: a click or
   /// tap that comes after reaches nothing it guards, and a press under way
-  /// in it is cancelled, so that its tap never fires.
+  /// in it is cancelled, so that its tap never fires. Then it tells whoever
+  /// listens, at once.
   set open(bool value) {
+    if (value == _open) return;
     _open = value;
-    if (value) return;
-    _pressed.forEach(GestureBinding.instance.cancelPointer);
-    _pressed.clear();
+    if (!value) {
+      _pressed.forEach(GestureBinding.instance.cancelPointer);
+      _pressed.clear();
+    }
+    notifyListeners();
   }
 
   /// [child] under the gate, asked as each pointer goes down.

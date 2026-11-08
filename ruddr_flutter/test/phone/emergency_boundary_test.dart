@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/phone/app_bar.dart';
 import 'package:command_flutter/src/phone/chat_screen.dart';
 import 'package:command_flutter/src/phone/emergency_screen.dart';
 import 'package:command_flutter/src/shell/chat_list.dart';
@@ -212,6 +213,45 @@ void main() {
       expect(tester.getRect(send).bottom, sendBefore.bottom - 300);
     },
   );
+
+  testWidgets('Given an emergency screen in a window 360 logical pixels tall, '
+      'when a keyboard leaves it just the room it needs at the least, '
+      'then its app bar and where you type both show whole.', (tester) async {
+    setWindowSize(tester, const Size(412, 360));
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await tester.tap(row('Retry fix · pebble_sync'));
+    await settle(tester);
+    await tester.tap(find.text('Open screen'));
+    await settle(tester);
+    final bar = onScreen(find.byType(PhoneAppBar));
+    final typing = onScreen(find.byType(EditableText));
+    final beforeBar = tester.getRect(bar);
+    final beforeTyping = tester.getSize(typing);
+    final terminal = onScreen(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.vertical,
+      ),
+    );
+    final terminalHeight = tester.getSize(terminal).height;
+
+    // The keyboard takes exactly the room that the terminal can give up.
+    tester.view.viewInsets = FakeViewPadding(bottom: terminalHeight);
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(bar), beforeBar);
+    expect(tester.getSize(typing), beforeTyping);
+    expect(
+      tester.getRect(typing).bottom,
+      lessThanOrEqualTo(
+        tester.view.physicalSize.height - tester.view.viewInsets.bottom,
+      ),
+    );
+  });
 
   testWidgets('Given an emergency screen with its first read still pending, '
       'when it is closed before that read finishes, '

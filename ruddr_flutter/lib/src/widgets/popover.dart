@@ -406,6 +406,15 @@ class _SheetRoute extends PopupRoute<void> {
   /// was there.
   PointerGate? _gate;
 
+  /// The sheet's keyboard, which goes by [_gate] as its taps do: the route
+  /// has its own focus, apart from the view's, so nothing in the sheet has
+  /// the keyboard or takes it while that view takes none.
+  final _keyboard = FocusNode(
+    debugLabel: 'Sheet',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
   var _gone = false;
 
   /// The scrim a sheet that needs more room than it has leaves above it,
@@ -469,6 +478,8 @@ class _SheetRoute extends PopupRoute<void> {
   void dispose() {
     _gone = true;
     _popover?._sheetGone(this);
+    _gate?.removeListener(_gateMoved);
+    _keyboard.dispose();
     _scroll.dispose();
     _shown.dispose();
     super.dispose();
@@ -568,15 +579,23 @@ class _SheetRoute extends PopupRoute<void> {
 
   /// [child] under the gate of the view that opened it: the sheet and its
   /// scrim take taps only while that view does, so a leaving chat's take
-  /// none ([PointerGate.around]).
+  /// none ([PointerGate.around]), and the sheet's keyboard follows it.
   Widget _gated(Widget child) {
     if (_popover case final popover? when popover.mounted) {
-      _gate = popover.context
+      final gate = popover.context
           .getInheritedWidgetOfExactType<PointerGateScope>()
           ?.gate;
+      if (!identical(gate, _gate)) {
+        _gate?.removeListener(_gateMoved);
+        _gate = gate?..addListener(_gateMoved);
+        _gateMoved();
+      }
     }
     return _gate?.guard(child) ?? child;
   }
+
+  /// The gate opened or closed, and the sheet's keyboard with it, at once.
+  void _gateMoved() => _keyboard.descendantsAreFocusable = _gate?.open ?? true;
 
   Widget _buildPanel(BuildContext context) {
     if (_popover case final popover? when popover.mounted) {
@@ -617,7 +636,11 @@ class _SheetRoute extends PopupRoute<void> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => _SheetPage(route: this);
+  ) => Focus.withExternalFocusNode(
+    focusNode: _keyboard,
+    includeSemantics: false,
+    child: _SheetPage(route: this),
+  );
 }
 
 /// The sheet, at the screen's foot.
