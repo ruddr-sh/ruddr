@@ -14,7 +14,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
-import 'keyboard_while_shown.dart';
+import 'input_while_shown.dart';
 import 'open_chat.dart';
 import 'time.dart';
 
@@ -177,10 +177,10 @@ class ScreenView extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => read == null ? null : agoLabelChanges(read.readAt, now),
     );
-    // No key reaches its agent once it leaves: back to its chat, to another
-    // chat or a new one, each of which closes the screen, as its chat goes
-    // from the list, or as its chat's view takes its new chat's key.
-    return KeyboardWhileShown(
+    // No key or click reaches its agent once it leaves: back to its chat, to
+    // another chat or a new one, each of which closes the screen, as its chat
+    // goes from the list, or as its chat's view takes its new chat's key.
+    return InputWhileShown(
       shows: (ref) => chatAreaShows(ref, known, screen: true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -6,6 +6,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'glyph.dart';
+import 'pointer_gate.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
 
@@ -219,7 +220,14 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
                       child: ScaleTransition(
                         scale: _growing,
                         alignment: Alignment.topLeft,
-                        child: widget.panel(context, _close),
+                        // The menu takes clicks only while the view of its
+                        // control does: a leaving chat's menu takes none. Its
+                        // gate is the panel's, as large as it is drawn, since
+                        // the follower around it spans the window.
+                        child: PointerGate.around(
+                          context,
+                          widget.panel(context, _close),
+                        ),
                       ),
                     ),
                   ),
@@ -253,36 +261,43 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
         // what is in here: hiding the chip hid the sheet too.
         child: Semantics(
           container: true,
-          child: Stack(
-            children: [
-              AnimatedModalBarrier(
-                color: _growth.drive(
-                  ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
+          // The sheet takes taps only while the view of its control does.
+          // Its gate holds the scrim too, which has every tap around the
+          // sheet while it is up. Going down, the sheet takes none, and its
+          // gate hears none.
+          child: PointerGate.around(
+            context,
+            Stack(
+              children: [
+                AnimatedModalBarrier(
+                  color: _growth.drive(
+                    ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
+                  ),
+                  onDismiss: _close,
                 ),
-                onDismiss: _close,
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: keyboard,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: room),
-                  child: SlideTransition(
-                    position: _rising,
-                    child: GestureDetector(
-                      onVerticalDragUpdate: _swipe,
-                      onVerticalDragEnd: _let,
-                      child: _Sheet(
-                        child: KeyedSubtree(
-                          key: _sheet,
-                          child: widget.panel(context, _close),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: keyboard,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: room),
+                    child: SlideTransition(
+                      position: _rising,
+                      child: GestureDetector(
+                        onVerticalDragUpdate: _swipe,
+                        onVerticalDragEnd: _let,
+                        child: _Sheet(
+                          child: KeyedSubtree(
+                            key: _sheet,
+                            child: widget.panel(context, _close),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
