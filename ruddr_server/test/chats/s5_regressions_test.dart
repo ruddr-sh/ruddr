@@ -99,7 +99,7 @@ void main() {
     );
 
     group(
-      'Given a watched chat and a second known chat,',
+      'Given a watched chat and a second known chat whose agent has ended,',
       () {
         late ChatWorld world;
         late AgentView first;
@@ -111,6 +111,12 @@ void main() {
           world = await ChatWorld.start(sessionBuilder);
           first = await world.launch();
           second = await world.launch();
+          // So the terminal moved to it is its only one: a second agent on
+          // a chat whose own runs is stopped (SPEC §8.5).
+          await world.agents.gateway.kill(second.id);
+          await until(
+            () => world.agents.chat(second.chatId)?.endedAt != null,
+          );
           path = '${(await scratchFolder()).path}/shared.jsonl';
           await writeLines(path, [prompt('before', 'First chat')]);
           await world.labelSession(first.id, sessionId: 'session', path: path);

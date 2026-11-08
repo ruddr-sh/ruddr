@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../widgets/pointer_gate.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 
@@ -23,19 +24,18 @@ bool chatAreaShows(WidgetRef ref, Object? known, {bool screen = false}) {
       screen == (ref.read(openScreenProvider) == id);
 }
 
-/// A view of the chat area, a chat or its agent's screen, whose [child] has
-/// the keyboard only while [shows] says the chat area shows it. From the
-/// moment it starts to leave, however it leaves, nothing in it has the
-/// keyboard or takes it back. [shows] reads what decides what the chat area
-/// shows, which tells each change at once, before the frame in which the
-/// view starts to fade, so that no key pressed in between goes to a chat on
+/// A view of the chat area, a chat or its agent's screen, whose [child]
+/// takes the keyboard, clicks and taps only while [shows] says the chat area
+/// shows it. From the moment it starts to leave, however it leaves, nothing
+/// in it has the keyboard or takes it back, no click or tap reaches it or
+/// what it shows elsewhere, as its menus and sheets, and a press under way
+/// in any of them comes to nothing: what's under the pointer is the view
+/// that comes. [shows] reads what decides what the chat area shows, which
+/// tells each change at once, before the frame in which the view starts to
+/// fade, so that nothing pressed or clicked in between goes to a chat on
 /// its way out.
-class KeyboardWhileShown extends HookConsumerWidget {
-  const KeyboardWhileShown({
-    super.key,
-    required this.shows,
-    required this.child,
-  });
+class InputWhileShown extends HookConsumerWidget {
+  const InputWhileShown({super.key, required this.shows, required this.child});
 
   /// Whether the chat area shows the view, from the new chat, the open chat,
   /// its screen, the chats' list and their keys.
@@ -45,13 +45,21 @@ class KeyboardWhileShown extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final shown = shows(ref);
     final keyboard = useFocusNode(
-      debugLabel: 'Keyboard while shown',
+      debugLabel: 'Input while shown',
       canRequestFocus: false,
       skipTraversal: true,
-      descendantsAreFocusable: shows(ref),
+      descendantsAreFocusable: shown,
     );
-    void moved() => keyboard.descendantsAreFocusable = shows(ref);
+    final pointer = useMemoized(PointerGate.new)..open = shown;
+    useEffect(() => pointer.dispose, [pointer]);
+    void moved() {
+      final shown = shows(ref);
+      keyboard.descendantsAreFocusable = shown;
+      pointer.open = shown;
+    }
+
     ref
       ..listen(newChatProvider, (_, _) => moved())
       ..listen(openChatIdProvider, (_, _) => moved())
@@ -61,7 +69,7 @@ class KeyboardWhileShown extends HookConsumerWidget {
     return Focus.withExternalFocusNode(
       focusNode: keyboard,
       includeSemantics: false,
-      child: child,
+      child: PointerGateScope(gate: pointer, child: pointer.guard(child)),
     );
   }
 }

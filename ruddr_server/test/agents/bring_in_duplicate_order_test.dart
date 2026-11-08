@@ -1,0 +1,305 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:command_server/src/agents/agent_service.dart';
+import 'package:command_server/src/agents/outside_sessions.dart';
+import 'package:command_server/src/generated/protocol.dart';
+import 'package:command_server/src/hc/gateway.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/fake_core.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/fake_terminals.dart';
+import 'support/outside_homes.dart';
+
+void main() {
+  withServerpod('Bring-in duplicate ordering', (builder, _) {
+    Future<_World> start(OutsideHomes homes) async {
+      final core = await FakeHcCore.start();
+      addTearDown(core.stop);
+      final world = _World(core, FakeTerminals(core));
+      world.agents = AgentService(
+        gateway: HcGateway(socketPath: core.socketPath),
+        hooksDirectory: '/scratch/command/hooks',
+        outside: OutsideSessions(
+          claudeHome: homes.claude,
+          codexHome: homes.codex,
+        ),
+        withSession: <T>(action) async {
+          if (world.nextWrite case final release?) {
+            world.nextWrite = null;
+            world.writeEntered.complete();
+            await release.future;
+          }
+          return action(builder.build());
+        },
+      );
+      addTearDown(world.agents.close);
+      await world.agents.start();
+      await until(() => world.agents.gateway.connected);
+      return world;
+    }
+
+    group(
+      'Given one chat reporting a session it took at 200 and another live chat,',
+      () {
+        const session = '17180000-0000-4000-8000-000000000001';
+        late _World world;
+        late AgentView later;
+        late AgentView earlier;
+
+        setUpAll(() async {
+          final homes = await OutsideHomes.create();
+          final folder = await homes.folder('late-report');
+          world = await start(homes);
+          later = await world.agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: folder),
+          );
+          earlier = await world.agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: folder),
+          );
+          world.report(later.id, session, at: 200);
+          await world.agents.gateway.get(later.id);
+        });
+
+        group(
+          'when the other reports that it took the same session at 100,',
+          () {
+            late List<String> stopped;
+            late List<String> live;
+
+            setUpAll(() async {
+              world.report(earlier.id, session, at: 100);
+              // The label event precedes this answer, so its handler and
+              // any stop it sends have run by the following round trip.
+              await world.agents.gateway.get(earlier.id);
+              await world.agents.gateway.get(earlier.id);
+              stopped = world.stops(later.id);
+              live = world.agents.agents.values
+                  .where((agent) => agent.live)
+                  .map((agent) => agent.id)
+                  .toList();
+            });
+
+            test('then the chat that took it later is stopped once.', () {
+              expect(stopped, ['terminal.kill']);
+            });
+
+            test(
+              'then only the chat that took it first remains live in the fleet.',
+              () {
+                expect(live, [earlier.id]);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a second chat on a session whose kill answered finished before its exit event arrived,',
+      () {
+        const session = '17180000-0000-4000-8000-000000000002';
+        late _World world;
+        late AgentView keeper;
+        late AgentView second;
+        late Object? Function(String, Map<String, Object?>) normal;
+        late List<String> lines;
+
+        setUpAll(() async {
+          final homes = await OutsideHomes.create();
+          final folder = await homes.folder('slow-exit');
+          world = await start(homes);
+          keeper = await world.agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: folder),
+          );
+          second = await world.agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: folder),
+          );
+          world.report(keeper.id, session, at: 100);
+          await world.agents.gateway.get(keeper.id);
+          lines = [];
+          final watching = world.agents.liveLines.listen((line) {
+            if (line.chatId == second.chatId) lines.add(line.line.text!);
+          });
+          addTearDown(watching.cancel);
+          normal = world.core.onCall;
+          world.core.onCall = (method, params) {
+            if (method == 'terminal.kill' && params['terminal'] == second.id) {
+              // RPC replies and the credited event channel can arrive at
+              // different times: hc knows it ended, the mirror not yet.
+              return world.terminals.records[second.id]!
+                ..['state'] = 'finished'
+                ..['reason'] = 'killed';
+            }
+            return normal(method, params);
+          };
+          world.report(second.id, session, at: 200);
+          await until(() => world.stops(second.id).isNotEmpty);
+          await world.agents.gateway.get(keeper.id);
+          await pumpEventQueue();
+        });
+
+        group(
+          'when an earlier status event arrives before the exit event,',
+          () {
+            late List<String> stopped;
+            late List<String> told;
+            late Chat ended;
+            late String? terminalState;
+            late bool keeperLives;
+
+            setUpAll(() async {
+              world.terminals.push(second.id, 'status', {
+                'status': {'state': 'working'},
+                'records': <String, Object?>{},
+                'reported': true,
+              });
+              await world.agents.gateway.get(keeper.id);
+              await world.agents.gateway.get(keeper.id);
+              await pumpEventQueue();
+              // Deliver the exit event, without another request from the test.
+              normal('terminal.kill', {'terminal': second.id});
+              await until(
+                () => world.agents.chat(second.chatId)?.endedAt != null,
+              );
+              stopped = world.stops(second.id);
+              told = List.of(lines);
+              ended = (await Chat.db.findById(builder.build(), second.chatId))!;
+              terminalState =
+                  world.terminals.records[second.id]?['state'] as String?;
+              keeperLives = world.agents.agents[keeper.id]?.live ?? false;
+            });
+
+            test('then it is killed once and never removed.', () {
+              expect(stopped, ['terminal.kill']);
+            });
+
+            test('then its chat is told once who keeps the session.', () {
+              expect(told, [
+                'A second agent started on this session and was stopped: '
+                    'chat ${keeper.chatId} keeps the session',
+              ]);
+            });
+
+            test(
+              'then its chat ends on disk and its finished terminal stays.',
+              () {
+                expect(ended.endedAt, isNotNull);
+                expect(terminalState, 'finished');
+                expect(keeperLives, isTrue);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a stuck Claude chat whose replay waits to write its revival,',
+      () {
+        const session = '17180000-0000-4000-8000-000000000003';
+        late _World world;
+        late Chat chat;
+        late Future<BringInResult> replay;
+        late Completer<void> writing;
+        late String terminal;
+
+        setUpAll(() async {
+          final homes = await OutsideHomes.create();
+          final folder = await homes.folder('gone-before-disconnect');
+          await homes.claudeSession(session, cwd: folder);
+          chat = await Chat.db.insertRow(
+            builder.build(),
+            Chat(
+              agentKind: AgentKind.claude,
+              cwd: folder,
+              createdAt: DateTime.utc(2026, 11, 8),
+              avatarSeed: 'held chat',
+              sessionId: session,
+              launchUnanswered: true,
+              endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+            ),
+          );
+          world = await start(homes);
+          writing = Completer<void>();
+          world.nextWrite = writing;
+          replay = world.agents.bringIn(
+            LaunchRequest(
+              kind: AgentKind.claude,
+              cwd: folder,
+              session: session,
+            ),
+          );
+          await world.writeEntered.future;
+          terminal = world.terminals.records.keys.single;
+          await until(
+            () => world.agents.gateway.terminals.containsKey(terminal),
+          );
+        });
+
+        group(
+          'when hc reports its terminal removed and disconnects before the write lands,',
+          () {
+            late Chat stored;
+            late Chat shown;
+
+            setUpAll(() async {
+              await world.agents.gateway.kill(terminal);
+              await world.agents.gateway.rm(terminal);
+              await until(
+                () => !world.agents.gateway.terminals.containsKey(terminal),
+              );
+              await world.core.down();
+              await until(() => !world.agents.gateway.connected);
+              writing.complete();
+              await replay;
+              stored = (await Chat.db.findById(builder.build(), chat.id!))!;
+              shown = world.agents.chat(chat.id!)!;
+            });
+
+            test(
+              'then the durable chat remains ended despite hc being unavailable.',
+              () {
+                expect(stored.endedAt, isNotNull);
+              },
+            );
+
+            test('then readers see that its agent ended.', () {
+              expect(shown.endedAt, isNotNull);
+            });
+          },
+        );
+      },
+    );
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}
+
+final class _World {
+  _World(this.core, this.terminals);
+
+  final FakeHcCore core;
+  final FakeTerminals terminals;
+  late final AgentService agents;
+  Completer<void>? nextWrite;
+  final writeEntered = Completer<void>();
+
+  void report(String address, String session, {required int at}) {
+    terminals.label(address, {
+      'command.session': session,
+      'command.s.$session': jsonEncode({
+        'path': '/scratch/$session.jsonl',
+        'source': 'resume',
+        'at': at,
+      }),
+    });
+  }
+
+  List<String> stops(String address) => [
+    for (final (method, params) in core.calls)
+      if (params['terminal'] == address &&
+          (method == 'terminal.kill' || method == 'terminal.rm'))
+        method,
+  ];
+}

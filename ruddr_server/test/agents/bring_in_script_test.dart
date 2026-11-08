@@ -7,12 +7,12 @@ import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
-import '../server_start_test.dart' show StartedServer, freeLoopbackPort;
+import '../server_start_test.dart' show StartedServer;
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 
 /// `command_client/bin/bring_in.dart`, the way in (SPEC §8.5), against the
-/// server on a free port, with scratch agent homes and a fake hc core.
+/// server on the port it bound, with scratch agent homes and a fake hc core.
 void main() {
   const listed = '0b0e5d9c-9999-4a1a-8a1a-000000000001';
   const brought = '0b0e5d9c-9999-4a1a-8a1a-000000000002';
@@ -27,7 +27,6 @@ void main() {
     addTearDown(core.stop);
     FakeTerminals(core);
     server = await StartedServer.start(
-      port: await freeLoopbackPort(),
       environment: {
         'HC_SOCKET': core.socketPath,
         'CLAUDE_CONFIG_DIR': homes.claude,
@@ -126,10 +125,10 @@ void main() {
         result = await bringIn([folder, brought, '--model', 'haiku']);
       });
 
-      test('then it prints the new chat\'s id.', () {
+      test('then it says it brought it in, naming the new chat.', () {
         expect(
           result.stdout,
-          matches(RegExp(r'^chat \d+\n$')),
+          matches(RegExp(r'^brought in \(chat \d+\)\n$')),
           reason: '${result.stderr}',
         );
       });
@@ -148,6 +147,36 @@ void main() {
           brought,
         ]);
         expect(run['cwd'], folder);
+      });
+
+      group('and brings it in again while its agent runs,', () {
+        late ProcessResult again;
+        late int runs;
+
+        setUpAll(() async {
+          final before = core.calls.where((c) => c.$1 == 'terminal.run');
+          final runsBefore = before.length;
+          again = await bringIn([folder, brought]);
+          runs =
+              core.calls.where((c) => c.$1 == 'terminal.run').length -
+              runsBefore;
+        });
+
+        test('then it says it is already in, naming the same chat.', () {
+          final chat = RegExp(
+            r'\(chat (\d+)\)',
+          ).firstMatch(result.stdout as String)![1];
+
+          expect(
+            (again.stdout, again.exitCode),
+            ('already in (chat $chat)\n', 0),
+            reason: '${again.stderr}',
+          );
+        });
+
+        test('then hc ran nothing more.', () {
+          expect(runs, 0);
+        });
       });
     });
 

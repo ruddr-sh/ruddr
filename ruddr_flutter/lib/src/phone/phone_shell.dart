@@ -1,0 +1,210 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../shell/input_while_shown.dart';
+import '../shell/new_chat.dart';
+import '../shell/open_chat.dart';
+import '../shell/thread_state.dart';
+import '../shell/title_bar.dart';
+import '../shell/window_frame.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../widgets/pointer_gate.dart';
+import '../widgets/system_bars.dart';
+import 'chat_screen.dart';
+import 'emergency_screen.dart';
+import 'home.dart';
+import 'phone_page.dart';
+
+/// The window's content on the phone: Home, and the chat open over it, between
+/// Android's status and navigation bars, on the page's ground, which runs
+/// under the bars (see [SystemBars]). A desktop window as narrow as a phone
+/// keeps its title bar above them.
+///
+/// Each screen spans the whole screen, bars and all, and keeps what it shows
+/// between them ([BetweenBars]), so a menu's sheet over it spans the screen
+/// too: its scrim under the status bar, its ground under the navigation bar.
+///
+/// What is open pushes its screen: a chat whose row you tap, or the new chat
+/// that + opens, and over a chat its agent's screen, from Open screen on its
+/// card. Back, from the app bar's ← or Android's, takes the top one off and
+/// closes it. A screen takes the keyboard, clicks and taps only while what is
+/// open shows it, as the desktop's chat area does, so one on its way out
+/// takes none, its menus and sheets included, and a chat takes none while
+/// its agent's screen is asked for or over it. Back gives the chat its
+/// keyboard again, if it had it as the screen was asked for.
+class PhoneShell extends ConsumerStatefulWidget {
+  const PhoneShell({super.key});
+
+  @override
+  ConsumerState<PhoneShell> createState() => _PhoneShellState();
+}
+
+class _PhoneShellState extends ConsumerState<PhoneShell> {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  static const _home = ValueKey(Home);
+
+  /// The agent's screen over its chat: one at most, as on the desktop.
+  static const _screen = ValueKey(EmergencyScreen);
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = ref.watch(windowFrameProvider);
+    // Each chat's Allow?s and stops are kept from the start, whether or not
+    // its chat is open as they come and go.
+    ref.listen(attentionsProvider, (_, _) {});
+    final draft = ref.watch(newChatProvider);
+    final chat = ref.watch(openChatProvider);
+    final keys = ref.watch(chatKeysProvider);
+    final screen = ref.watch(openScreenProvider);
+    final palette = Palette.of(context);
+    // A new chat keeps its key once it starts, so its chat carries on in
+    // the screen it opened in.
+    final open = switch ((draft, chat)) {
+      (final draft?, _) => (
+        known: draft.key,
+        screen: ChatScreen(known: draft.key, chat: draft.chat, draft: draft),
+      ),
+      (null, final chat?) => (
+        known: keys[chat.id] ?? chat.id,
+        screen: ChatScreen(known: keys[chat.id] ?? chat.id, chat: chat),
+      ),
+      (null, null) => null,
+    };
+    return ColoredBox(
+      color: palette.page,
+      child: DefaultTextStyle(
+        style: Theme.of(context).textTheme.bodyMedium!,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (frame != null) TitleBar(frame: frame),
+            Expanded(
+              child: NavigatorPopHandler<void>(
+                onPopWithResult: (_) => _navigator.currentState?.maybePop(),
+                child: Navigator(
+                  key: _navigator,
+                  pages: [
+                    const PhonePage(
+                      key: _home,
+                      child: BetweenBars(child: Home()),
+                    ),
+                    if (open != null)
+                      PhonePage(
+                        key: ValueKey<Object?>(open.known),
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing typed or tapped reaches its chat once it
+                          // leaves: with Back, for another chat or a new
+                          // one, for its agent's screen, as its chat goes
+                          // from the list, or as it takes its new chat's key.
+                          child: InputWhileShown(
+                            shows: (ref) => chatAreaShows(ref, open.known),
+                            child: _KeyboardBack(child: open.screen),
+                          ),
+                        ),
+                      ),
+                    if ((draft, chat) case (
+                      null,
+                      final chat?,
+                    ) when screen == chat.id)
+                      PhonePage(
+                        key: _screen,
+                        duration: Motion.of(context).long,
+                        // Its chat carries on under it, so what arrives
+                        // there meanwhile is there in full as Back takes the
+                        // screen off, and opens in no more.
+                        opaque: false,
+                        child: BetweenBars(
+                          // No key or tap reaches its agent once it leaves:
+                          // with Back, for another chat or a new one, or as
+                          // its chat goes from the list.
+                          child: InputWhileShown(
+                            shows: (ref) => chatAreaShows(
+                              ref,
+                              keys[chat.id] ?? chat.id,
+                              screen: true,
+                            ),
+                            child: EmergencyScreen(chat: chat),
+                          ),
+                        ),
+                      ),
+                  ],
+                  onDidRemovePage: _closed,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Back took [page] off: what it showed closes, the agent's screen back to
+  /// its chat, and a chat so that Home holds none open.
+  void _closed(Page<Object?> page) {
+    if (page.key == _home) return;
+    if (page.key == _screen) {
+      ref.read(openScreenProvider.notifier).close();
+    } else if (ref.read(newChatProvider) != null) {
+      ref.read(newChatProvider.notifier).leave();
+    } else {
+      ref.read(openChatIdProvider.notifier).close();
+    }
+  }
+}
+
+/// [child], a chat's screen under its gate ([InputWhileShown]), whose
+/// keyboard comes back as the gate opens again, as Back takes its agent's
+/// screen off it: what in it had the keyboard as the gate closed has it
+/// again, unless the gate closes once more before it can.
+class _KeyboardBack extends HookWidget {
+  const _KeyboardBack({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final within = useFocusNode(
+      debugLabel: 'Keyboard back',
+      canRequestFocus: false,
+      skipTraversal: true,
+    );
+    final gate = context
+        .getInheritedWidgetOfExactType<PointerGateScope>()
+        ?.gate;
+    useEffect(() {
+      if (gate == null) return null;
+      FocusNode? had;
+      void moved() {
+        if (!gate.open) {
+          // The keyboard goes only once the work at hand is done, so what
+          // had it still has it now.
+          had = within.hasFocus ? FocusManager.instance.primaryFocus : null;
+          return;
+        }
+        final back = had;
+        had = null;
+        if (back == null) return;
+        // Once that work is done, as what opened the gate may close it again
+        // first, as a chat does that closes its screen on its way to Home:
+        // then the gate keeps the keyboard from it.
+        scheduleMicrotask(() {
+          if (back.context?.mounted ?? false) back.requestFocus();
+        });
+      }
+
+      gate.addListener(moved);
+      return () => gate.removeListener(moved);
+    }, [gate]);
+    return Focus.withExternalFocusNode(
+      focusNode: within,
+      includeSemantics: false,
+      child: child,
+    );
+  }
+}

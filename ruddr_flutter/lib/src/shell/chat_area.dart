@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -6,14 +8,16 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
+import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
 import 'empty_states.dart';
-import 'keyboard_while_shown.dart';
+import 'input_while_shown.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'screen_view.dart';
@@ -119,7 +123,15 @@ class _ChatOrScreen extends ConsumerWidget {
             ),
             end: Offset.zero,
           ).animate(animation),
-          child: child,
+          // Over a keyboard that leaves little, each keeps what it can't do
+          // without, standing on it: the screen view where you type under
+          // its header, and a chat its header, its body giving way under it.
+          child: LeastHeight(
+            least: child.key == const ValueKey(ScreenView)
+                ? ScreenView.least
+                : _ChatView.header,
+            child: child,
+          ),
         ),
       ),
       child: view,
@@ -130,7 +142,7 @@ class _ChatOrScreen extends ConsumerWidget {
 /// An open chat: its header over its thread, and the composer under it. A
 /// new chat has its folder and what it runs on in its header, and the hint
 /// that your first message starts it in place of its thread.
-class _ChatView extends ConsumerWidget {
+class _ChatView extends StatelessWidget {
   const _ChatView({
     super.key,
     required this.known,
@@ -138,26 +150,29 @@ class _ChatView extends ConsumerWidget {
     this.draft,
   });
 
-  /// What the chat is known by, which a new chat's chat keeps, and with it
-  /// what its composer holds.
+  /// What the chat is known by, as [ChatBody.known].
   final Object? known;
 
   final Chat chat;
   final NewChat? draft;
 
+  /// How tall its header is.
+  static const header = 49.0;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final draft = this.draft;
-    // Nothing typed reaches its chat once it leaves: for another chat or a
-    // new one, for its agent's screen, or as its chat goes from the list.
-    return KeyboardWhileShown(
+    // Nothing typed or clicked reaches its chat once it leaves: for another
+    // chat or a new one, for its agent's screen, as its chat goes from the
+    // list, or as its view takes its new chat's key.
+    return InputWhileShown(
       shows: (ref) => chatAreaShows(ref, known),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            height: 49,
+            height: header,
             padding: const EdgeInsets.symmetric(horizontal: 20),
             decoration: BoxDecoration(
               color: palette.page,
@@ -181,49 +196,111 @@ class _ChatView extends ConsumerWidget {
             ),
           ),
           Expanded(
-            child: draft == null
-                ? ThreadView(chat: chat)
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Text(
-                        // The page's hint names the coordinator; roles come
-                        // with step 2.
-                        "Your first message starts this chat's agent.",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          color: palette.ink3,
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
-          Composer(
-            draft: known,
-            hint: draft == null
-                ? 'Message ${chat.name}…'
-                : 'What should this chat work on?',
-            autofocus: draft != null,
-            onSend: draft == null
-                ? (text) => ref.read(backendProvider).send(chat.id, text)
-                : (text) =>
-                      ref.read(newChatProvider.notifier).send(draft.key, text),
-            ready: draft == null
-                ? null
-                : ref.read(newChatProvider.notifier).ready,
-            status: switch (chat) {
-              Chat(state: AgentState.working, :final status?)
-                  when draft == null =>
-                '${chat.kind.label} is working: $status',
-              _ => null,
-            },
+            child: ChatBody(known: known, chat: chat, draft: draft),
           ),
         ],
       ),
     );
   }
+}
+
+/// An open chat's thread, or a new chat's hint that your first message
+/// starts it in its place, over the composer: what a chat holds under its
+/// header, in the window's chat area as on the phone.
+class ChatBody extends ConsumerWidget {
+  const ChatBody({
+    super.key,
+    required this.known,
+    required this.chat,
+    this.draft,
+  });
+
+  /// What the chat is known by, which a new chat's chat keeps, and with it
+  /// what its composer holds.
+  final Object? known;
+
+  final Chat chat;
+
+  /// The new chat it is, until its agent starts.
+  final NewChat? draft;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final draft = this.draft;
+    final thread = draft == null
+        ? ThreadView(chat: chat)
+        : Padding(
+            padding: Sizes.of(context).threadPadding,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Text(
+                // The page's hint names the coordinator; roles come with
+                // step 2.
+                "Your first message starts this chat's agent.",
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              ),
+            ),
+          );
+    final composer = Composer(
+      draft: known,
+      hint: draft == null
+          ? 'Message ${chat.name}…'
+          : 'What should this chat work on?',
+      autofocus: draft != null,
+      onSend: draft == null
+          ? (text) => ref.read(backendProvider).send(chat.id, text)
+          : (text) => ref.read(newChatProvider.notifier).send(draft.key, text),
+      ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
+      status: switch (chat) {
+        Chat(state: AgentState.working, :final status?) when draft == null =>
+          '${chat.kind.label} is working: $status',
+        _ => null,
+      },
+    );
+    // The composer grows only into the room the thread can give it, and
+    // then what you write scrolls inside it. Given less than its least, as
+    // over a keyboard that leaves little, it keeps its foot whole, and its
+    // top goes out of sight under what is above.
+    return CustomMultiChildLayout(
+      delegate: _ComposerUnderThread(),
+      children: [
+        LayoutId(id: _ChatPart.thread, child: thread),
+        LayoutId(
+          id: _ChatPart.composer,
+          child: LeastHeight(least: Composer.least(context), child: composer),
+        ),
+      ],
+    );
+  }
+}
+
+enum _ChatPart { thread, composer }
+
+/// The composer on the chat's foot, as tall as it needs up to all the room,
+/// and the thread in what it leaves.
+class _ComposerUnderThread extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final composer = layoutChild(
+      _ChatPart.composer,
+      BoxConstraints(
+        minWidth: size.width,
+        maxWidth: size.width,
+        maxHeight: size.height,
+      ),
+    );
+    final thread = math.max(0.0, size.height - composer.height);
+    layoutChild(
+      _ChatPart.thread,
+      BoxConstraints.tight(Size(size.width, thread)),
+    );
+    positionChild(_ChatPart.composer, Offset(0, thread));
+  }
+
+  @override
+  bool shouldRelayout(_ComposerUnderThread oldDelegate) => false;
 }
 
 /// A chat's name, and its project muted after it.
@@ -274,18 +351,16 @@ class _Name extends StatelessWidget {
 }
 
 /// A new chat's header after its avatar (the shell page, new): New chat,
-/// muted, the chip of the folder it starts in, the chip of what starts, and
-/// how it will be named.
-class _NewChatHeader extends ConsumerWidget {
+/// muted, its chips, and how it will be named. In a narrow window how it
+/// will be named gives way first, then the folder chip.
+class _NewChatHeader extends StatelessWidget {
   const _NewChatHeader({required this.draft});
 
   final NewChat draft;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final notifier = ref.read(newChatProvider.notifier);
     return Row(
       children: [
         Text(
@@ -297,23 +372,75 @@ class _NewChatHeader extends ConsumerWidget {
           ),
         ),
         const SizedBox(width: 10),
-        Popover(
-          // It asks again each time a message waits for its folder.
-          openOn: draft.asks,
-          anchor: (context, toggle) => HeaderChip(
-            label: switch (draft.folder) {
-              final folder? => projectOf(folder),
-              null => 'Which folder?',
-            },
-            onTap: toggle,
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, room) => Row(
+              children: [
+                // The chips take what they need of the room, short of the
+                // gap after them; how it will be named, the rest.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(0.0, room.maxWidth - 10),
+                  ),
+                  child: NewChatChips(draft: draft),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'named after your first message',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          panel: (context, close) => _FolderMenu(
-            folders: foldersOf(chats),
-            chosen: draft.folder,
-            onChosen: (folder) {
-              notifier.moveTo(folder);
-              close();
-            },
+        ),
+      ],
+    );
+  }
+}
+
+/// A new chat's chips (the shell page, new): the chip of the folder it
+/// starts in, then the chip of what starts, each opening its menu. Given
+/// less room than both need, the folder chip gives way, its name ending in
+/// …, and the chip of what starts stays whole.
+///
+/// Each menu reads what it shows itself, so a choice shows in the frame it
+/// is made, in the phone's sheet too, which comes again with its chip only
+/// a frame later.
+class NewChatChips extends ConsumerWidget {
+  const NewChatChips({super.key, required this.draft});
+
+  final NewChat draft;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(newChatProvider.notifier);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Popover(
+            // It asks again each time a message waits for its folder.
+            openOn: draft.asks,
+            anchor: (context, toggle) => HeaderChip(
+              label: switch (draft.folder) {
+                final folder? => projectOf(folder),
+                null => 'Which folder?',
+              },
+              onTap: toggle,
+            ),
+            panel: (context, close) => _FolderMenu(
+              onChosen: (folder) {
+                notifier.moveTo(folder);
+                close();
+              },
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -322,31 +449,7 @@ class _NewChatHeader extends ConsumerWidget {
           // come with step 2.
           anchor: (context, toggle) =>
               HeaderChip(label: 'No role', onTap: toggle),
-          panel: (context, close) => MenuPanel(
-            width: 232,
-            children: [
-              const MenuItem(label: 'No role', chosen: true),
-              const MenuDivider(),
-              MenuItem(
-                label: 'Runs on',
-                trailing: Tabs<AgentKind>(
-                  values: AgentKind.values,
-                  chosen: draft.kind,
-                  labelOf: (kind) => kind.label,
-                  onChosen: notifier.runOn,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            'named after your first message',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-          ),
+          panel: (context, close) => const _RoleMenu(),
         ),
       ],
     );
@@ -355,39 +458,42 @@ class _NewChatHeader extends ConsumerWidget {
 
 /// The folder chip's menu: the chats' folders, the latest first, then
 /// Another folder…, a path you type, `~` for your home. With no folder known
-/// it is the path at once.
-class _FolderMenu extends StatefulWidget {
-  const _FolderMenu({
-    required this.folders,
-    required this.chosen,
-    required this.onChosen,
-  });
+/// it is the path at once. It reads the folders and the one chosen itself.
+class _FolderMenu extends ConsumerStatefulWidget {
+  const _FolderMenu({required this.onChosen});
 
-  final List<String> folders;
-  final String? chosen;
   final ValueChanged<String> onChosen;
 
   @override
-  State<_FolderMenu> createState() => _FolderMenuState();
+  ConsumerState<_FolderMenu> createState() => _FolderMenuState();
 }
 
-class _FolderMenuState extends State<_FolderMenu> {
-  late var _typing = widget.folders.isEmpty;
+class _FolderMenuState extends ConsumerState<_FolderMenu> {
+  late var _typing = _folders(ref.read(chatsProvider)).isEmpty;
+
+  /// The folder chosen, which stays while the menu goes with a chat that
+  /// started.
+  String? _chosen;
+
+  static List<String> _folders(AsyncValue<List<Chat>> chats) =>
+      foldersOf(chats.value ?? const <Chat>[]);
 
   @override
   Widget build(BuildContext context) {
+    final folders = _folders(ref.watch(chatsProvider));
+    if (ref.watch(newChatProvider) case final draft?) _chosen = draft.folder;
     return MenuPanel(
       // As wide as a path needs, so that Another folder… gives way to its
       // field in place.
       width: 300,
       children: [
-        for (final folder in widget.folders)
+        for (final folder in folders)
           MenuItem(
             label: projectOf(folder),
-            chosen: folder == widget.chosen,
+            chosen: folder == _chosen,
             onTap: () => widget.onChosen(folder),
           ),
-        if (widget.folders.isNotEmpty) const MenuDivider(),
+        if (folders.isNotEmpty) const MenuDivider(),
         Fold(
           child: _typing
               ? null
@@ -397,6 +503,42 @@ class _FolderMenuState extends State<_FolderMenu> {
                 ),
         ),
         Fold(child: _typing ? _PathField(onChosen: widget.onChosen) : null),
+      ],
+    );
+  }
+}
+
+/// The role chip's menu: no role this round, then what it runs on, Claude
+/// or Codex, which it reads itself.
+class _RoleMenu extends ConsumerStatefulWidget {
+  const _RoleMenu();
+
+  @override
+  ConsumerState<_RoleMenu> createState() => _RoleMenuState();
+}
+
+class _RoleMenuState extends ConsumerState<_RoleMenu> {
+  /// What it runs on, which stays while the menu goes with a chat that
+  /// started.
+  var _kind = AgentKind.claude;
+
+  @override
+  Widget build(BuildContext context) {
+    if (ref.watch(newChatProvider) case final draft?) _kind = draft.kind;
+    return MenuPanel(
+      width: 232,
+      children: [
+        const MenuItem(label: 'No role', chosen: true),
+        const MenuDivider(),
+        MenuItem(
+          label: 'Runs on',
+          trailing: Tabs<AgentKind>(
+            values: AgentKind.values,
+            chosen: _kind,
+            labelOf: (kind) => kind.label,
+            onChosen: ref.read(newChatProvider.notifier).runOn,
+          ),
+        ),
       ],
     );
   }

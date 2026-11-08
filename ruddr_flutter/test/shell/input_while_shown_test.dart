@@ -1,6 +1,6 @@
 import 'package:command_flutter/src/backend/backend.dart';
 import 'package:command_flutter/src/backend/fake_backend.dart';
-import 'package:command_flutter/src/shell/keyboard_while_shown.dart';
+import 'package:command_flutter/src/shell/input_while_shown.dart';
 import 'package:command_flutter/src/shell/new_chat.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,7 +23,7 @@ void main() {
               FakeBackend(chats: ChatState.atRest),
             ),
           ],
-          child: KeyboardWhileShown(
+          child: InputWhileShown(
             shows: (ref) =>
                 !ref.read(chatKeysProvider).containsKey(ChatState.retryFix.id),
             child: Focus(focusNode: field, child: const SizedBox()),
@@ -35,7 +35,7 @@ void main() {
       final focused = field.hasFocus;
 
       ProviderScope.containerOf(
-        tester.element(find.byType(KeyboardWhileShown)),
+        tester.element(find.byType(InputWhileShown)),
       ).read(chatKeysProvider.notifier).keep(ChatState.retryFix.id, Object());
       await tester.pump();
 

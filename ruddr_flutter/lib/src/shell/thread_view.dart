@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -55,14 +56,22 @@ class ThreadView extends HookConsumerWidget {
       ended.value = thread.ended;
     }
     final waiting = thread.arrived.difference(shown);
+    // A message the agent took from your queue arrived when its queued one
+    // did: it waits, and opens in, as that one would have.
+    String arrivedAs(String id) => thread.fromQueue[id] ?? id;
     final entries = entriesOf([
       for (final item in thread.items)
-        if (!waiting.contains(item.id)) item,
+        if (!waiting.contains(arrivedAs(item.id))) item,
     ]);
 
     // What arrived and has opened in, so it doesn't open again when it is
     // built anew after scrolling far from it.
     final opened = useMemoized(() => <String>{});
+    // What arrived before the view was built, as it comes back from its
+    // agent's screen: the thread comes back as it was, what opened once and
+    // what came while the screen showed in its place, and nothing in it
+    // opens in again (motion.md).
+    final settled = useMemoized(() => {...thread.arrived});
 
     // What each piece is known by: the key it was first drawn with, which it
     // keeps as older items join it from a page or newer ones arrive, and with
@@ -264,8 +273,12 @@ class ThreadView extends HookConsumerWidget {
                         delegate: SliverChildBuilderDelegate(
                           (context, place) {
                             final (key, entry) = keyed[last - place];
+                            // A message the agent took from your queue opens
+                            // in if its queued one arrived and never did.
+                            final came = arrivedAs(entry.id);
                             final arrived =
-                                thread.arrived.contains(entry.id) &&
+                                thread.arrived.contains(came) &&
+                                !settled.contains(came) &&
                                 opened.add(key);
                             return _Entry(
                               key: ValueKey(key),
@@ -508,8 +521,9 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 /// A message's bubble: yours at the right, the agent's at the left under the
 /// time it came (app.css's `.msg`). A block that arrives for it opens in
 /// under the others; one from an older page is just there. A message you
-/// queued is drawn dashed until the agent takes it, with Queued and
-/// Interrupt and send under it, at its right edge (the shell page, team).
+/// queued is dimmed, its ground and words alike, until the agent takes it,
+/// when it comes up to full; Queued and Interrupt and send are under it, at
+/// its right edge (the shell page, team).
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
@@ -536,6 +550,10 @@ class _BubbleViewState extends State<BubbleView> {
   /// The blocks it has shown, which don't open in again.
   late final _shown = {for (final block in widget.bubble.blocks) block.id};
 
+  /// What the bubble draws, which keeps its state as it goes under its dim
+  /// and comes out again.
+  final _drawn = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -545,7 +563,11 @@ class _BubbleViewState extends State<BubbleView> {
     final sizes = Sizes.of(context);
     const round = Radius.circular(14);
     const tail = Radius.circular(4);
-    final text = TextStyle(fontSize: sizes.bubbleText, height: 1.5);
+    final text = TextStyle(
+      fontSize: sizes.bubbleText,
+      height: 1.5,
+      color: palette.ink,
+    );
     final shape = BorderRadius.only(
       topLeft: round,
       topRight: round,
@@ -592,45 +614,39 @@ class _BubbleViewState extends State<BubbleView> {
             constraints: BoxConstraints(
               maxWidth: constraints.maxWidth * sizes.bubbleWidth,
             ),
-            // app.css's `.pending .bubble`: no ground, and a dashed edge,
-            // which gives way to its ground once the agent takes it.
+            // app.css's `.pending .bubble`: the whole bubble, its ground and
+            // its words, at the page's dim, which comes up to full once the
+            // agent takes it. An Opacity takes a layer of its own even at
+            // full, so only a bubble under its dim has one, and the others
+            // are drawn as they were.
             child: StateFade(
               on: queued,
-              builder: (context, t, content) {
-                final ground = yours ? palette.me : palette.surface;
-                final edge = palette.ink4;
-                return CustomPaint(
-                  foregroundPainter: t == 0
-                      ? null
-                      : _DashedEdge(
-                          shape: shape,
-                          color: edge.withValues(alpha: edge.a * t),
-                        ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: ground.withValues(alpha: ground.a * (1 - t)),
-                      borderRadius: shape,
+              builder: (context, t, drawn) => t == 0
+                  ? drawn!
+                  : Opacity(
+                      opacity: lerpDouble(1, _queuedDim, t)!,
+                      child: drawn,
+                    ),
+              child: KeyedSubtree(
+                key: _drawn,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: yours ? palette.me : palette.surface,
+                    borderRadius: shape,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
                     ),
                     child: DefaultTextStyle.merge(
-                      style: TextStyle(
-                        color: Color.lerp(palette.ink, palette.ink2, t),
+                      style: text,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: paragraphs,
                       ),
-                      child: content!,
                     ),
-                  ),
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: DefaultTextStyle.merge(
-                  style: text,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: paragraphs,
                   ),
                 ),
               ),
@@ -686,32 +702,9 @@ class _BubbleViewState extends State<BubbleView> {
   }
 }
 
-/// A dashed edge around [shape], drawn inside the box as a CSS border is.
-class _DashedEdge extends CustomPainter {
-  _DashedEdge({required this.shape, required this.color});
-
-  final BorderRadius shape;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const dash = 3.0;
-    final edge = shape.toRRect(Offset.zero & size).deflate(.5);
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (final metric in (Path()..addRRect(edge)).computeMetrics()) {
-      for (var at = 0.0; at < metric.length; at += 2 * dash) {
-        canvas.drawPath(metric.extractPath(at, at + dash), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedEdge old) =>
-      old.shape != shape || old.color != color;
-}
+/// How much of a message waiting in the agent's queue shows, its ground and
+/// words alike: app.css's `.pending .bubble`.
+const _queuedDim = .45;
 
 /// A block of a message, which opens in when it [joins] a bubble already
 /// shown.

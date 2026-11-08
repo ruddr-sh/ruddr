@@ -1,4 +1,5 @@
 import 'package:command_flutter/src/backend/fake_backend.dart';
+import 'package:command_flutter/src/phone/phone_shell.dart';
 import 'package:command_flutter/src/shell.dart';
 import 'package:command_flutter/src/shell/chat_avatar.dart';
 import 'package:command_flutter/src/shell/chat_list.dart';
@@ -79,7 +80,10 @@ void main() {
 
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
-    expect(FormFactor.of(tester.element(find.byType(Shell))), FormFactor.phone);
+    expect(
+      FormFactor.of(tester.element(find.byType(PhoneShell))),
+      FormFactor.phone,
+    );
   });
 
   testWidgets('Given a window 600 px wide, '

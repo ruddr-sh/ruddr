@@ -1,0 +1,13 @@
+### What bringing a session in did (SPEC §8.5).
+enum: BringInOutcome
+serialized: byName
+default: unknown
+values:
+  ### A new chat resumes it.
+  - broughtIn
+  ### The chat that holds it runs its agent already: nothing else was done.
+  - alreadyIn
+  ### The chat's launch, which hc never answered and shows nothing of, went
+  ### again, in that chat.
+  - replayed
+  - unknown

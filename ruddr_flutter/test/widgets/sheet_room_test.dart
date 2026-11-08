@@ -1,52 +1,60 @@
+import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/shell/chat_area.dart';
+import 'package:command_flutter/src/shell/new_chat.dart';
+import 'package:command_flutter/src/shell/open_chat.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/phone.dart';
+import '../support/motion.dart';
 import '../support/system.dart';
 import 'popover_sheet_test.dart' as sheet;
-
-/// Search, and thirty chats after it in folders of their own: more folders
-/// than the folder menu has room for on the phone.
-final manyFolders = [
-  ChatState.search,
-  for (var index = 0; index < 30; index++)
-    Chat(
-      id: ChatId(100 + index),
-      name: 'Task $index',
-      project: 'Folder $index',
-      folder: '/scratch/Folder $index',
-      latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
-    ),
-];
-
-/// Starts a new chat on the phone over [manyFolders], with its keyboard up
-/// and a 24 px status bar, and opens its folder menu.
-Future<void> pumpTallMenu(WidgetTester tester) async {
-  setPhoneDrawingSize(tester);
-  tester.view.padding = const FakeViewPadding(top: 24);
-  tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-  await sheet.pumpNewChat(tester, chats: manyFolders);
-  await sheet.openMenu(tester, 'Larch');
-}
 
 void main() {
   testWidgets(
     'Given a new chat on the phone, with more folders than fit, its keyboard up and a 24 px status bar, '
     'when you open its folder menu, '
-    'then the menu stands between the status bar and the keyboard.',
+    'then the menu stands on the keyboard, 72 px of scrim under the status bar.',
     (tester) async {
       setPhoneDrawingSize(tester);
       tester.view.padding = const FakeViewPadding(top: 24);
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-      await sheet.pumpNewChat(tester, chats: manyFolders);
+      final chats = [
+        ChatState.search,
+        for (var index = 0; index < 30; index++)
+          Chat(
+            id: ChatId(100 + index),
+            name: 'Task $index',
+            project: 'Folder $index',
+            folder: '/scratch/Folder $index',
+            latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
+          ),
+      ];
+      await pumpFrame(
+        tester,
+        const Ground(child: ChatArea()),
+        backend: FakeBackend(chats: chats),
+        seeds: () => 'as56',
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ChatArea)),
+      );
+      container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      container.read(newChatProvider.notifier).open();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(motionLimit);
 
       await sheet.openMenu(tester, 'Larch');
 
       final menu = tester.getRect(sheet.menu);
-      expect(menu.top, 24);
+      expect(menu.top, 24 + 72);
       expect(menu.bottom, phoneDrawing.height - 300);
     },
   );
@@ -57,7 +65,37 @@ void main() {
     'then the capture is the size of the phone\'s drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await pumpTallMenu(tester);
+      setPhoneDrawingSize(tester);
+      tester.view.padding = const FakeViewPadding(top: 24);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      final chats = [
+        ChatState.search,
+        for (var index = 0; index < 30; index++)
+          Chat(
+            id: ChatId(100 + index),
+            name: 'Task $index',
+            project: 'Folder $index',
+            folder: '/scratch/Folder $index',
+            latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
+          ),
+      ];
+      await pumpFrame(
+        tester,
+        const Ground(child: ChatArea()),
+        backend: FakeBackend(chats: chats),
+        seeds: () => 'as56',
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ChatArea)),
+      );
+      container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      container.read(newChatProvider.notifier).open();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await sheet.openMenu(tester, 'Larch');
 
       final size = await captureWindow(tester, 'phone-sheet-tall.light');
 
@@ -71,7 +109,37 @@ void main() {
     'then the capture is the size of the phone\'s drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await pumpTallMenu(tester);
+      setPhoneDrawingSize(tester);
+      tester.view.padding = const FakeViewPadding(top: 24);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      final chats = [
+        ChatState.search,
+        for (var index = 0; index < 30; index++)
+          Chat(
+            id: ChatId(100 + index),
+            name: 'Task $index',
+            project: 'Folder $index',
+            folder: '/scratch/Folder $index',
+            latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
+          ),
+      ];
+      await pumpFrame(
+        tester,
+        const Ground(child: ChatArea()),
+        backend: FakeBackend(chats: chats),
+        seeds: () => 'as56',
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ChatArea)),
+      );
+      container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      container.read(newChatProvider.notifier).open();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await sheet.openMenu(tester, 'Larch');
 
       final size = await captureWindow(tester, 'phone-sheet-tall.dark');
 

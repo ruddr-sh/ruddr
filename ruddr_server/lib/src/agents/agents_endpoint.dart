@@ -15,6 +15,12 @@ class AgentsEndpoint extends Endpoint {
   Future<AgentView> launch(Session session, LaunchRequest request) =>
       CommandServices.agents.launch(request);
 
+  /// Brings [request]'s session in (§8.5), again as often as it's asked:
+  /// into a new chat, or the chat that holds it, its agent there already
+  /// or its stuck launch gone again. Says which it did.
+  Future<BringInResult> bringIn(Session session, LaunchRequest request) =>
+      CommandServices.agents.bringIn(request);
+
   /// The sessions of [kind] in [folder] that no chat holds, newest first,
   /// at most 20, for `bring_in.dart --list` (§8.5).
   Future<List<AgentSession>> sessions(

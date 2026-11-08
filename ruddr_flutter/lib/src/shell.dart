@@ -6,10 +6,18 @@ import 'shell/rail.dart';
 import 'shell/thread_state.dart';
 import 'shell/title_bar.dart';
 import 'shell/window_frame.dart';
-import 'theme/palette.dart';
+import 'widgets/least_height.dart';
+import 'widgets/system_bars.dart';
+
+/// How tall the rail stays at the least: its header, and Needs you's heading
+/// and line in the half of the rest that Needs you takes at most.
+const _railLeast = 120.0;
 
 /// The window's content on the page's ground: on a desktop, the title bar
-/// over the rail and the chat area.
+/// over the rail and the chat area. A phone turned sideways, as wide as a
+/// desktop's window, gets them too, between Android's bars and clear of the
+/// camera's cutout ([BetweenBars]), standing on the keyboard when one is up,
+/// as the phone's chat does. A desktop's keyboard takes no room.
 class Shell extends ConsumerWidget {
   const Shell({super.key});
 
@@ -19,24 +27,38 @@ class Shell extends ConsumerWidget {
     // Each chat's Allow?s and stops are kept from the start, whether or not
     // its chat is open as they come and go.
     ref.listen(attentionsProvider, (_, _) {});
-    return ColoredBox(
-      color: Palette.of(context).page,
-      child: DefaultTextStyle(
-        style: Theme.of(context).textTheme.bodyMedium!,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (frame != null) TitleBar(frame: frame),
-            const Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Rail(),
-                  Expanded(child: ChatArea()),
-                ],
+    return BetweenBars(
+      // What you type into rides on the keyboard as it opens and closes,
+      // and the thread, which rests on its foot, keeps its newest line in
+      // view over it. Android counts the gesture bar the keyboard covers
+      // out of the bars' room, so the two never add up.
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: DefaultTextStyle(
+          style: Theme.of(context).textTheme.bodyMedium!,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (frame != null) TitleBar(frame: frame),
+              const Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Over a keyboard that leaves the rail too little, it
+                    // keeps its top, and its foot goes under the keyboard.
+                    LeastHeight(
+                      least: _railLeast,
+                      alignment: Alignment.topCenter,
+                      child: Rail(),
+                    ),
+                    Expanded(child: ChatArea()),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

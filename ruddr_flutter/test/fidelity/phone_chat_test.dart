@@ -1,0 +1,256 @@
+import 'package:command_flutter/src/backend/fake_backend.dart';
+import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/shell/chat_list.dart';
+import 'package:command_flutter/src/shell/thread_view.dart';
+import 'package:command_flutter/src/widgets/chips.dart';
+import 'package:command_flutter/src/widgets/glyph.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/app.dart';
+import '../support/captures.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+import '../support/phone_screen.dart';
+import '../support/system.dart';
+
+/// Finds the row whose first line reads [line]: a chat's name and project.
+Finder rowOf(String line) =>
+    find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
+
+void main() {
+  testWidgets('Given Search\'s chat pushed on the phone in the light theme, '
+      'when the screen is captured, '
+      'then the capture is the size of the phone\'s screen.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    setWindowSize(tester, phoneScreen);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      ),
+    );
+    await tester.tap(rowOf('Search · Larch'));
+    // The working avatar loops; wait only for finite transitions.
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ThreadView),
+        matching: find.text('cmdr agent send reviewer'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'chat.light');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets('Given Search\'s chat pushed on the phone in the dark theme, '
+      'when the screen is captured, '
+      'then the capture is the size of the phone\'s screen.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    setWindowSize(tester, phoneScreen);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      ),
+    );
+    await tester.tap(rowOf('Search · Larch'));
+    // The working avatar loops; wait only for finite transitions.
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ThreadView),
+        matching: find.text('cmdr agent send reviewer'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'chat.dark');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets('Given a new chat pushed on the phone in the light theme, '
+      'when the screen is captured, '
+      'then the capture is the size of the phone\'s screen.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    setWindowSize(tester, phoneScreen);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.chats),
+      seeds: () => 'as56',
+    );
+    await tester.tap(findGlyph(Glyphs.plus));
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'new.light');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets('Given a new chat pushed on the phone in the dark theme, '
+      'when the screen is captured, '
+      'then the capture is the size of the phone\'s screen.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    setWindowSize(tester, phoneScreen);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.chats),
+      seeds: () => 'as56',
+    );
+    await tester.tap(findGlyph(Glyphs.plus));
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'new.dark');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets(
+    'Given a new chat\'s role menu open on the phone in the light theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.chats),
+        seeds: () => 'as56',
+      );
+      await tester.tap(findGlyph(Glyphs.plus));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'new-role.light');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    'Given a new chat\'s role menu open on the phone in the dark theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.chats),
+        seeds: () => 'as56',
+      );
+      await tester.tap(findGlyph(Glyphs.plus));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'new-role.dark');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    'Given a new chat\'s folder menu with more folders than fit open on the phone in the light theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final chats = [
+        ChatState.search,
+        for (var index = 0; index < 30; index++)
+          Chat(
+            id: ChatId(100 + index),
+            name: 'Task $index',
+            project: 'Folder $index',
+            folder: '/scratch/Folder $index',
+            latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
+          ),
+      ];
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: chats),
+        seeds: () => 'as56',
+      );
+      await tester.tap(findGlyph(Glyphs.plus));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(HeaderChip, 'Folder 0'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'new-folders.light');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    'Given a new chat\'s folder menu with more folders than fit open on the phone in the dark theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final chats = [
+        ChatState.search,
+        for (var index = 0; index < 30; index++)
+          Chat(
+            id: ChatId(100 + index),
+            name: 'Task $index',
+            project: 'Folder $index',
+            folder: '/scratch/Folder $index',
+            latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
+          ),
+      ];
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: chats),
+        seeds: () => 'as56',
+      );
+      await tester.tap(findGlyph(Glyphs.plus));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(HeaderChip, 'Folder 0'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'new-folders.dark');
+
+      expect(size, phoneScreen);
+    },
+  );
+}

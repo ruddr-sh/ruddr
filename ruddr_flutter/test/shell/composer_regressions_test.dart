@@ -64,7 +64,7 @@ void main() {
   testWidgets(
     'Given a queued message whose removal arrived before its delivered message, '
     'when the delivered message arrives, '
-    'then its ground fades in instead of appearing fully filled.',
+    'then it comes up to full instead of appearing so at once.',
     (tester) async {
       final backend = FakeBackend(
         chats: ChatState.chats,

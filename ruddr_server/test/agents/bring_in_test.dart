@@ -434,7 +434,7 @@ void main() {
     });
 
     group(
-      'Given a Claude session whose label a terminal of the app carries,',
+      'Given a Claude session whose label a running terminal of the app carries,',
       () {
         late _World world;
         late String folder;
@@ -460,31 +460,38 @@ void main() {
           );
         });
 
-        test(
-          'when it is brought in, '
-          'then it is refused, naming that chat.',
-          () async {
-            final error =
-                (await failureOf(
-                      () => world.agents.launch(
-                        LaunchRequest(
-                          kind: AgentKind.claude,
-                          cwd: folder,
-                          session: session,
-                        ),
-                      ),
-                    ))!
-                    as AgentException;
+        group('when it is brought in,', () {
+          late BringInResult result;
+          late bool newChat;
+          late bool ran;
 
-            expect(
-              (error.kind, error.message),
-              (
-                AgentErrorKind.invalid,
-                'session $session is chat ${agent.chatId}\'s',
+          setUpAll(() async {
+            final chats = world.agents.chats.length;
+            int runs() =>
+                world.core.calls.where((c) => c.$1 == 'terminal.run').length;
+            final runsBefore = runs();
+            result = await world.agents.bringIn(
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: folder,
+                session: session,
               ),
             );
-          },
-        );
+            newChat = world.agents.chats.length != chats;
+            ran = runs() != runsBefore;
+          });
+
+          test('then it is already in, with that chat\'s agent.', () {
+            expect(
+              (result.outcome, result.agent.id, result.agent.chatId),
+              (BringInOutcome.alreadyIn, agent.id, agent.chatId),
+            );
+          });
+
+          test('then nothing else is done: no chat, no launch.', () {
+            expect((newChat, ran), (false, false));
+          });
+        });
       },
     );
 

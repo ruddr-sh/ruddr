@@ -134,6 +134,7 @@ void main() {
           'attachment.prompt[].type',
           'attachment.prompt[].text',
           'compactMetadata.trigger',
+          'origin.kind',
         };
         const codex = {
           'timestamp',

@@ -1,0 +1,566 @@
+import 'dart:ui' show Tristate;
+
+import 'package:command_flutter/src/backend/fake_backend.dart';
+import 'package:command_flutter/src/shell/chat_area.dart';
+import 'package:command_flutter/src/shell/new_chat.dart';
+import 'package:command_flutter/src/shell/open_chat.dart';
+import 'package:command_flutter/src/widgets/chips.dart';
+import 'package:command_flutter/src/widgets/popover.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/captures.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+
+/// What a screen reader is told of the open menu's item that reads [label].
+SemanticsNode readItem(WidgetTester tester, String label) =>
+    tester.getSemantics(
+      find.descendant(of: find.byType(MenuPanel), matching: find.text(label)),
+    );
+
+void main() {
+  group('Given a new chat opened from Search on the phone,', () {
+    testWidgets(
+      'when a screen reader reads its folder sheet, '
+      'then only Larch reads as selected and all folder actions stay reachable.',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        setPhoneDrawingSize(tester);
+        await pumpFrame(
+          tester,
+          const Ground(child: ChatArea()),
+          backend: FakeBackend(chats: ChatState.atRest),
+          seeds: () => 'as56',
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ChatArea)),
+        );
+        container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+        await tester.pump();
+        await settle(tester);
+        container.read(newChatProvider.notifier).open();
+        await tester.pump();
+        await settle(tester);
+
+        await tester.tap(find.widgetWithText(HeaderChip, 'Larch'));
+        await settle(tester);
+        final chosen = readItem(tester, 'Larch');
+        final other = readItem(tester, 'herdr');
+        final another = readItem(tester, 'Another folder…');
+        final reachable = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((node) => node.id)
+            .toList();
+        semantics.dispose();
+
+        expect(
+          chosen,
+          isSemantics(
+            label: 'Larch',
+            isSelected: true,
+            hasSelectedState: true,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(
+          other,
+          isSemantics(
+            label: 'herdr',
+            isSelected: false,
+            hasSelectedState: false,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(
+          another,
+          isSemantics(
+            label: 'Another folder…',
+            isSelected: false,
+            hasSelectedState: false,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(reachable, containsAll([chosen.id, other.id, another.id]));
+      },
+    );
+
+    testWidgets(
+      'when a screen reader reads its role sheet, '
+      'then No role reads as selected and the Runs on choices keep their own states and actions.',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        setPhoneDrawingSize(tester);
+        await pumpFrame(
+          tester,
+          const Ground(child: ChatArea()),
+          backend: FakeBackend(chats: ChatState.atRest),
+          seeds: () => 'as56',
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ChatArea)),
+        );
+        container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+        await tester.pump();
+        await settle(tester);
+        container.read(newChatProvider.notifier).open();
+        await tester.pump();
+        await settle(tester);
+
+        await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+        await settle(tester);
+        final chosen = readItem(tester, 'No role');
+        final runsOn = readItem(tester, 'Runs on');
+        final claude = readItem(tester, 'Claude');
+        final codex = readItem(tester, 'Codex');
+        final reachable = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((node) => node.id)
+            .toList();
+        semantics.dispose();
+
+        expect(
+          chosen,
+          isSemantics(
+            label: 'No role',
+            isSelected: true,
+            hasSelectedState: true,
+            hasTapAction: false,
+            isButton: false,
+          ),
+        );
+        expect(
+          runsOn,
+          isSemantics(
+            label: 'Runs on',
+            isSelected: false,
+            hasSelectedState: false,
+            hasTapAction: false,
+            isButton: false,
+          ),
+        );
+        expect(
+          claude,
+          isSemantics(
+            label: 'Claude',
+            isSelected: true,
+            hasSelectedState: true,
+            hasTapAction: true,
+            isButton: true,
+          ),
+        );
+        expect(
+          codex,
+          isSemantics(
+            label: 'Codex',
+            isSelected: false,
+            hasSelectedState: true,
+            hasTapAction: true,
+            isButton: true,
+          ),
+        );
+        expect(
+          reachable,
+          containsAll([chosen.id, runsOn.id, claude.id, codex.id]),
+        );
+      },
+    );
+  });
+
+  group('Given a new chat opened from Search on the desktop,', () {
+    testWidgets(
+      'when a screen reader reads its folder menu, '
+      'then only Larch reads as selected and all folder actions stay reachable.',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        setDesktopDrawingSize(tester);
+        await pumpFrame(
+          tester,
+          const Ground(child: ChatArea()),
+          backend: FakeBackend(chats: ChatState.atRest),
+          seeds: () => 'as56',
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ChatArea)),
+        );
+        container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+        await tester.pump();
+        await settle(tester);
+        container.read(newChatProvider.notifier).open();
+        await tester.pump();
+        await settle(tester);
+
+        await tester.tap(find.widgetWithText(HeaderChip, 'Larch'));
+        await settle(tester);
+        final chosen = readItem(tester, 'Larch');
+        final other = readItem(tester, 'herdr');
+        final another = readItem(tester, 'Another folder…');
+        final reachable = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((node) => node.id)
+            .toList();
+        semantics.dispose();
+
+        expect(
+          chosen,
+          isSemantics(
+            label: 'Larch',
+            isSelected: true,
+            hasSelectedState: true,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(
+          other,
+          isSemantics(
+            label: 'herdr',
+            isSelected: false,
+            hasSelectedState: false,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(
+          another,
+          isSemantics(
+            label: 'Another folder…',
+            isSelected: false,
+            hasSelectedState: false,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(reachable, containsAll([chosen.id, other.id, another.id]));
+      },
+    );
+
+    testWidgets(
+      'when a screen reader reads its role menu, '
+      'then No role reads as selected and the Runs on choices keep their own states and actions.',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        setDesktopDrawingSize(tester);
+        await pumpFrame(
+          tester,
+          const Ground(child: ChatArea()),
+          backend: FakeBackend(chats: ChatState.atRest),
+          seeds: () => 'as56',
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ChatArea)),
+        );
+        container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+        await tester.pump();
+        await settle(tester);
+        container.read(newChatProvider.notifier).open();
+        await tester.pump();
+        await settle(tester);
+
+        await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+        await settle(tester);
+        final chosen = readItem(tester, 'No role');
+        final runsOn = readItem(tester, 'Runs on');
+        final claude = readItem(tester, 'Claude');
+        final codex = readItem(tester, 'Codex');
+        final reachable = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((node) => node.id)
+            .toList();
+        semantics.dispose();
+
+        expect(
+          chosen,
+          isSemantics(
+            label: 'No role',
+            isSelected: true,
+            hasSelectedState: true,
+            hasTapAction: false,
+            isButton: false,
+          ),
+        );
+        expect(
+          runsOn,
+          isSemantics(
+            label: 'Runs on',
+            isSelected: false,
+            hasSelectedState: false,
+            hasTapAction: false,
+            isButton: false,
+          ),
+        );
+        expect(
+          claude,
+          isSemantics(
+            label: 'Claude',
+            isSelected: true,
+            hasSelectedState: true,
+            hasTapAction: true,
+            isButton: true,
+          ),
+        );
+        expect(
+          codex,
+          isSemantics(
+            label: 'Codex',
+            isSelected: false,
+            hasSelectedState: true,
+            hasTapAction: true,
+            isButton: true,
+          ),
+        );
+        expect(
+          reachable,
+          containsAll([chosen.id, runsOn.id, claude.id, codex.id]),
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    'Given a new chat opened from Search on the phone with its folder menu open, '
+    'when a screen reader chooses herdr and reopens the menu, '
+    'then herdr replaces Larch as the selected folder.',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      setPhoneDrawingSize(tester);
+      await pumpFrame(
+        tester,
+        const Ground(child: ChatArea()),
+        backend: FakeBackend(chats: ChatState.atRest),
+        seeds: () => 'as56',
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ChatArea)),
+      );
+      container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+      await tester.pump();
+      await settle(tester);
+      container.read(newChatProvider.notifier).open();
+      await tester.pump();
+      await settle(tester);
+      await tester.tap(find.widgetWithText(HeaderChip, 'Larch'));
+      await settle(tester);
+
+      tester.semantics.tap(find.semantics.byLabel('herdr'));
+      await tester.pump();
+      final chosenWhileClosing = readItem(tester, 'herdr').getSemanticsData();
+      final previousWhileClosing = readItem(tester, 'Larch').getSemanticsData();
+      await settle(tester);
+      final closed = find.byType(MenuPanel).evaluate().isEmpty;
+      await tester.tap(find.widgetWithText(HeaderChip, 'herdr'));
+      await settle(tester);
+      final chosen = readItem(tester, 'herdr');
+      final previous = readItem(tester, 'Larch');
+      semantics.dispose();
+
+      expect(closed, isTrue);
+      expect(chosenWhileClosing.flagsCollection.isSelected, Tristate.isTrue);
+      expect(previousWhileClosing.flagsCollection.isSelected, Tristate.none);
+      expect(
+        chosen,
+        isSemantics(
+          label: 'herdr',
+          isSelected: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(
+        previous,
+        isSemantics(
+          label: 'Larch',
+          isSelected: false,
+          hasSelectedState: false,
+          hasTapAction: true,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a new chat opened from Search on the phone with its role menu open, '
+    'when a screen reader activates Codex, '
+    'then Codex becomes selected while No role keeps its separate selection.',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      setPhoneDrawingSize(tester);
+      await pumpFrame(
+        tester,
+        const Ground(child: ChatArea()),
+        backend: FakeBackend(chats: ChatState.atRest),
+        seeds: () => 'as56',
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ChatArea)),
+      );
+      container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+      await tester.pump();
+      await settle(tester);
+      container.read(newChatProvider.notifier).open();
+      await tester.pump();
+      await settle(tester);
+      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await settle(tester);
+
+      tester.semantics.tap(find.semantics.byLabel('Codex'));
+      await tester.pump();
+      final role = readItem(tester, 'No role');
+      final claude = readItem(tester, 'Claude');
+      final codex = readItem(tester, 'Codex');
+      semantics.dispose();
+
+      expect(find.byType(MenuPanel), findsOneWidget);
+      expect(
+        role,
+        isSemantics(label: 'No role', isSelected: true, hasTapAction: false),
+      );
+      expect(
+        claude,
+        isSemantics(
+          label: 'Claude',
+          isSelected: false,
+          hasSelectedState: true,
+          hasTapAction: true,
+          isButton: true,
+        ),
+      );
+      expect(
+        codex,
+        isSemantics(
+          label: 'Codex',
+          isSelected: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+          isButton: true,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a new chat opened from Search on the desktop with its folder menu open, '
+    'when a screen reader chooses herdr and reopens the menu, '
+    'then herdr replaces Larch as the selected folder.',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      setDesktopDrawingSize(tester);
+      await pumpFrame(
+        tester,
+        const Ground(child: ChatArea()),
+        backend: FakeBackend(chats: ChatState.atRest),
+        seeds: () => 'as56',
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ChatArea)),
+      );
+      container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+      await tester.pump();
+      await settle(tester);
+      container.read(newChatProvider.notifier).open();
+      await tester.pump();
+      await settle(tester);
+      await tester.tap(find.widgetWithText(HeaderChip, 'Larch'));
+      await settle(tester);
+
+      tester.semantics.tap(find.semantics.byLabel('herdr'));
+      await tester.pump();
+      final chosenWhileClosing = readItem(tester, 'herdr').getSemanticsData();
+      final previousWhileClosing = readItem(tester, 'Larch').getSemanticsData();
+      await settle(tester);
+      final closed = find.byType(MenuPanel).evaluate().isEmpty;
+      await tester.tap(find.widgetWithText(HeaderChip, 'herdr'));
+      await settle(tester);
+      final chosen = readItem(tester, 'herdr');
+      final previous = readItem(tester, 'Larch');
+      semantics.dispose();
+
+      expect(closed, isTrue);
+      expect(chosenWhileClosing.flagsCollection.isSelected, Tristate.isTrue);
+      expect(previousWhileClosing.flagsCollection.isSelected, Tristate.none);
+      expect(
+        chosen,
+        isSemantics(
+          label: 'herdr',
+          isSelected: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(
+        previous,
+        isSemantics(
+          label: 'Larch',
+          isSelected: false,
+          hasSelectedState: false,
+          hasTapAction: true,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a new chat opened from Search on the desktop with its role menu open, '
+    'when a screen reader activates Codex, '
+    'then Codex becomes selected while No role keeps its separate selection.',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      setDesktopDrawingSize(tester);
+      await pumpFrame(
+        tester,
+        const Ground(child: ChatArea()),
+        backend: FakeBackend(chats: ChatState.atRest),
+        seeds: () => 'as56',
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ChatArea)),
+      );
+      container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+      await tester.pump();
+      await settle(tester);
+      container.read(newChatProvider.notifier).open();
+      await tester.pump();
+      await settle(tester);
+      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await settle(tester);
+
+      tester.semantics.tap(find.semantics.byLabel('Codex'));
+      await tester.pump();
+      final role = readItem(tester, 'No role');
+      final claude = readItem(tester, 'Claude');
+      final codex = readItem(tester, 'Codex');
+      semantics.dispose();
+
+      expect(find.byType(MenuPanel), findsOneWidget);
+      expect(
+        role,
+        isSemantics(label: 'No role', isSelected: true, hasTapAction: false),
+      );
+      expect(
+        claude,
+        isSemantics(
+          label: 'Claude',
+          isSelected: false,
+          hasSelectedState: true,
+          hasTapAction: true,
+          isButton: true,
+        ),
+      );
+      expect(
+        codex,
+        isSemantics(
+          label: 'Codex',
+          isSelected: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+          isButton: true,
+        ),
+      );
+    },
+  );
+}

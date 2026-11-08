@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'theme/form_factor.dart';
 import 'theme/motion.dart';
 import 'theme/sizes.dart';
 import 'theme/theme.dart';
+import 'widgets/system_bars.dart';
 import 'widgets/touch_target.dart';
 
 /// The app's name, in its title bar and its runners.
@@ -26,9 +28,24 @@ class CommandApp extends StatelessWidget {
       // whether to animate; the root's reads it, so it carries the turn.
       themeAnimationDuration: Duration.zero,
       builder: (context, child) => AppRoot(child: child!),
-      home: const Shell(),
+      home: const _Frame(),
     );
   }
+}
+
+/// The frame of the window's form factor: the phone's, with Home, under the
+/// phone's width, and the desktop's from it, which a phone turned sideways
+/// gets too. Android's bars over either take the theme's contrast.
+class _Frame extends StatelessWidget {
+  const _Frame();
+
+  @override
+  Widget build(BuildContext context) => SystemBars(
+    child: switch (FormFactor.of(context)) {
+      FormFactor.phone => const PhoneShell(),
+      FormFactor.desktop => const Shell(),
+    },
+  );
 }
 
 /// What the app holds over its frames: the form factor, from the window's

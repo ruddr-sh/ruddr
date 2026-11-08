@@ -1,10 +1,12 @@
-@Timeout(Duration(minutes: 2))
+@Timeout(Duration(minutes: 4))
 library;
 
 import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
+
+import '../support/server_process.dart';
 
 /// The avatar seed's migration (SPEC §6) on a database from before it: the
 /// server applies it at start, and the chats it had keep the seed the app
@@ -101,7 +103,7 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
         test(
           'then the migrated columns agree with a fresh generated schema.',
           () {
-            expect(columns, expectedColumns);
+            expect(columns, expectedColumns, reason: output);
           },
         );
 
@@ -115,6 +117,7 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
             expect(
               seeds,
               '${ids[0]}|chat ${ids[0]}\n${ids[1]}|chat ${ids[1]}\n',
+              reason: output,
             );
           },
         );
@@ -141,9 +144,12 @@ Future<String> _sqlite(String path, String sql) async {
   return stdout;
 }
 
-/// Starts the development server in [directory], where its database is, on
-/// a free port with no hc core, until `/readyz` answers 200 or 60 s pass,
-/// then stops it. Returns the last answer and what it printed.
+/// Starts the development server in [directory], where its database is,
+/// from the executable compiled once from the sources, with no hc core, on
+/// a port it binds itself, until `/readyz` on that port answers 200 or 60 s
+/// pass, then stops it. The port is the one read from the server's own
+/// sockets, so no other test's server can answer for it. Returns the last
+/// answer and what it printed.
 Future<(int, String)> _startAndStop(String directory) async {
   final package = Directory.current.path;
   await Directory('$directory/config').create();
@@ -151,12 +157,9 @@ Future<(int, String)> _startAndStop(String directory) async {
     '$package/config/development.yaml',
   ).copy('$directory/config/development.yaml');
   await Link('$directory/migrations').create('$package/migrations');
-  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = socket.port;
-  await socket.close();
   final server = await Process.start(
-    Platform.resolvedExecutable,
-    ['$package/bin/main.dart', '--mode', 'development', '--apply-migrations'],
+    await compiledServer(),
+    ['--mode', 'development', '--apply-migrations'],
     workingDirectory: directory,
     environment: {
       for (final entry in Platform.environment.entries)
@@ -164,7 +167,7 @@ Future<(int, String)> _startAndStop(String directory) async {
             entry.key != 'CLAUDE_CONFIG_DIR' &&
             entry.key != 'CODEX_HOME')
           entry.key: entry.value,
-      'SERVERPOD_API_SERVER_PORT': '$port',
+      'SERVERPOD_API_SERVER_PORT': '0',
       'SERVERPOD_SERVICE_SECRET': 'command-test-only-service-secret',
       // A scratch HOME: the server reads Claude's settings there, never
       // the owner's (SPEC §9.1).
@@ -182,6 +185,11 @@ Future<(int, String)> _startAndStop(String directory) async {
   var readyz = 0;
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 1);
   try {
+    final port = (await untilListening(
+      server,
+      output: output.toString,
+      within: const Duration(seconds: 60),
+    )).single;
     final deadline = DateTime.now().add(const Duration(seconds: 60));
     while (readyz != 200 && DateTime.now().isBefore(deadline)) {
       try {
@@ -191,8 +199,14 @@ Future<(int, String)> _startAndStop(String directory) async {
         readyz = response.statusCode;
       } on SocketException {
         await Future<void>.delayed(const Duration(milliseconds: 200));
+      } on HttpException {
+        // A server still starting can take the connection and close it
+        // before it answers.
+        await Future<void>.delayed(const Duration(milliseconds: 200));
       }
     }
+  } on StateError {
+    // It never listened: the expects say so, with what it printed.
   } finally {
     client.close(force: true);
     server.kill(ProcessSignal.sigterm);

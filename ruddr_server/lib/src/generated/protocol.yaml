@@ -1,6 +1,7 @@
 agents:
   - watchFleet:
   - launch:
+  - bringIn:
   - sessions:
   - send:
   - interrupt:
