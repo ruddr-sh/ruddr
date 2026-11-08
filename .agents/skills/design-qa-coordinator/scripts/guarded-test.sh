@@ -363,7 +363,10 @@ builds_now=$builds_start
 interrupted=0
 trap 'interrupted=130' INT
 trap 'interrupted=143' TERM
-TMPDIR="$run_tmp" setsid "${cap[@]}" "$@" >> "$log" 2>&1 &
+# Git run in a test's temp folder finds no repository around it, as it would
+# under /tmp: the temp root may sit inside this one.
+TMPDIR="$run_tmp" GIT_CEILING_DIRECTORIES="$tmp_root${GIT_CEILING_DIRECTORIES:+:$GIT_CEILING_DIRECTORIES}" \
+  setsid "${cap[@]}" "$@" >> "$log" 2>&1 &
 pid=$!
 trap 'exit 130' INT
 trap 'exit 143' TERM
