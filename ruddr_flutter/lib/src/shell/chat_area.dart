@@ -13,6 +13,7 @@ import '../widgets/popover.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
 import 'empty_states.dart';
+import 'keyboard_while_shown.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'screen_view.dart';
@@ -89,7 +90,7 @@ class _ChatOrScreen extends ConsumerWidget {
     if (draft == null) ref.listen(threadProvider(chat.id), (_, _) {});
     final screen = draft == null && ref.watch(openScreenProvider) == chat.id;
     final Widget view = screen
-        ? ScreenView(key: const ValueKey(ScreenView), chat: chat)
+        ? ScreenView(key: const ValueKey(ScreenView), known: known, chat: chat)
         : _ChatView(
             key: const ValueKey(_ChatView),
             known: known,
@@ -148,68 +149,79 @@ class _ChatView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final draft = this.draft;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: 49,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          decoration: BoxDecoration(
-            color: palette.page,
-            border: Border(bottom: BorderSide(color: palette.line)),
+    // Nothing typed reaches its chat once it leaves: for another chat or a
+    // new one, for its agent's screen, or as its chat goes from the list.
+    return KeyboardWhileShown(
+      shows: (ref) => chatAreaShows(ref, known),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 49,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: BoxDecoration(
+              color: palette.page,
+              border: Border(bottom: BorderSide(color: palette.line)),
+            ),
+            child: Row(
+              children: [
+                ChatAvatar(
+                  chat: chat,
+                  size: 24,
+                  dot: false,
+                  ring: palette.page,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: draft == null
+                      ? _Name(chat: chat)
+                      : _NewChatHeader(draft: draft),
+                ),
+              ],
+            ),
           ),
-          child: Row(
-            children: [
-              ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
-              const SizedBox(width: 10),
-              Expanded(
-                child: draft == null
-                    ? _Name(chat: chat)
-                    : _NewChatHeader(draft: draft),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: draft == null
-              ? ThreadView(chat: chat)
-              : Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Text(
-                      // The page's hint names the coordinator; roles come
-                      // with step 2.
-                      "Your first message starts this chat's agent.",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        color: palette.ink3,
+          Expanded(
+            child: draft == null
+                ? ThreadView(chat: chat)
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Text(
+                        // The page's hint names the coordinator; roles come
+                        // with step 2.
+                        "Your first message starts this chat's agent.",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink3,
+                        ),
                       ),
                     ),
                   ),
-                ),
-        ),
-        Composer(
-          draft: known,
-          hint: draft == null
-              ? 'Message ${chat.name}…'
-              : 'What should this chat work on?',
-          autofocus: draft != null,
-          onSend: draft == null
-              ? (text) => ref.read(backendProvider).send(chat.id, text)
-              : ref.read(newChatProvider.notifier).send,
-          ready: draft == null
-              ? null
-              : ref.read(newChatProvider.notifier).ready,
-          status: switch (chat) {
-            Chat(state: AgentState.working, :final status?)
-                when draft == null =>
-              '${chat.kind.label} is working: $status',
-            _ => null,
-          },
-        ),
-      ],
+          ),
+          Composer(
+            draft: known,
+            hint: draft == null
+                ? 'Message ${chat.name}…'
+                : 'What should this chat work on?',
+            autofocus: draft != null,
+            onSend: draft == null
+                ? (text) => ref.read(backendProvider).send(chat.id, text)
+                : (text) =>
+                      ref.read(newChatProvider.notifier).send(draft.key, text),
+            ready: draft == null
+                ? null
+                : ref.read(newChatProvider.notifier).ready,
+            status: switch (chat) {
+              Chat(state: AgentState.working, :final status?)
+                  when draft == null =>
+                '${chat.kind.label} is working: $status',
+              _ => null,
+            },
+          ),
+        ],
+      ),
     );
   }
 }
