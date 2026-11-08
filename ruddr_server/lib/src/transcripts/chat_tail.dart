@@ -1,0 +1,293 @@
+import 'dart:async';
+import 'dart:io';
+
+import '../generated/protocol.dart';
+import 'adapter.dart';
+import 'entry.dart';
+import 'file_tail.dart';
+import 'pager.dart';
+
+/// What the live tail of a chat tells (SPEC §9.3).
+sealed class TailEvent {
+  const TailEvent();
+}
+
+/// New items, oldest first, and the ids of items that went: queued messages
+/// the agent took or Esc put back, and Codex calls that ended.
+final class TailItems extends TailEvent {
+  const TailItems(this.items, this.removedIds);
+
+  final List<ChatItem> items;
+  final List<String> removedIds;
+}
+
+/// The transcript marked a turn finished (§9.6).
+final class TailTurnFinished extends TailEvent {
+  const TailTurnFinished({required this.at, this.duration});
+
+  final DateTime at;
+  final Duration? duration;
+}
+
+/// The agent named the chat.
+final class TailTitle extends TailEvent {
+  const TailTitle(this.title);
+
+  final String title;
+}
+
+/// The agent wrote to its transcript, any line, drawn or not; [at] is when
+/// its latest line was written: the file's modification time once the tail
+/// has read to its end, never when the tail read it.
+final class TailWrote extends TailEvent {
+  const TailWrote(this.at);
+
+  final DateTime at;
+}
+
+/// The tail moved to another transcript: a `/clear`, a resume.
+final class TailSwitched extends TailEvent {
+  const TailSwitched({required this.key, required this.path});
+
+  final String key;
+  final String path;
+}
+
+/// The live tail of one chat: its current transcript's new lines as chat
+/// events, through its agent's adapter, moving to each new transcript.
+///
+/// A message sent mid-turn shows as a queued item (`queued`, id `live:q:…`,
+/// since only the live tail brings it, §12.3) from its `enqueue` until the
+/// queue's next `dequeue` or `remove`, first in, first out (§9.4); the line
+/// that draws it where it went in comes on its own, with its own id. One
+/// another agent sent holds its place in the queue but never shows: it comes
+/// only where it went in.
+final class ChatTail {
+  /// Follows the transcript at [path], named [key] in item ids, or nothing
+  /// until [switchTo] when there is none yet.
+  ChatTail({
+    required this.adapter,
+    String? key,
+    String? path,
+    void Function(String message)? log,
+    this.onClose,
+  }) : _log = log ?? ((_) {}) {
+    if (key != null && path != null) _follow(key, path);
+  }
+
+  final TranscriptAdapter adapter;
+
+  final void Function(String message) _log;
+
+  /// Runs when the tail closes.
+  final void Function(ChatTail tail)? onClose;
+  final _events = StreamController<TailEvent>(sync: true);
+
+  /// The queue, oldest first: each message you sent, or null for one
+  /// another agent sent.
+  final _queued = <ChatItem?>[];
+  final _sameMillisecond = <int, int>{};
+  FileTail? _file;
+  StreamSubscription<List<TailLine>>? _lines;
+  var _key = '';
+  String? _path;
+  var _closed = false;
+  Future<void> _ready = Future.value();
+  Future<void> _switching = Future.value();
+
+  /// The events, from where the tail started. Single-subscription.
+  Stream<TailEvent> get events => _events.stream;
+
+  /// Your messages queued now, oldest first.
+  List<ChatItem> get queued => List.unmodifiable(_queued.nonNulls);
+
+  /// Resolves once the tail has found where it starts in its transcript.
+  Future<void> get ready => _ready;
+
+  /// Moves to the transcript at [path], from its last whole line, or from
+  /// its start once it appears. Messages still queued go, and those still
+  /// queued in the new transcript come as new items.
+  /// Switches run one at a time, in the order asked.
+  Future<void> switchTo({required String key, required String path}) =>
+      _switching = _switching.then((_) async {
+        if (_closed || path == _path) return;
+        await _stopFile();
+        if (_closed) return;
+        if (_queued.nonNulls.isNotEmpty) {
+          _events.add(TailItems(const [], [for (final q in queued) q.id]));
+        }
+        _queued.clear();
+        _events.add(TailSwitched(key: key, path: path));
+        // A session's first transcript is read from its start: its first
+        // lines may already be there when its label arrives.
+        _follow(key, path, fromStart: _path == null, announce: true);
+        await _ready;
+      });
+
+  /// The transcript it follows; null before the first.
+  String? get path => _path;
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    onClose?.call(this);
+    await _switching;
+    await _stopFile();
+    // A stream no one listened to never delivers its end: waiting for it
+    // would hold up whatever closes after the tail.
+    final heard = _events.hasListener;
+    final ended = _events.close();
+    if (heard) await ended;
+  }
+
+  Future<void> _stopFile() async {
+    await _ready;
+    await _lines?.cancel();
+    await _file?.close();
+    _lines = null;
+    _file = null;
+  }
+
+  /// Follows [path], rebuilding its queue first unless it reads it [fromStart].
+  /// With [announce], the rebuilt queue comes as items: the watchers had
+  /// the old transcript's.
+  void _follow(
+    String key,
+    String path, {
+    bool fromStart = false,
+    bool announce = false,
+  }) {
+    _key = key;
+    _path = path;
+    _ready = () async {
+      var start = 0;
+      try {
+        if (!fromStart) start = await _startOffset(path);
+        if (_closed) return;
+        if (start > 0) await _rebuildQueue(path, start);
+      } on FileSystemException catch (error) {
+        _log('could not read $path: $error');
+      }
+      if (_closed) return;
+      if (announce && _queued.nonNulls.isNotEmpty) {
+        _events.add(TailItems(queued, const []));
+      }
+      final file = _file = FileTail(path, from: start, log: _log);
+      _lines = file.lines.listen(_onLines);
+    }();
+  }
+
+  /// Where to start in [path]: past its last whole line, or 0 when it does
+  /// not exist yet.
+  static Future<int> _startOffset(String path) async {
+    final file = File(path);
+    if (!await file.exists()) return 0;
+    final raf = await file.open();
+    try {
+      return await lastLineEnd(raf, await raf.length());
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// Rebuilds the queue as it stands at [start]: reads back from it to the
+  /// newest point where the transcript shows the queue empty (a turn's end,
+  /// or the file's start), however far that is, then replays the queue's
+  /// operations from there (SPEC §9.4).
+  Future<void> _rebuildQueue(String path, int start) async {
+    final hints = adapter.queueHints;
+    if (hints.isEmpty) return;
+    final raf = await File(path).open();
+    final operations = <TranscriptEntry>[];
+    try {
+      await for (final line in linesBefore(raf, start)) {
+        final text = line.text;
+        if (text == null || !hints.any(text.contains)) continue;
+        final entry = adapter.parse(text);
+        if (entry is TurnFinished) break;
+        if (entry is Enqueued || entry is Dequeued) operations.add(entry);
+      }
+    } finally {
+      await raf.close();
+    }
+    for (final operation in operations.reversed) {
+      switch (operation) {
+        case Enqueued(:final text, :final at, :final fromAgent):
+          _queued.add(fromAgent ? null : _queuedItem(text, at));
+        case Dequeued() when _queued.isNotEmpty:
+          _queued.removeAt(0);
+        default:
+      }
+    }
+  }
+
+  void _onLines(List<TailLine> lines) {
+    final items = <ChatItem>[];
+    final removed = <String>[];
+    void flush() {
+      if (items.isEmpty && removed.isEmpty) return;
+      _events.add(TailItems(List.of(items), List.of(removed)));
+      items.clear();
+      removed.clear();
+    }
+
+    for (final line in lines) {
+      final text = line.text;
+      if (text == null) {
+        items.add(
+          chatItem(
+            id: '$_key@${line.offset}',
+            kind: ChatItemKind.tooLarge,
+            at: DateTime.now().toUtc(),
+          ),
+        );
+        continue;
+      }
+      switch (adapter.parse(text)) {
+        case ItemEntry(:final item):
+          items.add(item);
+        case CallEnded(:final callId):
+          removed.add(callId);
+        case Enqueued(fromAgent: true):
+          _queued.add(null);
+        case Enqueued(:final text, :final at):
+          final item = _queuedItem(text, at);
+          _queued.add(item);
+          items.add(item);
+        case Dequeued():
+          if (_queued.isNotEmpty) {
+            if (_queued.removeAt(0) case final item?) removed.add(item.id);
+          }
+        case TurnFinished(:final at, :final duration):
+          flush();
+          _events.add(TailTurnFinished(at: at, duration: duration));
+        case TitleEntry(:final title):
+          flush();
+          _events.add(TailTitle(title));
+        case Skipped():
+      }
+    }
+    flush();
+    final path = _path;
+    if (lines.isEmpty || path == null) return;
+    try {
+      _events.add(TailWrote(File(path).lastModifiedSync().toUtc()));
+    } on FileSystemException catch (error) {
+      _log('could not read when $path was written: $error');
+    }
+  }
+
+  /// A queued message's item: `live:q:` and its enqueue time in milliseconds,
+  /// then a counter when two share one.
+  ChatItem _queuedItem(String text, DateTime at) {
+    final ms = at.millisecondsSinceEpoch;
+    final n = _sameMillisecond[ms] = (_sameMillisecond[ms] ?? -1) + 1;
+    return chatItem(
+      id: n == 0 ? 'live:q:$ms' : 'live:q:$ms:$n',
+      kind: ChatItemKind.userText,
+      at: at,
+      text: text,
+      queued: true,
+    );
+  }
+}

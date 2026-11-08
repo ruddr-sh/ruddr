@@ -1,0 +1,284 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../transcripts/chat_item_kind.dart' as _it44mc1y;
+
+/// One item of a chat, from one transcript line (SPEC §9, §12.2).
+abstract class ChatItem
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  ChatItem._({
+    required this.id,
+    required this.kind,
+    this.messageId,
+    this.text,
+    required this.truncated,
+    this.toolName,
+    this.toolCallId,
+    this.toolSummary,
+    this.artifactUrl,
+    this.artifactTitle,
+    required this.running,
+    required this.queued,
+    this.fromTerminal,
+    this.fromName,
+    this.fromChatId,
+    required this.at,
+  });
+
+  factory ChatItem({
+    required String id,
+    required _it44mc1y.ChatItemKind kind,
+    String? messageId,
+    String? text,
+    required bool truncated,
+    String? toolName,
+    String? toolCallId,
+    String? toolSummary,
+    String? artifactUrl,
+    String? artifactTitle,
+    required bool running,
+    required bool queued,
+    String? fromTerminal,
+    String? fromName,
+    int? fromChatId,
+    required DateTime at,
+  }) = _ChatItemImpl;
+
+  factory ChatItem.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ChatItem(
+      id: jsonSerialization['id'] as String,
+      kind: _it44mc1y.ChatItemKind.fromJson(
+        (jsonSerialization['kind'] as String),
+      ),
+      messageId: jsonSerialization['messageId'] as String?,
+      text: jsonSerialization['text'] as String?,
+      truncated: _isc.BoolJsonExtension.fromJson(
+        jsonSerialization['truncated'],
+      ),
+      toolName: jsonSerialization['toolName'] as String?,
+      toolCallId: jsonSerialization['toolCallId'] as String?,
+      toolSummary: jsonSerialization['toolSummary'] as String?,
+      artifactUrl: jsonSerialization['artifactUrl'] as String?,
+      artifactTitle: jsonSerialization['artifactTitle'] as String?,
+      running: _isc.BoolJsonExtension.fromJson(jsonSerialization['running']),
+      queued: _isc.BoolJsonExtension.fromJson(jsonSerialization['queued']),
+      fromTerminal: jsonSerialization['fromTerminal'] as String?,
+      fromName: jsonSerialization['fromName'] as String?,
+      fromChatId: jsonSerialization['fromChatId'] as int?,
+      at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+    );
+  }
+
+  /// Stable across pages and the live tail: Claude's entry uuid (or a
+  /// queued message's delivery id), Codex's item or call id. An item only
+  /// the live tail brings has an id starting with `live:` (SPEC §12.3).
+  String id;
+
+  _it44mc1y.ChatItemKind kind;
+
+  /// Groups the blocks of one assistant message.
+  String? messageId;
+
+  /// A tool's text is cut at 4 KB, and [truncated] says so.
+  String? text;
+
+  bool truncated;
+
+  String? toolName;
+
+  /// Pairs a call with its result.
+  String? toolCallId;
+
+  String? toolSummary;
+
+  String? artifactUrl;
+
+  String? artifactTitle;
+
+  /// A call with no result in what the server read after it. A later
+  /// result with the same toolCallId ends it.
+  bool running;
+
+  /// A message you sent mid-turn that the agent hasn't taken yet: live
+  /// only, never on a page. Its id starts with `live:q:`.
+  bool queued;
+
+  /// A message from another agent ([ChatItemKind.fromAgent]): the hc
+  /// terminal that sent it, as hc wraps it (`t7`).
+  String? fromTerminal;
+
+  /// That terminal's hc name, when it has one.
+  String? fromName;
+
+  /// The chat whose agent ran in that terminal, when it was one of the
+  /// app's.
+  int? fromChatId;
+
+  DateTime at;
+
+  /// Returns a shallow copy of this [ChatItem]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  ChatItem copyWith({
+    String? id,
+    _it44mc1y.ChatItemKind? kind,
+    String? messageId,
+    String? text,
+    bool? truncated,
+    String? toolName,
+    String? toolCallId,
+    String? toolSummary,
+    String? artifactUrl,
+    String? artifactTitle,
+    bool? running,
+    bool? queued,
+    String? fromTerminal,
+    String? fromName,
+    int? fromChatId,
+    DateTime? at,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ChatItem',
+      'id': id,
+      'kind': kind.toJson(),
+      if (messageId != null) 'messageId': messageId,
+      if (text != null) 'text': text,
+      'truncated': truncated,
+      if (toolName != null) 'toolName': toolName,
+      if (toolCallId != null) 'toolCallId': toolCallId,
+      if (toolSummary != null) 'toolSummary': toolSummary,
+      if (artifactUrl != null) 'artifactUrl': artifactUrl,
+      if (artifactTitle != null) 'artifactTitle': artifactTitle,
+      'running': running,
+      'queued': queued,
+      if (fromTerminal != null) 'fromTerminal': fromTerminal,
+      if (fromName != null) 'fromName': fromName,
+      if (fromChatId != null) 'fromChatId': fromChatId,
+      'at': at.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ChatItem',
+      'id': id,
+      'kind': kind.toJson(),
+      if (messageId != null) 'messageId': messageId,
+      if (text != null) 'text': text,
+      'truncated': truncated,
+      if (toolName != null) 'toolName': toolName,
+      if (toolCallId != null) 'toolCallId': toolCallId,
+      if (toolSummary != null) 'toolSummary': toolSummary,
+      if (artifactUrl != null) 'artifactUrl': artifactUrl,
+      if (artifactTitle != null) 'artifactTitle': artifactTitle,
+      'running': running,
+      'queued': queued,
+      if (fromTerminal != null) 'fromTerminal': fromTerminal,
+      if (fromName != null) 'fromName': fromName,
+      if (fromChatId != null) 'fromChatId': fromChatId,
+      'at': at.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ChatItemImpl extends ChatItem {
+  _ChatItemImpl({
+    required String id,
+    required _it44mc1y.ChatItemKind kind,
+    String? messageId,
+    String? text,
+    required bool truncated,
+    String? toolName,
+    String? toolCallId,
+    String? toolSummary,
+    String? artifactUrl,
+    String? artifactTitle,
+    required bool running,
+    required bool queued,
+    String? fromTerminal,
+    String? fromName,
+    int? fromChatId,
+    required DateTime at,
+  }) : super._(
+         id: id,
+         kind: kind,
+         messageId: messageId,
+         text: text,
+         truncated: truncated,
+         toolName: toolName,
+         toolCallId: toolCallId,
+         toolSummary: toolSummary,
+         artifactUrl: artifactUrl,
+         artifactTitle: artifactTitle,
+         running: running,
+         queued: queued,
+         fromTerminal: fromTerminal,
+         fromName: fromName,
+         fromChatId: fromChatId,
+         at: at,
+       );
+
+  /// Returns a shallow copy of this [ChatItem]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  ChatItem copyWith({
+    String? id,
+    _it44mc1y.ChatItemKind? kind,
+    Object? messageId = _Undefined,
+    Object? text = _Undefined,
+    bool? truncated,
+    Object? toolName = _Undefined,
+    Object? toolCallId = _Undefined,
+    Object? toolSummary = _Undefined,
+    Object? artifactUrl = _Undefined,
+    Object? artifactTitle = _Undefined,
+    bool? running,
+    bool? queued,
+    Object? fromTerminal = _Undefined,
+    Object? fromName = _Undefined,
+    Object? fromChatId = _Undefined,
+    DateTime? at,
+  }) {
+    return ChatItem(
+      id: id ?? this.id,
+      kind: kind ?? this.kind,
+      messageId: messageId is String? ? messageId : this.messageId,
+      text: text is String? ? text : this.text,
+      truncated: truncated ?? this.truncated,
+      toolName: toolName is String? ? toolName : this.toolName,
+      toolCallId: toolCallId is String? ? toolCallId : this.toolCallId,
+      toolSummary: toolSummary is String? ? toolSummary : this.toolSummary,
+      artifactUrl: artifactUrl is String? ? artifactUrl : this.artifactUrl,
+      artifactTitle: artifactTitle is String?
+          ? artifactTitle
+          : this.artifactTitle,
+      running: running ?? this.running,
+      queued: queued ?? this.queued,
+      fromTerminal: fromTerminal is String? ? fromTerminal : this.fromTerminal,
+      fromName: fromName is String? ? fromName : this.fromName,
+      fromChatId: fromChatId is int? ? fromChatId : this.fromChatId,
+      at: at ?? this.at,
+    );
+  }
+}

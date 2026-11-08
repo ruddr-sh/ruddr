@@ -1,0 +1,12 @@
+### The agent's status word, as hc reports it (SPEC §7.3). The raw word stays
+### beside it in AgentStatusView.word.
+enum: AgentState
+serialized: byName
+default: unknown
+values:
+  - idle
+  - working
+  - done
+  - blocked
+  - error
+  - unknown

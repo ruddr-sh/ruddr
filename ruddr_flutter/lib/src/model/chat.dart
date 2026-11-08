@@ -1,0 +1,280 @@
+import 'package:flutter/foundation.dart';
+
+/// A chat's id: the server's chat row (SPEC §6).
+extension type const ChatId(int value) {}
+
+/// What a chat's agent is doing, as the window tells it apart.
+enum AgentState {
+  /// Waiting for a message: its turn ended, or it never started one.
+  idle,
+
+  /// Its turn is running.
+  working,
+
+  /// It stopped: an error, an exit, no status 20 s after launch, or Claude's
+  /// own dialog after an Allow? went unanswered.
+  stopped,
+}
+
+/// The program a chat's agent runs (SPEC §8).
+enum AgentKind {
+  claude('Claude'),
+  codex('Codex');
+
+  const AgentKind(this.label);
+
+  /// Its name as the window writes it.
+  final String label;
+}
+
+/// Where an Allow? comes from (SPEC §10).
+enum ApprovalKind {
+  /// The agent's permission hook, which waits for your answer.
+  hook,
+
+  /// Claude's own dialog, shown when the hook gave up or never ran: Allow
+  /// presses its Enter, and Deny its Esc (shell.md, *Claude's dialog on its
+  /// card*).
+  dialog,
+}
+
+/// An Allow?: the agent asks to run something and waits for your answer
+/// (SPEC §10).
+@immutable
+class Approval {
+  const Approval({
+    required this.id,
+    required this.summary,
+    required this.requestedAt,
+    this.kind = ApprovalKind.hook,
+    this.tool,
+    this.screen,
+  });
+
+  final String id;
+
+  /// What it asks to run, such as a command.
+  final String summary;
+
+  final DateTime requestedAt;
+
+  final ApprovalKind kind;
+
+  /// The tool it asks for, such as Bash.
+  final String? tool;
+
+  /// What the agent's screen shows for Claude's own dialog, which its card
+  /// shows.
+  final String? screen;
+}
+
+/// Why an agent stopped (the shell page, failed).
+enum AgentStop {
+  /// An error ended it.
+  error,
+
+  /// Its program exited.
+  exited,
+
+  /// It reported no status 20 s after its launch.
+  noStatus,
+
+  /// Claude showed its own dialog after an Allow? went unanswered.
+  ownDialog,
+}
+
+/// An agent's terminal as text, as the screen view shows it (SPEC §12.3).
+@immutable
+class ScreenText {
+  const ScreenText({required this.text, required this.readAt});
+
+  final String text;
+
+  /// When the server read it.
+  final DateTime readAt;
+}
+
+/// The project a folder holds: this round, its repository's name.
+String projectOf(String folder) =>
+    folder.split('/').where((part) => part.isNotEmpty).lastOrNull ?? folder;
+
+/// A chat with its agent.
+@immutable
+class Chat {
+  const Chat({
+    required this.id,
+    required this.name,
+    this.titled = true,
+    required this.project,
+    this.state = AgentState.idle,
+    this.approvals = const [],
+    this.latest,
+    this.latestAt,
+    this.running = false,
+    this.seed,
+    this.folder,
+    this.kind = AgentKind.claude,
+    this.agentId,
+    this.stop,
+    this.word,
+    this.status,
+    this.since,
+    this.attention,
+  });
+
+  /// How long a working agent goes without anything new, and with nothing
+  /// running, before it shows quiet (shell.md, *Quiet marks, never calls*).
+  static const quietAfter = Duration(minutes: 10);
+
+  final ChatId id;
+
+  /// Claude's title for the session, until you rename it.
+  final String name;
+
+  /// Whether its agent titled it yet. Until then its [name] says New chat,
+  /// muted (the shell page, new).
+  final bool titled;
+
+  /// The project it works in: this round, its folder's repository name.
+  final String project;
+
+  final AgentState state;
+
+  /// The Allow? requests its agent waits on, oldest first.
+  final List<Approval> approvals;
+
+  /// The latest message, yours or the agent's; null before the first.
+  final String? latest;
+
+  /// When the chat last had something new, which orders the list (shell.md,
+  /// *One list by activity*); null when unknown, which sorts last.
+  final DateTime? latestAt;
+
+  /// Whether its agent runs a command: a call with no result yet, or a
+  /// background command that hasn't reported back.
+  final bool running;
+
+  /// What its avatar is drawn from. Step 2 draws one at random when the agent
+  /// starts (SPEC §6); until then the chat's id stands in.
+  final String? seed;
+
+  /// The seed its avatar is drawn from.
+  String get avatarSeed => seed ?? 'chat ${id.value}';
+
+  /// The folder its agent works in, which a new chat can start in too.
+  final String? folder;
+
+  /// The program its agent runs.
+  final AgentKind kind;
+
+  /// Its agent's terminal in hc, such as t7, while it has one.
+  final String? agentId;
+
+  /// Why its agent stopped, while it is [AgentState.stopped].
+  final AgentStop? stop;
+
+  /// The agent's own status word, as hc reports it, such as blocked.
+  final String? word;
+
+  /// What the agent says it is doing, as hc reports it, which the composer
+  /// shows while it works (SPEC §9.6, *Between blocks*).
+  final String? status;
+
+  /// When the agent's status word last changed.
+  final DateTime? since;
+
+  /// What the agent's screen shows while it needs you for something no
+  /// Allow? answers, such as a stop (SPEC §8.3).
+  final String? attention;
+
+  /// Whether its agent's stop needs you on its own: it stopped, and not at
+  /// Claude's own dialog, whose Allow? stands for the stop it caused.
+  bool get stopNeedsYou =>
+      state == AgentState.stopped &&
+      !(stop == AgentStop.ownDialog &&
+          approvals.any((approval) => approval.kind == ApprovalKind.dialog));
+
+  /// When its agent shows quiet unless something new comes first: null while
+  /// it isn't working, runs a command or has no activity yet.
+  DateTime? get quietFrom => switch (latestAt) {
+    final at? when state == AgentState.working && !running => at.add(
+      quietAfter,
+    ),
+    _ => null,
+  };
+
+  /// Whether its agent is quiet at [now]: working, with nothing running and
+  /// nothing new for [quietAfter].
+  bool quietAt(DateTime now) => switch (quietFrom) {
+    final from? => !now.isBefore(from),
+    null => false,
+  };
+
+  /// This chat with what [state], [approvals], [latest], [latestAt],
+  /// [running], [stop] or [status] says changed.
+  Chat copyWith({
+    AgentState? state,
+    List<Approval>? approvals,
+    String? latest,
+    DateTime? latestAt,
+    bool? running,
+    AgentStop? stop,
+    String? status,
+  }) => Chat(
+    id: id,
+    name: name,
+    titled: titled,
+    project: project,
+    state: state ?? this.state,
+    approvals: approvals ?? this.approvals,
+    latest: latest ?? this.latest,
+    latestAt: latestAt ?? this.latestAt,
+    running: running ?? this.running,
+    seed: seed,
+    folder: folder,
+    kind: kind,
+    agentId: agentId,
+    stop: stop ?? this.stop,
+    word: word,
+    status: status ?? this.status,
+    since: since,
+    attention: attention,
+  );
+
+  /// This chat with its agent at work again, as after you answered what
+  /// stopped it: no stop, and nothing on its screen for you.
+  Chat resumed() => Chat(
+    id: id,
+    name: name,
+    titled: titled,
+    project: project,
+    state: AgentState.working,
+    approvals: approvals,
+    latest: latest,
+    latestAt: latestAt,
+    running: running,
+    seed: seed,
+    folder: folder,
+    kind: kind,
+    agentId: agentId,
+    word: 'working',
+  );
+}
+
+/// [chats] by their latest activity, the latest first (shell.md, *One list by
+/// activity*). Chats with none known follow, and ties keep their order.
+List<Chat> byActivity(List<Chat> chats) {
+  final ordered = chats.indexed.toList()
+    ..sort((a, b) {
+      final (aIndex, aChat) = a;
+      final (bIndex, bChat) = b;
+      final byTime = switch ((aChat.latestAt, bChat.latestAt)) {
+        (final aAt?, final bAt?) => bAt.compareTo(aAt),
+        (null, _?) => 1,
+        (_?, null) => -1,
+        (null, null) => 0,
+      };
+      return byTime != 0 ? byTime : aIndex.compareTo(bIndex);
+    });
+  return [for (final (_, chat) in ordered) chat];
+}

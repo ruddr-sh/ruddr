@@ -1,0 +1,397 @@
+import 'dart:async';
+import 'dart:convert';
+
+import '../agents/agent_service.dart';
+import '../generated/protocol.dart';
+import '../transcripts/chat_tail.dart';
+import '../transcripts/transcript_service.dart';
+import 'history_expiry.dart';
+
+/// One chat as the app reads it (SPEC §12.3, §12.4): its history in pages,
+/// and its live stream: `resync` first, then the transcript's new items,
+/// the agent's status, its approvals, what else blocks it, the turns it
+/// finishes, and when Claude starts deleting the chat's history.
+final class ChatStreams {
+  ChatStreams({
+    required this.agents,
+    required this.transcripts,
+    this.history,
+    this.screenWait = const Duration(seconds: 2),
+  });
+
+  final AgentService agents;
+  final TranscriptService transcripts;
+
+  /// When Claude deletes each chat's history (§9.1); without it, a chat
+  /// says nothing of it.
+  final HistoryExpiry? history;
+
+  /// How long an event waits for the agent's screen text before it goes
+  /// without it.
+  final Duration screenWait;
+
+  /// The page of [chatId]'s history ending at the cursor [before], or its
+  /// newest.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat this server doesn't
+  /// have, `invalid` for a cursor it didn't make. While the server starts,
+  /// it waits for the chat rows.
+  Future<ChatPage> page(int chatId, {String? before}) async {
+    if (!agents.isLoaded) await agents.loaded;
+    _chat(chatId);
+    try {
+      return await transcripts.page(chatId, before: before);
+    } on FormatException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'not a page cursor of chat $chatId: ${error.message}',
+      );
+    }
+  }
+
+  /// [chatId]'s live stream. Its `resync` holds the agent's status, its
+  /// pending approvals and the messages in Claude's queue now, as its
+  /// transcript records them (§9.4); items come as the
+  /// agent writes them, and every id matches the pages'. Each approval
+  /// comes as `approval` and goes as `approvalResolved`; Claude's own
+  /// dialog brings its screen's text, and so does `needsAttention`, sent
+  /// when the agent blocks on anything but a permission, or when an agent
+  /// other than Claude blocks on one (§10). The `resync` says when Claude
+  /// starts deleting the chat's history, and `historyExpiry` each time that
+  /// moves, whether the chat's agent is live or not (§9.1).
+  ///
+  /// A chat whose agent hasn't come, as a session coming in waits to stop
+  /// outside, has its line in the `resync` (§8.5); its stream ends when the
+  /// agent comes, for the app to watch it again with its agent. So does a
+  /// stream that began with no live agent to follow, once one is live.
+  ///
+  /// Throws [AgentException] `notFound` for a chat this server doesn't have.
+  /// While the server starts, the stream waits for the chat rows; if the
+  /// server stops first, it ends with no error, as when its connection
+  /// drops, for the app to open it again, and if their read fails, it
+  /// brings that failure and ends.
+  Stream<ChatEvent> watch(int chatId) {
+    if (!agents.isLoaded) return _onceLoaded(() => watch(chatId));
+    final chat = _chat(chatId);
+    final subscriptions = <StreamSubscription<Object?>>[];
+    ChatTail? tail;
+    HistoryFollow? expiry;
+    var cancelled = false;
+    late final StreamController<ChatEvent> controller;
+    // Events go out in the order they happen, an event that reads the
+    // screen holding back those after it.
+    var sent = Future<void>.value();
+    void send(FutureOr<ChatEvent> Function() event) {
+      sent = sent.then((_) async {
+        final out = await event();
+        if (!cancelled) controller.add(out);
+      });
+    }
+
+    controller = StreamController<ChatEvent>(
+      onListen: () async {
+        try {
+          tail = await transcripts.follow(chatId);
+          expiry = await history?.follow(chatId);
+        } on Object catch (error, stack) {
+          controller.addError(error, stack);
+        }
+        if (cancelled) {
+          await tail?.close();
+          await expiry?.close();
+          return;
+        }
+        final agentId = agents.agentOf(chatId)?.id ?? chat.hcAddress;
+        final view = agents.agents[agentId];
+        AgentStatusView? lastStatus = view?.status;
+        var shown = {
+          for (final approval in view?.pendingApprovals ?? <ApprovalRequest>[])
+            approval.id: approval,
+        };
+        var attention = _attentionOf(view);
+        // A session coming in: waiting to stop outside, or a bring-in that
+        // didn't finish (§8.5); then Claude's own queue, as its transcript
+        // records it (§9.4).
+        final queued = [?agents.bringLine(chatId), ...?tail?.queued];
+        // The date as the moves start flowing: each move after it comes
+        // after the resync, which must not read a later one.
+        final historyAt = expiry?.current;
+        send(
+          () async => ChatEvent(
+            kind: ChatEventKind.resync,
+            status: lastStatus,
+            approvals: shown.values.toList(),
+            items: queued,
+            screenText:
+                attention != null ||
+                    shown.values.any((a) => a.kind == ApprovalKind.dialog)
+                ? await _screenOf(agentId!)
+                : null,
+            historyExpiresAt: historyAt,
+          ),
+        );
+        if (expiry case final expiry?) {
+          subscriptions.add(
+            expiry.moves.listen((at) {
+              send(
+                () => ChatEvent(
+                  kind: ChatEventKind.historyExpiry,
+                  historyExpiresAt: at,
+                ),
+              );
+            }),
+          );
+        }
+        // The lines only the live tail brings: a key's goes to the chat its
+        // agent belongs to now.
+        StreamSubscription<LiveLine> liveLines() => agents.liveLines
+            .where((live) => live.chatId == chatId)
+            .listen((live) {
+              send(
+                () => ChatEvent(kind: ChatEventKind.items, items: [live.line]),
+              );
+            });
+        if (agentId == null) {
+          // A chat whose agent hasn't come: a session coming in that stops
+          // outside first (§8.5), or a launch whose answer hc lost (§12.3).
+          // Its stream ends when the agent comes, and the app watches again
+          // with it.
+          subscriptions
+            ..add(liveLines())
+            ..add(
+              agents.watchFleet().listen((event) {
+                final comes = switch (event.kind) {
+                  FleetEventKind.snapshot =>
+                    event.agents?.any((agent) => agent.chatId == chatId) ??
+                        false,
+                  FleetEventKind.added ||
+                  FleetEventKind.changed => event.agent?.chatId == chatId,
+                  _ => false,
+                };
+                if (!comes) return;
+                sent = sent.then((_) {
+                  if (!cancelled && !controller.isClosed) controller.close();
+                });
+              }),
+            );
+          return;
+        }
+        subscriptions
+          ..add(
+            agents.watchFleet().listen((event) {
+              final (ours, agent) = switch (event.kind) {
+                FleetEventKind.snapshot => (
+                  true,
+                  event.agents
+                      ?.where((agent) => agent.id == agentId)
+                      .firstOrNull,
+                ),
+                // An agent that moved to another chat is gone from this one.
+                FleetEventKind.added || FleetEventKind.changed
+                    when event.agent?.id == agentId =>
+                  (true, event.agent!.chatId == chatId ? event.agent : null),
+                FleetEventKind.removed when event.agentId == agentId => (
+                  true,
+                  null,
+                ),
+                _ => (false, null),
+              };
+              if (!ours) return;
+              final status = agent?.status;
+              if (!_same(status, lastStatus)) {
+                lastStatus = status;
+                send(
+                  () => ChatEvent(kind: ChatEventKind.status, status: status),
+                );
+              }
+              final now = {
+                for (final approval
+                    in agent?.pendingApprovals ?? <ApprovalRequest>[])
+                  approval.id: approval,
+              };
+              for (final id in shown.keys) {
+                if (!now.containsKey(id)) {
+                  send(
+                    () => ChatEvent(
+                      kind: ChatEventKind.approvalResolved,
+                      approvalId: id,
+                    ),
+                  );
+                }
+              }
+              for (final approval in now.values) {
+                if (shown.containsKey(approval.id)) continue;
+                send(
+                  () async => ChatEvent(
+                    kind: ChatEventKind.approval,
+                    approval: approval,
+                    screenText: approval.kind == ApprovalKind.dialog
+                        ? await _screenOf(agentId)
+                        : null,
+                  ),
+                );
+              }
+              shown = now;
+              final blocked = _attentionOf(agent);
+              if (blocked != null && blocked != attention) {
+                send(
+                  () async => ChatEvent(
+                    kind: ChatEventKind.needsAttention,
+                    screenText: await _screenOf(agentId),
+                  ),
+                );
+              }
+              attention = blocked;
+            }),
+          )
+          ..add(liveLines());
+        // With no transcript to follow, the stream ends once its chat's
+        // agent is live, for the app to watch it again and follow it: it
+        // never stays open without following its transcript.
+        void endOnceLive() {
+          subscriptions.add(
+            agents.watchFleet().listen((event) {
+              final live = switch (event.kind) {
+                FleetEventKind.snapshot =>
+                  event.agents?.any(
+                        (agent) => agent.chatId == chatId && agent.live,
+                      ) ??
+                      false,
+                FleetEventKind.added || FleetEventKind.changed =>
+                  event.agent?.chatId == chatId && event.agent!.live,
+                _ => false,
+              };
+              if (!live) return;
+              sent = sent.then((_) {
+                if (!cancelled && !controller.isClosed) controller.close();
+              });
+            }),
+          );
+        }
+
+        final events = tail?.events;
+        if (events == null) {
+          // No live agent when the tail was asked for: an ended chat, or an
+          // agent that came while the stream opened.
+          endOnceLive();
+          return;
+        }
+        subscriptions.add(
+          events.listen(
+            (event) {
+              final out = switch (event) {
+                TailItems(:final items, :final removedIds) => ChatEvent(
+                  kind: ChatEventKind.items,
+                  items: items,
+                  removedIds: removedIds,
+                ),
+                TailTurnFinished(:final duration) => ChatEvent(
+                  kind: ChatEventKind.turnFinished,
+                  duration: duration,
+                ),
+                TailSwitched() => ChatEvent(
+                  kind: ChatEventKind.transcriptSwitched,
+                ),
+                TailTitle() || TailWrote() => null,
+              };
+              if (out != null) send(() => out);
+            },
+            onDone: () {
+              // The tail ended, its terminal gone from the chat, before or
+              // after the stream began to listen to it.
+              if (!cancelled) endOnceLive();
+            },
+          ),
+        );
+      },
+      onCancel: () async {
+        cancelled = true;
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+        await tail?.close();
+        await expiry?.close();
+        await sent;
+      },
+    );
+    return controller.stream;
+  }
+
+  /// The stream [open] opens once the chat rows are read. A cancel while
+  /// it waits finishes at once, and opens nothing.
+  Stream<ChatEvent> _onceLoaded(Stream<ChatEvent> Function() open) {
+    StreamSubscription<ChatEvent>? opened;
+    var cancelled = false;
+    late final StreamController<ChatEvent> controller;
+    controller = StreamController<ChatEvent>(
+      onListen: () async {
+        try {
+          await agents.loaded;
+        } on AgentException {
+          // The server stopped before it read the rows.
+          if (!cancelled) await controller.close();
+          return;
+        } on Object catch (error, stack) {
+          // The read failed: the watch gets why, and ends.
+          if (!cancelled) {
+            controller.addError(error, stack);
+            await controller.close();
+          }
+          return;
+        }
+        if (cancelled) return;
+        try {
+          opened = open().listen(
+            controller.add,
+            onError: controller.addError,
+            onDone: controller.close,
+          );
+        } on Object catch (error, stack) {
+          controller.addError(error, stack);
+          await controller.close();
+        }
+      },
+      onPause: () => opened?.pause(),
+      onResume: () => opened?.resume(),
+      onCancel: () {
+        cancelled = true;
+        return opened?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  Chat _chat(int chatId) =>
+      agents.chat(chatId) ??
+      (throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      ));
+
+  /// What [agentId]'s screen shows now, or null when hc can't say within
+  /// [screenWait].
+  Future<String?> _screenOf(String agentId) async {
+    try {
+      return (await agents.gateway.read(agentId).timeout(screenWait)).text;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The block of [agent] that needs you outside an approval card, told
+  /// apart by its kind and since when: `blocked` on anything but a
+  /// permission, and a permission of an agent other than Claude, whose
+  /// prompt and keys the card doesn't know (§10, §17.1).
+  static String? _attentionOf(AgentView? agent) {
+    final status = agent?.status;
+    if (status == null ||
+        status.state != AgentState.blocked ||
+        (status.blockKind == 'permission' && agent!.kind == AgentKind.claude)) {
+      return null;
+    }
+    return '${status.blockKind} ${status.since?.microsecondsSinceEpoch}';
+  }
+
+  static bool _same(AgentStatusView? a, AgentStatusView? b) =>
+      jsonEncode(a?.toJson()) == jsonEncode(b?.toJson());
+}

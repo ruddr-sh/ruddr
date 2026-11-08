@@ -1,0 +1,10 @@
+### What a chat list event tells (SPEC §12.3).
+enum: ChatListEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - added
+  - changed
+  - removed
+  - unknown

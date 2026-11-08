@@ -1,0 +1,11 @@
+### A pending approval (SPEC §10).
+class: ApprovalRequest
+fields:
+  ### The hook's request id, or `dialog:<agent>:<turn>` for Claude's own
+  ### dialog, which a new dialog changes.
+  id: String
+  agentId: String
+  kind: ApprovalKind
+  tool: String
+  summary: String
+  requestedAt: DateTime

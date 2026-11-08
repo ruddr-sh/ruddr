@@ -1,0 +1,251 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// The committed fixtures hold probe sessions only, and only what the chat
+/// uses of them (AGENTS.md, Sensitive content; fixtures/README.md): this
+/// fails when a fixture holds what a session loaded or who ran it.
+void main() {
+  group('Given every committed transcript fixture,', () {
+    late Map<String, List<Map<String, Object?>>> fixtures;
+
+    setUpAll(() {
+      fixtures = {
+        for (final file
+            in Directory('test/transcripts/fixtures')
+                .listSync(recursive: true)
+                .whereType<File>()
+                .where((file) => file.path.endsWith('.jsonl')))
+          file.path: [
+            for (final line in file.readAsLinesSync())
+              if (line.isNotEmpty) jsonDecode(line) as Map<String, Object?>,
+          ],
+      };
+    });
+
+    /// The fixture lines that break [rule], as `path:line`.
+    List<String> breaking(bool Function(Map<String, Object?> line) rule) => [
+      for (final MapEntry(key: path, value: lines) in fixtures.entries)
+        for (var i = 0; i < lines.length; i++)
+          if (rule(lines[i])) '$path:${i + 1}',
+    ];
+
+    test('when they are listed, '
+        'then there are six of them.', () {
+      expect(fixtures.length, 6);
+    });
+
+    test(
+      'when their attachments are read, '
+      'then each but a queued message holds its type only: no body, no prompt snapshot.',
+      () {
+        expect(
+          breaking(
+            (line) => switch (line['attachment']) {
+              final Map<String, Object?> attachment =>
+                attachment['type'] != 'queued_command' &&
+                    attachment.keys.any((key) => key != 'type'),
+              _ => false,
+            },
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'when their session-owner and cost lines are read, '
+      'then they hold their kind only.',
+      () {
+        expect(
+          breaking(
+            (line) =>
+                (line['type'] == 'session-owner' ||
+                    line['type'] == 'cost-state') &&
+                line.keys.any(
+                  (key) => !const {'type', 'uuid', 'timestamp'}.contains(key),
+                ),
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'when every key in them is read, '
+      'then none names an account, an organisation or an email.',
+      () {
+        bool named(Object? value) => switch (value) {
+          final Map<String, Object?> map => map.entries.any(
+            (entry) =>
+                RegExp(
+                  'account|organi[sz]ation|e-?mail',
+                  caseSensitive: false,
+                ).hasMatch(entry.key) ||
+                named(entry.value),
+          ),
+          final List<Object?> list => list.any(named),
+          _ => false,
+        };
+
+        expect(breaking(named), isEmpty);
+      },
+    );
+
+    test(
+      'when every field in them is read, '
+      'then each is one the adapters read to classify or draw a line.',
+      () {
+        // Paths: `.` between keys, `[]` for a list's elements, `.*` for
+        // anything below (a tool call's input, which its card reads).
+        const claude = {
+          'type',
+          'uuid',
+          'timestamp',
+          'subtype',
+          'operation',
+          'isSidechain',
+          'isMeta',
+          'isCompactSummary',
+          'aiTitle',
+          'durationMs',
+          'frameUrl',
+          'title',
+          'content',
+          'message.id',
+          'message.content',
+          'message.content[].type',
+          'message.content[].text',
+          'message.content[].thinking',
+          'message.content[].name',
+          'message.content[].id',
+          'message.content[].tool_use_id',
+          'message.content[].input.*',
+          'message.content[].content',
+          'message.content[].content[].type',
+          'message.content[].content[].text',
+          'toolUseResult.url',
+          'toolUseResult.title',
+          'attachment.type',
+          'attachment.commandMode',
+          'attachment.delivery_id',
+          'attachment.prompt',
+          'attachment.prompt[].type',
+          'attachment.prompt[].text',
+          'compactMetadata.trigger',
+        };
+        const codex = {
+          'timestamp',
+          'type',
+          'payload',
+          'payload.type',
+          'payload.duration_ms',
+          'payload.call_id',
+          'payload.name',
+          'payload.input',
+          'payload.arguments',
+          'payload.item.type',
+          'payload.item.id',
+          'payload.item.content',
+          'payload.item.content[]',
+          'payload.item.content[].text',
+          'payload.item.summary_text',
+          'payload.item.summary_text[]',
+          'payload.item.summary_text[].text',
+          'payload.item.raw_content',
+          'payload.item.raw_content[]',
+          'payload.item.raw_content[].text',
+          'payload.item.command',
+          'payload.item.command[]',
+          'payload.item.aggregated_output',
+        };
+        Iterable<String> fields(Object? value, String path) sync* {
+          switch (value) {
+            case final Map<String, Object?> map when map.isNotEmpty:
+              for (final MapEntry(:key, value: child) in map.entries) {
+                yield* fields(child, path.isEmpty ? key : '$path.$key');
+              }
+            case final List<Object?> list when list.isNotEmpty:
+              for (final element in list) {
+                yield* fields(element, '$path[]');
+              }
+            default:
+              yield path;
+          }
+        }
+
+        bool allowed(Set<String> set, String path) =>
+            set.contains(path) ||
+            set.any(
+              (pattern) =>
+                  pattern.endsWith('.*') &&
+                  path.startsWith(pattern.substring(0, pattern.length - 1)),
+            );
+
+        expect(
+          [
+            for (final MapEntry(key: file, value: lines) in fixtures.entries)
+              for (var i = 0; i < lines.length; i++)
+                for (final path in fields(lines[i], ''))
+                  if (!allowed(file.contains('/codex/') ? codex : claude, path))
+                    '$file:${i + 1} $path',
+          ],
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'when their text is read, '
+      'then it holds no email address.',
+      () {
+        final email = RegExp(r'[\w.+-]+@[\w-]+\.[\w.-]+');
+
+        expect(breaking((line) => email.hasMatch(jsonEncode(line))), isEmpty);
+      },
+    );
+
+    test(
+      'when a compaction\'s summary is read, '
+      'then its text is the sanitizer\'s placeholder.',
+      () {
+        final summaries = [
+          for (final lines in fixtures.values)
+            for (final line in lines)
+              if (line['isCompactSummary'] == true)
+                (line['message'] as Map)['content'],
+        ];
+
+        expect(summaries, ['[summary removed by the sanitizer]']);
+      },
+    );
+
+    test(
+      'when Codex\'s session, turn context and response messages are read, '
+      'then they hold their type only.',
+      () {
+        expect(
+          breaking((line) {
+            final payload = line['payload'];
+            if (payload is! Map) return false;
+            final cut =
+                const {
+                  'session_meta',
+                  'turn_context',
+                  'world_state',
+                }.contains(line['type']) ||
+                (line['type'] == 'response_item' &&
+                    const {
+                      'message',
+                      'reasoning',
+                      'additional_tools',
+                    }.contains(payload['type']));
+            return cut && payload.keys.any((key) => key != 'type');
+          }),
+          isEmpty,
+        );
+      },
+    );
+  });
+}

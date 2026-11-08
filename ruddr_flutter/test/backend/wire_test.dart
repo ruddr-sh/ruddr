@@ -1,0 +1,491 @@
+import 'package:command_client/command_client.dart' as wire;
+import 'package:command_flutter/src/backend/wire.dart';
+import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/model/thread.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fixtures.dart';
+import '../support/wire_fixtures.dart';
+
+void main() {
+  group('Given Retry fix\'s row, its agent working on the push, '
+      'when the app maps it,', () {
+    late Chat chat;
+
+    setUpAll(() {
+      chat = chatOf(
+        retryFixRow(
+          status: statusOf(
+            wire.AgentState.working,
+            message: 'Pushing fix/sync-retry',
+          ),
+        ),
+      );
+    });
+
+    test('then the chat has its name, its folder and its project.', () {
+      expect(
+        (chat.id, chat.name, chat.titled, chat.folder, chat.project),
+        (
+          const ChatId(1),
+          'Retry fix',
+          true,
+          '/home/you/code/pebble_sync',
+          'pebble_sync',
+        ),
+      );
+    });
+
+    test('then its agent is Claude in t7, drawn from its seed.', () {
+      expect(
+        (chat.kind, chat.agentId, chat.avatarSeed),
+        (AgentKind.claude, 't7', 'aa53'),
+      );
+    });
+
+    test('then its agent works, with hc\'s word and message.', () {
+      expect(
+        (chat.state, chat.word, chat.status, chat.since),
+        (
+          AgentState.working,
+          'working',
+          'Pushing fix/sync-retry',
+          DateTime.utc(2026, 11, 6, 15, 28),
+        ),
+      );
+    });
+  });
+
+  test('Given a row its agent hasn\'t named yet, '
+      'when the app maps it, '
+      'then the chat is a New chat, untitled.', () {
+    final chat = chatOf(retryFixRow(name: null));
+
+    expect((chat.name, chat.titled), ('New chat', false));
+  });
+
+  test(
+    'Given a row whose transcript\'s latest line came after its latest message, '
+    'when the app maps it, '
+    'then the chat had something new at that line.',
+    () {
+      final chat = chatOf(
+        retryFixRow(
+          latestMessageAt: DateTime.utc(2026, 11, 6, 14, 29),
+          latestLineAt: DateTime.utc(2026, 11, 6, 14, 30),
+        ),
+      );
+
+      expect(chat.latestAt, DateTime.utc(2026, 11, 6, 14, 30));
+    },
+  );
+
+  test('Given a row with no message and no line yet, '
+      'when the app maps it, '
+      'then the chat had something new when it was made.', () {
+    final chat = chatOf(retryFixRow());
+
+    expect(chat.latestAt, createdAt);
+  });
+
+  test('Given a row whose agent runs a command, '
+      'when the app maps it, '
+      'then the chat runs one.', () {
+    final chat = chatOf(retryFixRow(runningCommand: 'dart test'));
+
+    expect(chat.running, isTrue);
+  });
+
+  group(
+    'Given Retry fix\'s row, its agent blocked on the push\'s Allow? from its hook, '
+    'when the app maps it,',
+    () {
+      late Chat chat;
+
+      setUpAll(() {
+        chat = chatOf(
+          retryFixRow(
+            status: statusOf(wire.AgentState.blocked, blockKind: 'permission'),
+            approvals: [pushRequest()],
+          ),
+        );
+      });
+
+      test('then its agent rests, neither working nor stopped.', () {
+        expect((chat.state, chat.stop), (AgentState.idle, null));
+      });
+
+      test('then it asks the push\'s Allow? of the hook.', () {
+        expect(
+          [
+            for (final approval in chat.approvals)
+              (approval.id, approval.kind, approval.tool, approval.summary),
+          ],
+          [
+            (
+              'push',
+              ApprovalKind.hook,
+              'Bash',
+              'git push origin fix/sync-retry',
+            ),
+          ],
+        );
+      });
+    },
+  );
+
+  test(
+    'Given Retry fix\'s row with the push\'s Allow? from its hook, and a screen from before, '
+    'when the app maps it, '
+    'then the Allow? holds no screen, as its card shows none.',
+    () {
+      final chat = chatOf(
+        retryFixRow(
+          status: statusOf(wire.AgentState.blocked, blockKind: 'permission'),
+          approvals: [pushRequest()],
+        ),
+        screen: FailedState.screen,
+      );
+
+      expect(chat.approvals.single.screen, isNull);
+    },
+  );
+
+  group('Given Retry fix\'s row at Claude\'s own dialog, with its screen, '
+      'when the app maps it,', () {
+    late Chat chat;
+
+    setUpAll(() {
+      chat = chatOf(
+        retryFixRow(
+          status: statusOf(wire.AgentState.blocked, blockKind: 'permission'),
+          approvals: [pushRequest(kind: wire.ApprovalKind.dialog)],
+        ),
+        screen: FailedState.screen,
+      );
+    });
+
+    test('then its agent stopped at its own dialog.', () {
+      expect(
+        (chat.state, chat.stop),
+        (AgentState.stopped, AgentStop.ownDialog),
+      );
+    });
+
+    test('then the dialog\'s Allow? shows the screen.', () {
+      expect(
+        (chat.approvals.single.kind, chat.approvals.single.screen),
+        (ApprovalKind.dialog, FailedState.screen),
+      );
+    });
+  });
+
+  test('Given a Codex row blocked on a permission, with its screen, '
+      'when the app maps it, '
+      'then its agent stopped at its own dialog, which its screen shows.', () {
+    final chat = chatOf(
+      retryFixRow(
+        kind: wire.AgentKind.codex,
+        status: statusOf(wire.AgentState.blocked, blockKind: 'permission'),
+      ),
+      screen: 'Allow command? [y/n]',
+    );
+
+    expect(
+      (chat.kind, chat.state, chat.stop, chat.attention),
+      (
+        AgentKind.codex,
+        AgentState.stopped,
+        AgentStop.ownDialog,
+        'Allow command? [y/n]',
+      ),
+    );
+  });
+
+  test('Given a Claude row blocked on a question, with its screen, '
+      'when the app maps it, '
+      'then its agent stopped at its own dialog, which its screen shows.', () {
+    final chat = chatOf(
+      retryFixRow(
+        status: statusOf(wire.AgentState.blocked, blockKind: 'question'),
+      ),
+      screen: 'Which branch?',
+    );
+
+    expect(
+      (chat.state, chat.stop, chat.attention),
+      (AgentState.stopped, AgentStop.ownDialog, 'Which branch?'),
+    );
+  });
+
+  test(
+    'Given a row whose agent\'s program exited, with its screen, '
+    'when the app maps it, '
+    'then its agent stopped as its program exited, which its screen shows.',
+    () {
+      final chat = chatOf(
+        retryFixRow(stopped: wire.AgentStop.exited),
+        screen: r'$ ',
+      );
+
+      expect(
+        (chat.state, chat.stop, chat.attention),
+        (AgentState.stopped, AgentStop.exited, r'$ '),
+      );
+    },
+  );
+
+  test('Given a row stopped for a reason the app doesn\'t know, '
+      'when the app maps it, '
+      'then its agent stopped on an error.', () {
+    final chat = chatOf(retryFixRow(stopped: wire.AgentStop.unknown));
+
+    expect((chat.state, chat.stop), (AgentState.stopped, AgentStop.error));
+  });
+
+  test('Given a row whose agent is done, with a screen from before, '
+      'when the app maps it, '
+      'then its agent rests, and no screen needs you.', () {
+    final chat = chatOf(
+      retryFixRow(status: statusOf(wire.AgentState.done)),
+      screen: FailedState.screen,
+    );
+
+    expect((chat.state, chat.attention), (AgentState.idle, null));
+  });
+
+  test('Given a row of a program the app doesn\'t know, '
+      'when the app maps it, '
+      'then its agent runs as Claude.', () {
+    final chat = chatOf(retryFixRow(kind: wire.AgentKind.unknown));
+
+    expect(chat.kind, AgentKind.claude);
+  });
+
+  test('Given an Allow? of a kind the app doesn\'t know, '
+      'when the app maps it, '
+      'then it is the hook\'s.', () {
+    final approval = approvalOf(pushRequest(kind: wire.ApprovalKind.unknown));
+
+    expect(approval.kind, ApprovalKind.hook);
+  });
+
+  test('Given a live key notice from the server, '
+      'when the app maps it, '
+      'then it is marked as absent from history pages.', () {
+    final item = itemOf(
+      itemOfKind(
+        wire.ChatItemKind.notice,
+        text: 'You pressed Esc',
+      ).copyWith(id: 'live:key:3'),
+    );
+
+    expect((item as Notice).live, isTrue);
+  });
+
+  test('Given a live notice that a first message did not go in, '
+      'when the app maps it, '
+      'then it is marked as absent from history pages.', () {
+    final item = itemOf(
+      itemOfKind(
+        wire.ChatItemKind.notice,
+        text: "Your first message didn't go in: still starting",
+      ).copyWith(id: 'live:task:1'),
+    );
+
+    expect((item as Notice).live, isTrue);
+  });
+
+  test('Given a notice written in the agent\'s transcript, '
+      'when the app maps it, '
+      'then it is marked as available on history pages.', () {
+    final item = itemOf(
+      itemOfKind(wire.ChatItemKind.notice, text: 'Compacting conversation'),
+    );
+
+    expect((item as Notice).live, isFalse);
+  });
+
+  group('Given transcript items,', () {
+    test('when the app maps a message of yours the agent hasn\'t taken, '
+        'then it is your message, queued.', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.userText,
+          text: 'And the same in dark theme.',
+          queued: true,
+        ),
+      );
+
+      expect(item, isA<YourMessage>());
+      item as YourMessage;
+      expect((item.text, item.queued), ('And the same in dark theme.', true));
+    });
+
+    test('when the app maps a block of the agent\'s message, '
+        'then it is the agent\'s, with its message.', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.assistantText,
+          text: 'Pushed.',
+          messageId: 'm-1',
+        ),
+      );
+
+      expect(item, isA<AgentMessage>());
+      item as AgentMessage;
+      expect((item.text, item.messageId), ('Pushed.', 'm-1'));
+    });
+
+    test('when the app maps a call, '
+        'then it is a call of its tool, on its summary.', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.toolCall,
+          toolName: 'Bash',
+          toolSummary: 'git push origin fix/sync-retry',
+        ),
+      );
+
+      expect(item, isA<ToolCall>());
+      item as ToolCall;
+      expect(
+        (item.name, item.summary),
+        ('Bash', 'git push origin fix/sync-retry'),
+      );
+    });
+
+    test('when the app maps a call\'s result, '
+        'then the thread draws nothing for it.', () {
+      final item = itemOf(itemOfKind(wire.ChatItemKind.toolResult));
+
+      expect(item, isNull);
+    });
+
+    test('when the app maps an item of a kind it doesn\'t know, '
+        'then the thread draws nothing for it.', () {
+      final item = itemOf(itemOfKind(wire.ChatItemKind.unknown));
+
+      expect(item, isNull);
+    });
+
+    test('when the app maps a compaction you asked for, '
+        'then it is a compaction of yours.', () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.compaction, text: 'manual'),
+      );
+
+      expect((item as Compaction).cause, CompactionCause.you);
+    });
+
+    test('when the app maps a compaction of a full window, '
+        'then it is a compaction of the full window.', () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.compaction, text: 'auto'),
+      );
+
+      expect((item as Compaction).cause, CompactionCause.fullWindow);
+    });
+
+    test('when the app maps an artifact, '
+        'then it is the artifact, by its title.', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.artifact,
+          artifactTitle: 'Projects view',
+          artifactUrl: 'https://claude.ai/artifact/projects-view',
+        ),
+      );
+
+      expect((item as Artifact).title, 'Projects view');
+    });
+
+    test('when the app maps an artifact with no title, '
+        'then it is the artifact, by its link.', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.artifact,
+          artifactUrl: 'https://claude.ai/artifact/projects-view',
+        ),
+      );
+
+      expect(
+        (item as Artifact).title,
+        'https://claude.ai/artifact/projects-view',
+      );
+    });
+
+    test('when the app maps a notice, '
+        'then it is a notice with its words.', () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.notice, text: 'You pressed Esc'),
+      );
+
+      expect((item as Notice).text, 'You pressed Esc');
+    });
+
+    test('when the app maps a line too large to read, '
+        'then it is one.', () {
+      final item = itemOf(itemOfKind(wire.ChatItemKind.tooLarge));
+
+      expect(item, isA<TooLarge>());
+    });
+
+    test('when the app maps a thinking block, '
+        'then it is the agent\'s thinking.', () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.thinking, text: 'The branch is ready.'),
+      );
+
+      expect((item as Thinking).text, 'The branch is ready.');
+    });
+  });
+
+  test(
+    'Given a wire message from an agent the app started, '
+    'when the app maps it, '
+    'then it is that agent\'s message, with its terminal, its name and its chat.',
+    () {
+      final source = itemOfKind(
+        wire.ChatItemKind.fromAgent,
+        text: 'A and B, captured at both widths in light and dark.',
+        fromTerminal: 't11',
+        fromName: 'prototyper',
+        fromChatId: 3,
+      );
+
+      final item = itemOf(source);
+
+      expect(item, isA<FromAgent>());
+      item as FromAgent;
+      expect(
+        (item.text, item.terminal, item.name, item.chat),
+        (
+          'A and B, captured at both widths in light and dark.',
+          't11',
+          'prototyper',
+          const ChatId(3),
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a wire message from an agent the app didn\'t start and hc doesn\'t name, '
+    'when the app maps it, '
+    'then it is the message of that agent\'s terminal alone.',
+    () {
+      final source = itemOfKind(
+        wire.ChatItemKind.fromAgent,
+        text: 'B: recent searches sit under the thumb.',
+        fromTerminal: 't12',
+      );
+
+      final item = itemOf(source);
+
+      expect(item, isA<FromAgent>());
+      item as FromAgent;
+      expect((item.terminal, item.name, item.chat), ('t12', null, null));
+    },
+  );
+}

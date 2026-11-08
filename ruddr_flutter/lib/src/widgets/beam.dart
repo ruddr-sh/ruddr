@@ -1,0 +1,222 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+/// The colours each project's avatars are drawn in, the shell page's `PAL`
+/// table (shell.md, *Avatars*).
+abstract final class AvatarPalettes {
+  /// Larch, warm.
+  static const larch = [
+    Color(0xFFF0A35E),
+    Color(0xFFE06C75),
+    Color(0xFFC678A6),
+    Color(0xFF7D4E6D),
+    Color(0xFFF2D1A8),
+  ];
+
+  /// field_notebook, green.
+  static const fieldNotebook = [
+    Color(0xFFD2E8B8),
+    Color(0xFF22543D),
+    Color(0xFF3D8A5A),
+    Color(0xFF7DBE6A),
+    Color(0xFFB0DA88),
+  ];
+
+  /// pebble_sync, purple.
+  static const pebbleSync = [
+    Color(0xFFDDD2F6),
+    Color(0xFF3B2A6E),
+    Color(0xFF6B4BC4),
+    Color(0xFF9B7FE6),
+    Color(0xFFC2ACF0),
+  ];
+
+  /// Basalt upkeep, blue.
+  static const serverpod = [
+    Color(0xFFCFE1F8),
+    Color(0xFF1C3D78),
+    Color(0xFF2F6FCF),
+    Color(0xFF5E9BEA),
+    Color(0xFF9FC6F3),
+  ];
+
+  /// herdr, teal, and every other project's.
+  static const herdr = [
+    Color(0xFFC5EBE4),
+    Color(0xFF174F4C),
+    Color(0xFF24898A),
+    Color(0xFF4DB8B0),
+    Color(0xFF8DD5CB),
+  ];
+
+  /// The colours of [project]'s avatars. Until step 2 gives projects their
+  /// palettes, a project is its folder's repository name, matched in any case.
+  static List<Color> of(String project) => switch (project.toLowerCase()) {
+    'larch' => larch,
+    'field_notebook' => fieldNotebook,
+    'pebble_sync' || 'pebble_sync_server' => pebbleSync,
+    'basalt upkeep' || 'serverpod' => serverpod,
+    _ => herdr,
+  };
+}
+
+/// Boring Avatars' beam (MIT), as the shell page draws it: a face on a body
+/// over a ground, each part placed by the hash of a seed. It is drawn in a
+/// 36 by 36 box.
+@immutable
+class Beam {
+  /// The beam [seed] draws in [colors].
+  factory Beam(String seed, List<Color> colors) {
+    final n = _hash(seed);
+    Color pick(int k) => colors[k % colors.length];
+    var tx = _unit(n, 10, 1);
+    var ty = _unit(n, 10, 2);
+    if (tx < 5) tx += size / 9;
+    if (ty < 5) ty += size / 9;
+    final body = pick(n);
+    return Beam._(
+      ground: pick(n + 13),
+      body: body,
+      face: _faceOn(body),
+      tx: tx,
+      ty: ty,
+      rotation: _unit(n, 360),
+      scale: 1 + _unit(n, size ~/ 12) / 10,
+      round: _digit(n, 1).isEven,
+      open: _digit(n, 2).isEven,
+      eye: _unit(n, 5),
+      mouth: _unit(n, 3),
+      turn: _unit(n, 10, 3),
+      fx: tx > size / 6 ? tx / 2 : _unit(n, 8, 1),
+      fy: ty > size / 6 ? ty / 2 : _unit(n, 7, 2),
+    );
+  }
+
+  const Beam._({
+    required this.ground,
+    required this.body,
+    required this.face,
+    required this.tx,
+    required this.ty,
+    required this.rotation,
+    required this.scale,
+    required this.round,
+    required this.open,
+    required this.eye,
+    required this.mouth,
+    required this.turn,
+    required this.fx,
+    required this.fy,
+  });
+
+  /// The side of the box a beam is drawn in.
+  static const size = 36;
+
+  final Color ground;
+  final Color body;
+  final Color face;
+  final double tx;
+  final double ty;
+  final double rotation;
+  final double scale;
+
+  /// A round body, or a square one with soft corners.
+  final bool round;
+
+  /// An open smile, or a closed one.
+  final bool open;
+
+  final double eye;
+  final double mouth;
+  final double turn;
+  final double fx;
+  final double fy;
+
+  /// Paints this beam into its 36 by 36 box at the canvas' origin, its face
+  /// moved [look] to the side.
+  void paint(Canvas canvas, {double look = 0}) {
+    const box = Rect.fromLTWH(0, 0, 36, 36);
+    canvas.drawRect(box, Paint()..color = ground);
+
+    canvas.save();
+    canvas.translate(tx, ty);
+    _rotateAboutCentre(canvas, rotation);
+    canvas.scale(scale);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, Radius.circular(round ? size / 2 : 6)),
+      Paint()..color = body,
+    );
+    canvas.restore();
+
+    canvas.save();
+    canvas.translate(look + fx, fy);
+    _rotateAboutCentre(canvas, turn);
+    final lips = 19 + mouth;
+    if (open) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(15, lips)
+          ..relativeCubicTo(2, 1, 4, 1, 6, 0),
+        // SVG's stroke, 1 unit of the beam's box, so it scales with it.
+        Paint()
+          ..color = face
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..strokeCap = StrokeCap.round,
+      );
+    } else {
+      // The arc's radii grow until it spans the mouth, as SVG's do.
+      canvas.drawPath(
+        Path()
+          ..moveTo(13, lips)
+          ..arcToPoint(
+            Offset(23, lips),
+            radius: const Radius.elliptical(1, .75),
+            clockwise: false,
+          ),
+        Paint()..color = face,
+      );
+    }
+    final eyes = Paint()..color = face;
+    canvas.drawOval(Rect.fromLTWH(14 - eye, 14, 1.5, 2), eyes);
+    canvas.drawOval(Rect.fromLTWH(20 + eye, 14, 1.5, 2), eyes);
+    canvas.restore();
+  }
+
+  static void _rotateAboutCentre(Canvas canvas, double degrees) {
+    canvas.translate(size / 2, size / 2);
+    canvas.rotate(degrees * math.pi / 180);
+    canvas.translate(-size / 2, -size / 2);
+  }
+
+  /// The page's hash: Java's string hash on 32 bits, made positive.
+  static int _hash(String seed) {
+    var hash = 0;
+    for (final unit in seed.codeUnits) {
+      hash = ((hash << 5) - hash + unit).toSigned(32);
+    }
+    return hash.abs();
+  }
+
+  static int _digit(int n, int place) => n ~/ math.pow(10, place) % 10;
+
+  /// [n] modulo [range], negative when the digit at [place] is even.
+  static double _unit(int n, int range, [int? place]) {
+    final value = (n % range).toDouble();
+    return place != null && place > 0 && _digit(n, place).isEven
+        ? -value
+        : value;
+  }
+
+  /// A dark face on a light body and a white one on a dark body.
+  static Color _faceOn(Color body) {
+    final argb = body.toARGB32();
+    final r = argb >> 16 & 0xFF;
+    final g = argb >> 8 & 0xFF;
+    final b = argb & 0xFF;
+    return (r * 299 + g * 587 + b * 114) / 1000 >= 128
+        ? const Color(0xFF191A1E)
+        : const Color(0xFFFFFFFF);
+  }
+}

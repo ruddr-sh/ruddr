@@ -1,0 +1,146 @@
+import 'package:flutter/widgets.dart';
+
+import 'form_factor.dart';
+import 'tokens.dart';
+
+/// The sizes of the widgets the phone shares with the desktop, in one place:
+/// the desktop's, as the shell page draws its window, and the phone's, from
+/// app.css's `.phone` rules (its Phone block), which bring them to touch
+/// size.
+@immutable
+class Sizes {
+  const Sizes._({
+    required this.base,
+    required this.rowName,
+    required this.rowText,
+    required this.rowPadding,
+    required this.rowRadius,
+    required this.rowSpacing,
+    required this.rowsGap,
+    required this.rowsOnPage,
+    required this.avatar,
+    required this.smallAvatar,
+    required this.section,
+    required this.divider,
+    required this.threadPadding,
+    required this.threadColumn,
+    required this.threadGap,
+    required this.bubbleWidth,
+    required this.bubbleText,
+    required this.cardWidth,
+    required this.composerMargin,
+  });
+
+  /// The window's: app.css's `.win`, `.rail`, `.lrow`, `.thread`, `.bubble`,
+  /// `.card` and `.composer`.
+  static const desktop = Sizes._(
+    base: FontSizes.m,
+    rowName: FontSizes.m,
+    rowText: FontSizes.s,
+    rowPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+    rowRadius: Radii.control,
+    rowSpacing: 10,
+    rowsGap: 2,
+    rowsOnPage: false,
+    avatar: 32,
+    smallAvatar: 24,
+    section: EdgeInsets.fromLTRB(8, 12, 8, 6),
+    divider: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    threadPadding: EdgeInsets.fromLTRB(24, 14, 24, 12),
+    threadColumn: 760,
+    threadGap: 12,
+    bubbleWidth: .78,
+    bubbleText: FontSizes.m,
+    cardWidth: 470,
+    composerMargin: EdgeInsets.fromLTRB(24, 0, 24, 14),
+  );
+
+  /// The phone's: app.css's `.phone` rules.
+  static const phone = Sizes._(
+    base: 14,
+    rowName: 15,
+    rowText: 13.5,
+    rowPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+    rowRadius: 0,
+    rowSpacing: 12,
+    rowsGap: 0,
+    rowsOnPage: true,
+    avatar: 36,
+    smallAvatar: 28,
+    section: EdgeInsets.fromLTRB(16, 12, 16, 6),
+    divider: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+    threadPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    threadColumn: null,
+    threadGap: 10,
+    bubbleWidth: .86,
+    bubbleText: 15,
+    cardWidth: double.infinity,
+    composerMargin: EdgeInsets.fromLTRB(8, 0, 8, 8),
+  );
+
+  /// The sizes of [context]'s form factor.
+  static Sizes of(BuildContext context) => switch (FormFactor.of(context)) {
+    FormFactor.phone => phone,
+    FormFactor.desktop => desktop,
+  };
+
+  /// The type size of what sets none of its own.
+  final double base;
+
+  /// A list row's first line, such as a chat's name (`.lrow .ln`).
+  final double rowName;
+
+  /// A list row's second line, such as a chat's latest message (`.lrow .lp`).
+  final double rowText;
+
+  /// The room around a list row's content.
+  final EdgeInsets rowPadding;
+
+  /// The corners of a list row's ground, as it is hovered or chosen.
+  final double rowRadius;
+
+  /// The room between a list row's columns: its avatar, its words and its
+  /// time.
+  final double rowSpacing;
+
+  /// The room between one row of a list and the next, and between the
+  /// list's parts.
+  final double rowsGap;
+
+  /// Whether a list's rows sit on the page's ground, as the phone's do,
+  /// rather than the rail's: their hover and their avatars' ring follow it.
+  final bool rowsOnPage;
+
+  /// A list row's avatar (`.lrow > .av`), and a small one (`.lrow > .av.sm`).
+  final double avatar;
+  final double smallAvatar;
+
+  /// The room around a section's heading, such as Needs you (`.sec`).
+  final EdgeInsets section;
+
+  /// The room around the line between a list's parts (`hr`).
+  final EdgeInsets divider;
+
+  /// The room around the thread: its sides at least, when it has a
+  /// [threadColumn].
+  final EdgeInsets threadPadding;
+
+  /// The width of the column the thread keeps to, centred, or null for the
+  /// whole width.
+  final double? threadColumn;
+
+  /// The room between two pieces of the thread.
+  final double threadGap;
+
+  /// A bubble's width at most, as a share of the thread's.
+  final double bubbleWidth;
+
+  /// A bubble's type size.
+  final double bubbleText;
+
+  /// A card's width at most.
+  final double cardWidth;
+
+  /// The room around the composer.
+  final EdgeInsets composerMargin;
+}

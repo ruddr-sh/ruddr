@@ -1,0 +1,172 @@
+import 'dart:convert';
+
+import '../generated/protocol.dart';
+import 'adapter.dart';
+import 'entry.dart';
+
+/// Codex's rollout lines (SPEC §9.5), as Codex 0.167 writes them. The chat
+/// comes from the typed items of `event_msg/item_completed`; `response_item`
+/// lines only mark a call running until its output, since their user
+/// messages carry injected context such as AGENTS.md.
+final class CodexAdapter implements TranscriptAdapter {
+  const CodexAdapter();
+
+  /// Codex takes a message into the running turn: no queue to rebuild.
+  @override
+  List<String> get queueHints => const [];
+
+  @override
+  TranscriptEntry parse(String line) {
+    final json = jsonObject(line);
+    final payload = json?['payload'];
+    if (json == null || payload is! Map) return const Skipped();
+    final at = entryTime(json['timestamp']);
+    return switch ((json['type'], payload['type'])) {
+      ('event_msg', 'item_completed') => switch (payload['item']) {
+        final Map<dynamic, dynamic> item => _item(item, at),
+        _ => const Skipped(),
+      },
+      ('event_msg', 'task_complete') => TurnFinished(
+        at: at,
+        duration: switch (payload['duration_ms']) {
+          final int ms => Duration(milliseconds: ms),
+          _ => null,
+        },
+      ),
+      ('response_item', 'custom_tool_call' || 'function_call') => _call(
+        payload,
+        at,
+      ),
+      (
+        'response_item',
+        'custom_tool_call_output' || 'function_call_output',
+      ) =>
+        switch (payload['call_id']) {
+          final String id => CallEnded(id),
+          _ => const Skipped(),
+        },
+      _ => const Skipped(),
+    };
+  }
+
+  TranscriptEntry _item(Map<dynamic, dynamic> item, DateTime at) {
+    final id = item['id'];
+    if (id is! String) return const Skipped();
+    ChatItem drawn(ChatItemKind kind, {String? text, String? messageId}) =>
+        chatItem(id: id, kind: kind, at: at, text: text, messageId: messageId);
+    return switch (item['type']) {
+      'UserMessage' => ItemEntry(
+        messageItem(id: id, at: at, text: _texts(item['content'])),
+      ),
+      'AgentMessage' => ItemEntry(
+        drawn(
+          ChatItemKind.assistantText,
+          text: _texts(item['content']),
+          messageId: id,
+        ),
+      ),
+      // Empty when encrypted, which was every case so far.
+      'Reasoning' => ItemEntry(
+        drawn(
+          ChatItemKind.thinking,
+          text: [
+            _texts(item['summary_text']),
+            _texts(item['raw_content']),
+          ].where((part) => part.isNotEmpty).join('\n'),
+        ),
+      ),
+      'CommandExecution' => _commandExecution(id, item, at),
+      'ContextCompaction' => ItemEntry(drawn(ChatItemKind.compaction)),
+      final String type => ItemEntry(
+        chatItem(
+          id: id,
+          kind: ChatItemKind.toolCall,
+          at: at,
+          toolName: type,
+          toolCallId: id,
+        ),
+      ),
+      _ => const Skipped(),
+    };
+  }
+
+  TranscriptEntry _commandExecution(
+    String id,
+    Map<dynamic, dynamic> item,
+    DateTime at,
+  ) {
+    final output = toolText('${item['aggregated_output'] ?? ''}');
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.toolCall,
+        at: at,
+        toolName: 'command',
+        toolCallId: id,
+        toolSummary: oneLine(_command(item['command'])),
+        text: output.text,
+        truncated: output.truncated,
+      ),
+    );
+  }
+
+  /// A call the model made: drawn running until its output line, while its
+  /// CommandExecution item, which lands in between, carries the result.
+  TranscriptEntry _call(Map<dynamic, dynamic> payload, DateTime at) {
+    final callId = payload['call_id'];
+    if (callId is! String) return const Skipped();
+    return ItemEntry(
+      chatItem(
+        id: callId,
+        kind: ChatItemKind.toolCall,
+        at: at,
+        toolName: stringOf(payload['name']),
+        toolCallId: callId,
+        toolSummary: oneLine(_callSummary(payload)),
+        running: true,
+      ),
+      transient: true,
+    );
+  }
+
+  static String _callSummary(Map<dynamic, dynamic> payload) {
+    final input = payload['input'] ?? payload['arguments'];
+    if (input is! String) return '';
+    // Codex 0.167's `exec` tool takes a script that calls exec_command.
+    final cmd = RegExp(r'''cmd:\s*"((?:[^"\\]|\\.)*)"''').firstMatch(input);
+    if (cmd != null) {
+      try {
+        return jsonDecode('"${cmd.group(1)}"') as String;
+      } on FormatException {
+        return cmd.group(1)!;
+      }
+    }
+    try {
+      final arguments = jsonDecode(input);
+      if (arguments is Map) {
+        final command = arguments['cmd'] ?? arguments['command'];
+        if (command != null) return _command(command);
+      }
+    } on FormatException {
+      // Not JSON: the script itself.
+    }
+    return input;
+  }
+
+  /// A command line from Codex's argv, without its `bash -lc` wrapper.
+  static String _command(Object? command) => switch (command) {
+    final String text => text,
+    [_, '-lc' || '-c', final String script] => script,
+    final List<Object?> argv => argv.join(' '),
+    _ => '',
+  };
+
+  static String _texts(Object? content) => switch (content) {
+    final String text => text,
+    final List<Object?> parts => [
+      for (final part in parts)
+        if (part is String) part else if (part is Map) ?stringOf(part['text']),
+    ].where((part) => part.isNotEmpty).join('\n'),
+    _ => '',
+  };
+}

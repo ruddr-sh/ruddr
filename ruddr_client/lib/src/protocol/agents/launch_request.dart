@@ -1,0 +1,181 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/agent_kind.dart' as _i36msw6e;
+
+/// A new chat's agent (SPEC §12.2), or a session from outside the app
+/// resumed under the app's launch (§8.5).
+abstract class LaunchRequest
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  LaunchRequest._({
+    required this.kind,
+    required this.cwd,
+    this.model,
+    this.effort,
+    this.task,
+    this.session,
+    this.stop,
+    this.avatarSeed,
+  });
+
+  factory LaunchRequest({
+    required _i36msw6e.AgentKind kind,
+    required String cwd,
+    String? model,
+    String? effort,
+    String? task,
+    String? session,
+    bool? stop,
+    String? avatarSeed,
+  }) = _LaunchRequestImpl;
+
+  factory LaunchRequest.fromJson(Map<String, dynamic> jsonSerialization) {
+    return LaunchRequest(
+      kind: _i36msw6e.AgentKind.fromJson((jsonSerialization['kind'] as String)),
+      cwd: jsonSerialization['cwd'] as String,
+      model: jsonSerialization['model'] as String?,
+      effort: jsonSerialization['effort'] as String?,
+      task: jsonSerialization['task'] as String?,
+      session: jsonSerialization['session'] as String?,
+      stop: jsonSerialization['stop'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['stop']),
+      avatarSeed: jsonSerialization['avatarSeed'] as String?,
+    );
+  }
+
+  _i36msw6e.AgentKind kind;
+
+  /// A folder the agent already trusts (SPEC §8.3): absolute, or under the
+  /// server's home with a leading ~.
+  String cwd;
+
+  String? model;
+
+  /// The reasoning effort: Claude's `--effort`, Codex's
+  /// `model_reasoning_effort`.
+  String? effort;
+
+  /// The first message. A session comes in without one.
+  String? task;
+
+  /// A session to bring in (§8.5): a Claude session id or a Codex thread
+  /// id, whose transcript is in [cwd].
+  String? session;
+
+  /// Stops [session] where it runs before it comes in: once Claude's record
+  /// says it's idle, the server ends the process the record names (§8.5).
+  bool? stop;
+
+  /// The seed the app drew the new chat's avatar with; the server picks one
+  /// when it's missing, and keeps it on the chat row (SPEC §12.2).
+  String? avatarSeed;
+
+  /// Returns a shallow copy of this [LaunchRequest]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  LaunchRequest copyWith({
+    _i36msw6e.AgentKind? kind,
+    String? cwd,
+    String? model,
+    String? effort,
+    String? task,
+    String? session,
+    bool? stop,
+    String? avatarSeed,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'LaunchRequest',
+      'kind': kind.toJson(),
+      'cwd': cwd,
+      if (model != null) 'model': model,
+      if (effort != null) 'effort': effort,
+      if (task != null) 'task': task,
+      if (session != null) 'session': session,
+      if (stop != null) 'stop': stop,
+      if (avatarSeed != null) 'avatarSeed': avatarSeed,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'LaunchRequest',
+      'kind': kind.toJson(),
+      'cwd': cwd,
+      if (model != null) 'model': model,
+      if (effort != null) 'effort': effort,
+      if (task != null) 'task': task,
+      if (session != null) 'session': session,
+      if (stop != null) 'stop': stop,
+      if (avatarSeed != null) 'avatarSeed': avatarSeed,
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _LaunchRequestImpl extends LaunchRequest {
+  _LaunchRequestImpl({
+    required _i36msw6e.AgentKind kind,
+    required String cwd,
+    String? model,
+    String? effort,
+    String? task,
+    String? session,
+    bool? stop,
+    String? avatarSeed,
+  }) : super._(
+         kind: kind,
+         cwd: cwd,
+         model: model,
+         effort: effort,
+         task: task,
+         session: session,
+         stop: stop,
+         avatarSeed: avatarSeed,
+       );
+
+  /// Returns a shallow copy of this [LaunchRequest]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  LaunchRequest copyWith({
+    _i36msw6e.AgentKind? kind,
+    String? cwd,
+    Object? model = _Undefined,
+    Object? effort = _Undefined,
+    Object? task = _Undefined,
+    Object? session = _Undefined,
+    Object? stop = _Undefined,
+    Object? avatarSeed = _Undefined,
+  }) {
+    return LaunchRequest(
+      kind: kind ?? this.kind,
+      cwd: cwd ?? this.cwd,
+      model: model is String? ? model : this.model,
+      effort: effort is String? ? effort : this.effort,
+      task: task is String? ? task : this.task,
+      session: session is String? ? session : this.session,
+      stop: stop is bool? ? stop : this.stop,
+      avatarSeed: avatarSeed is String? ? avatarSeed : this.avatarSeed,
+    );
+  }
+}

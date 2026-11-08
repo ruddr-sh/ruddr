@@ -1,0 +1,779 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/thread.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/sizes.dart';
+import '../theme/tokens.dart';
+import '../widgets/fold.dart';
+import '../widgets/glyph.dart';
+import '../widgets/line_box.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
+import 'attention.dart';
+import 'info_run.dart';
+import 'thread_state.dart';
+import 'time.dart';
+
+/// How near the top of what's read the page before it is read.
+const _reach = 600.0;
+
+/// An open chat's thread: your bubbles and the agent's, and the information
+/// lines between them, in one column with the newest at the foot. Older pages
+/// are read as you scroll up to them, and what arrives opens in at the end
+/// as the thread glides up (motion.md). What arrives while you read further
+/// up waits for you to come back to the end, so nothing moves under you.
+class ThreadView extends HookConsumerWidget {
+  const ThreadView({super.key, required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sizes = Sizes.of(context);
+    final thread = ref.watch(threadProvider(chat.id));
+    final scroll = useScrollController();
+    bool atEnd() =>
+        !scroll.hasClients ||
+        scroll.position.pixels <= scroll.position.minScrollExtent + .5;
+
+    // What arrived and is shown. Coming back to the end shows the rest.
+    final shown = useMemoized(() => <String>{});
+    final wasAtEnd = useRef(true);
+    final cameBack = useState(0);
+    // What the server said as it ended the chat's stream ends the thread,
+    // and waits like what arrives.
+    final ended = useRef<String?>(null);
+    if (atEnd()) {
+      shown.addAll(thread.arrived);
+      ended.value = thread.ended;
+    }
+    final waiting = thread.arrived.difference(shown);
+    final entries = entriesOf([
+      for (final item in thread.items)
+        if (!waiting.contains(item.id)) item,
+    ]);
+
+    // What arrived and has opened in, so it doesn't open again when it is
+    // built anew after scrolling far from it.
+    final opened = useMemoized(() => <String>{});
+
+    // What each piece is known by: the key it was first drawn with, which it
+    // keeps as older items join it from a page or newer ones arrive, and with
+    // it what it shows, such as an open run. A message the agent took from
+    // your queue keeps the queued one's. Each key is one piece's: when a
+    // reread splits a piece, as a reply read anew between two of a run's
+    // calls does, its last part keeps the key, at the piece's foot, and each
+    // part above it takes a key of its own, drawn as it was, without opening
+    // in.
+    final keys = useMemoized(() => <String, String>{});
+    final claimed = <String>{};
+    // A new piece is known by its first item, unless that key is or was
+    // another piece's: one on its way out keeps its key until it is gone. A
+    // part [split] off a piece is drawn as it was.
+    String newKey(ThreadEntry entry, {required bool split}) {
+      var key = entry.id;
+      for (var n = 2; keys.containsValue(key); n++) {
+        key = '${entry.id} $n';
+      }
+      if (split) opened.add(key);
+      return key;
+    }
+
+    String keyOf(ThreadEntry entry) {
+      String? known(ThreadItem item) => switch (thread.fromQueue[item.id]) {
+        final queued? => keys[queued] ?? queued,
+        null => keys[item.id],
+      };
+      final knowns = entry.items.map(known).nonNulls;
+      final key =
+          knowns.where((each) => !claimed.contains(each)).firstOrNull ??
+          newKey(entry, split: knowns.isNotEmpty);
+      claimed.add(key);
+      for (final item in entry.items) {
+        keys[item.id] = key;
+      }
+      return key;
+    }
+
+    // A piece that leaves the thread, such as a call the live tail takes
+    // away or a line a resync drops, folds away where it was while the rest
+    // closes in on it (motion.md). One scrolled far off goes at once.
+    final drawn = useRef(const <(String, ThreadEntry)>[]);
+    final built = useMemoized(() => <String, State<_Entry>>{});
+    final folded = useMemoized(() => <String>{});
+    final refold = useState(0);
+    // Newest first, so that the last part of a piece a reread splits keeps
+    // its key.
+    final named = [for (final entry in entries.reversed) (keyOf(entry), entry)];
+    final (keyed, leaving) = _withLeaving(
+      named.reversed.toList(),
+      drawn: drawn.value,
+      held: {for (final item in thread.items) item.id},
+      built: built.containsKey,
+      folded: folded,
+    );
+    drawn.value = keyed;
+
+    // What the thread says of when its pieces came, such as the agent's
+    // bubbles and the cards' Allow?s and stops, and the days until Claude
+    // deletes the chat's history change only at midnight, when it reads the
+    // time again.
+    final expiresAt = thread.expiry?.at;
+    final now = useTime(ref.watch(clockProvider), nextMidnight);
+
+    // The line of the day Claude starts deleting the chat's history comes,
+    // goes and changes as what arrives does: while you read further up, it
+    // waits for you to come back to the end, so nothing moves under you.
+    final notice = useRef<String?>(null);
+    if (atEnd()) {
+      notice.value = expiresAt == null ? null : expiryNotice(expiresAt, now);
+    }
+
+    void readOlder() {
+      if (!context.mounted || !scroll.hasClients) return;
+      final position = scroll.position;
+      if (position.maxScrollExtent - position.pixels < _reach) {
+        // A page that fails is read again at the next scroll.
+        ref.read(threadProvider(chat.id).notifier).loadOlder().ignore();
+      }
+    }
+
+    useEffect(() {
+      void scrolled() {
+        readOlder();
+        final end = atEnd();
+        if (end && !wasAtEnd.value) cameBack.value++;
+        wasAtEnd.value = end;
+      }
+
+      scroll.addListener(scrolled);
+      return () => scroll.removeListener(scrolled);
+    }, [scroll]);
+    // Until what's read fills the window, or the history ends, read the
+    // page before it, even after one that brought nothing new.
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) => readOlder());
+      return null;
+    }, [thread.pages, thread.items.length]);
+
+    final last = keyed.length - 1;
+    final places = {
+      for (final (index, (key, _)) in keyed.indexed) key: last - index,
+    };
+    // What the agent works on ends the thread, above what you queued for it.
+    final working = chat.state == AgentState.working;
+    final live = working
+        ? keyed.lastIndexWhere(
+            (each) => !_waits(each.$2) && !leaving.contains(each.$1),
+          )
+        : -1;
+    // Interrupt and send presses the stop key each time it's tapped, as Esc
+    // does in the TUI (SPEC §9.6): Claude sends what you queued as the next
+    // turn.
+    Future<void> interrupt() async {
+      try {
+        await ref.read(backendProvider).interrupt(chat.id);
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'command',
+            context: ErrorDescription('while pressing the stop key'),
+          ),
+        );
+      }
+    }
+
+    // The thread rests on its newest line, so what opens or folds in it
+    // keeps its foot, and stays where it is as what's above glides
+    // (motion.md).
+    return RestsOnFoot(
+      child: ShaderMask(
+        // Older messages fade out above (app.css's `.thread`).
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) => LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: const [Color(0x00000000), Color(0xFF000000)],
+          stops: [0, math.min(1, 28 / bounds.height)],
+        ).createShader(bounds),
+        child: CustomScrollView(
+          controller: scroll,
+          reverse: true,
+          slivers: [
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final padding = sizes.threadPadding;
+                // One column, as wide as the window lets it be (app.css's
+                // `.thread`).
+                final side = switch (sizes.threadColumn) {
+                  final column? => math.max(
+                    padding.left,
+                    (constraints.crossAxisExtent - column) / 2,
+                  ),
+                  null => padding.left,
+                };
+                return SliverPadding(
+                  padding: padding.copyWith(left: side, right: side),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      // Under everything, what you queued and the cards too,
+                      // what the server said as it ended the chat's stream.
+                      SliverToBoxAdapter(
+                        child: Fold(
+                          child: switch (ended.value) {
+                            final said? => Padding(
+                              padding: EdgeInsets.only(top: sizes.threadGap),
+                              child: InfoLineRow(
+                                glyph: Glyphs.alert,
+                                what: said,
+                              ),
+                            ),
+                            null => null,
+                          },
+                        ),
+                      ),
+                      // Above it, the day Claude starts deleting the chat's
+                      // history, from 15 days before (SPEC §9.1): there with
+                      // the newest page, it opens in or folds away as the day
+                      // comes near or moves off.
+                      if (thread.loaded)
+                        SliverToBoxAdapter(
+                          child: Fold(
+                            child: switch (notice.value) {
+                              final words? => Padding(
+                                padding: EdgeInsets.only(top: sizes.threadGap),
+                                child: InfoLineRow(
+                                  glyph: Glyphs.alert,
+                                  what: words,
+                                ),
+                              ),
+                              null => null,
+                            },
+                          ),
+                        ),
+                      SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, place) {
+                            final (key, entry) = keyed[last - place];
+                            final arrived =
+                                thread.arrived.contains(entry.id) &&
+                                opened.add(key);
+                            return _Entry(
+                              key: ValueKey(key),
+                              entry: entry,
+                              arrived: arrived,
+                              leaving: leaving.contains(key),
+                              built: built,
+                              first: place == last,
+                              live: last - place == live,
+                              now: now,
+                              arrivals: thread.arrived,
+                              chat: chat,
+                              onInterrupt: interrupt,
+                              onLeft: () {
+                                folded.add(key);
+                                refold.value++;
+                              },
+                            );
+                          },
+                          childCount: keyed.length,
+                          findChildIndexCallback: (key) =>
+                              places[(key as ValueKey<String>).value],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Whether [entry] is a message you queued, which waits at the thread's foot.
+bool _waits(ThreadEntry entry) => entry is Bubble && entry.queued;
+
+/// [keyed] with each piece [drawn] showed whose items have all left the
+/// thread since, none of them [held] now, kept where it was, after the piece
+/// it followed, until it has [folded] away; and the keys of those it keeps.
+/// One that isn't [built] now, scrolled far off, goes at once, and so does
+/// one whose items another piece took in, as when two runs join.
+(List<(String, ThreadEntry)>, Set<String>) _withLeaving(
+  List<(String, ThreadEntry)> keyed, {
+  required List<(String, ThreadEntry)> drawn,
+  required Set<String> held,
+  required bool Function(String key) built,
+  required Set<String> folded,
+}) {
+  final shown = {for (final (key, _) in keyed) key};
+  final kept = <String?, List<(String, ThreadEntry)>>{};
+  final leaving = <String>{};
+  String? after;
+  for (final (key, entry) in drawn) {
+    if (shown.contains(key)) {
+      after = key;
+    } else if (built(key) &&
+        !folded.contains(key) &&
+        !entry.items.any((item) => held.contains(item.id))) {
+      leaving.add(key);
+      (kept[after] ??= []).add((key, entry));
+    }
+  }
+  folded.clear();
+  if (kept.isEmpty) return (keyed, leaving);
+  return (
+    [
+      ...?kept[null],
+      for (final each in keyed) ...[each, ...?kept[each.$1]],
+    ],
+    leaving,
+  );
+}
+
+/// One piece of the thread, which opens in when it [arrived] while the chat
+/// was open, and folds away once it is [leaving].
+class _Entry extends StatefulWidget {
+  const _Entry({
+    super.key,
+    required this.entry,
+    required this.arrived,
+    required this.leaving,
+    required this.built,
+    required this.first,
+    required this.live,
+    required this.now,
+    required this.arrivals,
+    required this.chat,
+    this.onInterrupt,
+    this.onLeft,
+  });
+
+  final ThreadEntry entry;
+
+  /// The chat it is in, whose Allow?s and stops its cards answer.
+  final Chat chat;
+  final bool arrived;
+
+  /// Whether it left the thread, so that it folds away where it is.
+  final bool leaving;
+
+  /// Called once it has folded away, after the frame it did.
+  final VoidCallback? onLeft;
+
+  /// The pieces built now, by key, which it joins while it is.
+  final Map<String, State<_Entry>> built;
+
+  /// The items that arrived while the chat was open.
+  final Set<String> arrivals;
+
+  /// Whether it is the oldest read, with nothing above it.
+  final bool first;
+
+  /// Whether it ends the thread while the agent works.
+  final bool live;
+
+  final DateTime now;
+
+  /// Ends the agent's turn, so that what you queued goes in.
+  final VoidCallback? onInterrupt;
+
+  @override
+  State<_Entry> createState() => _EntryState();
+}
+
+class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
+  late final _open =
+      AnimationController(vsync: this, value: widget.arrived ? 0 : 1)
+        ..addStatusListener((status) {
+          if (status.isDismissed) _folded();
+        });
+  late final _opening = Motion.curved(_open);
+
+  /// What the thread knows it by.
+  String get _known => (widget.key! as ValueKey<String>).value;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.built[_known] = this;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _open.duration = Motion.of(context).medium;
+    if (widget.leaving) {
+      _fold();
+    } else if (_open.isDismissed) {
+      _open.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_Entry oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.leaving == oldWidget.leaving) return;
+    if (widget.leaving) {
+      _fold();
+    } else {
+      _open.forward();
+    }
+  }
+
+  /// Folds it away where it is, unless it is folding already.
+  void _fold() {
+    if (_open.status == AnimationStatus.reverse) return;
+    _open.reverse();
+    // Under reduced motion it folds at once, and one that started open never
+    // reported it, so its listener heard nothing.
+    if (_open.isDismissed) _folded();
+  }
+
+  /// Tells the thread, once it has folded away, after the frame, so that the
+  /// thread builds without it.
+  void _folded() {
+    if (!widget.leaving) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.leaving) widget.onLeft?.call();
+    });
+  }
+
+  @override
+  void dispose() {
+    if (identical(widget.built[_known], this)) widget.built.remove(_known);
+    _opening.dispose();
+    _open.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizeTransition(
+      sizeFactor: _opening,
+      // In the thread it keeps its foot as it opens or folds, so what it
+      // shows stays where it is while what's above glides (motion.md).
+      alignment: RestsOnFoot.alignmentOf(context),
+      // Each piece is the column's width (app.css's `.thread > *`).
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.only(
+          top: widget.first ? 0 : Sizes.of(context).threadGap,
+        ),
+        child: switch (widget.entry) {
+          final Bubble bubble => BubbleView(
+            bubble: bubble,
+            now: widget.now,
+            arrivals: widget.arrivals,
+            onInterrupt: widget.onInterrupt,
+          ),
+          final Run run => InfoRun(
+            run: run,
+            project: widget.chat.project,
+            live: widget.live,
+          ),
+          Attention(:final item) => AttentionPiece(
+            item: item,
+            chat: widget.chat,
+            now: widget.now,
+          ),
+          CompactionLine(:final item) => InfoLineRow(
+            glyph: Glyphs.compact,
+            // Why it ran, as the page's line says (shell page, compaction).
+            // The idle rule and Pause all, and the context it freed, come
+            // with step 2.
+            what: switch (item.cause) {
+              CompactionCause.you => 'Compacted by you',
+              CompactionCause.fullWindow => 'Compacted as the window filled',
+              null => 'Compacted',
+            },
+          ),
+        },
+      ),
+    );
+  }
+}
+
+/// A message's bubble: yours at the right, the agent's at the left under the
+/// time it came (app.css's `.msg`). A block that arrives for it opens in
+/// under the others; one from an older page is just there. A message you
+/// queued is drawn dashed until the agent takes it, with Queued and
+/// Interrupt and send under it, at its right edge (the shell page, team).
+class BubbleView extends StatefulWidget {
+  const BubbleView({
+    super.key,
+    required this.bubble,
+    required this.now,
+    this.arrivals = const {},
+    this.onInterrupt,
+  });
+
+  final Bubble bubble;
+  final DateTime now;
+
+  /// The items that arrived while the chat was open.
+  final Set<String> arrivals;
+
+  /// Ends the agent's turn, so that a queued message goes in.
+  final VoidCallback? onInterrupt;
+
+  @override
+  State<BubbleView> createState() => _BubbleViewState();
+}
+
+class _BubbleViewState extends State<BubbleView> {
+  /// The blocks it has shown, which don't open in again.
+  late final _shown = {for (final block in widget.bubble.blocks) block.id};
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final bubble = widget.bubble;
+    final yours = bubble.yours;
+    final queued = bubble.queued;
+    final sizes = Sizes.of(context);
+    const round = Radius.circular(14);
+    const tail = Radius.circular(4);
+    final text = TextStyle(fontSize: sizes.bubbleText, height: 1.5);
+    final shape = BorderRadius.only(
+      topLeft: round,
+      topRight: round,
+      bottomLeft: yours ? round : tail,
+      bottomRight: yours ? tail : round,
+    );
+    final paragraphs = [
+      for (final (index, block) in bubble.blocks.indexed)
+        _Paragraph(
+          key: ValueKey(block.id),
+          text: switch (block) {
+            YourMessage(:final text) || AgentMessage(:final text) => text,
+            _ => '',
+          },
+          // A blank line between blocks, as between a block's paragraphs.
+          gap: index == 0 ? 0 : text.fontSize! * text.height!,
+          joins:
+              widget.arrivals.contains(block.id) && !_shown.contains(block.id),
+        ),
+    ];
+    _shown.addAll(bubble.blocks.map((block) => block.id));
+    final who = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: yours
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          if (!yours) ...[
+            // Its role comes with step 2; until then, its time alone.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: LineBox(
+                fontSize: FontSizes.xs,
+                child: Text(
+                  stampLabel(bubble.blocks.first.at, widget.now),
+                  style: who,
+                ),
+              ),
+            ),
+            const SizedBox(height: 3),
+          ],
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: constraints.maxWidth * sizes.bubbleWidth,
+            ),
+            // app.css's `.pending .bubble`: no ground, and a dashed edge,
+            // which gives way to its ground once the agent takes it.
+            child: StateFade(
+              on: queued,
+              builder: (context, t, content) {
+                final ground = yours ? palette.me : palette.surface;
+                final edge = palette.ink4;
+                return CustomPaint(
+                  foregroundPainter: t == 0
+                      ? null
+                      : _DashedEdge(
+                          shape: shape,
+                          color: edge.withValues(alpha: edge.a * t),
+                        ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: ground.withValues(alpha: ground.a * (1 - t)),
+                      borderRadius: shape,
+                    ),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(
+                        color: Color.lerp(palette.ink, palette.ink2, t),
+                      ),
+                      child: content!,
+                    ),
+                  ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: DefaultTextStyle.merge(
+                  style: text,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: paragraphs,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Fold(child: queued ? _queuedLine(palette, who) : null),
+        ],
+      ),
+    );
+  }
+
+  /// What a queued message says under it: Queued, and Interrupt and send. It
+  /// ends where the bubble ends, at its right edge (app.css's `.msg.me`
+  /// lines its `.who` up with the bubble), and folds away there.
+  Widget _queuedLine(Palette palette, TextStyle who) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 3, 4, 0),
+      child: LineBox(
+        fontSize: FontSizes.xs,
+        alignment: AlignmentDirectional.centerEnd,
+        child: Text.rich(
+          TextSpan(
+            text: 'Queued · ',
+            children: [
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: TouchTarget(
+                  child: MouseRegion(
+                    cursor: widget.onInterrupt == null
+                        ? MouseCursor.defer
+                        : SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: widget.onInterrupt,
+                      child: Text(
+                        'Interrupt and send',
+                        style: who.copyWith(
+                          color: palette.ink,
+                          decoration: TextDecoration.underline,
+                          decorationColor: palette.accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          style: who,
+        ),
+      ),
+    );
+  }
+}
+
+/// A dashed edge around [shape], drawn inside the box as a CSS border is.
+class _DashedEdge extends CustomPainter {
+  _DashedEdge({required this.shape, required this.color});
+
+  final BorderRadius shape;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const dash = 3.0;
+    final edge = shape.toRRect(Offset.zero & size).deflate(.5);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final metric in (Path()..addRRect(edge)).computeMetrics()) {
+      for (var at = 0.0; at < metric.length; at += 2 * dash) {
+        canvas.drawPath(metric.extractPath(at, at + dash), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedEdge old) =>
+      old.shape != shape || old.color != color;
+}
+
+/// A block of a message, which opens in when it [joins] a bubble already
+/// shown.
+class _Paragraph extends StatefulWidget {
+  const _Paragraph({
+    super.key,
+    required this.text,
+    required this.gap,
+    required this.joins,
+  });
+
+  final String text;
+
+  /// The room above it.
+  final double gap;
+
+  final bool joins;
+
+  @override
+  State<_Paragraph> createState() => _ParagraphState();
+}
+
+class _ParagraphState extends State<_Paragraph>
+    with SingleTickerProviderStateMixin {
+  late final _open = AnimationController(
+    vsync: this,
+    value: widget.joins ? 0 : 1,
+  );
+  late final _opening = Motion.curved(_open);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _open.duration = Motion.of(context).medium;
+    if (_open.isDismissed) _open.forward();
+  }
+
+  @override
+  void dispose() {
+    _opening.dispose();
+    _open.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _opening,
+      // It opens at its own width, so the bubble keeps its width, and in the
+      // thread it keeps its foot, drawn where it ends up.
+      builder: (context, paragraph) => ClipRect(
+        child: Align(
+          alignment: RestsOnFoot.alignmentOf(context),
+          widthFactor: 1,
+          heightFactor: _opening.value,
+          child: paragraph,
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(top: widget.gap),
+        child: Text(widget.text),
+      ),
+    );
+  }
+}

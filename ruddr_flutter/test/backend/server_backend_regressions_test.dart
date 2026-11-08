@@ -1,0 +1,166 @@
+import 'package:command_client/command_client.dart' as wire;
+import 'package:command_flutter/src/backend/server_backend.dart';
+import 'package:command_flutter/src/model/chat.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_api.dart';
+import '../support/wire_fixtures.dart';
+
+class FailingApi extends FakeApi {
+  FailingApi(this.failure);
+
+  final wire.AgentException failure;
+
+  @override
+  Future<void> send(String agentId, String text) async => throw failure;
+
+  @override
+  Future<wire.AgentView> launch(wire.LaunchRequest request) async =>
+      throw failure;
+
+  @override
+  Future<wire.ApprovalAnswer> answer(
+    String approvalId, {
+    required bool allow,
+  }) async => throw failure;
+}
+
+void main() {
+  test('Given a send refused because the agent is blocked, '
+      'when the app sends to its listed agent, '
+      'then the server error reaches the send failure path.', () async {
+    final failure = wire.AgentException(
+      kind: wire.AgentErrorKind.blocked,
+      message: 'Answer the card first.',
+    );
+    final api = FailingApi(failure);
+    final backend = ServerBackend(api);
+    final watching = backend.watchChats().listen((_) {});
+    addTearDown(watching.cancel);
+    await pumpEventQueue();
+    await api.list(
+      wire.ChatListEvent(
+        kind: wire.ChatListEventKind.snapshot,
+        rows: [retryFixRow()],
+      ),
+    );
+
+    final sent = backend.send(const ChatId(1), 'Both widths, please.');
+
+    await expectLater(sent, throwsA(same(failure)));
+  });
+
+  test('Given a launch refused for a missing folder, '
+      'when the first message starts the agent, '
+      'then the server error reaches the launch failure path.', () async {
+    final failure = wire.AgentException(
+      kind: wire.AgentErrorKind.invalid,
+      message: 'Folder missing.',
+    );
+    final backend = ServerBackend(FailingApi(failure));
+
+    final started = backend.launch(
+      kind: AgentKind.claude,
+      folder: '/missing',
+      task: 'Hello.',
+      seed: 'as56',
+    );
+
+    await expectLater(started, throwsA(same(failure)));
+  });
+
+  test('Given an answer refused by the server, '
+      'when you allow the request, '
+      'then the server error reaches the card failure path.', () async {
+    final failure = wire.AgentException(
+      kind: wire.AgentErrorKind.notFound,
+      message: 'Agent gone.',
+    );
+    final backend = ServerBackend(FailingApi(failure));
+    final approval = Approval(
+      id: 'push',
+      summary: 'git push',
+      requestedAt: DateTime.utc(2026, 11, 6),
+    );
+
+    final answered = backend.answer(const ChatId(1), approval, allow: true);
+
+    await expectLater(answered, throwsA(same(failure)));
+  });
+
+  test('Given a thread stream for a chat the server does not have, '
+      'when an AgentException terminates its source, '
+      'then the backend forwards the error and ends the stream.', () async {
+    final api = FakeApi();
+    final backend = ServerBackend(api, wait: (_) => Duration.zero);
+    final errors = <Object>[];
+    var done = false;
+    final watching = backend
+        .watchThread(const ChatId(2))
+        .listen((_) {}, onError: errors.add, onDone: () => done = true);
+    addTearDown(watching.cancel);
+    await pumpEventQueue();
+    final failure = wire.AgentException(
+      kind: wire.AgentErrorKind.notFound,
+      message: 'Chat gone.',
+    );
+
+    api.chats[2]!.single.addError(failure);
+    await pumpEventQueue();
+
+    expect(errors, [same(failure)]);
+    expect(done, isTrue);
+    expect(api.chats[2], hasLength(1));
+  });
+
+  test('Given a launch returned its agent before the rail event arrived, '
+      'when the next message follows the completed launch, '
+      'then it goes to the launched agent.', () async {
+    final api = FakeApi();
+    final backend = ServerBackend(api);
+    final watching = backend.watchChats().listen((_) {});
+    addTearDown(watching.cancel);
+    await pumpEventQueue();
+    await api.list(
+      wire.ChatListEvent(
+        kind: wire.ChatListEventKind.snapshot,
+        rows: [retryFixRow()],
+      ),
+    );
+    final chat = await backend.launch(
+      kind: AgentKind.claude,
+      folder: '/scratch/herdr',
+      task: 'Hello.',
+      seed: 'as56',
+    );
+
+    Object? failure;
+    try {
+      await backend.send(chat, 'Both widths, please.');
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure, isNull);
+    expect(api.calls.last, ['send', 't9', 'Both widths, please.']);
+  });
+
+  test('Given a chat stream receiving an event from a later server, '
+      'when its JSON kind is unknown to the generated client, '
+      'then the backend ignores it and accepts the next resync.', () async {
+    final api = FakeApi();
+    final backend = ServerBackend(api);
+    final changes = <Object>[];
+    final listening = backend.watchThread(const ChatId(2)).listen(changes.add);
+    addTearDown(listening.cancel);
+    await pumpEventQueue();
+
+    await api.tell(
+      2,
+      wire.ChatEvent.fromJson({'kind': 'futureEvent', 'futureField': 'unused'}),
+    );
+    await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+
+    expect(changes, hasLength(1));
+  });
+}

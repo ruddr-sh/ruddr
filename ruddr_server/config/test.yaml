@@ -1,0 +1,14 @@
+# Tests: port 0 lets each test server take a free port, so tests run alongside
+# each other and alongside the servers that hold their fixed ports.
+apiServer:
+  port: 0
+  publicHost: localhost
+  publicPort: 0
+  publicScheme: http
+
+database:
+  filePath: command_test.db
+
+sessionLogs:
+  persistentEnabled: false
+  consoleEnabled: true

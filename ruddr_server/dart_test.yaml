@@ -1,0 +1,19 @@
+tags:
+  integration: {}
+  # Tests that start a scratch hc core of their own: run them with
+  # `dart test -P hc`.
+  hc:
+    skip: 'starts a scratch hc core; run with `dart test -P hc`'
+  # Tests that build the server for production: `dart test -P service`.
+  service:
+    skip: 'builds the server for production; run with `dart test -P service`'
+
+presets:
+  hc:
+    tags:
+      hc:
+        skip: false
+  service:
+    tags:
+      service:
+        skip: false

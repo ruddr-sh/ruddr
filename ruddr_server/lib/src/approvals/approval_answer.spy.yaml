@@ -1,0 +1,7 @@
+### The reply to `approvals.answer` (SPEC §10, §12.3).
+class: ApprovalAnswer
+fields:
+  outcome: ApprovalOutcome
+  ### The answer that counts: yours, or the first one when another came
+  ### first. Null when it expired before any.
+  allow: bool?

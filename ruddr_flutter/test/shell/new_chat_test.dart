@@ -1,0 +1,1133 @@
+import 'dart:async';
+
+import 'package:command_flutter/src/backend/fake_backend.dart';
+import 'package:command_flutter/src/model/chat.dart';
+import 'package:command_flutter/src/shell/chat_area.dart';
+import 'package:command_flutter/src/shell/chat_avatar.dart';
+import 'package:command_flutter/src/shell/chat_list.dart';
+import 'package:command_flutter/src/shell/composer.dart';
+import 'package:command_flutter/src/shell/thread_view.dart';
+import 'package:command_flutter/src/shell/title_bar.dart';
+import 'package:command_flutter/src/theme/palette.dart';
+import 'package:command_flutter/src/widgets/chips.dart';
+import 'package:command_flutter/src/widgets/glyph.dart';
+import 'package:command_flutter/src/widgets/popover.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/app.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/system.dart';
+
+/// Finds [text] in the chat area.
+Finder inChatArea(String text) =>
+    find.descendant(of: find.byType(ChatArea), matching: find.text(text));
+
+/// Finds [text] in the open chat's thread.
+Finder inThread(String text) =>
+    find.descendant(of: find.byType(ThreadView), matching: find.text(text));
+
+/// Finds the row whose first line reads [line]: a chat's name and project.
+Finder rowOf(String line) =>
+    find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
+
+/// How much of the row whose first line reads [line] shows as it opens or
+/// folds.
+double rowShown(WidgetTester tester, String line) => tester
+    .getSize(
+      find.ancestor(of: rowOf(line), matching: find.byType(SizeTransition)),
+    )
+    .height;
+
+/// The colour the row whose first line reads [line] draws its chat's name
+/// in, before the project.
+Color? nameColour(WidgetTester tester, String line) =>
+    (tester
+                .widget<Text>(
+                  find.descendant(of: rowOf(line), matching: find.text(line)),
+                )
+                .textSpan!
+            as TextSpan)
+        .style!
+        .color;
+
+/// The header chip that reads [label].
+Finder chip(String label) => find.widgetWithText(HeaderChip, label);
+
+/// The menu item that reads [label].
+Finder item(String label) => find.widgetWithText(MenuItem, label);
+
+/// The composer's field.
+final field = find.descendant(
+  of: find.byType(Composer),
+  matching: find.byType(EditableText),
+);
+
+/// How far the open menu has grown from its chip, from 0 to 1.
+double menuGrowth(WidgetTester tester) => tester
+    .widget<ScaleTransition>(
+      find.ancestor(
+        of: find.byType(MenuPanel),
+        matching: find.byType(ScaleTransition),
+      ),
+    )
+    .scale
+    .value;
+
+/// Opens [chat] and waits for it to fade in.
+Future<void> showChat(WidgetTester tester, ChatId chat) async {
+  openChat(tester, chat);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// Writes [text] in the composer and presses Enter.
+Future<void> sendFromComposer(WidgetTester tester, String text) async {
+  await tester.enterText(field, text);
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+}
+
+/// The folder chip's field for a folder's path.
+final pathField = find.descendant(
+  of: find.byType(MenuPanel),
+  matching: find.byType(EditableText),
+);
+
+/// What the folder chip's field for a path opens in.
+final fieldFold = find
+    .ancestor(of: pathField, matching: find.byType(SizeTransition))
+    .first;
+
+/// How far the folder chip's field for a path has opened, from 0 to 1.
+double fieldOpening(WidgetTester tester) =>
+    tester.widget<SizeTransition>(fieldFold).sizeFactor.value;
+
+/// Types [path] in the folder chip's field and takes it, as Enter does.
+Future<void> typePath(WidgetTester tester, String path) async {
+  await tester.pump(motionLimit);
+  await tester.enterText(pathField, path);
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// Pumps frames, with no time passing, until [finder] finds something.
+Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
+  for (var frame = 0; frame < 10 && finder.evaluate().isEmpty; frame++) {
+    await tester.pump();
+  }
+}
+
+/// A backend whose agents start once the test lets them, as a slow
+/// machine's do.
+class SlowStarts extends FakeBackend {
+  SlowStarts({super.chats, super.clock});
+
+  final _gate = Completer<void>();
+
+  @override
+  Future<ChatId> launch({
+    required AgentKind kind,
+    required String folder,
+    required String task,
+    required String seed,
+  }) async {
+    await _gate.future;
+    return super.launch(kind: kind, folder: folder, task: task, seed: seed);
+  }
+
+  /// Lets the start through.
+  void letThrough() => _gate.complete();
+}
+
+/// A backend that fails to start agents, as a server that is down does.
+class FailingStarts extends FakeBackend {
+  FailingStarts({super.chats});
+
+  /// How many starts were tried.
+  var tried = 0;
+
+  @override
+  Future<ChatId> launch({
+    required AgentKind kind,
+    required String folder,
+    required String task,
+    required String seed,
+  }) async {
+    tried++;
+    throw StateError('The server is down.');
+  }
+}
+
+void main() {
+  group('Given Search open,', () {
+    testWidgets(
+      'when you tap +, '
+      'then a new chat opens in Search\'s folder, with no role, named after your first message.',
+      (tester) async {
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ChatState.atRest),
+          frame: FakeFrame(),
+          seeds: () => 'as56',
+        );
+        await showChat(tester, ChatState.search.id);
+
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+
+        expect(inChatArea('New chat'), findsOneWidget);
+        expect(chip('Larch'), findsOneWidget);
+        expect(chip('No role'), findsOneWidget);
+        expect(inChatArea('named after your first message'), findsOneWidget);
+      },
+    );
+
+    testWidgets('when you tap +, '
+        'then the chat area says your first message starts its agent.', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+        seeds: () => 'as56',
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+
+      expect(
+        inChatArea("Your first message starts this chat's agent."),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'when you tap +, '
+      'then the composer has the focus, asking what the chat should work on.',
+      (tester) async {
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ChatState.atRest),
+          frame: FakeFrame(),
+          seeds: () => 'as56',
+        );
+        await showChat(tester, ChatState.search.id);
+
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        expect(find.text('What should this chat work on?'), findsOneWidget);
+        expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+      },
+    );
+
+    testWidgets('when you tap +, '
+        'then its avatar is drawn from a seed of its own.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+        seeds: () => 'as56',
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+
+      final avatar = tester.widget<ChatAvatar>(
+        find.descendant(
+          of: find.byType(ChatArea),
+          matching: find.byType(ChatAvatar),
+        ),
+      );
+      expect(avatar.chat.avatarSeed, 'as56');
+    });
+
+    testWidgets('when you tap +, '
+        'then the title bar names it New chat · Larch.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+        seeds: () => 'as56',
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+
+      expect(
+        find.descendant(
+          of: find.byType(TitleBar),
+          matching: find.text('New chat · Larch'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when you tap +, '
+        'then the new chat starts fading in.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+        seeds: () => 'as56',
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tapPlus(tester);
+      final moving = tester.hasRunningAnimations;
+      await tester.pump(midMotion);
+
+      expect(moving, isTrue);
+      expect(
+        opacityOf(tester, inChatArea('What should this chat work on?')),
+        inExclusiveRange(0, 1),
+      );
+    });
+
+    testWidgets('when you tap +, '
+        'then its row starts opening in at the top of the list.', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+        seeds: () => 'as56',
+      );
+      await showChat(tester, ChatState.search.id);
+      final top = tester.getTopLeft(rowOf('Retry fix · pebble_sync')).dy;
+
+      await tapPlus(tester);
+      await tester.pump(midMotion);
+      final shown = rowShown(tester, 'New chat · Larch');
+      await tester.pump(motionLimit);
+      final full = rowShown(tester, 'New chat · Larch');
+
+      expect(shown, inExclusiveRange(0, full));
+      expect(tester.getTopLeft(rowOf('New chat · Larch')).dy, top);
+    });
+
+    testWidgets(
+      'when you tap +, '
+      'then its row reads Not started, and is the one selected within motion.md\'s limit.',
+      (tester) async {
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ChatState.atRest),
+          frame: FakeFrame(),
+          seeds: () => 'as56',
+        );
+        await showChat(tester, ChatState.search.id);
+
+        await tapPlus(tester);
+        final moved = await settle(tester);
+
+        expect(moved, lessThanOrEqualTo(motionLimit));
+        expect(
+          find.descendant(
+            of: rowOf('New chat · Larch'),
+            matching: find.text('Not started'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.getRect(find.byType(RowSelection)),
+          rectMoreOrLessEquals(tester.getRect(rowOf('New chat · Larch'))),
+        );
+      },
+    );
+
+    testWidgets('when you tap +, '
+        'then its row names it New chat, muted until its agent titles it.', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+        seeds: () => 'as56',
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+
+      expect(nameColour(tester, 'New chat · Larch'), Palette.light.ink3);
+    });
+
+    testWidgets('when you tap + and write, and tap + again, '
+        'then it stays the one new chat, with what you wrote.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+        seeds: () => 'as56',
+      );
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.enterText(field, 'Next: the empty state for Search.');
+
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+
+      expect(rowOf('New chat · Larch'), findsOneWidget);
+      expect(
+        tester.widget<EditableText>(field).controller.text,
+        'Next: the empty state for Search.',
+      );
+    });
+  });
+
+  testWidgets('Given no chat open, '
+      'when you tap +, '
+      'then the new chat opens in the latest chat\'s folder.', (tester) async {
+    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+
+    await tapPlus(tester);
+    await tester.pump(motionLimit);
+
+    expect(chip('pebble_sync'), findsOneWidget);
+  });
+
+  testWidgets('Given no chats, '
+      'when the rail shows, '
+      'then + can be pressed.', (tester) async {
+    await pumpApp(tester, backend: FakeBackend());
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('New chat')),
+      isSemantics(label: 'New chat', isButton: true, isEnabled: true),
+    );
+  });
+
+  testWidgets('Given no chats, '
+      'when you tap +, '
+      'then a new chat opens, its folder chip asking which folder.', (
+    tester,
+  ) async {
+    await pumpApp(tester, backend: FakeBackend());
+
+    await tapPlus(tester);
+    await tester.pump(motionLimit);
+
+    expect(find.text('What should this chat work on?'), findsOneWidget);
+    expect(chip('Which folder?'), findsOneWidget);
+  });
+
+  group('Given no chats and a new chat,', () {
+    late FakeBackend backend;
+
+    Future<void> openNew(WidgetTester tester) async {
+      backend = FakeBackend(folders: {'~/code/herdr'});
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+    }
+
+    testWidgets('when you send its first message, '
+        'then nothing starts, and the message stays.', (tester) async {
+      await openNew(tester);
+
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump();
+
+      expect(backend.launched, isEmpty);
+      expect(
+        tester.widget<EditableText>(field).controller.text,
+        'Next: the empty state for Search.',
+      );
+    });
+
+    testWidgets('when you send its first message, '
+        'then its folder chip asks for the folder\'s path.', (tester) async {
+      await openNew(tester);
+
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(pathField, findsOneWidget);
+      expect(find.text("A folder's path, ~ for your home"), findsOneWidget);
+    });
+
+    testWidgets('when you type a folder\'s path in its folder chip, '
+        'then the chip names the folder\'s project.', (tester) async {
+      await openNew(tester);
+
+      await tester.tap(chip('Which folder?'));
+      await tester.pump();
+      await typePath(tester, '~/code/herdr');
+
+      expect(chip('herdr'), findsOneWidget);
+      expect(find.byType(MenuPanel), findsNothing);
+    });
+
+    testWidgets('when you type a folder\'s path and send its first message, '
+        'then its agent starts in that folder.', (tester) async {
+      await openNew(tester);
+      await tester.tap(chip('Which folder?'));
+      await tester.pump();
+      await typePath(tester, '~/code/herdr');
+
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump();
+
+      expect(backend.launched, [
+        (
+          AgentKind.claude,
+          '~/code/herdr',
+          'Next: the empty state for Search.',
+          'as56',
+        ),
+      ]);
+    });
+  });
+
+  group('Given a new chat opened from Search, moved to a folder that isn\'t '
+      'there,', () {
+    late FakeBackend backend;
+
+    Future<void> openNew(WidgetTester tester) async {
+      backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.tap(item('Another folder…'));
+      await tester.pump();
+      await typePath(tester, '~/code/nowhere');
+    }
+
+    testWidgets('when you send its first message, '
+        'then nothing starts, and the failure is reported.', (tester) async {
+      await openNew(tester);
+
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump();
+
+      expect(tester.takeException(), isA<StateError>());
+      expect(backend.launched, isEmpty);
+    });
+
+    testWidgets('when you send its first message, '
+        'then it comes back to the field.', (tester) async {
+      await openNew(tester);
+
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump();
+      tester.takeException();
+
+      expect(
+        tester.widget<EditableText>(field).controller.text,
+        'Next: the empty state for Search.',
+      );
+    });
+  });
+
+  group('Given a new chat opened from Search,', () {
+    testWidgets('when you open its folder chip, '
+        'then its menu lists the chats\' folders, the latest first, then '
+        'Another folder….', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        tester.widgetList<MenuItem>(find.byType(MenuItem)).map((i) => i.label),
+        [
+          'pebble_sync',
+          'Larch',
+          'herdr',
+          'field_notebook',
+          'serverpod',
+          'Another folder…',
+        ],
+      );
+    });
+
+    testWidgets('when you open its folder chip, '
+        'then its menu checks Larch alone.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      final checks = find.descendant(
+        of: find.byType(MenuPanel),
+        matching: findGlyph(Glyphs.check),
+      );
+      expect(checks, findsOneWidget);
+      expect(
+        find.descendant(of: item('Larch'), matching: checks),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when you open its folder chip, '
+        'then the menu starts growing from the chip.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(menuGrowth(tester), inExclusiveRange(0, 1));
+    });
+
+    testWidgets('when you open its folder chip, '
+        'then within motion.md\'s limit the menu is open under the chip.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(menuGrowth(tester), 1);
+      final menu = tester.getRect(find.byType(MenuPanel));
+      final anchor = tester.getRect(chip('Larch'));
+      expect(menu.left, anchor.left);
+      expect(menu.top, greaterThanOrEqualTo(anchor.bottom));
+    });
+
+    testWidgets('when you tap Another folder… in its folder menu, '
+        'then the path\'s field starts opening in its place.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      await tester.tap(item('Another folder…'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(item('Another folder…'), findsOneWidget);
+      expect(fieldOpening(tester), inExclusiveRange(0, 1));
+    });
+
+    testWidgets('when you tap Another folder… in its folder menu, '
+        'then within motion.md\'s limit the path\'s field is open where '
+        'Another folder… was, in a menu as wide.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      final menu = tester.getRect(find.byType(MenuPanel));
+      final another = tester.getRect(item('Another folder…'));
+
+      await tester.tap(item('Another folder…'));
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(item('Another folder…'), findsNothing);
+      expect(fieldOpening(tester), 1);
+      expect(tester.getRect(fieldFold).top, another.top);
+      expect(tester.getRect(find.byType(MenuPanel)).width, menu.width);
+    });
+
+    testWidgets('when you choose herdr from its folder menu, '
+        'then the chat and its row move to herdr.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      await tester.tap(item('herdr'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(chip('herdr'), findsOneWidget);
+      expect(rowOf('New chat · herdr'), findsOneWidget);
+    });
+
+    testWidgets('when you choose herdr from its folder menu, '
+        'then the menu folds back into the chip within motion.md\'s limit.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      await tester.tap(item('herdr'));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final folding = menuGrowth(tester);
+      await tester.pump(motionLimit);
+
+      expect(folding, inExclusiveRange(0, 1));
+      expect(find.byType(MenuPanel), findsNothing);
+    });
+
+    testWidgets(
+      'when you choose herdr from its folder menu and send its first message, '
+      'then its agent starts in herdr.',
+      (tester) async {
+        final backend = FakeBackend(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+        await tester.tap(chip('Larch'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+        await tester.tap(item('herdr'));
+        await tester.pump();
+
+        await sendFromComposer(tester, 'Next: the empty state for Search.');
+        await tester.pump();
+
+        expect(backend.launched.single.$2, '~/code/herdr');
+      },
+    );
+
+    testWidgets('when you press Escape in its folder menu, '
+        'then the menu closes.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(find.byType(MenuPanel), findsNothing);
+    });
+
+    testWidgets('when you open its folder chip, '
+        'then the composer keeps the focus.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    });
+
+    testWidgets('when you tap outside its folder menu, '
+        'then the menu closes and the chat stays in Larch.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      await tester.tap(
+        inChatArea("Your first message starts this chat's agent."),
+      );
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(find.byType(MenuPanel), findsNothing);
+      expect(chip('Larch'), findsOneWidget);
+    });
+
+    testWidgets('when you open its role chip, '
+        'then it offers No role, checked, and Runs on.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await tester.tap(chip('No role'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        tester.widgetList<MenuItem>(find.byType(MenuItem)).map((i) => i.label),
+        ['No role', 'Runs on'],
+      );
+      expect(
+        find.descendant(of: item('No role'), matching: findGlyph(Glyphs.check)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when you open its role chip, '
+        'then Runs on offers Claude, chosen, or Codex.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await tester.tap(chip('No role'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      final tabs = tester.widget<Tabs<AgentKind>>(find.byType(Tabs<AgentKind>));
+      expect(tabs.values.map(tabs.labelOf), ['Claude', 'Codex']);
+      expect(tabs.chosen, AgentKind.claude);
+    });
+
+    testWidgets('when you choose Codex in its role menu, '
+        'then Runs on has Codex chosen.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(chip('No role'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      await tester.tap(find.text('Codex'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        tester.widget<Tabs<AgentKind>>(find.byType(Tabs<AgentKind>)).chosen,
+        AgentKind.codex,
+      );
+    });
+
+    testWidgets(
+      'when you choose Codex in its role menu and send its first message, '
+      'then Codex\'s agent starts.',
+      (tester) async {
+        final backend = FakeBackend(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+        await tester.tap(chip('No role'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+        await tester.tap(find.text('Codex'));
+        await tester.pump();
+
+        await sendFromComposer(tester, 'Next: the empty state for Search.');
+        await tester.pump();
+
+        expect(backend.launched.single.$1, AgentKind.codex);
+      },
+    );
+
+    testWidgets(
+      'when you send its first message, '
+      'then Claude\'s agent starts in Larch with it as its task, under the avatar\'s seed.',
+      (tester) async {
+        final backend = FakeBackend(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        await sendFromComposer(tester, 'Next: the empty state for Search.');
+        await tester.pump();
+
+        expect(backend.launched, [
+          (
+            AgentKind.claude,
+            '~/code/Larch',
+            'Next: the empty state for Search.',
+            'as56',
+          ),
+        ]);
+      },
+    );
+
+    testWidgets('when its first message starts its agent, '
+        'then the chat carries on in place, without fading in again.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await pumpUntilFound(
+        tester,
+        inThread('Next: the empty state for Search.'),
+      );
+
+      expect(
+        opacityOf(tester, inThread('Next: the empty state for Search.')),
+        1,
+      );
+    });
+
+    testWidgets('when its first message starts its agent, '
+        'then its row carries on in place, without opening in again.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      final full = rowShown(tester, 'New chat · Larch');
+
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await pumpUntilFound(
+        tester,
+        inThread('Next: the empty state for Search.'),
+      );
+
+      expect(rowShown(tester, 'New chat · Larch'), full);
+    });
+
+    testWidgets('when its first message starts its agent, '
+        'then the composer keeps the focus.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await pumpUntilFound(
+        tester,
+        inThread('Next: the empty state for Search.'),
+      );
+
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    });
+
+    testWidgets('when its first message starts its agent, '
+        'then its header names it New chat, muted, in Larch.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await pumpUntilFound(
+        tester,
+        inThread('Next: the empty state for Search.'),
+      );
+
+      expect(
+        tester.widget<Text>(inChatArea('New chat')).style!.color,
+        Palette.light.ink3,
+      );
+      expect(inChatArea('Larch'), findsOneWidget);
+      expect(chip('Larch'), findsNothing);
+    });
+
+    testWidgets('when you send a second message while its agent starts, '
+        'then it goes to that agent once it has started.', (tester) async {
+      final slow = SlowStarts(chats: ChatState.atRest);
+      final backend = slow;
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump();
+
+      await sendFromComposer(tester, 'Both widths, please.');
+      await tester.pump();
+      final before = [...slow.sent];
+      slow.letThrough();
+      await deliver(tester);
+
+      expect(before, isEmpty);
+      expect(slow.sent, [(const ChatId(9), 'Both widths, please.')]);
+    });
+
+    testWidgets('when you open another chat, '
+        'then its row starts folding away.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      final full = rowShown(tester, 'New chat · Larch');
+
+      await tester.tap(rowOf('Search · Larch'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(rowShown(tester, 'New chat · Larch'), inExclusiveRange(0, full));
+    });
+
+    testWidgets('when you open another chat, '
+        'then its row is gone within motion.md\'s limit.', (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      await tester.tap(rowOf('Search · Larch'));
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(rowOf('New chat · Larch'), findsNothing);
+    });
+  });
+
+  group(
+    'Given a new chat opened from Search, and a server that fails to start agents,',
+    () {
+      testWidgets('when you send its first message, '
+          'then it comes back to the field.', (tester) async {
+        final backend = FailingStarts(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+
+        await sendFromComposer(tester, 'Next: the empty state for Search.');
+        await tester.pump();
+        tester.takeException();
+
+        expect(
+          tester.widget<EditableText>(field).controller.text,
+          'Next: the empty state for Search.',
+        );
+      });
+
+      testWidgets('when you send its first message twice, '
+          'then its agent\'s start is tried each time.', (tester) async {
+        final backend = FailingStarts(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+
+        await sendFromComposer(tester, 'Next: the empty state for Search.');
+        await tester.pump();
+        tester.takeException();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        tester.takeException();
+
+        expect(backend.tried, 2);
+      });
+    },
+  );
+
+  group('Given reduced motion and Search open,', () {
+    testWidgets('when you tap +, '
+        'then the next frame shows the new chat and its row in full.', (
+      tester,
+    ) async {
+      setReducedMotion(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+
+      await tapPlus(tester);
+      await tester.pump();
+
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(
+        opacityOf(tester, inChatArea('What should this chat work on?')),
+        1,
+      );
+      expect(
+        rowShown(tester, 'New chat · Larch'),
+        rowShown(tester, 'Search · Larch'),
+      );
+    });
+
+    testWidgets('when you tap + and open its folder chip, '
+        'then the next frame shows its menu in full.', (tester) async {
+      setReducedMotion(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump();
+
+      await tester.tap(chip('Larch'));
+      await tester.pump();
+
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(menuGrowth(tester), 1);
+    });
+  });
+}

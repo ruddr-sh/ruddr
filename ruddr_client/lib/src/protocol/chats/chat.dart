@@ -1,0 +1,223 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/agent_kind.dart' as _i36msw6e;
+
+/// A chat: one agent's conversation (SPEC §6). Its content stays in the
+/// agent's transcripts; the row holds pointers only.
+abstract class Chat
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  Chat._({
+    this.id,
+    required this.agentKind,
+    required this.cwd,
+    this.hcAddress,
+    required this.createdAt,
+    this.endedAt,
+    String? avatarSeed,
+    this.name,
+    this.sessionId,
+    bool? launchUnanswered,
+  }) : avatarSeed = avatarSeed ?? 'chat',
+       launchUnanswered = launchUnanswered ?? false;
+
+  factory Chat({
+    int? id,
+    required _i36msw6e.AgentKind agentKind,
+    required String cwd,
+    String? hcAddress,
+    required DateTime createdAt,
+    DateTime? endedAt,
+    String? avatarSeed,
+    String? name,
+    String? sessionId,
+    bool? launchUnanswered,
+  }) = _ChatImpl;
+
+  factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
+    return Chat(
+      id: jsonSerialization['id'] as int?,
+      agentKind: _i36msw6e.AgentKind.fromJson(
+        (jsonSerialization['agentKind'] as String),
+      ),
+      cwd: jsonSerialization['cwd'] as String,
+      hcAddress: jsonSerialization['hcAddress'] as String?,
+      createdAt: _isc.DateTimeJsonExtension.fromJson(
+        jsonSerialization['createdAt'],
+      ),
+      endedAt: jsonSerialization['endedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
+      avatarSeed: jsonSerialization['avatarSeed'] as String?,
+      name: jsonSerialization['name'] as String?,
+      sessionId: jsonSerialization['sessionId'] as String?,
+      launchUnanswered: jsonSerialization['launchUnanswered'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(
+              jsonSerialization['launchUnanswered'],
+            ),
+    );
+  }
+
+  /// The database id, set if the object has been inserted into the
+  /// database or if it has been fetched from the database. Otherwise,
+  /// the id will be null.
+  int? id;
+
+  _i36msw6e.AgentKind agentKind;
+
+  String cwd;
+
+  /// The hc address of its agent's terminal, once launched.
+  String? hcAddress;
+
+  DateTime createdAt;
+
+  /// When its agent's terminal ended: finished, or gone from hc.
+  DateTime? endedAt;
+
+  /// The seed its avatar is drawn from (SPEC §6; shell.md, Avatars): the
+  /// app's, or one the server drew at launch. A chat from before seeds were
+  /// kept has `chat <id>`, the seed the app drew it with then (the
+  /// migration's UPDATE). SQLite adds a column in place only with a default,
+  /// so it has one; a launch always sets the seed.
+  String avatarSeed;
+
+  /// Its own name, which the rail shows over the agent's title: a session
+  /// brought in is named after its first message (SPEC §8.5).
+  String? name;
+
+  /// The session it brings in (SPEC §8.5), Claude's session id or Codex's
+  /// thread id: the chat holds it from the request on, until it ends
+  /// without its agent having run.
+  String? sessionId;
+
+  /// Whether hc has yet to answer the launch of the agent that brings
+  /// [sessionId] in (SPEC §8.5): set before `terminal.run`, and cleared by
+  /// hc's answer or by its terminal joining the chat. While it is set the
+  /// chat holds the session, whatever its end and across restarts, since
+  /// hc may still run it.
+  bool launchUnanswered;
+
+  /// Returns a shallow copy of this [Chat]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  Chat copyWith({
+    int? id,
+    _i36msw6e.AgentKind? agentKind,
+    String? cwd,
+    String? hcAddress,
+    DateTime? createdAt,
+    DateTime? endedAt = const _isc.$UndefinedDateTime(),
+    String? avatarSeed,
+    String? name,
+    String? sessionId,
+    bool? launchUnanswered,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'Chat',
+      if (id != null) 'id': id,
+      'agentKind': agentKind.toJson(),
+      'cwd': cwd,
+      if (hcAddress != null) 'hcAddress': hcAddress,
+      'createdAt': createdAt.toJson(),
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      'avatarSeed': avatarSeed,
+      if (name != null) 'name': name,
+      if (sessionId != null) 'sessionId': sessionId,
+      'launchUnanswered': launchUnanswered,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'Chat',
+      if (id != null) 'id': id,
+      'agentKind': agentKind.toJson(),
+      'cwd': cwd,
+      if (hcAddress != null) 'hcAddress': hcAddress,
+      'createdAt': createdAt.toJson(),
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      'avatarSeed': avatarSeed,
+      if (name != null) 'name': name,
+      if (sessionId != null) 'sessionId': sessionId,
+      'launchUnanswered': launchUnanswered,
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ChatImpl extends Chat {
+  _ChatImpl({
+    int? id,
+    required _i36msw6e.AgentKind agentKind,
+    required String cwd,
+    String? hcAddress,
+    required DateTime createdAt,
+    DateTime? endedAt,
+    String? avatarSeed,
+    String? name,
+    String? sessionId,
+    bool? launchUnanswered,
+  }) : super._(
+         id: id,
+         agentKind: agentKind,
+         cwd: cwd,
+         hcAddress: hcAddress,
+         createdAt: createdAt,
+         endedAt: endedAt,
+         avatarSeed: avatarSeed,
+         name: name,
+         sessionId: sessionId,
+         launchUnanswered: launchUnanswered,
+       );
+
+  /// Returns a shallow copy of this [Chat]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  Chat copyWith({
+    Object? id = _Undefined,
+    _i36msw6e.AgentKind? agentKind,
+    String? cwd,
+    Object? hcAddress = _Undefined,
+    DateTime? createdAt,
+    DateTime? endedAt = const _isc.$UndefinedDateTime(),
+    String? avatarSeed,
+    Object? name = _Undefined,
+    Object? sessionId = _Undefined,
+    bool? launchUnanswered,
+  }) {
+    return Chat(
+      id: id is int? ? id : this.id,
+      agentKind: agentKind ?? this.agentKind,
+      cwd: cwd ?? this.cwd,
+      hcAddress: hcAddress is String? ? hcAddress : this.hcAddress,
+      createdAt: createdAt ?? this.createdAt,
+      endedAt: endedAt is _isc.UndefinedSentinel ? this.endedAt : endedAt,
+      avatarSeed: avatarSeed ?? this.avatarSeed,
+      name: name is String? ? name : this.name,
+      sessionId: sessionId is String? ? sessionId : this.sessionId,
+      launchUnanswered: launchUnanswered ?? this.launchUnanswered,
+    );
+  }
+}

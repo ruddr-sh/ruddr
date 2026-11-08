@@ -1,0 +1,77 @@
+import 'package:command_client/command_client.dart' as wire;
+
+/// The server's endpoints the app calls (SPEC §12.3), as one interface, so
+/// that a test can stand in for the server.
+abstract interface class ServerApi {
+  /// `chats.watchList()`: every chat, then each change.
+  Stream<wire.ChatListEvent> watchList();
+
+  /// `chat.watch(chatId)`: `resync` first, then what the chat gains.
+  Stream<wire.ChatEvent> watchChat(int chatId);
+
+  /// `chat.page(chatId, before)`.
+  Future<wire.ChatPage> page(int chatId, {String? before});
+
+  /// `agents.send(agentId, text)`.
+  Future<void> send(String agentId, String text);
+
+  /// `agents.interrupt(agentId)`.
+  Future<void> interrupt(String agentId);
+
+  /// `approvals.answer(approvalId, allow)`.
+  Future<wire.ApprovalAnswer> answer(String approvalId, {required bool allow});
+
+  /// `agents.screen(agentId)`.
+  Future<wire.ScreenView> screen(String agentId);
+
+  /// `agents.keys(agentId, key)`.
+  Future<void> keys(String agentId, String key);
+
+  /// `agents.launch(request)`.
+  Future<wire.AgentView> launch(wire.LaunchRequest request);
+}
+
+/// The server's endpoints through its generated client.
+class ClientApi implements ServerApi {
+  ClientApi(this.client);
+
+  /// The client of the server at [uri], such as `http://localhost:8740/`.
+  ClientApi.at(Uri uri) : client = wire.Client(uri.toString());
+
+  final wire.Client client;
+
+  @override
+  Stream<wire.ChatListEvent> watchList() => client.chats.watchList();
+
+  @override
+  Stream<wire.ChatEvent> watchChat(int chatId) => client.chat.watch(chatId);
+
+  @override
+  Future<wire.ChatPage> page(int chatId, {String? before}) =>
+      client.chat.page(chatId, before: before);
+
+  @override
+  Future<void> send(String agentId, String text) =>
+      client.agents.send(agentId, text);
+
+  @override
+  Future<void> interrupt(String agentId) => client.agents.interrupt(agentId);
+
+  @override
+  Future<wire.ApprovalAnswer> answer(
+    String approvalId, {
+    required bool allow,
+  }) => client.approvals.answer(approvalId, allow);
+
+  @override
+  Future<wire.ScreenView> screen(String agentId) =>
+      client.agents.screen(agentId);
+
+  @override
+  Future<void> keys(String agentId, String key) =>
+      client.agents.keys(agentId, key);
+
+  @override
+  Future<wire.AgentView> launch(wire.LaunchRequest request) =>
+      client.agents.launch(request);
+}

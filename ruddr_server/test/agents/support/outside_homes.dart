@@ -1,0 +1,223 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// Scratch homes for Claude and Codex, with sessions and records the test
+/// writes (AGENTS.md, Transcripts): never the owner's. Removed after the
+/// test or group that made them.
+final class OutsideHomes {
+  OutsideHomes._(this.root);
+
+  static Future<OutsideHomes> create() async {
+    final root = await Directory.systemTemp.createTemp('homes.');
+    addTearDown(() => root.delete(recursive: true));
+    final homes = OutsideHomes._(root.path);
+    await Directory(homes.claude).create();
+    await Directory(homes.codex).create();
+    return homes;
+  }
+
+  final String root;
+
+  String get claude => '$root/claude';
+  String get codex => '$root/codex';
+
+  /// A new folder for sessions to have run in.
+  Future<String> folder(String name) async =>
+      (await Directory('$root/work/$name').create(recursive: true)).path;
+
+  /// Writes Claude's transcript of [id] under the directory Claude names
+  /// [directoryOf] by, as run in [cwd], whose first message is
+  /// [firstMessage], last written at [at].
+  Future<String> claudeSession(
+    String id, {
+    required String cwd,
+    String? directoryOf,
+    String? firstMessage = 'Check the build',
+    DateTime? at,
+  }) async {
+    final directory = Directory(
+      '$claude/projects/${(directoryOf ?? cwd).replaceAll(RegExp('[^A-Za-z0-9]'), '-')}',
+    );
+    await directory.create(recursive: true);
+    final file = File('${directory.path}/$id.jsonl');
+    await file.writeAsString(
+      [
+        jsonEncode({
+          'type': 'queue-operation',
+          'operation': 'dequeue',
+          'timestamp': '2026-11-07T08:00:00.000Z',
+          'sessionId': id,
+        }),
+        if (firstMessage != null)
+          jsonEncode({
+            'type': 'user',
+            'uuid': '$id-u1',
+            'timestamp': '2026-11-07T08:00:01.000Z',
+            'cwd': cwd,
+            'sessionId': id,
+            'message': {'role': 'user', 'content': firstMessage},
+          }),
+        jsonEncode({
+          'type': 'assistant',
+          'uuid': '$id-a1',
+          'timestamp': '2026-11-07T08:00:02.000Z',
+          'cwd': cwd,
+          'sessionId': id,
+          'message': {
+            'id': 'msg-$id',
+            'role': 'assistant',
+            'content': [
+              {'type': 'text', 'text': 'Done.'},
+            ],
+          },
+        }),
+      ].map((line) => '$line\n').join(),
+    );
+    if (at != null) await file.setLastModified(at);
+    return file.path;
+  }
+
+  /// Writes Codex's rollout of thread [id], run in [cwd], whose first
+  /// message is [firstMessage], last written at [at].
+  Future<String> codexRollout(
+    String id, {
+    required String cwd,
+    String firstMessage = 'Look around',
+    DateTime? at,
+  }) async {
+    final directory = Directory('$codex/sessions/2026/11/07');
+    await directory.create(recursive: true);
+    final file = File(
+      '${directory.path}/rollout-2026-11-07T08-00-00-$id.jsonl',
+    );
+    await file.writeAsString(
+      [
+        jsonEncode({
+          'timestamp': '2026-11-07T08:00:00.000Z',
+          'type': 'session_meta',
+          'payload': {'id': id, 'cwd': cwd, 'cli_version': '0.167.0'},
+        }),
+        jsonEncode({
+          'timestamp': '2026-11-07T08:00:01.000Z',
+          'type': 'response_item',
+          'payload': {
+            'type': 'message',
+            'role': 'user',
+            'content': [
+              {'type': 'input_text', 'text': '<environment_context/>'},
+            ],
+          },
+        }),
+        jsonEncode({
+          'timestamp': '2026-11-07T08:00:01.000Z',
+          'type': 'event_msg',
+          'payload': {
+            'type': 'item_completed',
+            'item': {
+              'type': 'UserMessage',
+              'id': '$id-u1',
+              'content': [
+                {'text': firstMessage},
+              ],
+            },
+          },
+        }),
+      ].map((line) => '$line\n').join(),
+    );
+    if (at != null) await file.setLastModified(at);
+    return file.path;
+  }
+
+  /// Writes Claude's record of a running session, `sessions/<pid>.json`.
+  Future<void> record(
+    int pid, {
+    required String sessionId,
+    required String? procStart,
+    String status = 'idle',
+    String? cwd,
+  }) async {
+    await Directory('$claude/sessions').create(recursive: true);
+    await File('$claude/sessions/$pid.json').writeAsString(
+      jsonEncode({
+        'pid': pid,
+        'sessionId': sessionId,
+        'cwd': ?cwd,
+        'procStart': ?procStart,
+        'version': '2.1.319',
+        'kind': 'interactive',
+        'status': status,
+      }),
+    );
+  }
+
+  /// Removes the record of [pid], as Claude does when it ends.
+  Future<void> removeRecord(int pid) async {
+    final file = File('$claude/sessions/$pid.json');
+    if (await file.exists()) await file.delete();
+  }
+}
+
+/// A process the test started to stand for a session running outside the
+/// app; killed by its pid after the test if it still runs.
+final class OutsideProcess {
+  OutsideProcess._(this._process);
+
+  /// Starts it; with [ignoringTerm], it ignores SIGTERM.
+  static Future<OutsideProcess> start({bool ignoringTerm = false}) async {
+    final process = await Process.start('/usr/bin/python3', [
+      '-c',
+      '''
+import signal
+
+signal.signal(signal.SIGTERM, ${ignoringTerm ? 'signal.SIG_IGN' : 'signal.SIG_DFL'})
+print('ready', flush=True)
+
+while True:
+    signal.pause()
+''',
+    ]);
+    final outside = OutsideProcess._(process);
+    unawaited(process.exitCode.then((code) => outside.exitCode = code));
+    addTearDown(() async {
+      if (outside.exitCode == null) {
+        Process.killPid(process.pid, ProcessSignal.sigkill);
+        await process.exitCode;
+      }
+    });
+    // The handler is installed before the test may signal it. This process
+    // has no children, including when it ignores SIGTERM.
+    await process.stdout
+        .transform(systemEncoding.decoder)
+        .first
+        .timeout(const Duration(seconds: 5));
+    return outside;
+  }
+
+  final Process _process;
+
+  /// Its exit code once it ended.
+  int? exitCode;
+
+  int get pid => _process.pid;
+
+  /// When it started, in clock ticks since boot, read from its stat as
+  /// Claude's records give it.
+  String get procStart {
+    final stat = _stat(pid);
+    return stat.substring(stat.lastIndexOf(')') + 2).split(' ')[19];
+  }
+
+  /// Whether it still runs.
+  bool get running => exitCode == null;
+
+  static String _stat(int pid) {
+    try {
+      return File('/proc/$pid/stat').readAsStringSync();
+    } on FileSystemException {
+      return '';
+    }
+  }
+}

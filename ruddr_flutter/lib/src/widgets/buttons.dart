@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import 'glyph.dart';
+import 'state_fade.dart';
+import 'touch_target.dart';
+
+/// A small button that is its icon alone, on no ground until hovered
+/// (app.css's `.btn.sm.icon.ghost`). With nothing to do it is drawn faded
+/// (`.btn.off`).
+class IconButtonGhost extends StatefulWidget {
+  const IconButtonGhost({
+    super.key,
+    required this.glyph,
+    required this.label,
+    this.onPressed,
+  });
+
+  final GlyphData glyph;
+
+  /// What it does, for screen readers (the page's `aria-label`).
+  final String label;
+
+  final VoidCallback? onPressed;
+
+  @override
+  State<IconButtonGhost> createState() => _IconButtonGhostState();
+}
+
+class _IconButtonGhostState extends State<IconButtonGhost> {
+  var _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final enabled = widget.onPressed != null;
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: widget.label,
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTap: widget.onPressed,
+            // Whether it has anything to do is known with the first list, and
+            // shows at once, as that list does.
+            child: Opacity(
+              opacity: enabled ? 1 : .45,
+              child: StateFade(
+                on: _hovered && enabled,
+                builder: (context, t, glyph) => Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.hoverRaised.withValues(
+                      alpha: palette.hoverRaised.a * t,
+                    ),
+                    borderRadius: BorderRadius.circular(Radii.control),
+                  ),
+                  child: glyph,
+                ),
+                child: Glyph(widget.glyph, size: 14, color: palette.ink2),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How a [Button] is drawn: app.css's `.btn`, `.btn.primary` and `.btn.ghost`.
+enum ButtonLook {
+  /// On the raised ground, which takes the accent's tint when hovered.
+  plain,
+
+  /// On the accent: what the place is for.
+  primary,
+
+  /// On no ground until hovered, muted.
+  ghost,
+}
+
+/// A button with its words, and an icon before them when it has one
+/// (app.css's `.btn`, small as `.btn.sm`). With nothing to do it is drawn
+/// faded (`.btn.off`).
+class Button extends StatefulWidget {
+  const Button({
+    super.key,
+    required this.label,
+    this.glyph,
+    this.look = ButtonLook.plain,
+    this.small = false,
+    this.onPressed,
+  });
+
+  final String label;
+  final GlyphData? glyph;
+  final ButtonLook look;
+
+  /// Whether it is `.btn.sm`: 24 px tall instead of 28.
+  final bool small;
+
+  final VoidCallback? onPressed;
+
+  @override
+  State<Button> createState() => _ButtonState();
+}
+
+class _ButtonState extends State<Button> {
+  var _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final enabled = widget.onPressed != null;
+    final (ground, hover, ink) = switch (widget.look) {
+      ButtonLook.plain => (
+        palette.hoverRaised,
+        palette.accentSoft,
+        palette.ink,
+      ),
+      // app.css mixes in 12% of the ink on hover.
+      ButtonLook.primary => (
+        palette.accent,
+        Color.lerp(palette.accent, palette.ink, .12)!,
+        palette.onAccent,
+      ),
+      ButtonLook.ghost => (
+        palette.hoverRaised.withValues(alpha: 0),
+        palette.hoverRaised,
+        palette.ink2,
+      ),
+    };
+    final fontSize = widget.small ? FontSizes.s : FontSizes.m;
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTap: widget.onPressed,
+            child: Opacity(
+              opacity: enabled ? 1 : .45,
+              child: StateFade(
+                on: _hovered && enabled,
+                builder: (context, t, row) => Container(
+                  height: widget.small ? 24 : 28,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.small ? 9 : 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Color.lerp(ground, hover, t),
+                    borderRadius: BorderRadius.circular(Radii.control),
+                  ),
+                  child: row,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.glyph case final glyph?) ...[
+                      Glyph(glyph, size: 14, color: ink),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      widget.label,
+                      style: TextStyle(
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.w500,
+                        height: 1,
+                        color: ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

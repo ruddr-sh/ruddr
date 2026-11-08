@@ -1,0 +1,326 @@
+# command_server
+
+The app's server (SPEC §5.3): Serverpod 4.1.1 with SQLite (D7). Its generated
+client is `../command_client`.
+
+## Run
+
+By hand, from this folder:
+
+```sh
+dart bin/main.dart --apply-migrations
+```
+
+The development run mode serves the API on 127.0.0.1:8740 only (SPEC §14):
+`lib/src/loopback.dart` turns Serverpod's bind on every interface into the
+loopback. Windows reaches it as `http://localhost:8740`. `GET /readyz` answers
+200 once the server and its database are up. The database is
+`command_dev.db`, next to `config/`. The server finds hc's core as the `hc`
+CLI does (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`),
+and never starts one (§9.1).
+
+`--mode production` runs it as the service does, with
+`config/production.yaml`: the same address, and `command.db` in the folder
+it runs from.
+
+## Run as a service
+
+`command-server.service` is a systemd user unit (SPEC §16): the server built
+for production (`--mode production`, `config/production.yaml`), on
+127.0.0.1:8740, its migrations applied at each start, restarted when it
+fails, and started with your session. It gets the environment systemd gives
+it, never a shell's (§9.1), and reconnects to hc's core with backoff, so the
+two start in any order.
+
+```sh
+tool/install_service.sh   # build, write the unit, enable and (re)start it
+tool/remove_service.sh    # stop, disable and remove it; the database stays
+```
+
+Only you run these, or the coordinator with your OK; agents never do. Run
+`install_service.sh` again after an update. It builds the server and copies
+its files into `build.new/` beside the running service first, and stops the
+service only to swap the new set in, then starts it: a failed build or copy
+leaves the service as it was, and says so. systemd can't run a program whose
+path holds a quote, a backslash or a control character, so the script
+refuses such a folder before changing anything.
+
+The service runs from its own folder, `$XDG_DATA_HOME/command` (by default
+`~/.local/share/command`): the built server in `bundle/`, copies of
+`config/production.yaml`, `migrations/` and `hooks/`, and the database,
+`command.db`, which reinstalls and removal keep. Its log is the journal:
+`journalctl --user -u command-server`. `systemctl --user status
+command-server` shows how it runs.
+
+## Generate and migrate
+
+Use the project's own CLI, never a global `serverpod`:
+
+```sh
+dart run serverpod_cli --no-analytics generate
+dart run serverpod_cli --no-analytics create-migration
+```
+
+Never edit `lib/src/generated/`, `test/integration/test_tools/` or
+`../command_client/lib/src/protocol/`: `generate` rewrites them.
+
+## Test
+
+```sh
+dart test
+```
+
+Tests take free ports, never 8080 to 8082 or 8740 to 8742.
+
+`dart test -P service` runs the tests tagged `service`: the install script
+built for real into scratch folders with a fake `systemctl`, and the unit's
+command run as systemd would start it, on a free port. The scripts' own tests
+use fakes for `dart` and `systemctl` and check the unit with an offline
+`systemd-analyze verify`; nothing reaches your systemd.
+
+`dart test -P hc` also runs the tests tagged `hc`, which start a scratch hc
+core of their own (`test/hc/support/scratch_core.dart`): their own
+`HC_SESSION` and XDG folders, a clean environment, and `hc server stop` at the
+end. `HC_BIN` names the `hc` to use. They never touch the owner's core.
+
+## hc
+
+`lib/src/hc/` is the HcGateway (SPEC §5.3, §7, Appendix B): one framed
+connection to an existing core, never starting one, the JSON-RPC calls of
+§7.2, and a mirror of the terminals labelled `app=command`, rebuilt from a
+fresh snapshot at every reconnect, core restart and `missed`.
+
+## Agents
+
+`lib/src/agents/` launches each chat's Claude or Codex in hc through a login
+shell (SPEC §8, D12), with the labels `app=command`, `command.agent` and
+`command.chat`, `COMMAND_AGENT=1`, and Claude's hooks from
+`hooks/claude-settings.json`. The `agents` endpoint streams the fleet and
+sends, interrupts and stops (SPEC §9.6, §12.3); a call on an agent before
+hc's first snapshot reaches the server, as while it starts, fails as
+unavailable, never as an agent it lacks, and the fleet's stream begins
+with that snapshot, never an empty one that isn't true. An agent with no status 20 s
+after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3). A launch's
+first task isn't in argv: the server types it with `terminal.send` at the
+agent's first `idle`, trying again while hc says it's still starting, for
+up to those 20 s, so hc never refuses what you send next. It goes only into
+the chat's own agent, and waits with a chat a lost launch kept (below) until
+its terminal joins it. One that doesn't go in reaches the chat's watchers as
+an information line, live only: "Your first message didn't go in:" and hc's
+reason, or "Your first message may not have gone in: its answer was lost"
+when hc may have typed it, as the transcript then shows.
+
+Only hc's refusal removes a launch's chat row (SPEC §12.3): an error
+answer, or a call that never left for want of a connection. When hc's answer
+is lost (a timeout, a dropped connection), hc may have run the agent, so the
+row stays: the launch returns the agent hc already reported, or fails naming
+the chat, and the terminal hc reports with its `command.chat` label joins
+it, live or after a restart, once its row records the address. The rail
+shows a kept chat at once; one whose terminal hasn't come 20 s later ends,
+shown stopped as an agent that never reported, and comes back if it does.
+
+A launch's folder is absolute, or starts with `~`, the server's home, as the
+app's "Another folder…" may type it; one that isn't there fails the launch as
+`invalid`, naming it. The chat row keeps the avatar seed the app drew
+(`LaunchRequest.avatarSeed`), or one the server draws as the app does, `a`
+and three letters or digits, and every rail row gives it. Chats from before
+seeds were kept have `chat <id>`, the seed the app drew them with then.
+
+The screen view (SPEC §12.3) reads an agent's screen as text with
+`agents.screen`, and presses one key per call with `agents.keys`: a
+character, or `enter`, `esc`, `tab`, `shift+tab` (Claude's mode cycle),
+`backspace`, `up`, `down`, `left`, `right` or `ctrl+c`. hc reads a letter as its key whatever its case, so a
+capital goes as `shift+` and the letter, and a space as `space`; it can't type
+`?`, `!`, `"`, `~` or `+`, which are refused. Each press reaches the chat's
+watchers as an information line, live only. Every item only the live tail
+brings, these lines and Claude's queued messages, has an id starting with
+`live:` (`live:key:…`, `live:task:…`, `live:bring:…`, `live:q:…`), which
+tells the app that no page brings it back (SPEC §12.3).
+
+Every launch passes the model and effort it's given: Claude's `--model` and
+`--effort`, Codex's `-m` and `-c model_reasoning_effort=`.
+
+### Bringing a session in
+
+A session that ran outside the app comes in by resuming it under the app's
+launch (SPEC §8.5): `--resume <session>` for Claude, `resume <thread id>`
+for Codex, in its folder, as a new chat named after its first message, with
+no first message of its own. The app has no button for it: you ask an agent
+to run the script, mostly for the first migration. From `command_client/`:
+
+```
+dart run bin/bring_in.dart --list ~/Codes/project            # Claude's
+dart run bin/bring_in.dart --list ~/Codes/project --codex
+dart run bin/bring_in.dart ~/Codes/project <session> [--codex] \
+    [--model <model>] [--effort <effort>] [--stop]
+```
+
+It calls `COMMAND_SERVER`, else `http://localhost:8740/`, and prints the
+folder's sessions no chat holds, newest first, at most 20 (id, last
+activity, whether a Claude one runs, first message), or the new chat's id,
+or the server's refusal (exit 1). `agents.sessions(kind, folder)` serves the
+list; `LaunchRequest.session`, `.effort` and `.stop` the rest.
+
+The server reads the agents' homes, never writes them: `CLAUDE_CONFIG_DIR`,
+else `~/.claude`, and `CODEX_HOME`, else `~/.codex`; tests give it scratch
+ones. Claude keeps a folder's sessions in `projects/<folder>`, the folder
+with every character but an ASCII letter or digit as `-` (as its
+directories' names show), and the server checks the transcript's own `cwd`;
+Codex's rollouts are under `sessions/`, the folder in their `session_meta`.
+
+Never two agents on one session. Refused: a session with a first message;
+one a chat holds (`invalid`): a `command.s.<session>` label in hc, a chat's
+transcript row, or the row of the chat that brings it in, which names it
+(`Chat.sessionId`) from the request on, across restarts, until that chat
+ends without its agent having run, though one whose launch hc has yet to
+answer (`Chat.launchUnanswered`, set before `terminal.run`) holds it,
+across restarts, until hc answers or reports its terminal, since hc may
+still run it (upgrade the service with no bring-in running: a launch in
+flight across an upgrade isn't held, its row coming in with the flag
+unset); one whose transcript isn't in the folder
+(`notFound`); and a Claude session that runs (`running`). The labels are
+read again with nothing awaited before the launch, so one that came while
+the server looked still refuses it. While the server starts,
+`agents.sessions` and a launch wait for the chat rows and for hc's first
+snapshot, which holds the labels a terminal got while the server was away,
+so a held session is never free and no process is signalled before both
+are read; when hc's first try gives no snapshot, they fail as unavailable. It runs while a record in
+`~/.claude/sessions/<pid>.json` names it and a process whose start, from
+`/proc/<pid>/stat`, is the record's `procStart`, so a reused pid doesn't
+count. A live process whose record can't be read, or doesn't say which
+session it runs, makes every session's state unknown, and the server
+refuses rather than guess. A rollout or transcript that doesn't read as
+expected is left out of the list.
+
+With `--stop`, the chat exists from the request on and its stream says it
+waits (a `live:bring:` line, in its `resync` too). The server reads the
+record anew each time, and once it says `idle` reads it again, with nothing
+awaited, right before it sends SIGTERM to that pid only, never by pattern,
+so a turn that started meanwhile keeps its process. It waits for the
+process to go (10 s), then launches. The terminal it ran in stays yours. A
+process that doesn't end leaves the chat ended, with the reason, and the
+session free. A shown chat whose session didn't come in, its stop or its
+launch refused, ends with the reason as a line. A chat's end is written
+first and only then shows anywhere, the line, the launch's failure, the
+rail and a reopened chat alike. A restart during the wait loses the
+request: the chat ends,
+its `resync` says the bring-in didn't finish and the session can be brought
+in again, and if the signal already went, the session no longer runs, so no
+stop is needed. Codex keeps no record, so you stop a Codex agent where it
+runs first. A probe on Claude Code 2.1.319 (`haiku`, a scratch folder, a
+core of its own) showed an idle session ended so keeps its transcript whole,
+adds its exit lines, and resumes with `source=resume`, the same id and file,
+and its history.
+
+Codex reads its hooks from `~/.codex/hooks.json` only:
+`dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
+run only with the owner's OK (`hooks/README.md`). The entry runs the hook in
+`$COMMAND_HOOKS`, which the launch sets, so it reaches the service's copy or
+a checkout's alike, and does nothing in a Codex the server didn't launch.
+
+## Transcripts
+
+`lib/src/transcripts/` reads what each chat's agent wrote (SPEC §9). The
+SessionStart hook's `command.s.<session>` labels become `chat_transcript`
+rows, brought back in line at every hc snapshot, so a `/clear` made while the
+server was away is found again. The Claude and Codex adapters turn each line
+into at most one chat item with a stable id; pages read newest first in
+windows from the end; the live tail follows the current transcript and moves
+with `command.transcript`.
+
+What another agent sends through hc reaches the agent wrapped, as
+`<hc from="t7 review">…</hc>` (or `from="t7"` from a terminal with no
+name), and the adapters read it as its own item, `fromAgent`, never your
+message (SPEC §9.4): the sender's terminal, its name, the text inside the
+wrapper, and `fromChatId`, the chat whose agent ran in that terminal when the
+app's did. It is never queued: Claude's queue keeps its place, so yours leave
+in order, but only where the agent takes it does it show. It is never the
+rail's latest message either. hc wraps only what a program that reports its
+status sends, so a plain shell's `hc send` stays yours, and so does a line
+that only looks like a wrapper: one that goes on after `</hc>`, or names no
+sender. Claude records a send over about 800 characters as a paste,
+`<pasted_content id="…">` around it, so the Claude adapter reads every
+message, yours too, by the text inside it, hc's wrapper included.
+
+The adapters' fixtures, in `test/transcripts/fixtures/`, are probe sessions
+cut down by `dart run tool/sanitize_transcript.dart` (its README says how
+they were recorded). Never run it on the owner's own transcripts.
+
+## Chats
+
+`lib/src/chats/` serves the app's chat calls (SPEC §12.3, §12.4):
+`chat.page` and `chat.watch`, whose `resync` holds the agent's status, its
+pending approvals and the messages queued now, and `chats.watchList`, the
+rail's rows, kept in memory from each transcript's end and a live tail per
+live agent. A row's transcripts are read once, at most 4 MiB of them; a
+snapshot reads again only those whose length or modification time changed,
+and an ended chat's once per server start. A chat's own name, which a
+session brought in takes from its first message, wins over the agent's
+title. A chat watched before its agent comes (a session waiting to stop
+outside, a launch whose answer hc lost) has its stream end when the agent
+comes, so the app watches it again with its agent; so does one that began
+with no live agent to follow, or whose tail ended, once its chat's agent is
+live, so every open stream follows its transcript or ends. A watch
+cancelled while it opens leaves nothing running. The server serves before
+its start has read the chat rows: a `chat.page`, `chat.watch` or
+`chats.watchList` then waits for them, so no chat the database has is
+refused as not found or left out of the list while the server starts; the
+list's first snapshot waits for hc's first snapshot too, as the fleet's
+does, so a row never says its chat has no agent before hc has told. If
+the server stops before then, a page fails as unavailable, and a stream
+ends with no error, as when its connection drops, since the app opens a
+stream that ends again but takes an error as final; a read of the rows
+that fails some other way fails the page and the watch alike.
+
+`lib/src/chats/history_expiry.dart` tells each Claude chat when Claude
+starts deleting its history (SPEC §9.1): the soonest of its transcripts'
+last writes plus `cleanupPeriodDays`, which the server reads from
+`~/.claude/settings.json` (30 days when unset or unreadable) at start and
+whenever the file changes, and never writes. A transcript already gone
+doesn't count, and Codex chats have no date. `chat.watch`'s `resync` holds
+it, and a `historyExpiry` event follows each move: a setting changed at
+once, a transcript written or deleted within 30 s, as the followed chats'
+files are looked at again. Tests give the server a scratch `HOME`.
+
+The server keeps no queue for a live agent (§9.6): `agents.send` types the
+message at once with `terminal.send`, and with `interrupt` presses the stop
+key first, with no wait. Claude Code queues what arrives mid-turn, and the
+chat shows that queue from the transcript. A send hc refuses, for a blocked
+agent or a launch still starting, fails as not sent. A tool's text in a chat
+item is cut at 4 KB, with `truncated` set.
+
+## Approvals
+
+`lib/src/approvals/` holds the Allow? cards (SPEC §10). An agent's pending
+approvals are read from its terminal: one per `command.ask.<id>` the hook
+set, and, for Claude only, its own dialog while hc reports it blocked on a
+permission with no ask, 2 s after it blocked (hc names the action before the
+hook's ask lands). A dialog's id is `dialog:<terminal>:<turn>`. A Codex
+agent blocked on a permission needs you through its screen instead.
+
+`approvals.answer` answers each at most once. Before hc's first snapshot
+reaches the server, as while it starts, it fails as unavailable. The
+request must exist: an answer to one that's gone is expired. Then the first answer writes the
+reply, taken from the moment the write goes to hc (one whose reply is lost
+may have landed, so only hc's refusal frees it, and it stays until hc's
+label for it comes or the approval ends, as it does with its terminal),
+and a later one gets
+`alreadyAnswered` with the first. It is `done`
+once the hook's ack names it, and `expired` when the hook gave up or the ask
+is gone; an ask gone with no ack takes its unconfirmed reply with it. A dialog is answered with Enter or Esc, only while hc still reports
+it blocked at its turn, and its answer goes in `command.dialog.<turn>` before
+the key, so a second answer to that turn finds it; the turn and the
+terminal's chat are checked again after that write, right before the key,
+and a dialog that moved on, or a terminal no longer this server's, gets no
+key, its answer expired. The labels hold the
+state, so a restarted server finds it again.
+
+The server removes an ack once recorded (an answer's once Claude moved on
+from it), a reply whose ask is gone, a dialog's answer once the turn
+changed, and an ask the agent moved past, with its reply: once the agent has
+been out of `blocked` for 2 s with no ack, the request expires, as when an
+answer typed in Claude's TUI kills the hook.
+
+The chat stream sends each card as `approval` and its end as
+`approvalResolved`; Claude's own dialog brings its screen's text, and so does
+`needsAttention`, for any other block.

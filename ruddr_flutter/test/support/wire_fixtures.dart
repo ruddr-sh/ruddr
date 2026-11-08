@@ -1,0 +1,93 @@
+import 'package:command_client/command_client.dart' as wire;
+
+/// The server's envelopes for the backend's tests, in the shell page's own
+/// words.
+
+/// When Retry fix's chat was made.
+final createdAt = DateTime.utc(2026, 11, 6, 13);
+
+/// Retry fix's row as the server lists it, with what [status], [stopped],
+/// [kind] and [approvals] say.
+wire.ChatListRow retryFixRow({
+  String? name = 'Retry fix',
+  wire.AgentKind kind = wire.AgentKind.claude,
+  wire.AgentStatusView? status,
+  wire.AgentStop? stopped,
+  List<wire.ApprovalRequest> approvals = const [],
+  DateTime? latestLineAt,
+  DateTime? latestMessageAt,
+  String? runningCommand,
+}) => wire.ChatListRow(
+  chatId: 1,
+  name: name,
+  avatarSeed: 'aa53',
+  cwd: '/home/you/code/pebble_sync',
+  agentKind: kind,
+  agentId: 't7',
+  status: status,
+  stopped: stopped,
+  pendingApprovals: approvals,
+  latestMessage: 'The push needs your OK, since it goes to a PR branch.',
+  latestMessageAt: latestMessageAt,
+  latestLineAt: latestLineAt,
+  runningCommand: runningCommand,
+  runningSince: runningCommand == null ? null : createdAt,
+  createdAt: createdAt,
+);
+
+/// hc's status of an agent in [state], with its own [word].
+wire.AgentStatusView statusOf(
+  wire.AgentState state, {
+  String? word,
+  String? blockKind,
+  String? message,
+}) => wire.AgentStatusView(
+  state: state,
+  word: word ?? state.name,
+  blockKind: blockKind,
+  message: message,
+  since: DateTime.utc(2026, 11, 6, 15, 28),
+);
+
+/// The push's Allow?, from the hook or from Claude's own dialog.
+wire.ApprovalRequest pushRequest({
+  wire.ApprovalKind kind = wire.ApprovalKind.hook,
+}) => wire.ApprovalRequest(
+  id: 'push',
+  agentId: 't7',
+  kind: kind,
+  tool: 'Bash',
+  summary: 'git push origin fix/sync-retry',
+  requestedAt: DateTime.utc(2026, 11, 6, 14, 30),
+);
+
+/// A transcript item of [kind], as the server pages it.
+wire.ChatItem itemOfKind(
+  wire.ChatItemKind kind, {
+  String? text,
+  String? messageId,
+  String? toolName,
+  String? toolSummary,
+  String? artifactTitle,
+  String? artifactUrl,
+  bool queued = false,
+  String? fromTerminal,
+  String? fromName,
+  int? fromChatId,
+}) => wire.ChatItem(
+  id: 'i-1',
+  kind: kind,
+  messageId: messageId,
+  text: text,
+  truncated: false,
+  toolName: toolName,
+  toolSummary: toolSummary,
+  artifactTitle: artifactTitle,
+  artifactUrl: artifactUrl,
+  running: false,
+  queued: queued,
+  fromTerminal: fromTerminal,
+  fromName: fromName,
+  fromChatId: fromChatId,
+  at: DateTime.utc(2026, 11, 6, 14, 29),
+);

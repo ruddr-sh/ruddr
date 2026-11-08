@@ -1,0 +1,117 @@
+import 'dart:async';
+
+import 'package:command_client/command_client.dart' as wire;
+import 'package:command_flutter/src/backend/server_api.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// A server for the backend's own tests: each stream the backend opens is
+/// one the test drives, each page it reads is one the test set, and each
+/// call it makes stays on record.
+class FakeApi implements ServerApi {
+  /// Each opening of the rail's rows, in order.
+  final lists = <StreamController<wire.ChatListEvent>>[];
+
+  /// Each opening of each chat's stream, in order.
+  final chats = <int, List<StreamController<wire.ChatEvent>>>{};
+
+  /// The page each chat's [page] reads, by where it ends.
+  final pages = <(int, String?), wire.ChatPage>{};
+
+  /// What the backend called, in order, with what it passed.
+  final calls = <List<Object?>>[];
+
+  @override
+  Stream<wire.ChatListEvent> watchList() {
+    final stream = StreamController<wire.ChatListEvent>();
+    lists.add(stream);
+    return stream.stream;
+  }
+
+  @override
+  Stream<wire.ChatEvent> watchChat(int chatId) {
+    final stream = StreamController<wire.ChatEvent>();
+    (chats[chatId] ??= []).add(stream);
+    return stream.stream;
+  }
+
+  @override
+  Future<wire.ChatPage> page(int chatId, {String? before}) async {
+    calls.add(['page', chatId, before]);
+    return pages[(chatId, before)] ?? wire.ChatPage(items: []);
+  }
+
+  @override
+  Future<void> send(String agentId, String text) async =>
+      calls.add(['send', agentId, text]);
+
+  @override
+  Future<void> interrupt(String agentId) async =>
+      calls.add(['interrupt', agentId]);
+
+  @override
+  Future<wire.ApprovalAnswer> answer(
+    String approvalId, {
+    required bool allow,
+  }) async {
+    calls.add(['answer', approvalId, allow]);
+    return wire.ApprovalAnswer(
+      outcome: wire.ApprovalOutcome.done,
+      allow: allow,
+    );
+  }
+
+  @override
+  Future<wire.ScreenView> screen(String agentId) async {
+    calls.add(['screen', agentId]);
+    return wire.ScreenView(
+      text: '⏺ Pushed.',
+      readAt: DateTime.utc(2026, 11, 6, 15, 28, 1),
+    );
+  }
+
+  @override
+  Future<void> keys(String agentId, String key) async =>
+      calls.add(['keys', agentId, key]);
+
+  @override
+  Future<wire.AgentView> launch(wire.LaunchRequest request) async {
+    calls.add([
+      'launch',
+      request.kind,
+      request.cwd,
+      request.task,
+      request.avatarSeed,
+    ]);
+    return wire.AgentView(
+      id: 't9',
+      chatId: 9,
+      kind: request.kind,
+      cwd: request.cwd,
+      live: true,
+      pendingApprovals: [],
+    );
+  }
+
+  /// Sends [event] on the rail's rows opened last, and lets it arrive.
+  Future<void> list(wire.ChatListEvent event) async {
+    lists.last.add(event);
+    await pumpEventQueue();
+  }
+
+  /// Sends [event] on [chatId]'s stream opened last, and lets it arrive.
+  Future<void> tell(int chatId, wire.ChatEvent event) async {
+    chats[chatId]!.last.add(event);
+    await pumpEventQueue();
+  }
+
+  /// Drops every stream open now, as a closed WebSocket does, and lets the
+  /// backend open them again.
+  Future<void> drop() async {
+    for (final stream in [...lists, for (final each in chats.values) ...each]) {
+      if (stream.isClosed) continue;
+      stream.addError(const wire.WebSocketClosedException());
+      await stream.close();
+    }
+    await pumpEventQueue();
+  }
+}

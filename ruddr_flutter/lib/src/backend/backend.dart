@@ -1,0 +1,93 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../model/chat.dart';
+import '../model/thread.dart';
+
+/// What the window reads from the server (SPEC §12.3), behind one interface.
+abstract interface class Backend {
+  /// Every chat: the list now, then the list again after each change.
+  Stream<List<Chat>> watchChats();
+
+  /// A page of [chat]'s thread: its newest, or the one that ends where
+  /// [before] says.
+  Future<ThreadPage> page(ChatId chat, {String? before});
+
+  /// What [chat]'s thread gains and loses from now on, after the messages
+  /// queued now, which no page holds: each new item, each item that changes,
+  /// such as a call whose result came, and each queued message the agent
+  /// took.
+  Stream<ThreadChange> watchThread(ChatId chat);
+
+  /// Sends [text] to [chat]'s agent, straight in even while it works: it
+  /// takes it at its next step (shell.md, *Send as in the TUI*).
+  Future<void> send(ChatId chat, String text);
+
+  /// Presses [chat]'s agent's stop key, which ends its turn: what you queued
+  /// goes in as its next one (SPEC §9.4).
+  Future<void> interrupt(ChatId chat);
+
+  /// Answers [approval], an Allow? of [chat]'s agent: Allow or Deny. The
+  /// first answer counts, from any device; the Allow? leaves the chat once the
+  /// agent took it or it expired (SPEC §10).
+  Future<void> answer(ChatId chat, Approval approval, {required bool allow});
+
+  /// [chat]'s agent's screen as text, and when it was read, for the screen
+  /// view, which asks every second while it is open (SPEC §12.3).
+  Future<ScreenText> screen(ChatId chat);
+
+  /// Presses one [key] in [chat]'s agent's terminal: a character [canPress]
+  /// takes, or `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`,
+  /// `down`, `left`, `right` or `ctrl+c`. Each press comes back on the
+  /// thread as a line.
+  Future<void> keys(ChatId chat, String key);
+
+  /// Starts [kind]'s agent in [folder] with [task] as its first message, in a
+  /// new chat whose avatar is drawn from [seed], and returns that chat.
+  Future<ChatId> launch({
+    required AgentKind kind,
+    required String folder,
+    required String task,
+    required String seed,
+  });
+}
+
+/// The keys that aren't characters, by the name [Backend.keys] takes.
+const namedKeys = {
+  'enter',
+  'esc',
+  'tab',
+  'shift+tab',
+  'backspace',
+  'up',
+  'down',
+  'left',
+  'right',
+  'ctrl+c',
+};
+
+/// The punctuation hc presses as itself; it presses no other (hc 0.1.18).
+const _pressedPunctuation = "-.,/';=[]`\\";
+
+/// Whether [Backend.keys] can press [key]: one of [namedKeys], or a letter,
+/// a digit, a space or the punctuation hc types.
+bool canPress(String key) {
+  if (namedKeys.contains(key)) return true;
+  if (key.length != 1) return false;
+  final code = key.codeUnitAt(0);
+  return (code >= 0x41 && code <= 0x5a) ||
+      (code >= 0x61 && code <= 0x7a) ||
+      (code >= 0x30 && code <= 0x39) ||
+      key == ' ' ||
+      _pressedPunctuation.contains(key);
+}
+
+/// The backend the app runs on, which `main` sets.
+final backendProvider = Provider<Backend>(
+  (ref) => throw UnimplementedError('The app sets its backend at startup.'),
+);
+
+/// Every chat. Until the first list arrives, and while the backend fails,
+/// there are none to show.
+final chatsProvider = StreamProvider<List<Chat>>(
+  (ref) => ref.watch(backendProvider).watchChats(),
+);

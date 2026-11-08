@@ -1,0 +1,26 @@
+### One row of the rail (SPEC §12.3; shell.md, One list by activity and
+### Quiet marks). Read from the transcript's tail and kept in memory only.
+class: ChatListRow
+fields:
+  chatId: int
+  ### The agent's title for the chat (Claude's latest ai-title).
+  name: String?
+  ### The seed its avatar is drawn from (Chat.avatarSeed).
+  avatarSeed: String
+  ### The chat's folder.
+  cwd: String
+  agentKind: AgentKind
+  ### Its agent's hc address while it has one.
+  agentId: String?
+  status: AgentStatusView?
+  stopped: AgentStop?
+  pendingApprovals: List<ApprovalRequest>
+  ### Its latest message, yours or the agent's.
+  latestMessage: String?
+  latestMessageAt: DateTime?
+  ### When the agent last wrote anything to its transcript.
+  latestLineAt: DateTime?
+  ### The tool call running now, as its card names it, and since when.
+  runningCommand: String?
+  runningSince: DateTime?
+  createdAt: DateTime

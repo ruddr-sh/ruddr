@@ -1,0 +1,15 @@
+### What became of an answer (SPEC §10).
+enum: ApprovalOutcome
+serialized: byName
+default: unknown
+values:
+  ### The agent took it: the hook's ack named it, or the dialog's key went in.
+  - done
+  ### Too late: the hook gave up, the ask went, or the dialog moved on.
+  - expired
+  ### Another answer came first; [ApprovalAnswer.allow] is that one.
+  - alreadyAnswered
+  ### The reply is written and the hook hasn't taken it yet; the chat stream
+  ### tells when it does.
+  - answering
+  - unknown

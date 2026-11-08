@@ -1,0 +1,9 @@
+enum: FleetEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - added
+  - changed
+  - removed
+  - unknown

@@ -1,0 +1,11 @@
+### Whether a Claude session runs outside the app, from its record in
+### `~/.claude/sessions/` (SPEC §8.5).
+enum: SessionState
+serialized: byName
+default: unknown
+values:
+  - runningIdle
+  - runningBusy
+  - notRunning
+  ### The records couldn't be read, so the server doesn't guess.
+  - unknown

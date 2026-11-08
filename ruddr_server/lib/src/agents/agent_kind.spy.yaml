@@ -1,0 +1,8 @@
+### Which agent runs in a chat (SPEC §12.2).
+enum: AgentKind
+serialized: byName
+default: unknown
+values:
+  - claude
+  - codex
+  - unknown

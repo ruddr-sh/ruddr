@@ -1,0 +1,731 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/thread.dart';
+import 'open_chat.dart';
+import 'time.dart';
+
+/// A chat's thread as the window holds it: the items read so far, the oldest
+/// first, and which of them arrived while it was open.
+@immutable
+class Thread {
+  const Thread({
+    this.items = const [],
+    this.arrived = const {},
+    this.loaded = false,
+    this.atStart = false,
+    this.loadingOlder = false,
+    this.pages = 0,
+    this.fromQueue = const {},
+    this.taken = const {},
+    this.ended,
+    this.expiry,
+  });
+
+  final List<ThreadItem> items;
+
+  /// The ids of the items that arrived after the newest page, which open in
+  /// at the end.
+  final Set<String> arrived;
+
+  /// Whether the newest page is in.
+  final bool loaded;
+
+  /// Whether the items reach back to the chat's start.
+  final bool atStart;
+
+  final bool loadingOlder;
+
+  /// How many pages were read. Each moves reading on, even one that brought
+  /// nothing new.
+  final int pages;
+
+  /// The queued message that each message the agent took was, by id: it is
+  /// drawn where that one was, and doesn't open in again.
+  final Map<String, String> fromQueue;
+
+  /// The queued messages the agent took whose message hasn't come yet, by id,
+  /// with their text, the oldest first. Each is SPEC §9.4's dequeue, then a
+  /// user line at the turn's end: one event, the message taken at the turn's
+  /// end, whose two entries come in separate changes. One whose message
+  /// hasn't come for 2 s leaves as removed.
+  final Map<String, String> taken;
+
+  /// What the server said when it ended the chat's stream, which ends the
+  /// thread until the chat opens again; null while the stream lasts.
+  final String? ended;
+
+  /// When Claude starts deleting the chat's history, as its stream last said,
+  /// or null before it said.
+  final HistoryExpiry? expiry;
+
+  Thread copyWith({
+    List<ThreadItem>? items,
+    Set<String>? arrived,
+    bool? loaded,
+    bool? atStart,
+    bool? loadingOlder,
+    int? pages,
+    Map<String, String>? fromQueue,
+    Map<String, String>? taken,
+    String? ended,
+    HistoryExpiry? expiry,
+  }) => Thread(
+    items: items ?? this.items,
+    arrived: arrived ?? this.arrived,
+    loaded: loaded ?? this.loaded,
+    atStart: atStart ?? this.atStart,
+    loadingOlder: loadingOlder ?? this.loadingOlder,
+    pages: pages ?? this.pages,
+    fromQueue: fromQueue ?? this.fromQueue,
+    taken: taken ?? this.taken,
+    ended: ended ?? this.ended,
+    expiry: expiry ?? this.expiry,
+  );
+}
+
+/// How long a queued message the agent took waits for its message, which
+/// Claude writes some milliseconds after it took it (SPEC §9.4). One Claude
+/// never writes, such as one you take back into its input, leaves as removed
+/// once this passes, and a message that comes later is a new one.
+const _taking = Duration(seconds: 2);
+
+/// The thread of each open chat: its newest page, then what arrives live,
+/// and older pages as you scroll up to them (SPEC §12.4).
+final threadProvider = NotifierProvider.autoDispose
+    .family<ThreadNotifier, Thread, ChatId>(ThreadNotifier.new);
+
+class ThreadNotifier extends Notifier<Thread> {
+  ThreadNotifier(this.chat);
+
+  final ChatId chat;
+
+  /// Where the page before the oldest read ends.
+  String? _before;
+
+  /// The newest page on its way, read as the thread opens and again after a
+  /// dropped connection or a transcript switch. A later read drops its
+  /// answer.
+  _PageRead? _newest;
+
+  /// The older page on its way. A newest page read drops its answer, and its
+  /// cursor with it, when it begins and when it comes in.
+  _PageRead? _older;
+
+  /// How long each of the queued messages the agent took has left to wait
+  /// for its message, by id.
+  final _waits = <String, Timer>{};
+
+  @override
+  Thread build() {
+    _before = null;
+    _older = null;
+    final backend = ref.watch(backendProvider);
+    final live = backend.watchThread(chat).listen(_arrive, onError: _failed);
+    ref.onDispose(live.cancel);
+    ref.onDispose(_stopWaiting);
+    // The chat's Allow?s and its agent's stops are the window's own pieces
+    // of the thread, kept as long as the window is.
+    ref.listen(
+      attentionsProvider.select((all) => all[chat] ?? const <ThreadItem>[]),
+      (_, pieces) => _attend(pieces),
+    );
+    // An Allow? of the chat's that goes takes the latest line the thread
+    // holds as it goes for its own, which the chat's row can lag behind.
+    listenSelf((_, thread) => _hear(thread.items));
+    // A thread the server ended starts again as its chat opens again, even
+    // while the view it left still holds it as it fades out.
+    ref.listen(openChatIdProvider, (_, open) {
+      if (open == chat && state.ended != null) ref.invalidateSelf();
+    });
+    unawaited(_readNewest(backend, known: const []));
+    return Thread(
+      items: _place(const [], ref.read(attentionsProvider)[chat] ?? const []),
+    );
+  }
+
+  /// Tells the window's Allow?s the time of the latest of [items].
+  void _hear(List<ThreadItem> items) {
+    if (items.isEmpty) return;
+    final latest = items
+        .map((item) => item.at)
+        .reduce((latest, at) => at.isAfter(latest) ? at : latest);
+    ref.read(attentionsProvider.notifier).heard(chat, latest);
+  }
+
+  /// [items] with the window's own [pieces] in place of those they had. An
+  /// Allow? that waits for your answer sits under everything, since what it
+  /// asks about can come after it, and once it went its line stays where the
+  /// card was; each other piece sits where its time puts it.
+  static List<ThreadItem> _place(
+    List<ThreadItem> items,
+    List<ThreadItem> pieces,
+  ) => [
+    ..._merge(
+      [
+        for (final item in items)
+          if (item is! Asked && item is! Stopped) item,
+      ],
+      [
+        for (final piece in pieces)
+          if (piece is! Asked || piece.went) piece,
+      ]..sort((a, b) => _timeOf(a).compareTo(_timeOf(b))),
+    ),
+    for (final piece in pieces)
+      if (piece case Asked(went: false)) piece,
+  ];
+
+  /// When [item] comes among the transcript's items: an Allow? that went,
+  /// when its line does.
+  static DateTime _timeOf(ThreadItem item) => switch (item) {
+    Asked(:final lineAt?) => lineAt,
+    _ => item.at,
+  };
+
+  /// [items] in their order, and each of [others], in theirs, just before the
+  /// first of [items] later than it comes (see [_timeOf]).
+  static List<ThreadItem> _merge(
+    List<ThreadItem> items,
+    List<ThreadItem> others,
+  ) {
+    final merged = <ThreadItem>[];
+    var next = 0;
+    for (final item in items) {
+      while (next < others.length && _timeOf(others[next]).isBefore(item.at)) {
+        merged.add(others[next++]);
+      }
+      merged.add(item);
+    }
+    return [...merged, ...others.skip(next)];
+  }
+
+  /// Whether no page holds [item], so that only the thread keeps it: a
+  /// message you queued, or the line of a key you pressed.
+  static bool _liveOnly(ThreadItem item) =>
+      (item is YourMessage && item.queued) || (item is Notice && item.live);
+
+  /// Takes the chat's pieces as they changed: each that came opens in, once
+  /// the newest page is in.
+  void _attend(List<ThreadItem> pieces) {
+    final known = {for (final item in state.items) item.id};
+    state = state.copyWith(
+      items: _place(state.items, pieces),
+      arrived: {
+        ...state.arrived,
+        if (state.loaded)
+          for (final piece in pieces)
+            if (!known.contains(piece.id)) piece.id,
+      },
+    );
+  }
+
+  /// [items] with each id once (SPEC §12.4): where it first comes, as it
+  /// last comes.
+  static Iterable<ThreadItem> _once(List<ThreadItem> items) =>
+      {for (final item in items) item.id: item}.values;
+
+  void _arrive(ThreadChange change) {
+    if (change.expiry case final expiry?) {
+      state = state.copyWith(expiry: expiry);
+    }
+    if (change.ended case final ended?) {
+      state = state.copyWith(ended: ended);
+      return;
+    }
+    if (change.resync) {
+      _requeue(change.items);
+    } else {
+      _take(change);
+    }
+    if (change.reread) {
+      _dropOlder();
+      unawaited(
+        _readNewest(
+          ref.read(backendProvider),
+          known: [for (final item in state.items) item.id],
+        ),
+      );
+    }
+  }
+
+  /// Reports what ended the chat's stream, such as a chat the server doesn't
+  /// have, and a page that couldn't be read.
+  static void _failed(Object error, StackTrace stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'command',
+        context: ErrorDescription("while following a chat's thread"),
+      ),
+    );
+  }
+
+  /// Takes [queued], every message queued now, in place of those the thread
+  /// had queued: one that isn't among them went while the window couldn't
+  /// hear, and its message, if the agent took it, comes with the newest page.
+  void _requeue(List<ThreadItem> queued) {
+    _stopWaiting();
+    final now = {for (final item in queued) item.id: item};
+    final known = {for (final item in state.items) item.id};
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          if (item is! YourMessage || !item.queued)
+            item
+          else
+            ?now.remove(item.id),
+        ...now.values,
+      ],
+      arrived: {
+        ...state.arrived,
+        if (state.loaded)
+          for (final item in queued)
+            if (!known.contains(item.id)) item.id,
+      },
+      taken: const {},
+    );
+  }
+
+  /// Drops the older page on its way, if one is: its answer, and the cursor
+  /// it brings, may not fit the thread the newest page leaves.
+  void _dropOlder() {
+    if (_older == null) return;
+    _older = null;
+    state = state.copyWith(loadingOlder: false);
+  }
+
+  /// Reads the newest page and takes it in (SPEC §12.4), as the thread opens
+  /// and again after a dropped connection. Its items take the place of what
+  /// the thread had of them, in the page's order: each as the page has it,
+  /// unless the stream brought a newer take, or took it away, while the page
+  /// was on its way. What came while the window couldn't hear opens in, each
+  /// item where its time puts it. All the thread read stays when the page
+  /// reaches what the thread held as the page was asked for, the [known]
+  /// ids in their order, and what it held before the first of them the page
+  /// holds stays before the page, though the stream took that one away
+  /// since. Else the thread starts again from the page, so that scrolling up
+  /// reads what lies between, keeping only what no page holds and what the
+  /// stream brought meanwhile.
+  Future<void> _readNewest(
+    Backend backend, {
+    required List<String> known,
+  }) async {
+    final read = _newest = _PageRead();
+    final ThreadPage page;
+    try {
+      page = await backend.page(chat);
+    } catch (error, stack) {
+      if (ref.mounted && identical(_newest, read)) {
+        _newest = null;
+        _failed(error, stack);
+      }
+      return;
+    }
+    if (!ref.mounted || !identical(_newest, read)) return;
+    _newest = null;
+    _older = null;
+    final heard = read.heard;
+    final held = {for (final item in page.items) item.id};
+    final had = {for (final item in state.items) item.id: item};
+    // The page's items in its order, each as the stream last brought it if
+    // it did while the page was on its way, and none it took away meanwhile.
+    final fresh = [
+      for (final item in _once(page.items))
+        if (!heard.contains(item.id)) item else ?had[item.id],
+    ];
+    final loaded = state.loaded;
+    final reaches = page.before == null || held.any(known.contains);
+    final restarts = loaded && !reaches;
+    // What the thread read before the first item of it the page holds stays
+    // before the page, in its order.
+    final anchor = loaded && reaches ? known.indexWhere(held.contains) : -1;
+    final before = <String>{if (anchor > 0) ...known.take(anchor)};
+    final older = <ThreadItem>[];
+    final rest = <ThreadItem>[];
+    for (final item in state.items) {
+      if (held.contains(item.id)) continue;
+      if (restarts && !_liveOnly(item) && !heard.contains(item.id)) continue;
+      (before.contains(item.id) ? older : rest).add(item);
+    }
+    if (!loaded || restarts) _before = page.before;
+    state = state.copyWith(
+      items: _place([
+        ...older,
+        ..._merge(fresh, rest),
+      ], ref.read(attentionsProvider)[chat] ?? const []),
+      arrived: {
+        ...state.arrived,
+        if (loaded)
+          for (final item in fresh)
+            if (!had.containsKey(item.id)) item.id,
+      },
+      loaded: true,
+      atStart: loaded && reaches
+          ? state.atStart || page.before == null
+          : page.before == null,
+      loadingOlder: false,
+      pages: state.pages + 1,
+    );
+  }
+
+  /// Takes [change] as the live tail brings it.
+  void _take(ThreadChange change) {
+    // A page on its way holds an older take of each of them.
+    final heard = [for (final item in change.items) item.id, ...change.gone];
+    _newest?.heard.addAll(heard);
+    _older?.heard.addAll(heard);
+    final gone = change.gone.toSet();
+    // The queued messages that went, which come again where the agent took
+    // them, in this change or a later one.
+    final taken = <String, String>{
+      ...state.taken,
+      for (final item in state.items)
+        if (item case YourMessage(
+          queued: true,
+          :final id,
+          :final text,
+        ) when gone.contains(id))
+          id: text,
+    };
+    // A queued message the agent took stays queued until its message comes,
+    // which then takes its place.
+    final next = [
+      for (final item in state.items)
+        if (!gone.contains(item.id) || taken.containsKey(item.id)) item,
+    ];
+    final arrived = {...state.arrived};
+    final fromQueue = {...state.fromQueue};
+    for (final item in change.items) {
+      final at = next.indexWhere((old) => old.id == item.id);
+      if (at >= 0) {
+        next[at] = item;
+        continue;
+      }
+      next.add(item);
+      final took = switch (item) {
+        YourMessage(queued: false, :final text) =>
+          taken.entries.where((queued) => queued.value == text).firstOrNull,
+        _ => null,
+      };
+      if (took != null) {
+        taken.remove(took.key);
+        _waits.remove(took.key)?.cancel();
+        next.removeWhere((old) => old.id == took.key);
+        fromQueue[item.id] = took.key;
+      } else if (state.loaded) {
+        arrived.add(item.id);
+      }
+    }
+    // Each the agent took now waits for its message, which a later change
+    // can bring.
+    for (final id in taken.keys) {
+      if (state.taken.containsKey(id)) continue;
+      _waits[id] = Timer(_taking, () => _letGo(id));
+    }
+    state = state.copyWith(
+      // What comes takes its time among the window's own pieces: an Allow?
+      // that waits stays under it.
+      items: _place(next, ref.read(attentionsProvider)[chat] ?? const []),
+      arrived: arrived,
+      fromQueue: fromQueue,
+      taken: taken,
+    );
+  }
+
+  /// Lets the queued message [id] go once its message hasn't come for as
+  /// long as a message the agent took waits: it leaves as removed, and a
+  /// message with its words that comes later is a new one.
+  void _letGo(String id) {
+    _waits.remove(id);
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          if (item.id != id) item,
+      ],
+      taken: {
+        for (final MapEntry(:key, :value) in state.taken.entries)
+          if (key != id) key: value,
+      },
+    );
+  }
+
+  /// Stops each queued message the agent took from waiting, as the thread
+  /// takes the queue anew or goes.
+  void _stopWaiting() {
+    for (final wait in _waits.values) {
+      wait.cancel();
+    }
+    _waits.clear();
+  }
+
+  /// Reads the page before the oldest item, unless the thread reaches the
+  /// chat's start or a page is on its way. One that fails is read again the
+  /// next time, and one that comes after the newest page was read again is
+  /// dropped. The page's items come before the thread's, in the page's
+  /// order, each the thread holds as the thread has it, which the stream
+  /// keeps fresh, and none the stream took away while the page was on its
+  /// way. The lines no page holds that start the thread, kept as the newest
+  /// page started it again, take their time among the page's items.
+  Future<void> loadOlder() async {
+    if (!state.loaded || state.atStart || state.loadingOlder) return;
+    final read = _older = _PageRead();
+    state = state.copyWith(loadingOlder: true);
+    final ThreadPage page;
+    try {
+      page = await ref.read(backendProvider).page(chat, before: _before);
+    } catch (_) {
+      if (ref.mounted && identical(_older, read)) _dropOlder();
+      rethrow;
+    }
+    if (!ref.mounted || !identical(_older, read)) return;
+    _older = null;
+    _before = page.before;
+    final had = {
+      for (final item in state.items)
+        if (item is! Asked && item is! Stopped) item.id: item,
+    };
+    final held = {for (final item in page.items) item.id};
+    final rest = [
+      for (final item in had.values)
+        if (!held.contains(item.id)) item,
+    ];
+    final strays = rest.takeWhile(_liveOnly).length;
+    state = state.copyWith(
+      items: _place([
+        ..._merge([
+          for (final item in _once(page.items))
+            if (had[item.id] case final kept?)
+              kept
+            else if (!read.heard.contains(item.id))
+              item,
+        ], rest.sublist(0, strays)),
+        ...rest.skip(strays),
+      ], ref.read(attentionsProvider)[chat] ?? const []),
+      atStart: page.before == null,
+      loadingOlder: false,
+      pages: state.pages + 1,
+    );
+  }
+}
+
+/// A page on its way, with the ids of the items the stream brought or took
+/// away since it was asked for, whose takes are newer than the page's.
+final class _PageRead {
+  final heard = <String>{};
+}
+
+/// The Allow?s answered from this window, each by its chat and its id. An
+/// answer goes once (SPEC §10): it holds from the press on, before the
+/// server has it, and while its card is built again, as you come back to
+/// its chat or from its screen. Only one that failed is given back.
+final answersProvider = NotifierProvider<Answers, Set<(ChatId, String)>>(
+  Answers.new,
+);
+
+class Answers extends Notifier<Set<(ChatId, String)>> {
+  @override
+  Set<(ChatId, String)> build() => const {};
+
+  /// Takes an answer to [chat]'s Allow? [approval]: false when it has one.
+  bool take(ChatId chat, String approval) {
+    if (state.contains((chat, approval))) return false;
+    state = {...state, (chat, approval)};
+    return true;
+  }
+
+  /// Gives back the answer to [chat]'s Allow? [approval], as when answering
+  /// failed.
+  void release(ChatId chat, String approval) =>
+      state = {...state}..remove((chat, approval));
+}
+
+/// The window's own pieces of each chat's thread: its Allow?s and its
+/// agent's stops, which the transcript doesn't hold (SPEC §10). Each lasts as
+/// long as the window, and one that went stays, as gone, so a chat you come
+/// back to still shows them.
+final attentionsProvider =
+    NotifierProvider<Attentions, Map<ChatId, List<ThreadItem>>>(Attentions.new);
+
+class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
+  /// The id of the stop each chat's agent is in, while it lasts.
+  final _stops = <ChatId, String>{};
+
+  /// How many stops were drawn, which numbers the next.
+  var _made = 0;
+
+  @override
+  Map<ChatId, List<ThreadItem>> build() {
+    ref.listen(chatsProvider, (_, chats) {
+      if (chats.value case final chats?) state = _attend(state, chats);
+    });
+    return switch (ref.read(chatsProvider).value) {
+      final chats? => _attend(const {}, chats),
+      null => const {},
+    };
+  }
+
+  /// [pieces] with [chats]' Allow?s and stops as they are now.
+  Map<ChatId, List<ThreadItem>> _attend(
+    Map<ChatId, List<ThreadItem>> pieces,
+    List<Chat> chats,
+  ) => {
+    for (final chat in chats)
+      if (_piecesOf(pieces[chat.id] ?? const [], chat) case final next
+          when next.isNotEmpty)
+        // A chat whose pieces stay as they were keeps them, so that its
+        // thread hears of no change.
+        chat.id: _same(pieces[chat.id], next) ? pieces[chat.id]! : next,
+  };
+
+  /// Whether [was] and [next] draw the same pieces.
+  static bool _same(List<ThreadItem>? was, List<ThreadItem> next) {
+    if (was == null || was.length != next.length) return false;
+    for (var index = 0; index < next.length; index++) {
+      if (_drawn(was[index]) != _drawn(next[index])) return false;
+    }
+    return true;
+  }
+
+  /// What a piece draws, as a value to compare.
+  static Object _drawn(ThreadItem piece) => switch (piece) {
+    Asked(
+      :final approval,
+      :final went,
+      :final lineAt,
+      :final unansweredSince,
+    ) =>
+      (
+        approval.id,
+        approval.kind,
+        approval.tool,
+        approval.summary,
+        approval.screen,
+        approval.requestedAt,
+        went,
+        lineAt,
+        unansweredSince,
+      ),
+    Stopped(:final id, :final at, :final stop, :final screen, :final went) => (
+      id,
+      at,
+      stop,
+      screen,
+      went,
+    ),
+    _ => piece.id,
+  };
+
+  /// The time of the latest line each chat's thread held, as it last held
+  /// them, which can be ahead of the chat's row.
+  final _heard = <ChatId, DateTime>{};
+
+  /// Takes [at] as the time of the latest line [chat]'s thread holds.
+  void heard(ChatId chat, DateTime at) => _heard[chat] = at;
+
+  /// When the line of [chat]'s Allow? for [approval] comes among its items
+  /// once it went: after all the chat had as it went, as far as its thread
+  /// or its row knows, however far the row lags, so that the line stays
+  /// under the call it asked about; and never before the card came.
+  DateTime _lineAt(Chat chat, Approval approval) => [
+    approval.requestedAt,
+    ?chat.latestAt,
+    ?_heard[chat.id],
+  ].reduce((latest, at) => at.isAfter(latest) ? at : latest);
+
+  /// [items], [chat]'s pieces so far, with its Allow?s and stop as they are
+  /// now: each one that came follows the rest, and each one that went stays,
+  /// as gone.
+  List<ThreadItem> _piecesOf(List<ThreadItem> items, Chat chat) {
+    final now = ref.read(clockProvider).now();
+    final asked = {
+      for (final approval in chat.approvals) approval.id: approval,
+    };
+    // Claude's own dialog stands for the stop it caused.
+    final stopped = chat.stopNeedsYou;
+    final stop = _stops[chat.id];
+    final next = [
+      for (final item in items)
+        switch (item) {
+          Asked(went: false, :final approval, :final unansweredSince) =>
+            switch (asked.remove(approval.id)) {
+              final asking? => Asked(asking, unansweredSince: unansweredSince),
+              // Its line stays where the card was.
+              null => Asked(
+                approval,
+                wentAt: now,
+                lineAt: _lineAt(chat, approval),
+                unansweredSince: unansweredSince,
+              ),
+            },
+          Stopped(went: false) when item.id == stop =>
+            stopped
+                ? Stopped(
+                    id: item.id,
+                    at: item.at,
+                    stop: chat.stop ?? AgentStop.error,
+                    screen: chat.attention,
+                  )
+                : Stopped(
+                    id: item.id,
+                    at: item.at,
+                    stop: item.stop,
+                    screen: item.screen,
+                    went: true,
+                  ),
+          _ => item,
+        },
+    ];
+    if (!stopped) _stops.remove(chat.id);
+    for (final approval in asked.values) {
+      next.add(
+        Asked(
+          approval,
+          unansweredSince: approval.kind == ApprovalKind.dialog
+              ? _unansweredSince(chat.id, next, now)
+              : null,
+        ),
+      );
+    }
+    if (stopped && !_stops.containsKey(chat.id)) {
+      final id = 'stop:${_made++}';
+      _stops[chat.id] = id;
+      next.add(
+        Stopped(
+          id: id,
+          at: chat.since ?? now,
+          stop: chat.stop ?? AgentStop.error,
+          screen: chat.attention,
+        ),
+      );
+    }
+    return next;
+  }
+
+  /// When the hook's Allow? that Claude's own dialog follows was asked: the
+  /// chat's latest, which went within the minute before with no answer from
+  /// you, as the hook gives up and Claude shows its dialog (SPEC §10,
+  /// *Timeout*). Null when there is none, or when you answered it: a dialog
+  /// after your answer is an ask of its own.
+  DateTime? _unansweredSince(
+    ChatId chat,
+    List<ThreadItem> pieces,
+    DateTime now,
+  ) {
+    final hook = pieces.reversed
+        .whereType<Asked>()
+        .where((piece) => piece.approval.kind == ApprovalKind.hook)
+        .firstOrNull;
+    final wentAt = hook?.wentAt;
+    if (hook == null || wentAt == null) return null;
+    if (ref.read(answersProvider).contains((chat, hook.approval.id))) {
+      return null;
+    }
+    if (now.difference(wentAt) > const Duration(minutes: 1)) return null;
+    return hook.approval.requestedAt;
+  }
+}

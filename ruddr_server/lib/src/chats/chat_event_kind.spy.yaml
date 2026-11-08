@@ -1,0 +1,15 @@
+### What a chat stream event tells (SPEC §12.1, §12.4).
+enum: ChatEventKind
+serialized: byName
+default: unknown
+values:
+  - resync
+  - items
+  - status
+  - approval
+  - approvalResolved
+  - turnFinished
+  - transcriptSwitched
+  - needsAttention
+  - historyExpiry
+  - unknown

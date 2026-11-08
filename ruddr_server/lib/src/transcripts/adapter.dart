@@ -1,0 +1,179 @@
+import 'dart:convert';
+
+import '../generated/protocol.dart';
+import 'claude_adapter.dart';
+import 'codex_adapter.dart';
+import 'entry.dart';
+
+/// Reads one agent's transcript lines (SPEC §9.4, §9.5). Each line is at most
+/// one chat item, and the same line always gives the same entry, so pages and
+/// the live tail agree on every id.
+abstract interface class TranscriptAdapter {
+  /// The entry for [line], a whole line without its newline. A line that is
+  /// not JSON is [Skipped].
+  TranscriptEntry parse(String line);
+
+  /// What a line that queues a message, takes one from the queue, or shows
+  /// the queue empty holds, at least one of: a cheap test before [parse].
+  /// Empty for an agent whose transcript has no queue.
+  List<String> get queueHints;
+}
+
+/// The adapter for [kind]'s transcripts.
+TranscriptAdapter adapterFor(AgentKind kind) => switch (kind) {
+  AgentKind.claude => const ClaudeAdapter(),
+  AgentKind.codex => const CodexAdapter(),
+  AgentKind.unknown => const _NoAdapter(),
+};
+
+final class _NoAdapter implements TranscriptAdapter {
+  const _NoAdapter();
+
+  @override
+  TranscriptEntry parse(String line) => const Skipped();
+
+  @override
+  List<String> get queueHints => const [];
+}
+
+/// Decodes [line] as a JSON object, or null.
+Map<String, Object?>? jsonObject(String line) {
+  try {
+    final value = jsonDecode(line);
+    return value is Map<String, Object?> ? value : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// [value] when it is a string; a field of another type reads as absent.
+String? stringOf(Object? value) => value is String ? value : null;
+
+/// The time an entry was written, or the epoch when it has none.
+DateTime entryTime(Object? timestamp) =>
+    (timestamp is String ? DateTime.tryParse(timestamp)?.toUtc() : null) ??
+    DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
+/// A chat item with the flags the adapters rarely set.
+ChatItem chatItem({
+  required String id,
+  required ChatItemKind kind,
+  required DateTime at,
+  String? messageId,
+  String? text,
+  bool truncated = false,
+  String? toolName,
+  String? toolCallId,
+  String? toolSummary,
+  String? artifactUrl,
+  String? artifactTitle,
+  bool running = false,
+  bool queued = false,
+  String? fromTerminal,
+  String? fromName,
+}) => ChatItem(
+  id: id,
+  kind: kind,
+  messageId: messageId,
+  text: text,
+  truncated: truncated,
+  toolName: toolName,
+  toolCallId: toolCallId,
+  toolSummary: toolSummary,
+  artifactUrl: artifactUrl,
+  artifactTitle: artifactTitle,
+  running: running,
+  queued: queued,
+  fromTerminal: fromTerminal,
+  fromName: fromName,
+  at: at,
+);
+
+/// A message another agent sent through hc (SPEC §9.4): the terminal that
+/// sent it, its hc name when it has one, and the text inside the wrapper.
+typedef HcMessage = ({String terminal, String? name, String text});
+
+/// hc's wrapper around what one agent's terminal sends another, the whole
+/// message: `<hc from="t7 review">…</hc>`, or `<hc from="t2">…</hc>` from a
+/// terminal with no name, with any attributes after `from`, such as
+/// `reach`. hc wraps only what a program that reports its status sends.
+final _hcWrapper = RegExp(
+  r'^<hc from="([^\s"]+)(?: ([^\s"]+))?"((?: [a-z_]+="[^"]*")*)>([\s\S]*)</hc>$',
+);
+
+/// [text] as a message from another agent, or null when it isn't one whole
+/// hc wrapper naming its sender: one that goes on after `</hc>`, or whose
+/// `from` is empty, stays yours.
+HcMessage? hcMessageIn(String text) {
+  final match = _hcWrapper.firstMatch(text);
+  if (match == null) return null;
+  return (terminal: match[1]!, name: match[2], text: match[4]!);
+}
+
+/// Claude Code's record of a long paste (2.1.319, over about 800
+/// characters, as hc's every send is a paste): the whole message between
+/// `<pasted_content id="…">` and its closing tag, after a blank line.
+final _pasted = RegExp(
+  r'^\n\n<pasted_content id="([^"]+)">\n([\s\S]*)\n</pasted_content id="\1">\n$',
+);
+
+/// What [text] holds inside Claude's paste record, or null when it isn't
+/// one.
+String? pastedContentOf(String text) => _pasted.firstMatch(text)?[2];
+
+/// A Claude message's text as it was sent: [text] without Claude's paste
+/// record around it. Codex records what was sent as it was (SPEC §9.5).
+String sentText(String text) => pastedContentOf(text) ?? text;
+
+/// The item of a message that went into the agent, [text] as it was sent:
+/// one from another agent ([ChatItemKind.fromAgent], SPEC §9.4), its text
+/// inside hc's wrapper, else yours, as written.
+ChatItem messageItem({
+  required String id,
+  required DateTime at,
+  required String text,
+}) {
+  final from = hcMessageIn(text);
+  if (from == null) {
+    return chatItem(id: id, kind: ChatItemKind.userText, at: at, text: text);
+  }
+  return chatItem(
+    id: id,
+    kind: ChatItemKind.fromAgent,
+    at: at,
+    text: from.text,
+    fromTerminal: from.terminal,
+    fromName: from.name,
+  );
+}
+
+/// The most of a tool's text a chat item carries, in UTF-8 bytes.
+const toolTextLimit = 4096;
+
+/// A tool's text cut to [toolTextLimit] bytes at a character's edge, and
+/// whether it was cut.
+({String text, bool truncated}) toolText(String text) {
+  // A UTF-16 unit is at most three bytes of UTF-8.
+  if (text.length * 3 <= toolTextLimit) return (text: text, truncated: false);
+  final bytes = utf8.encode(text);
+  if (bytes.length <= toolTextLimit) return (text: text, truncated: false);
+  var end = toolTextLimit;
+  while (end > 0 && bytes[end] & 0xC0 == 0x80) {
+    end--;
+  }
+  return (text: utf8.decode(bytes.sublist(0, end)), truncated: true);
+}
+
+/// One line of at most [max] characters: the start of [text]'s first
+/// non-blank line.
+String oneLine(String text, {int max = 200}) {
+  final line = text
+      .split('\n')
+      .map((line) => line.trim())
+      .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+  return line.length <= max ? line : '${line.substring(0, max - 1)}…';
+}
+
+/// [text] without its ANSI escape sequences.
+String withoutAnsi(String text) =>
+    text.replaceAll(RegExp(r'\x1B\[[0-9;?]*[ -/]*[@-~]'), '');

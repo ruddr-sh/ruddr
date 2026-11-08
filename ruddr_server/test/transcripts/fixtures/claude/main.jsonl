@@ -1,0 +1,180 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"type":"file-history-snapshot"}
+{"type":"attachment","uuid":"9a6b50d7-25f6-4df2-badd-c6f604e36947","timestamp":"2026-11-07T06:58:36.149Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"isSidechain":false,"type":"user","message":{"content":"Run `ls command_server/hooks` with the Bash tool, then reply with how many files it lists."},"uuid":"c38a6d7f-dc25-422e-bbc4-9ba3e6a3adc6","timestamp":"2026-11-07T06:58:36.561Z"}
+{"type":"attachment","uuid":"f3c8b13d-5c1e-48ce-ad8f-8dcdbe85b481","timestamp":"2026-11-07T06:58:36.559Z","isSidechain":false,"attachment":{"type":"environment"}}
+{"type":"attachment","uuid":"6e96ab89-6083-419f-b126-eee61b30bf84","timestamp":"2026-11-07T06:58:36.560Z","isSidechain":false,"attachment":{"type":"model"}}
+{"type":"attachment","uuid":"a433bacf-24bc-49e6-a872-7e6418c915f2","timestamp":"2026-11-07T06:58:36.560Z","isSidechain":false,"attachment":{"type":"deferred_tools_delta"}}
+{"type":"attachment","uuid":"d25d010c-fee4-4b4e-b454-2d4c606b3d9f","timestamp":"2026-11-07T06:58:36.560Z","isSidechain":false,"attachment":{"type":"agent_listing_delta"}}
+{"type":"attachment","uuid":"15991903-aac6-4478-8b0b-189c0e15bce7","timestamp":"2026-11-07T06:58:36.560Z","isSidechain":false,"attachment":{"type":"skill_listing"}}
+{"type":"attachment","uuid":"f8ba9bc3-6f96-4009-a5b4-bc4a4bac5203","timestamp":"2026-11-07T06:58:36.560Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"type":"attachment","uuid":"8b19c6d7-352a-4436-8bcd-98e56423162a","timestamp":"2026-11-07T06:58:36.723Z","isSidechain":false,"attachment":{"type":"instructions"}}
+{"type":"attachment","uuid":"58a00d54-a732-4bb0-abab-20de5a339c65","timestamp":"2026-11-07T06:58:36.724Z","isSidechain":false,"attachment":{"type":"session_context"}}
+{"type":"attachment","uuid":"afeec560-7c4f-457c-ad4f-ff02ca624d8c","timestamp":"2026-11-07T06:58:36.724Z","isSidechain":false,"attachment":{"type":"date"}}
+{"type":"attachment","uuid":"e187df1d-bbe0-4fde-be81-e719e2118e5e","timestamp":"2026-11-07T06:58:36.728Z","isSidechain":false,"attachment":{"type":"credential_org"}}
+{"type":"attachment","uuid":"502cedbb-54c9-4526-9971-40da8051d21e","timestamp":"2026-11-07T06:58:36.729Z","isSidechain":false,"attachment":{"type":"remote_session_change"}}
+{"type":"attachment","uuid":"27d3f7cd-380a-4fb0-a573-dc67a625b61e","timestamp":"2026-11-07T06:58:36.731Z","isSidechain":false,"attachment":{"type":"prompt_snapshot"}}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-shape","timestamp":"2026-11-07T06:58:37.083Z"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T06:58:37.083Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"ai-title","aiTitle":"command_server/hooks directory listing"}
+{"type":"tools-used"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8jfifVFBZA52n96Wa5","content":[{"type":"tool_use","id":"toolu_01MiN485AApzjL3CBB4ZhxCr","name":"Bash","input":{"command":"ls command_server/hooks","description":"List files in command_server/hooks"}}]},"type":"assistant","uuid":"05694622-0ccf-4f35-95eb-01256a809c32","timestamp":"2026-11-07T06:58:38.122Z"}
+{"type":"attachment","uuid":"b2540805-37c7-4713-b406-2fc048fb6e07","timestamp":"2026-11-07T06:58:38.163Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"isSidechain":false,"type":"user","message":{"content":[{"tool_use_id":"toolu_01MiN485AApzjL3CBB4ZhxCr","type":"tool_result","content":"README.md\nclaude-settings.json\non-session-start.sh"}]},"uuid":"d2295657-be62-42c0-a670-1890ebe02915","timestamp":"2026-11-07T06:58:38.694Z"}
+{"type":"attachment","uuid":"e4bfb4c4-1735-44ab-8de8-972e27e09667","timestamp":"2026-11-07T06:58:38.692Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"attachment","uuid":"6069c8e2-9726-46ea-a422-9c4007541838","timestamp":"2026-11-07T06:58:38.701Z","isSidechain":false,"attachment":{"type":"prompt_snapshot"}}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"command_server/hooks directory listing"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"attachment","uuid":"a8be42ba-6432-43b7-8ea4-1707aeb19076","timestamp":"2026-11-07T06:58:38.738Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"attachment","uuid":"cb400585-61e0-45cd-b523-b2e0ad80675f","timestamp":"2026-11-07T06:58:38.752Z","isSidechain":false,"attachment":{"type":"deferred_tools_delta"}}
+{"type":"attachment","uuid":"20f78a79-029c-4238-aa6a-c5b3af7dcd66","timestamp":"2026-11-07T06:58:38.754Z","isSidechain":false,"attachment":{"type":"mcp_instructions_delta"}}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T06:58:38.802Z"}
+{"type":"attachment","uuid":"15caa56a-f1e9-4abe-9a36-bd69f69a49b6","timestamp":"2026-11-07T06:58:38.755Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8joawmfw5Wfxfq4HkU","content":[{"type":"text","text":"The directory `command_server/hooks` lists **3 files**: `README.md`, `claude-settings.json`, and `on-session-start.sh`."}]},"type":"assistant","uuid":"33b5b90a-bc9f-4b30-99f3-9a222ac940d2","timestamp":"2026-11-07T06:58:39.697Z"}
+{"type":"attachment","uuid":"67ce4a5c-435c-4087-8419-3238f96511e4","timestamp":"2026-11-07T06:58:39.731Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"system","subtype":"stop_hook_summary","uuid":"ab8ed248-757f-4904-acfb-e04bb31ed67b","timestamp":"2026-11-07T06:58:39.734Z","isSidechain":false}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":3271,"timestamp":"2026-11-07T06:58:39.744Z","uuid":"1c8d1d64-3989-4995-9572-a1abdcb58d49","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"command_server/hooks directory listing"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Also end your reply with the word blue."},"uuid":"d8626c1b-1cbf-4d0f-9b4b-4422df3b8cc5","timestamp":"2026-11-07T06:58:41.115Z"}
+{"type":"attachment","uuid":"7ad39194-f3ac-45a4-bad5-85b1f22ad291","timestamp":"2026-11-07T06:58:41.115Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T06:58:41.194Z"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8jzdDRYvYRaGGnYeAA","content":[{"type":"text","text":"There are 3 files in `command_server/hooks`: `README.md`, `claude-settings.json`, and `on-session-start.sh`.\n\nblue"}]},"type":"assistant","uuid":"90eff70d-8f35-416e-b938-5581f02d4e85","timestamp":"2026-11-07T06:58:42.062Z"}
+{"type":"attachment","uuid":"ff3ac07c-8b24-40f1-b608-ec221ded7792","timestamp":"2026-11-07T06:58:42.095Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"system","subtype":"stop_hook_summary","uuid":"23c1cd70-b631-4332-be9d-91486426dbd0","timestamp":"2026-11-07T06:58:42.097Z","isSidechain":false}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":992,"timestamp":"2026-11-07T06:58:42.100Z","uuid":"f3dc66ff-f80e-4d23-9313-4280b4da6985","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Write a 120-word paragraph about ocean tides."},"uuid":"8f77d73d-b671-4bfa-96a3-91fc5ac4425f","timestamp":"2026-11-07T06:58:45.390Z"}
+{"type":"attachment","uuid":"25acbef0-ff8f-414e-b766-8ad906da564e","timestamp":"2026-11-07T06:58:45.389Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"type":"api-request","timestamp":"2026-11-07T06:58:45.465Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-07T06:58:49.085Z","content":"Reply with one word: second."}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8kKm974dMxAcCKDYfL","content":[{"type":"text","text":"Ocean tides are the rhythmic rise and fall of sea levels, driven mainly by the gravitational pull of the Moon and, to a lesser degree, the Sun. As the Earth rotates, coastlines pass through bulges of water aligned with these bodies, producing high tides roughly twice a day. Because the Moon orbits Earth, tidal timing shifts by about fifty minutes each day. When the Sun and Moon align during new and full moons, their combined pull creates spring tides, which bring unusually high highs and low lows. When they sit at right angles, during the quarter moons, the forces partly cancel, producing gentler neap tides. Local geography matters too: narrow bays, shallow shelves and river mouths can amplify tidal ranges dramatically, while open ocean tides are often only a meter or so. Tides shape coastal ecosystems, supporting intertidal life and influencing navigation, fishing and energy generation."}]},"type":"assistant","uuid":"2b7bab5d-af8d-4ff5-965b-f8d3bf335266","timestamp":"2026-11-07T06:58:50.719Z"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-11-07T06:58:50.813Z"}
+{"type":"attachment","uuid":"da98ea32-39af-4ece-b348-59cddec48364","timestamp":"2026-11-07T06:58:50.762Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"system","subtype":"stop_hook_summary","uuid":"c1707fc0-d923-460b-b234-54f64b83a4c1","timestamp":"2026-11-07T06:58:50.764Z","isSidechain":false}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":5387,"timestamp":"2026-11-07T06:58:50.770Z","uuid":"55ed57ce-3f08-43e2-9381-f78f06ac3baa","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Reply with one word: second."},"uuid":"53ef3f00-27f5-40e5-9892-d7a32df140ca","timestamp":"2026-11-07T06:58:50.856Z"}
+{"type":"attachment","uuid":"301826e9-5693-42da-96d9-0245b7633158","timestamp":"2026-11-07T06:58:50.855Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"type":"api-request","timestamp":"2026-11-07T06:58:50.930Z"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8kXpSfJEGtgWU6sjGA","content":[{"type":"text","text":"second"}]},"type":"assistant","uuid":"ac2f385e-aca4-4e8f-87d0-1a20b5250aa5","timestamp":"2026-11-07T06:58:51.746Z"}
+{"type":"attachment","uuid":"b77f00a4-6d24-4995-81e6-322dac31ea53","timestamp":"2026-11-07T06:58:51.795Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"system","subtype":"stop_hook_summary","uuid":"0c7f8371-35e4-4c72-b12e-3e8a44d52dcb","timestamp":"2026-11-07T06:58:51.798Z","isSidechain":false}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":988,"timestamp":"2026-11-07T06:58:51.804Z","uuid":"2a61e182-55ea-4c14-806c-7c092bc12521","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"command_server/hooks directory listing"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Write a 400-word story about a lighthouse keeper."},"uuid":"c92aa143-6ca0-458e-ad17-626f89be5aef","timestamp":"2026-11-07T06:58:55.142Z"}
+{"type":"attachment","uuid":"44783cb3-efc7-4d16-a971-d7208a563f6d","timestamp":"2026-11-07T06:58:55.141Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"type":"api-request","timestamp":"2026-11-07T06:58:55.223Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-07T06:58:55.990Z","content":"This one goes back to the input."}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-11-07T06:58:56.609Z"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8ksVNcgrJKBZwPWYxM","content":[{"type":"text","text":"The lamp at Cinder Point had not gone dark in forty-one years, and Hollis Vane intended to keep it that way.\n\nHe climbed the spiral stairs each evening at dusk, his knees complaining at every turn, and tr"}]},"type":"assistant","uuid":"393e5106-ef6d-439d-936c-82a7ce0d2e6b","timestamp":"2026-11-07T06:58:56.572Z"}
+{"isSidechain":false,"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]},"uuid":"8f484be0-b538-48b3-8496-134c23b5664f","timestamp":"2026-11-07T06:58:56.583Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"This one goes back to the input."},"uuid":"92054b49-c606-4171-94bf-6d6711dbf1d4","timestamp":"2026-11-07T06:58:56.636Z"}
+{"type":"attachment","uuid":"98968e9a-3a69-4ed8-b8aa-ae27327558d7","timestamp":"2026-11-07T06:58:56.636Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T06:58:56.680Z"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8kzYHPpnjf9jk1ubyv","content":[{"type":"thinking","thinking":""}]},"type":"assistant","uuid":"e1c6978b-e744-40b7-b8cd-db9be670a52f","timestamp":"2026-11-07T06:58:58.142Z"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8kzYHPpnjf9jk1ubyv","content":[{"type":"text","text":"Understood, I've stopped the lighthouse story. Send your revised request when you're ready."}]},"type":"assistant","uuid":"796a819f-59b8-4b0a-b31e-dd4e17f40fa4","timestamp":"2026-11-07T06:58:58.285Z"}
+{"type":"attachment","uuid":"0f30c567-a621-49b4-95ca-492e10385870","timestamp":"2026-11-07T06:58:58.318Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"system","subtype":"stop_hook_summary","uuid":"79798580-90a4-44c8-b0f6-79603aaafc34","timestamp":"2026-11-07T06:58:58.320Z","isSidechain":false}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1712,"timestamp":"2026-11-07T06:58:58.322Z","uuid":"cb65dcfd-2c84-4230-9db3-af1e53056d43","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"/compact"},"uuid":"c30fcf10-0e22-46c4-b0ac-f0631d893533","timestamp":"2026-11-07T06:59:03.118Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"command_server/hooks directory listing"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"tools-used"}
+{"isSidechain":false,"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"manual"},"uuid":"56caf947-a3d0-416a-a5c2-f67632f0d1d3","timestamp":"2026-11-07T06:59:13.455Z"}
+{"isSidechain":false,"type":"user","isCompactSummary":true,"uuid":"0f978da5-8dfc-4f43-82c8-0f73baed74c5","timestamp":"2026-11-07T06:59:13.388Z","message":{"content":"[summary removed by the sanitizer]"}}
+{"type":"user","uuid":"1d468df5-21c9-4f49-875b-8b301cb94937","timestamp":"2026-11-07T06:59:03.125Z","isMeta":true,"isSidechain":false}
+{"type":"user","uuid":"c76b74d8-d6e1-413c-b0b9-36d5656bd669","timestamp":"2026-11-07T06:59:03.125Z","isSidechain":false}
+{"type":"user","uuid":"72b926e4-a812-421d-ad87-c680b6660ec7","timestamp":"2026-11-07T06:59:13.554Z","isSidechain":false}
+{"type":"attachment","uuid":"236a7152-ddeb-4ad6-8d8c-f3160e545ad7","timestamp":"2026-11-07T06:59:13.398Z","isSidechain":false,"attachment":{"type":"file"}}
+{"type":"attachment","uuid":"4760045e-7987-4e3f-b44d-75681ab7fee2","timestamp":"2026-11-07T06:59:13.407Z","isSidechain":false,"attachment":{"type":"deferred_tools_delta"}}
+{"type":"attachment","uuid":"cf04ade5-378e-42c3-95d6-48ba31d446c5","timestamp":"2026-11-07T06:59:13.407Z","isSidechain":false,"attachment":{"type":"agent_listing_delta"}}
+{"type":"attachment","uuid":"245c0868-8d1e-426a-834c-f31a33752e3c","timestamp":"2026-11-07T06:59:13.407Z","isSidechain":false,"attachment":{"type":"skill_listing"}}
+{"type":"attachment","uuid":"a346114f-cc57-4a68-9a57-0532bf2a08c0","timestamp":"2026-11-07T06:59:13.407Z","isSidechain":false,"attachment":{"type":"mcp_instructions_delta"}}
+{"type":"attachment","uuid":"d954142c-1c82-4675-887b-624d1c9f3995","timestamp":"2026-11-07T06:59:13.407Z","isSidechain":false,"attachment":{"type":"environment"}}
+{"type":"attachment","uuid":"3ec30d5f-80a8-4601-8faa-9e744695e96d","timestamp":"2026-11-07T06:59:13.407Z","isSidechain":false,"attachment":{"type":"model"}}
+{"type":"attachment","uuid":"334df782-88b6-44cc-9239-e78d421df751","timestamp":"2026-11-07T06:59:13.418Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"command_server/hooks directory listing"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Reply with one word: after."},"uuid":"ea617180-1523-4013-8a89-74bb10a41f16","timestamp":"2026-11-07T06:59:16.740Z"}
+{"type":"attachment","uuid":"d4e2abae-b09a-4996-acc2-46d1a47340d0","timestamp":"2026-11-07T06:59:16.740Z","isSidechain":false,"attachment":{"type":"total_tokens_reminder"}}
+{"type":"attachment","uuid":"3dd3253a-4650-4ebe-84e0-db8c59e8a97f","timestamp":"2026-11-07T06:59:16.808Z","isSidechain":false,"attachment":{"type":"instructions"}}
+{"type":"attachment","uuid":"975d39e1-cadc-48a6-b7ef-b9923d5f06d2","timestamp":"2026-11-07T06:59:16.808Z","isSidechain":false,"attachment":{"type":"session_context"}}
+{"type":"attachment","uuid":"09efb478-ea65-4a6a-a668-3cbf9812f334","timestamp":"2026-11-07T06:59:16.808Z","isSidechain":false,"attachment":{"type":"date"}}
+{"type":"attachment","uuid":"8ba649bb-ceb4-43e2-b37a-f938f36b0822","timestamp":"2026-11-07T06:59:16.814Z","isSidechain":false,"attachment":{"type":"credential_org"}}
+{"type":"attachment","uuid":"560fa48c-6f41-4f0b-9823-45d7346b0d71","timestamp":"2026-11-07T06:59:16.816Z","isSidechain":false,"attachment":{"type":"remote_session_change"}}
+{"type":"attachment","uuid":"3b0813bf-60fe-438d-a44f-c1b21814184b","timestamp":"2026-11-07T06:59:16.819Z","isSidechain":false,"attachment":{"type":"prompt_snapshot"}}
+{"type":"api-request-shape","timestamp":"2026-11-07T06:59:16.854Z"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T06:59:16.854Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"command_server/hooks directory listing"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"attachment","uuid":"4fe541c7-b239-4393-982d-461ffb67eb13","timestamp":"2026-11-07T06:59:17.694Z","isSidechain":false,"attachment":{"type":"thinking_drop"}}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8ndTpZ3mnHfVhvymLc","content":[{"type":"thinking","thinking":""}]},"type":"assistant","uuid":"f8d9764b-ecbb-4f04-bc3d-482faacf7152","timestamp":"2026-11-07T06:59:17.864Z"}
+{"isSidechain":false,"message":{"id":"msg_011Cgo8ndTpZ3mnHfVhvymLc","content":[{"type":"text","text":"after"}]},"type":"assistant","uuid":"d3790c91-68b6-49e7-b82e-1322543ba820","timestamp":"2026-11-07T06:59:17.879Z"}
+{"type":"attachment","uuid":"07230e39-4839-459e-97e9-6f3b4fcd1cd3","timestamp":"2026-11-07T06:59:17.893Z","isSidechain":false,"attachment":{"type":"prompt_snapshot"}}
+{"type":"attachment","uuid":"8fba5899-1d29-4fc3-b1e6-9f6d2b214954","timestamp":"2026-11-07T06:59:17.918Z","isSidechain":false,"attachment":{"type":"hook_success"}}
+{"type":"system","subtype":"stop_hook_summary","uuid":"e4fa6fab-2fdb-420f-a34a-0ecde64c0f75","timestamp":"2026-11-07T06:59:17.920Z","isSidechain":false}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1191,"timestamp":"2026-11-07T06:59:17.925Z","uuid":"e9963ebb-08a6-4bff-918b-a29f6dec7c2b","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"command_server/hooks directory listing"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"cost-state"}

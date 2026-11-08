@@ -1,0 +1,68 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+
+/// Why an agents call failed.
+enum AgentErrorKind implements _isc.SerializableModel {
+  /// No such agent in the fleet, or no such session in the folder.
+  notFound,
+
+  /// The agent is blocked: hc refuses input until the card is answered.
+  blocked,
+
+  /// The agent's terminal has finished.
+  stopped,
+
+  /// The server cannot reach hc now.
+  unavailable,
+
+  /// The request itself is wrong, such as a folder that doesn't exist.
+  invalid,
+
+  /// The session runs outside the app, or the server can't tell that it
+  /// doesn't (SPEC §8.5).
+  running,
+
+  /// hc refused for another reason, given in the message.
+  failed,
+  unknown;
+
+  static AgentErrorKind fromJson(String name) {
+    switch (name) {
+      case 'notFound':
+        return AgentErrorKind.notFound;
+      case 'blocked':
+        return AgentErrorKind.blocked;
+      case 'stopped':
+        return AgentErrorKind.stopped;
+      case 'unavailable':
+        return AgentErrorKind.unavailable;
+      case 'invalid':
+        return AgentErrorKind.invalid;
+      case 'running':
+        return AgentErrorKind.running;
+      case 'failed':
+        return AgentErrorKind.failed;
+      case 'unknown':
+        return AgentErrorKind.unknown;
+      default:
+        return AgentErrorKind.unknown;
+    }
+  }
+
+  @override
+  String toJson() => name;
+
+  @override
+  String toString() => name;
+}

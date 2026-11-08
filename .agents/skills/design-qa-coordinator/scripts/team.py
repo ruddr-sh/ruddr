@@ -3,12 +3,13 @@
 
 Usage:
   team.py start <role> <agent> <first message>
-  team.py send <role> <message>
+  team.py send [--fyi] <role> <message>
   team.py mail <role>
   team.py await [minutes, default 30]
   team.py status
   team.py rest <role>
   team.py land <role> <patch> <commit message> [--tests <role> <patch>] [--reviewed <sha256>]
+               [--with <role> <patch> [--tests <role> <patch>] [--reviewed <sha256>]]...
   team.py stop <role>
 
 Agents: opus-max, opus-xhigh, astra and terra (AGENTS below).
@@ -20,7 +21,8 @@ coordinator's, outlives it, and joins the coordinator's herdr space.
 
 `send` types one line into a member with `hc send`. It refuses a blocked member,
 whose screen needs reading first, and a working Codex member, which may not take
-a line mid-turn.
+a line mid-turn. With `--fyi` the line asks for no work, so a turn that ends
+without mail after it is no stall.
 
 `mail` is the member's: it checks `.fidelity/mail/<role>.md` and sends its text
 to the coordinator with `hc send`. The file stays whether or not the send gets
@@ -36,9 +38,12 @@ the coordinator.
 `land` stages exactly a member's unit patch, commits and pushes it, then sends
 the member `committed <unit> as <sha>`. `--tests` takes the unit's tests from a
 second member's patch, in place of the first patch's, and that member gets the
-line too. It refuses a patch written after its member's last mail, a first patch
-whose sha256 does not start with `--reviewed`, a test patch that changes anything
-but tests, and an index that already holds staged changes.
+line too. `--with` adds another member's unit to the same commit, for units
+that pass their gate only together, such as a server unit that adds a kind and
+the app unit that reads it; `--tests` and `--reviewed` belong to the unit named
+before them. It refuses a patch written after its member's last mail, a patch
+whose sha256 does not start with its `--reviewed`, a test patch that changes
+anything but tests, and an index that already holds staged changes.
 
 `rest` sends `/compact` to a member that isn't working. `stop` kills and removes
 a member's terminal once its role is done for the branch.
@@ -153,6 +158,7 @@ def start(role, agent, message):
     argv += ['/bin/bash', '-lic', 'exec "$0" "$@"', *command, message]
     launched = json.loads(hc(*argv).stdout)
 
+    name_tab(launched['address'], role)
     roster['coordinator'] = coordinator
     roster['members'][role] = {
         'address': launched['address'],
@@ -166,7 +172,37 @@ def start(role, agent, message):
     print(f'{role} started as {launched["address"]} ({agent})')
 
 
-def send(role, message):
+def herdr_app():
+    """The herdr app's CLI, when the owner runs it: on PATH, or Windows' install seen from WSL."""
+    import glob
+    import shutil
+    found = shutil.which('kestrel-app')
+    if found:
+        return found
+    installs = glob.glob('/mnt/c/Users/*/AppData/Local/Programs/kestrel-app/kestrel-app.exe')
+    return installs[0] if installs else None
+
+
+def name_tab(address, role):
+    """Names the herdr tab that shows the member after its role. Best effort: herdr may be closed."""
+    app = herdr_app()
+    if not app:
+        return
+    for _ in range(10):
+        listed = subprocess.run([app, 'ls'], capture_output=True, text=True)
+        try:
+            spaces = json.loads(listed.stdout.replace('\r', '')).get('spaces', [])
+        except json.JSONDecodeError:
+            return
+        for space in spaces:
+            for tab in space.get('tabs', []):
+                if any(t.get('terminal', '').endswith('/' + address) for t in tab.get('terminals', [])):
+                    subprocess.run([app, 'do', 'tab.rename', '--id', tab['id'], '--name', role], capture_output=True)
+                    return
+        time.sleep(0.5)
+
+
+def send(role, message, fyi=False):
     roster = load()
     found = member(roster, role)
     record = terminal(found['address'])
@@ -181,6 +217,7 @@ def send(role, message):
     found['line'] = time.time()
     found['turn'] = sent.get('turn', record.get('turn', 0))
     found['seen'] = max(found.get('seen', 0.0), mail_time(role))
+    found['fyi'] = fyi
     save(roster)
     note = ', mid-turn: it reads it at its next step' if state == 'working' else ''
     print(f'sent to {role}{note}')
@@ -226,7 +263,7 @@ def news(roster):
         if state == 'error':
             return 2, f'{role} reports an error ({message or "no message"}): read its screen'
         if state in ('done', 'idle') and record.get('turn', 0) > found.get('turn', 0) \
-                and arrived < found.get('line', 0.0):
+                and arrived < found.get('line', 0.0) and not found.get('fyi'):
             found['turn'] = record.get('turn', 0)
             save(roster)
             return 6, f'{role} ended a turn without mail: read `hc read --lines 40 {found["address"]}`'
@@ -235,6 +272,13 @@ def news(roster):
 
 def await_mail(minutes):
     deadline = time.time() + minutes * 60
+    here = os.environ.get('HC_TERMINAL_ID')
+    roster = load()
+    if here and roster.get('coordinator') != here:
+        # The coordinator moved to another terminal, such as a chat of the
+        # app's: the members' mail lines reach it there from now on.
+        roster['coordinator'] = here
+        save(roster)
     while True:
         roster = load()
         if not roster['members']:
@@ -285,7 +329,11 @@ def rest(role):
     state, _ = status_of(terminal(found['address']))
     if state in ('working', 'blocked'):
         fail(f'{role} is {state}; rest it once its turn ends')
-    hc('send', found['address'], '/compact')
+    # Typed key by key: a send from an agent's terminal reaches the member as a
+    # message, which Claude Code doesn't run as a command.
+    hc('keys', found['address'], *'/compact')
+    time.sleep(1)
+    hc('keys', found['address'], 'enter')
     found['line'] = time.time()
     save(roster)
     print(f'{role} compacts now; name its role file and task file in your next line to it')
@@ -322,66 +370,83 @@ def is_test(name):
     return 'test' in parts or 'integration_test' in parts or name.endswith('_test.dart')
 
 
-def land(role, patch, message, reviewed=None, tests=None):
-    """Commits exactly a member's gated unit, pushes it and tells the members.
+def land(units, message):
+    """Commits exactly the members' gated units as one commit, pushes it and
+    tells the members.
 
-    Each patch must be the one its member reported: a patch written after its
-    member's last mail was changed after the gate. With `reviewed`, the first
-    patch's sha256 must start with the hash the review passed. With `tests`, the
-    commit takes every test file from a second member's patch, which may hold
-    nothing else, and none from the first. Nothing is sent when a step fails.
+    Each unit is a member's patch. Several land as one commit when none passes
+    its gate alone, such as a server unit that adds a kind and the app unit that
+    reads it. Each patch must be the one its member reported: a patch written
+    after its member's last mail was changed after the gate. With `reviewed`, a
+    unit's sha256 must start with the hash its review passed. With `tests`, the
+    commit takes every test file of that unit from a second member's patch,
+    which may hold nothing else, and none from the unit's own. Nothing is sent
+    when a step fails.
     """
     roster = load()
-    patches = [(role, patch)] + ([tests] if tests else [])
-    addresses = [member(roster, author)['address'] for author, _ in patches]
-    for author, reported in patches:
+    # Who gets the line: each unit's author goes on to its next unit, and each
+    # tests' author has nothing to do.
+    recipients = []
+    for unit in units:
+        recipients.append((unit['role'], unit['patch'], False))
+        if unit.get('tests'):
+            recipients.append((*unit['tests'], True))
+    addresses = [member(roster, author)['address'] for author, _, _ in recipients]
+    for author, reported, _ in recipients:
         path = Path(reported)
         if not path.is_file():
             fail(f'no patch at {reported}')
         if not mail_path(author).exists() or path.stat().st_mtime > mail_time(author):
             fail(f'{reported} changed after {author}\'s last mail; land only the patch it reported')
-    path = Path(patch).resolve()
-    unit = path.stem.upper()
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if reviewed is None:
-        print(f'{patch}: sha256 {digest[:16]}, not checked against a review')
-    elif len(reviewed) < 8 or not digest.startswith(reviewed.lower()):
-        fail(f'{patch} has sha256 {digest[:16]}, not the reviewed {reviewed}; land what passed, or check the '
-             'change since the review yourself and land without --reviewed')
-    replaced = []
-    if tests:
-        outside = [name for name in touched(tests[1]) if not is_test(name)]
-        if outside:
-            fail(f'{tests[1]} changes more than tests: {", ".join(outside)}')
-        replaced = [name for name in touched(patch) if is_test(name)]
+    plans = []
+    for unit in units:
+        patch, reviewed, tests = unit['patch'], unit.get('reviewed'), unit.get('tests')
+        path = Path(patch).resolve()
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if reviewed is None:
+            print(f'{patch}: sha256 {digest[:16]}, not checked against a review')
+        elif len(reviewed) < 8 or not digest.startswith(reviewed.lower()):
+            fail(f'{patch} has sha256 {digest[:16]}, not the reviewed {reviewed}; land what passed, or check the '
+                 'change since the review yourself and land without --reviewed')
+        replaced = []
+        if tests:
+            outside = [name for name in touched(tests[1]) if not is_test(name)]
+            if outside:
+                fail(f'{tests[1]} changes more than tests: {", ".join(outside)}')
+            replaced = [name for name in touched(patch) if is_test(name)]
+        plans.append((patch, path, tests, replaced))
     if git('diff', '--cached', '--quiet').returncode:
-        fail('the index holds staged changes; land stages only the unit, so commit or unstage them first')
+        fail('the index holds staged changes; land stages only the units, so commit or unstage them first')
 
-    applied = git('apply', '--cached', *(f'--exclude={name}' for name in replaced), str(path))
-    if applied.returncode:
-        fail(f'{patch} does not apply to HEAD: {applied.stderr.strip()}')
-    if tests:
-        applied = git('apply', '--cached', str(Path(tests[1]).resolve()))
+    for patch, path, tests, replaced in plans:
+        applied = git('apply', '--cached', *(f'--exclude={name}' for name in replaced), str(path))
         if applied.returncode:
             git('reset', '--quiet')
-            fail(f'{tests[1]} does not apply to HEAD, and the index is unstaged again: {applied.stderr.strip()}')
-        print(f'{tests[1]}: the unit\'s tests, in place of the {len(replaced)} test files in {patch}')
+            fail(f'{patch} does not apply to HEAD, and the index is unstaged again: {applied.stderr.strip()}')
+        if tests:
+            applied = git('apply', '--cached', str(Path(tests[1]).resolve()))
+            if applied.returncode:
+                git('reset', '--quiet')
+                fail(f'{tests[1]} does not apply to HEAD, and the index is unstaged again: {applied.stderr.strip()}')
+            print(f'{tests[1]}: the unit\'s tests, in place of the {len(replaced)} test files in {patch}')
     committed = git('commit', '--quiet', '--message', message)
     if committed.returncode:
         git('reset', '--quiet')
         fail(f'the commit failed and the index is unstaged again: {(committed.stderr or committed.stdout).strip()}')
     sha = git('rev-parse', '--short', 'HEAD').stdout.strip()
     print(git('show', '--stat', '--format=%h %s (parent %p)', 'HEAD').stdout.rstrip(), flush=True)
+    names = ' and '.join(Path(unit['patch']).stem.upper() for unit in units)
 
     pushed = git('push', '--quiet')
     if pushed.returncode:
         reason = '\n'.join(line for line in pushed.stderr.splitlines() if not line.startswith('hint:'))
         fail(f'{sha} is committed but the push failed: {reason.strip()}\n'
-             f'push it, then send {" and ".join(author for author, _ in patches)} "committed {unit} as {sha}"')
+             f'push it, then send {" and ".join(author for author, _, _ in recipients)} '
+             f'"committed {names} as {sha}"')
 
     undelivered = 0
-    for (author, _), address in zip(patches, addresses):
-        result = hc('send', address, f'committed {unit} as {sha}', check=False)
+    for (author, _, fyi), address in zip(recipients, addresses):
+        result = hc('send', address, f'committed {names} as {sha}', check=False)
         if result.returncode:
             print(f'{author} did not take the line: {(result.stderr or result.stdout).strip()}', file=sys.stderr)
             undelivered += 1
@@ -389,29 +454,36 @@ def land(role, patch, message, reviewed=None, tests=None):
         found = roster['members'][author]
         found['line'] = time.time()
         found['seen'] = max(found.get('seen', 0.0), mail_time(author))
+        found['fyi'] = fyi
     save(roster)
     if undelivered:
         sys.exit(1)
 
 
-def land_options(options):
-    parsed = {}
+def land_units(role, patch, options):
+    """The units a land names: its first, then one per `--with`. `--reviewed`
+    and `--tests` belong to the unit named before them."""
+    units = [{'role': role, 'patch': patch}]
     while options:
         match options:
             case ['--reviewed', reviewed, *options]:
-                parsed['reviewed'] = reviewed
-            case ['--tests', role, patch, *options]:
-                parsed['tests'] = (role, patch)
+                units[-1]['reviewed'] = reviewed
+            case ['--tests', author, tests, *options]:
+                units[-1]['tests'] = (author, tests)
+            case ['--with', author, unit, *options]:
+                units.append({'role': author, 'patch': unit})
             case _:
                 print(__doc__, file=sys.stderr)
                 sys.exit(64)
-    return parsed
+    return units
 
 
 def main(args):
     match args:
         case ['start', role, agent, message]:
             start(role, agent, message)
+        case ['send', '--fyi', role, message]:
+            send(role, message, fyi=True)
         case ['send', role, message]:
             send(role, message)
         case ['mail', role]:
@@ -425,7 +497,7 @@ def main(args):
         case ['rest', role]:
             rest(role)
         case ['land', role, patch, message, *options]:
-            land(role, patch, message, **land_options(options))
+            land(land_units(role, patch, options), message)
         case ['stop', role]:
             stop(role)
         case _:

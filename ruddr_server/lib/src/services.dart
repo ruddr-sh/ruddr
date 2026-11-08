@@ -1,0 +1,51 @@
+import 'agents/agent_service.dart';
+import 'approvals/approval_service.dart';
+import 'chats/chat_list.dart';
+import 'chats/chat_streams.dart';
+import 'transcripts/transcript_service.dart';
+
+/// The services the endpoints share, set up by `run` (lib/server.dart), or
+/// by a test.
+abstract final class CommandServices {
+  static AgentService? _agents;
+
+  /// The agents. Throws [StateError] before `run` set it up.
+  static AgentService get agents =>
+      _agents ?? (throw StateError('the agent service is not running'));
+
+  static set agents(AgentService? service) => _agents = service;
+
+  static TranscriptService? _transcripts;
+
+  /// The chats' transcripts. Throws [StateError] before `run` set it up.
+  static TranscriptService get transcripts =>
+      _transcripts ??
+      (throw StateError('the transcript service is not running'));
+
+  static set transcripts(TranscriptService? service) => _transcripts = service;
+
+  static ChatStreams? _chats;
+
+  /// The chats' pages and live streams. Throws [StateError] before `run`
+  /// set it up.
+  static ChatStreams get chats =>
+      _chats ?? (throw StateError('the chat streams are not running'));
+
+  static set chats(ChatStreams? service) => _chats = service;
+
+  static ChatList? _chatList;
+
+  /// The rail's rows. Throws [StateError] before `run` set it up.
+  static ChatList get chatList =>
+      _chatList ?? (throw StateError('the chat list is not running'));
+
+  static set chatList(ChatList? service) => _chatList = service;
+
+  static ApprovalService? _approvals;
+
+  /// The approvals' answers. Throws [StateError] before `run` set it up.
+  static ApprovalService get approvals =>
+      _approvals ?? (throw StateError('the approval service is not running'));
+
+  static set approvals(ApprovalService? service) => _approvals = service;
+}

@@ -1,0 +1,34 @@
+### One item of a chat, from one transcript line (SPEC §9, §12.2).
+class: ChatItem
+fields:
+  ### Stable across pages and the live tail: Claude's entry uuid (or a
+  ### queued message's delivery id), Codex's item or call id. An item only
+  ### the live tail brings has an id starting with `live:` (SPEC §12.3).
+  id: String
+  kind: ChatItemKind
+  ### Groups the blocks of one assistant message.
+  messageId: String?
+  ### A tool's text is cut at 4 KB, and [truncated] says so.
+  text: String?
+  truncated: bool
+  toolName: String?
+  ### Pairs a call with its result.
+  toolCallId: String?
+  toolSummary: String?
+  artifactUrl: String?
+  artifactTitle: String?
+  ### A call with no result in what the server read after it. A later
+  ### result with the same toolCallId ends it.
+  running: bool
+  ### A message you sent mid-turn that the agent hasn't taken yet: live
+  ### only, never on a page. Its id starts with `live:q:`.
+  queued: bool
+  ### A message from another agent ([ChatItemKind.fromAgent]): the hc
+  ### terminal that sent it, as hc wraps it (`t7`).
+  fromTerminal: String?
+  ### That terminal's hc name, when it has one.
+  fromName: String?
+  ### The chat whose agent ran in that terminal, when it was one of the
+  ### app's.
+  fromChatId: int?
+  at: DateTime

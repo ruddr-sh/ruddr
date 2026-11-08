@@ -1,0 +1,67 @@
+import 'package:flutter/material.dart';
+
+/// Every duration the app moves for, and its one curve
+/// (`docs/features/motion.md`).
+///
+/// No widget writes a duration or a curve of its own: each reads
+/// [Motion.of], so the system's reduced motion reaches every transition.
+@immutable
+class Motion {
+  const Motion._(this._instant);
+
+  /// Motion as motion.md sets it.
+  static const full = Motion._(false);
+
+  /// Reduced motion: every transition reaches its end at once.
+  static const instant = Motion._(true);
+
+  /// The motion of [context]: [instant] while the system asks for no
+  /// animations (Windows' animation effects off, Android's Remove animations
+  /// on), [full] otherwise.
+  static Motion of(BuildContext context) {
+    return MediaQuery.disableAnimationsOf(context) ? instant : full;
+  }
+
+  /// The one curve, easing out: app.css's `--ease`, `cubic-bezier(.2, 0, 0, 1)`.
+  static const Curve curve = Easing.standard;
+
+  /// The one curve for what runs backward, such as a fold or a fade out, so it
+  /// eases out too.
+  static const Curve reverseCurve = FlippedCurve(curve);
+
+  /// [parent] on the one curve both ways. Its owner disposes it.
+  static CurvedAnimation curved(Animation<double> parent) {
+    return CurvedAnimation(
+      parent: parent,
+      curve: curve,
+      reverseCurve: reverseCurve,
+    );
+  }
+
+  final bool _instant;
+
+  /// A small change of state: a hover, a fill, a colour.
+  Duration get short => _of(160);
+
+  /// The step between [short] and [long].
+  Duration get medium => _of(220);
+
+  /// What travels across the window.
+  Duration get long => _of(280);
+
+  /// A working agent's avatar rising, then falling as long again (app.css's
+  /// `av-bob`). With the composer's caret, the only loops motion.md allows.
+  Duration get bob => _of(1400);
+
+  /// One round of a working agent's glance aside and back (app.css's
+  /// `av-look`).
+  Duration get look => _of(6000);
+
+  /// The loops' curve, app.css's `ease-in-out`: a loop has no end to ease
+  /// out to.
+  static const Curve loopCurve = Curves.easeInOut;
+
+  Duration _of(int milliseconds) {
+    return _instant ? Duration.zero : Duration(milliseconds: milliseconds);
+  }
+}

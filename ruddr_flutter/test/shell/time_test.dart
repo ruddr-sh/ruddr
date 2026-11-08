@@ -1,0 +1,363 @@
+import 'package:command_flutter/src/shell/time.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('Given a message older than yesterday in the current year, '
+      'when the rail asks when its label next changes, '
+      'then that wakeup changes the displayed date.', () {
+    final at = DateTime(2026, 11, 1);
+    final now = DateTime(2026, 11, 6, 23, 59, 50);
+
+    final changes = whenLabelChanges(at, now);
+
+    expect(whenLabel(at, changes!), isNot(whenLabel(at, now)));
+  });
+
+  test('Given a message that came 30 seconds ago, '
+      'when the rail says when it came, '
+      'then it says now.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = whenLabel(DateTime(2026, 11, 6, 14, 31, 10), now);
+
+    expect(label, 'now');
+  });
+
+  test('Given a message that came earlier today, '
+      'when the rail says when it came, '
+      'then it gives the time on a 24-hour clock.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = whenLabel(DateTime(2026, 11, 6, 9, 5), now);
+
+    expect(label, '09:05');
+  });
+
+  test('Given a message that came yesterday, '
+      'when the rail says when it came, '
+      'then it says Yesterday.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = whenLabel(DateTime(2026, 11, 5, 23, 59), now);
+
+    expect(label, 'Yesterday');
+  });
+
+  test('Given a message that came earlier this year, '
+      'when the rail says when it came, '
+      'then it gives the month and day.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = whenLabel(DateTime(2026, 11, 4, 18, 40), now);
+
+    expect(label, 'Nov 4');
+  });
+
+  test('Given a message that came in another year, '
+      'when the rail says when it came, '
+      'then it gives the year too.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = whenLabel(DateTime(2025, 12, 30, 8), now);
+
+    expect(label, 'Dec 30, 2025');
+  });
+
+  test('Given a message that came 30 seconds ago, '
+      'when the rail asks when its label changes, '
+      'then it is the end of the message\'s first minute.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final changes = whenLabelChanges(DateTime(2026, 11, 6, 14, 31, 10), now);
+
+    expect(changes, DateTime(2026, 11, 6, 14, 32, 10));
+  });
+
+  test('Given a message that came earlier today, '
+      'when the rail asks when its label changes, '
+      'then it is midnight.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final changes = whenLabelChanges(DateTime(2026, 11, 6, 9, 5), now);
+
+    expect(changes, DateTime(2026, 11, 7));
+  });
+
+  test('Given a message that came 30 seconds ago, '
+      'when its bubble says when it came, '
+      'then it gives the time on a 24-hour clock.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = stampLabel(DateTime(2026, 11, 6, 14, 31, 10), now);
+
+    expect(label, '14:31');
+  });
+
+  test('Given a message that came yesterday, '
+      'when its bubble asks when its label changes, '
+      'then it is midnight.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final changes = stampLabelChanges(DateTime(2026, 11, 5, 9, 5), now);
+
+    expect(changes, DateTime(2026, 11, 7));
+  });
+
+  test('Given a message that came earlier this year, '
+      'when its bubble asks when its label changes, '
+      'then it is New Year\'s Day, when the date takes the year.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final changes = stampLabelChanges(DateTime(2026, 11, 1, 9, 5), now);
+
+    expect(changes, DateTime(2027));
+  });
+
+  test('Given a message that came in another year, '
+      'when its bubble asks when its label changes, '
+      'then it never does.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final changes = stampLabelChanges(DateTime(2025, 12, 30, 8), now);
+
+    expect(changes, isNull);
+  });
+
+  test('Given an Allow? asked 30 seconds ago, '
+      'when Needs you says how long it has waited, '
+      'then it says now.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = waitLabel(DateTime(2026, 11, 6, 14, 31, 10), now);
+
+    expect(label, 'now');
+  });
+
+  test('Given an Allow? asked six minutes ago, '
+      'when Needs you says how long it has waited, '
+      'then it says 6 min.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = waitLabel(DateTime(2026, 11, 6, 14, 25, 10), now);
+
+    expect(label, '6 min');
+  });
+
+  test('Given an Allow? asked two and a half hours ago, '
+      'when Needs you says how long it has waited, '
+      'then it says 2 h.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = waitLabel(DateTime(2026, 11, 6, 12, 1, 40), now);
+
+    expect(label, '2 h');
+  });
+
+  test('Given an Allow? asked three days ago, '
+      'when Needs you says how long it has waited, '
+      'then it says 3 d.', () {
+    final now = DateTime(2026, 11, 6, 14, 31, 40);
+
+    final label = waitLabel(DateTime(2026, 11, 3, 14, 31, 40), now);
+
+    expect(label, '3 d');
+  });
+
+  test('Given a span of 20 seconds, '
+      'when a line says how long it was, '
+      'then it says 1 min.', () {
+    final label = spanLabel(const Duration(seconds: 20));
+
+    expect(label, '1 min');
+  });
+
+  test('Given an Allow? that has waited 6 minutes and 30 seconds, '
+      'when Needs you asks when its label next changes, '
+      'then it is at 7 minutes.', () {
+    final at = DateTime(2026, 11, 6, 14, 25);
+
+    final changes = waitLabelChanges(at, DateTime(2026, 11, 6, 14, 31, 30));
+
+    expect(changes, DateTime(2026, 11, 6, 14, 32));
+  });
+
+  test('Given an Allow? that has waited 2 hours and 10 minutes, '
+      'when Needs you asks when its label next changes, '
+      'then it is at 3 hours.', () {
+    final at = DateTime(2026, 11, 6, 12);
+
+    final changes = waitLabelChanges(at, DateTime(2026, 11, 6, 14, 10));
+
+    expect(changes, DateTime(2026, 11, 6, 15));
+  });
+
+  test('Given an Allow? asked a little after now, as another clock had it, '
+      'when Needs you asks when its label next changes, '
+      'then it is a minute after it was asked.', () {
+    final at = DateTime(2026, 11, 6, 14, 31, 50);
+
+    final changes = waitLabelChanges(at, DateTime(2026, 11, 6, 14, 31, 40));
+
+    expect(changes, DateTime(2026, 11, 6, 14, 32, 50));
+  });
+
+  test('Given a screen read 4.5 seconds ago, '
+      'when the screen view says how long ago it was read, '
+      'then it says 4 s ago.', () {
+    final label = agoLabel(
+      DateTime(2026, 11, 6, 15, 28),
+      DateTime(2026, 11, 6, 15, 28, 4, 500),
+    );
+
+    expect(label, '4 s ago');
+  });
+
+  test('Given a screen read half a second ago, '
+      'when the screen view says how long ago it was read, '
+      'then it says 1 s ago.', () {
+    final label = agoLabel(
+      DateTime(2026, 11, 6, 15, 28),
+      DateTime(2026, 11, 6, 15, 28, 0, 500),
+    );
+
+    expect(label, '1 s ago');
+  });
+
+  test('Given a screen read 4.5 seconds ago, '
+      'when the screen view asks when its age next changes, '
+      'then it is 5 seconds after the read.', () {
+    final at = DateTime(2026, 11, 6, 15, 28);
+
+    final changes = agoLabelChanges(at, DateTime(2026, 11, 6, 15, 28, 4, 500));
+
+    expect(changes, DateTime(2026, 11, 6, 15, 28, 5));
+  });
+
+  test('Given a screen read a little after now, as the server\'s clock had it, '
+      'when the screen view asks when its age next changes, '
+      'then it is 2 seconds after the read, as it says 1 s until then.', () {
+    final at = DateTime(2026, 11, 6, 15, 28, 3);
+
+    final changes = agoLabelChanges(at, DateTime(2026, 11, 6, 15, 28));
+
+    expect(changes, DateTime(2026, 11, 6, 15, 28, 5));
+  });
+
+  test('Given Claude deletes a chat\'s history twelve days from now, '
+      'when its thread says so, '
+      'then it says from Dec 2, in 12 days.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 2, 9, 40),
+      DateTime(2026, 11, 20, 15, 28),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Dec 2, in 12 days");
+  });
+
+  test('Given Claude deletes a chat\'s history tomorrow, '
+      'when its thread says so, '
+      'then it says in 1 day.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 2, 9, 40),
+      DateTime(2026, 12, 1, 23, 50),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Dec 2, in 1 day");
+  });
+
+  test('Given Claude deletes a chat\'s history later today, '
+      'when its thread says so, '
+      'then it says today.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 2, 9, 40),
+      DateTime(2026, 12, 2, 0, 10),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Dec 2, today");
+  });
+
+  test('Given the day Claude deletes a chat\'s history passed three days ago, '
+      'when its thread says so, '
+      'then it says from that day, at its next start.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 2, 9, 40),
+      DateTime(2026, 12, 5, 15, 28),
+    );
+
+    expect(
+      notice,
+      "Claude deletes this chat's history from Dec 2, at its next start",
+    );
+  });
+
+  test('Given Claude deletes a chat\'s history fifteen days from now, '
+      'when its thread asks what to say, '
+      'then it says in 15 days.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 5, 9, 40),
+      DateTime(2026, 11, 20, 23, 59),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Dec 5, in 15 days");
+  });
+
+  test('Given Claude deletes a chat\'s history sixteen days from now, '
+      'when its thread asks what to say, '
+      'then it says nothing yet.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 12, 6, 0, 10),
+      DateTime(2026, 11, 20, 23, 59),
+    );
+
+    expect(notice, isNull);
+  });
+
+  test('Given 15:28 on Nov 20, '
+      'when the thread asks when the days are counted again, '
+      'then it is at midnight.', () {
+    final next = nextMidnight(DateTime(2026, 11, 20, 15, 28));
+
+    expect(next, DateTime(2026, 11, 21));
+  });
+
+  test('Given local March 7 with expiry at the same hour on March 8, '
+      'when the days to expiry are counted across the spring clock change, '
+      'then one calendar day remains.', () {
+    final days = daysUntil(
+      DateTime(2026, 3, 8, 12).toUtc(),
+      DateTime(2026, 3, 7, 12).toUtc(),
+    );
+
+    expect(days, 1);
+  });
+
+  test('Given local October 31 with expiry at the same hour on November 1, '
+      'when the days to expiry are counted across the autumn clock change, '
+      'then one calendar day remains.', () {
+    final days = daysUntil(
+      DateTime(2026, 11, 1, 12).toUtc(),
+      DateTime(2026, 10, 31, 12).toUtc(),
+    );
+
+    expect(days, 1);
+  });
+
+  test('Given two wire timestamps on opposite sides of local midnight, '
+      'when the thread names tomorrow’s expiry, '
+      'then it uses the local date and says in 1 day.', () {
+    final notice = expiryNotice(
+      DateTime(2026, 11, 21, 0, 10).toUtc(),
+      DateTime(2026, 11, 20, 23, 50).toUtc(),
+    );
+
+    expect(notice, "Claude deletes this chat's history from Nov 21, in 1 day");
+  });
+
+  test('Given local midnight at the start of the spring clock-change day, '
+      'when the next notice update is scheduled, '
+      'then it is at the next local midnight.', () {
+    final next = nextMidnight(DateTime(2026, 3, 8).toUtc());
+
+    expect(next, DateTime(2026, 3, 9));
+  });
+}

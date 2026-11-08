@@ -1,0 +1,24 @@
+# The server as the owner's service (SPEC §14, §16): the API on 127.0.0.1:8740,
+# as in development (the server binds the loopback only, see
+# lib/src/loopback.dart). Never use Serverpod's defaults, 8080 to 8082: the
+# owner's other projects hold them.
+apiServer:
+  port: 8740
+  publicHost: localhost
+  publicPort: 8740
+  publicScheme: http
+
+# SQLite (D7): auth and pointers only, never transcript content (SPEC §6).
+# The path is the server folder's: the service runs from its own,
+# $XDG_DATA_HOME/command, so its database outlives reinstalls
+# (tool/install_service.sh).
+database:
+  filePath: command.db
+
+maxRequestSize: 524288
+
+# SQLite allows no persistent session logs; the journal keeps the console's.
+sessionLogs:
+  persistentEnabled: false
+  consoleEnabled: true
+  consoleLogFormat: text

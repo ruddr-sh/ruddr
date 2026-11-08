@@ -1,0 +1,167 @@
+import 'package:command_server/src/agents/agent_service.dart';
+import 'package:command_server/src/agents/outside_sessions.dart';
+import 'package:command_server/src/generated/protocol.dart';
+import 'package:command_server/src/hc/gateway.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/fake_core.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/fake_terminals.dart';
+import 'support/outside_homes.dart';
+import 'support/timer_gate.dart';
+
+void main() {
+  withServerpod(
+    'An uncertain launch across a restart',
+    (builder, _) {
+      group(
+        'Given a Codex resume whose answer and terminal appearance both timed out,',
+        () {
+          const session = '58c266d9-3333-4111-8111-000000000001';
+          late OutsideHomes homes;
+          late String folder;
+          late FakeHcCore core;
+          late AgentService first;
+          late Map<String, Object?> firstRun;
+          late Object? Function(String, Map<String, Object?>) normal;
+          late int chatId;
+
+          AgentService server() => AgentService(
+            gateway: HcGateway(socketPath: core.socketPath),
+            hooksDirectory: '/srv/command/hooks',
+            withSession: <T>(action) => action(builder.build()),
+            outside: OutsideSessions(
+              claudeHome: homes.claude,
+              codexHome: homes.codex,
+            ),
+            runTimeout: const Duration(hours: 1),
+            attentionAfter: const Duration(hours: 2),
+          );
+
+          setUpAll(() async {
+            homes = await OutsideHomes.create();
+            folder = await homes.folder('restart-lost-launch');
+            await homes.codexRollout(session, cwd: folder);
+            core = await FakeHcCore.start();
+            addTearDown(core.stop);
+            FakeTerminals(core);
+            normal = core.onCall;
+            var holdFirst = true;
+            core.onCall = (method, params) {
+              if (method == 'terminal.run' && holdFirst) {
+                holdFirst = false;
+                firstRun = Map.of(params);
+                return FakeHcCore.noReply;
+              }
+              return normal(method, params);
+            };
+            first = server();
+            addTearDown(first.close);
+            await first.start();
+            await until(() => first.gateway.connected);
+            final answer = TimerGate(const Duration(hours: 1));
+            final appearance = TimerGate(const Duration(hours: 2));
+            final launching = appearance.run(
+              () => answer.run(
+                () => outcome(
+                  first.launch(
+                    LaunchRequest(
+                      kind: AgentKind.codex,
+                      cwd: folder,
+                      session: session,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await until(
+              () => core.calls.any((call) => call.$1 == 'terminal.run'),
+            );
+            answer.fire();
+            await launching;
+            await until(() => appearance.pending);
+            appearance.fire();
+            chatId = int.parse(
+              (firstRun['labels'] as Map)['command.chat'] as String,
+            );
+            await until(() => first.chat(chatId)?.endedAt != null);
+            // The persisted ended row must be visible before starting its reader.
+            while ((await Chat.db.findById(builder.build(), chatId))?.endedAt ==
+                null) {
+              await Future<void>.delayed(const Duration(milliseconds: 1));
+            }
+          });
+
+          group(
+            'when the server restarts before hc reports the launch and the session is brought in again,',
+            () {
+              late AgentService restarted;
+              late List<AgentSession> offered;
+              late Object retry;
+              late List<int> writers;
+              late ChatItem? line;
+
+              setUpAll(() async {
+                await first.close();
+                restarted = server();
+                addTearDown(restarted.close);
+                await restarted.start();
+                await until(() => restarted.gateway.connected);
+                offered = await restarted.sessions(AgentKind.codex, folder);
+                line = restarted.bringLine(chatId);
+                retry = await outcome(
+                  restarted.launch(
+                    LaunchRequest(
+                      kind: AgentKind.codex,
+                      cwd: folder,
+                      session: session,
+                    ),
+                  ),
+                );
+                normal('terminal.run', firstRun);
+                await until(() => restarted.agentOf(chatId)?.live ?? false);
+                writers = [
+                  for (final agent in restarted.agents.values)
+                    if (agent.live) agent.chatId,
+                ];
+              });
+
+              test(
+                'then the session remains held and is not offered again.',
+                () {
+                  expect(offered, isEmpty);
+                  expect(line, isNull);
+                },
+              );
+
+              test(
+                'then the retry is refused and only the original writer runs.',
+                () {
+                  expect(writers, [chatId]);
+                  expect(
+                    retry,
+                    isA<AgentException>().having(
+                      (e) => e.kind,
+                      'kind',
+                      AgentErrorKind.invalid,
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}
+
+Future<Object> outcome(Future<Object> action) async {
+  try {
+    return await action;
+  } on Object catch (error) {
+    return error;
+  }
+}

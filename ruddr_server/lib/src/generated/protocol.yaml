@@ -1,0 +1,16 @@
+agents:
+  - watchFleet:
+  - launch:
+  - sessions:
+  - send:
+  - interrupt:
+  - screen:
+  - keys:
+  - stop:
+approvals:
+  - answer:
+chat:
+  - page:
+  - watch:
+chats:
+  - watchList:

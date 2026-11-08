@@ -1,0 +1,177 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:clock/clock.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// The clock the window tells the time by.
+final clockProvider = Provider<Clock>((ref) => clock);
+
+/// The time on [clock], read again when [next] says what the widget shows
+/// from it changes, such as a row's time or its quiet mark, and each time the
+/// app comes back to the front: its timer may not have run while the app was
+/// away, as while the computer slept.
+DateTime useTime(Clock clock, DateTime? Function(DateTime now) next) {
+  final reads = useState(0);
+  useOnAppLifecycleStateChange((_, state) {
+    if (state == AppLifecycleState.resumed) reads.value++;
+  });
+  final now = clock.now();
+  final at = next(now);
+  useEffect(() {
+    if (at == null || !at.isAfter(now)) return null;
+    final timer = Timer(at.difference(now), () => reads.value++);
+    return timer.cancel;
+  }, [at, reads.value]);
+  return now;
+}
+
+/// When [at] was, as the rail's rows say it: now within the minute, then as
+/// [stampLabel] says it.
+String whenLabel(DateTime at, DateTime now) {
+  if (now.difference(at) < const Duration(minutes: 1)) return 'now';
+  return stampLabel(at, now);
+}
+
+/// When [at] was, as a message's label says it: the time that day, Yesterday,
+/// and the date before that.
+String stampLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final today = now.toLocal();
+  if (_sameDay(day, today)) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(day.hour)}:${two(day.minute)}';
+  }
+  if (_sameDay(day, DateTime(today.year, today.month, today.day - 1))) {
+    return 'Yesterday';
+  }
+  final date = '${_months[day.month - 1]} ${day.day}';
+  return day.year == today.year ? date : '$date, ${day.year}';
+}
+
+/// When [whenLabel] of [at] next changes after [now]: a minute after [at]
+/// while it says now, at midnight while it gives the time or says Yesterday,
+/// on New Year's Day when its date takes the year, and never after that.
+DateTime? whenLabelChanges(DateTime at, DateTime now) {
+  final minute = at.add(const Duration(minutes: 1));
+  if (minute.isAfter(now)) return minute;
+  return stampLabelChanges(at, now);
+}
+
+/// When [stampLabel] of [at] next changes after [now]: at midnight while it
+/// gives the time or says Yesterday, on New Year's Day when its date takes the
+/// year, and never after that.
+DateTime? stampLabelChanges(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final today = now.toLocal();
+  final yesterday = DateTime(today.year, today.month, today.day - 1);
+  if (!DateTime(day.year, day.month, day.day).isBefore(yesterday)) {
+    return DateTime(today.year, today.month, today.day + 1);
+  }
+  return day.year == today.year ? DateTime(today.year + 1) : null;
+}
+
+/// How long [span] is, as a wait says it: in minutes, at least one, then in
+/// hours and in days.
+String spanLabel(Duration span) {
+  if (span < const Duration(hours: 1)) {
+    return '${span.inMinutes < 1 ? 1 : span.inMinutes} min';
+  }
+  if (span < const Duration(days: 1)) return '${span.inHours} h';
+  return '${span.inDays} d';
+}
+
+/// How long ago [at] was, in whole seconds and at least one, as the screen
+/// view says when its text was read.
+String agoLabel(DateTime at, DateTime now) => '${_secondsSince(at, now)} s ago';
+
+/// When [agoLabel] of [at] next changes after [now]: at its next whole
+/// second.
+DateTime agoLabelChanges(DateTime at, DateTime now) =>
+    at.add(Duration(seconds: _secondsSince(at, now) + 1));
+
+int _secondsSince(DateTime at, DateTime now) =>
+    math.max(1, now.difference(at).inSeconds);
+
+/// How long what came at [at] has waited, as Needs you says it: now within
+/// the minute, then as [spanLabel] says it.
+String waitLabel(DateTime at, DateTime now) {
+  final waited = now.difference(at);
+  if (waited < const Duration(minutes: 1)) return 'now';
+  return spanLabel(waited);
+}
+
+/// When [waitLabel] of [at] next changes after [now]: at the next whole
+/// minute it has waited within the hour, then at the next whole hour, then
+/// at the next whole day.
+DateTime waitLabelChanges(DateTime at, DateTime now) {
+  final waited = now.difference(at);
+  final step = waited < const Duration(hours: 1)
+      ? const Duration(minutes: 1)
+      : waited < const Duration(days: 1)
+      ? const Duration(hours: 1)
+      : const Duration(days: 1);
+  final steps = waited.isNegative
+      ? 1
+      : waited.inMicroseconds ~/ step.inMicroseconds + 1;
+  return at.add(step * steps);
+}
+
+/// How many of the window's days lie from [now] to [at]: 0 on its day, and
+/// fewer once it passed.
+int daysUntil(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final today = now.toLocal();
+  // Between the two dates, so that a change of summer time doesn't make a
+  // day of 23 hours.
+  return DateTime.utc(
+    day.year,
+    day.month,
+    day.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+}
+
+/// What a chat's thread ends with from 15 days before Claude starts deleting
+/// its history at [at] (SPEC §9.1): "Claude deletes this chat's history from
+/// Dec 2, in 12 days", then "in 1 day", and "today" on the day. Once the day
+/// passed, "at its next start", as Claude deletes when it next starts. Null
+/// while the day is more than 15 days away.
+String? expiryNotice(DateTime at, DateTime now) {
+  final days = daysUntil(at, now);
+  if (days > 15) return null;
+  final day = at.toLocal();
+  final when = switch (days) {
+    < 0 => 'at its next start',
+    0 => 'today',
+    1 => 'in 1 day',
+    _ => 'in $days days',
+  };
+  return "Claude deletes this chat's history from "
+      '${_months[day.month - 1]} ${day.day}, $when';
+}
+
+/// The window's next midnight after [now], when days are counted again.
+DateTime nextMidnight(DateTime now) {
+  final today = now.toLocal();
+  return DateTime(today.year, today.month, today.day + 1);
+}
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];

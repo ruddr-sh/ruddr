@@ -1,0 +1,31 @@
+### A chat: one agent's conversation (SPEC §6). Its content stays in the
+### agent's transcripts; the row holds pointers only.
+class: Chat
+table: chat
+fields:
+  agentKind: AgentKind
+  cwd: String
+  ### The hc address of its agent's terminal, once launched.
+  hcAddress: String?
+  createdAt: DateTime
+  ### When its agent's terminal ended: finished, or gone from hc.
+  endedAt: DateTime?
+  ### The seed its avatar is drawn from (SPEC §6; shell.md, Avatars): the
+  ### app's, or one the server drew at launch. A chat from before seeds were
+  ### kept has `chat <id>`, the seed the app drew it with then (the
+  ### migration's UPDATE). SQLite adds a column in place only with a default,
+  ### so it has one; a launch always sets the seed.
+  avatarSeed: String, default='chat'
+  ### Its own name, which the rail shows over the agent's title: a session
+  ### brought in is named after its first message (SPEC §8.5).
+  name: String?
+  ### The session it brings in (SPEC §8.5), Claude's session id or Codex's
+  ### thread id: the chat holds it from the request on, until it ends
+  ### without its agent having run.
+  sessionId: String?
+  ### Whether hc has yet to answer the launch of the agent that brings
+  ### [sessionId] in (SPEC §8.5): set before `terminal.run`, and cleared by
+  ### hc's answer or by its terminal joining the chat. While it is set the
+  ### chat holds the session, whatever its end and across restarts, since
+  ### hc may still run it.
+  launchUnanswered: bool, default=false

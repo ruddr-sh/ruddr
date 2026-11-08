@@ -1,0 +1,303 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:clock/clock.dart';
+
+import '../model/chat.dart';
+import '../model/thread.dart';
+import 'backend.dart';
+
+/// A backend held in memory, whose chats are whatever was last set and whose
+/// threads hold whatever was written to them. What you send, interrupt,
+/// start, answer and press goes in as the server's agents would take it, and
+/// stays on record.
+class FakeBackend implements Backend {
+  FakeBackend({
+    List<Chat> chats = const [],
+    Map<ChatId, List<ThreadItem>> threads = const {},
+    this.pageSize = 50,
+    this.folders = const {},
+    Map<ChatId, DateTime> expiries = const {},
+    Clock? clock,
+  }) : _chats = List.unmodifiable(chats),
+       _threads = {
+         for (final MapEntry(:key, :value) in threads.entries) key: [...value],
+       },
+       _expiries = {...expiries},
+       _clock = clock ?? const Clock();
+
+  /// A copy of what was set, as the server sends a list of its own each time:
+  /// the caller's list can change later without changing this one.
+  List<Chat> _chats;
+  final _changes = StreamController<List<Chat>>.broadcast();
+
+  /// Each chat's thread, the oldest item first.
+  final Map<ChatId, List<ThreadItem>> _threads;
+  final _writes = StreamController<(ChatId, ThreadChange)>.broadcast();
+
+  /// When Claude starts deleting each chat's history, which its stream
+  /// starts with; a chat with none says nothing of it.
+  final Map<ChatId, DateTime?> _expiries;
+
+  /// How many items a page holds.
+  final int pageSize;
+
+  /// The folders that are there besides the chats', where an agent can start.
+  final Set<String> folders;
+
+  final Clock _clock;
+
+  /// What was sent, in order.
+  final sent = <(ChatId, String)>[];
+
+  /// The chats whose agents' stop key was pressed, in order.
+  final interrupted = <ChatId>[];
+
+  /// What started, in order: its kind, folder, task and seed.
+  final launched = <(AgentKind, String, String, String)>[];
+
+  /// The Allow?s answered, in order: their ids, and whether you allowed.
+  final answered = <(String, bool)>[];
+
+  /// The keys pressed, in order, as [keys] took them.
+  final pressed = <(ChatId, String)>[];
+
+  /// What each chat's agent's screen shows, which [screen] reads.
+  final screens = <ChatId, String>{};
+
+  /// How many times a screen was read.
+  var screenReads = 0;
+
+  /// Numbers the items this backend makes up.
+  var _made = 0;
+
+  @override
+  Stream<List<Chat>> watchChats() {
+    return Stream.multi((listener) {
+      listener.add(_chats);
+      final changes = _changes.stream.listen(listener.add);
+      listener.onCancel = changes.cancel;
+    });
+  }
+
+  /// Replaces the chats, as the server reports a change.
+  set chats(List<Chat> chats) {
+    _chats = List.unmodifiable(chats);
+    _changes.add(_chats);
+  }
+
+  @override
+  Future<ThreadPage> page(ChatId chat, {String? before}) async {
+    // Queued messages are live only, never on a page.
+    final items = [
+      for (final item in _threads[chat] ?? const <ThreadItem>[])
+        if (item is! YourMessage || !item.queued) item,
+    ];
+    final end = before == null ? items.length : int.parse(before);
+    final start = math.max(0, end - pageSize);
+    return ThreadPage(
+      items: List.unmodifiable(items.sublist(start, end)),
+      before: start == 0 ? null : '$start',
+    );
+  }
+
+  @override
+  Stream<ThreadChange> watchThread(ChatId chat) {
+    return Stream.multi((listener) {
+      final queued = [
+        for (final item in _threads[chat] ?? const <ThreadItem>[])
+          if (item case YourMessage(queued: true)) item,
+      ];
+      final expiry = _expiries.containsKey(chat)
+          ? HistoryExpiry(_expiries[chat])
+          : null;
+      if (queued.isNotEmpty || expiry != null) {
+        listener.add(ThreadChange(items: queued, expiry: expiry));
+      }
+      final writes = _writes.stream
+          .where((write) => write.$1 == chat)
+          .listen((write) => listener.add(write.$2));
+      listener.onCancel = writes.cancel;
+    });
+  }
+
+  /// Writes [items] to [chat]'s thread, as its agent's transcript grows: each
+  /// replaces the item with its id, or follows the rest. The items [gone]
+  /// names leave it first.
+  void write(
+    ChatId chat,
+    List<ThreadItem> items, {
+    List<String> gone = const [],
+  }) {
+    final thread = _threads.putIfAbsent(chat, () => [])
+      ..removeWhere((item) => gone.contains(item.id));
+    for (final item in items) {
+      final at = thread.indexWhere((old) => old.id == item.id);
+      if (at < 0) {
+        thread.add(item);
+      } else {
+        thread[at] = item;
+      }
+    }
+    _writes.add((
+      chat,
+      ThreadChange(
+        items: List.unmodifiable(items),
+        gone: List.unmodifiable(gone),
+      ),
+    ));
+  }
+
+  /// Moves the day Claude starts deleting [chat]'s history to [at], or to
+  /// none, as the server says when a transcript is written or deleted.
+  void expire(ChatId chat, DateTime? at) {
+    _expiries[chat] = at;
+    _writes.add((chat, ThreadChange(expiry: HistoryExpiry(at))));
+  }
+
+  /// Takes [text] as Claude does: queued while its agent works, else a new
+  /// turn.
+  @override
+  Future<void> send(ChatId chat, String text) async {
+    sent.add((chat, text));
+    final working = _chats.any(
+      (each) => each.id == chat && each.state == AgentState.working,
+    );
+    write(chat, [
+      YourMessage(
+        id: working ? 'live:q:${_made++}' : 'm:${_made++}',
+        at: _clock.now(),
+        text: text,
+        queued: working,
+      ),
+    ]);
+  }
+
+  /// Ends the turn as Claude's Esc does: what was queued goes in as the next
+  /// one.
+  @override
+  Future<void> interrupt(ChatId chat) async {
+    interrupted.add(chat);
+    final queued = [
+      for (final item in _threads[chat] ?? const <ThreadItem>[])
+        if (item case YourMessage(queued: true)) item,
+    ];
+    if (queued.isEmpty) return;
+    write(
+      chat,
+      [
+        for (final item in queued)
+          YourMessage(id: 'm:${_made++}', at: _clock.now(), text: item.text),
+      ],
+      gone: [for (final item in queued) item.id],
+    );
+  }
+
+  /// Takes your answer as the agent does: the Allow? leaves its chat, and an
+  /// agent stopped at Claude's own dialog works again.
+  @override
+  Future<void> answer(
+    ChatId chat,
+    Approval approval, {
+    required bool allow,
+  }) async {
+    answered.add((approval.id, allow));
+    chats = [
+      for (final each in _chats)
+        if (each.id != chat)
+          each
+        else
+          switch (each.copyWith(
+            approvals: [
+              for (final asked in each.approvals)
+                if (asked.id != approval.id) asked,
+            ],
+          )) {
+            final left
+                when approval.kind == ApprovalKind.dialog &&
+                    each.stop == AgentStop.ownDialog =>
+              left.resumed(),
+            final left => left,
+          },
+    ];
+  }
+
+  /// Reads what [screens] holds for [chat], as read now.
+  @override
+  Future<ScreenText> screen(ChatId chat) async {
+    screenReads++;
+    return ScreenText(text: screens[chat] ?? '', readAt: _clock.now());
+  }
+
+  /// Presses [key] as the server does: one the terminal can't take fails,
+  /// and each press comes back as a line to whoever watches the chat's
+  /// thread then, never on a page, since the transcript doesn't hold it
+  /// (SPEC §12.3).
+  @override
+  Future<void> keys(ChatId chat, String key) async {
+    if (!canPress(key)) throw ArgumentError.value(key, 'key', "can't press");
+    pressed.add((chat, key));
+    final shown = switch (key) {
+      'enter' => 'Enter',
+      'esc' => 'Esc',
+      'tab' => 'Tab',
+      'shift+tab' => 'Shift+Tab',
+      'backspace' => 'Backspace',
+      'up' => 'Up',
+      'down' => 'Down',
+      'left' => 'Left',
+      'right' => 'Right',
+      'ctrl+c' => 'Ctrl+C',
+      ' ' => 'Space',
+      _ => '"$key"',
+    };
+    _writes.add((
+      chat,
+      ThreadChange(
+        items: [
+          Notice(
+            id: 'live:key:${_made++}',
+            at: _clock.now(),
+            text: 'You pressed $shown',
+            live: true,
+          ),
+        ],
+      ),
+    ));
+  }
+
+  /// Starts a chat as the server does: its row says New chat until the agent
+  /// names it, and your task is its first message.
+  @override
+  Future<ChatId> launch({
+    required AgentKind kind,
+    required String folder,
+    required String task,
+    required String seed,
+  }) async {
+    if (!folders.contains(folder) && !_chats.any((c) => c.folder == folder)) {
+      throw StateError('no folder at $folder');
+    }
+    launched.add((kind, folder, task, seed));
+    final id = ChatId(
+      _chats.fold(0, (last, chat) => math.max(last, chat.id.value)) + 1,
+    );
+    final now = _clock.now();
+    chats = [
+      ..._chats,
+      Chat(
+        id: id,
+        name: 'New chat',
+        titled: false,
+        project: folder.split('/').where((part) => part.isNotEmpty).last,
+        folder: folder,
+        state: AgentState.working,
+        latest: task,
+        latestAt: now,
+        seed: seed,
+      ),
+    ];
+    write(id, [YourMessage(id: 'm:${_made++}', at: now, text: task)]);
+    return id;
+  }
+}

@@ -1,0 +1,195 @@
+// Turns a probe session's transcript into a test fixture (AGENTS.md,
+// Sensitive content). Each line keeps only the fields the adapters read to
+// classify or draw it, and drops every other one: a line the chat draws
+// keeps what draws it, and a skipped line only what tells its kind. The
+// dropped fields are where the agent puts what the session loaded:
+// CLAUDE.md, memory, the prompt snapshot, account ids, Codex's injected
+// context, the classifier's context.
+//
+//   dart run tool/sanitize_transcript.dart <claude|codex> <in.jsonl> <out.jsonl>
+//
+// Run it on probe sessions only, never on the owner's own transcripts.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:command_server/src/generated/protocol.dart';
+import 'package:command_server/src/transcripts/adapter.dart';
+import 'package:command_server/src/transcripts/entry.dart';
+
+/// What stands in for a compaction's summary, which can restate what the
+/// session loaded.
+const summaryRemoved = '[summary removed by the sanitizer]';
+
+/// The fields the Claude adapter reads to draw a line, as paths: `.` between
+/// keys, `[]` for a list's elements, `.*` for anything below.
+const claudeDrawn = {
+  'type',
+  'uuid',
+  'timestamp',
+  'subtype',
+  'operation',
+  'isSidechain',
+  'isMeta',
+  'isCompactSummary',
+  'aiTitle',
+  'durationMs',
+  'frameUrl',
+  'title',
+  'content',
+  'message.id',
+  'message.content',
+  'message.content[].type',
+  'message.content[].text',
+  'message.content[].thinking',
+  'message.content[].name',
+  'message.content[].id',
+  'message.content[].tool_use_id',
+  'message.content[].input.*',
+  'message.content[].content',
+  'message.content[].content[].type',
+  'message.content[].content[].text',
+  'toolUseResult.url',
+  'toolUseResult.title',
+  'attachment.type',
+  'attachment.commandMode',
+  'attachment.delivery_id',
+  'attachment.prompt',
+  'attachment.prompt[].type',
+  'attachment.prompt[].text',
+  'compactMetadata.trigger',
+};
+
+/// The fields the Claude adapter reads to skip a line.
+const claudeClassified = {
+  'type',
+  'uuid',
+  'timestamp',
+  'subtype',
+  'operation',
+  'isSidechain',
+  'isMeta',
+  'isCompactSummary',
+  'attachment.type',
+};
+
+/// The fields the Codex adapter reads to draw a line.
+const codexDrawn = {
+  'timestamp',
+  'type',
+  'payload.type',
+  'payload.duration_ms',
+  'payload.call_id',
+  'payload.name',
+  'payload.input',
+  'payload.arguments',
+  'payload.item.type',
+  'payload.item.id',
+  'payload.item.content',
+  'payload.item.content[]',
+  'payload.item.content[].text',
+  'payload.item.summary_text',
+  'payload.item.summary_text[]',
+  'payload.item.summary_text[].text',
+  'payload.item.raw_content',
+  'payload.item.raw_content[]',
+  'payload.item.raw_content[].text',
+  'payload.item.command',
+  'payload.item.command[]',
+  'payload.item.aggregated_output',
+};
+
+/// The fields the Codex adapter reads to skip a line.
+const codexClassified = {
+  'timestamp',
+  'type',
+  'payload.type',
+  'payload.item.type',
+  'payload.item.id',
+};
+
+Future<void> main(List<String> args) async {
+  if (args.length != 3) {
+    stderr.writeln(
+      'usage: dart run tool/sanitize_transcript.dart '
+      '<claude|codex> <in.jsonl> <out.jsonl>',
+    );
+    exit(64);
+  }
+  final kind = AgentKind.fromJson(args[0]);
+  final lines = await File(args[1]).readAsLines();
+  final out = [
+    for (final line in lines)
+      if (line.isNotEmpty) sanitizeLine(kind, line),
+  ];
+  await File(args[2]).writeAsString('${out.join('\n')}\n');
+  stdout.writeln('${args[2]}: ${out.length} lines from ${lines.length}');
+}
+
+/// [line] as a fixture keeps it: the fields that draw it when the chat
+/// draws it, else the fields that tell its kind.
+String sanitizeLine(AgentKind kind, String line) {
+  final json = jsonObject(line);
+  if (json == null) return '{}';
+  final codex = kind == AgentKind.codex;
+  if (!codex && json['isCompactSummary'] == true) {
+    return jsonEncode({
+      ...project(json, claudeClassified)! as Map,
+      'message': {'content': summaryRemoved},
+    });
+  }
+  final drawn = adapterFor(kind).parse(line) is! Skipped;
+  return jsonEncode(
+    project(
+      json,
+      switch ((codex, drawn)) {
+        (true, true) => codexDrawn,
+        (true, false) => codexClassified,
+        (false, true) => claudeDrawn,
+        (false, false) => claudeClassified,
+      },
+    ),
+  );
+}
+
+/// [value] with only the fields [allowed] names, from [path] down: a
+/// scalar or an empty list at a named path, the elements of a list at
+/// `path[]`, and everything below a path named with `.*`.
+Object? project(Object? value, Set<String> allowed, [String path = '']) {
+  final kept = _project(value, allowed, path);
+  return identical(kept, _absent) ? <String, Object?>{} : kept;
+}
+
+const _absent = Object();
+
+Object? _project(Object? value, Set<String> allowed, String path) {
+  final whole = allowed.any(
+    (pattern) =>
+        pattern.endsWith('.*') &&
+        (path == pattern.substring(0, pattern.length - 2) ||
+            path.startsWith(pattern.substring(0, pattern.length - 1))),
+  );
+  if (path.isNotEmpty && whole) return value;
+  switch (value) {
+    case final Map<String, Object?> map:
+      final kept = <String, Object?>{};
+      for (final MapEntry(:key, value: child) in map.entries) {
+        final projected = _project(
+          child,
+          allowed,
+          path.isEmpty ? key : '$path.$key',
+        );
+        if (!identical(projected, _absent)) kept[key] = projected;
+      }
+      return kept.isEmpty && path.isNotEmpty ? _absent : kept;
+    case final List<Object?> list:
+      final kept = [
+        for (final element in list)
+          if (_project(element, allowed, '$path[]') case final projected
+              when !identical(projected, _absent))
+            projected,
+      ];
+      return kept.isEmpty && !allowed.contains(path) ? _absent : kept;
+    default:
+      return allowed.contains(path) ? value : _absent;
+  }
+}

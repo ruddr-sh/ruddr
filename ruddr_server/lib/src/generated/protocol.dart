@@ -1,0 +1,860 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+// ignore_for_file: dead_code, unnecessary_type_check
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:command_server/src/generated/agents/agent_session.dart'
+    as _ig0kdj1f;
+import 'package:serverpod/protocol.dart' as _isp;
+import 'package:serverpod/serverpod.dart' as _is;
+import 'agents/agent_error_kind.dart' as _itog65rr;
+import 'agents/agent_exception.dart' as _i5njomxk;
+import 'agents/agent_kind.dart' as _izkpm8ig;
+import 'agents/agent_session.dart' as _iy8n6kxv;
+import 'agents/agent_state.dart' as _iqpmy2uf;
+import 'agents/agent_status_view.dart' as _i78drb9x;
+import 'agents/agent_stop.dart' as _iezswjo8;
+import 'agents/agent_view.dart' as _i7toboks;
+import 'agents/approval_request.dart' as _ivp3ei8d;
+import 'agents/fleet_event.dart' as _i05vqdbu;
+import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
+import 'agents/launch_request.dart' as _i6r409nh;
+import 'agents/screen_view.dart' as _igpmwh8l;
+import 'agents/session_state.dart' as _id82vc12;
+import 'approvals/approval_answer.dart' as _ie44jpe2;
+import 'approvals/approval_kind.dart' as _i3i9x6ws;
+import 'approvals/approval_outcome.dart' as _idbe0abd;
+import 'chats/chat.dart' as _i9taiusw;
+import 'chats/chat_event.dart' as _ixhji1eo;
+import 'chats/chat_event_kind.dart' as _ieicy4bv;
+import 'chats/chat_list_event.dart' as _i7aowtra;
+import 'chats/chat_list_event_kind.dart' as _isty8tfh;
+import 'chats/chat_list_row.dart' as _id8excqf;
+import 'transcripts/chat_item.dart' as _i9o1x8ky;
+import 'transcripts/chat_item_kind.dart' as _isft1r15;
+import 'transcripts/chat_page.dart' as _imp8ll7y;
+import 'transcripts/chat_transcript.dart' as _i6c78sgh;
+export 'agents/agent_error_kind.dart';
+export 'agents/agent_exception.dart';
+export 'agents/agent_kind.dart';
+export 'agents/agent_session.dart';
+export 'agents/agent_state.dart';
+export 'agents/agent_status_view.dart';
+export 'agents/agent_stop.dart';
+export 'agents/agent_view.dart';
+export 'agents/approval_request.dart';
+export 'agents/fleet_event.dart';
+export 'agents/fleet_event_kind.dart';
+export 'agents/launch_request.dart';
+export 'agents/screen_view.dart';
+export 'agents/session_state.dart';
+export 'approvals/approval_answer.dart';
+export 'approvals/approval_kind.dart';
+export 'approvals/approval_outcome.dart';
+export 'chats/chat.dart';
+export 'chats/chat_event.dart';
+export 'chats/chat_event_kind.dart';
+export 'chats/chat_list_event.dart';
+export 'chats/chat_list_event_kind.dart';
+export 'chats/chat_list_row.dart';
+export 'transcripts/chat_item.dart';
+export 'transcripts/chat_item_kind.dart';
+export 'transcripts/chat_page.dart';
+export 'transcripts/chat_transcript.dart';
+
+class Protocol extends _is.DatabaseSerializationManager
+    implements _is.DatabaseProtocolDeserializationProvider {
+  Protocol._();
+
+  factory Protocol() => _instance;
+
+  static final Protocol _instance = Protocol._();
+
+  @override
+  _is.ProtocolDeserialization get deserializationMetadata =>
+      _is.ProtocolDeserialization.cached(
+        this,
+        types: const [
+          _is.getType<_itog65rr.AgentErrorKind>,
+          _is.getType<_i5njomxk.AgentException>,
+          _is.getType<_izkpm8ig.AgentKind>,
+          _is.getType<_iy8n6kxv.AgentSession>,
+          _is.getType<_iqpmy2uf.AgentState>,
+          _is.getType<_i78drb9x.AgentStatusView>,
+          _is.getType<_iezswjo8.AgentStop>,
+          _is.getType<_i7toboks.AgentView>,
+          _is.getType<_ivp3ei8d.ApprovalRequest>,
+          _is.getType<_i05vqdbu.FleetEvent>,
+          _is.getType<_ibwbjfb4.FleetEventKind>,
+          _is.getType<_i6r409nh.LaunchRequest>,
+          _is.getType<_igpmwh8l.ScreenView>,
+          _is.getType<_id82vc12.SessionState>,
+          _is.getType<_ie44jpe2.ApprovalAnswer>,
+          _is.getType<_i3i9x6ws.ApprovalKind>,
+          _is.getType<_idbe0abd.ApprovalOutcome>,
+          _is.getType<_i9taiusw.Chat>,
+          _is.getType<_ixhji1eo.ChatEvent>,
+          _is.getType<_ieicy4bv.ChatEventKind>,
+          _is.getType<_i7aowtra.ChatListEvent>,
+          _is.getType<_isty8tfh.ChatListEventKind>,
+          _is.getType<_id8excqf.ChatListRow>,
+          _is.getType<_i9o1x8ky.ChatItem>,
+          _is.getType<_isft1r15.ChatItemKind>,
+          _is.getType<_imp8ll7y.ChatPage>,
+          _is.getType<_i6c78sgh.ChatTranscript>,
+          _is.getType<_itog65rr.AgentErrorKind?>,
+          _is.getType<_i5njomxk.AgentException?>,
+          _is.getType<_izkpm8ig.AgentKind?>,
+          _is.getType<_iy8n6kxv.AgentSession?>,
+          _is.getType<_iqpmy2uf.AgentState?>,
+          _is.getType<_i78drb9x.AgentStatusView?>,
+          _is.getType<_iezswjo8.AgentStop?>,
+          _is.getType<_i7toboks.AgentView?>,
+          _is.getType<_ivp3ei8d.ApprovalRequest?>,
+          _is.getType<_i05vqdbu.FleetEvent?>,
+          _is.getType<_ibwbjfb4.FleetEventKind?>,
+          _is.getType<_i6r409nh.LaunchRequest?>,
+          _is.getType<_igpmwh8l.ScreenView?>,
+          _is.getType<_id82vc12.SessionState?>,
+          _is.getType<_ie44jpe2.ApprovalAnswer?>,
+          _is.getType<_i3i9x6ws.ApprovalKind?>,
+          _is.getType<_idbe0abd.ApprovalOutcome?>,
+          _is.getType<_i9taiusw.Chat?>,
+          _is.getType<_ixhji1eo.ChatEvent?>,
+          _is.getType<_ieicy4bv.ChatEventKind?>,
+          _is.getType<_i7aowtra.ChatListEvent?>,
+          _is.getType<_isty8tfh.ChatListEventKind?>,
+          _is.getType<_id8excqf.ChatListRow?>,
+          _is.getType<_i9o1x8ky.ChatItem?>,
+          _is.getType<_isft1r15.ChatItemKind?>,
+          _is.getType<_imp8ll7y.ChatPage?>,
+          _is.getType<_i6c78sgh.ChatTranscript?>,
+          _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
+          _is.getType<List<_i7toboks.AgentView>>,
+          _is.getType<List<_i7toboks.AgentView>?>,
+          _is.getType<List<_i9o1x8ky.ChatItem>>,
+          _is.getType<List<_i9o1x8ky.ChatItem>?>,
+          _is.getType<List<String>>,
+          _is.getType<List<String>?>,
+          _is.getType<List<_ivp3ei8d.ApprovalRequest>?>,
+          _is.getType<List<_id8excqf.ChatListRow>>,
+          _is.getType<List<_id8excqf.ChatListRow>?>,
+          _is.getType<List<_ig0kdj1f.AgentSession>>,
+        ],
+        modules: const [_isp.Protocol.new],
+        classNames: const [
+          'AgentErrorKind',
+          'AgentException',
+          'AgentKind',
+          'AgentSession',
+          'AgentState',
+          'AgentStatusView',
+          'AgentStop',
+          'AgentView',
+          'ApprovalRequest',
+          'FleetEvent',
+          'FleetEventKind',
+          'LaunchRequest',
+          'ScreenView',
+          'SessionState',
+          'ApprovalAnswer',
+          'ApprovalKind',
+          'ApprovalOutcome',
+          'Chat',
+          'ChatEvent',
+          'ChatEventKind',
+          'ChatListEvent',
+          'ChatListEventKind',
+          'ChatListRow',
+          'ChatItem',
+          'ChatItemKind',
+          'ChatPage',
+          'ChatTranscript',
+        ],
+      );
+
+  static List<_isp.TableDefinition> get targetTableDefinitions => [
+    _isp.TableDefinition(
+      name: 'chat',
+      dartName: 'Chat',
+      schema: 'public',
+      module: 'command',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agentKind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:AgentKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'cwd',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'hcAddress',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'avatarSeed',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+          columnDefault: '\'chat\'',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sessionId',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'launchUnanswered',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'chat_transcript',
+      dartName: 'ChatTranscript',
+      schema: 'public',
+      module: 'command',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sessionId',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'path',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'source',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'chat_transcript_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'chat_transcript_session_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'sessionId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    ..._isp.Protocol.targetTableDefinitions,
+  ];
+
+  static String? getClassNameFromObjectJson(dynamic data) =>
+      _is.ProtocolDeserialization.readClassName(data);
+
+  @override
+  T deserialize<T>(
+    dynamic data, [
+    Type? t,
+  ]) {
+    t ??= T;
+    final rawDataClassName = _is.ProtocolDeserialization.readClassName(data);
+    final dataClassName = rawDataClassName;
+    if (dataClassName != null && dataClassName != getClassNameForType(t)) {
+      try {
+        return deserializeByClassName({
+          'className': dataClassName,
+          'data': data,
+        });
+      } on _is.DeserializationClassNameNotFoundException catch (_) {
+        // If the className is not recognized (e.g., older client receiving
+        // data with a new subtype), fall back to deserializing without the
+        // className, using the expected type T.
+      }
+    }
+
+    if (t == _itog65rr.AgentErrorKind) {
+      return _itog65rr.AgentErrorKind.fromJson(data) as T;
+    }
+    if (t == _i5njomxk.AgentException) {
+      return _i5njomxk.AgentException.fromJson(data) as T;
+    }
+    if (t == _izkpm8ig.AgentKind) {
+      return _izkpm8ig.AgentKind.fromJson(data) as T;
+    }
+    if (t == _iy8n6kxv.AgentSession) {
+      return _iy8n6kxv.AgentSession.fromJson(data) as T;
+    }
+    if (t == _iqpmy2uf.AgentState) {
+      return _iqpmy2uf.AgentState.fromJson(data) as T;
+    }
+    if (t == _i78drb9x.AgentStatusView) {
+      return _i78drb9x.AgentStatusView.fromJson(data) as T;
+    }
+    if (t == _iezswjo8.AgentStop) {
+      return _iezswjo8.AgentStop.fromJson(data) as T;
+    }
+    if (t == _i7toboks.AgentView) {
+      return _i7toboks.AgentView.fromJson(data) as T;
+    }
+    if (t == _ivp3ei8d.ApprovalRequest) {
+      return _ivp3ei8d.ApprovalRequest.fromJson(data) as T;
+    }
+    if (t == _i05vqdbu.FleetEvent) {
+      return _i05vqdbu.FleetEvent.fromJson(data) as T;
+    }
+    if (t == _ibwbjfb4.FleetEventKind) {
+      return _ibwbjfb4.FleetEventKind.fromJson(data) as T;
+    }
+    if (t == _i6r409nh.LaunchRequest) {
+      return _i6r409nh.LaunchRequest.fromJson(data) as T;
+    }
+    if (t == _igpmwh8l.ScreenView) {
+      return _igpmwh8l.ScreenView.fromJson(data) as T;
+    }
+    if (t == _id82vc12.SessionState) {
+      return _id82vc12.SessionState.fromJson(data) as T;
+    }
+    if (t == _ie44jpe2.ApprovalAnswer) {
+      return _ie44jpe2.ApprovalAnswer.fromJson(data) as T;
+    }
+    if (t == _i3i9x6ws.ApprovalKind) {
+      return _i3i9x6ws.ApprovalKind.fromJson(data) as T;
+    }
+    if (t == _idbe0abd.ApprovalOutcome) {
+      return _idbe0abd.ApprovalOutcome.fromJson(data) as T;
+    }
+    if (t == _i9taiusw.Chat) {
+      return _i9taiusw.Chat.fromJson(data) as T;
+    }
+    if (t == _ixhji1eo.ChatEvent) {
+      return _ixhji1eo.ChatEvent.fromJson(data) as T;
+    }
+    if (t == _ieicy4bv.ChatEventKind) {
+      return _ieicy4bv.ChatEventKind.fromJson(data) as T;
+    }
+    if (t == _i7aowtra.ChatListEvent) {
+      return _i7aowtra.ChatListEvent.fromJson(data) as T;
+    }
+    if (t == _isty8tfh.ChatListEventKind) {
+      return _isty8tfh.ChatListEventKind.fromJson(data) as T;
+    }
+    if (t == _id8excqf.ChatListRow) {
+      return _id8excqf.ChatListRow.fromJson(data) as T;
+    }
+    if (t == _i9o1x8ky.ChatItem) {
+      return _i9o1x8ky.ChatItem.fromJson(data) as T;
+    }
+    if (t == _isft1r15.ChatItemKind) {
+      return _isft1r15.ChatItemKind.fromJson(data) as T;
+    }
+    if (t == _imp8ll7y.ChatPage) {
+      return _imp8ll7y.ChatPage.fromJson(data) as T;
+    }
+    if (t == _i6c78sgh.ChatTranscript) {
+      return _i6c78sgh.ChatTranscript.fromJson(data) as T;
+    }
+    if (t == _is.getType<_itog65rr.AgentErrorKind?>()) {
+      return (data != null ? _itog65rr.AgentErrorKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i5njomxk.AgentException?>()) {
+      return (data != null ? _i5njomxk.AgentException.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_izkpm8ig.AgentKind?>()) {
+      return (data != null ? _izkpm8ig.AgentKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iy8n6kxv.AgentSession?>()) {
+      return (data != null ? _iy8n6kxv.AgentSession.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iqpmy2uf.AgentState?>()) {
+      return (data != null ? _iqpmy2uf.AgentState.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i78drb9x.AgentStatusView?>()) {
+      return (data != null ? _i78drb9x.AgentStatusView.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iezswjo8.AgentStop?>()) {
+      return (data != null ? _iezswjo8.AgentStop.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i7toboks.AgentView?>()) {
+      return (data != null ? _i7toboks.AgentView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ivp3ei8d.ApprovalRequest?>()) {
+      return (data != null ? _ivp3ei8d.ApprovalRequest.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i05vqdbu.FleetEvent?>()) {
+      return (data != null ? _i05vqdbu.FleetEvent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ibwbjfb4.FleetEventKind?>()) {
+      return (data != null ? _ibwbjfb4.FleetEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i6r409nh.LaunchRequest?>()) {
+      return (data != null ? _i6r409nh.LaunchRequest.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_igpmwh8l.ScreenView?>()) {
+      return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_id82vc12.SessionState?>()) {
+      return (data != null ? _id82vc12.SessionState.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ie44jpe2.ApprovalAnswer?>()) {
+      return (data != null ? _ie44jpe2.ApprovalAnswer.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i3i9x6ws.ApprovalKind?>()) {
+      return (data != null ? _i3i9x6ws.ApprovalKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_idbe0abd.ApprovalOutcome?>()) {
+      return (data != null ? _idbe0abd.ApprovalOutcome.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i9taiusw.Chat?>()) {
+      return (data != null ? _i9taiusw.Chat.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ixhji1eo.ChatEvent?>()) {
+      return (data != null ? _ixhji1eo.ChatEvent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ieicy4bv.ChatEventKind?>()) {
+      return (data != null ? _ieicy4bv.ChatEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i7aowtra.ChatListEvent?>()) {
+      return (data != null ? _i7aowtra.ChatListEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_isty8tfh.ChatListEventKind?>()) {
+      return (data != null ? _isty8tfh.ChatListEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_id8excqf.ChatListRow?>()) {
+      return (data != null ? _id8excqf.ChatListRow.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i9o1x8ky.ChatItem?>()) {
+      return (data != null ? _i9o1x8ky.ChatItem.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_isft1r15.ChatItemKind?>()) {
+      return (data != null ? _isft1r15.ChatItemKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_imp8ll7y.ChatPage?>()) {
+      return (data != null ? _imp8ll7y.ChatPage.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i6c78sgh.ChatTranscript?>()) {
+      return (data != null ? _i6c78sgh.ChatTranscript.fromJson(data) : null)
+          as T;
+    }
+    if (t == List<_ivp3ei8d.ApprovalRequest>) {
+      return (data as List)
+              .map((e) => deserialize<_ivp3ei8d.ApprovalRequest>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i7toboks.AgentView>) {
+      return (data as List)
+              .map((e) => deserialize<_i7toboks.AgentView>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i7toboks.AgentView>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i7toboks.AgentView>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i9o1x8ky.ChatItem>) {
+      return (data as List)
+              .map((e) => deserialize<_i9o1x8ky.ChatItem>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i9o1x8ky.ChatItem>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i9o1x8ky.ChatItem>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<String>) {
+      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
+    if (t == _is.getType<List<String>?>()) {
+      return (data != null
+              ? (data as List).map((e) => deserialize<String>(e)).toList()
+              : null)
+          as T;
+    }
+    if (t == _is.getType<List<_ivp3ei8d.ApprovalRequest>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ivp3ei8d.ApprovalRequest>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_id8excqf.ChatListRow>) {
+      return (data as List)
+              .map((e) => deserialize<_id8excqf.ChatListRow>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_id8excqf.ChatListRow>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_id8excqf.ChatListRow>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_ig0kdj1f.AgentSession>) {
+      return (data as List)
+              .map((e) => deserialize<_ig0kdj1f.AgentSession>(e))
+              .toList()
+          as T;
+    }
+    final modules = deserializationMetadata.modulesForDeserialization(
+      t,
+      className: rawDataClassName,
+    );
+    for (final module in modules) {
+      try {
+        return module.deserialize<T>(data, t);
+      } on _is.DeserializationTypeNotFoundException catch (_) {}
+    }
+
+    return super.deserialize<T>(data, t);
+  }
+
+  static String? getClassNameForType(Type type) {
+    return switch (type) {
+      _itog65rr.AgentErrorKind => 'AgentErrorKind',
+      _i5njomxk.AgentException => 'AgentException',
+      _izkpm8ig.AgentKind => 'AgentKind',
+      _iy8n6kxv.AgentSession => 'AgentSession',
+      _iqpmy2uf.AgentState => 'AgentState',
+      _i78drb9x.AgentStatusView => 'AgentStatusView',
+      _iezswjo8.AgentStop => 'AgentStop',
+      _i7toboks.AgentView => 'AgentView',
+      _ivp3ei8d.ApprovalRequest => 'ApprovalRequest',
+      _i05vqdbu.FleetEvent => 'FleetEvent',
+      _ibwbjfb4.FleetEventKind => 'FleetEventKind',
+      _i6r409nh.LaunchRequest => 'LaunchRequest',
+      _igpmwh8l.ScreenView => 'ScreenView',
+      _id82vc12.SessionState => 'SessionState',
+      _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
+      _i3i9x6ws.ApprovalKind => 'ApprovalKind',
+      _idbe0abd.ApprovalOutcome => 'ApprovalOutcome',
+      _i9taiusw.Chat => 'Chat',
+      _ixhji1eo.ChatEvent => 'ChatEvent',
+      _ieicy4bv.ChatEventKind => 'ChatEventKind',
+      _i7aowtra.ChatListEvent => 'ChatListEvent',
+      _isty8tfh.ChatListEventKind => 'ChatListEventKind',
+      _id8excqf.ChatListRow => 'ChatListRow',
+      _i9o1x8ky.ChatItem => 'ChatItem',
+      _isft1r15.ChatItemKind => 'ChatItemKind',
+      _imp8ll7y.ChatPage => 'ChatPage',
+      _i6c78sgh.ChatTranscript => 'ChatTranscript',
+      _ => null,
+    };
+  }
+
+  @override
+  String? getClassNameForObject(Object? data) {
+    String? className = super.getClassNameForObject(data);
+    if (className != null) return className;
+
+    if (data is Map<String, dynamic> && data['__className__'] is String) {
+      return (data['__className__'] as String).replaceFirst('command.', '');
+    }
+
+    switch (data) {
+      case _itog65rr.AgentErrorKind():
+        return 'AgentErrorKind';
+      case _i5njomxk.AgentException():
+        return 'AgentException';
+      case _izkpm8ig.AgentKind():
+        return 'AgentKind';
+      case _iy8n6kxv.AgentSession():
+        return 'AgentSession';
+      case _iqpmy2uf.AgentState():
+        return 'AgentState';
+      case _i78drb9x.AgentStatusView():
+        return 'AgentStatusView';
+      case _iezswjo8.AgentStop():
+        return 'AgentStop';
+      case _i7toboks.AgentView():
+        return 'AgentView';
+      case _ivp3ei8d.ApprovalRequest():
+        return 'ApprovalRequest';
+      case _i05vqdbu.FleetEvent():
+        return 'FleetEvent';
+      case _ibwbjfb4.FleetEventKind():
+        return 'FleetEventKind';
+      case _i6r409nh.LaunchRequest():
+        return 'LaunchRequest';
+      case _igpmwh8l.ScreenView():
+        return 'ScreenView';
+      case _id82vc12.SessionState():
+        return 'SessionState';
+      case _ie44jpe2.ApprovalAnswer():
+        return 'ApprovalAnswer';
+      case _i3i9x6ws.ApprovalKind():
+        return 'ApprovalKind';
+      case _idbe0abd.ApprovalOutcome():
+        return 'ApprovalOutcome';
+      case _i9taiusw.Chat():
+        return 'Chat';
+      case _ixhji1eo.ChatEvent():
+        return 'ChatEvent';
+      case _ieicy4bv.ChatEventKind():
+        return 'ChatEventKind';
+      case _i7aowtra.ChatListEvent():
+        return 'ChatListEvent';
+      case _isty8tfh.ChatListEventKind():
+        return 'ChatListEventKind';
+      case _id8excqf.ChatListRow():
+        return 'ChatListRow';
+      case _i9o1x8ky.ChatItem():
+        return 'ChatItem';
+      case _isft1r15.ChatItemKind():
+        return 'ChatItemKind';
+      case _imp8ll7y.ChatPage():
+        return 'ChatPage';
+      case _i6c78sgh.ChatTranscript():
+        return 'ChatTranscript';
+    }
+    className = _isp.Protocol().getClassNameForObject(data);
+    if (className != null) {
+      return className.contains('.') ? className : 'serverpod.$className';
+    }
+    return null;
+  }
+
+  @override
+  dynamic deserializeByClassName(Map<String, dynamic> data) {
+    var dataClassName = data['className'];
+    if (dataClassName is! String) {
+      return super.deserializeByClassName(data);
+    }
+    if (dataClassName == 'AgentErrorKind') {
+      return deserialize<_itog65rr.AgentErrorKind>(data['data']);
+    }
+    if (dataClassName == 'AgentException') {
+      return deserialize<_i5njomxk.AgentException>(data['data']);
+    }
+    if (dataClassName == 'AgentKind') {
+      return deserialize<_izkpm8ig.AgentKind>(data['data']);
+    }
+    if (dataClassName == 'AgentSession') {
+      return deserialize<_iy8n6kxv.AgentSession>(data['data']);
+    }
+    if (dataClassName == 'AgentState') {
+      return deserialize<_iqpmy2uf.AgentState>(data['data']);
+    }
+    if (dataClassName == 'AgentStatusView') {
+      return deserialize<_i78drb9x.AgentStatusView>(data['data']);
+    }
+    if (dataClassName == 'AgentStop') {
+      return deserialize<_iezswjo8.AgentStop>(data['data']);
+    }
+    if (dataClassName == 'AgentView') {
+      return deserialize<_i7toboks.AgentView>(data['data']);
+    }
+    if (dataClassName == 'ApprovalRequest') {
+      return deserialize<_ivp3ei8d.ApprovalRequest>(data['data']);
+    }
+    if (dataClassName == 'FleetEvent') {
+      return deserialize<_i05vqdbu.FleetEvent>(data['data']);
+    }
+    if (dataClassName == 'FleetEventKind') {
+      return deserialize<_ibwbjfb4.FleetEventKind>(data['data']);
+    }
+    if (dataClassName == 'LaunchRequest') {
+      return deserialize<_i6r409nh.LaunchRequest>(data['data']);
+    }
+    if (dataClassName == 'ScreenView') {
+      return deserialize<_igpmwh8l.ScreenView>(data['data']);
+    }
+    if (dataClassName == 'SessionState') {
+      return deserialize<_id82vc12.SessionState>(data['data']);
+    }
+    if (dataClassName == 'ApprovalAnswer') {
+      return deserialize<_ie44jpe2.ApprovalAnswer>(data['data']);
+    }
+    if (dataClassName == 'ApprovalKind') {
+      return deserialize<_i3i9x6ws.ApprovalKind>(data['data']);
+    }
+    if (dataClassName == 'ApprovalOutcome') {
+      return deserialize<_idbe0abd.ApprovalOutcome>(data['data']);
+    }
+    if (dataClassName == 'Chat') {
+      return deserialize<_i9taiusw.Chat>(data['data']);
+    }
+    if (dataClassName == 'ChatEvent') {
+      return deserialize<_ixhji1eo.ChatEvent>(data['data']);
+    }
+    if (dataClassName == 'ChatEventKind') {
+      return deserialize<_ieicy4bv.ChatEventKind>(data['data']);
+    }
+    if (dataClassName == 'ChatListEvent') {
+      return deserialize<_i7aowtra.ChatListEvent>(data['data']);
+    }
+    if (dataClassName == 'ChatListEventKind') {
+      return deserialize<_isty8tfh.ChatListEventKind>(data['data']);
+    }
+    if (dataClassName == 'ChatListRow') {
+      return deserialize<_id8excqf.ChatListRow>(data['data']);
+    }
+    if (dataClassName == 'ChatItem') {
+      return deserialize<_i9o1x8ky.ChatItem>(data['data']);
+    }
+    if (dataClassName == 'ChatItemKind') {
+      return deserialize<_isft1r15.ChatItemKind>(data['data']);
+    }
+    if (dataClassName == 'ChatPage') {
+      return deserialize<_imp8ll7y.ChatPage>(data['data']);
+    }
+    if (dataClassName == 'ChatTranscript') {
+      return deserialize<_i6c78sgh.ChatTranscript>(data['data']);
+    }
+    if (dataClassName.startsWith('serverpod.')) {
+      return _isp.Protocol().deserializeByClassName({
+        ...data,
+        'className': dataClassName.substring(10),
+      });
+    }
+    return super.deserializeByClassName(data);
+  }
+
+  @override
+  _is.Table? getTableForType(Type t) {
+    {
+      var table = _isp.Protocol().getTableForType(t);
+      if (table != null) {
+        return table;
+      }
+    }
+    switch (t) {
+      case _i9taiusw.Chat:
+        return _i9taiusw.Chat.t;
+      case _i6c78sgh.ChatTranscript:
+        return _i6c78sgh.ChatTranscript.t;
+    }
+    return null;
+  }
+
+  @override
+  List<_isp.TableDefinition> getTargetTableDefinitions() =>
+      targetTableDefinitions;
+
+  @override
+  String getModuleName() => 'command';
+
+  /// Maps any `Record`s known to this [Protocol] to their JSON representation
+  ///
+  /// Throws in case the record type is not known.
+  ///
+  /// This method will return `null` (only) for `null` inputs.
+  Map<String, dynamic>? mapRecordToJson(Record? record) {
+    if (record == null) {
+      return null;
+    }
+    try {
+      return _isp.Protocol().mapRecordToJson(record);
+    } catch (_) {}
+    throw Exception('Unsupported record type ${record.runtimeType}');
+  }
+}

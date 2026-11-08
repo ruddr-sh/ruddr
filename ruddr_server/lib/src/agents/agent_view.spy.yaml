@@ -1,0 +1,13 @@
+### One agent of the fleet (SPEC §12.2).
+class: AgentView
+fields:
+  ### The hc address, such as t7.
+  id: String
+  chatId: int
+  kind: AgentKind
+  cwd: String
+  live: bool
+  status: AgentStatusView?
+  pendingApprovals: List<ApprovalRequest>
+  ### Why it stopped; null while it runs.
+  stopped: AgentStop?
