@@ -1,0 +1,363 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+void main() {
+  late _Project project;
+
+  setUp(() async {
+    project = await _Project.create();
+    addTearDown(project.close);
+  });
+
+  group('Given two tests starting from the same sources,', () {
+    setUp(() async {
+      await project.source('first');
+    });
+
+    test(
+      'when they request the compiled server together, '
+      'then both get the same executable from one successful build.',
+      () async {
+        final paths = await Future.wait([project.build(), project.build()]);
+
+        expect(paths[0], paths[1]);
+        expect(await project.run(paths[0]), 'first|sdk-one');
+        expect(await project.builds(), ['sdk-one']);
+      },
+    );
+  });
+
+  group('Given a compiled server whose generated source changes,', () {
+    setUp(() async {
+      await project.source('first');
+      await project.build();
+      await project.source('generated-change');
+    });
+
+    test(
+      'when another test requests its executable, '
+      'then it runs the changed generated source.',
+      () async {
+        final path = await project.build();
+
+        expect(await project.run(path), 'generated-change|sdk-one');
+      },
+    );
+  });
+
+  group('Given a server cached by a different Dart SDK,', () {
+    setUp(() async {
+      await project.source('first');
+      await project.build();
+    });
+
+    test(
+      'when a test requests a build with its selected SDK, '
+      'then the executable uses that SDK.',
+      () async {
+        final path = await project.build(sdk: 'sdk-two');
+
+        expect(await project.run(path), 'first|sdk-two');
+      },
+    );
+  });
+
+  group('Given a test holding its compiled server for a later restart,', () {
+    late String first;
+
+    setUp(() async {
+      await project.source('first');
+      first = await project.build();
+    });
+
+    group('when the sources change and another test builds them,', () {
+      late bool retained;
+      late String current;
+
+      setUp(() async {
+        await project.source('second');
+        final next = await project.build();
+        retained = await File(first).exists();
+        current = await project.run(next);
+      });
+
+      test('then the earlier test can still start its executable.', () {
+        expect(retained, isTrue);
+      });
+
+      test('then the later test runs the changed source.', () {
+        expect(current, 'second|sdk-one');
+      });
+    });
+  });
+
+  group(
+    'Given a cached server and another request waiting for the build lock,',
+    () {
+      late Future<String> waiting;
+
+      setUp(() async {
+        await project.source('first');
+        await project.build();
+        await project.gateLock();
+        waiting = project.build();
+        await project.atLock();
+      });
+
+      test(
+        'when the sources change before that request acquires the lock, '
+        'then it runs the current source.',
+        () async {
+          await project.source('second');
+          await project.releaseLock();
+          final path = await waiting;
+
+          expect(await project.run(path), 'second|sdk-one');
+        },
+      );
+    },
+  );
+
+  group('Given a failed compilation that wrote an incomplete bundle,', () {
+    late ProcessResult failed;
+
+    setUp(() async {
+      await project.source('first');
+      await project.file('fail').writeAsString('fail once');
+      failed = await project.invoke();
+    });
+
+    test(
+      'when another test requests the build, '
+      'then it gets a complete executable after the failure was reported.',
+      () async {
+        final path = await project.build();
+
+        expect(failed.exitCode, isNot(0));
+        expect(await project.run(path), 'first|sdk-one');
+      },
+    );
+  });
+
+  group('Given a cached server and a build request waiting for the lock,', () {
+    late Future<String> waiting;
+
+    setUp(() async {
+      await project.source('first');
+      await project.build();
+      await project.gateLock();
+      waiting = project.build();
+      await project.atLock();
+    });
+
+    test(
+      'when the selected Dart SDK is replaced before the lock is acquired, '
+      'then the request runs the newly selected compiler\'s executable.',
+      () async {
+        // SDK installations can change at a stable path. This compiler's
+        // --version and build now both identify sdk-two.
+        final compiler = project.file('tools/sdk-one');
+        await compiler.writeAsString(
+          (await compiler.readAsString()).replaceFirst(
+            'sdk = pathlib.Path(sys.argv[0]).name',
+            "sdk = 'sdk-two'",
+          ),
+        );
+        await project.releaseLock();
+        final path = await waiting;
+
+        expect(await project.run(path), 'first|sdk-two');
+      },
+    );
+  });
+
+  group('Given a compilation that has not yet read the source files,', () {
+    late Future<String> building;
+
+    setUp(() async {
+      await project.source('first');
+      await project.gateCompiler();
+      building = project.build();
+      await project.atCompiler();
+    });
+
+    test(
+      'when the source changes during that build and is later restored, '
+      'then a later request runs the restored source.',
+      () async {
+        await project.source('second');
+        await project.releaseCompiler();
+        await building;
+        await project.source('first');
+        final path = await project.build();
+
+        expect(await project.run(path), 'first|sdk-one');
+      },
+    );
+  });
+}
+
+/// A private package plus a compiler double. The real cache script still
+/// hashes, locks, publishes and prunes; the compiler records what it read.
+class _Project {
+  _Project(this.directory);
+
+  final Directory directory;
+  final _running = <Process>[];
+
+  File file(String name) => File('${directory.path}/$name');
+
+  static Future<_Project> create() async {
+    final project = _Project(await Directory.systemTemp.createTemp('cache.'));
+    for (final path in ['lib/src/generated', 'bin', 'tool', 'tools']) {
+      await Directory(
+        '${project.directory.path}/$path',
+      ).create(recursive: true);
+    }
+    await File(
+      'tool/test_server.sh',
+    ).copy(project.file('tool/test_server.sh').path);
+    await project.file('bin/main.dart').writeAsString('void main() {}\n');
+    await project.file('pubspec.yaml').writeAsString('name: fixture\n');
+    await project.file('pubspec.lock').writeAsString('packages: {}\n');
+    await project._executable('tools/sdk-one', _compiler);
+    await project._executable('tools/sdk-two', _compiler);
+    await project._executable('tools/flock', _flock);
+    return project;
+  }
+
+  Future<void> _executable(String path, String content) async {
+    await file(path).writeAsString(content);
+    final result = await Process.run('chmod', ['755', file(path).path]);
+    if (result.exitCode != 0) throw StateError('${result.stderr}');
+  }
+
+  Future<void> source(String value) =>
+      file('lib/src/generated/marker.dart').writeAsString(value);
+
+  Future<ProcessResult> invoke({String sdk = 'sdk-one'}) async {
+    final process = await Process.start(
+      'sh',
+      [file('tool/test_server.sh').path],
+      environment: {
+        'PATH': '${directory.path}/tools:/usr/bin:/bin',
+        'DART_BIN': file('tools/$sdk').path,
+        'FIXTURE_ROOT': directory.path,
+      },
+    );
+    _running.add(process);
+    final out = process.stdout.transform(utf8.decoder).join();
+    final err = process.stderr.transform(utf8.decoder).join();
+    final exit = await process.exitCode;
+    _running.remove(process);
+    return ProcessResult(process.pid, exit, await out, await err);
+  }
+
+  Future<String> build({String sdk = 'sdk-one'}) async {
+    final result = await invoke(sdk: sdk);
+    if (result.exitCode != 0) throw StateError('${result.stderr}');
+    return (result.stdout as String).trim();
+  }
+
+  Future<String> run(String executable) async {
+    final result = await Process.run(executable, []);
+    if (result.exitCode != 0) throw StateError('${result.stderr}');
+    return (result.stdout as String).trim();
+  }
+
+  Future<List<String>> builds() => file('builds').readAsLines();
+
+  Future<void> gateLock() => file('hold-lock').writeAsString('hold');
+
+  Future<void> atLock() async {
+    await _waitFor('at-lock');
+  }
+
+  Future<void> _waitFor(String name) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (!await file(name).exists()) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw StateError('The fixture did not reach $name');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+
+  Future<void> releaseLock() async {
+    if (await file('hold-lock').exists()) await file('hold-lock').delete();
+  }
+
+  Future<void> gateCompiler() => file('hold-compiler').writeAsString('hold');
+
+  Future<void> atCompiler() => _waitFor('at-compiler');
+
+  Future<void> releaseCompiler() async {
+    if (await file('hold-compiler').exists()) {
+      await file('hold-compiler').delete();
+    }
+  }
+
+  Future<void> close() async {
+    await releaseLock();
+    await releaseCompiler();
+    for (final process in _running.toList()) {
+      process.kill(ProcessSignal.sigkill);
+      await process.exitCode;
+    }
+    await directory.delete(recursive: true);
+  }
+}
+
+const _compiler = r'''#!/usr/bin/python3
+import os
+import pathlib
+import sys
+import time
+
+root = pathlib.Path(os.environ['FIXTURE_ROOT'])
+sdk = pathlib.Path(sys.argv[0]).name
+if sys.argv[1:] == ['--version']:
+    print('Dart SDK version: ' + sdk)
+    sys.exit(0)
+
+target = sys.argv[sys.argv.index('--target') + 1]
+output = pathlib.Path(sys.argv[sys.argv.index('--output') + 1])
+executable = output / 'bundle' / 'bin' / pathlib.Path(target).stem
+executable.parent.mkdir(parents=True, exist_ok=True)
+with (root / 'builds').open('a') as builds:
+    builds.write(sdk + '\n')
+
+if (root / 'fail').exists():
+    (root / 'fail').unlink()
+    executable.write_text('incomplete')
+    sys.exit(1)
+
+if (root / 'hold-compiler').exists():
+    (root / 'at-compiler').touch()
+    while (root / 'hold-compiler').exists():
+        time.sleep(0.005)
+
+source = (root / 'lib/src/generated/marker.dart').read_text()
+executable.write_text('#!/usr/bin/python3\nprint(' + repr(source + '|' + sdk) + ')\n')
+executable.chmod(0o755)
+''';
+
+// Observe the request at the lock boundary without a timing guess, then
+// delegate to the real lock. Only this scratch package sees the wrapper.
+const _flock = r'''#!/usr/bin/python3
+import os
+import pathlib
+import sys
+import time
+
+root = pathlib.Path(os.environ['FIXTURE_ROOT'])
+if (root / 'hold-lock').exists():
+    (root / 'at-lock').touch()
+    while (root / 'hold-lock').exists():
+        time.sleep(0.005)
+
+os.execv('/usr/bin/flock', ['flock'] + sys.argv[1:])
+''';

@@ -3,31 +3,30 @@ import 'dart:io';
 
 import 'scratch_core.dart';
 
-/// A loopback port no one listens on now. Never the service's 8740, nor
-/// Serverpod's 8080 to 8082, which the owner's other projects hold.
-Future<int> freeLoopbackPort() async {
-  while (true) {
-    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final port = socket.port;
-    await socket.close();
-    if (port < 8080 || port > 8082 && (port < 8740 || port > 8742)) {
-      return port;
-    }
-  }
-}
-
-/// The app's server, run from `command_server` as its own tests run it: in a
-/// new folder with a fresh database, on [port], over [core], with a clean
-/// environment whose HOME is the core's. Never the service, and never the
-/// owner's core or transcripts. [stop] ends it by its pid.
+/// The app's server, run as `command_server`'s own tests run it: the one
+/// executable `command_server/tool/test_server.sh` compiles from the
+/// server's sources and every test reuses until they change, in a new
+/// folder with a fresh database, over [core], with a clean environment whose
+/// HOME is the core's. It binds a port of the system's choosing, and [port]
+/// is the one it bound, read from its own sockets: never the service's 8740,
+/// nor Serverpod's 8080 to 8082, which the owner's other projects hold, and
+/// never a port another test's server answers on. Never the service, and
+/// never the owner's core or transcripts. [stop] ends it by its pid.
 final class StartedServer {
-  StartedServer._(this.port, this._core, this._directory);
+  StartedServer._(this._core, this._directory, this._executable);
 
-  final int port;
   final ScratchCore _core;
   final Directory _directory;
+  final String _executable;
   Process? _process;
+  int? _port;
   final _output = StringBuffer();
+
+  /// The port this server bound, and binds again after [restart].
+  int get port => _port!;
+
+  /// The executable this server runs, as `tool/test_server.sh` built it.
+  String get executable => _executable;
 
   /// What the server printed so far, for failure messages.
   String get output => _output.toString();
@@ -36,13 +35,11 @@ final class StartedServer {
   static String get package =>
       Directory('${Directory.current.path}/../command_server').absolute.path;
 
-  /// Starts the server on [port] over [core].
-  static Future<StartedServer> start({
-    required int port,
-    required ScratchCore core,
-  }) async {
+  /// Starts the server over [core].
+  static Future<StartedServer> start({required ScratchCore core}) async {
+    final executable = await _compiled();
     final directory = await Directory.systemTemp.createTemp('command_server.');
-    final server = StartedServer._(port, core, directory);
+    final server = StartedServer._(core, directory, executable);
     try {
       await Directory('${directory.path}/config').create();
       await File(
@@ -50,15 +47,6 @@ final class StartedServer {
       ).copy('${directory.path}/config/development.yaml');
       await Link('${directory.path}/migrations').create('$package/migrations');
       await Link('${directory.path}/hooks').create('$package/hooks');
-      // Native build hooks need a package at the scratch working directory.
-      // The server still reads its config and database from that directory.
-      await Link(
-        '${directory.path}/pubspec.yaml',
-      ).create('$package/pubspec.yaml');
-      await Link(
-        '${directory.path}/pubspec.lock',
-      ).create('$package/pubspec.lock');
-      await Link('${directory.path}/.dart_tool').create('$package/.dart_tool');
       await server._run();
       return server;
     } catch (_) {
@@ -67,23 +55,40 @@ final class StartedServer {
     }
   }
 
-  Future<void> _run() async {
+  /// The compiled server, built once per test process at most.
+  static Future<String> _compiled() => _build ??= () async {
     final dart = Platform.environment['DART_BIN'] ?? await _which('dart');
+    final built = await Process.run(
+      'sh',
+      ['$package/tool/test_server.sh'],
+      environment: {'DART_BIN': dart},
+    );
+    if (built.exitCode != 0) {
+      _build = null;
+      throw StateError('Building the server failed:\n${built.stderr}');
+    }
+    return (built.stdout as String).trim();
+  }();
+
+  static Future<String>? _build;
+
+  Future<void> _run() async {
+    // A start or restart renews its build's mark, <build>/used beside the
+    // bundle, so test_server.sh keeps the build for an hour from then.
+    await File(
+      '${File(_executable).parent.parent.parent.path}/used',
+    ).setLastModified(DateTime.now());
     final process = await Process.start(
-      dart,
-      [
-        'run',
-        '$package/bin/main.dart',
-        '--mode',
-        'development',
-        '--apply-migrations',
-      ],
+      _executable,
+      ['--mode', 'development', '--apply-migrations'],
       workingDirectory: _directory.path,
       environment: {
         'HOME': _core.home,
-        'PATH': '${File(dart).parent.path}:/usr/local/bin:/usr/bin:/bin',
+        'PATH': '/usr/local/bin:/usr/bin:/bin',
         'LANG': 'C.UTF-8',
-        'SERVERPOD_API_SERVER_PORT': '$port',
+        // The port it bound before, after a restart; else one of the
+        // system's choosing, so no other process can hold it first.
+        'SERVERPOD_API_SERVER_PORT': '${_port ?? 0}',
         'SERVERPOD_SERVICE_SECRET': 'command-test-only-service-secret',
         'HC_SOCKET': _core.socketPath,
       },
@@ -92,10 +97,12 @@ final class StartedServer {
     _process = process;
     process.stdout.transform(systemEncoding.decoder).listen(_output.write);
     process.stderr.transform(systemEncoding.decoder).listen(_output.write);
-    await _untilListening(process);
+    _port = await _untilListening(process);
   }
 
-  Future<void> _untilListening(Process process) async {
+  /// The port [process] listens on, once it does, read from its own
+  /// sockets: after a restart, the one it had.
+  Future<int> _untilListening(Process process) async {
     var exited = false;
     unawaited(process.exitCode.then((_) => exited = true));
     final deadline = DateTime.now().add(const Duration(seconds: 90));
@@ -103,19 +110,22 @@ final class StartedServer {
       if (exited) {
         throw StateError('The server exited while starting:\n$output');
       }
-      try {
-        final socket = await Socket.connect(
-          InternetAddress.loopbackIPv4,
-          port,
-          timeout: const Duration(seconds: 1),
-        );
-        socket.destroy();
-        return;
-      } on SocketException {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (output.contains('Failed to bind socket')) {
+        throw StateError('The server could not bind its port:\n$output');
       }
+      final ports = await _listeningPorts(process.pid);
+      if (ports.isNotEmpty) {
+        final had = _port;
+        if (had != null && !ports.contains(had)) {
+          throw StateError(
+            'The server came back on $ports, not on $had:\n$output',
+          );
+        }
+        return had ?? ports.first;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    throw StateError('The server did not listen on $port in 90 s:\n$output');
+    throw StateError('The server did not listen in 90 s:\n$output');
   }
 
   /// Ends the server's process, as a crash or a restart does, and starts it
@@ -155,4 +165,43 @@ final class StartedServer {
     }
     return path;
   }
+}
+
+/// The TCP ports the process [pid] listens on, lowest first, as the kernel
+/// has its own sockets.
+Future<List<int>> _listeningPorts(int pid) async {
+  final inodes = <String>{};
+  try {
+    await for (final entry in Directory(
+      '/proc/$pid/fd',
+    ).list(followLinks: false)) {
+      if (entry is! Link) continue;
+      try {
+        final match = RegExp(
+          r'^socket:\[(\d+)\]$',
+        ).firstMatch(await entry.target());
+        if (match != null) inodes.add(match[1]!);
+      } on FileSystemException {
+        // A descriptor may close while the directory is read.
+      }
+    }
+  } on FileSystemException {
+    return const [];
+  }
+  final ports = <int>{};
+  for (final protocol in ['tcp', 'tcp6']) {
+    final List<String> lines;
+    try {
+      lines = await File('/proc/$pid/net/$protocol').readAsLines();
+    } on FileSystemException {
+      continue;
+    }
+    for (final line in lines.skip(1)) {
+      final fields = line.trim().split(RegExp(r'\s+'));
+      if (fields.length < 10 || fields[3] != '0A') continue;
+      if (!inodes.contains(fields[9])) continue;
+      ports.add(int.parse(fields[1].split(':')[1], radix: 16));
+    }
+  }
+  return ports.toList()..sort();
 }
