@@ -562,7 +562,36 @@ without one, Claude's is yours, typed in the terminal, and Codex's, which
 marks no trigger, is its own, the full window's. A page reads a Codex
 compaction's before as the stream does, from the lines before it, past the
 page's start too. A settings file that can't be read is named in the log,
-never quoted.
+never quoted. Each row's `compactsAt` is the rule's own answer, when it will
+send `/compact`, and null whenever it won't: with no live agent, below the
+threshold, with the rule off, or once it ran or was dropped in the stretch.
+
+## Projects and notes
+
+`lib/src/projects/` keeps the projects and their notes (SPEC §19). A folder
+is its real path, `..` and links read. A chat in a git repository joins its
+main repository's project, found by its common git directory, wherever
+that is kept (`git rev-parse --git-common-dir`), and made at its main
+worktree's top, so each worktree of it joins too; a chat outside git joins
+the project whose folder holds its own, the deepest; else it makes one of
+its folder. A member always takes
+its coordinator's. A project is named after its folder, and takes its
+palette key by that name in any case (larch warm, field_notebook green,
+pebble_sync_server or pebble_sync purple, serverpod blue, herdr teal),
+any other the key the fewest projects hold, earliest of warm, green,
+purple, blue, teal. Two chats in one new folder make one project. A chat
+from before projects gets its own when the server starts, coordinators
+first. Each row tells its chat's `projectId`, so the app builds the
+Overview from the rows it has.
+
+Every call waits until the projects kept are read, as one that comes while
+the server starts may. `projects.list()` gives the projects in the order
+they were made, each with
+its count of notes. `notes.list(projectId)` gives a project's notes, the
+last updated first; `notes.save(note)` creates or overwrites one by its id,
+a UUID v4 the app makes, the last save winning and its time the server's; a
+note stays in its project. `notes.delete(id)` keeps the id, its words gone,
+so a later save of it is refused as `gone` and the id never comes back.
 
 ### Pause and resume
 

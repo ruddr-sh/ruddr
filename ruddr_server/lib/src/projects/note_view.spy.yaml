@@ -1,0 +1,10 @@
+### A note as the app shows and saves it (SPEC §19): its id is a UUID v4
+### the app made for it.
+class: NoteView
+fields:
+  id: String
+  projectId: int
+  title: String
+  text: String
+  ### When the server last saved it; what a save sends is ignored.
+  updatedAt: DateTime?

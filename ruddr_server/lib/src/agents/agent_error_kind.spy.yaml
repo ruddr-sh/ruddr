@@ -21,4 +21,7 @@ values:
   ### A call of the agents' CLI whose token names no chat, or one whose
   ### agent has ended (SPEC §20).
   - unauthorized
+  ### What the call names was deleted, never to come back, as a note's id
+  ### (SPEC §19).
+  - gone
   - unknown

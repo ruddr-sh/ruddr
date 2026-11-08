@@ -13,6 +13,10 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/agents/agent_session.dart'
     as _ik125d1d;
+import 'package:ruddr_server/src/generated/projects/note_view.dart'
+    as _i0g739lz;
+import 'package:ruddr_server/src/generated/projects/project_view.dart'
+    as _i5opgst2;
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/team/team_member_view.dart'
     as _iraysovv;
@@ -48,6 +52,11 @@ import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
+import 'projects/note.dart' as _iiahb00e;
+import 'projects/note_view.dart' as _ihroa95k;
+import 'projects/project.dart' as _il77500d;
+import 'projects/project_palette.dart' as _iwd98cku;
+import 'projects/project_view.dart' as _i9095ikn;
 import 'roles/agent_role.dart' as _i06nx1t9;
 import 'team/team_member.dart' as _i6x84fa7;
 import 'team/team_member_view.dart' as _iz3ib3zs;
@@ -86,6 +95,11 @@ export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
+export 'projects/note.dart';
+export 'projects/note_view.dart';
+export 'projects/project.dart';
+export 'projects/project_palette.dart';
+export 'projects/project_view.dart';
 export 'roles/agent_role.dart';
 export 'team/team_member.dart';
 export 'team/team_member_view.dart';
@@ -138,6 +152,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind>,
           _is.getType<_id8excqf.ChatListRow>,
           _is.getType<_iyntk669.Compaction>,
+          _is.getType<_iiahb00e.Note>,
+          _is.getType<_ihroa95k.NoteView>,
+          _is.getType<_il77500d.Project>,
+          _is.getType<_iwd98cku.ProjectPalette>,
+          _is.getType<_i9095ikn.ProjectView>,
           _is.getType<_i06nx1t9.AgentRole>,
           _is.getType<_i6x84fa7.TeamMember>,
           _is.getType<_iz3ib3zs.TeamMemberView>,
@@ -176,6 +195,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind?>,
           _is.getType<_id8excqf.ChatListRow?>,
           _is.getType<_iyntk669.Compaction?>,
+          _is.getType<_iiahb00e.Note?>,
+          _is.getType<_ihroa95k.NoteView?>,
+          _is.getType<_il77500d.Project?>,
+          _is.getType<_iwd98cku.ProjectPalette?>,
+          _is.getType<_i9095ikn.ProjectView?>,
           _is.getType<_i06nx1t9.AgentRole?>,
           _is.getType<_i6x84fa7.TeamMember?>,
           _is.getType<_iz3ib3zs.TeamMemberView?>,
@@ -199,6 +223,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i6x84fa7.TeamMember>>,
           _is.getType<List<_i6x84fa7.TeamMember>?>,
           _is.getType<List<_ik125d1d.AgentSession>>,
+          _is.getType<List<_i0g739lz.NoteView>>,
+          _is.getType<List<_i5opgst2.ProjectView>>,
           _is.getType<List<_inchexlm.AgentRole>>,
           _is.getType<List<_iraysovv.TeamMemberView>>,
         ],
@@ -234,6 +260,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatListEventKind',
           'ChatListRow',
           'Compaction',
+          'Note',
+          'NoteView',
+          'Project',
+          'ProjectPalette',
+          'ProjectView',
           'AgentRole',
           'TeamMember',
           'TeamMemberView',
@@ -352,6 +383,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String?',
         ),
         _isp.ColumnDefinition(
+          name: 'projectId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
           name: 'autoCompact',
           columnType: _isp.ColumnType.boolean,
           isNullable: true,
@@ -390,7 +427,18 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'List<protocol:HeldDequeue>?',
         ),
       ],
-      foreignKeys: [],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'chat_fk_0',
+          columns: ['projectId'],
+          referenceTable: 'project',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.setNull,
+          matchType: null,
+        ),
+      ],
       indexes: [],
       managed: true,
     ),
@@ -699,6 +747,160 @@ class Protocol extends _is.DatabaseSerializationManager
       ],
       managed: true,
     ),
+    _isp.TableDefinition(
+      name: 'note',
+      dartName: 'Note',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'uuid',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'projectId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'title',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'text',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'updatedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'deletedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'note_fk_0',
+          columns: ['projectId'],
+          referenceTable: 'project',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'note_uuid_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'uuid',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'note_project_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'projectId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'project',
+      dartName: 'Project',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'folder',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'gitDir',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'palette',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:ProjectPalette',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'project_folder_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'folder',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
     ..._isp.Protocol.targetTableDefinitions,
   ];
 
@@ -815,6 +1017,21 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
+    }
+    if (t == _iiahb00e.Note) {
+      return _iiahb00e.Note.fromJson(data) as T;
+    }
+    if (t == _ihroa95k.NoteView) {
+      return _ihroa95k.NoteView.fromJson(data) as T;
+    }
+    if (t == _il77500d.Project) {
+      return _il77500d.Project.fromJson(data) as T;
+    }
+    if (t == _iwd98cku.ProjectPalette) {
+      return _iwd98cku.ProjectPalette.fromJson(data) as T;
+    }
+    if (t == _i9095ikn.ProjectView) {
+      return _i9095ikn.ProjectView.fromJson(data) as T;
     }
     if (t == _i06nx1t9.AgentRole) {
       return _i06nx1t9.AgentRole.fromJson(data) as T;
@@ -943,6 +1160,22 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_iiahb00e.Note?>()) {
+      return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ihroa95k.NoteView?>()) {
+      return (data != null ? _ihroa95k.NoteView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_il77500d.Project?>()) {
+      return (data != null ? _il77500d.Project.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iwd98cku.ProjectPalette?>()) {
+      return (data != null ? _iwd98cku.ProjectPalette.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i9095ikn.ProjectView?>()) {
+      return (data != null ? _i9095ikn.ProjectView.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i06nx1t9.AgentRole?>()) {
       return (data != null ? _i06nx1t9.AgentRole.fromJson(data) : null) as T;
     }
@@ -1069,6 +1302,18 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i0g739lz.NoteView>) {
+      return (data as List)
+              .map((e) => deserialize<_i0g739lz.NoteView>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i5opgst2.ProjectView>) {
+      return (data as List)
+              .map((e) => deserialize<_i5opgst2.ProjectView>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_inchexlm.AgentRole>) {
       return (data as List)
               .map((e) => deserialize<_inchexlm.AgentRole>(e))
@@ -1126,6 +1371,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
       _iyntk669.Compaction => 'Compaction',
+      _iiahb00e.Note => 'Note',
+      _ihroa95k.NoteView => 'NoteView',
+      _il77500d.Project => 'Project',
+      _iwd98cku.ProjectPalette => 'ProjectPalette',
+      _i9095ikn.ProjectView => 'ProjectView',
       _i06nx1t9.AgentRole => 'AgentRole',
       _i6x84fa7.TeamMember => 'TeamMember',
       _iz3ib3zs.TeamMemberView => 'TeamMemberView',
@@ -1208,6 +1458,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatListRow';
       case _iyntk669.Compaction():
         return 'Compaction';
+      case _iiahb00e.Note():
+        return 'Note';
+      case _ihroa95k.NoteView():
+        return 'NoteView';
+      case _il77500d.Project():
+        return 'Project';
+      case _iwd98cku.ProjectPalette():
+        return 'ProjectPalette';
+      case _i9095ikn.ProjectView():
+        return 'ProjectView';
       case _i06nx1t9.AgentRole():
         return 'AgentRole';
       case _i6x84fa7.TeamMember():
@@ -1328,6 +1588,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);
     }
+    if (dataClassName == 'Note') {
+      return deserialize<_iiahb00e.Note>(data['data']);
+    }
+    if (dataClassName == 'NoteView') {
+      return deserialize<_ihroa95k.NoteView>(data['data']);
+    }
+    if (dataClassName == 'Project') {
+      return deserialize<_il77500d.Project>(data['data']);
+    }
+    if (dataClassName == 'ProjectPalette') {
+      return deserialize<_iwd98cku.ProjectPalette>(data['data']);
+    }
+    if (dataClassName == 'ProjectView') {
+      return deserialize<_i9095ikn.ProjectView>(data['data']);
+    }
     if (dataClassName == 'AgentRole') {
       return deserialize<_i06nx1t9.AgentRole>(data['data']);
     }
@@ -1378,6 +1653,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i9taiusw.Chat.t;
       case _iyntk669.Compaction:
         return _iyntk669.Compaction.t;
+      case _iiahb00e.Note:
+        return _iiahb00e.Note.t;
+      case _il77500d.Project:
+        return _il77500d.Project.t;
       case _i6c78sgh.ChatTranscript:
         return _i6c78sgh.ChatTranscript.t;
     }

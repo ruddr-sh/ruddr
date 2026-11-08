@@ -62,6 +62,10 @@ final class ChatList {
   /// Each chat's agent's context, from its transcripts (§22).
   final _context = <int, _Context>{};
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
+
+  /// The changes still to tell while one is being told (_emit).
+  final _untold = <ChatListEvent>[];
+  var _telling = false;
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<Chat>? _chatChanges;
   var _summarizing = false;
@@ -217,6 +221,7 @@ final class ChatList {
         pausedAt: chat.pausedAt,
         pausing: _pausing(chat),
         resuming: chat.resuming,
+        projectId: chat.projectId,
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -482,6 +487,14 @@ final class ChatList {
       },
   ].join('\n');
 
+  /// Puts on [chatId]'s row when the idle rule will send its agent
+  /// `/compact` (§22), or null when it won't (Compactor).
+  void setCompactsAt(int chatId, DateTime? at) {
+    final row = _rows[chatId];
+    if (row == null) return;
+    _update(chatId, row.copyWith(compactsAt: at));
+  }
+
   void _update(int chatId, ChatListRow next, {bool announce = true}) {
     final row = _rows[chatId];
     if (row == null) return;
@@ -490,8 +503,21 @@ final class ChatList {
     if (announce) _emit(ChatListEventKind.changed, next);
   }
 
+  /// Tells the change of [row], after any being told: a listener's own
+  /// change, as the Compactor's time on the row, comes after the one it
+  /// heard, in order, never inside it.
   void _emit(ChatListEventKind kind, ChatListRow row) {
-    if (!_closed) _changes.add(ChatListEvent(kind: kind, row: row));
+    if (_closed) return;
+    _untold.add(ChatListEvent(kind: kind, row: row));
+    if (_telling) return;
+    _telling = true;
+    try {
+      while (_untold.isNotEmpty && !_closed) {
+        _changes.add(_untold.removeAt(0));
+      }
+    } finally {
+      _telling = false;
+    }
   }
 
   /// Adds [chat]'s row, read from its transcripts, and puts a member on
@@ -547,6 +573,7 @@ final class ChatList {
     pausedAt: chat.pausedAt,
     pausing: _pausing(chat),
     resuming: chat.resuming,
+    projectId: chat.projectId,
   );
 
   /// Whether [chat]'s row says pausing (§21): its pause under way, from the

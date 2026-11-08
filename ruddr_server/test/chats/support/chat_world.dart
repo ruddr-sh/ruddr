@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
@@ -33,14 +34,15 @@ final class ChatWorld {
 
   /// Starts the services on a new fake core; [home] is the server's home,
   /// which a leading `~` in a launch's folder names, [roles] the roles a
-  /// launch can start in, and [runTimeout] how long a launch waits for hc's
-  /// answer.
+  /// launch can start in, [runTimeout] how long a launch waits for hc's
+  /// answer, and [projects] the projects its chats join, started first.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
     String? home,
     Roles? roles,
     Duration runTimeout = const Duration(seconds: 60),
+    ProjectService? projects,
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -60,6 +62,7 @@ final class ChatWorld {
       now: now,
       roles: roles,
       runTimeout: runTimeout,
+      projectOf: projects?.projectFor,
     );
     final team = TeamService(
       agents: agents,
@@ -74,6 +77,7 @@ final class ChatWorld {
     );
     final world = ChatWorld._(core, terminals, agents, transcripts, team);
     transcripts.start();
+    await projects?.start();
     await agents.start();
     world.list.start();
     addTearDown(world.close);

@@ -31,6 +31,7 @@ abstract class Chat
     this.role,
     this.coordinatorChatId,
     this.memberName,
+    this.projectId,
     this.autoCompact,
     bool? pausing,
     this.pausedAt,
@@ -54,6 +55,7 @@ abstract class Chat
     String? role,
     int? coordinatorChatId,
     String? memberName,
+    int? projectId,
     bool? autoCompact,
     bool? pausing,
     DateTime? pausedAt,
@@ -85,6 +87,7 @@ abstract class Chat
       role: jsonSerialization['role'] as String?,
       coordinatorChatId: jsonSerialization['coordinatorChatId'] as int?,
       memberName: jsonSerialization['memberName'] as String?,
+      projectId: jsonSerialization['projectId'] as int?,
       autoCompact: jsonSerialization['autoCompact'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
@@ -153,6 +156,10 @@ abstract class Chat
   /// else its role, numbered when taken. Not the chat's name.
   String? memberName;
 
+  /// Its project (SPEC §19): its folder's, a member's its coordinator's.
+  /// Null only until the server gives one to a chat from before projects.
+  int? projectId;
+
   /// Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
   /// null for the agent's default, on for Claude and off for Codex.
   bool? autoCompact;
@@ -188,6 +195,7 @@ abstract class Chat
     String? role,
     int? coordinatorChatId,
     String? memberName,
+    int? projectId,
     bool? autoCompact,
     bool? pausing,
     DateTime? pausedAt = const _isc.$UndefinedDateTime(),
@@ -210,6 +218,7 @@ abstract class Chat
       if (role != null) 'role': role,
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
+      if (projectId != null) 'projectId': projectId,
       if (autoCompact != null) 'autoCompact': autoCompact,
       'pausing': pausing,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
@@ -234,6 +243,7 @@ abstract class Chat
       if (role != null) 'role': role,
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
+      if (projectId != null) 'projectId': projectId,
       if (autoCompact != null) 'autoCompact': autoCompact,
       'pausing': pausing,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
@@ -264,6 +274,7 @@ class _ChatImpl extends Chat {
     String? role,
     int? coordinatorChatId,
     String? memberName,
+    int? projectId,
     bool? autoCompact,
     bool? pausing,
     DateTime? pausedAt,
@@ -282,6 +293,7 @@ class _ChatImpl extends Chat {
          role: role,
          coordinatorChatId: coordinatorChatId,
          memberName: memberName,
+         projectId: projectId,
          autoCompact: autoCompact,
          pausing: pausing,
          pausedAt: pausedAt,
@@ -306,6 +318,7 @@ class _ChatImpl extends Chat {
     Object? role = _Undefined,
     Object? coordinatorChatId = _Undefined,
     Object? memberName = _Undefined,
+    Object? projectId = _Undefined,
     Object? autoCompact = _Undefined,
     bool? pausing,
     DateTime? pausedAt = const _isc.$UndefinedDateTime(),
@@ -327,6 +340,7 @@ class _ChatImpl extends Chat {
           ? coordinatorChatId
           : this.coordinatorChatId,
       memberName: memberName is String? ? memberName : this.memberName,
+      projectId: projectId is int? ? projectId : this.projectId,
       autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
       pausing: pausing ?? this.pausing,
       pausedAt: pausedAt is _isc.UndefinedSentinel ? this.pausedAt : pausedAt,

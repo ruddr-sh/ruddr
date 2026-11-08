@@ -1,0 +1,20 @@
+### A project (SPEC §6, §19): a folder its chats run in, made by the first
+### chat in a folder outside every project, named after it.
+class: Project
+table: project
+fields:
+  name: String
+  ### Its folder, absolute: a git repository's main worktree's top, or a
+  ### folder in none.
+  folder: String
+  ### A git repository's common git directory, absolute, by which each of
+  ### its worktrees finds it, wherever that directory is kept; null for a
+  ### folder in none.
+  gitDir: String?
+  palette: ProjectPalette
+  ### When it was made: projects are listed in that order.
+  createdAt: DateTime
+indexes:
+  project_folder_idx:
+    fields: folder
+    unique: true

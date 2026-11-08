@@ -30,6 +30,10 @@ import 'package:ruddr_server/src/generated/approvals/approval_answer.dart'
 import 'package:ruddr_server/src/generated/chats/chat_event.dart' as _ifz8elbn;
 import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
     as _ib6n52i5;
+import 'package:ruddr_server/src/generated/projects/note_view.dart'
+    as _i0g739lz;
+import 'package:ruddr_server/src/generated/projects/project_view.dart'
+    as _i5opgst2;
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/team/team_member_view.dart'
     as _iraysovv;
@@ -178,6 +182,10 @@ class TestEndpoints {
 
   late final _ChatsEndpoint chats;
 
+  late final _NotesEndpoint notes;
+
+  late final _ProjectsEndpoint projects;
+
   late final _RolesEndpoint roles;
 
   late final _TeamEndpoint team;
@@ -203,6 +211,14 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     chats = _ChatsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    notes = _NotesEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    projects = _ProjectsEndpoint(
       endpoints,
       serializationManager,
     );
@@ -920,6 +936,151 @@ class _ChatsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _NotesEndpoint {
+  _NotesEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<List<_i0g739lz.NoteView>> list(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'notes',
+            method: 'list',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'notes',
+          methodName: 'list',
+          parameters: _ist.testObjectToJson({'projectId': projectId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i0g739lz.NoteView>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i0g739lz.NoteView> save(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i0g739lz.NoteView note,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'notes',
+            method: 'save',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'notes',
+          methodName: 'save',
+          parameters: _ist.testObjectToJson({'note': note}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i0g739lz.NoteView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> delete(
+    _ist.TestSessionBuilder sessionBuilder,
+    String id,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'notes',
+            method: 'delete',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'notes',
+          methodName: 'delete',
+          parameters: _ist.testObjectToJson({'id': id}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _ProjectsEndpoint {
+  _ProjectsEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<List<_i5opgst2.ProjectView>> list(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'projects',
+            method: 'list',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'projects',
+          methodName: 'list',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i5opgst2.ProjectView>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

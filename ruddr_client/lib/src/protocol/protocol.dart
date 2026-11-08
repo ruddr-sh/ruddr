@@ -13,6 +13,9 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
     as _ij3nmn02;
+import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
+import 'package:ruddr_client/src/protocol/projects/project_view.dart'
+    as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
@@ -47,6 +50,11 @@ import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
+import 'projects/note.dart' as _iiahb00e;
+import 'projects/note_view.dart' as _ihroa95k;
+import 'projects/project.dart' as _il77500d;
+import 'projects/project_palette.dart' as _iwd98cku;
+import 'projects/project_view.dart' as _i9095ikn;
 import 'roles/agent_role.dart' as _i06nx1t9;
 import 'team/team_member.dart' as _i6x84fa7;
 import 'team/team_member_view.dart' as _iz3ib3zs;
@@ -85,6 +93,11 @@ export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
+export 'projects/note.dart';
+export 'projects/note_view.dart';
+export 'projects/project.dart';
+export 'projects/project_palette.dart';
+export 'projects/project_view.dart';
 export 'roles/agent_role.dart';
 export 'team/team_member.dart';
 export 'team/team_member_view.dart';
@@ -138,6 +151,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isty8tfh.ChatListEventKind>,
           _isc.getType<_id8excqf.ChatListRow>,
           _isc.getType<_iyntk669.Compaction>,
+          _isc.getType<_iiahb00e.Note>,
+          _isc.getType<_ihroa95k.NoteView>,
+          _isc.getType<_il77500d.Project>,
+          _isc.getType<_iwd98cku.ProjectPalette>,
+          _isc.getType<_i9095ikn.ProjectView>,
           _isc.getType<_i06nx1t9.AgentRole>,
           _isc.getType<_i6x84fa7.TeamMember>,
           _isc.getType<_iz3ib3zs.TeamMemberView>,
@@ -176,6 +194,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isty8tfh.ChatListEventKind?>,
           _isc.getType<_id8excqf.ChatListRow?>,
           _isc.getType<_iyntk669.Compaction?>,
+          _isc.getType<_iiahb00e.Note?>,
+          _isc.getType<_ihroa95k.NoteView?>,
+          _isc.getType<_il77500d.Project?>,
+          _isc.getType<_iwd98cku.ProjectPalette?>,
+          _isc.getType<_i9095ikn.ProjectView?>,
           _isc.getType<_i06nx1t9.AgentRole?>,
           _isc.getType<_i6x84fa7.TeamMember?>,
           _isc.getType<_iz3ib3zs.TeamMemberView?>,
@@ -197,6 +220,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i6x84fa7.TeamMember>>,
           _isc.getType<List<_i6x84fa7.TeamMember>?>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
+          _isc.getType<List<_i0459iad.NoteView>>,
+          _isc.getType<List<_ijf67sg8.ProjectView>>,
           _isc.getType<List<_ikkvequ9.AgentRole>>,
           _isc.getType<List<_iliqunfn.TeamMemberView>>,
         ],
@@ -232,6 +257,11 @@ class Protocol extends _isc.SerializationManager
           'ChatListEventKind',
           'ChatListRow',
           'Compaction',
+          'Note',
+          'NoteView',
+          'Project',
+          'ProjectPalette',
+          'ProjectView',
           'AgentRole',
           'TeamMember',
           'TeamMemberView',
@@ -356,6 +386,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
+    }
+    if (t == _iiahb00e.Note) {
+      return _iiahb00e.Note.fromJson(data) as T;
+    }
+    if (t == _ihroa95k.NoteView) {
+      return _ihroa95k.NoteView.fromJson(data) as T;
+    }
+    if (t == _il77500d.Project) {
+      return _il77500d.Project.fromJson(data) as T;
+    }
+    if (t == _iwd98cku.ProjectPalette) {
+      return _iwd98cku.ProjectPalette.fromJson(data) as T;
+    }
+    if (t == _i9095ikn.ProjectView) {
+      return _i9095ikn.ProjectView.fromJson(data) as T;
     }
     if (t == _i06nx1t9.AgentRole) {
       return _i06nx1t9.AgentRole.fromJson(data) as T;
@@ -484,6 +529,22 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_iiahb00e.Note?>()) {
+      return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ihroa95k.NoteView?>()) {
+      return (data != null ? _ihroa95k.NoteView.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_il77500d.Project?>()) {
+      return (data != null ? _il77500d.Project.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iwd98cku.ProjectPalette?>()) {
+      return (data != null ? _iwd98cku.ProjectPalette.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i9095ikn.ProjectView?>()) {
+      return (data != null ? _i9095ikn.ProjectView.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i06nx1t9.AgentRole?>()) {
       return (data != null ? _i06nx1t9.AgentRole.fromJson(data) : null) as T;
     }
@@ -596,6 +657,18 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i0459iad.NoteView>) {
+      return (data as List)
+              .map((e) => deserialize<_i0459iad.NoteView>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ijf67sg8.ProjectView>) {
+      return (data as List)
+              .map((e) => deserialize<_ijf67sg8.ProjectView>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ikkvequ9.AgentRole>) {
       return (data as List)
               .map((e) => deserialize<_ikkvequ9.AgentRole>(e))
@@ -643,6 +716,11 @@ class Protocol extends _isc.SerializationManager
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
       _iyntk669.Compaction => 'Compaction',
+      _iiahb00e.Note => 'Note',
+      _ihroa95k.NoteView => 'NoteView',
+      _il77500d.Project => 'Project',
+      _iwd98cku.ProjectPalette => 'ProjectPalette',
+      _i9095ikn.ProjectView => 'ProjectView',
       _i06nx1t9.AgentRole => 'AgentRole',
       _i6x84fa7.TeamMember => 'TeamMember',
       _iz3ib3zs.TeamMemberView => 'TeamMemberView',
@@ -725,6 +803,16 @@ class Protocol extends _isc.SerializationManager
         return 'ChatListRow';
       case _iyntk669.Compaction():
         return 'Compaction';
+      case _iiahb00e.Note():
+        return 'Note';
+      case _ihroa95k.NoteView():
+        return 'NoteView';
+      case _il77500d.Project():
+        return 'Project';
+      case _iwd98cku.ProjectPalette():
+        return 'ProjectPalette';
+      case _i9095ikn.ProjectView():
+        return 'ProjectView';
       case _i06nx1t9.AgentRole():
         return 'AgentRole';
       case _i6x84fa7.TeamMember():
@@ -840,6 +928,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);
+    }
+    if (dataClassName == 'Note') {
+      return deserialize<_iiahb00e.Note>(data['data']);
+    }
+    if (dataClassName == 'NoteView') {
+      return deserialize<_ihroa95k.NoteView>(data['data']);
+    }
+    if (dataClassName == 'Project') {
+      return deserialize<_il77500d.Project>(data['data']);
+    }
+    if (dataClassName == 'ProjectPalette') {
+      return deserialize<_iwd98cku.ProjectPalette>(data['data']);
+    }
+    if (dataClassName == 'ProjectView') {
+      return deserialize<_i9095ikn.ProjectView>(data['data']);
     }
     if (dataClassName == 'AgentRole') {
       return deserialize<_i06nx1t9.AgentRole>(data['data']);

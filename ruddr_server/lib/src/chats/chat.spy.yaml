@@ -51,6 +51,9 @@ fields:
   ### token holds on disk before its agent can call, whichever launch hc
   ### runs. Never sent.
   tokenSecret: String?, scope=serverOnly
+  ### Its project (SPEC §19): its folder's, a member's its coordinator's.
+  ### Null only until the server gives one to a chat from before projects.
+  projectId: int?, relation(parent=project, onDelete=SetNull)
   ### Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
   ### null for the agent's default, on for Claude and off for Codex.
   autoCompact: bool?

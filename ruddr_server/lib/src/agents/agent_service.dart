@@ -51,6 +51,7 @@ final class AgentService {
     this.outside,
     this.sessionPoll = const Duration(milliseconds: 500),
     this.roles,
+    this.projectOf,
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -101,6 +102,10 @@ final class AgentService {
 
   /// The roles a launch can start in (§19); none without them.
   final Roles? roles;
+
+  /// The project of a chat in a folder (§19, ProjectService.projectFor),
+  /// made when none holds it; no chat has one without it.
+  final Future<int> Function(String cwd)? projectOf;
 
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
@@ -287,6 +292,7 @@ final class AgentService {
       _chats[chat.id!] = chat;
     }
     await _keepPauseRecords();
+    await _giveProjects();
     _isLoaded = true;
     if (!_loaded.isCompleted) _loaded.complete();
     // Closed while it read: nothing more starts.
@@ -317,6 +323,51 @@ final class AgentService {
       } on Object catch (error) {
         _log('could not record chat ${chat.id}\'s pause: $error');
       }
+    }
+  }
+
+  /// Gives each chat from before projects its own (§19): a member its
+  /// coordinator's, any other its folder's. One that can't be given one is
+  /// logged, and stays without.
+  Future<void> _giveProjects() async {
+    final without = [
+      for (final chat in _chats.values)
+        if (chat.projectId == null) chat,
+    ]..sort((a, b) => _memberRank(a).compareTo(_memberRank(b)));
+    for (final chat in without) {
+      final projectId = await _projectFor(chat.cwd, chat.coordinatorChatId);
+      if (projectId == null) continue;
+      try {
+        await withSession(
+          (db) => Chat.db.updateRow(
+            db,
+            chat.copyWith(projectId: projectId),
+            columns: (t) => [t.projectId],
+          ),
+        );
+      } on Object catch (error) {
+        _log('could not give chat ${chat.id} its project: $error');
+        continue;
+      }
+      _chats[chat.id!] = _chats[chat.id!]!.copyWith(projectId: projectId);
+    }
+  }
+
+  /// Coordinators and chats with no team first, then members.
+  static int _memberRank(Chat chat) => chat.coordinatorChatId == null ? 0 : 1;
+
+  /// The project of a chat in [cwd]: its coordinator's for a member of
+  /// [coordinatorChatId]'s team, else its folder's; null with no projects,
+  /// or when it can't be found, which is logged.
+  Future<int?> _projectFor(String cwd, int? coordinatorChatId) async {
+    if (coordinatorChatId != null) return _chats[coordinatorChatId]?.projectId;
+    final projectOf = this.projectOf;
+    if (projectOf == null) return null;
+    try {
+      return await projectOf(cwd);
+    } on Object catch (error) {
+      _log('could not find the project of $cwd: $error');
+      return null;
     }
   }
 
@@ -789,12 +840,14 @@ final class AgentService {
     final token = newToken(_secure, secret);
     final Chat chat;
     try {
+      final projectId = await _projectFor(cwd, member?.coordinatorChatId);
       chat = await withSession(
         (db) => Chat.db.insertRow(
           db,
           Chat(
             agentKind: request.kind,
             cwd: cwd,
+            projectId: projectId,
             createdAt: _now(),
             avatarSeed: switch (request.avatarSeed) {
               final seed? when seed.isNotEmpty => seed,

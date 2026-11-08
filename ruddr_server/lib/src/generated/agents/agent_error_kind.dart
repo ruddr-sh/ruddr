@@ -39,6 +39,10 @@ enum AgentErrorKind implements _is.SerializableModel {
   /// A call of the agents' CLI whose token names no chat, or one whose
   /// agent has ended (SPEC §20).
   unauthorized,
+
+  /// What the call names was deleted, never to come back, as a note's id
+  /// (SPEC §19).
+  gone,
   unknown;
 
   static AgentErrorKind fromJson(String name) {
@@ -59,6 +63,8 @@ enum AgentErrorKind implements _is.SerializableModel {
         return AgentErrorKind.failed;
       case 'unauthorized':
         return AgentErrorKind.unauthorized;
+      case 'gone':
+        return AgentErrorKind.gone;
       case 'unknown':
         return AgentErrorKind.unknown;
       default:

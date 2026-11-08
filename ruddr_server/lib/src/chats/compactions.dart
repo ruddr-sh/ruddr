@@ -260,12 +260,13 @@ final class Compactor {
   }
 
   /// Whether the idle rule holds for chat [chatId] idle since [from]
-  /// (§22): it is still the row's last turn's end, its rule is on, and its
-  /// context is over [threshold].
+  /// (§22): it has a live agent to take `/compact`, it is still the row's
+  /// last turn's end, its rule is on, and its context is over [threshold].
   bool _idleHolds(int chatId, DateTime from) {
     final row = list.rowOf(chatId);
     final tokens = row?.contextTokens;
-    return row != null &&
+    return (agents.agentOf(chatId)?.live ?? false) &&
+        row != null &&
         row.lastTurnEndedAt == from &&
         row.autoCompact == true &&
         tokens != null &&
@@ -289,6 +290,7 @@ final class Compactor {
     if (!applies) {
       timed?.timer.cancel();
       _timers.remove(chatId);
+      list.setCompactsAt(chatId, null);
       return;
     }
     if (timed != null && timed.from == from) return;
@@ -297,10 +299,14 @@ final class Compactor {
     _timers[chatId] = (
       timer: Timer(from.add(idleAfter).difference(_now()), () {
         _timers.remove(chatId);
+        // Its stretch had its turn first: the row's change arms nothing.
         _idle(chatId, from);
+        list.setCompactsAt(chatId, null);
       }),
       from: from,
     );
+    // The row tells when, as the rule will (§22).
+    list.setCompactsAt(chatId, from.add(idleAfter));
   }
 
   /// The idle rule's turn for chat [chatId], idle since [from]: each

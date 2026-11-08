@@ -4,6 +4,7 @@ import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
 import 'chats/pauses.dart';
+import 'projects/project_service.dart';
 import 'roles/roles.dart';
 import 'team/team_service.dart';
 import 'transcripts/transcript_service.dart';
@@ -85,4 +86,13 @@ abstract final class RuddrServices {
       _pauses ?? (throw StateError('pause is not set up'));
 
   static set pauses(Pauses? pauses) => _pauses = pauses;
+
+  static ProjectService? _projects;
+
+  /// The projects and their notes (§19). Throws [StateError] before `run`
+  /// set them up.
+  static ProjectService get projects =>
+      _projects ?? (throw StateError('the projects are not set up'));
+
+  static set projects(ProjectService? projects) => _projects = projects;
 }

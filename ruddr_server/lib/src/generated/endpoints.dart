@@ -13,11 +13,15 @@
 import 'package:ruddr_server/src/generated/agents/agent_kind.dart' as _iz9qp2ye;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
+import 'package:ruddr_server/src/generated/projects/note_view.dart'
+    as _i0g739lz;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
 import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
+import '../projects/notes_endpoint.dart' as _ihmy47b3;
+import '../projects/projects_endpoint.dart' as _ip2j6v1h;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
 import '../team/team_endpoint.dart' as _i0haph79;
 
@@ -47,6 +51,18 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'chats',
+          null,
+        ),
+      'notes': _ihmy47b3.NotesEndpoint()
+        ..initialize(
+          server,
+          'notes',
+          null,
+        ),
+      'projects': _ip2j6v1h.ProjectsEndpoint()
+        ..initialize(
+          server,
+          'projects',
           null,
         ),
       'roles': _inhwd6cx.RolesEndpoint()
@@ -522,6 +538,82 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).watchList(
                 session,
               ),
+        ),
+      },
+    );
+    connectors['notes'] = _is.EndpointConnector(
+      name: 'notes',
+      endpoint: endpoints['notes']!,
+      methodConnectors: {
+        'list': _is.MethodConnector(
+          name: 'list',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['notes'] as _ihmy47b3.NotesEndpoint).list(
+                session,
+                params['projectId'],
+              ),
+        ),
+        'save': _is.MethodConnector(
+          name: 'save',
+          params: {
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<_i0g739lz.NoteView>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['notes'] as _ihmy47b3.NotesEndpoint).save(
+                session,
+                params['note'],
+              ),
+        ),
+        'delete': _is.MethodConnector(
+          name: 'delete',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['notes'] as _ihmy47b3.NotesEndpoint).delete(
+                session,
+                params['id'],
+              ),
+        ),
+      },
+    );
+    connectors['projects'] = _is.EndpointConnector(
+      name: 'projects',
+      endpoint: endpoints['projects']!,
+      methodConnectors: {
+        'list': _is.MethodConnector(
+          name: 'list',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .list(session),
         ),
       },
     );

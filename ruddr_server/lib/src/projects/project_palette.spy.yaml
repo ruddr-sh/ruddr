@@ -1,0 +1,12 @@
+### The colours a project's avatars are drawn in (shell.md, Avatars), by
+### key: the app maps each to its colours.
+enum: ProjectPalette
+serialized: byName
+default: unknown
+values:
+  - warm
+  - green
+  - purple
+  - blue
+  - teal
+  - unknown

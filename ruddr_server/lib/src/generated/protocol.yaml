@@ -22,6 +22,12 @@ chats:
   - rename:
   - compact:
   - setAutoCompact:
+notes:
+  - list:
+  - save:
+  - delete:
+projects:
+  - list:
 roles:
   - list:
 team:

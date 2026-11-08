@@ -15,6 +15,7 @@ import 'src/chats/pauses.dart';
 import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
+import 'src/projects/project_service.dart';
 import 'src/hc/gateway.dart';
 import 'src/hc/socket_path.dart';
 import 'src/loopback.dart';
@@ -62,11 +63,16 @@ Future<Serverpod> run(List<String> args) async {
     directory: '${pod.serverDirectory.path}/roles',
     log: (message) => stderr.writeln('roles: $message'),
   );
+  final projects = RuddrServices.projects = ProjectService(
+    withSession: withSession,
+    log: (message) => stderr.writeln('projects: $message'),
+  );
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
     withSession: withSession,
     roles: roles,
+    projectOf: projects.projectFor,
     // Where the agents keep their sessions, as they find it themselves:
     // read only, to bring a session in (SPEC §8.5).
     outside: home == null
@@ -137,6 +143,8 @@ Future<Serverpod> run(List<String> args) async {
   transcripts.start();
   approvals.start();
   await compactions.start();
+  // Before the chats load: one from before projects gets its own then.
+  await projects.start();
   await agents.start();
   chatList.start();
   compactor.start();

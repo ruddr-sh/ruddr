@@ -36,6 +36,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.memberName,
     this.tokenHash,
     this.tokenSecret,
+    this.projectId,
     this.autoCompact,
     bool? pausing,
     this.pausedAt,
@@ -64,6 +65,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? memberName,
     String? tokenHash,
     String? tokenSecret,
+    int? projectId,
     bool? autoCompact,
     bool? pausing,
     DateTime? pausedAt,
@@ -100,6 +102,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       memberName: jsonSerialization['memberName'] as String?,
       tokenHash: jsonSerialization['tokenHash'] as String?,
       tokenSecret: jsonSerialization['tokenSecret'] as String?,
+      projectId: jsonSerialization['projectId'] as int?,
       autoCompact: jsonSerialization['autoCompact'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
@@ -191,6 +194,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// runs. Never sent.
   String? tokenSecret;
 
+  /// Its project (SPEC §19): its folder's, a member's its coordinator's.
+  /// Null only until the server gives one to a chat from before projects.
+  int? projectId;
+
   /// Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
   /// null for the agent's default, on for Claude and off for Codex.
   bool? autoCompact;
@@ -241,6 +248,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? memberName,
     String? tokenHash,
     String? tokenSecret,
+    int? projectId,
     bool? autoCompact,
     bool? pausing,
     DateTime? pausedAt = const _is.$UndefinedDateTime(),
@@ -269,6 +277,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (memberName != null) 'memberName': memberName,
       if (tokenHash != null) 'tokenHash': tokenHash,
       if (tokenSecret != null) 'tokenSecret': tokenSecret,
+      if (projectId != null) 'projectId': projectId,
       if (autoCompact != null) 'autoCompact': autoCompact,
       'pausing': pausing,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
@@ -296,6 +305,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (role != null) 'role': role,
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
+      if (projectId != null) 'projectId': projectId,
       if (autoCompact != null) 'autoCompact': autoCompact,
       'pausing': pausing,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
@@ -351,6 +361,7 @@ class _ChatImpl extends Chat {
     String? memberName,
     String? tokenHash,
     String? tokenSecret,
+    int? projectId,
     bool? autoCompact,
     bool? pausing,
     DateTime? pausedAt,
@@ -374,6 +385,7 @@ class _ChatImpl extends Chat {
          memberName: memberName,
          tokenHash: tokenHash,
          tokenSecret: tokenSecret,
+         projectId: projectId,
          autoCompact: autoCompact,
          pausing: pausing,
          pausedAt: pausedAt,
@@ -403,6 +415,7 @@ class _ChatImpl extends Chat {
     Object? memberName = _Undefined,
     Object? tokenHash = _Undefined,
     Object? tokenSecret = _Undefined,
+    Object? projectId = _Undefined,
     Object? autoCompact = _Undefined,
     bool? pausing,
     DateTime? pausedAt = const _is.$UndefinedDateTime(),
@@ -430,6 +443,7 @@ class _ChatImpl extends Chat {
       memberName: memberName is String? ? memberName : this.memberName,
       tokenHash: tokenHash is String? ? tokenHash : this.tokenHash,
       tokenSecret: tokenSecret is String? ? tokenSecret : this.tokenSecret,
+      projectId: projectId is int? ? projectId : this.projectId,
       autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
       pausing: pausing ?? this.pausing,
       pausedAt: pausedAt is _is.UndefinedSentinel ? this.pausedAt : pausedAt,
@@ -521,6 +535,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
 
   _is.ColumnValue<String, String> tokenSecret(String? value) => _is.ColumnValue(
     table.tokenSecret,
+    value,
+  );
+
+  _is.ColumnValue<int, int> projectId(int? value) => _is.ColumnValue(
+    table.projectId,
     value,
   );
 
@@ -623,6 +642,10 @@ class ChatTable extends _is.Table<int?> {
       'tokenSecret',
       this,
     );
+    projectId = _is.ColumnInt(
+      'projectId',
+      this,
+    );
     autoCompact = _is.ColumnBool(
       'autoCompact',
       this,
@@ -716,6 +739,10 @@ class ChatTable extends _is.Table<int?> {
   /// runs. Never sent.
   late final _is.ColumnString tokenSecret;
 
+  /// Its project (SPEC §19): its folder's, a member's its coordinator's.
+  /// Null only until the server gives one to a chat from before projects.
+  late final _is.ColumnInt projectId;
+
   /// Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
   /// null for the agent's default, on for Claude and off for Codex.
   late final _is.ColumnBool autoCompact;
@@ -761,6 +788,7 @@ class ChatTable extends _is.Table<int?> {
     memberName,
     tokenHash,
     tokenSecret,
+    projectId,
     autoCompact,
     pausing,
     pausedAt,

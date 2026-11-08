@@ -27,6 +27,9 @@ import 'package:ruddr_client/src/protocol/approvals/approval_answer.dart'
 import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
+import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
+import 'package:ruddr_client/src/protocol/projects/project_view.dart'
+    as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
@@ -326,6 +329,59 @@ class EndpointChats extends _isc.EndpointRef {
   );
 }
 
+/// Your notes on a project (SPEC §19; shell.md, Notes stay plain): a title
+/// and some text. Errors are [AgentException]s.
+/// {@category Endpoint}
+class EndpointNotes extends _isc.EndpointRef {
+  EndpointNotes(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'notes';
+
+  /// Project [projectId]'s notes, the last updated first.
+  _ida.Future<List<_i0459iad.NoteView>> list(int projectId) =>
+      caller.callServerEndpoint<List<_i0459iad.NoteView>>(
+        'notes',
+        'list',
+        {'projectId': projectId},
+      );
+
+  /// Saves [note], new or over the one with its id, a UUID v4 the app made;
+  /// the last save wins. A note deleted since is refused as `gone`.
+  _ida.Future<_i0459iad.NoteView> save(_i0459iad.NoteView note) =>
+      caller.callServerEndpoint<_i0459iad.NoteView>(
+        'notes',
+        'save',
+        {'note': note},
+      );
+
+  /// Deletes note [id]; its id is never used again.
+  _ida.Future<void> delete(String id) => caller.callServerEndpoint<void>(
+    'notes',
+    'delete',
+    {'id': id},
+  );
+}
+
+/// The projects (SPEC §19): the rail's Projects view lists them. Errors
+/// are [AgentException]s.
+/// {@category Endpoint}
+class EndpointProjects extends _isc.EndpointRef {
+  EndpointProjects(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'projects';
+
+  /// Every project, in the order they were made, each with its notes'
+  /// count.
+  _ida.Future<List<_ijf67sg8.ProjectView>> list() =>
+      caller.callServerEndpoint<List<_ijf67sg8.ProjectView>>(
+        'projects',
+        'list',
+        {},
+      );
+}
+
 /// The roles a new chat can start in, for New chat's role chip (SPEC §19).
 /// {@category Endpoint}
 class EndpointRoles extends _isc.EndpointRef {
@@ -458,6 +514,8 @@ class Client extends _isc.ServerpodClientShared {
     approvals = EndpointApprovals(this);
     chat = EndpointChat(this);
     chats = EndpointChats(this);
+    notes = EndpointNotes(this);
+    projects = EndpointProjects(this);
     roles = EndpointRoles(this);
     team = EndpointTeam(this);
   }
@@ -470,6 +528,10 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointChats chats;
 
+  late final EndpointNotes notes;
+
+  late final EndpointProjects projects;
+
   late final EndpointRoles roles;
 
   late final EndpointTeam team;
@@ -480,6 +542,8 @@ class Client extends _isc.ServerpodClientShared {
     'approvals': approvals,
     'chat': chat,
     'chats': chats,
+    'notes': notes,
+    'projects': projects,
     'roles': roles,
     'team': team,
   };

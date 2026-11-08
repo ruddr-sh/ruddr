@@ -43,6 +43,13 @@ fields:
   ### Whether the idle rule compacts its agent (Chat.autoCompact, or the
   ### agent's default).
   autoCompact: bool?
+  ### When the idle rule will send its agent `/compact` (SPEC §22): null
+  ### whenever it won't, as below its threshold, with the rule off, or once
+  ### it ran in this idle stretch.
+  compactsAt: DateTime?
+  ### Its project (Chat.projectId): the Overview's tree is its project's
+  ### rows, coordinators with their members under them (SPEC §19).
+  projectId: int?
   ### When its agent paused (SPEC §21), its terminal gone and its session
   ### kept; null while it runs, or once it ended.
   pausedAt: DateTime?

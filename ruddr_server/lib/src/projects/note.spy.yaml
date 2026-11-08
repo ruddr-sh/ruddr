@@ -1,0 +1,21 @@
+### A note of yours on a project (SPEC §6; shell.md, Notes stay plain): a
+### title and some text. Its id is a UUID the app made, never used again:
+### a deleted note keeps its row, emptied, so a later save of it is
+### refused as gone.
+class: Note
+table: note
+fields:
+  uuid: String
+  projectId: int, relation(parent=project, onDelete=Cascade)
+  title: String
+  text: String
+  ### When it was last saved, as the server's clock read it.
+  updatedAt: DateTime
+  ### When it was deleted; null for a note that stands.
+  deletedAt: DateTime?
+indexes:
+  note_uuid_idx:
+    fields: uuid
+    unique: true
+  note_project_idx:
+    fields: projectId

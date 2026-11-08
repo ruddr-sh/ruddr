@@ -1,0 +1,10 @@
+### A project as the rail's Projects view lists it (SPEC §19; shell.md, A
+### Projects view).
+class: ProjectView
+fields:
+  id: int
+  name: String
+  folder: String
+  palette: ProjectPalette
+  ### How many notes it has.
+  notes: int

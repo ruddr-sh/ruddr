@@ -46,6 +46,8 @@ abstract class ChatListRow
     this.lastTurnEndedAt,
     this.cacheWarmUntil,
     this.autoCompact,
+    this.compactsAt,
+    this.projectId,
     this.pausedAt,
     this.pausing,
     this.resuming,
@@ -75,6 +77,8 @@ abstract class ChatListRow
     DateTime? lastTurnEndedAt,
     DateTime? cacheWarmUntil,
     bool? autoCompact,
+    DateTime? compactsAt,
+    int? projectId,
     DateTime? pausedAt,
     bool? pausing,
     bool? resuming,
@@ -146,6 +150,12 @@ abstract class ChatListRow
       autoCompact: jsonSerialization['autoCompact'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
+      compactsAt: jsonSerialization['compactsAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['compactsAt'],
+            ),
+      projectId: jsonSerialization['projectId'] as int?,
       pausedAt: jsonSerialization['pausedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['pausedAt']),
@@ -222,6 +232,15 @@ abstract class ChatListRow
   /// agent's default).
   bool? autoCompact;
 
+  /// When the idle rule will send its agent `/compact` (SPEC §22): null
+  /// whenever it won't, as below its threshold, with the rule off, or once
+  /// it ran in this idle stretch.
+  DateTime? compactsAt;
+
+  /// Its project (Chat.projectId): the Overview's tree is its project's
+  /// rows, coordinators with their members under them (SPEC §19).
+  int? projectId;
+
   /// When its agent paused (SPEC §21), its terminal gone and its session
   /// kept; null while it runs, or once it ended.
   DateTime? pausedAt;
@@ -263,6 +282,8 @@ abstract class ChatListRow
     DateTime? lastTurnEndedAt = const _isc.$UndefinedDateTime(),
     DateTime? cacheWarmUntil = const _isc.$UndefinedDateTime(),
     bool? autoCompact,
+    DateTime? compactsAt = const _isc.$UndefinedDateTime(),
+    int? projectId,
     DateTime? pausedAt = const _isc.$UndefinedDateTime(),
     bool? pausing,
     bool? resuming,
@@ -297,6 +318,8 @@ abstract class ChatListRow
       if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
       if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
       if (autoCompact != null) 'autoCompact': autoCompact,
+      if (compactsAt != null) 'compactsAt': compactsAt?.toJson(),
+      if (projectId != null) 'projectId': projectId,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
       if (pausing != null) 'pausing': pausing,
       if (resuming != null) 'resuming': resuming,
@@ -333,6 +356,8 @@ abstract class ChatListRow
       if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
       if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
       if (autoCompact != null) 'autoCompact': autoCompact,
+      if (compactsAt != null) 'compactsAt': compactsAt?.toJson(),
+      if (projectId != null) 'projectId': projectId,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
       if (pausing != null) 'pausing': pausing,
       if (resuming != null) 'resuming': resuming,
@@ -377,6 +402,8 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? lastTurnEndedAt,
     DateTime? cacheWarmUntil,
     bool? autoCompact,
+    DateTime? compactsAt,
+    int? projectId,
     DateTime? pausedAt,
     bool? pausing,
     bool? resuming,
@@ -404,6 +431,8 @@ class _ChatListRowImpl extends ChatListRow {
          lastTurnEndedAt: lastTurnEndedAt,
          cacheWarmUntil: cacheWarmUntil,
          autoCompact: autoCompact,
+         compactsAt: compactsAt,
+         projectId: projectId,
          pausedAt: pausedAt,
          pausing: pausing,
          resuming: resuming,
@@ -438,6 +467,8 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? lastTurnEndedAt = const _isc.$UndefinedDateTime(),
     DateTime? cacheWarmUntil = const _isc.$UndefinedDateTime(),
     Object? autoCompact = _Undefined,
+    DateTime? compactsAt = const _isc.$UndefinedDateTime(),
+    Object? projectId = _Undefined,
     DateTime? pausedAt = const _isc.$UndefinedDateTime(),
     Object? pausing = _Undefined,
     Object? resuming = _Undefined,
@@ -488,6 +519,10 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.cacheWarmUntil
           : cacheWarmUntil,
       autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
+      compactsAt: compactsAt is _isc.UndefinedSentinel
+          ? this.compactsAt
+          : compactsAt,
+      projectId: projectId is int? ? projectId : this.projectId,
       pausedAt: pausedAt is _isc.UndefinedSentinel ? this.pausedAt : pausedAt,
       pausing: pausing is bool? ? pausing : this.pausing,
       resuming: resuming is bool? ? resuming : this.resuming,
