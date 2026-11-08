@@ -56,6 +56,7 @@ final class HcGateway {
   Completer<void>? _wake;
   var _stopped = false;
   var _synced = false;
+  final _firstTry = Completer<bool>();
   var _failures = 0;
 
   /// The terminals in the scope, by address, as of the last event. While
@@ -68,6 +69,11 @@ final class HcGateway {
   /// Whether hc has given the mirror its terminals once: until then,
   /// [terminals] knows none of them, as while the server starts.
   bool get synced => _synced;
+
+  /// Completes with [synced] once the gateway's first try to subscribe
+  /// ends: true when hc gave the mirror its terminals, false when the try
+  /// failed or the gateway stopped first.
+  Future<bool> get firstTry => _firstTry.future;
 
   /// Every change to the mirror, starting with an [HcResync] at each
   /// subscription.
@@ -85,6 +91,7 @@ final class HcGateway {
   /// Stops reconnecting and closes the connection.
   Future<void> stop() async {
     _stopped = true;
+    if (!_firstTry.isCompleted) _firstTry.complete(_synced);
     (_connection ?? _opening)?.close('the gateway stopped');
     final wake = _wake;
     if (wake != null && !wake.isCompleted) wake.complete();
@@ -202,6 +209,7 @@ final class HcGateway {
         _connection = connection;
         _synced = true;
         _changes.add(_mirror.replace(subscription.seq, subscription.terminals));
+        if (!_firstTry.isCompleted) _firstTry.complete(true);
         _connectedChanges.add(true);
         _log(
           'connected to hc ${connection.hello.version} at $socketPath: '
@@ -212,6 +220,7 @@ final class HcGateway {
       } on Object catch (error) {
         if (!_stopped) _log('hc: $error');
       } finally {
+        if (!_firstTry.isCompleted) _firstTry.complete(_synced);
         _opening = null;
         connection?.close();
         if (identical(_connection, connection) && connection != null) {

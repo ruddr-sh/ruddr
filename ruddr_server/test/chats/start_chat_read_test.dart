@@ -21,8 +21,7 @@ void main() {
   withServerpod(
     'A chat opened while the server starts',
     (sessionBuilder, _) {
-      group('Given a chat with one reply that an earlier server ran, '
-          'that server now stopped,', () {
+      group('Given a stopped server with a chat containing one reply,', () {
         late ChatWorld earlier;
         late AgentView agent;
 
@@ -92,8 +91,7 @@ void main() {
         }
 
         group(
-          'when the app opens the chat, its stream and its newest page, '
-          'while a restarted server\'s start still reads the chats,',
+          'when the chat is watched and paged before the restarted server reads its chats,',
           () {
             final events = <ChatEvent>[];
             final errors = <Object>[];
@@ -124,8 +122,7 @@ void main() {
         );
 
         group(
-          'when the app watches the chat list '
-          'while a restarted server\'s start still reads the chats,',
+          'when the list is watched before the restarted server reads its chats,',
           () {
             final events = <ChatListEvent>[];
 
@@ -151,9 +148,7 @@ void main() {
         );
 
         group(
-          'when the app opens the chat\'s stream '
-          'while a restarted server\'s start still reads the chats, '
-          'and that server stops before the read ends,',
+          'when the server stops while a chat watch waits for its startup read,',
           () {
             final events = <ChatEvent>[];
             final errors = <Object>[];
@@ -182,9 +177,7 @@ void main() {
         );
 
         group(
-          'when the app watches the chat list '
-          'while a restarted server\'s start still reads the chats, '
-          'and that server stops before the read ends,',
+          'when the server stops while a list watch waits for its startup read,',
           () {
             final events = <ChatListEvent>[];
             final errors = <Object>[];
