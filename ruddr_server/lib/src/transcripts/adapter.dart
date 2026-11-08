@@ -124,20 +124,30 @@ HcMessage? hcMessageIn(String text) {
   return (terminal: match[1]!, name: match[2], text: match[4]!);
 }
 
-/// Claude Code's record of a long paste (2.1.319, over about 800
-/// characters, as hc's every send is a paste): the whole message between
-/// `<pasted_content id="…">` and its closing tag, after a blank line.
-final _pasted = RegExp(
-  r'^\n\n<pasted_content id="([^"]+)">\n([\s\S]*)\n</pasted_content id="\1">\n$',
+/// One paste in a Claude message, as Claude Code 2.1.319 records a long
+/// one (SPEC §9.4), as hc's every send is: what was pasted on lines of its
+/// own between `<pasted_content id="…">` and its closing tag, which name
+/// the same id, one for every paste of the session. A blank line comes
+/// before the marks, and after them another when words follow, else a line
+/// break; a message the agent queued while it worked has neither at its
+/// ends.
+final _paste = RegExp(
+  r'(?:^|\n\n)<pasted_content id="([^"]+)">\n([\s\S]*?)\n'
+  r'</pasted_content id="\1">(?:\n\n|\n?$)',
 );
 
-/// What [text] holds inside Claude's paste record, or null when it isn't
-/// one.
-String? pastedContentOf(String text) => _pasted.firstMatch(text)?[2];
+/// What [text] holds inside Claude's paste marks, when the whole message is
+/// one paste; else null.
+String? pastedContentOf(String text) => switch (_paste.matchAsPrefix(text)) {
+  final match? when match.end == text.length => match[2],
+  _ => null,
+};
 
-/// A Claude message's text as it was sent: [text] without Claude's paste
-/// record around it. Codex records what was sent as it was (SPEC §9.5).
-String sentText(String text) => pastedContentOf(text) ?? text;
+/// A Claude message's text as it was sent: [text] with each paste's text in
+/// place of Claude's marks around it. Codex records what was sent as it was
+/// (SPEC §9.5).
+String sentText(String text) =>
+    text.replaceAllMapped(_paste, (paste) => paste[2]!);
 
 /// The item of a message that went into the agent, [text] as it was sent:
 /// one from another agent ([ChatItemKind.fromAgent], SPEC §9.4), its text

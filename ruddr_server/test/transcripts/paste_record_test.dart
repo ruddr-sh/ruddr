@@ -5,10 +5,10 @@ import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
-/// Claude Code 2.1.319 records a message over about 800 characters as a
-/// paste, `<pasted_content id="…">` around it after a blank line (SPEC §9.4,
-/// the from-agents probe in fixtures/README.md): the chat reads the text
-/// inside, as it was sent, wherever the message comes.
+/// Claude Code 2.1.319 records a long paste between paste marks,
+/// `<pasted_content id="…">` and its closing tag, with a blank line before
+/// them (SPEC §9.4, the probes in fixtures/README.md): the chat reads the
+/// text inside, as it was sent, wherever the message comes.
 void main() {
   const adapter = ClaudeAdapter();
 
@@ -141,6 +141,35 @@ void main() {
       expect(
         (item.kind, item.text, item.fromTerminal, item.fromName),
         (ChatItemKind.fromAgent, 'Ready.', 't7', 'review'),
+      );
+    },
+  );
+
+  test(
+    'Given your words around a paste of hc\'s whole wrapper, '
+    'when Claude\'s line for them is read, '
+    'then they stay yours, with the pasted wrapper in place of the marks.',
+    () {
+      final line = jsonEncode({
+        'type': 'user',
+        'uuid': 'words-around-a-pasted-wrapper',
+        'message': {
+          'content':
+              'Forwarding: \n\n<pasted_content id="7a1c">\n'
+              '<hc from="t7 review">Two bugs in x.rs</hc>\n'
+              '</pasted_content id="7a1c">\n\n Please check.',
+        },
+      });
+
+      final item = (adapter.parse(line) as ItemEntry).item;
+
+      expect(
+        (item.kind, item.fromTerminal, item.text),
+        (
+          ChatItemKind.userText,
+          null,
+          'Forwarding: <hc from="t7 review">Two bugs in x.rs</hc> Please check.',
+        ),
       );
     },
   );
