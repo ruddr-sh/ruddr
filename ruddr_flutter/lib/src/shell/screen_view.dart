@@ -184,6 +184,11 @@ class ScreenView extends HookConsumerWidget {
 
   final Chat chat;
 
+  /// How tall it is at the least: its header, 49 px, and where you type,
+  /// 28, with the room around it, 16 above the screen's text, 12 under it
+  /// and 16 at the foot, the text then having none.
+  static const least = 49.0 + 16 + 12 + 28 + 16;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);

@@ -1,0 +1,318 @@
+import 'package:command_flutter/src/backend/fake_backend.dart';
+import 'package:command_flutter/src/shell/chat_area.dart';
+import 'package:command_flutter/src/shell/composer.dart';
+import 'package:command_flutter/src/shell/screen_view.dart';
+import 'package:command_flutter/src/shell/thread_view.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/app.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+import 'sideways_test.dart' show setKeyboard, setSideways, sideways;
+
+/// A phone 360 px tall turned sideways, as a Galaxy S23 is: still as wide as
+/// a desktop's window, so it gets the desktop's frame.
+const shortSideways = Size(780, 360);
+
+/// That phone's status bar, 24 px tall, its gesture bar, 16 px tall, and its
+/// camera's cutout, 32 px wide down its left.
+const shortBars = FakeViewPadding(left: 32, top: 24, bottom: 16);
+
+/// Turns the test's phone 360 px tall sideways, with [shortBars], until the
+/// test ends.
+void setShortSideways(WidgetTester tester) {
+  setWindowSize(tester, shortSideways);
+  tester.view.padding = shortBars;
+  tester.view.viewPadding = shortBars;
+}
+
+/// Where you write in the open chat's composer.
+final draftField = find.descendant(
+  of: find.byType(Composer),
+  matching: find.byType(EditableText),
+);
+
+/// The open chat's Send.
+final send = find.descendant(
+  of: find.byType(Composer),
+  matching: find.byType(SendButton),
+);
+
+/// Search's name in its chat's header.
+final searchName = find.descendant(
+  of: find.byType(ChatArea),
+  matching: find.text('Search'),
+);
+
+/// Where the caret goes before the draft's character at [offset], in the
+/// window, wherever what you write has scrolled to.
+Rect caretAt(WidgetTester tester, int offset) {
+  final editable = tester.state<EditableTextState>(draftField).renderEditable;
+  return MatrixUtils.transformRect(
+    editable.getTransformTo(null),
+    editable.getLocalRectForCaret(TextPosition(offset: offset)),
+  );
+}
+
+/// A draft of twelve lines, two more than the composer shows at most.
+final twelveLines = [for (var line = 1; line <= 12; line++) 'Line $line'];
+
+void main() {
+  group(
+    'Given Search\'s chat open on a phone turned sideways, above a 200 px keyboard,',
+    () {
+      testWidgets(
+        'when its draft grows to four lines, '
+        'then nothing overflows, and the composer still stands on the keyboard.',
+        (tester) async {
+          setSideways(tester);
+          await pumpApp(
+            tester,
+            backend: FakeBackend(
+              chats: ChatState.atRest,
+              threads: {ChatState.search.id: ChatState.searchThread},
+            ),
+          );
+          openChat(tester, ChatState.search.id);
+          await settle(tester);
+          setKeyboard(tester, 200);
+          await tester.pump();
+
+          await tester.enterText(
+            draftField,
+            'First line\nSecond line\nThird line\nFourth line',
+          );
+          await tester.pump();
+
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.getRect(find.byType(Composer)).bottom,
+            sideways.height - 200,
+          );
+        },
+      );
+
+      testWidgets(
+        'when its draft grows to twelve lines, '
+        'then the composer takes all the room the thread had and no more, under the header, which keeps its place.',
+        (tester) async {
+          setSideways(tester);
+          await pumpApp(
+            tester,
+            backend: FakeBackend(
+              chats: ChatState.atRest,
+              threads: {ChatState.search.id: ChatState.searchThread},
+            ),
+          );
+          openChat(tester, ChatState.search.id);
+          await settle(tester);
+          setKeyboard(tester, 200);
+          await tester.pump();
+          final name = tester.getRect(searchName);
+
+          await tester.enterText(draftField, twelveLines.join('\n'));
+          await tester.pump();
+
+          expect(tester.takeException(), isNull);
+          expect(tester.getRect(find.byType(ThreadView)).height, 0);
+          expect(
+            tester.getRect(find.byType(Composer)).bottom,
+            sideways.height - 200,
+          );
+          expect(tester.getRect(searchName), name);
+        },
+      );
+
+      testWidgets(
+        'when its draft grows to twelve lines, '
+        'then its last line shows over Send, and its first lines scroll out of sight inside where you write.',
+        (tester) async {
+          setSideways(tester);
+          await pumpApp(
+            tester,
+            backend: FakeBackend(
+              chats: ChatState.atRest,
+              threads: {ChatState.search.id: ChatState.searchThread},
+            ),
+          );
+          openChat(tester, ChatState.search.id);
+          await settle(tester);
+          setKeyboard(tester, 200);
+          await tester.pump();
+          final draft = twelveLines.join('\n');
+
+          await tester.enterText(draftField, draft);
+          // What you write scrolls to keep the caret in sight.
+          await settle(tester);
+
+          final field = tester.getRect(draftField);
+          final last = caretAt(tester, draft.length);
+          expect(last.top, greaterThanOrEqualTo(field.top));
+          expect(last.bottom, lessThanOrEqualTo(field.bottom));
+          expect(field.bottom, lessThanOrEqualTo(tester.getRect(send).top));
+          expect(caretAt(tester, 0).bottom, lessThanOrEqualTo(field.top));
+        },
+      );
+
+      testWidgets('and its draft grown to twelve lines, '
+          'when you scroll back up inside where you write, '
+          'then its first line shows, and Send stays where it was.', (
+        tester,
+      ) async {
+        setSideways(tester);
+        await pumpApp(
+          tester,
+          backend: FakeBackend(
+            chats: ChatState.atRest,
+            threads: {ChatState.search.id: ChatState.searchThread},
+          ),
+        );
+        openChat(tester, ChatState.search.id);
+        await settle(tester);
+        setKeyboard(tester, 200);
+        await tester.pump();
+        await tester.enterText(draftField, twelveLines.join('\n'));
+        await settle(tester);
+        final sendBefore = tester.getRect(send);
+
+        await tester.dragFrom(
+          tester.getRect(draftField).center,
+          const Offset(0, 400),
+        );
+        await settle(tester);
+
+        final field = tester.getRect(draftField);
+        final first = caretAt(tester, 0);
+        expect(first.top, greaterThanOrEqualTo(field.top));
+        expect(first.bottom, lessThanOrEqualTo(field.bottom));
+        expect(tester.getRect(send), sendBefore);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s chat open on a phone 360 px tall turned sideways, above a 220 px keyboard, '
+    'when its draft grows to four lines, '
+    'then nothing overflows, its header keeps its place, and Send stays whole above the keyboard.',
+    (tester) async {
+      setShortSideways(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+      );
+      openChat(tester, ChatState.search.id);
+      await settle(tester);
+      final name = tester.getRect(searchName);
+      setKeyboard(tester, 220);
+      await tester.pump();
+
+      await tester.enterText(
+        draftField,
+        'First line\nSecond line\nThird line\nFourth line',
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(searchName), name);
+      final sendRect = tester.getRect(send);
+      expect(
+        sendRect.top,
+        greaterThanOrEqualTo(tester.getRect(find.byType(ThreadView)).top),
+      );
+      expect(sendRect.bottom, lessThanOrEqualTo(shortSideways.height - 220));
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on a phone 360 px tall turned sideways, its agent working, above a 220 px keyboard, '
+    'when its draft grows to four lines, '
+    'then nothing overflows.',
+    (tester) async {
+      setShortSideways(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [
+            for (final chat in ChatState.chats)
+              if (chat.id == ChatState.designPages.id)
+                ChatState.designPages.copyWith(
+                  status: 'Drawing the Projects view',
+                )
+              else
+                chat,
+          ],
+        ),
+      );
+      openChat(tester, ChatState.designPages.id);
+      // Its agent works, so its avatar moves on: the window never rests.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      setKeyboard(tester, 220);
+      await tester.pump();
+
+      await tester.enterText(
+        draftField,
+        'First line\nSecond line\nThird line\nFourth line',
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s chat open on a phone 360 px tall turned sideways, '
+    'when a keyboard comes up that leaves only 16 px over it, '
+    'then nothing overflows.',
+    (tester) async {
+      setShortSideways(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+      );
+      openChat(tester, ChatState.search.id);
+      await settle(tester);
+
+      setKeyboard(tester, shortSideways.height - shortBars.top - 16);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix\'s agent\'s screen open on a phone 360 px tall turned sideways, '
+    'when a 220 px keyboard comes up, '
+    'then nothing overflows, and where you type to the agent stays whole above the keyboard.',
+    (tester) async {
+      setShortSideways(tester);
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pumpApp(tester, backend: backend);
+      openChat(tester, ChatState.retryFix.id);
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await settle(tester);
+      final rowBefore = tester.getRect(find.byType(ScreenTypeRow));
+
+      setKeyboard(tester, 220);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      final row = tester.getRect(find.byType(ScreenTypeRow));
+      expect(row.height, rowBefore.height);
+      expect(row.top, greaterThanOrEqualTo(shortBars.top));
+      expect(row.bottom, lessThanOrEqualTo(shortSideways.height - 220));
+    },
+  );
+}

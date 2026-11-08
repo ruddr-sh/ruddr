@@ -73,6 +73,25 @@ class Composer extends HookConsumerWidget {
 
   final bool autofocus;
 
+  /// The room inside the composer's edge.
+  static const _padding = EdgeInsets.fromLTRB(13, 9, 10, 9);
+
+  /// The room between what you write and Send.
+  static const _gap = 6.0;
+
+  /// How tall Send is (`.ico.s`).
+  static const _send = 28.0;
+
+  /// How tall the composer is at the least, at [context]'s sizes: its edge,
+  /// what the agent is doing, which it may show at any time, and Send, with
+  /// no room left for what you write, which then scrolls inside itself.
+  static double least(BuildContext context) =>
+      Sizes.of(context).composerMargin.vertical +
+      _padding.vertical +
+      _StatusLine.height +
+      _gap +
+      _send;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -134,7 +153,7 @@ class Composer extends HookConsumerWidget {
             child: StateFade(
               on: focused,
               builder: (context, t, column) => Container(
-                padding: const EdgeInsets.fromLTRB(13, 9, 10, 9),
+                padding: _padding,
                 decoration: BoxDecoration(
                   color: palette.well,
                   borderRadius: BorderRadius.circular(14),
@@ -147,10 +166,22 @@ class Composer extends HookConsumerWidget {
                     color: palette.line2.withValues(alpha: palette.line2.a * t),
                   ),
                 ),
-                child: column,
+                // What you write takes the room the composer is given over
+                // Send, which stays whole under it.
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Flexible(child: column!),
+                    const SizedBox(height: _gap),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: SendButton(onPressed: send, size: _send),
+                    ),
+                  ],
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: _FieldColumn(
                 children: [
                   Fold(
                     child: switch (status) {
@@ -216,11 +247,6 @@ class Composer extends HookConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: SendButton(onPressed: send),
-                  ),
                 ],
               ),
             ),
@@ -231,6 +257,25 @@ class Composer extends HookConsumerWidget {
   }
 }
 
+/// What the agent is doing over what you write, the last of [children],
+/// which takes the room left under it, and scrolls inside itself when that
+/// is less than it needs.
+class _FieldColumn extends StatelessWidget {
+  const _FieldColumn({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ...children.take(children.length - 1),
+      Flexible(child: children.last),
+    ],
+  );
+}
+
 /// The agent's status in the composer (app.css's `.cmp-status`): a dot,
 /// then what it says it is doing, muted, above the field.
 class _StatusLine extends StatelessWidget {
@@ -238,11 +283,17 @@ class _StatusLine extends StatelessWidget {
 
   final String status;
 
+  /// The room under it, over what you write.
+  static const _under = 6.0;
+
+  /// How tall it is: its line, and the room under it.
+  static const height = FontSizes.s * Fonts.height + _under;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: _under),
       child: Row(
         children: [
           Container(

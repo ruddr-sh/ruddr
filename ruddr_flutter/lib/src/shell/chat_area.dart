@@ -12,6 +12,7 @@ import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
+import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
@@ -121,7 +122,15 @@ class _ChatOrScreen extends ConsumerWidget {
             ),
             end: Offset.zero,
           ).animate(animation),
-          child: child,
+          // Over a keyboard that leaves little, each keeps what it can't do
+          // without, standing on it: the screen view where you type under
+          // its header, and a chat its header, its body giving way under it.
+          child: LeastHeight(
+            least: child.key == const ValueKey(ScreenView)
+                ? ScreenView.least
+                : _ChatView.header,
+            child: child,
+          ),
         ),
       ),
       child: view,
@@ -146,6 +155,9 @@ class _ChatView extends StatelessWidget {
   final Chat chat;
   final NewChat? draft;
 
+  /// How tall its header is.
+  static const header = 49.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -154,7 +166,7 @@ class _ChatView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          height: 49,
+          height: header,
           padding: const EdgeInsets.symmetric(horizontal: 20),
           decoration: BoxDecoration(
             color: palette.page,
@@ -204,51 +216,79 @@ class ChatBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final draft = this.draft;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final thread = draft == null
+        ? ThreadView(chat: chat)
+        : Padding(
+            padding: Sizes.of(context).threadPadding,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Text(
+                // The page's hint names the coordinator; roles come with
+                // step 2.
+                "Your first message starts this chat's agent.",
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              ),
+            ),
+          );
+    final composer = Composer(
+      draft: known,
+      hint: draft == null
+          ? 'Message ${chat.name}…'
+          : 'What should this chat work on?',
+      autofocus: draft != null,
+      onSend: draft == null
+          ? (text) => ref.read(backendProvider).send(chat.id, text)
+          : ref.read(newChatProvider.notifier).send,
+      ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
+      status: switch (chat) {
+        Chat(state: AgentState.working, :final status?) when draft == null =>
+          '${chat.kind.label} is working: $status',
+        _ => null,
+      },
+    );
+    // The composer grows only into the room the thread can give it, and
+    // then what you write scrolls inside it. Given less than its least, as
+    // over a keyboard that leaves little, it keeps its foot whole, and its
+    // top goes out of sight under what is above.
+    return CustomMultiChildLayout(
+      delegate: _ComposerUnderThread(),
       children: [
-        Expanded(
-          child: draft == null
-              ? ThreadView(chat: chat)
-              : Padding(
-                  padding: Sizes.of(context).threadPadding,
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Text(
-                      // The page's hint names the coordinator; roles come
-                      // with step 2.
-                      "Your first message starts this chat's agent.",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-        Composer(
-          draft: known,
-          hint: draft == null
-              ? 'Message ${chat.name}…'
-              : 'What should this chat work on?',
-          autofocus: draft != null,
-          onSend: draft == null
-              ? (text) => ref.read(backendProvider).send(chat.id, text)
-              : ref.read(newChatProvider.notifier).send,
-          ready: draft == null
-              ? null
-              : ref.read(newChatProvider.notifier).ready,
-          status: switch (chat) {
-            Chat(state: AgentState.working, :final status?)
-                when draft == null =>
-              '${chat.kind.label} is working: $status',
-            _ => null,
-          },
+        LayoutId(id: _ChatPart.thread, child: thread),
+        LayoutId(
+          id: _ChatPart.composer,
+          child: LeastHeight(least: Composer.least(context), child: composer),
         ),
       ],
     );
   }
+}
+
+enum _ChatPart { thread, composer }
+
+/// The composer on the chat's foot, as tall as it needs up to all the room,
+/// and the thread in what it leaves.
+class _ComposerUnderThread extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final composer = layoutChild(
+      _ChatPart.composer,
+      BoxConstraints(
+        minWidth: size.width,
+        maxWidth: size.width,
+        maxHeight: size.height,
+      ),
+    );
+    final thread = math.max(0.0, size.height - composer.height);
+    layoutChild(
+      _ChatPart.thread,
+      BoxConstraints.tight(Size(size.width, thread)),
+    );
+    positionChild(_ChatPart.composer, Offset(0, thread));
+  }
+
+  @override
+  bool shouldRelayout(_ComposerUnderThread oldDelegate) => false;
 }
 
 /// A chat's name, and its project muted after it.
