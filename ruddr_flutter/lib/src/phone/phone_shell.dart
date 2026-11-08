@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/backend.dart';
+import '../shell/input_while_shown.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
 import '../shell/thread_state.dart';
@@ -26,7 +28,9 @@ import 'phone_page.dart';
 /// What is open pushes its screen: a chat whose row you tap, or the new chat
 /// that + opens, and over a chat its agent's screen, from Open screen on its
 /// card. Back, from the app bar's ← or Android's, takes the top one off and
-/// closes it.
+/// closes it. A screen takes the keyboard, clicks and taps only while what is
+/// open still shows it, so one on its way out takes none, its menus and
+/// sheets included.
 class PhoneShell extends ConsumerStatefulWidget {
   const PhoneShell({super.key});
 
@@ -88,7 +92,16 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                       PhonePage(
                         key: ValueKey<Object?>(open.known),
                         duration: Motion.of(context).long,
-                        child: BetweenBars(child: open.screen),
+                        child: BetweenBars(
+                          // Nothing typed or tapped reaches its chat once it
+                          // leaves: with Back, for another chat or a new
+                          // one, as its chat goes from the list, or as it
+                          // takes its new chat's key.
+                          child: InputWhileShown(
+                            shows: (ref) => _shows(ref, open.known),
+                            child: open.screen,
+                          ),
+                        ),
                       ),
                     if ((draft, chat) case (
                       null,
@@ -97,7 +110,19 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                       PhonePage(
                         key: _screen,
                         duration: Motion.of(context).long,
-                        child: BetweenBars(child: EmergencyScreen(chat: chat)),
+                        child: BetweenBars(
+                          // No key or tap reaches its agent once it leaves:
+                          // with Back, for another chat or a new one, or as
+                          // its chat goes from the list.
+                          child: InputWhileShown(
+                            shows: (ref) => _shows(
+                              ref,
+                              keys[chat.id] ?? chat.id,
+                              screen: true,
+                            ),
+                            child: EmergencyScreen(chat: chat),
+                          ),
+                        ),
                       ),
                   ],
                   onDidRemovePage: _closed,
@@ -122,4 +147,22 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(openChatIdProvider.notifier).close();
     }
   }
+}
+
+/// Whether the phone shows the screen of the chat known by [known], the key
+/// its new chat had or its id: its chat's, over Home, or with [screen] its
+/// agent's, over its chat. It reads what decides what [PhoneShell] pushes,
+/// which tells each change at once, before the frame in which a screen
+/// starts to go. A chat's screen still shows under its agent's, which Back
+/// takes off to come back to it.
+bool _shows(WidgetRef ref, Object? known, {bool screen = false}) {
+  if (ref.read(newChatProvider) case final draft?) {
+    return !screen && draft.key == known;
+  }
+  final id = ref.read(openChatIdProvider);
+  final listed =
+      ref.read(chatsProvider).value?.any((chat) => chat.id == id) ?? false;
+  return listed &&
+      (ref.read(chatKeysProvider)[id] ?? id) == known &&
+      (!screen || ref.read(openScreenProvider) == id);
 }
