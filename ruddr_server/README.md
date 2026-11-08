@@ -157,9 +157,49 @@ dart run bin/bring_in.dart ~/Codes/project <session> [--codex] \
 
 It calls `COMMAND_SERVER`, else `http://localhost:8740/`, and prints the
 folder's sessions no chat holds, newest first, at most 20 (id, last
-activity, whether a Claude one runs, first message), or the new chat's id,
+activity, whether a Claude one runs, first message), or what the bring-in
+did, `brought in (chat N)`, `already in (chat N)` or `replayed (chat N)`,
 or the server's refusal (exit 1). `agents.sessions(kind, folder)` serves the
-list; `LaunchRequest.session`, `.effort` and `.stop` the rest.
+list; `agents.bringIn`, with `LaunchRequest.session`, `.effort` and `.stop`,
+the rest, and says which it did (`BringInResult`).
+
+Bringing a session in again is safe, as often as it's asked, should one
+get stuck (SPEC §8.5). The chat that holds it answers for it, and a repeat
+names that chat's folder and kind: one naming another folder or kind is
+refused as a session whose transcript isn't in that folder is, whether the
+hold is live or stuck. When hc reports the chat's agent running, the call
+returns that chat and its live agent and does nothing else; a terminal the
+chat was still waiting on, or a late one live after its own ended, becomes
+its own first. When that chat's launch is unanswered
+(`Chat.launchUnanswered`) and nothing tells it ran (no terminal in hc's
+snapshot for the chat or the session, and for Claude no live process's
+record naming the session), the same chat launches again, with the same
+labels, and holds the session through it: never a second chat. An end of
+that chat being written as hc runs it, its wait for the first terminal run
+out, lands first, and the chat comes back live after it; a terminal that
+ends or goes before the revival is written ends the chat again. Anything
+else is refused, as below.
+
+Never two agents on one chat or session. When two of the app's terminals
+are one chat's, as a first launch running late after a replay, the chat
+keeps its own: the other is left out of the fleet, stopped and removed as
+Stop does, and the chat gets a line, "A second agent started on this
+session and was stopped: this chat keeps its own". When two report one
+session (`command.session`), whatever their chats, the one that had it
+first keeps it (by its `command.s.<session>` label's time, else by when
+the server first saw it report the session): the other, its own chat's
+agent, is left out of the fleet and ended, its chat with it, which gets the
+line "A second agent started on this session and was stopped: chat N keeps
+the session". Whichever of the two reports the session last, the later
+holder is the second. Each second is stopped once, one kill and one line,
+and stays stopped until its terminal is gone, reported removed or left out
+of a resync's snapshot, which is the whole truth: a resync drops what the
+server kept for each terminal it doesn't list, and a replay whose terminal
+it leaves out ends its chat. A replay knows a terminal from every source it
+learns one from: the mirror as it starts, each added or changed event, each
+resync's snapshot, and the run's reply. A second on a chat that ends
+ends nothing, and a terminal no chat of this server launched is never
+stopped: it stays out of the fleet, as strangers do.
 
 The server reads the agents' homes, never writes them: `CLAUDE_CONFIG_DIR`,
 else `~/.claude`, and `CODEX_HOME`, else `~/.codex`; tests give it scratch

@@ -1,6 +1,8 @@
 // Brings a session from outside the app in (SPEC §8.5): lists a folder's
-// sessions, or resumes one in a new chat. The app has no button for it; an
-// agent runs it on your request, mostly for the first migration.
+// sessions, or resumes one in a new chat. Bringing one in again is safe: a
+// session already in says so, and one whose launch got stuck goes again in
+// its chat. The app has no button for it; an agent runs it on your request,
+// mostly for the first migration.
 //
 //   dart run bin/bring_in.dart --list <folder> [--codex]
 //   dart run bin/bring_in.dart <folder> <session> [--codex] [--model <model>]
@@ -18,9 +20,11 @@ Usage:
       whether it runs (Claude), first message.
   bring_in.dart <folder> <session> [--codex] [--model <model>]
       [--effort <effort>] [--stop]
-      Resumes the session in a new chat and prints the chat's id. With
-      --stop, a Claude session that runs is stopped where it runs once it's
-      idle, then comes in.
+      Resumes the session in a new chat and prints what it did: brought in
+      (chat N), already in (chat N) when its chat's agent runs it, or
+      replayed (chat N) when its chat's launch got stuck and went again.
+      With --stop, a Claude session that runs is stopped where it runs once
+      it's idle, then comes in.
 The server is COMMAND_SERVER, else http://localhost:8740/.''';
 
 Future<void> main(List<String> args) async {
@@ -61,7 +65,7 @@ Future<int> bringIn(List<String> args, Map<String, String> environment) async {
       }
       return 0;
     }
-    final agent = await client.agents.launch(
+    final result = await client.agents.bringIn(
       LaunchRequest(
         kind: kind,
         cwd: folder,
@@ -71,7 +75,13 @@ Future<int> bringIn(List<String> args, Map<String, String> environment) async {
         stop: options.stop,
       ),
     );
-    stdout.writeln('chat ${agent.chatId}');
+    final what = switch (result.outcome) {
+      BringInOutcome.broughtIn => 'brought in',
+      BringInOutcome.alreadyIn => 'already in',
+      BringInOutcome.replayed => 'replayed',
+      BringInOutcome.unknown => 'done',
+    };
+    stdout.writeln('$what (chat ${result.agent.chatId})');
     return 0;
   } on AgentException catch (error) {
     stderr.writeln('refused (${error.kind.name}): ${error.message}');

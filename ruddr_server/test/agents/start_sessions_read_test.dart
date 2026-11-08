@@ -24,6 +24,7 @@ void main() {
         late OutsideHomes homes;
         late String folder;
         late FakeHcCore core;
+        late AgentView held;
 
         AgentService server({
           WithSession? withSession,
@@ -53,10 +54,10 @@ void main() {
           addTearDown(earlier.close);
           await earlier.start();
           await until(() => earlier.gateway.connected);
-          final agent = await earlier.launch(
+          held = await earlier.launch(
             LaunchRequest(kind: AgentKind.codex, cwd: folder, session: thread),
           );
-          await until(() => earlier.agents.containsKey(agent.id));
+          await until(() => earlier.agents.containsKey(held.id));
           await earlier.close();
         });
 
@@ -112,16 +113,17 @@ void main() {
               );
             });
 
-            test('then bringing it in is refused as invalid.', () {
-              expect(
-                brought,
-                isA<AgentException>().having(
-                  (e) => e.kind,
-                  'kind',
-                  AgentErrorKind.invalid,
-                ),
-              );
-            });
+            test(
+              'then bringing it in finds it in its chat, its agent there.',
+              () {
+                expect(
+                  brought,
+                  isA<AgentView>()
+                      .having((agent) => agent.id, 'id', held.id)
+                      .having((agent) => agent.chatId, 'chatId', held.chatId),
+                );
+              },
+            );
           },
         );
       });

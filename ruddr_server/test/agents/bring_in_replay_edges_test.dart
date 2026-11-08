@@ -1,0 +1,335 @@
+import 'dart:async';
+
+import 'package:command_server/src/agents/agent_service.dart';
+import 'package:command_server/src/agents/outside_sessions.dart';
+import 'package:command_server/src/generated/protocol.dart';
+import 'package:command_server/src/hc/gateway.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/fake_core.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/fake_terminals.dart';
+import 'support/outside_homes.dart';
+
+void main() {
+  withServerpod('Bring-in replay boundaries', (sessionBuilder, _) {
+    Future<_World> start(OutsideHomes homes) async {
+      final core = await FakeHcCore.start();
+      addTearDown(core.stop);
+      final world = _World(core, FakeTerminals(core));
+      world.agents = AgentService(
+        gateway: HcGateway(socketPath: core.socketPath),
+        hooksDirectory: '/scratch/command/hooks',
+        outside: OutsideSessions(
+          claudeHome: homes.claude,
+          codexHome: homes.codex,
+        ),
+        withSession: <T>(action) async {
+          if (world.nextWrite case final release?) {
+            world.nextWrite = null;
+            world.writeEntered.complete();
+            await release.future;
+          }
+          return action(sessionBuilder.build());
+        },
+      );
+      addTearDown(world.agents.close);
+      await world.agents.start();
+      await until(() => world.agents.gateway.connected);
+      return world;
+    }
+
+    group(
+      'Given a stuck Claude chat whose replay has run but waits to write its revival,',
+      () {
+        const session = '17170000-0000-4000-8000-000000000001';
+        late _World world;
+        late Chat chat;
+        late Future<BringInResult> replay;
+        late Completer<void> writing;
+        late String terminal;
+
+        setUpAll(() async {
+          final homes = await OutsideHomes.create();
+          final folder = await homes.folder('removed-during-revival');
+          await homes.claudeSession(session, cwd: folder);
+          chat = await Chat.db.insertRow(
+            sessionBuilder.build(),
+            Chat(
+              agentKind: AgentKind.claude,
+              cwd: folder,
+              createdAt: DateTime.utc(2026, 11, 7),
+              avatarSeed: 'stuck chat',
+              sessionId: session,
+              launchUnanswered: true,
+              endedAt: DateTime.utc(2026, 11, 7, 0, 1),
+            ),
+          );
+          world = await start(homes);
+          writing = Completer<void>();
+          world.nextWrite = writing;
+          replay = world.agents.bringIn(
+            LaunchRequest(
+              kind: AgentKind.claude,
+              cwd: folder,
+              session: session,
+            ),
+          );
+          await world.writeEntered.future;
+          terminal = world.terminals.records.keys.single;
+          await until(
+            () => world.agents.gateway.terminals.containsKey(terminal),
+          );
+        });
+
+        group(
+          'when the terminal finishes and is removed before that write lands,',
+          () {
+            late Chat stored;
+            late Chat shown;
+
+            setUpAll(() async {
+              await world.agents.gateway.kill(terminal);
+              await world.agents.gateway.rm(terminal);
+              await until(
+                () => !world.agents.gateway.terminals.containsKey(terminal),
+              );
+              writing.complete();
+              await replay;
+              stored = (await Chat.db.findById(
+                sessionBuilder.build(),
+                chat.id!,
+              ))!;
+              shown = world.agents.chat(chat.id!)!;
+            });
+
+            test('then the durable chat is ended.', () {
+              expect(stored.hcAddress, terminal);
+              expect(stored.endedAt, isNotNull);
+            });
+
+            test('then the chat shown to readers is ended.', () {
+              expect(shown.endedAt, isNotNull);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a brought-in Claude agent and a stranger labelled with its session but no known chat,',
+      () {
+        const session = '17170000-0000-4000-8000-000000000002';
+        late _World world;
+        late String folder;
+        late AgentView own;
+
+        setUpAll(() async {
+          final homes = await OutsideHomes.create();
+          folder = await homes.folder('stranger');
+          await homes.claudeSession(session, cwd: folder);
+          world = await start(homes);
+          own = (await world.agents.bringIn(
+            LaunchRequest(
+              kind: AgentKind.claude,
+              cwd: folder,
+              session: session,
+            ),
+          )).agent;
+          world.terminals.label(own.id, {'command.session': session});
+          final stranger = terminalRecord(
+            't900',
+            labels: {
+              'app': 'command',
+              'command.agent': 'claude',
+              'command.chat': '900000',
+              'command.session': session,
+            },
+          );
+          world.terminals.records['t900'] = stranger;
+          world.core.terminals = world.terminals.records.values.toList();
+          world.terminals.push('t900', 'created', stranger);
+          await until(() => world.agents.gateway.terminals.containsKey('t900'));
+        });
+
+        group('when another chat launches and duplicates are checked,', () {
+          late List<String> commands;
+          late bool strangerLives;
+
+          setUpAll(() async {
+            await world.agents.launch(
+              LaunchRequest(kind: AgentKind.claude, cwd: folder),
+            );
+            await world.agents.gateway.get(own.id);
+            commands = world.stops('t900');
+            strangerLives = world.terminals.records['t900']?['state'] == 'live';
+          });
+
+          test('then the stranger is never stopped or removed.', () {
+            expect(commands, isEmpty);
+            expect(strangerLives, isTrue);
+          });
+        });
+      },
+    );
+
+    group(
+      'Given two ordinary chats with their own live Claude agents,',
+      () {
+        const session = '17170000-0000-4000-8000-000000000003';
+        late _World world;
+        late AgentView first;
+        late AgentView second;
+
+        setUpAll(() async {
+          final homes = await OutsideHomes.create();
+          final folder = await homes.folder('shared-current-session');
+          world = await start(homes);
+          first = await world.agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: folder),
+          );
+          second = await world.agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: folder),
+          );
+          world.terminals.label(first.id, {'command.session': session});
+          await until(
+            () =>
+                world
+                    .agents
+                    .gateway
+                    .terminals[first.id]
+                    ?.labels['command.session'] ==
+                session,
+          );
+        });
+
+        group(
+          'when the second reports the session that the first is running,',
+          () {
+            late List<String> stopped;
+            late List<String> live;
+
+            setUpAll(() async {
+              world.terminals.label(second.id, {'command.session': session});
+              await until(
+                () =>
+                    world
+                        .agents
+                        .gateway
+                        .terminals[second.id]
+                        ?.labels['command.session'] ==
+                    session,
+              );
+              await world.agents.gateway.get(first.id);
+              stopped = world.stops(second.id);
+              live = world.agents.agents.values
+                  .where((agent) => agent.live)
+                  .map((agent) => agent.id)
+                  .toList();
+            });
+
+            test('then only the first remains in the fleet.', () {
+              expect(live, [first.id]);
+            });
+
+            test('then the second is stopped once.', () {
+              expect(stopped.where((method) => method == 'terminal.kill'), [
+                'terminal.kill',
+              ]);
+            });
+          },
+        );
+      },
+    );
+    group(
+      'Given a brought-in chat whose original terminal ended and whose late launch is now live,',
+      () {
+        const session = '17170000-0000-4000-8000-000000000004';
+        late _World world;
+        late String folder;
+        late AgentView first;
+        late String lateTerminal;
+
+        setUpAll(() async {
+          final homes = await OutsideHomes.create();
+          folder = await homes.folder('late-after-own-end');
+          await homes.claudeSession(session, cwd: folder);
+          world = await start(homes);
+          first = (await world.agents.bringIn(
+            LaunchRequest(
+              kind: AgentKind.claude,
+              cwd: folder,
+              session: session,
+            ),
+          )).agent;
+          final launch = world.core.calls
+              .lastWhere((call) => call.$1 == 'terminal.run')
+              .$2;
+          await world.agents.gateway.kill(first.id);
+          await until(() => world.agents.chat(first.chatId)?.endedAt != null);
+          lateTerminal =
+              (world.core.onCall('terminal.run', launch) as Map)['address']
+                  as String;
+          await until(() => world.agents.agents[lateTerminal]?.live ?? false);
+        });
+
+        group('when the same session is brought in again,', () {
+          late BringInResult result;
+          late int runs;
+
+          setUpAll(() async {
+            final before = world.core.calls
+                .where((call) => call.$1 == 'terminal.run')
+                .length;
+            result = await world.agents.bringIn(
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: folder,
+                session: session,
+              ),
+            );
+            runs =
+                world.core.calls
+                    .where((call) => call.$1 == 'terminal.run')
+                    .length -
+                before;
+          });
+
+          test('then already in names the live agent in that chat.', () {
+            expect(
+              (
+                result.outcome,
+                result.agent.chatId,
+                result.agent.id,
+                result.agent.live,
+              ),
+              (BringInOutcome.alreadyIn, first.chatId, lateTerminal, true),
+            );
+          });
+
+          test('then nothing else launches.', () {
+            expect(runs, 0);
+          });
+        });
+      },
+    );
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}
+
+final class _World {
+  _World(this.core, this.terminals);
+
+  final FakeHcCore core;
+  final FakeTerminals terminals;
+  late final AgentService agents;
+  Completer<void>? nextWrite;
+  final writeEntered = Completer<void>();
+
+  List<String> stops(String address) => [
+    for (final (method, params) in core.calls)
+      if (params['terminal'] == address &&
+          (method == 'terminal.kill' || method == 'terminal.rm'))
+        method,
+  ];
+}

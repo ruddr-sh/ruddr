@@ -14,7 +14,8 @@ import 'support/timer_gate.dart';
 /// A launch whose answer hc lost may still run (§12.3), so the session it
 /// brings in stays held until hc settles it: never two agents on one
 /// session (§8.5), whether or not the launch's wait for its terminal ended
-/// the chat.
+/// the chat. Bringing it in again replays the launch in that chat, and the
+/// first, should hc run it after all, is stopped.
 void main() {
   withServerpod('A lost launch\'s session', (sessionBuilder, endpoints) {
     group(
@@ -70,7 +71,7 @@ void main() {
         });
 
         group(
-          'when its answer and its wait for the terminal both run out,',
+          'when its answer and its wait for the terminal both run out and it is brought in again,',
           () {
             late int chatId;
             late Object launched;
@@ -139,15 +140,14 @@ void main() {
             );
 
             test(
-              'then bringing it in again is refused as held by that chat.',
+              'then bringing it in again launches it again, in that chat.',
               () {
-                final refused = again as AgentException;
-
                 expect(
-                  (refused.kind, refused.message),
-                  (
-                    AgentErrorKind.invalid,
-                    'session $session is chat $chatId\'s',
+                  again,
+                  isA<AgentView>().having(
+                    (agent) => agent.chatId,
+                    'chatId',
+                    chatId,
                   ),
                 );
               },
@@ -157,7 +157,14 @@ void main() {
               late List<AgentView> running;
 
               setUpAll(() async {
-                normal('terminal.run', firstRun);
+                final late =
+                    (normal('terminal.run', firstRun) as Map)['address'];
+                await until(
+                  () => core.calls.any(
+                    (call) =>
+                        call.$1 == 'terminal.rm' && call.$2['terminal'] == late,
+                  ),
+                );
                 await until(() => agents.agentOf(chatId)?.live ?? false);
                 running = [
                   for (final agent in agents.agents.values)

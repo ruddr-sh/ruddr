@@ -1,0 +1,6 @@
+### What bringing a session in did, and the agent of the chat that has it
+### (SPEC §8.5).
+class: BringInResult
+fields:
+  outcome: BringInOutcome
+  agent: AgentView

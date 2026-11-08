@@ -198,15 +198,17 @@ void main() {
               });
 
               test(
-                'then the duplicate is refused and only the original agent runs.',
+                'then it is already in, the original agent, and only that one runs.',
                 () {
                   expect(
                     result,
-                    isA<AgentException>().having(
-                      (error) => error.kind,
-                      'kind',
-                      AgentErrorKind.invalid,
-                    ),
+                    isA<AgentView>()
+                        .having((agent) => agent.id, 'id', original.id)
+                        .having(
+                          (agent) => agent.chatId,
+                          'chatId',
+                          original.chatId,
+                        ),
                   );
                   expect(liveTerminals, [original.id]);
                 },

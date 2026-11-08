@@ -17,6 +17,8 @@ import 'package:command_client/src/protocol/agents/agent_session.dart'
     as _i35ryq0w;
 import 'package:command_client/src/protocol/agents/agent_view.dart'
     as _ivnvwtfz;
+import 'package:command_client/src/protocol/agents/bring_in_result.dart'
+    as _ix4288m0;
 import 'package:command_client/src/protocol/agents/fleet_event.dart'
     as _i1neo7gj;
 import 'package:command_client/src/protocol/agents/launch_request.dart'
@@ -63,6 +65,17 @@ class EndpointAgents extends _isc.EndpointRef {
         'launch',
         {'request': request},
       );
+
+  /// Brings [request]'s session in (§8.5), again as often as it's asked:
+  /// into a new chat, or the chat that holds it, its agent there already
+  /// or its stuck launch gone again. Says which it did.
+  _ida.Future<_ix4288m0.BringInResult> bringIn(
+    _ig8hkvz1.LaunchRequest request,
+  ) => caller.callServerEndpoint<_ix4288m0.BringInResult>(
+    'agents',
+    'bringIn',
+    {'request': request},
+  );
 
   /// The sessions of [kind] in [folder] that no chat holds, newest first,
   /// at most 20, for `bring_in.dart --list` (§8.5).

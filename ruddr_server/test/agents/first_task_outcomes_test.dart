@@ -87,11 +87,13 @@ void main() {
     ];
 
     /// Adds the live terminal [address] to the core, labelled with
-    /// [chatId]'s chat as the app's agents are, and reports it.
+    /// [chatId]'s chat as the app's agents are, its status [state] if
+    /// given, and reports it.
     void labelled(
       FakeTerminals terminals,
       String address, {
       required int chatId,
+      String? state,
     }) {
       final record = terminalRecord(
         address,
@@ -100,11 +102,24 @@ void main() {
           'command.agent': 'claude',
           'command.chat': '$chatId',
         },
+        status: state == null ? null : {'state': state},
       );
       terminals.records[address] = record;
       terminals.core.terminals = terminals.records.values.toList();
       terminals.push(address, 'created', record);
     }
+
+    /// What hc was asked to do to [address] to stop it, in order.
+    List<String> stops(FakeHcCore core, String address) => [
+      for (final (method, params) in core.calls)
+        if (params['terminal'] == address &&
+            (method == 'terminal.kill' || method == 'terminal.rm'))
+          method,
+    ];
+
+    /// Whether hc was asked to remove [address].
+    bool removed(FakeHcCore core, String address) =>
+        stops(core, address).contains('terminal.rm');
 
     group(
       'Given a watched chat launched with the task "Say hi", whose agent is blocked on a card,',
@@ -274,37 +289,35 @@ void main() {
     );
 
     group(
-      'Given Claude launched with the task "Mine only", not yet ready, and a second terminal labelled with its chat,',
+      'Given Claude launched with the task "Mine only", not yet ready,',
       () {
         late FakeHcCore core;
         late FakeTerminals terminals;
-        late AgentService agents;
+        late AgentView agent;
 
         setUpAll(() async {
           final world = await start();
-          (core, terminals, agents) = (
-            world.core,
-            world.terminals,
-            world.agents,
-          );
-          final agent = await launch(agents, 'Mine only');
-          labelled(terminals, 't77', chatId: agent.chatId);
-          await until(() => agents.agents.containsKey('t77'));
+          (core, terminals) = (world.core, world.terminals);
+          agent = await launch(world.agents, 'Mine only');
         });
 
-        test(
-          'when the second terminal reports idle, '
-          'then nothing is typed into it.',
-          () async {
-            terminals.status('t77', 'idle');
-            await until(
-              () => agents.agents['t77']?.status?.state == AgentState.idle,
-            );
-            await agents.gateway.get('t77');
+        group('when hc reports a second terminal labelled with its chat, '
+            'idle,', () {
+          setUpAll(() async {
+            labelled(terminals, 't77', chatId: agent.chatId, state: 'idle');
+            // Never two agents on one chat (SPEC §8.5): the chat keeps its
+            // own, and the second is stopped.
+            await until(() => removed(core, 't77'));
+          });
 
+          test('then it is stopped.', () {
+            expect(stops(core, 't77'), ['terminal.kill', 'terminal.rm']);
+          });
+
+          test('then nothing is typed into it.', () {
             expect(typed(core), isEmpty);
-          },
-        );
+          });
+        });
       },
     );
 
@@ -324,12 +337,9 @@ void main() {
             world.agents,
           );
           agent = await launch(agents, 'Mine only');
-          labelled(terminals, 't77', chatId: agent.chatId);
-          await until(() => agents.agents.containsKey('t77'));
-          terminals.status('t77', 'idle');
-          await until(
-            () => agents.agents['t77']?.status?.state == AgentState.idle,
-          );
+          labelled(terminals, 't77', chatId: agent.chatId, state: 'idle');
+          // The server stops it, a second agent on the chat (SPEC §8.5).
+          await until(() => removed(core, 't77'));
         });
 
         test(
