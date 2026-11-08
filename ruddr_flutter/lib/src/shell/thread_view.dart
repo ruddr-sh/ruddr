@@ -55,9 +55,12 @@ class ThreadView extends HookConsumerWidget {
       ended.value = thread.ended;
     }
     final waiting = thread.arrived.difference(shown);
+    // A message the agent took from your queue arrived when its queued one
+    // did: it waits, and opens in, as that one would have.
+    String arrivedAs(String id) => thread.fromQueue[id] ?? id;
     final entries = entriesOf([
       for (final item in thread.items)
-        if (!waiting.contains(item.id)) item,
+        if (!waiting.contains(arrivedAs(item.id))) item,
     ]);
 
     // What arrived and has opened in, so it doesn't open again when it is
@@ -264,8 +267,10 @@ class ThreadView extends HookConsumerWidget {
                         delegate: SliverChildBuilderDelegate(
                           (context, place) {
                             final (key, entry) = keyed[last - place];
+                            // A message the agent took from your queue opens
+                            // in if its queued one arrived and never did.
                             final arrived =
-                                thread.arrived.contains(entry.id) &&
+                                thread.arrived.contains(arrivedAs(entry.id)) &&
                                 opened.add(key);
                             return _Entry(
                               key: ValueKey(key),

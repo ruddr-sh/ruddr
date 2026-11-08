@@ -179,4 +179,55 @@ void main() {
       expect(atNewDeadline, isEmpty);
     },
   );
+
+  testWidgets('Given your queued message and its message both in the thread, '
+      'when a change brings that message again and takes the queued one, '
+      'then the message keeps its own place and the queued one goes.', (
+    tester,
+  ) async {
+    final backend = QueueStream();
+    final message = queue.taken('m:1', words);
+    final container = await openQueue(tester, backend, [
+      message,
+      queue.queued('live:q:1', words),
+    ]);
+
+    backend.changes.add(
+      ThreadChange(items: [message], gone: const ['live:q:1']),
+    );
+    await tester.pump();
+
+    expect(idsIn(container), ['m:1']);
+    expect(container.read(threadProvider(chat)).fromQueue, isEmpty);
+  });
+
+  testWidgets('Given the newest page holds your message, '
+      'when the live tail brings its queued copy, its taking and that message, '
+      'then the message stays the page\'s, which doesn\'t open in.', (
+    tester,
+  ) async {
+    final message = queue.taken('m:1', words);
+    final backend = FakeBackend(
+      threads: {
+        chat: [message],
+      },
+    );
+    final container = ProviderContainer.test(
+      overrides: [backendProvider.overrideWithValue(backend)],
+    );
+    container.listen(threadProvider(chat), (_, _) {});
+    await tester.pump();
+
+    backend.write(
+      chat,
+      [queue.queued('live:q:1', words), message],
+      gone: ['live:q:1'],
+    );
+    await tester.pump();
+
+    expect(
+      container.read(threadProvider(chat)).arrived,
+      isNot(contains('m:1')),
+    );
+  });
 }

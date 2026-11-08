@@ -45,7 +45,8 @@ class Thread {
   final int pages;
 
   /// The queued message that each message the agent took was, by id: it is
-  /// drawn where that one was, and doesn't open in again.
+  /// drawn where that one was, and arrived when that one did, so that it
+  /// opens in only if no frame drew that one.
   final Map<String, String> fromQueue;
 
   /// The queued messages the agent took whose message hasn't come yet, by id,
@@ -120,10 +121,17 @@ class ThreadNotifier extends Notifier<Thread> {
   /// for its message, by id.
   final _waits = <String, Timer>{};
 
+  /// Each message the agent took from your queue, by id, with the queued one
+  /// whose place it took. A message takes a queued one's place once: seen
+  /// again, from the page, a replayed change or twice in one, it takes
+  /// nothing more, and its queued one, brought again, doesn't come back.
+  final _paired = <String, String>{};
+
   @override
   Thread build() {
     _before = null;
     _older = null;
+    _paired.clear();
     final backend = ref.watch(backendProvider);
     final live = backend.watchThread(chat).listen(_arrive, onError: _failed);
     ref.onDispose(live.cancel);
@@ -380,16 +388,20 @@ class ThreadNotifier extends Notifier<Thread> {
     _newest?.heard.addAll(heard);
     _older?.heard.addAll(heard);
     final gone = change.gone.toSet();
+    // The queued messages whose messages took their places.
+    final went = {..._paired.values};
     // The queued messages that went, which come again where the agent took
-    // them, in this change or a later one.
+    // them, in this change or a later one: those the thread had, and those
+    // this change brings and takes at once, as Claude writes a message it
+    // queues and takes as its turn ends, such as a background task's.
     final taken = <String, String>{
       ...state.taken,
-      for (final item in state.items)
+      for (final item in [...state.items, ...change.items])
         if (item case YourMessage(
           queued: true,
           :final id,
           :final text,
-        ) when gone.contains(id))
+        ) when gone.contains(id) && !went.contains(id))
           id: text,
     };
     // A queued message the agent took stays queued until its message comes,
@@ -398,24 +410,39 @@ class ThreadNotifier extends Notifier<Thread> {
       for (final item in state.items)
         if (!gone.contains(item.id) || taken.containsKey(item.id)) item,
     ];
+    final held = {for (final item in state.items) item.id};
     final arrived = {...state.arrived};
     final fromQueue = {...state.fromQueue};
     for (final item in change.items) {
+      if (went.contains(item.id)) continue;
       final at = next.indexWhere((old) => old.id == item.id);
       if (at >= 0) {
         next[at] = item;
-        continue;
+      } else {
+        next.add(item);
       }
-      next.add(item);
+      // A message shows once, by its id, whichever of the page and the stream
+      // brings it first, and its queued one goes as it is taken. It takes one
+      // once: seen again, it takes nothing more, so that two identical
+      // messages stay two (SPEC §9.4).
       final took = switch (item) {
-        YourMessage(queued: false, :final text) =>
+        YourMessage(queued: false, :final id, :final text)
+            when !_paired.containsKey(id) =>
           taken.entries.where((queued) => queued.value == text).firstOrNull,
         _ => null,
       };
       if (took != null) {
+        _paired[item.id] = took.key;
         taken.remove(took.key);
         _waits.remove(took.key)?.cancel();
         next.removeWhere((old) => old.id == took.key);
+        went.add(took.key);
+      }
+      if (at >= 0) continue;
+      // A new one is drawn where its queued one was, if the thread held it;
+      // one taken from a queued one this change brought opens in as any new
+      // one does.
+      if (took != null && held.contains(took.key)) {
         fromQueue[item.id] = took.key;
       } else if (state.loaded) {
         arrived.add(item.id);
