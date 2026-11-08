@@ -102,6 +102,10 @@ class FakeApi implements ServerApi {
     return [...roleFiles];
   }
 
+  @override
+  Future<void> rename(int chatId, String? name) async =>
+      calls.add(['rename', chatId, name]);
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     lists.last.add(event);

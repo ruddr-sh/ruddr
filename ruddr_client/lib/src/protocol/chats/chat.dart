@@ -102,8 +102,9 @@ abstract class Chat
   /// so it has one; a launch always sets the seed.
   String avatarSeed;
 
-  /// Its own name, which the rail shows over the agent's title: a session
-  /// brought in is named after its first message (SPEC §8.5).
+  /// Your name for it (SPEC §19, chats.rename), which the rail shows over
+  /// its agent's titles; null shows the latest title. A session brought in
+  /// is named after its first message (SPEC §8.5).
   String? name;
 
   /// The session it brings in (SPEC §8.5), Claude's session id or Codex's

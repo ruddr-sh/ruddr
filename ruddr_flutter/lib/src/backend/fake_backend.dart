@@ -20,6 +20,7 @@ class FakeBackend implements Backend {
     this.folders = const {},
     Map<ChatId, DateTime> expiries = const {},
     this.roleFiles = shippedRoles,
+    this.titles = const {},
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _threads = {
@@ -97,6 +98,13 @@ class FakeBackend implements Backend {
   set chats(List<Chat> chats) {
     _chats = List.unmodifiable(chats);
     _changes.add(_chats);
+  }
+
+  /// Replaces the chats, as the server lists them all again once it is
+  /// reached again after a dropped connection.
+  void relist(List<Chat> chats) {
+    _chats = List.unmodifiable(chats);
+    _changes.add(ChatListing(_chats, resync: true));
   }
 
   @override
@@ -320,4 +328,29 @@ class FakeBackend implements Backend {
 
   @override
   Future<List<Role>> roles() async => List.unmodifiable(roleFiles);
+
+  /// Each chat's latest title from its agent, which its row shows again once
+  /// your name for it is cleared.
+  final Map<ChatId, String> titles;
+
+  /// Each rename asked for, as asked.
+  final renamed = <(ChatId, String?)>[];
+
+  @override
+  Future<void> rename(ChatId chat, String? name) async {
+    renamed.add((chat, name));
+    // As the server takes it: its runs of whitespace one space, trimmed, and
+    // none when blank.
+    final yours = switch (name?.trim().replaceAll(RegExp(r'\s+'), ' ')) {
+      final name? when name.isNotEmpty => name,
+      _ => null,
+    };
+    final shown = yours ?? titles[chat];
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(name: shown ?? 'New chat', titled: shown != null)
+            : each,
+    ];
+  }
 }

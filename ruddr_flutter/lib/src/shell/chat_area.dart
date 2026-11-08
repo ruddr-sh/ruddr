@@ -19,6 +19,7 @@ import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
 import 'chat_avatar.dart';
+import 'chat_name.dart';
 import 'composer.dart';
 import 'empty_states.dart';
 import 'input_while_shown.dart';
@@ -256,7 +257,7 @@ class _ChatView extends ConsumerWidget {
                     (final draft?, _) => _NewChatHeader(draft: draft),
                     (null, final coordinator?) => _MemberName(
                       name: teamNameOf(chat, coordinator),
-                      title: chat.name,
+                      member: chat,
                     ),
                     (null, null) => _Name(chat: chat),
                   },
@@ -395,7 +396,7 @@ class _ComposerUnderThread extends MultiChildLayoutDelegate {
   bool shouldRelayout(_ComposerUnderThread oldDelegate) => false;
 }
 
-/// A chat's name, and its project muted after it.
+/// A chat's name, which renames it, and its project muted after it.
 class _Name extends StatelessWidget {
   const _Name({required this.chat});
 
@@ -413,16 +414,15 @@ class _Name extends StatelessWidget {
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-            child: Text(
-              chat.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: ChatName(
+              chat: chat,
               style: TextStyle(
                 fontSize: FontSizes.l,
                 fontWeight: FontWeight.w600,
-                // Muted until its agent titles it.
-                color: chat.titled ? null : palette.ink3,
+                color: palette.ink,
               ),
+              // Muted until its agent titles it.
+              untitled: palette.ink3,
             ),
           ),
           Flexible(
@@ -442,12 +442,13 @@ class _Name extends StatelessWidget {
   }
 }
 
-/// A member's name in its team, and its chat's title muted after it.
+/// A member's name in its team, and its chat's title muted after it, which
+/// renames its chat: the team's name for it stays.
 class _MemberName extends StatelessWidget {
-  const _MemberName({required this.name, required this.title});
+  const _MemberName({required this.name, required this.member});
 
   final String name;
-  final String title;
+  final Chat member;
 
   @override
   Widget build(BuildContext context) {
@@ -474,10 +475,8 @@ class _MemberName extends StatelessWidget {
           Flexible(
             child: Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: ChatName(
+                chat: member,
                 style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
               ),
             ),

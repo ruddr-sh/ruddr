@@ -228,6 +228,8 @@ class Chat {
   /// This chat with what [state], [approvals], [latest], [latestAt],
   /// [running], [stop] or [status] says changed.
   Chat copyWith({
+    String? name,
+    bool? titled,
     AgentState? state,
     List<Approval>? approvals,
     String? latest,
@@ -237,8 +239,8 @@ class Chat {
     String? status,
   }) => Chat(
     id: id,
-    name: name,
-    titled: titled,
+    name: name ?? this.name,
+    titled: titled ?? this.titled,
     project: project,
     state: state ?? this.state,
     approvals: approvals ?? this.approvals,

@@ -32,6 +32,9 @@ abstract interface class ServerApi {
 
   /// `roles.list()`.
   Future<List<wire.AgentRole>> roles();
+
+  /// `chats.rename(chatId, name)`.
+  Future<void> rename(int chatId, String? name);
 }
 
 /// The server's endpoints through its generated client.
@@ -80,4 +83,8 @@ class ClientApi implements ServerApi {
 
   @override
   Future<List<wire.AgentRole>> roles() => client.roles.list();
+
+  @override
+  Future<void> rename(int chatId, String? name) =>
+      client.chats.rename(chatId, name);
 }

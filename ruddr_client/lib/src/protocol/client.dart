@@ -208,7 +208,8 @@ class EndpointChat extends _isc.EndpointRef {
       );
 }
 
-/// The rail's rows (SPEC §12.3).
+/// The rail's rows (SPEC §12.3), and the chats' names (§19). Errors are
+/// [AgentException]s.
 /// {@category Endpoint}
 class EndpointChats extends _isc.EndpointRef {
   EndpointChats(_isc.EndpointCaller caller) : super(caller);
@@ -227,6 +228,21 @@ class EndpointChats extends _isc.EndpointRef {
         {},
         {},
       );
+
+  /// Names chat [chatId] [name], yours: its row shows it over its agent's
+  /// titles, on every device. Null or blank clears it, and the latest title
+  /// shows again. The last call wins.
+  _ida.Future<void> rename(
+    int chatId,
+    String? name,
+  ) => caller.callServerEndpoint<void>(
+    'chats',
+    'rename',
+    {
+      'chatId': chatId,
+      'name': name,
+    },
+  );
 }
 
 /// The roles a new chat can start in, for New chat's role chip (SPEC §19).

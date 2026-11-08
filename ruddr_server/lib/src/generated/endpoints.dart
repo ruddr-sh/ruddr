@@ -347,6 +347,30 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'chats',
       endpoint: endpoints['chats']!,
       methodConnectors: {
+        'rename': _is.MethodConnector(
+          name: 'rename',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).rename(
+                session,
+                params['chatId'],
+                params['name'],
+              ),
+        ),
         'watchList': _is.MethodStreamConnector(
           name: 'watchList',
           params: {},

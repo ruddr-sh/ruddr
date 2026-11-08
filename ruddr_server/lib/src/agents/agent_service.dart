@@ -146,6 +146,9 @@ final class AgentService {
   /// The handle of each chat secret's tokens, as worked out.
   final _handles = <String, String>{};
 
+  /// Each chat's renames, written one at a time in the order they came.
+  final _renames = <int, Future<void>>{};
+
   /// Each terminal's session as this server first saw it report it, and
   /// in what order: which of two had a session first (§8.5).
   final _sessionSeen = <String, ({String session, int at, int seq})>{};
@@ -281,6 +284,53 @@ final class AgentService {
       if (known == handle && isTokenOf(token, secret)) return chat;
     }
     return null;
+  }
+
+  /// Names chat [chatId] [name], yours (§19): the rail shows it over its
+  /// agent's titles from then on. A [name] that is null or blank clears it,
+  /// and the agent's latest title shows again. Its whitespace runs become
+  /// one space, trimmed at both ends. The last call wins, from any device:
+  /// a chat's renames are written one at a time, in the order they came.
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's.
+  Future<void> rename(int chatId, String? name) async {
+    if (!_isLoaded) await loaded;
+    if (!_chats.containsKey(chatId)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final cleaned = name?.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final chosen = cleaned == null || cleaned.isEmpty ? null : cleaned;
+    final previous = _renames[chatId] ?? Future<void>.value();
+    final renamed = previous.then((_) async {
+      final chat = _chats[chatId];
+      if (chat == null) return;
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          chat.copyWith(name: chosen),
+          columns: (t) => [t.name],
+        ),
+      );
+      // Only the name: any other write may have changed the row meanwhile.
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = current.copyWith(name: chosen);
+        _announce(_chats[chatId]!);
+      }
+    });
+    final tracked = _renames[chatId] = renamed.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    unawaited(
+      tracked.whenComplete(() {
+        if (identical(_renames[chatId], tracked)) _renames.remove(chatId);
+      }),
+    );
+    return renamed;
   }
 
   /// The chat whose agent ran in hc terminal [terminal] at [at], or null
@@ -980,8 +1030,13 @@ final class AgentService {
       _launching.remove(chatId);
       unawaited(ends.cancel());
     }
-    _chats[chatId] = revived;
-    _announce(revived);
+    // Merged into the row as it is now: a rename may have landed meanwhile.
+    _chats[chatId] = _chats[chatId]!.copyWith(
+      hcAddress: revived.hcAddress,
+      launchUnanswered: false,
+      endedAt: null,
+    );
+    _announce(_chats[chatId]!);
     // A terminal that ended or went before the revival was written, its
     // end read while the chat had no terminal, ends the chat now, as any
     // terminal that ends does.

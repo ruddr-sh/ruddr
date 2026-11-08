@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
@@ -6,7 +8,8 @@ import '../model/thread.dart';
 
 /// What the window reads from the server (SPEC §12.3), behind one interface.
 abstract interface class Backend {
-  /// Every chat: the list now, then the list again after each change.
+  /// Every chat: the list now, then the list again after each change, one
+  /// by one; a [ChatListing] says when the server listed them all again.
   Stream<List<Chat>> watchChats();
 
   /// A page of [chat]'s thread: its newest, or the one that ends where
@@ -57,6 +60,11 @@ abstract interface class Backend {
   /// The roles a new chat can start in, as the server reads its roles/
   /// folder now, by name (SPEC §19).
   Future<List<Role>> roles();
+
+  /// Names [chat] [name], yours, on every device: its row shows it over its
+  /// agent's titles. Null clears it, and its agent's latest title shows
+  /// again (shell.md, *Names are yours to change*).
+  Future<void> rename(ChatId chat, String? name);
 }
 
 /// The keys that aren't characters, by the name [Backend.keys] takes.
@@ -93,6 +101,16 @@ bool canPress(String key) {
 final backendProvider = Provider<Backend>(
   (ref) => throw UnimplementedError('The app sets its backend at startup.'),
 );
+
+/// Every chat as [Backend.watchChats] lists them, and whether the server
+/// listed them all again, as it does once it is reached again after a
+/// dropped connection, rather than telling one change.
+final class ChatListing extends UnmodifiableListView<Chat> {
+  ChatListing(super.source, {required this.resync});
+
+  /// Whether the server listed every chat again.
+  final bool resync;
+}
 
 /// Every chat. Until the first list arrives, and while the backend fails,
 /// there are none to show.

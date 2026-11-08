@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shell/chat_area.dart';
+import 'shell/chat_name.dart';
 import 'shell/rail.dart';
 import 'shell/team.dart';
 import 'shell/thread_state.dart';
@@ -31,6 +32,9 @@ class Shell extends ConsumerWidget {
     // So are the chats seen at a terminal, so that a member whose terminal
     // went reads as ended wherever its row shows later.
     ref.listen(hadTerminalProvider, (_, _) {});
+    // And the names kept from a chat's name field, which hear each row as it
+    // comes until it brings them, whether or not their chat is open.
+    ref.listen(keptNamesProvider, (_, _) {});
     return BetweenBars(
       // What you type into rides on the keyboard as it opens and closes,
       // and the thread, which rests on its foot, keeps its newest line in

@@ -5,6 +5,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../shell/chat_area.dart';
 import '../shell/chat_avatar.dart';
+import '../shell/chat_name.dart';
 import '../shell/new_chat.dart';
 import '../shell/team.dart';
 import '../theme/palette.dart';
@@ -53,6 +54,17 @@ class ChatScreen extends ConsumerWidget {
       null => null,
     };
     final members = membersOf(chat, chats);
+    // The app bar's first line, and the muted one under it (`.ab-t`).
+    const title = TextStyle(
+      fontSize: _titleSize,
+      fontWeight: FontWeight.w600,
+      height: 1.25,
+    );
+    final under = TextStyle(
+      fontSize: FontSizes.s,
+      height: 1.25,
+      color: palette.ink3,
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -83,44 +95,42 @@ class ChatScreen extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        switch ((draft, coordinator)) {
-                          (null, final coordinator?) => teamNameOf(
-                            chat,
-                            coordinator,
-                          ),
-                          (null, null) => chat.name,
-                          (_?, _) => 'New chat',
-                        },
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: _titleSize,
-                          fontWeight: FontWeight.w600,
-                          height: 1.25,
+                      // The chat's name renames it; a member's name in its
+                      // team stays, and its title under it renames its chat.
+                      if (draft == null && coordinator == null)
+                        ChatName(
+                          chat: chat,
+                          style: title.copyWith(color: palette.ink),
                           // Muted until its agent titles it.
-                          color:
-                              draft == null &&
-                                  (chat.titled || coordinator != null)
-                              ? palette.ink
-                              : palette.ink3,
-                        ),
-                      ),
-                      if (draft == null)
+                          untitled: palette.ink3,
+                        )
+                      else
                         Text(
-                          coordinator == null ? chat.project : chat.name,
+                          switch (coordinator) {
+                            final coordinator? when draft == null => teamNameOf(
+                              chat,
+                              coordinator,
+                            ),
+                            _ => 'New chat',
+                          },
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: FontSizes.s,
-                            height: 1.25,
-                            color: palette.ink3,
+                          style: title.copyWith(
+                            color: draft == null ? palette.ink : palette.ink3,
                           ),
-                        )
-                      else
-                        NewChatChips(draft: draft),
+                        ),
+                      switch ((draft, coordinator)) {
+                        (final draft?, _) => NewChatChips(draft: draft),
+                        (null, _?) => ChatName(chat: chat, style: under),
+                        (null, null) => Text(
+                          chat.project,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: under,
+                        ),
+                      },
                     ],
                   ),
                 ),

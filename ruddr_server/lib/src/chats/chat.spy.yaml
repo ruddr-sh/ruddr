@@ -16,8 +16,9 @@ fields:
   ### migration's UPDATE). SQLite adds a column in place only with a default,
   ### so it has one; a launch always sets the seed.
   avatarSeed: String, default='chat'
-  ### Its own name, which the rail shows over the agent's title: a session
-  ### brought in is named after its first message (SPEC §8.5).
+  ### Your name for it (SPEC §19, chats.rename), which the rail shows over
+  ### its agent's titles; null shows the latest title. A session brought in
+  ### is named after its first message (SPEC §8.5).
   name: String?
   ### The session it brings in (SPEC §8.5), Claude's session id or Codex's
   ### thread id: the chat holds it from the request on, until it ends

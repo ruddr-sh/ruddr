@@ -472,9 +472,15 @@ pending approvals and the messages queued now, and `chats.watchList`, the
 rail's rows, kept in memory from each transcript's end and a live tail per
 live agent. A row's transcripts are read once, at most 4 MiB of them; a
 snapshot reads again only those whose length or modification time changed,
-and an ended chat's once per server start. A chat's own name, which a
-session brought in takes from its first message, wins over the agent's
-title. A chat watched before its agent comes (a session waiting to stop
+and an ended chat's once per server start. A row's name is yours, else
+the agent's latest title (`ai-title`), else none, which the app shows as
+New chat (SPEC §19). `chats.rename(chatId, name)` sets yours, its whitespace
+runs as one space and trimmed, on every device's rail; a title the agent
+writes after never replaces it, and a null or blank name clears it, so the
+latest title shows again. A session brought in takes its name from its
+first message. The last rename wins: a chat's renames are written one at a
+time in the order they came, and no other write of its row puts back an
+older name. A chat watched before its agent comes (a session waiting to stop
 outside, a launch whose answer hc lost) has its stream end when the agent
 comes, so the app watches it again with its agent; so does one that began
 with no live agent to follow, or whose tail ended, once its chat's agent is

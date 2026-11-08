@@ -42,6 +42,10 @@ final class ChatList {
   /// How many titles each chat's tail has told, so a summary read across
   /// one doesn't put back an older title.
   final _titles = <int, int>{};
+
+  /// Each chat's agent's latest title, which its row shows while you have
+  /// given it no name of yours (§19).
+  final _title = <int, String>{};
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<Chat>? _chatChanges;
@@ -175,8 +179,9 @@ final class ChatList {
     }
   }
 
-  /// A chat row that changed outside the fleet: a launch whose answer hc
-  /// lost keeps its chat, which then gets its terminal or ends (§12.3).
+  /// A chat row that changed outside the fleet: renamed (§19), or a launch
+  /// whose answer hc lost keeps its chat, which then gets its terminal or
+  /// ends (§12.3).
   void _onChat(Chat chat) {
     final chatId = chat.id!;
     final row = _rows[chatId];
@@ -184,10 +189,19 @@ final class ChatList {
       _addRow(chat);
       return;
     }
-    // A row with an agent hears of it from the fleet.
-    if (row.agentId != null) return;
-    _update(chatId, row.copyWith(stopped: _stopWithoutAgent(chat)));
+    final named = row.copyWith(name: _nameOf(chatId));
+    // A row with an agent hears of its stop from the fleet.
+    _update(
+      chatId,
+      row.agentId != null
+          ? named
+          : named.copyWith(stopped: _stopWithoutAgent(chat)),
+    );
   }
+
+  /// What [chatId]'s row is named: your name, else its agent's latest
+  /// title, else none, which the app shows as New chat (§19).
+  String? _nameOf(int chatId) => agents.chat(chatId)?.name ?? _title[chatId];
 
   /// Why [chat], with no agent in the fleet, stopped: a launch whose
   /// answer hc lost, and whose terminal never came, ended as an agent that
@@ -276,7 +290,8 @@ final class ChatList {
         _setRunning(chatId);
       case TailTitle(:final title):
         _titles[chatId] = (_titles[chatId] ?? 0) + 1;
-        _update(chatId, row.copyWith(name: agents.chat(chatId)?.name ?? title));
+        _title[chatId] = title;
+        _update(chatId, row.copyWith(name: _nameOf(chatId)));
       case TailWrote(:final at):
         _update(chatId, row.copyWith(latestLineAt: at));
     }
@@ -338,13 +353,12 @@ final class ChatList {
       final row = _rows[chat.id];
       if (row == null || _closed) return;
       _readFrom[chat.id!] = mark;
-      // The chat's own name wins; else the newest title: the summary's,
-      // unless the tail told one while it was read.
-      final title =
-          chat.name ??
-          (summary.title != null && (_titles[chat.id] ?? 0) == titles
-              ? summary.title
-              : row.name);
+      // The newest title: the summary's, unless the tail told one while it
+      // was read. Your name shows over it.
+      if (summary.title case final title?
+          when (_titles[chat.id] ?? 0) == titles) {
+        _title[chat.id!] = title;
+      }
       final message = summary.latestMessage;
       final newer =
           message != null &&
@@ -354,7 +368,7 @@ final class ChatList {
       _update(
         chat.id!,
         row.copyWith(
-          name: title,
+          name: _nameOf(chat.id!),
           latestMessage: newer ? message.text : row.latestMessage,
           latestMessageAt: newer ? message.at : row.latestMessageAt,
           latestLineAt:

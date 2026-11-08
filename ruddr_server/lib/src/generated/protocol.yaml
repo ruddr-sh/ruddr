@@ -15,6 +15,7 @@ chat:
   - watch:
 chats:
   - watchList:
+  - rename:
 roles:
   - list:
 team:

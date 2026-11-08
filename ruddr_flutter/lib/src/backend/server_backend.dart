@@ -46,12 +46,14 @@ final class ServerBackend implements Backend {
   Stream<List<Chat>> watchChats() => Stream.multi((listener) {
     final rows = <int, wire.ChatListRow>{};
     var listed = false;
-    void list() {
+    void list({bool resync = false}) {
       if (!listed) return;
-      listener.add([
-        for (final row in rows.values)
-          chatOf(row, screen: _screens[row.chatId]),
-      ]);
+      listener.add(
+        ChatListing([
+          for (final row in rows.values)
+            chatOf(row, screen: _screens[row.chatId]),
+        ], resync: resync),
+      );
     }
 
     final changes = reconnecting(_api.watchList, wait: wait).listen((event) {
@@ -77,7 +79,7 @@ final class ServerBackend implements Backend {
         ..addAll(rows);
       _launched.removeWhere((chat, _) => rows.containsKey(chat));
       listed = true;
-      list();
+      list(resync: event.kind == wire.ChatListEventKind.snapshot);
     }, onError: listener.addError);
     final screens = _screensChanged.stream.listen((_) => list());
     listener.onCancel = () async {
@@ -250,6 +252,10 @@ final class ServerBackend implements Backend {
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
     return ChatId(agent.chatId);
   }
+
+  @override
+  Future<void> rename(ChatId chat, String? name) =>
+      _api.rename(chat.value, name);
 
   @override
   Future<List<Role>> roles() async => [
