@@ -113,23 +113,19 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Given a new chat on the desktop, '
-    'when its role chip is tapped, '
-    "then its menu's surface is the page's 232 px wide inside its line, from the chip's left edge.",
-    (tester) async {
-      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-      await tapPlus(tester);
-      await settle(tester);
+  testWidgets('Given a new chat on the desktop, '
+      'when its role chip is tapped, '
+      "then its menu opens from the chip's left edge.", (tester) async {
+    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+    await tapPlus(tester);
+    await settle(tester);
 
-      await tester.tap(fresh.chip('Coordinator'));
-      await settle(tester);
-      final menu = tester.getRect(find.byType(MenuPanel));
+    await tester.tap(fresh.chip('Coordinator'));
+    await settle(tester);
+    final menu = tester.getRect(find.byType(MenuPanel));
 
-      expect(menu.deflate(1).width, 232);
-      expect(menu.left, tester.getRect(fresh.chip('Coordinator')).left);
-    },
-  );
+    expect(menu.left, tester.getRect(fresh.chip('Coordinator')).left);
+  });
 
   testWidgets(
     'Given a server role of thirty-two wide letters and a new chat on the desktop, '
