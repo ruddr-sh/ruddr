@@ -95,23 +95,25 @@ class ScreenKeys extends Notifier<String> {
   }
 }
 
-/// Each chat's agent's screen as read last, while a view shows it. The view
-/// that takes its place as the window crosses the phone's width, from one
-/// frame to the other, shows it from its first frame, until its own read
-/// comes: nothing blinks.
+/// Each chat's agent's screen as the server read it last, whichever view
+/// asked, while a view shows it. The view that takes its place as the window
+/// crosses the phone's width, from one frame to the other, shows it from its
+/// first frame, until its own read comes: nothing blinks.
 final lastScreenTextProvider = NotifierProvider.autoDispose
-    .family<LastScreenText, ScreenText?, ChatId>(LastScreenText.new);
+    .family<LastScreenText, ScreenText?, ChatId>((_) => LastScreenText());
 
 class LastScreenText extends Notifier<ScreenText?> {
-  LastScreenText(this.chat);
-
-  final ChatId chat;
-
   @override
   ScreenText? build() => null;
 
-  /// Keeps [screen] as the one read last.
-  void keep(ScreenText screen) => state = screen;
+  /// Keeps [screen], unless the server read the one kept after it, as when
+  /// a view that is leaving gets its read back late.
+  void keep(ScreenText screen) {
+    if (state case final kept? when screen.readAt.isBefore(kept.readAt)) {
+      return;
+    }
+    state = screen;
+  }
 }
 
 /// [chat]'s agent's screen as text, read now and every second after while

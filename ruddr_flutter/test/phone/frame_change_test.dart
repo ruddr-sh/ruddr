@@ -1,4 +1,5 @@
 import 'package:command_flutter/src/backend/fake_backend.dart';
+import 'package:command_flutter/src/model/chat.dart';
 import 'package:command_flutter/src/phone/chat_screen.dart';
 import 'package:command_flutter/src/phone/emergency_screen.dart';
 import 'package:command_flutter/src/phone/home.dart';
@@ -15,6 +16,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import 'emergency_boundary_test.dart' show PendingScreens;
 import 'push_test.dart' show chatLeft, onChat, rowOf;
 
 /// A desktop window as tall as the phone's drawing, so that only its width
@@ -441,6 +443,147 @@ void main() {
         findsOneWidget,
       );
       expect(screenTextOn(EmergencyScreen, FailedState.screen), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix\'s agent\'s screen read twice at the same server time in a phone window, with different text in the later reply, '
+    'when the window widens to a desktop\'s width, '
+    'then the screen view shows the later reply\'s text from its first frame.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final backend = PendingScreens(
+        chats: FailedState.atRest(FailedState.blocked),
+      );
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await tester.tap(rowOf('Retry fix · pebble_sync'));
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await tester.pump();
+      backend.reads.last.complete(
+        ScreenText(text: FailedState.screen, readAt: FailedState.drawnAt),
+      );
+      await settle(tester);
+      await tester.pump(screenReadEvery);
+      backend.reads.last.complete(
+        ScreenText(text: 'The push went through.', readAt: FailedState.drawnAt),
+      );
+      await tester.pump();
+
+      tester.view.physicalSize = desktopWindow;
+      await tester.pump();
+
+      expect(
+        screenTextOn(ScreenView, 'The push went through.'),
+        findsOneWidget,
+      );
+      expect(screenTextOn(ScreenView, FailedState.screen), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix\'s agent\'s screen reopened in a window as narrow as a phone as it slid back to its chat, showing newer text than the read its leaving screen got back late, '
+    'when the window widens to a desktop\'s width, '
+    'then the screen view shows the newer text from its first frame.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final backend = PendingScreens(
+        chats: FailedState.atRest(FailedState.blocked),
+      );
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await tester.tap(rowOf('Retry fix · pebble_sync'));
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await tester.pump();
+      backend.reads.last.complete(
+        ScreenText(text: FailedState.screen, readAt: FailedState.drawnAt),
+      );
+      await settle(tester);
+      await tester.pump(screenReadEvery);
+      final older = backend.reads.last;
+      await tester.binding.handlePopRoute();
+      await tester.pump(Duration.zero);
+      await tester.pump(midMotion);
+      await tester.tap(onChat(find.text('Open screen')));
+      await tester.pump();
+      backend.reads.last.complete(
+        ScreenText(
+          text: 'The push went through.',
+          readAt: FailedState.drawnAt.add(const Duration(seconds: 2)),
+        ),
+      );
+      await tester.pump();
+      older.complete(
+        ScreenText(
+          text: FailedState.screen,
+          readAt: FailedState.drawnAt.add(const Duration(seconds: 1)),
+        ),
+      );
+      await settle(tester);
+
+      tester.view.physicalSize = desktopWindow;
+      await tester.pump();
+
+      expect(
+        screenTextOn(ScreenView, 'The push went through.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix\'s agent\'s screen reopened in a desktop window as it faded back to its chat, showing newer text than the read its leaving view got back late, '
+    'when the window narrows to a phone\'s width, '
+    'then the phone\'s screen shows the newer text from its first frame.',
+    (tester) async {
+      setWindowSize(tester, desktopWindow);
+      final backend = PendingScreens(
+        chats: FailedState.atRest(FailedState.blocked),
+      );
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await tester.tap(rowOf('Retry fix · pebble_sync'));
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await tester.pump();
+      backend.reads.last.complete(
+        ScreenText(text: FailedState.screen, readAt: FailedState.drawnAt),
+      );
+      await settle(tester);
+      await tester.pump(screenReadEvery);
+      final older = backend.reads.last;
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ScreenView),
+          matching: find.text('Chat'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(midMotion);
+      await tester.tap(find.text('Open screen'));
+      await tester.pump();
+      backend.reads.last.complete(
+        ScreenText(
+          text: 'The push went through.',
+          readAt: FailedState.drawnAt.add(const Duration(seconds: 2)),
+        ),
+      );
+      await tester.pump();
+      older.complete(
+        ScreenText(
+          text: FailedState.screen,
+          readAt: FailedState.drawnAt.add(const Duration(seconds: 1)),
+        ),
+      );
+      await settle(tester);
+
+      tester.view.physicalSize = phoneDrawing;
+      await tester.pump();
+
+      expect(
+        screenTextOn(EmergencyScreen, 'The push went through.'),
+        findsOneWidget,
+      );
     },
   );
 }
