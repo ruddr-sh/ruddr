@@ -9,6 +9,7 @@ import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import 'adapter.dart';
 import 'chat_tail.dart';
+import 'entry.dart';
 import 'pager.dart';
 
 /// One session as its `command.s.<session id>` label tells it (SPEC §9.1).
@@ -59,6 +60,7 @@ final class TranscriptService {
     required this.gateway,
     required this.withSession,
     required this.chatOf,
+    this.senderChat,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     void Function(String message)? log,
   }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
@@ -69,6 +71,11 @@ final class TranscriptService {
 
   /// This server's chat row [chatId], or null.
   final Chat? Function(int chatId) chatOf;
+
+  /// The chat whose agent ran in hc terminal `terminal` when a message it
+  /// sent was recorded `at`, or null: what a message from another agent
+  /// names as its sender's chat (SPEC §9.4). None without it.
+  final int? Function(String terminal, DateTime at)? senderChat;
 
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;
   final void Function(String message) _log;
@@ -117,7 +124,7 @@ final class TranscriptService {
       for (final row in path.reversed)
         TranscriptFile(key: row.sessionId, path: row.path),
     ];
-    final page = await _pager(adapterFor(chat.agentKind)).page(
+    final page = await _pager(_adapterOf(chat)).page(
       files,
       before: cursor == null
           ? null
@@ -137,6 +144,14 @@ final class TranscriptService {
     );
   }
 
+  /// [chat]'s agent's adapter, its messages from other agents naming their
+  /// sender's chat.
+  TranscriptAdapter _adapterOf(Chat chat) {
+    final adapter = adapterFor(chat.agentKind);
+    final senderChat = this.senderChat;
+    return senderChat == null ? adapter : _WithSenderChats(adapter, senderChat);
+  }
+
   /// The live tail of [chatId]'s current transcript, which moves with each
   /// new one and closes when the agent's terminal goes. Null when the chat
   /// has no live agent. Close it when done.
@@ -146,7 +161,7 @@ final class TranscriptService {
     if (chat == null || terminal == null || !terminal.live) return null;
     final path = terminal.labels['command.transcript'];
     final tail = ChatTail(
-      adapter: adapterFor(chat.agentKind),
+      adapter: _adapterOf(chat),
       key: terminal.labels['command.session'] ?? path,
       path: path,
       log: _log,
@@ -341,4 +356,26 @@ final class TranscriptService {
     if (path.isEmpty) throw refused();
     return (offset: offset, path: path);
   }
+}
+
+/// [inner], with each message from another agent naming its sender's chat.
+final class _WithSenderChats implements TranscriptAdapter {
+  const _WithSenderChats(this.inner, this.senderChat);
+
+  final TranscriptAdapter inner;
+  final int? Function(String terminal, DateTime at) senderChat;
+
+  @override
+  List<String> get queueHints => inner.queueHints;
+
+  @override
+  TranscriptEntry parse(String line) => switch (inner.parse(line)) {
+    ItemEntry(:final item, :final transient)
+        when item.kind == ChatItemKind.fromAgent && item.fromTerminal != null =>
+      ItemEntry(
+        item.copyWith(fromChatId: senderChat(item.fromTerminal!, item.at)),
+        transient: transient,
+      ),
+    final entry => entry,
+  };
 }

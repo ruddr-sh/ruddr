@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,9 +10,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final clockProvider = Provider<Clock>((ref) => clock);
 
 /// The time on [clock], read again when [next] says what the widget shows
-/// from it changes, such as a row's time or its quiet mark.
+/// from it changes, such as a row's time or its quiet mark, and each time the
+/// app comes back to the front: its timer may not have run while the app was
+/// away, as while the computer slept.
 DateTime useTime(Clock clock, DateTime? Function(DateTime now) next) {
   final reads = useState(0);
+  useOnAppLifecycleStateChange((_, state) {
+    if (state == AppLifecycleState.resumed) reads.value++;
+  });
   final now = clock.now();
   final at = next(now);
   useEffect(() {

@@ -96,7 +96,9 @@ fresh snapshot at every reconnect, core restart and `missed`.
 shell (SPEC §8, D12), with the labels `app=command`, `command.agent` and
 `command.chat`, `COMMAND_AGENT=1`, and Claude's hooks from
 `hooks/claude-settings.json`. The `agents` endpoint streams the fleet and
-sends, interrupts and stops (SPEC §9.6, §12.3). An agent with no status 20 s
+sends, interrupts and stops (SPEC §9.6, §12.3); a call on an agent before
+hc's first snapshot reaches the server, as while it starts, fails as
+unavailable, never as an agent it lacks. An agent with no status 20 s
 after launch counts as stopped (`AgentStop.noStatus`, SPEC §8.3). A launch's
 first task isn't in argv: the server types it with `terminal.send` at the
 agent's first `idle`, trying again while hc says it's still starting, for
@@ -169,10 +171,17 @@ Never two agents on one session. Refused: a session with a first message;
 one a chat holds (`invalid`): a `command.s.<session>` label in hc, a chat's
 transcript row, or the row of the chat that brings it in, which names it
 (`Chat.sessionId`) from the request on, across restarts, until that chat
-ends without its agent having run; one whose transcript isn't in the folder
+ends without its agent having run, though one whose launch hc has yet to
+answer (`Chat.launchUnanswered`, set before `terminal.run`) holds it,
+across restarts, until hc answers or reports its terminal, since hc may
+still run it (upgrade the service with no bring-in running: a launch in
+flight across an upgrade isn't held, its row coming in with the flag
+unset); one whose transcript isn't in the folder
 (`notFound`); and a Claude session that runs (`running`). The labels are
 read again with nothing awaited before the launch, so one that came while
-the server looked still refuses it. It runs while a record in
+the server looked still refuses it. While the server starts,
+`agents.sessions` and a launch wait for the chat rows, so a held session
+is never free. It runs while a record in
 `~/.claude/sessions/<pid>.json` names it and a process whose start, from
 `/proc/<pid>/stat`, is the record's `procStart`, so a reused pid doesn't
 count. A live process whose record can't be read, or doesn't say which
@@ -212,6 +221,20 @@ into at most one chat item with a stable id; pages read newest first in
 windows from the end; the live tail follows the current transcript and moves
 with `command.transcript`.
 
+What another agent sends through hc reaches the agent wrapped, as
+`<hc from="t7 review">…</hc>` (or `from="t7"` from a terminal with no
+name), and the adapters read it as its own item, `fromAgent`, never your
+message (SPEC §9.4): the sender's terminal, its name, the text inside the
+wrapper, and `fromChatId`, the chat whose agent ran in that terminal when the
+app's did. It is never queued: Claude's queue keeps its place, so yours leave
+in order, but only where the agent takes it does it show. It is never the
+rail's latest message either. hc wraps only what a program that reports its
+status sends, so a plain shell's `hc send` stays yours, and so does a line
+that only looks like a wrapper: one that goes on after `</hc>`, or names no
+sender. Claude records a send over about 800 characters as a paste,
+`<pasted_content id="…">` around it, so the Claude adapter reads every
+message, yours too, by the text inside it, hc's wrapper included.
+
 The adapters' fixtures, in `test/transcripts/fixtures/`, are probe sessions
 cut down by `dart run tool/sanitize_transcript.dart` (its README says how
 they were recorded). Never run it on the owner's own transcripts.
@@ -228,7 +251,16 @@ and an ended chat's once per server start. A chat's own name, which a
 session brought in takes from its first message, wins over the agent's
 title. A chat watched before its agent comes (a session waiting to stop
 outside, a launch whose answer hc lost) has its stream end when the agent
-comes, so the app watches it again with its agent.
+comes, so the app watches it again with its agent; so does one that began
+with no live agent to follow, or whose tail ended, once its chat's agent is
+live, so every open stream follows its transcript or ends. A watch
+cancelled while it opens leaves nothing running. The server serves before
+its start has read the chat rows: a `chat.page`, `chat.watch` or
+`chats.watchList` then waits for them, so no chat the database has is
+refused as not found or left out of the list while the server starts. If
+the server stops before then, a page fails as unavailable, and a stream
+ends with no error, as when its connection drops, since the app opens a
+stream that ends again but takes an error as final.
 
 `lib/src/chats/history_expiry.dart` tells each Claude chat when Claude
 starts deleting its history (SPEC §9.1): the soonest of its transcripts'
@@ -256,13 +288,21 @@ permission with no ask, 2 s after it blocked (hc names the action before the
 hook's ask lands). A dialog's id is `dialog:<terminal>:<turn>`. A Codex
 agent blocked on a permission needs you through its screen instead.
 
-`approvals.answer` answers each at most once. The request must exist: an
-answer to one that's gone is expired. Then the first answer writes the
-reply, and a later one gets `alreadyAnswered` with the first. It is `done`
+`approvals.answer` answers each at most once. Before hc's first snapshot
+reaches the server, as while it starts, it fails as unavailable. The
+request must exist: an answer to one that's gone is expired. Then the first answer writes the
+reply, taken from the moment the write goes to hc (one whose reply is lost
+may have landed, so only hc's refusal frees it, and it stays until hc's
+label for it comes or the approval ends, as it does with its terminal),
+and a later one gets
+`alreadyAnswered` with the first. It is `done`
 once the hook's ack names it, and `expired` when the hook gave up or the ask
 is gone. A dialog is answered with Enter or Esc, only while hc still reports
 it blocked at its turn, and its answer goes in `command.dialog.<turn>` before
-the key, so a second answer to that turn finds it. The labels hold the
+the key, so a second answer to that turn finds it; the turn and the
+terminal's chat are checked again after that write, right before the key,
+and a dialog that moved on, or a terminal no longer this server's, gets no
+key, its answer expired. The labels hold the
 state, so a restarted server finds it again.
 
 The server removes an ack once recorded (an answer's once Claude moved on

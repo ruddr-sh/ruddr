@@ -440,4 +440,52 @@ void main() {
       expect((item as Thinking).text, 'The branch is ready.');
     });
   });
+
+  test(
+    'Given a wire message from an agent the app started, '
+    'when the app maps it, '
+    'then it is that agent\'s message, with its terminal, its name and its chat.',
+    () {
+      final source = itemOfKind(
+        wire.ChatItemKind.fromAgent,
+        text: 'A and B, captured at both widths in light and dark.',
+        fromTerminal: 't11',
+        fromName: 'prototyper',
+        fromChatId: 3,
+      );
+
+      final item = itemOf(source);
+
+      expect(item, isA<FromAgent>());
+      item as FromAgent;
+      expect(
+        (item.text, item.terminal, item.name, item.chat),
+        (
+          'A and B, captured at both widths in light and dark.',
+          't11',
+          'prototyper',
+          const ChatId(3),
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a wire message from an agent the app didn\'t start and hc doesn\'t name, '
+    'when the app maps it, '
+    'then it is the message of that agent\'s terminal alone.',
+    () {
+      final source = itemOfKind(
+        wire.ChatItemKind.fromAgent,
+        text: 'B: recent searches sit under the thumb.',
+        fromTerminal: 't12',
+      );
+
+      final item = itemOf(source);
+
+      expect(item, isA<FromAgent>());
+      item as FromAgent;
+      expect((item.terminal, item.name, item.chat), ('t12', null, null));
+    },
+  );
 }

@@ -187,10 +187,6 @@ class Chat {
   /// Allow? answers, such as a stop (SPEC §8.3).
   final String? attention;
 
-  /// Whether its agent waits on you: it stopped, or it asks an Allow?
-  /// (shell.md, *Needs you is what blocks*).
-  bool get needsYou => state == AgentState.stopped || approvals.isNotEmpty;
-
   /// Whether its agent's stop needs you on its own: it stopped, and not at
   /// Claude's own dialog, whose Allow? stands for the stop it caused.
   bool get stopNeedsYou =>

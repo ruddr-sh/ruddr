@@ -127,6 +127,18 @@ ThreadItem? itemOf(wire.ChatItem item) {
       live: id.startsWith('live:'),
     ),
     wire.ChatItemKind.tooLarge => TooLarge(id: id, at: at),
+    // hc names the terminal of each message it wraps (SPEC §9.4).
+    wire.ChatItemKind.fromAgent => FromAgent(
+      id: id,
+      at: at,
+      text: text ?? '',
+      terminal: item.fromTerminal ?? '',
+      name: item.fromName,
+      chat: switch (item.fromChatId) {
+        final chat? => ChatId(chat),
+        null => null,
+      },
+    ),
     wire.ChatItemKind.compaction => Compaction(
       id: id,
       at: at,

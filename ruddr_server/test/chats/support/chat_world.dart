@@ -51,6 +51,7 @@ final class ChatWorld {
       gateway: gateway,
       withSession: withSession,
       chatOf: agents.chat,
+      senderChat: agents.chatAt,
     );
     final world = ChatWorld._(core, terminals, agents, transcripts);
     transcripts.start();

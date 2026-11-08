@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:meta/meta.dart';
+
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
 import '../generated/protocol.dart';
@@ -47,6 +49,19 @@ final class ApprovalService {
   /// The answers in flight, by approval id: the first one's.
   final _answering = <String, bool>{};
 
+  /// Each hook reply this server wrote that hc hasn't confirmed, by
+  /// approval id: taken from the moment its write went to hc, since a write
+  /// whose reply is lost may have landed (§10). It stays until hc's label
+  /// for it reaches the mirror, which tells from then on, or the approval
+  /// ends, as it does with its terminal; only hc's refusal, or a write that
+  /// never left, drops it sooner. No bound evicts one: each is a reply in
+  /// flight. Each keeps its terminal's address.
+  final _replied = <String, ({String address, bool allow})>{};
+
+  /// How many replies hc hasn't confirmed this server keeps.
+  @visibleForTesting
+  int get unconfirmedReplies => _replied.length;
+
   /// What each approval this server saw end came to, by id: its answer,
   /// or null when it expired. The newest [_settledKept] only.
   final _settled = <String, bool?>{};
@@ -93,18 +108,27 @@ final class ApprovalService {
   /// request goes.
   ///
   /// Throws [AgentException] `unavailable` when hc can't be reached; the
-  /// reply may have gone in, and the next answer finds it.
+  /// reply may have gone in, and the next answer finds it. So it does until
+  /// hc first told the server its terminals, as while the server starts:
+  /// no request is gone before then.
   Future<ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,
   }) async {
+    if (!agents.gateway.synced) {
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'hc hasn\'t told this server its terminals yet',
+      );
+    }
     if (_settled.containsKey(approvalId)) return _later(_settled[approvalId]);
     final dialog = dialogOf(approvalId);
     final (:told, :open) = dialog == null
         ? _askState(approvalId)
         : _dialogState(approvalId, dialog.address, dialog.turn);
     if (told != null) return told;
-    if (_answering[approvalId] case final first?) {
+    if (_answering[approvalId] ?? _replied[approvalId]?.allow
+        case final first?) {
       return ApprovalAnswer(
         outcome: ApprovalOutcome.alreadyAnswered,
         allow: first,
@@ -175,6 +199,7 @@ final class ApprovalService {
     bool allow,
   ) async {
     final waiter = _waiters[id] = _Waiter(id, terminal.address, allow);
+    _replied[id] = (address: terminal.address, allow: allow);
     try {
       final HcTerminal after;
       try {
@@ -182,11 +207,16 @@ final class ApprovalService {
           '$replyPrefix$id': allow ? 'allow' : 'deny',
         });
       } on HcException catch (error) {
+        // hc refused it: nothing was written.
+        _replied.remove(id);
         if (error.kind == 'not_found') return _expired;
         throw AgentException(
           kind: AgentErrorKind.failed,
           message: error.message,
         );
+      } on HcUnavailableException catch (error) {
+        if (!error.sent) _replied.remove(id);
+        rethrow;
       }
       // The call's answer may be ahead of the events: check it too.
       _check(waiter, after);
@@ -224,9 +254,26 @@ final class ApprovalService {
     try {
       // The answer goes in a label before its key: a second answer to this
       // turn finds it, after a restart or a lost reply too.
-      await gateway.label(address, {
+      final written = await gateway.label(address, {
         '$dialogPrefix$turn': allow ? 'allow' : 'deny',
       });
+      // Again right before the key, with nothing awaited since: a key for a
+      // dialog that moved on would reach the next one, and one for a
+      // terminal no longer this server's would reach another's. Only the
+      // race with the TUI itself remains (§10).
+      final now = gateway.terminals[address];
+      if (!_ours(written) ||
+          !_showing(written, id) ||
+          now == null ||
+          !_ours(now) ||
+          !_showing(now, id)) {
+        _log(
+          '$address: the dialog of turn $turn moved on, or its terminal '
+          'left this server, before its key',
+        );
+        _settle(id, null);
+        return _expired;
+      }
       _settle(id, allow);
       final keys = await gateway.keys(address, [allow ? 'enter' : 'esc']);
       if (keys.turn != turn) {
@@ -247,6 +294,9 @@ final class ApprovalService {
   void _onChange(HcChange change) {
     switch (change) {
       case HcResync(:final terminals):
+        _replied.removeWhere(
+          (_, reply) => !(terminals[reply.address]?.live ?? false),
+        );
         for (final terminal in terminals.values) {
           _record(terminal);
         }
@@ -262,12 +312,14 @@ final class ApprovalService {
           }
         }
       case HcAdded(:final terminal) || HcChanged(:final terminal):
+        if (!terminal.live) _forgetReplies(terminal.address);
         _record(terminal);
         for (final waiter in _waiters.values.toList()) {
           if (waiter.address == terminal.address) _check(waiter, terminal);
         }
         _tidy(terminal);
       case HcRemoved(:final terminal):
+        _forgetReplies(terminal.address);
         _expiries.remove(terminal.address)?.timer.cancel();
         for (final waiter in _waiters.values.toList()) {
           if (waiter.address == terminal.address) _check(waiter, null);
@@ -275,12 +327,20 @@ final class ApprovalService {
     }
   }
 
+  /// Drops the unconfirmed replies to [address]'s requests: their approvals
+  /// ended with its program, or its terminal went.
+  void _forgetReplies(String address) =>
+      _replied.removeWhere((_, reply) => reply.address == address);
+
   /// Settles each request whose ack [terminal] carries, and each dialog
-  /// whose answer it carries.
+  /// whose answer it carries, and confirms each reply it carries.
   void _record(HcTerminal terminal) {
     if (!_ours(terminal)) return;
     for (final MapEntry(:key, :value) in terminal.labels.entries) {
-      if (key.startsWith(ackPrefix)) {
+      if (key.startsWith(replyPrefix)) {
+        // hc confirmed it: its label answers a second device from now on.
+        _replied.remove(key.substring(replyPrefix.length));
+      } else if (key.startsWith(ackPrefix)) {
         _settle(key.substring(ackPrefix.length), _answerOf(value));
       } else if (key.startsWith(dialogPrefix)) {
         final turn = int.tryParse(key.substring(dialogPrefix.length));
@@ -473,6 +533,7 @@ final class ApprovalService {
   /// Records that [id] came to [allow] (null: expired), unless it already
   /// had, and returns what it came to first.
   bool? _settle(String id, bool? allow) {
+    _replied.remove(id);
     if (_settled.containsKey(id)) return _settled[id];
     _settled[id] = allow;
     while (_settled.length > _settledKept) {

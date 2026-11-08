@@ -177,6 +177,37 @@ abstract final class ChatState {
       'Two layouts are ready, captured at both widths in light and dark. '
       "Codex's second opinion prefers B for one-handed use, and I agree. "
       'Your call.';
+
+  /// The prototyper's report to Search's agent, which hc wraps in its
+  /// transcript: an agent the app didn't start, by its hc name.
+  static final prototyperReport = FromAgent(
+    id: 'search-4-report',
+    at: DateTime(2026, 11, 6, 14, 12),
+    text: 'A and B, captured at both widths in light and dark.',
+    terminal: 't11',
+    name: 'prototyper',
+  );
+
+  /// The reviewer's report, which says more than its first line.
+  static final reviewerReport = FromAgent(
+    id: 'search-6-report',
+    at: DateTime(2026, 11, 6, 14, 13),
+    text:
+        'B: recent searches sit under the thumb.\n'
+        'On a phone, A takes two taps to search and B one.',
+    terminal: 't12',
+    name: 'reviewer',
+  );
+
+  /// Search's thread with its members' reports, as the page draws them:
+  /// each after the call that sent the member its task.
+  static final searchThreadWithReports = <ThreadItem>[
+    ...searchThread.take(4),
+    prototyperReport,
+    ...searchThread.skip(4).take(2),
+    reviewerReport,
+    searchThread.last,
+  ];
 }
 
 /// The shell page's failed and emergency states

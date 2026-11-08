@@ -55,6 +55,7 @@ final class HcGateway {
   Future<void>? _loop;
   Completer<void>? _wake;
   var _stopped = false;
+  var _synced = false;
   var _failures = 0;
 
   /// The terminals in the scope, by address, as of the last event. While
@@ -63,6 +64,10 @@ final class HcGateway {
 
   /// Whether the mirror is live: connected and subscribed.
   bool get connected => _connection != null;
+
+  /// Whether hc has given the mirror its terminals once: until then,
+  /// [terminals] knows none of them, as while the server starts.
+  bool get synced => _synced;
 
   /// Every change to the mirror, starting with an [HcResync] at each
   /// subscription.
@@ -195,6 +200,7 @@ final class HcGateway {
         if (_stopped) break;
         _failures = 0;
         _connection = connection;
+        _synced = true;
         _changes.add(_mirror.replace(subscription.seq, subscription.terminals));
         _connectedChanges.add(true);
         _log(

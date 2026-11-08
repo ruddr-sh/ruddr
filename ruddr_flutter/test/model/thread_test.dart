@@ -179,6 +179,59 @@ void main() {
     ]);
   });
 
+  test('Given a call, a message from another agent and another call, '
+      'when the thread is drawn, '
+      'then the message is a line of their run.', () {
+    final at = DateTime(2026, 11, 6, 14, 12);
+
+    final items = [
+      ToolCall(
+        id: 'send',
+        at: at,
+        name: 'Bash',
+        summary: 'cmdr agent send prototyper',
+      ),
+      FromAgent(
+        id: 'report',
+        at: at,
+        text: 'A and B, captured at both widths in light and dark.',
+        terminal: 't11',
+        name: 'prototyper',
+      ),
+      ToolCall(
+        id: 'start',
+        at: at,
+        name: 'Bash',
+        summary: 'cmdr agent start reviewer',
+      ),
+    ];
+
+    final entries = entriesOf(items);
+
+    expect(entries.map(shapeOf), ['run: send report start']);
+  });
+
+  test('Given your message and a message from another agent after it, '
+      'when the thread is drawn, '
+      'then yours is a bubble and the other agent\'s a run of its own.', () {
+    final at = DateTime(2026, 11, 6, 14, 12);
+
+    final items = [
+      YourMessage(id: 'ask', at: at, text: 'Next: the empty state for Search.'),
+      FromAgent(
+        id: 'report',
+        at: at,
+        text: 'B: recent searches sit under the thumb.',
+        terminal: 't12',
+        name: 'reviewer',
+      ),
+    ];
+
+    final entries = entriesOf(items);
+
+    expect(entries.map(shapeOf), ['yours: ask', 'run: report']);
+  });
+
   test('Given a run, '
       'when a line joins it, '
       'then the run keeps its id.', () {

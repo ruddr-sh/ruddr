@@ -23,6 +23,10 @@ enum ChatItemKind implements _is.SerializableModel {
   notice,
   tooLarge,
   compaction,
+
+  /// A message another agent sent this one through hc (SPEC §9.4): never
+  /// yours, never queued.
+  fromAgent,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -45,6 +49,8 @@ enum ChatItemKind implements _is.SerializableModel {
         return ChatItemKind.tooLarge;
       case 'compaction':
         return ChatItemKind.compaction;
+      case 'fromAgent':
+        return ChatItemKind.fromAgent;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

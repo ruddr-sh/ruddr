@@ -214,10 +214,8 @@ void main() {
 
         test(
           'when a message is sent, '
-          'then hc pastes it into the agent and the turn it went in at is kept.',
+          'then hc pastes it into the agent.',
           () async {
-            terminals.records[agent.id]!['turn'] = 3;
-
             await agents.send(agent.id, 'Also check the docs');
 
             final (method, params) = core.calls.last;
@@ -226,7 +224,6 @@ void main() {
               'terminal': agent.id,
               'text': 'Also check the docs',
             });
-            expect(agents.sendTurn(agent.id), 3);
           },
         );
 

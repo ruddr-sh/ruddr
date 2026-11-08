@@ -100,7 +100,6 @@ final class AgentService {
   final _fleet = StreamController<FleetEvent>.broadcast(sync: true);
   final _readiness = <String, Timer>{};
   final _dialogs = <String, ({DateTime at, Timer timer})>{};
-  final _sendTurns = <String, int>{};
   final _strangers = <String>{};
 
   /// The chats whose launch waits for hc's answer.
@@ -133,15 +132,38 @@ final class AgentService {
 
   /// The line each chat coming in shows while its session stops outside.
   final _waiting = <int, ChatItem>{};
+
+  /// The chat rows [start] reads, which the server can serve before:
+  /// [loaded] waits for them.
+  final _loaded = Completer<void>()..future.ignore();
+  var _isLoaded = false;
   var _closed = false;
   StreamSubscription<HcChange>? _changes;
 
+  /// Completes once [start] has read the chat rows: until then [chat] and
+  /// [chats] know none of them, as while the server starts. Fails with the
+  /// read's error, or as `unavailable` when the service closes first.
+  Future<void> get loaded => _loaded.future;
+
+  /// Whether [start] has read the chat rows.
+  bool get isLoaded => _isLoaded;
+
   /// Loads the chat rows and starts following hc.
   Future<void> start() async {
-    final chats = await withSession((session) => Chat.db.find(session));
+    final List<Chat> chats;
+    try {
+      chats = await withSession((session) => Chat.db.find(session));
+    } on Object catch (error, stack) {
+      if (!_loaded.isCompleted) _loaded.completeError(error, stack);
+      rethrow;
+    }
     for (final chat in chats) {
       _chats[chat.id!] = chat;
     }
+    _isLoaded = true;
+    if (!_loaded.isCompleted) _loaded.complete();
+    // Closed while it read: nothing more starts.
+    if (_closed) return;
     _changes = gateway.changes.listen(_onChange);
     gateway.start();
   }
@@ -149,6 +171,14 @@ final class AgentService {
   /// Stops following hc, and ends the fleet streams.
   Future<void> close() async {
     _closed = true;
+    if (!_loaded.isCompleted) {
+      _loaded.completeError(
+        AgentException(
+          kind: AgentErrorKind.unavailable,
+          message: 'the server stopped before it read its chats',
+        ),
+      );
+    }
     await _changes?.cancel();
     for (final timer in _readiness.values) {
       timer.cancel();
@@ -194,6 +224,28 @@ final class AgentService {
   /// Every chat row of this server, by id.
   Map<int, Chat> get chats => Map.unmodifiable(_chats);
 
+  /// The chat whose agent ran in hc terminal [terminal] at [at], or null
+  /// when that terminal wasn't one of the app's (SPEC §9.4): the chat its
+  /// `command.chat` label names, else the newest chat whose row names the
+  /// terminal. Either was created by [at]: an address hc gives again, after
+  /// its state is wiped, never names an older message's sender.
+  int? chatAt(String terminal, DateTime at) {
+    bool created(Chat? chat) => chat != null && !chat.createdAt.isAfter(at);
+    final labelled = switch (gateway.terminals[terminal]) {
+      final HcTerminal found => chatIdOf(found),
+      null => null,
+    };
+    if (labelled != null && created(_chats[labelled])) return labelled;
+    Chat? newest;
+    for (final chat in _chats.values) {
+      if (chat.hcAddress != terminal || !created(chat)) continue;
+      if (newest == null || chat.createdAt.isAfter(newest.createdAt)) {
+        newest = chat;
+      }
+    }
+    return newest?.id;
+  }
+
   /// The fleet's agent of [chatId], or null when it has none now.
   AgentView? agentOf(int chatId) =>
       _views.values.where((view) => view.chatId == chatId).firstOrNull;
@@ -207,11 +259,14 @@ final class AgentService {
   /// The line a chat bringing a session in shows in its `resync` (§8.5):
   /// while the session stops outside, that it waits; once the chat ended
   /// before its agent ran, as after a restart during the wait, that the
-  /// session can be brought in again. Null for any other chat.
+  /// session can be brought in again. Null for any other chat, and for one
+  /// whose launch hc has yet to answer, which hc may still run.
   ChatItem? bringLine(int chatId) {
     final waiting = _waiting[chatId];
     if (waiting != null) return waiting;
     final chat = _chats[chatId];
+    // Its launch may still run: it holds the session yet.
+    if (chat?.launchUnanswered ?? false) return null;
     final endedAt = chat?.endedAt;
     if (chat?.sessionId == null || chat?.hcAddress != null || endedAt == null) {
       return null;
@@ -237,9 +292,6 @@ final class AgentService {
   /// answer hc lost, given its terminal, or ended (§12.3).
   Stream<Chat> get chatChanges => _chatChanges.stream;
 
-  /// The turn the last message to [agentId] went in at (SPEC §9.6).
-  int? sendTurn(String agentId) => _sendTurns[agentId];
-
   /// Creates the chat row and starts its agent (§8). Returns once hc runs it;
   /// readiness follows on the fleet.
   ///
@@ -258,8 +310,10 @@ final class AgentService {
   /// Only hc's refusal removes the chat row (§12.3). When its answer is
   /// lost, hc may have run the agent: the row stays, and the launch returns
   /// the agent hc already reported, or fails naming the chat its agent will
-  /// join.
+  /// join. While the server starts, it waits for the chat rows, so a
+  /// session a chat holds is never taken for a free one.
   Future<AgentView> launch(LaunchRequest request) async {
+    if (!_isLoaded) await loaded;
     if (request.kind == AgentKind.unknown) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
@@ -332,6 +386,24 @@ final class AgentService {
     if (request.task case final task? when task.isNotEmpty) {
       _firstTasks[chat.id!] = task;
     }
+    if (session != null) {
+      // From here until hc answers, the row holds the session whatever the
+      // chat's end: a lost answer, or a restart while the launch waits,
+      // leaves hc free to run it still (§8.5).
+      try {
+        await _setUnanswered(chat.id!, true);
+      } on Object catch (error) {
+        _launching.remove(chat.id);
+        _firstTasks.remove(chat.id);
+        if (running != null) {
+          _didNotComeIn(chat.id!, error);
+        } else {
+          _chats.remove(chat.id);
+          await withSession((db) => Chat.db.deleteRow(db, chat));
+        }
+        rethrow;
+      }
+    }
     // A label that came while the server looked, read with nothing awaited
     // before the launch: never two agents on one session (§8.5).
     final labelled = session == null ? null : _labelHolderOf(session);
@@ -342,6 +414,8 @@ final class AgentService {
         message: 'session $session is $labelled',
       );
       if (running != null) {
+        // It never ran: the hold ends with the chat.
+        await _setUnanswered(chat.id!, false);
         _didNotComeIn(chat.id!, error);
       } else {
         _chats.remove(chat.id);
@@ -364,7 +438,8 @@ final class AgentService {
         _firstTasks.remove(chat.id);
         if (running != null) {
           // Shown since the request, and its session stopped outside: it
-          // stays, ended.
+          // stays, ended, and hc's refusal ends its hold.
+          await _setUnanswered(chat.id!, false);
           _didNotComeIn(chat.id!, error);
         } else {
           _chats.remove(chat.id);
@@ -380,11 +455,14 @@ final class AgentService {
     await withSession(
       (db) => Chat.db.updateRow(
         db,
-        chat.copyWith(hcAddress: terminal.address),
-        columns: (t) => [t.hcAddress],
+        chat.copyWith(hcAddress: terminal.address, launchUnanswered: false),
+        columns: (t) => [t.hcAddress, t.launchUnanswered],
       ),
     );
-    _chats[chat.id!] = _chats[chat.id!]!.copyWith(hcAddress: terminal.address);
+    _chats[chat.id!] = _chats[chat.id!]!.copyWith(
+      hcAddress: terminal.address,
+      launchUnanswered: false,
+    );
     return _views[terminal.address] ??
         agentViewOf(
           terminal,
@@ -394,6 +472,27 @@ final class AgentService {
           dialogAfter: dialogAfter,
           movedPastAfter: movedPastAfter,
         );
+  }
+
+  /// Writes to [chatId]'s row whether hc has yet to answer its launch.
+  /// A failed write to clear it is logged: the hold stays, the safe way.
+  Future<void> _setUnanswered(int chatId, bool unanswered) async {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    try {
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          chat.copyWith(launchUnanswered: unanswered),
+          columns: (t) => [t.launchUnanswered],
+        ),
+      );
+    } on Object catch (error) {
+      if (unanswered) rethrow;
+      _log('could not clear chat $chatId\'s unanswered launch: $error');
+      return;
+    }
+    _chats[chatId] = _chats[chatId]!.copyWith(launchUnanswered: unanswered);
   }
 
   /// [value], or null when it is empty.
@@ -521,10 +620,13 @@ final class AgentService {
   /// Whether [chat] holds the session its row names: until it ends, and
   /// after, once its agent ran; one that ended before its agent ran, as a
   /// failed stop or a restart during the wait leaves it, holds it no more,
-  /// unless hc reports a terminal for it.
+  /// unless hc reports a terminal for it, or hc has yet to answer its
+  /// launch and may still run it ([Chat.launchUnanswered]), across
+  /// restarts too.
   bool _holds(Chat chat) =>
       chat.endedAt == null ||
       chat.hcAddress != null ||
+      chat.launchUnanswered ||
       _reportedFor(chat.id!) != null;
 
   /// The sessions no chat holds, of [kind] in [folder] (§8.5): the newest
@@ -532,8 +634,10 @@ final class AgentService {
   /// written, and for Claude whether it runs.
   ///
   /// Throws [AgentException] `invalid` for an unknown kind, a folder that
-  /// isn't there, or a server that reads no agent's sessions.
+  /// isn't there, or a server that reads no agent's sessions. While the
+  /// server starts, it waits for the chat rows.
   Future<List<AgentSession>> sessions(AgentKind kind, String folder) async {
+    if (!_isLoaded) await loaded;
     final outside = this.outside;
     final cwd = _folderOf(folder);
     if (kind == AgentKind.unknown ||
@@ -724,8 +828,13 @@ final class AgentService {
             chat.copyWith(
               hcAddress: terminal.address,
               endedAt: revived ? null : chat.endedAt,
+              launchUnanswered: false,
             ),
-            columns: (t) => [t.hcAddress, if (revived) t.endedAt],
+            columns: (t) => [
+              t.hcAddress,
+              t.launchUnanswered,
+              if (revived) t.endedAt,
+            ],
           ),
         );
       } on Object catch (error) {
@@ -738,6 +847,7 @@ final class AgentService {
       _chats[chatId] = current.copyWith(
         hcAddress: terminal.address,
         endedAt: revived ? null : current.endedAt,
+        launchUnanswered: false,
       );
       _announce(_chats[chatId]!);
       // A terminal that ended meanwhile ends the chat again: the row's end
@@ -786,8 +896,7 @@ final class AgentService {
   }) async {
     _agent(agentId);
     if (interrupt) await _hc(() => gateway.interrupt(agentId));
-    final sent = await _hc(() => gateway.send(agentId, text));
-    _sendTurns[agentId] = sent.turn;
+    await _hc(() => gateway.send(agentId, text));
   }
 
   /// The agent's screen as text, and when it was read, for the screen view
@@ -804,8 +913,9 @@ final class AgentService {
   /// chat the agent belongs to get it as an information line.
   ///
   /// Throws [AgentException]: `notFound` for an agent this server doesn't
-  /// have, `stopped` for one whose terminal has finished, `invalid` for a
-  /// key hc can't press.
+  /// have (`unavailable` before hc first told it its terminals), `stopped`
+  /// for one whose terminal has finished, `invalid` for a key hc can't
+  /// press.
   Future<void> keys(String agentId, String key) async {
     final agent = _agent(agentId);
     final press = pressOf(key);
@@ -863,12 +973,20 @@ final class AgentService {
     await _hc(() => gateway.rm(agentId));
   }
 
+  /// [agentId]'s view. Throws [AgentException]: `unavailable` until hc
+  /// first told the server its terminals, as while the server starts, then
+  /// `notFound` for an agent this server doesn't have.
   AgentView _agent(String agentId) =>
       _views[agentId] ??
-      (throw AgentException(
-        kind: AgentErrorKind.notFound,
-        message: 'no agent $agentId',
-      ));
+      (throw gateway.synced
+          ? AgentException(
+              kind: AgentErrorKind.notFound,
+              message: 'no agent $agentId',
+            )
+          : AgentException(
+              kind: AgentErrorKind.unavailable,
+              message: 'hc hasn\'t told this server its terminals yet',
+            ));
 
   /// Runs an hc call, turning hc's errors into [AgentException]s.
   Future<T> _hc<T>(Future<T> Function() call) async {
@@ -970,8 +1088,7 @@ final class AgentService {
     unawaited(() async {
       while (true) {
         try {
-          final sent = await gateway.send(address, task);
-          _sendTurns[address] = sent.turn;
+          await gateway.send(address, task);
           return;
         } on HcException catch (error) {
           if (error.kind != 'unavailable' || !_now().isBefore(until)) {
@@ -1029,7 +1146,6 @@ final class AgentService {
   void _drop(String address) {
     _readiness.remove(address)?.cancel();
     _dialogs.remove(address)?.timer.cancel();
-    _sendTurns.remove(address);
     if (_views.remove(address) != null) {
       _fleet.add(FleetEvent(kind: FleetEventKind.removed, agentId: address));
     }

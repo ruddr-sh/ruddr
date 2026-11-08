@@ -269,4 +269,201 @@ void main() {
     expect(find.byType(ScreenView), findsNothing);
     expect(backend.reads, hasLength(1));
   });
+
+  testWidgets('Given the screen has keyboard focus, '
+      'when you go back to Chat and press Enter while the screen fades out, '
+      'then no key goes to the agent.', (tester) async {
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await showScreen(tester, ChatState.retryFix.id);
+    await tester.tap(screenWords(FailedState.screen));
+    await tester.pump();
+
+    await tester.tap(screenWords('Chat'));
+    await tester.pump();
+    await tester.pump(midMotion);
+    final fading = find.byType(ScreenView).evaluate().length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(fading, 1);
+    expect(backend.pressed, isEmpty);
+  });
+
+  testWidgets('Given the screen has keyboard focus, '
+      'when you open another chat and press Enter while the screen fades out, '
+      'then no key goes to the agent.', (tester) async {
+    final backend = FakeBackend(chats: [FailedState.blocked, ChatState.search])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await showScreen(tester, ChatState.retryFix.id);
+    await tester.tap(screenWords(FailedState.screen));
+    await tester.pump();
+
+    openChat(tester, ChatState.search.id);
+    await tester.pump();
+    await tester.pump(midMotion);
+    final fading = find.byType(ScreenView).evaluate().length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(fading, 1);
+    expect(backend.pressed, isEmpty);
+  });
+
+  testWidgets('Given you typed in the screen\'s field, '
+      'when you go back to Chat, '
+      'then the field has no keyboard while the screen fades out.', (
+    tester,
+  ) async {
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await showScreen(tester, ChatState.retryFix.id);
+    await tester.enterText(typingField, 'yes');
+    await tester.pump();
+
+    await tester.tap(screenWords('Chat'));
+    await tester.pump();
+    await tester.pump(midMotion);
+
+    expect(find.byType(ScreenView), findsOneWidget);
+    expect(
+      tester.widget<EditableText>(typingField).focusNode.hasFocus,
+      isFalse,
+    );
+  });
+
+  testWidgets('Given the screen has keyboard focus, '
+      'when its chat disappears from the list and Enter is pressed during its fade, '
+      'then no key goes to the departing agent.', (tester) async {
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await showScreen(tester, ChatState.retryFix.id);
+    await tester.tap(screenWords(FailedState.screen));
+    await tester.pump();
+
+    backend.chats = [];
+    await deliver(tester);
+    await tester.pump(midMotion);
+    final fading = find.byType(ScreenView).evaluate().length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    final pressed = [...backend.pressed];
+    await tester.pump(motionLimit);
+
+    expect(fading, 1);
+    expect(pressed, isEmpty);
+  });
+
+  testWidgets('Given the screen has keyboard focus, '
+      'when a new chat opens and Enter is pressed during the screen fade, '
+      'then no key goes to the departing agent.', (tester) async {
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await showScreen(tester, ChatState.retryFix.id);
+    await tester.tap(screenWords(FailedState.screen));
+    await tester.pump();
+
+    await tapPlus(tester);
+    await tester.pump(midMotion);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    final pressed = [...backend.pressed];
+    await tester.pump(motionLimit);
+
+    expect(pressed, isEmpty);
+  });
+
+  testWidgets('Given the screen has keyboard focus, '
+      'when Enter follows the Chat tap before the next frame, '
+      'then no key goes to the departing agent.', (tester) async {
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await showScreen(tester, ChatState.retryFix.id);
+    await tester.tap(screenWords(FailedState.screen));
+    await tester.pump();
+
+    await tester.tap(screenWords('Chat'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(motionLimit);
+
+    expect(backend.pressed, isEmpty);
+  });
+
+  testWidgets(
+    'Given the screen accepts only characters hc can press, '
+    'when mixed supported characters, Unicode and unsupported punctuation are pasted and sent, '
+    'then only supported characters go to the agent in their order followed by Enter.',
+    (tester) async {
+      final backend = FakeBackend(chats: [FailedState.blocked])
+        ..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pumpApp(tester, backend: backend);
+      await showScreen(tester, ChatState.retryFix.id);
+      const supported = "aZ09 -.,/';=[]`\\";
+
+      await tester.enterText(typingField, '$supportedé🙂!_\n\t');
+      final filtered = tester.widget<EditableText>(typingField).controller.text;
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(filtered, supported);
+      expect(backend.pressed, [
+        for (final character in supported.split(''))
+          (ChatState.retryFix.id, character),
+        (ChatState.retryFix.id, 'enter'),
+      ]);
+    },
+  );
+
+  testWidgets('Given the screen has keyboard focus, '
+      'when its chat\'s row changes in the list, '
+      'then the key you press next goes to its agent.', (tester) async {
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await showScreen(tester, ChatState.retryFix.id);
+    await tester.tap(screenWords(FailedState.screen));
+    await tester.pump();
+
+    backend.chats = [
+      FailedState.blocked.copyWith(
+        latestAt: FailedState.drawnAt.add(const Duration(minutes: 1)),
+      ),
+    ];
+    await deliver(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(backend.pressed, [(ChatState.retryFix.id, 'enter')]);
+  });
+
+  testWidgets('Given the screen fades out as its chat left the list, '
+      'when a read draws its text and you click it and press Enter, '
+      'then no key goes to its agent.', (tester) async {
+    final backend = PendingScreens(chats: [FailedState.blocked]);
+    await pumpApp(tester, backend: backend);
+    await showScreen(tester, ChatState.retryFix.id);
+    backend.chats = [];
+    await deliver(tester);
+
+    backend.reads.first.complete(
+      ScreenText(text: FailedState.screen, readAt: FailedState.drawnAt),
+    );
+    await tester.pump();
+    final fading = find.byType(ScreenView).evaluate().length;
+    await tester.tap(screenWords(FailedState.screen));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    final pressed = [...backend.pressed];
+    await tester.pump(motionLimit);
+
+    expect(fading, 1);
+    expect(pressed, isEmpty);
+  });
 }

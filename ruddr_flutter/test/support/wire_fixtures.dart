@@ -71,6 +71,9 @@ wire.ChatItem itemOfKind(
   String? artifactTitle,
   String? artifactUrl,
   bool queued = false,
+  String? fromTerminal,
+  String? fromName,
+  int? fromChatId,
 }) => wire.ChatItem(
   id: 'i-1',
   kind: kind,
@@ -83,5 +86,8 @@ wire.ChatItem itemOfKind(
   artifactUrl: artifactUrl,
   running: false,
   queued: queued,
+  fromTerminal: fromTerminal,
+  fromName: fromName,
+  fromChatId: fromChatId,
   at: DateTime.utc(2026, 11, 6, 14, 29),
 );

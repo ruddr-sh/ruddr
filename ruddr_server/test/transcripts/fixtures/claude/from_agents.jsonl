@@ -1,0 +1,138 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"060a506e-0dc6-4996-a1a6-e76ec963ec48","timestamp":"2026-11-07T21:09:26.780Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Reply with one word: plain."},"uuid":"2f2a1aec-9a58-4aec-8ccc-b4eedd3bf9a0","timestamp":"2026-11-07T21:09:28.378Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"1e44ddab-7be4-4dba-a972-831f49280ba9","timestamp":"2026-11-07T21:09:28.376Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"89f45adf-468b-4b27-a337-c5f5cd84b979","timestamp":"2026-11-07T21:09:28.376Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"e9aba387-8052-4922-9700-df2ed67a2433","timestamp":"2026-11-07T21:09:28.376Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"12e41054-bb0e-4023-b3c0-9719de10e6e7","timestamp":"2026-11-07T21:09:28.376Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"72fd62e0-79e6-4898-be48-d7abc95a6260","timestamp":"2026-11-07T21:09:28.376Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"eab9ae98-c2f4-44e6-9759-1ef7b355824a","timestamp":"2026-11-07T21:09:28.376Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"7ecc16ca-279f-4eb8-b965-2f7059334ba7","timestamp":"2026-11-07T21:09:28.376Z"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"ce704615-2355-4efe-a721-f97c03707adf","timestamp":"2026-11-07T21:09:28.495Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"393704c2-d432-483f-badf-232df138f1d3","timestamp":"2026-11-07T21:09:28.495Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"3ae10571-aa10-4624-9a80-3857a1c23edd","timestamp":"2026-11-07T21:09:28.495Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"3a06404b-07f1-4d4c-a880-464da3a4ae5e","timestamp":"2026-11-07T21:09:28.500Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"8bbfd1d6-01a2-41d7-8fb7-d121571922ff","timestamp":"2026-11-07T21:09:28.502Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"fd331179-799b-4410-8c36-d81f267d63c2","timestamp":"2026-11-07T21:09:28.505Z"}
+{"type":"api-request-shape","timestamp":"2026-11-07T21:09:28.592Z"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T21:09:28.592Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"ai-title","aiTitle":"Plain"}
+{"isSidechain":false,"message":{"id":"msg_011CgpFcpoV17N3p1uZp8RLW","content":[{"type":"text","text":"plain"}]},"type":"assistant","uuid":"88a21743-2ac7-4ec8-ab9c-9c82055f204d","timestamp":"2026-11-07T21:09:30.396Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"c153ecd7-a0b5-43e8-a476-306ee3c10912","timestamp":"2026-11-07T21:09:30.419Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"570e0df6-cde1-47e2-92aa-4e9a18b662d3","timestamp":"2026-11-07T21:09:30.449Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-07T21:09:30.452Z","uuid":"8b91bb8d-8245-475d-a110-3616121e319b"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":2116,"timestamp":"2026-11-07T21:09:30.460Z","uuid":"1e6cb359-15ed-4b95-be4b-f69669d83a16","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Plain"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"<hc from=\"t1 probe-lead\">Reply with one word: alpha.</hc>"},"uuid":"51553dfd-d855-488e-9904-7beb108ba2e4","timestamp":"2026-11-07T21:09:36.007Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"60e0638e-c5b5-4a69-ada8-3ab54c2c31a8","timestamp":"2026-11-07T21:09:36.006Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"073bf00b-a5a6-4a87-bd01-1be15a1e7a5a","timestamp":"2026-11-07T21:09:36.006Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"4c9d8a0c-9fc1-439e-b2cc-aefeb243d173","timestamp":"2026-11-07T21:09:36.007Z"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T21:09:36.100Z"}
+{"isSidechain":false,"message":{"id":"msg_011CgpFdRrtDbfbpHJin4Sx7","content":[{"type":"text","text":"alpha"}]},"type":"assistant","uuid":"cdf3b3d9-93aa-4454-82d9-51e93f2e11a3","timestamp":"2026-11-07T21:09:37.024Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"12c60c81-ffc6-49b1-a7c9-942ef9a66df7","timestamp":"2026-11-07T21:09:37.060Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-07T21:09:37.062Z","uuid":"bf7b0341-b2fe-4ca0-a9b6-bd4814977efe"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1067,"timestamp":"2026-11-07T21:09:37.066Z","uuid":"c191a9c8-2aa4-4762-957b-3e8a6726f86c","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"<hc from=\"t2\">Reply with one word: beta.</hc>"},"uuid":"c26a2b56-56c4-4848-9423-4810e822b1bf","timestamp":"2026-11-07T21:09:46.259Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"213fb2bc-9603-4b66-b4ca-2dca4dea7b72","timestamp":"2026-11-07T21:09:46.259Z"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T21:09:46.346Z"}
+{"isSidechain":false,"message":{"id":"msg_011CgpFeFnBiPML6JvP96MYJ","content":[{"type":"text","text":"beta"}]},"type":"assistant","uuid":"170854d3-670a-45a3-be46-c92bb042b5a1","timestamp":"2026-11-07T21:09:47.304Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"4e29d50f-0fda-4529-8e6b-bc22ff5fff5d","timestamp":"2026-11-07T21:09:47.362Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-07T21:09:47.364Z","uuid":"8fb68fc0-032d-459c-b715-98f6d6363f54"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1115,"timestamp":"2026-11-07T21:09:47.368Z","uuid":"8efd8944-e4be-4781-9a37-13bca1fb55a4","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Plain"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Write a 300-word story about a lighthouse keeper."},"uuid":"30135983-fb2d-4bf8-8678-d0c6fa062329","timestamp":"2026-11-07T21:09:59.385Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"53c072f5-b3eb-4abc-a79a-f0f747973c41","timestamp":"2026-11-07T21:09:59.385Z"}
+{"type":"api-request","timestamp":"2026-11-07T21:09:59.469Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-07T21:09:59.833Z","content":"<hc from=\"t2\">Also end your reply with the word gamma.</hc>"}
+{"isSidechain":false,"message":{"id":"msg_011CgpFf4q9KC8df33KSExW9","content":[{"type":"text","text":"The lighthouse on Gannet Rock had not gone dark in forty-one years, and Edith Marrow intended to keep it that way.\n\nShe climbed the spiral stairs each evening at dusk, her knees complaining at every turn, and trimmed the wick until the flame stood steady. Her husband, Walter, had taught her the work before his heart gave out on a January morning. The logbook still sat open on the iron table where he had left it, his neat handwriting ending mid-sentence: *Wind NW, swell heavy, lamp*—\n\nShe had never finished that line. She simply kept writing the weather beneath it.\n\nFog came in the third week of November, thick as wool. The foghorn groaned its warning, but Edith knew the sound alone would not reach the trawler she had seen heading out that morning. She wound the great clockwork mechanism until her palms burned, then lit the lamp and sat with her hand on the glass, feeling the warmth through the cold.\n\nNear midnight, a faint shout drifted over the water. Then another. She stood, lifted the lantern from its hook, and waved it in slow arcs toward the sound, the way Walter used to do for the fishermen's children on summer evenings.\n\nHours passed. Her arms ached. Her eyes stung with salt and smoke.\n\nAt first light the fog thinned, and a small boat emerged from the grey, its two occupants rowing toward the rocks. Edith descended the stairs to meet them at the landing, her boots slick on the stone.\n\n\"You kept the light,\" one of them said, breathless.\n\nEdith looked up at the tower, its glass catching the dawn.\n\n\"Somebody had to,\" she said.\n\nShe returned to the logbook that evening and, for the first time in weeks, picked up the pen. Beneath Walter's unfinished line, she wrote: *Lamp lit. All accounted for.*\n\nThen she closed the book, and the light kept turning."}]},"type":"assistant","uuid":"4a0072ed-843b-4f90-9c1e-1fbc887a8949","timestamp":"2026-11-07T21:10:04.024Z"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-11-07T21:10:04.086Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"da821225-25c2-4151-86ff-66df760bf303","timestamp":"2026-11-07T21:10:04.062Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-07T21:10:04.064Z","uuid":"42c0647f-c846-4e72-94a9-581f5a6cc9af"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":4689,"timestamp":"2026-11-07T21:10:04.067Z","uuid":"c26a6cba-0ce0-4b85-9def-09bcfab1982a","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"<hc from=\"t2\">Also end your reply with the word gamma.</hc>"},"uuid":"194e4733-c955-41fe-8803-98d97d25cb6f","timestamp":"2026-11-07T21:10:04.105Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"4559e9c9-ed06-45de-89cf-3677c9b0c1dd","timestamp":"2026-11-07T21:10:04.105Z"}
+{"type":"api-request","timestamp":"2026-11-07T21:10:04.145Z"}
+{"isSidechain":false,"message":{"id":"msg_011CgpFfSuwVKQtn6tqAuSxc","content":[{"type":"text","text":"gamma"}]},"type":"assistant","uuid":"aeafbd24-a740-4a43-9851-402f45099141","timestamp":"2026-11-07T21:10:05.040Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"b4bfefb0-a93a-413d-9aba-099f3eb04488","timestamp":"2026-11-07T21:10:05.077Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-07T21:10:05.078Z","uuid":"a8667731-03e5-4d8f-92f6-c22b8eacee9d"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":995,"timestamp":"2026-11-07T21:10:05.083Z","uuid":"c5c9a8df-4636-490b-9028-9bcc7d3251bf","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"Run `sleep 12 && ls -a` with your shell tool, then reply with how many entries it listed."},"uuid":"c0fab0ac-3d14-420d-84af-c1f60d6bd825","timestamp":"2026-11-07T21:10:10.273Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"10177512-55ac-4663-a9d6-66c43c21ca09","timestamp":"2026-11-07T21:10:10.273Z"}
+{"type":"api-request","timestamp":"2026-11-07T21:10:10.351Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-07T21:10:11.726Z","content":"<hc from=\"t1 probe-lead\">Also end your reply with the word delta.</hc>"}
+{"type":"tools-used"}
+{"isSidechain":false,"message":{"id":"msg_011CgpFfwyAxvwGxkz5SqdZU","content":[{"type":"tool_use","id":"toolu_01NqBegYL7uYevPB1unKntTK","name":"Bash","input":{"command":"sleep 12 && ls -a","description":"Sleep 12 seconds then list all entries"}}]},"type":"assistant","uuid":"3c72d4e3-6cb2-402d-9f11-defd934b77b3","timestamp":"2026-11-07T21:10:11.334Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Plain"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"d737ab57-2ee0-49a2-83ab-3d45c0dc633e","timestamp":"2026-11-07T21:10:11.364Z"}
+{"isSidechain":false,"type":"user","message":{"content":[{"tool_use_id":"toolu_01NqBegYL7uYevPB1unKntTK","type":"tool_result","content":".\n.."}]},"uuid":"fc4cfb16-9903-4f8f-aaf9-fa770009a40f","timestamp":"2026-11-07T21:10:26.906Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"60699d44-69e4-4cad-8020-fa44543c8118","timestamp":"2026-11-07T21:10:26.905Z"}
+{"type":"queue-operation","operation":"remove","timestamp":"2026-11-07T21:10:26.941Z","content":"<hc from=\"t1 probe-lead\">Also end your reply with the word delta.</hc>"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"fb95c7ae-05ce-490a-8dbd-f79cf872c164","timestamp":"2026-11-07T21:10:26.929Z"}
+{"isSidechain":false,"attachment":{"type":"queued_command","prompt":"<hc from=\"t1 probe-lead\">Also end your reply with the word delta.</hc>","delivery_id":"3e1f2906-d1a2-454f-b5ee-4a7312e85cf3","commandMode":"prompt"},"type":"attachment","uuid":"84bb5aea-90a8-41c7-b7e4-9ee26ab6c437","timestamp":"2026-11-07T21:10:11.701Z"}
+{"type":"api-request-blob"}
+{"type":"api-request-blob"}
+{"type":"api-request","timestamp":"2026-11-07T21:10:26.990Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"e7ef4fa2-44b7-48cd-9c1e-d37f0c12e0a5","timestamp":"2026-11-07T21:10:26.941Z"}
+{"isSidechain":false,"message":{"id":"msg_011CgpFh3HwE6XWSLKTDPo7k","content":[{"type":"text","text":"The `sleep 12 && ls -a` command listed 2 entries: `.` and `..`.\n\ndelta"}]},"type":"assistant","uuid":"3d9d9602-eab9-4197-86e1-f5fd25fca2a9","timestamp":"2026-11-07T21:10:27.776Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"9b69bee4-4cff-4412-a9aa-dc6dba41168a","timestamp":"2026-11-07T21:10:27.809Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-07T21:10:27.811Z","uuid":"27980c28-0b74-4a4a-bcce-0c636f7a7087"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":17548,"timestamp":"2026-11-07T21:10:27.815Z","uuid":"8e15c85a-0c01-4d26-8a0d-5b452570eb40","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"\n\n<pasted_content id=\"309b\">\n<hc from=\"t2\">Reply with one word: epsilon. tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide tide</hc>\n</pasted_content id=\"309b\">\n"},"uuid":"99741b8a-c23a-4786-a1b0-4af457993a0d","timestamp":"2026-11-07T21:10:33.211Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"9820e288-2693-4486-8302-ad30e271352f","timestamp":"2026-11-07T21:10:33.211Z"}
+{"type":"api-request","timestamp":"2026-11-07T21:10:33.266Z"}
+{"isSidechain":false,"message":{"id":"msg_011CgpFhYh1d3agszuH75ey2","content":[{"type":"text","text":"epsilon"}]},"type":"assistant","uuid":"63ffcf5e-b945-4a3f-8b0e-e9940b4c3ded","timestamp":"2026-11-07T21:10:34.100Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"11d7212a-9c49-4b04-a08a-ad91bed60a98","timestamp":"2026-11-07T21:10:34.117Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-07T21:10:34.119Z","uuid":"26735620-9849-4a56-9d50-4d96b3bc2566"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":915,"timestamp":"2026-11-07T21:10:34.121Z","uuid":"4c88bbea-fd54-4218-9c28-f87c920e96e2","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Plain"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"type":"user","message":{"content":"<hc from=\"t2\">Reply with one word:\nzeta.</hc>"},"uuid":"da7d8ee4-9b5c-4424-9853-828087a5579e","timestamp":"2026-11-07T21:10:43.259Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"76e65f47-7bc5-4c75-be3c-79dce1f85896","timestamp":"2026-11-07T21:10:43.259Z"}
+{"type":"api-request","timestamp":"2026-11-07T21:10:43.325Z"}
+{"isSidechain":false,"message":{"id":"msg_011CgpFiMmDdmgNM2pdRvXBa","content":[{"type":"text","text":"zeta"}]},"type":"assistant","uuid":"d29f6bf1-d5a1-44ce-807a-42b135cde4cb","timestamp":"2026-11-07T21:10:44.166Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"b6e284c0-253e-4e00-96e0-b214c95c5940","timestamp":"2026-11-07T21:10:44.195Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-07T21:10:44.197Z","uuid":"553bd12e-a495-45b4-89c4-44bf76fd4435"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":947,"timestamp":"2026-11-07T21:10:44.202Z","uuid":"b7e1dd34-7813-4b84-a649-c12ba1f8310f","isMeta":false}
+{"type":"cost-state"}
+{"type":"last-prompt"}
+{"type":"cost-state"}

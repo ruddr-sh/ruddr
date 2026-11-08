@@ -102,6 +102,31 @@ final class TooLarge extends ThreadItem {
   const TooLarge({required super.id, required super.at});
 }
 
+/// A message another agent sent this one through hc, such as a member's
+/// report (shell.md, *Messages from other agents*): never yours.
+final class FromAgent extends ThreadItem {
+  const FromAgent({
+    required super.id,
+    required super.at,
+    required this.text,
+    required this.terminal,
+    this.name,
+    this.chat,
+  });
+
+  /// The whole message.
+  final String text;
+
+  /// The hc terminal that sent it, such as t7.
+  final String terminal;
+
+  /// That terminal's hc name, when it has one.
+  final String? name;
+
+  /// The chat whose agent sent it, when the app started that agent.
+  final ChatId? chat;
+}
+
 /// An artifact the agent published. Opening it comes with the side panel.
 final class Artifact extends ThreadItem {
   const Artifact({required super.id, required super.at, required this.title});
@@ -248,8 +273,9 @@ final class Bubble extends ThreadEntry {
   List<ThreadItem> get items => blocks;
 }
 
-/// Information lines one after another: the agent's calls, its thinking and
-/// its program's notices (shell.md, *Information lines pass by*).
+/// Information lines one after another: the agent's calls, its thinking,
+/// its program's notices and what other agents send it (shell.md,
+/// *Information lines pass by*).
 final class Run extends ThreadEntry {
   const Run(this.lines);
 
@@ -282,8 +308,9 @@ final class Attention extends ThreadEntry {
 
 /// [items], the oldest first, as the thread draws them: each of your messages
 /// a bubble, the blocks of one agent message one bubble, the information
-/// lines between them runs, and each compaction, Allow? and stop a piece of
-/// its own. Your queued messages wait at the end, as the agent's queue does.
+/// lines between them runs, a message from another agent among them, and
+/// each compaction, Allow? and stop a piece of its own. Your queued messages
+/// wait at the end, as the agent's queue does.
 List<ThreadEntry> entriesOf(List<ThreadItem> items) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
@@ -308,7 +335,12 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items) {
         entries.add(CompactionLine(item));
       case Asked() || Stopped():
         entries.add(Attention(item));
-      case Thinking() || ToolCall() || Notice() || TooLarge() || Artifact():
+      case Thinking() ||
+          ToolCall() ||
+          Notice() ||
+          TooLarge() ||
+          Artifact() ||
+          FromAgent():
         if (last is Run) {
           entries.last = Run([...last.lines, item]);
         } else {

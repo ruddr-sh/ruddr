@@ -23,3 +23,9 @@ fields:
   ### thread id: the chat holds it from the request on, until it ends
   ### without its agent having run.
   sessionId: String?
+  ### Whether hc has yet to answer the launch of the agent that brings
+  ### [sessionId] in (SPEC §8.5): set before `terminal.run`, and cleared by
+  ### hc's answer or by its terminal joining the chat. While it is set the
+  ### chat holds the session, whatever its end and across restarts, since
+  ### hc may still run it.
+  launchUnanswered: bool, default=false

@@ -12,4 +12,7 @@ values:
   - notice
   - tooLarge
   - compaction
+  ### A message another agent sent this one through hc (SPEC §9.4): never
+  ### yours, never queued.
+  - fromAgent
   - unknown

@@ -56,7 +56,7 @@ final class CodexAdapter implements TranscriptAdapter {
         chatItem(id: id, kind: kind, at: at, text: text, messageId: messageId);
     return switch (item['type']) {
       'UserMessage' => ItemEntry(
-        drawn(ChatItemKind.userText, text: _texts(item['content'])),
+        messageItem(id: id, at: at, text: _texts(item['content'])),
       ),
       'AgentMessage' => ItemEntry(
         drawn(

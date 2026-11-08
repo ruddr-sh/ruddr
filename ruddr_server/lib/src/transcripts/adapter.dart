@@ -69,6 +69,8 @@ ChatItem chatItem({
   String? artifactTitle,
   bool running = false,
   bool queued = false,
+  String? fromTerminal,
+  String? fromName,
 }) => ChatItem(
   id: id,
   kind: kind,
@@ -82,8 +84,68 @@ ChatItem chatItem({
   artifactTitle: artifactTitle,
   running: running,
   queued: queued,
+  fromTerminal: fromTerminal,
+  fromName: fromName,
   at: at,
 );
+
+/// A message another agent sent through hc (SPEC §9.4): the terminal that
+/// sent it, its hc name when it has one, and the text inside the wrapper.
+typedef HcMessage = ({String terminal, String? name, String text});
+
+/// hc's wrapper around what one agent's terminal sends another, the whole
+/// message: `<hc from="t7 review">…</hc>`, or `<hc from="t2">…</hc>` from a
+/// terminal with no name, with any attributes after `from`, such as
+/// `reach`. hc wraps only what a program that reports its status sends.
+final _hcWrapper = RegExp(
+  r'^<hc from="([^\s"]+)(?: ([^\s"]+))?"((?: [a-z_]+="[^"]*")*)>([\s\S]*)</hc>$',
+);
+
+/// [text] as a message from another agent, or null when it isn't one whole
+/// hc wrapper naming its sender: one that goes on after `</hc>`, or whose
+/// `from` is empty, stays yours.
+HcMessage? hcMessageIn(String text) {
+  final match = _hcWrapper.firstMatch(text);
+  if (match == null) return null;
+  return (terminal: match[1]!, name: match[2], text: match[4]!);
+}
+
+/// Claude Code's record of a long paste (2.1.319, over about 800
+/// characters, as hc's every send is a paste): the whole message between
+/// `<pasted_content id="…">` and its closing tag, after a blank line.
+final _pasted = RegExp(
+  r'^\n\n<pasted_content id="([^"]+)">\n([\s\S]*)\n</pasted_content id="\1">\n$',
+);
+
+/// What [text] holds inside Claude's paste record, or null when it isn't
+/// one.
+String? pastedContentOf(String text) => _pasted.firstMatch(text)?[2];
+
+/// A Claude message's text as it was sent: [text] without Claude's paste
+/// record around it. Codex records what was sent as it was (SPEC §9.5).
+String sentText(String text) => pastedContentOf(text) ?? text;
+
+/// The item of a message that went into the agent, [text] as it was sent:
+/// one from another agent ([ChatItemKind.fromAgent], SPEC §9.4), its text
+/// inside hc's wrapper, else yours, as written.
+ChatItem messageItem({
+  required String id,
+  required DateTime at,
+  required String text,
+}) {
+  final from = hcMessageIn(text);
+  if (from == null) {
+    return chatItem(id: id, kind: ChatItemKind.userText, at: at, text: text);
+  }
+  return chatItem(
+    id: id,
+    kind: ChatItemKind.fromAgent,
+    at: at,
+    text: from.text,
+    fromTerminal: from.terminal,
+    fromName: from.name,
+  );
+}
 
 /// The most of a tool's text a chat item carries, in UTF-8 bytes.
 const toolTextLimit = 4096;

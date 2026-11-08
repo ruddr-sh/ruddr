@@ -27,7 +27,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? avatarSeed,
     this.name,
     this.sessionId,
-  }) : avatarSeed = avatarSeed ?? 'chat';
+    bool? launchUnanswered,
+  }) : avatarSeed = avatarSeed ?? 'chat',
+       launchUnanswered = launchUnanswered ?? false;
 
   factory Chat({
     int? id,
@@ -39,6 +41,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? avatarSeed,
     String? name,
     String? sessionId,
+    bool? launchUnanswered,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -58,6 +61,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       avatarSeed: jsonSerialization['avatarSeed'] as String?,
       name: jsonSerialization['name'] as String?,
       sessionId: jsonSerialization['sessionId'] as String?,
+      launchUnanswered: jsonSerialization['launchUnanswered'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(
+              jsonSerialization['launchUnanswered'],
+            ),
     );
   }
 
@@ -96,6 +104,13 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// without its agent having run.
   String? sessionId;
 
+  /// Whether hc has yet to answer the launch of the agent that brings
+  /// [sessionId] in (SPEC §8.5): set before `terminal.run`, and cleared by
+  /// hc's answer or by its terminal joining the chat. While it is set the
+  /// chat holds the session, whatever its end and across restarts, since
+  /// hc may still run it.
+  bool launchUnanswered;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -112,6 +127,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? avatarSeed,
     String? name,
     String? sessionId,
+    bool? launchUnanswered,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -126,6 +142,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'avatarSeed': avatarSeed,
       if (name != null) 'name': name,
       if (sessionId != null) 'sessionId': sessionId,
+      'launchUnanswered': launchUnanswered,
     };
   }
 
@@ -142,6 +159,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'avatarSeed': avatarSeed,
       if (name != null) 'name': name,
       if (sessionId != null) 'sessionId': sessionId,
+      'launchUnanswered': launchUnanswered,
     };
   }
 
@@ -186,6 +204,7 @@ class _ChatImpl extends Chat {
     String? avatarSeed,
     String? name,
     String? sessionId,
+    bool? launchUnanswered,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -196,6 +215,7 @@ class _ChatImpl extends Chat {
          avatarSeed: avatarSeed,
          name: name,
          sessionId: sessionId,
+         launchUnanswered: launchUnanswered,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -212,6 +232,7 @@ class _ChatImpl extends Chat {
     String? avatarSeed,
     Object? name = _Undefined,
     Object? sessionId = _Undefined,
+    bool? launchUnanswered,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -223,6 +244,7 @@ class _ChatImpl extends Chat {
       avatarSeed: avatarSeed ?? this.avatarSeed,
       name: name is String? ? name : this.name,
       sessionId: sessionId is String? ? sessionId : this.sessionId,
+      launchUnanswered: launchUnanswered ?? this.launchUnanswered,
     );
   }
 }
@@ -273,6 +295,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.sessionId,
     value,
   );
+
+  _is.ColumnValue<bool, bool> launchUnanswered(bool value) => _is.ColumnValue(
+    table.launchUnanswered,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -312,6 +339,11 @@ class ChatTable extends _is.Table<int?> {
       'sessionId',
       this,
     );
+    launchUnanswered = _is.ColumnBool(
+      'launchUnanswered',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -344,6 +376,13 @@ class ChatTable extends _is.Table<int?> {
   /// without its agent having run.
   late final _is.ColumnString sessionId;
 
+  /// Whether hc has yet to answer the launch of the agent that brings
+  /// [sessionId] in (SPEC §8.5): set before `terminal.run`, and cleared by
+  /// hc's answer or by its terminal joining the chat. While it is set the
+  /// chat holds the session, whatever its end and across restarts, since
+  /// hc may still run it.
+  late final _is.ColumnBool launchUnanswered;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -355,6 +394,7 @@ class ChatTable extends _is.Table<int?> {
     avatarSeed,
     name,
     sessionId,
+    launchUnanswered,
   ];
 }
 

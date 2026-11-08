@@ -283,10 +283,6 @@ void main() {
         test('then hc is asked to type the task, once.', () {
           expect(typed(), ['Say hi']);
         });
-
-        test('then the turn it went in at is the agent\'s send turn.', () {
-          expect(agents.sendTurn(agent.id), 0);
-        });
       });
 
       group(
