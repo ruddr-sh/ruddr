@@ -66,6 +66,11 @@ class ThreadView extends HookConsumerWidget {
     // What arrived and has opened in, so it doesn't open again when it is
     // built anew after scrolling far from it.
     final opened = useMemoized(() => <String>{});
+    // What arrived before the view was built, as it comes back from its
+    // agent's screen: the thread comes back as it was, what opened once and
+    // what came while the screen showed in its place, and nothing in it
+    // opens in again (motion.md).
+    final settled = useMemoized(() => {...thread.arrived});
 
     // What each piece is known by: the key it was first drawn with, which it
     // keeps as older items join it from a page or newer ones arrive, and with
@@ -269,8 +274,10 @@ class ThreadView extends HookConsumerWidget {
                             final (key, entry) = keyed[last - place];
                             // A message the agent took from your queue opens
                             // in if its queued one arrived and never did.
+                            final came = arrivedAs(entry.id);
                             final arrived =
-                                thread.arrived.contains(arrivedAs(entry.id)) &&
+                                thread.arrived.contains(came) &&
+                                !settled.contains(came) &&
                                 opened.add(key);
                             return _Entry(
                               key: ValueKey(key),
