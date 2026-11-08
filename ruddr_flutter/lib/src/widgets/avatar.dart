@@ -29,6 +29,8 @@ class Avatar extends StatefulWidget {
     this.working = false,
     this.quiet = false,
     this.ring,
+    this.ringed = false,
+    this.dim = false,
   });
 
   final String seed;
@@ -51,6 +53,19 @@ class Avatar extends StatefulWidget {
   /// The ground it sits on, which rings its marks (app.css's `--ring`): the
   /// rail's surface unless given.
   final Color? ring;
+
+  /// Whether the ground rings it too, 1.5 px, as a team's avatars have it,
+  /// each over the one before (app.css's `.av.xs`).
+  final bool ringed;
+
+  /// Whether it is drawn faded, as a member that isn't working is in its
+  /// team's avatars (app.css's `.av.dim`). It fades as a small change of
+  /// state does (motion.md).
+  final bool dim;
+
+  /// How much of a faded avatar shows (app.css's `.av.dim`), as of what
+  /// fades with it.
+  static const faded = .4;
 
   @override
   State<Avatar> createState() => _AvatarState();
@@ -117,6 +132,9 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
     );
   }
 
+  /// Whether it is as small as a team's avatars, whose dot is smaller.
+  bool get _small => widget.size <= 16;
+
   /// The avatar on [ground], with its [mark] and its loops.
   Widget _marked(Color ground, Color? mark, bool moves) {
     final palette = Palette.of(context);
@@ -155,30 +173,45 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
               ),
               child: beam,
             ),
-            child: CustomPaint(
-              size: Size.square(widget.size),
-              painter: _AvatarPainter(
-                beam: _beam,
-                look: _look,
-                moves: moves,
-                quiet: widget.quiet,
-                ink: palette.ink3,
+            child: AnimatedOpacity(
+              opacity: widget.dim ? Avatar.faded : 1,
+              duration: Motion.of(context).short,
+              curve: Motion.curve,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: widget.ringed
+                      ? [BoxShadow(color: ground, spreadRadius: 1.5)]
+                      : null,
+                ),
+                child: CustomPaint(
+                  size: Size.square(widget.size),
+                  painter: _AvatarPainter(
+                    beam: _beam,
+                    look: _look,
+                    moves: moves,
+                    quiet: widget.quiet,
+                    ink: palette.ink3,
+                  ),
+                ),
               ),
             ),
           ),
           if (mark != null)
-            // A 10 px dot over the corner, 2 px past it, ringed by the
-            // ground.
+            // A dot over the corner, 2 px past it, ringed by the ground: 10
+            // px, or 7 on a team's avatars (app.css's `.av.xs .st`).
             Positioned(
               right: -2,
               bottom: -2,
-              width: 10,
-              height: 10,
+              width: _small ? 7 : 10,
+              height: _small ? 7 : 10,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: mark,
                   shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: ground, spreadRadius: 2)],
+                  boxShadow: [
+                    BoxShadow(color: ground, spreadRadius: _small ? 1.5 : 2),
+                  ],
                 ),
               ),
             ),

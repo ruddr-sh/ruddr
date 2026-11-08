@@ -5,7 +5,9 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
 
 - `claude-settings.json` loads per launch through `claude --settings`. Its
   commands find this folder through `RUDDR_HOOKS`, which the launch sets, so
-  the file holds no absolute paths and no global Claude setting changes.
+  the file holds no absolute paths and no global Claude setting changes. It
+  also lets the agent call the agents' CLI, `ruddr agent …` and
+  `ruddr worktree …` (SPEC §20), without asking you each time.
 - `on-session-start.sh` publishes the session's transcript to hc as labels:
   `ruddr.session`, `ruddr.transcript`, `ruddr.source` and one
   `ruddr.s.<session id>` per session (SPEC §7.4, §9.1).

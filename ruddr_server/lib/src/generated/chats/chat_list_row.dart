@@ -16,6 +16,7 @@ import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/agent_status_view.dart' as _ig4x8yqr;
 import '../agents/agent_stop.dart' as _idkavrtn;
 import '../agents/approval_request.dart' as _icl7p5qt;
+import '../team/team_member.dart' as _i293g6mk;
 
 /// One row of the rail (SPEC §12.3; shell.md, One list by activity and
 /// Quiet marks). Read from the transcript's tail and kept in memory only.
@@ -37,6 +38,9 @@ abstract class ChatListRow
     this.runningCommand,
     this.runningSince,
     required this.createdAt,
+    this.coordinatorChatId,
+    this.memberName,
+    this.members,
   });
 
   factory ChatListRow({
@@ -55,6 +59,9 @@ abstract class ChatListRow
     String? runningCommand,
     DateTime? runningSince,
     required DateTime createdAt,
+    int? coordinatorChatId,
+    String? memberName,
+    List<_i293g6mk.TeamMember>? members,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -101,6 +108,13 @@ abstract class ChatListRow
       createdAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
+      coordinatorChatId: jsonSerialization['coordinatorChatId'] as int?,
+      memberName: jsonSerialization['memberName'] as String?,
+      members: jsonSerialization['members'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i293g6mk.TeamMember>>(
+              jsonSerialization['members'],
+            ),
     );
   }
 
@@ -141,6 +155,17 @@ abstract class ChatListRow
 
   DateTime createdAt;
 
+  /// A member's coordinator (Chat.coordinatorChatId), and its name in its
+  /// team (Chat.memberName).
+  int? coordinatorChatId;
+
+  String? memberName;
+
+  /// A coordinator's members, the oldest first, ended ones too; empty for
+  /// a chat that started none. Each member has its own row, with its
+  /// status.
+  List<_i293g6mk.TeamMember>? members;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -160,6 +185,10 @@ abstract class ChatListRow
     String? runningCommand,
     DateTime? runningSince = const _is.$UndefinedDateTime(),
     DateTime? createdAt,
+    int? coordinatorChatId,
+    String? memberName,
+    List<_i293g6mk.TeamMember>? members =
+        const _is.$UndefinedList<_i293g6mk.TeamMember>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -182,6 +211,10 @@ abstract class ChatListRow
       if (runningCommand != null) 'runningCommand': runningCommand,
       if (runningSince != null) 'runningSince': runningSince?.toJson(),
       'createdAt': createdAt.toJson(),
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
+      if (memberName != null) 'memberName': memberName,
+      if (members != null)
+        'members': members?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -206,6 +239,10 @@ abstract class ChatListRow
       if (runningCommand != null) 'runningCommand': runningCommand,
       if (runningSince != null) 'runningSince': runningSince?.toJson(),
       'createdAt': createdAt.toJson(),
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
+      if (memberName != null) 'memberName': memberName,
+      if (members != null)
+        'members': members?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -239,6 +276,9 @@ class _ChatListRowImpl extends ChatListRow {
     String? runningCommand,
     DateTime? runningSince,
     required DateTime createdAt,
+    int? coordinatorChatId,
+    String? memberName,
+    List<_i293g6mk.TeamMember>? members,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -255,6 +295,9 @@ class _ChatListRowImpl extends ChatListRow {
          runningCommand: runningCommand,
          runningSince: runningSince,
          createdAt: createdAt,
+         coordinatorChatId: coordinatorChatId,
+         memberName: memberName,
+         members: members,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -277,6 +320,10 @@ class _ChatListRowImpl extends ChatListRow {
     Object? runningCommand = _Undefined,
     DateTime? runningSince = const _is.$UndefinedDateTime(),
     DateTime? createdAt,
+    Object? coordinatorChatId = _Undefined,
+    Object? memberName = _Undefined,
+    List<_i293g6mk.TeamMember>? members =
+        const _is.$UndefinedList<_i293g6mk.TeamMember>(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -308,6 +355,13 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.runningSince
           : runningSince,
       createdAt: createdAt ?? this.createdAt,
+      coordinatorChatId: coordinatorChatId is int?
+          ? coordinatorChatId
+          : this.coordinatorChatId,
+      memberName: memberName is String? ? memberName : this.memberName,
+      members: members is _is.UndefinedSentinel
+          ? this.members?.map((e0) => e0.copyWith()).toList()
+          : members,
     );
   }
 }

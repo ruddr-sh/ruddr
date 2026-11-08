@@ -166,10 +166,13 @@ final class TranscriptPager {
         for (final entry in entries) {
           _collectEnds(entry, ended);
         }
-        onChunk([
-          for (final entry in entries)
-            if (entry is ItemEntry) ?_drawn(entry, ended),
-        ], bytes.length - first);
+        onChunk(
+          adapter.settle([
+            for (final entry in entries)
+              if (entry is ItemEntry) ?_drawn(entry, ended),
+          ]),
+          bytes.length - first,
+        );
         stop = from + first;
         size = window;
       }

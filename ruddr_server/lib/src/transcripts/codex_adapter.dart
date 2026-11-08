@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
+import 'team_calls.dart';
 
 /// Codex's rollout lines (SPEC §9.5), as Codex 0.167 writes them. The chat
 /// comes from the typed items of `event_msg/item_completed`; `response_item`
@@ -14,6 +15,9 @@ final class CodexAdapter implements TranscriptAdapter {
   /// Codex takes a message into the running turn: no queue to rebuild.
   @override
   List<String> get queueHints => const [];
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => items;
 
   @override
   TranscriptEntry parse(String line) {
@@ -96,6 +100,23 @@ final class CodexAdapter implements TranscriptAdapter {
     DateTime at,
   ) {
     final output = toolText('${item['aggregated_output'] ?? ''}');
+    final script = _command(item['command']);
+    if (teamCallOf(script) case final call?) {
+      // One line holds the call and what the CLI printed.
+      return ItemEntry(
+        chatItem(
+          id: id,
+          kind: call.kind,
+          at: at,
+          toolName: 'command',
+          toolCallId: id,
+          text: call.text,
+          toName: call.toName,
+          result: output.text.trim(),
+          truncated: output.truncated,
+        ),
+      );
+    }
     return ItemEntry(
       chatItem(
         id: id,
@@ -103,7 +124,7 @@ final class CodexAdapter implements TranscriptAdapter {
         at: at,
         toolName: 'command',
         toolCallId: id,
-        toolSummary: oneLine(_command(item['command'])),
+        toolSummary: oneLine(script),
         text: output.text,
         truncated: output.truncated,
       ),

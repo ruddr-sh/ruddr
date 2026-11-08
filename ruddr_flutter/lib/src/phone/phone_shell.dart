@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../shell/input_while_shown.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
+import '../shell/team.dart';
 import '../shell/thread_state.dart';
 import '../shell/title_bar.dart';
 import '../shell/window_frame.dart';
@@ -31,7 +33,8 @@ import 'phone_page.dart';
 ///
 /// What is open pushes its screen: a chat whose row you tap, or the new chat
 /// that + opens, and over a chat its agent's screen, from Open screen on its
-/// card. Back, from the app bar's ← or Android's, takes the top one off and
+/// card. A member's chat comes over its coordinator's, which Back goes back
+/// to. Back, from the app bar's ← or Android's, takes the top one off and
 /// closes it. A screen takes the keyboard, clicks and taps only while what is
 /// open shows it, as the desktop's chat area does, so one on its way out
 /// takes none, its menus and sheets included, and a chat takes none while
@@ -66,6 +69,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // Each chat's Allow?s and stops are kept from the start, whether or not
     // its chat is open as they come and go.
     ref.listen(attentionsProvider, (_, _) {});
+    // So are the chats seen at a terminal, so that a member whose terminal
+    // went reads as ended wherever its row shows later.
+    ref.listen(hadTerminalProvider, (_, _) {});
     final draft = ref.watch(newChatProvider);
     final chat = ref.watch(openChatProvider);
     final keys = ref.watch(chatKeysProvider);
@@ -83,6 +89,16 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         screen: ChatScreen(known: keys[chat.id] ?? chat.id, chat: chat),
       ),
       (null, null) => null,
+    };
+    // A member's chat comes over its coordinator's, when the window has it.
+    final under = switch ((draft, chat?.coordinator)) {
+      (null, final coordinator?) =>
+        ref
+            .watch(chatsProvider)
+            .value
+            ?.where((each) => each.id == coordinator)
+            .firstOrNull,
+      _ => null,
     };
     return ColoredBox(
       color: palette.page,
@@ -104,6 +120,28 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         key: _home,
                         child: BetweenBars(child: Home()),
                       ),
+                      if (under != null)
+                        PhonePage(
+                          key: ValueKey<Object?>(keys[under.id] ?? under.id),
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // It takes nothing while its member's chat is
+                            // over it, and as much as any chat once Back
+                            // shows it.
+                            child: InputWhileShown(
+                              shows: (ref) => chatAreaShows(
+                                ref,
+                                keys[under.id] ?? under.id,
+                              ),
+                              child: _KeyboardBack(
+                                child: ChatScreen(
+                                  known: keys[under.id] ?? under.id,
+                                  chat: under,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (open != null)
                         PhonePage(
                           key: ValueKey<Object?>(open.known),
@@ -157,13 +195,24 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   }
 
   /// Back took [page] off: what it showed closes, the agent's screen back to
-  /// its chat, and a chat so that Home holds none open.
+  /// its chat, a member's chat back to its coordinator's under it, and a
+  /// chat so that Home holds none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
+    final chat = ref.read(openChatProvider);
+    final keys = ref.read(chatKeysProvider);
+    final coordinator = chat?.coordinator;
     if (page.key == _screen) {
       ref.read(openScreenProvider.notifier).close();
     } else if (ref.read(newChatProvider) != null) {
       ref.read(newChatProvider.notifier).leave();
+    } else if (chat != null &&
+        coordinator != null &&
+        page.key == ValueKey<Object?>(keys[chat.id] ?? chat.id) &&
+        (ref.read(chatsProvider).value ?? const []).any(
+          (each) => each.id == coordinator,
+        )) {
+      ref.read(openChatIdProvider.notifier).open(coordinator);
     } else {
       ref.read(openChatIdProvider.notifier).close();
     }

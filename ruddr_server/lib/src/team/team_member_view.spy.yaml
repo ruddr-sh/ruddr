@@ -1,0 +1,16 @@
+### One of the caller's team as `ruddr agent ls` lists it (SPEC §20): a
+### coordinator's members, or a member's coordinator, named `coordinator`,
+### and its siblings.
+class: TeamMemberView
+fields:
+  ### Its name in the team.
+  name: String
+  chatId: int
+  ### The role it started in, if any.
+  role: String?
+  agentKind: AgentKind
+  ### hc's status word (`idle`, `working`, `done`, `blocked`, `error`),
+  ### `starting` before its first, or `ended` once its chat has.
+  state: String
+  ### Its status message, as hc reports it.
+  message: String?

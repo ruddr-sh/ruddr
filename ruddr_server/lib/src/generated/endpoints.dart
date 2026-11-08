@@ -19,6 +19,7 @@ import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
+import '../team/team_endpoint.dart' as _i0haph79;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
@@ -52,6 +53,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'roles',
+          null,
+        ),
+      'team': _i0haph79.TeamEndpoint()
+        ..initialize(
+          server,
+          'team',
           null,
         ),
     };
@@ -369,6 +376,151 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async =>
                   (endpoints['roles'] as _inhwd6cx.RolesEndpoint).list(session),
+        ),
+      },
+    );
+    connectors['team'] = _is.EndpointConnector(
+      name: 'team',
+      endpoint: endpoints['team']!,
+      methodConnectors: {
+        'start': _is.MethodConnector(
+          name: 'start',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'role': _is.ParameterDescription(
+              name: 'role',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'task': _is.ParameterDescription(
+              name: 'task',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).start(
+                session,
+                params['token'],
+                params['role'],
+                params['name'],
+                params['worktree'],
+                params['task'],
+              ),
+        ),
+        'send': _is.MethodConnector(
+          name: 'send',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).send(
+                session,
+                params['token'],
+                params['name'],
+                params['text'],
+              ),
+        ),
+        'list': _is.MethodConnector(
+          name: 'list',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).list(
+                session,
+                params['token'],
+              ),
+        ),
+        'stop': _is.MethodConnector(
+          name: 'stop',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).stop(
+                session,
+                params['token'],
+                params['name'],
+              ),
+        ),
+        'addWorktree': _is.MethodConnector(
+          name: 'addWorktree',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'branch': _is.ParameterDescription(
+              name: 'branch',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['team'] as _i0haph79.TeamEndpoint).addWorktree(
+                    session,
+                    params['token'],
+                    params['branch'],
+                  ),
         ),
       },
     );

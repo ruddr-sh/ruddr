@@ -3,9 +3,10 @@
 # tool/install_service.sh made, staged or left by a failed install too, but
 # the database: $XDG_DATA_HOME/ruddr/ruddr.db (by default under
 # ~/.local/share) stays, with the chats, and so do the roles in roles/, which
-# are yours to change. So does command-server, the service from before the
-# rename to Ruddr, wherever an install hasn't replaced it yet: its unit and
-# build go, and its database, command.db, stays.
+# are yours to change. The agents' CLI it put on PATH, ~/.local/bin/ruddr,
+# goes; nothing else there is touched. So does command-server, the service
+# from before the rename to Ruddr, wherever an install hasn't replaced it yet:
+# its unit and build go, and its database, command.db, stays.
 #
 #   ruddr_server/tool/remove_service.sh
 #
@@ -40,6 +41,7 @@ for folder in "$service_dir" "$former_dir"; do
   done
   rm -rf "$folder"/*.new "$folder"/*.old
 done
+rm -f "$HOME/.local/bin/ruddr" "$HOME/.local/bin/.ruddr.new"
 if [ -e "$service_dir/ruddr.db" ]; then
   printf '%s\n' "ruddr-server is removed; its database stays at $service_dir/ruddr.db"
 else

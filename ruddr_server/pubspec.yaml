@@ -6,6 +6,8 @@ environment:
   sdk: ^3.12.2
 
 dependencies:
+  # SHA-256, for the team's tokens, which the database keeps as a hash only.
+  crypto: ^3.0.8
   # @visibleForTesting, for what only a test reads.
   meta: ^1.19.0
   serverpod: 4.1.1

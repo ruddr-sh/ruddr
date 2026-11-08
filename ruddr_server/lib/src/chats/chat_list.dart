@@ -59,7 +59,7 @@ final class ChatList {
   /// agent service started.
   void start() {
     for (final chat in agents.chats.values) {
-      _rows[chat.id!] = _emptyRow(chat);
+      _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
     }
     _fleet = agents.watchFleet().listen(_onFleet);
     _chatChanges = agents.chatChanges.listen(_onChat);
@@ -133,7 +133,10 @@ final class ChatList {
             agent.chatId: agent,
         };
         for (final chat in agents.chats.values) {
-          _rows[chat.id!] ??= _emptyRow(chat);
+          if (!_rows.containsKey(chat.id)) {
+            _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
+            _setMembers(chat.coordinatorChatId);
+          }
           _setAgent(chat.id!, byChat[chat.id]);
         }
         // The rows know their agents now: the list can serve them.
@@ -154,9 +157,10 @@ final class ChatList {
         final chat = agents.chat(agent.chatId);
         if (chat == null) return;
         if (!_rows.containsKey(chat.id)) {
-          _rows[chat.id!] = _emptyRow(chat);
+          _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
           _setAgent(chat.id!, agent, announce: false);
           _emit(ChatListEventKind.added, _rows[chat.id]!);
+          _setMembers(chat.coordinatorChatId);
           unawaited(_summarize(chat));
         } else {
           _setAgent(chat.id!, agent);
@@ -177,9 +181,7 @@ final class ChatList {
     final chatId = chat.id!;
     final row = _rows[chatId];
     if (row == null) {
-      _rows[chatId] = _emptyRow(chat);
-      _emit(ChatListEventKind.added, _rows[chatId]!);
-      unawaited(_summarize(chat));
+      _addRow(chat);
       return;
     }
     // A row with an agent hears of it from the fleet.
@@ -398,7 +400,44 @@ final class ChatList {
     if (!_closed) _changes.add(ChatListEvent(kind: kind, row: row));
   }
 
-  static ChatListRow _emptyRow(Chat chat) => ChatListRow(
+  /// Adds [chat]'s row, read from its transcripts, and puts a member on
+  /// its coordinator's row.
+  void _addRow(Chat chat) {
+    _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
+    _emit(ChatListEventKind.added, _rows[chat.id]!);
+    _setMembers(chat.coordinatorChatId);
+    unawaited(_summarize(chat));
+  }
+
+  /// [coordinatorId]'s members, the oldest first (§19).
+  List<TeamMember> _membersOf(int coordinatorId) {
+    final members = [
+      for (final chat in agents.chats.values)
+        if (chat.coordinatorChatId == coordinatorId && chat.memberName != null)
+          chat,
+    ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return [
+      for (final member in members)
+        TeamMember(chatId: member.id!, name: member.memberName!),
+    ];
+  }
+
+  /// Puts [coordinatorId]'s members on its row, as they are now.
+  void _setMembers(int? coordinatorId, {bool announce = true}) {
+    if (coordinatorId == null) return;
+    final row = _rows[coordinatorId];
+    if (row == null) return;
+    _update(
+      coordinatorId,
+      row.copyWith(members: _membersOf(coordinatorId)),
+      announce: announce,
+    );
+  }
+
+  static ChatListRow _emptyRow(
+    Chat chat,
+    List<TeamMember> members,
+  ) => ChatListRow(
     chatId: chat.id!,
     name: chat.name,
     avatarSeed: chat.avatarSeed,
@@ -407,5 +446,8 @@ final class ChatList {
     stopped: _stopWithoutAgent(chat),
     pendingApprovals: [],
     createdAt: chat.createdAt,
+    coordinatorChatId: chat.coordinatorChatId,
+    memberName: chat.memberName,
+    members: members,
   );
 }

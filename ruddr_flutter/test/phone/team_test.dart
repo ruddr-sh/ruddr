@@ -1,0 +1,197 @@
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/phone/app_bar.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/team.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../shell/team_test.dart' show askingImplementer, withMember;
+import '../support/app.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+import '../support/system.dart';
+
+/// The chat screen on top, whose chat is the one shown.
+ChatScreen shownScreen(WidgetTester tester) =>
+    tester.widgetList<ChatScreen>(find.byType(ChatScreen)).last;
+
+/// The chats of the phone's stack, Home's first, those under the one shown
+/// too.
+List<ChatId> stackedChats(WidgetTester tester) => [
+  for (final screen in tester.widgetList<ChatScreen>(
+    find.byType(ChatScreen, skipOffstage: false),
+  ))
+    screen.chat.id,
+];
+
+/// Opens the chat of Home's row [row] on the phone, with [chats], and taps
+/// the team button in its app bar.
+Future<void> openTeamSheet(
+  WidgetTester tester, {
+  required String row,
+  required List<Chat> chats,
+}) async {
+  await pumpApp(tester, backend: FakeBackend(chats: chats));
+  await tester.tap(find.text(row));
+  await settle(tester);
+  await tester.tap(find.byType(TeamButton));
+  await settle(tester);
+}
+
+/// Whether every column of [row] lies inside it.
+bool fitsIn(WidgetTester tester, Finder row) {
+  final room = tester.getRect(row);
+  return tester
+      .widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))
+      .every((text) {
+        final column = tester.getRect(find.byWidget(text));
+        return column.left >= room.left && column.right <= room.right;
+      });
+}
+
+void main() {
+  testWidgets('Given Search open on the phone with its team, '
+      'when its team button in the app bar is tapped, '
+      "then the team's strip rises as a sheet, a row per member.", (
+    tester,
+  ) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+    await tester.tap(find.text('Search · Larch'));
+    await settle(tester);
+
+    await tester.tap(find.byType(TeamButton));
+    await settle(tester);
+
+    expect(
+      tester
+          .widgetList<StripRow>(
+            find.descendant(
+              of: find.byType(MenuPanel),
+              matching: find.byType(StripRow),
+            ),
+          )
+          .map((row) => row.name),
+      ['prototyper', 'implementer', 'reviewer'],
+    );
+  });
+
+  testWidgets("Given Search's team sheet open on the phone, "
+      "when the reviewer's row is tapped, "
+      "then the reviewer's chat comes over Search's, and the sheet goes.", (
+    tester,
+  ) async {
+    setPhoneDrawingSize(tester);
+    await openTeamSheet(tester, row: 'Search · Larch', chats: TeamState.atRest);
+
+    await tester.tap(find.widgetWithText(StripRow, 'reviewer'));
+    await settle(tester);
+
+    expect(stackedChats(tester), [TeamState.search.id, TeamState.reviewer.id]);
+    expect(find.byType(MenuPanel), findsNothing);
+  });
+
+  testWidgets("Given Search's team sheet open on the phone, "
+      "when the reviewer's row is tapped, "
+      "then the reviewer's app bar reads reviewer over its title.", (
+    tester,
+  ) async {
+    setPhoneDrawingSize(tester);
+    await openTeamSheet(tester, row: 'Search · Larch', chats: TeamState.atRest);
+
+    await tester.tap(find.widgetWithText(StripRow, 'reviewer'));
+    await settle(tester);
+    final bar = find.descendant(
+      of: find.byWidget(shownScreen(tester)),
+      matching: find.byType(PhoneAppBar),
+    );
+
+    expect(
+      tester
+          .getRect(find.descendant(of: bar, matching: find.text('reviewer')))
+          .bottom,
+      lessThanOrEqualTo(
+        tester
+            .getRect(
+              find.descendant(
+                of: bar,
+                matching: find.text('Second opinion on both layouts'),
+              ),
+            )
+            .top,
+      ),
+    );
+  });
+
+  testWidgets("Given the reviewer's chat over Search's on the phone, "
+      'when Back is tapped, '
+      "then Search's chat shows again.", (tester) async {
+    setPhoneDrawingSize(tester);
+    await openTeamSheet(tester, row: 'Search · Larch', chats: TeamState.atRest);
+    await tester.tap(find.widgetWithText(StripRow, 'reviewer'));
+    await settle(tester);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byWidget(shownScreen(tester)),
+        matching: findGlyph(Glyphs.back),
+      ),
+    );
+    await settle(tester);
+
+    expect(stackedChats(tester), [TeamState.search.id]);
+  });
+
+  testWidgets("Given Search open with its team on a phone 320 px wide, "
+      'when its team button in the app bar is tapped, '
+      "then each member's row in the sheet keeps its columns inside it.", (
+    tester,
+  ) async {
+    setWindowSize(tester, const Size(320, 700));
+    await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+    await tester.tap(find.text('Search · Larch'));
+    await settle(tester);
+
+    await tester.tap(find.byType(TeamButton));
+    await settle(tester);
+
+    expect(
+      {
+        for (final name in ['prototyper', 'implementer', 'reviewer'])
+          name: fitsIn(tester, find.widgetWithText(StripRow, name)),
+      },
+      {'prototyper': true, 'implementer': true, 'reviewer': true},
+    );
+  });
+
+  testWidgets(
+    "Given reduced motion and Search's implementer waiting on an Allow? on the phone, "
+    'when its row in Needs you on Home is tapped, '
+    "then the implementer's chat comes over Search's.",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      setReducedMotion(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: withMember(TeamState.atRest, askingImplementer),
+        ),
+      );
+
+      await tester.tap(
+        find.widgetWithText(NeedRow, 'git push origin search-empty-state'),
+      );
+      await settle(tester);
+
+      expect(stackedChats(tester), [
+        TeamState.search.id,
+        TeamState.implementer.id,
+      ]);
+    },
+  );
+}

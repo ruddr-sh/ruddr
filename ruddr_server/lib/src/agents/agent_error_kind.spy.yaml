@@ -18,4 +18,7 @@ values:
   - running
   ### hc refused for another reason, given in the message.
   - failed
+  ### A call of the agents' CLI whose token names no chat, or one whose
+  ### agent has ended (SPEC §20).
+  - unauthorized
   - unknown

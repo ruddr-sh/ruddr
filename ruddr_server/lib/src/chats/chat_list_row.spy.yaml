@@ -24,3 +24,11 @@ fields:
   runningCommand: String?
   runningSince: DateTime?
   createdAt: DateTime
+  ### A member's coordinator (Chat.coordinatorChatId), and its name in its
+  ### team (Chat.memberName).
+  coordinatorChatId: int?
+  memberName: String?
+  ### A coordinator's members, the oldest first, ended ones too; empty for
+  ### a chat that started none. Each member has its own row, with its
+  ### status.
+  members: List<TeamMember>?

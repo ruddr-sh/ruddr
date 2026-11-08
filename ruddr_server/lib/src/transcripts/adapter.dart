@@ -17,6 +17,13 @@ abstract interface class TranscriptAdapter {
   /// the queue empty holds, at least one of: a cheap test before [parse].
   /// Empty for an agent whose transcript has no queue.
   List<String> get queueHints;
+
+  /// [items], [parse]d from lines read together (a page's window, newest
+  /// window first, or the lines a live tail got at once), as they are
+  /// drawn. An item a later line tells more of, such as a start's line and
+  /// the member its result names (§20), comes here as it is now, and one
+  /// given before comes again, by its id, once that line is read.
+  List<ChatItem> settle(List<ChatItem> items);
 }
 
 /// The adapter for [kind]'s transcripts.
@@ -34,6 +41,9 @@ final class _NoAdapter implements TranscriptAdapter {
 
   @override
   List<String> get queueHints => const [];
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => items;
 }
 
 /// Decodes [line] as a JSON object, or null.
@@ -71,6 +81,8 @@ ChatItem chatItem({
   bool queued = false,
   String? fromTerminal,
   String? fromName,
+  String? toName,
+  String? result,
 }) => ChatItem(
   id: id,
   kind: kind,
@@ -86,6 +98,8 @@ ChatItem chatItem({
   queued: queued,
   fromTerminal: fromTerminal,
   fromName: fromName,
+  toName: toName,
+  result: result,
   at: at,
 );
 

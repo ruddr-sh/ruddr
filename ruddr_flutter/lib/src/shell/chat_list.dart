@@ -14,11 +14,14 @@ import 'attention.dart';
 import 'chat_avatar.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'team.dart';
 import 'time.dart';
 
 /// Every chat by its latest activity (shell.md, *One list by activity*). A row
 /// glides to its new place as activity reorders the list, and the selection
-/// glides to the row of the chat you open.
+/// glides to the row of the chat you open. A team's members have no rows:
+/// their coordinator's row stands for them, and is the one selected while
+/// one of their chats is open.
 class ChatList extends ConsumerWidget {
   const ChatList({super.key, required this.chats});
 
@@ -36,17 +39,25 @@ class ChatList extends ConsumerWidget {
     );
     final drafted = draft?.chat;
     final selected =
-        drafted ?? chats.where((chat) => chat.id == open).firstOrNull;
+        drafted ??
+        switch (chats.where((chat) => chat.id == open).firstOrNull) {
+          final chat? => listedChatOf(chat, chats),
+          null => null,
+        };
     return GlideColumn(
       gap: Sizes.of(context).rowsGap,
       selected: selected == null ? null : keyOf(selected),
       selection: const RowSelection(),
       children: [
-        for (final chat in byActivity([...chats, ?drafted]))
+        for (final chat in byActivity(listedChats([...chats, ?drafted])))
           ChatRow(
             key: keyOf(chat),
             chat: chat,
             selected: identical(chat, selected),
+            working: [
+              for (final member in membersOf(chat, chats))
+                if (member.state == AgentState.working) member,
+            ],
           ),
       ],
     );
@@ -98,13 +109,22 @@ Color rowRing(BuildContext context, {required bool ground}) {
 }
 
 /// A chat in the list: its avatar, its name with its project muted, when it
-/// last had something new, and its latest message muted. Tapping it opens the
-/// chat.
+/// last had something new, and its latest message muted, with the avatars of
+/// its team's working members under the time (the team state, note 1).
+/// Tapping it opens the chat.
 class ChatRow extends HookConsumerWidget {
-  const ChatRow({super.key, required this.chat, this.selected = false});
+  const ChatRow({
+    super.key,
+    required this.chat,
+    this.selected = false,
+    this.working = const [],
+  });
 
   final Chat chat;
   final bool selected;
+
+  /// Its team's members that are working.
+  final List<Chat> working;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -118,6 +138,7 @@ class ChatRow extends HookConsumerWidget {
       (now) => at == null ? null : whenLabelChanges(at, now),
     );
     final muted = TextStyle(color: palette.ink3);
+    final ring = rowRing(context, ground: hovered.value || selected);
     // A new chat's row is the open chat's already.
     final opens = chat.id != NewChat.id;
     return TouchTarget(
@@ -143,11 +164,7 @@ class ChatRow extends HookConsumerWidget {
             ),
             child: Row(
               children: [
-                ChatAvatar(
-                  chat: chat,
-                  size: sizes.avatar,
-                  ring: rowRing(context, ground: hovered.value || selected),
-                ),
+                ChatAvatar(chat: chat, size: sizes.avatar, ring: ring),
                 SizedBox(width: sizes.rowSpacing),
                 Expanded(
                   // The page's grid: the time takes the room it needs at the
@@ -217,7 +234,15 @@ class ChatRow extends HookConsumerWidget {
                               ),
                             ),
                           ),
-                          const SizedBox.shrink(),
+                          // Its working members (app.css's `.lrow .lm`).
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TeamAvatars(
+                              members: working,
+                              ring: ring,
+                              dimRest: false,
+                            ),
+                          ),
                         ],
                       ),
                     ],

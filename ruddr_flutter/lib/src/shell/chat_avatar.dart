@@ -1,14 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
+import 'team.dart';
 import 'time.dart';
 
 /// A chat's agent as its avatar shows it: in its project's colours, moving
 /// while it works, quiet once it has worked 10 minutes with nothing new and
-/// nothing running, and, with [dot], marked when it needs you or stopped.
+/// nothing running, and, with [dot], marked when it needs you or stopped. A
+/// coordinator's dot speaks for its team too: a member that stopped, or
+/// waits on an Allow?, marks it.
 class ChatAvatar extends HookConsumerWidget {
   const ChatAvatar({
     super.key,
@@ -30,16 +34,21 @@ class ChatAvatar extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = useTime(ref.watch(clockProvider), (_) => chat.quietFrom);
+    final mark = !dot
+        ? null
+        : chat.members.isEmpty
+        ? teamMarkOf(chat, const [])
+        : ref.watch(
+            chatsProvider.select(
+              (chats) =>
+                  teamMarkOf(chat, membersOf(chat, chats.value ?? const [])),
+            ),
+          );
     return Avatar(
       seed: chat.avatarSeed,
       colors: AvatarPalettes.of(chat.project),
       size: size,
-      mark: switch (chat) {
-        _ when !dot => null,
-        Chat(state: AgentState.stopped) => AvatarMark.stop,
-        Chat(approvals: [_, ...]) => AvatarMark.need,
-        _ => null,
-      },
+      mark: mark,
       working: chat.state == AgentState.working,
       quiet: chat.quietAt(now),
       ring: ring,

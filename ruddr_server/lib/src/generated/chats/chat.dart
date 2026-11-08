@@ -30,6 +30,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? launchUnanswered,
     this.role,
     this.roleBody,
+    this.coordinatorChatId,
+    this.memberName,
+    this.tokenHash,
+    this.tokenSecret,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false;
 
@@ -46,6 +50,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? launchUnanswered,
     String? role,
     String? roleBody,
+    int? coordinatorChatId,
+    String? memberName,
+    String? tokenHash,
+    String? tokenSecret,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -72,6 +80,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
             ),
       role: jsonSerialization['role'] as String?,
       roleBody: jsonSerialization['roleBody'] as String?,
+      coordinatorChatId: jsonSerialization['coordinatorChatId'] as int?,
+      memberName: jsonSerialization['memberName'] as String?,
+      tokenHash: jsonSerialization['tokenHash'] as String?,
+      tokenSecret: jsonSerialization['tokenSecret'] as String?,
     );
   }
 
@@ -125,6 +137,24 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// file may change after.
   String? roleBody;
 
+  /// A member's coordinator (SPEC §19, §20): the chat whose token started
+  /// it. Null for a chat no other started.
+  int? coordinatorChatId;
+
+  /// A member's name in its team, its handle there (SPEC §20): `--name`,
+  /// else its role, numbered when taken. Not the chat's name.
+  String? memberName;
+
+  /// The SHA-256, in hex, of the token its latest launch gave its agent in
+  /// RUDDR_TOKEN (SPEC §20): the server keeps no token itself.
+  String? tokenHash;
+
+  /// The secret its launches' tokens are made with and checked against
+  /// (SPEC §20): kept from the row's insert, before its first launch, so a
+  /// token holds on disk before its agent can call, whichever launch hc
+  /// runs. Never sent.
+  String? tokenSecret;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -144,6 +174,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? launchUnanswered,
     String? role,
     String? roleBody,
+    int? coordinatorChatId,
+    String? memberName,
+    String? tokenHash,
+    String? tokenSecret,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -161,6 +195,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'launchUnanswered': launchUnanswered,
       if (role != null) 'role': role,
       if (roleBody != null) 'roleBody': roleBody,
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
+      if (memberName != null) 'memberName': memberName,
+      if (tokenHash != null) 'tokenHash': tokenHash,
+      if (tokenSecret != null) 'tokenSecret': tokenSecret,
     };
   }
 
@@ -179,6 +217,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (sessionId != null) 'sessionId': sessionId,
       'launchUnanswered': launchUnanswered,
       if (role != null) 'role': role,
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
+      if (memberName != null) 'memberName': memberName,
     };
   }
 
@@ -226,6 +266,10 @@ class _ChatImpl extends Chat {
     bool? launchUnanswered,
     String? role,
     String? roleBody,
+    int? coordinatorChatId,
+    String? memberName,
+    String? tokenHash,
+    String? tokenSecret,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -239,6 +283,10 @@ class _ChatImpl extends Chat {
          launchUnanswered: launchUnanswered,
          role: role,
          roleBody: roleBody,
+         coordinatorChatId: coordinatorChatId,
+         memberName: memberName,
+         tokenHash: tokenHash,
+         tokenSecret: tokenSecret,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -258,6 +306,10 @@ class _ChatImpl extends Chat {
     bool? launchUnanswered,
     Object? role = _Undefined,
     Object? roleBody = _Undefined,
+    Object? coordinatorChatId = _Undefined,
+    Object? memberName = _Undefined,
+    Object? tokenHash = _Undefined,
+    Object? tokenSecret = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -272,6 +324,12 @@ class _ChatImpl extends Chat {
       launchUnanswered: launchUnanswered ?? this.launchUnanswered,
       role: role is String? ? role : this.role,
       roleBody: roleBody is String? ? roleBody : this.roleBody,
+      coordinatorChatId: coordinatorChatId is int?
+          ? coordinatorChatId
+          : this.coordinatorChatId,
+      memberName: memberName is String? ? memberName : this.memberName,
+      tokenHash: tokenHash is String? ? tokenHash : this.tokenHash,
+      tokenSecret: tokenSecret is String? ? tokenSecret : this.tokenSecret,
     );
   }
 }
@@ -337,6 +395,26 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.roleBody,
     value,
   );
+
+  _is.ColumnValue<int, int> coordinatorChatId(int? value) => _is.ColumnValue(
+    table.coordinatorChatId,
+    value,
+  );
+
+  _is.ColumnValue<String, String> memberName(String? value) => _is.ColumnValue(
+    table.memberName,
+    value,
+  );
+
+  _is.ColumnValue<String, String> tokenHash(String? value) => _is.ColumnValue(
+    table.tokenHash,
+    value,
+  );
+
+  _is.ColumnValue<String, String> tokenSecret(String? value) => _is.ColumnValue(
+    table.tokenSecret,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -389,6 +467,22 @@ class ChatTable extends _is.Table<int?> {
       'roleBody',
       this,
     );
+    coordinatorChatId = _is.ColumnInt(
+      'coordinatorChatId',
+      this,
+    );
+    memberName = _is.ColumnString(
+      'memberName',
+      this,
+    );
+    tokenHash = _is.ColumnString(
+      'tokenHash',
+      this,
+    );
+    tokenSecret = _is.ColumnString(
+      'tokenSecret',
+      this,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -436,6 +530,24 @@ class ChatTable extends _is.Table<int?> {
   /// file may change after.
   late final _is.ColumnString roleBody;
 
+  /// A member's coordinator (SPEC §19, §20): the chat whose token started
+  /// it. Null for a chat no other started.
+  late final _is.ColumnInt coordinatorChatId;
+
+  /// A member's name in its team, its handle there (SPEC §20): `--name`,
+  /// else its role, numbered when taken. Not the chat's name.
+  late final _is.ColumnString memberName;
+
+  /// The SHA-256, in hex, of the token its latest launch gave its agent in
+  /// RUDDR_TOKEN (SPEC §20): the server keeps no token itself.
+  late final _is.ColumnString tokenHash;
+
+  /// The secret its launches' tokens are made with and checked against
+  /// (SPEC §20): kept from the row's insert, before its first launch, so a
+  /// token holds on disk before its agent can call, whichever launch hc
+  /// runs. Never sent.
+  late final _is.ColumnString tokenSecret;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -450,6 +562,10 @@ class ChatTable extends _is.Table<int?> {
     launchUnanswered,
     role,
     roleBody,
+    coordinatorChatId,
+    memberName,
+    tokenHash,
+    tokenSecret,
   ];
 }
 

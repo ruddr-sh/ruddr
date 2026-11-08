@@ -12,6 +12,7 @@ import '../hc/gateway.dart';
 import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import '../roles/roles.dart';
+import '../team/tokens.dart';
 import 'agent_views.dart';
 import 'launch_recipe.dart';
 import 'outside_sessions.dart';
@@ -100,6 +101,7 @@ final class AgentService {
   final DateTime Function() _now;
   final void Function(String message) _log;
   final _random = Random();
+  final _secure = Random.secure();
   final _chats = <int, Chat>{};
   final _views = <String, AgentView>{};
   final _fleet = StreamController<FleetEvent>.broadcast(sync: true);
@@ -141,6 +143,9 @@ final class AgentService {
   /// Each chat's end while it is written to its row.
   final _endWrites = <int, Future<void>>{};
 
+  /// The handle of each chat secret's tokens, as worked out.
+  final _handles = <String, String>{};
+
   /// Each terminal's session as this server first saw it report it, and
   /// in what order: which of two had a session first (§8.5).
   final _sessionSeen = <String, ({String session, int at, int seq})>{};
@@ -166,10 +171,30 @@ final class AgentService {
   bool get isLoaded => _isLoaded;
 
   /// Loads the chat rows and starts following hc.
+  ///
+  /// A row from before the tokens' secrets gets one, written before anything
+  /// launches, so that every launch's token holds on disk before its agent
+  /// can call (§20).
   Future<void> start() async {
     final List<Chat> chats;
     try {
-      chats = await withSession((session) => Chat.db.find(session));
+      final rows = await withSession((session) => Chat.db.find(session));
+      final secretless = [
+        for (final chat in rows)
+          if (chat.tokenSecret == null)
+            chat.copyWith(tokenSecret: newTokenSecret(_secure)),
+      ];
+      if (secretless.isNotEmpty) {
+        await withSession((session) async {
+          await Chat.db.update(
+            session,
+            secretless,
+            columns: (t) => [t.tokenSecret],
+          );
+        });
+      }
+      // A secretless row's own after it, with its secret.
+      chats = [...rows, ...secretless];
     } on Object catch (error, stack) {
       if (!_loaded.isCompleted) _loaded.completeError(error, stack);
       rethrow;
@@ -243,6 +268,20 @@ final class AgentService {
 
   /// Every chat row of this server, by id.
   Map<int, Chat> get chats => Map.unmodifiable(_chats);
+
+  /// The chat [token] was made for, one of its launches' (§20), or null
+  /// when it is no token of this server's chats.
+  Chat? chatOfToken(String token) {
+    final handle = handleOfToken(token);
+    if (handle == null) return null;
+    for (final chat in _chats.values) {
+      final secret = chat.tokenSecret;
+      if (secret == null) continue;
+      final known = _handles[secret] ??= tokenHandleOf(secret);
+      if (known == handle && isTokenOf(token, secret)) return chat;
+    }
+    return null;
+  }
 
   /// The chat whose agent ran in hc terminal [terminal] at [at], or null
   /// when that terminal wasn't one of the app's (SPEC §9.4): the chat its
@@ -376,9 +415,24 @@ final class AgentService {
     return BringInResult(outcome: outcome, agent: agent);
   }
 
+  /// Starts [request]'s agent as a member of [coordinatorChatId]'s team,
+  /// named [name] there (SPEC §19, §20): a child of the coordinator's
+  /// terminal, [parent], that outlives it, and of which hc types no notes
+  /// into it. Otherwise as [launch], whose refusals it shares.
+  Future<AgentView> launchMember(
+    LaunchRequest request, {
+    required int coordinatorChatId,
+    required String name,
+    required String parent,
+  }) async => (await _launch(
+    request,
+    member: (coordinatorChatId: coordinatorChatId, name: name, parent: parent),
+  )).agent;
+
   Future<({BringInOutcome outcome, AgentView agent})> _launch(
-    LaunchRequest request,
-  ) async {
+    LaunchRequest request, {
+    _Member? member,
+  }) async {
     await _readBoth();
     if (request.kind == AgentKind.unknown) {
       throw AgentException(
@@ -429,6 +483,10 @@ final class AgentService {
         break;
     }
     final fresh = coming as _Coming?;
+    // Its agent's calls of the agents' CLI carry a token made with the
+    // chat's secret, which the row keeps from here; and the token's hash.
+    final secret = newTokenSecret(_secure);
+    final token = newToken(_secure, secret);
     final Chat chat;
     try {
       chat = await withSession(
@@ -447,6 +505,10 @@ final class AgentService {
             sessionId: session,
             role: roleName,
             roleBody: roleBody,
+            coordinatorChatId: member?.coordinatorChatId,
+            memberName: member?.name,
+            tokenHash: tokenHashOf(token),
+            tokenSecret: secret,
           ),
         ),
       );
@@ -475,6 +537,7 @@ final class AgentService {
       effort: _given(request.effort) ?? (onRoleAgent ? role.role.effort : null),
       session: session,
       instructions: chat.roleBody,
+      token: token,
     );
     // The first task goes in once the agent is ready, not in argv (§8.3).
     if (request.task case final task? when task.isNotEmpty) {
@@ -524,6 +587,9 @@ final class AgentService {
         cwd: cwd,
         env: recipe.env,
         labels: recipe.labels,
+        parent: member?.parent,
+        outliveParent: member != null,
+        noNotify: member != null,
         timeout: runTimeout,
       );
     } on Object catch (error) {
@@ -600,6 +666,11 @@ final class AgentService {
     }
     _chats[chatId] = _chats[chatId]!.copyWith(launchUnanswered: unanswered);
   }
+
+  /// Waits for the chat rows and hc's first snapshot, as a launch does:
+  /// what a call of the agents' CLI reads its caller and team from (§20).
+  /// Throws [AgentException] `unavailable` as [launch] does.
+  Future<void> untilRead() => _readBoth();
 
   /// Waits for what tells who holds a session (§8.5): the chat rows, and
   /// hc's first snapshot, whose labels a terminal got while the server was
@@ -798,6 +869,15 @@ final class AgentService {
       'chat $chatId\'s launch of session $session had no answer and hc shows '
       'nothing of it: launching it again',
     );
+    // A token of its own, made with the secret the row has kept since its
+    // insert or its load, so it holds on disk before its agent can call,
+    // with nothing awaited; the first launch's holds as well, should hc run
+    // that one after all (§20). Only the latest's hash goes on the row: with
+    // the revival, or once hc's answer is lost. A refusal puts the first
+    // launch's back, since that launch may still run.
+    final token = newToken(_secure, _chats[chatId]!.tokenSecret!);
+    final firstToken = _chats[chatId]!.tokenHash;
+    _chats[chatId] = _chats[chatId]!.copyWith(tokenHash: tokenHashOf(token));
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,
@@ -807,6 +887,7 @@ final class AgentService {
       session: session,
       // Its role's body as it was first launched with it (§19).
       instructions: chat.roleBody,
+      token: token,
     );
     // The terminals whose end the server sees until the revival is
     // written: the chat has no terminal then, so their end ends nothing. A
@@ -848,7 +929,23 @@ final class AgentService {
     } on Object catch (error) {
       unawaited(ends.cancel());
       _launching.remove(chatId);
-      if (_refused(error)) throw _agentError(error) ?? error;
+      if (_refused(error)) {
+        if (_chats[chatId] case final now?) {
+          _chats[chatId] = now.copyWith(tokenHash: firstToken);
+        }
+        throw _agentError(error) ?? error;
+      }
+      try {
+        await withSession(
+          (db) => Chat.db.updateRow(
+            db,
+            _chats[chatId]!,
+            columns: (t) => [t.tokenHash],
+          ),
+        );
+      } on Object catch (writeError) {
+        _log('could not record chat $chatId\'s new token: $writeError');
+      }
       return _lost(chatId, error);
     }
     // The reply names it even when every event of it was missed.
@@ -871,7 +968,12 @@ final class AgentService {
         (db) => Chat.db.updateRow(
           db,
           revived,
-          columns: (t) => [t.hcAddress, t.launchUnanswered, t.endedAt],
+          columns: (t) => [
+            t.hcAddress,
+            t.launchUnanswered,
+            t.endedAt,
+            t.tokenHash,
+          ],
         ),
       );
     } finally {
@@ -1246,10 +1348,11 @@ final class AgentService {
     String agentId,
     String text, {
     bool interrupt = false,
+    String? caller,
   }) async {
     _agent(agentId);
     if (interrupt) await _hc(() => gateway.interrupt(agentId));
-    await _hc(() => gateway.send(agentId, text));
+    await _hc(() => gateway.send(agentId, text, caller: caller));
   }
 
   /// The agent's screen as text, and when it was read, for the screen view
@@ -1831,6 +1934,10 @@ final class AgentService {
 }
 
 /// What a bring-in comes to (§8.5).
+/// A member's place in its team (§19, §20): its coordinator's chat, its
+/// name there, and the coordinator's terminal it runs as a child of.
+typedef _Member = ({int coordinatorChatId, String name, String parent});
+
 sealed class _BringIn {}
 
 /// A session no chat holds, coming in to a new chat: its transcript, and

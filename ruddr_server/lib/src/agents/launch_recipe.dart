@@ -12,8 +12,9 @@ final class LaunchRecipe {
   /// The recipe for [kind] in chat [chatId], with the hook scripts in
   /// [hooksDirectory] (an absolute path), its [model] and [effort], and
   /// the [session] it resumes (§8.5): a Claude session id or a Codex thread
-  /// id, and the [instructions] it gets as its own (§19), a role's body:
-  /// Claude's appended system prompt, Codex's developer instructions.
+  /// id, the [instructions] it gets as its own (§19), a role's body:
+  /// Claude's appended system prompt, Codex's developer instructions, and
+  /// the [token] its calls of the agents' CLI carry, in RUDDR_TOKEN (§20).
   /// Throws [ArgumentError] for an unknown kind.
   ///
   /// A launch's first task isn't in argv: it is typed once the agent is
@@ -27,6 +28,7 @@ final class LaunchRecipe {
     String? effort,
     String? session,
     String? instructions,
+    String? token,
   }) {
     final program = switch (kind) {
       AgentKind.claude => [
@@ -55,7 +57,11 @@ final class LaunchRecipe {
     };
     return LaunchRecipe(
       argv: [...loginShell, ...program],
-      env: {'RUDDR_AGENT': '1', 'RUDDR_HOOKS': hooksDirectory},
+      env: {
+        'RUDDR_AGENT': '1',
+        'RUDDR_HOOKS': hooksDirectory,
+        'RUDDR_TOKEN': ?token,
+      },
       labels: {
         'app': 'ruddr',
         'ruddr.agent': kind.name,

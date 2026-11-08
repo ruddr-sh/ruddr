@@ -35,6 +35,10 @@ enum AgentErrorKind implements _isc.SerializableModel {
 
   /// hc refused for another reason, given in the message.
   failed,
+
+  /// A call of the agents' CLI whose token names no chat, or one whose
+  /// agent has ended (SPEC §20).
+  unauthorized,
   unknown;
 
   static AgentErrorKind fromJson(String name) {
@@ -53,6 +57,8 @@ enum AgentErrorKind implements _isc.SerializableModel {
         return AgentErrorKind.running;
       case 'failed':
         return AgentErrorKind.failed;
+      case 'unauthorized':
+        return AgentErrorKind.unauthorized;
       case 'unknown':
         return AgentErrorKind.unknown;
       default:

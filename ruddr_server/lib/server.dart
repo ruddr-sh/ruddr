@@ -16,6 +16,7 @@ import 'src/hc/socket_path.dart';
 import 'src/loopback.dart';
 import 'src/roles/roles.dart';
 import 'src/services.dart';
+import 'src/team/team_service.dart';
 import 'src/transcripts/transcript_service.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
@@ -72,11 +73,13 @@ Future<Serverpod> run(List<String> args) async {
           ),
     log: (message) => stderr.writeln('agents: $message'),
   );
+  final team = RuddrServices.team = TeamService(agents: agents);
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
     withSession: withSession,
     chatOf: agents.chat,
     senderChat: agents.chatAt,
+    teamTarget: team.lineTarget,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   final approvals = RuddrServices.approvals = ApprovalService(

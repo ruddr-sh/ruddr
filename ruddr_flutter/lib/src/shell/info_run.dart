@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart';
 import '../model/thread.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -15,6 +19,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/touch_target.dart';
+import 'open_chat.dart';
 
 /// How many lines a run shows while open, or while its lines arrive.
 const passingLines = 4;
@@ -30,15 +35,15 @@ class InfoRun extends StatefulWidget {
   const InfoRun({
     super.key,
     required this.run,
-    required this.project,
+    required this.chat,
     this.live = false,
   });
 
   final Run run;
 
-  /// The project of the chat it is in, whose colours draw the face of an
-  /// agent the app didn't start.
-  final String project;
+  /// The chat it is in, whose project's colours draw the face of an agent
+  /// the app didn't start.
+  final Chat chat;
 
   /// Whether its lines are arriving: it ends the thread while the agent
   /// works.
@@ -136,7 +141,7 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
                 InfoLine(
                   key: ValueKey(line.id),
                   item: line,
-                  project: widget.project,
+                  chat: widget.chat,
                   resting: resting,
                   passing: widget.live,
                 ),
@@ -247,21 +252,27 @@ class _Dots extends CustomPainter {
 /// to show opens them under it. A message from another agent leads with the
 /// sender's face and the message's way in, From, the sender and its first
 /// words, and opens the whole message under it (shell.md, *Messages from
-/// other agents*).
+/// other agents*). What the agent did with its team leads the same way
+/// (the shell page's team state): Started and the member, which opens the
+/// member's chat in place; To, the member and the message's first words,
+/// with the way out, opening the whole message; or Made worktree and its
+/// branch, which copies the worktree's path, with Copy the path as its tip
+/// on the desktop. A call the agents' CLI refused says Not and why, and
+/// opens the whole message it carried.
 class InfoLine extends ConsumerStatefulWidget {
   const InfoLine({
     super.key,
     required this.item,
-    required this.project,
+    required this.chat,
     this.resting = false,
     this.passing = false,
   });
 
   final ThreadItem item;
 
-  /// The project of the chat it is in, whose colours draw the face of an
-  /// agent the app didn't start.
-  final String project;
+  /// The chat it is in, whose project's colours draw the face of an agent
+  /// the app didn't start.
+  final Chat chat;
 
   /// Whether it stands for its whole run, which it opens: a chevron takes
   /// its icon's place, and what it opened folds away.
@@ -290,20 +301,75 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    // What opens under it: a thinking's words, or another agent's message.
+    // What opens under it: a thinking's words, another agent's message, a
+    // message this one sent, or what a refused call carried.
     final words = switch (item) {
       Thinking(:final text) ||
-      FromAgent(:final text) when text.trim().isNotEmpty => text.trim(),
+      FromAgent(:final text) ||
+      TeamCall(kind: TeamCallKind.sent, :final text) ||
+      TeamCall(
+        refusal: _?,
+        :final text,
+      ) when text.trim().isNotEmpty => text.trim(),
       _ => null,
     };
     final line = switch (item) {
       FromAgent() => _fromLine(item),
+      TeamCall() => _teamLine(item),
       _ => InfoLineRow(
         glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(item),
         what: _whatOf(item),
         detail: _detailOf(item),
       ),
     };
+    // A member's start opens its chat in place, once the server tells which.
+    final started = switch (item) {
+      TeamCall(kind: TeamCallKind.started, refusal: null, :final toChat?) =>
+        toChat,
+      _ => null,
+    };
+    if (started != null && words == null) {
+      final opens = !widget.resting && !widget.passing;
+      return TouchTarget(
+        active: opens,
+        child: MouseRegion(
+          cursor: opens ? SystemMouseCursors.click : MouseCursor.defer,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: opens
+                ? () => ref.read(openChatIdProvider.notifier).open(started)
+                : null,
+            child: line,
+          ),
+        ),
+      );
+    }
+    // A worktree's line copies its path, which you open where you like, as
+    // Copy hc attach copies its command (the owner, 2026-11-08).
+    final path = switch (item) {
+      TeamCall(kind: TeamCallKind.worktree, refusal: null, :final path?) =>
+        path,
+      _ => null,
+    };
+    if (path != null) {
+      final copies = !widget.resting && !widget.passing;
+      final copying = TouchTarget(
+        active: copies,
+        child: MouseRegion(
+          cursor: copies ? SystemMouseCursors.click : MouseCursor.defer,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: copies
+                ? () => unawaited(Clipboard.setData(ClipboardData(text: path)))
+                : null,
+            child: line,
+          ),
+        ),
+      );
+      return copies && FormFactor.of(context) != FormFactor.phone
+          ? Tooltip(message: 'Copy the path', child: copying)
+          : copying;
+    }
     if (words == null) return line;
     // A resting line's tap opens its run, and a passing line's does nothing.
     // Either keeps its fold, so that what it opened folds away in place.
@@ -336,30 +402,88 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     );
   }
 
+  /// The chat [chat], as the rail's rows have it, or null.
+  Chat? _chatOf(ChatId? chat) => switch (chat) {
+    final chat? => ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+      ),
+    ),
+    null => null,
+  };
+
   /// [item]'s line: the sender as the app knows it, the chat whose agent sent
-  /// it, by its name and face, or else the agent by its hc name, or its
+  /// it, by its face and the name its team gives it (`coordinator` for this
+  /// chat's coordinator) or its own, or else the agent by its hc name, or its
   /// terminal, with a face drawn from that in this chat's project's colours.
   /// A resting line keeps the face after its chevron.
   Widget _fromLine(FromAgent item) {
-    final sender = switch (item.chat) {
-      final chat? => ref.watch(
-        chatsProvider.select(
-          (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
-        ),
-      ),
-      null => null,
+    final sender = _chatOf(item.chat);
+    final name = switch (sender) {
+      Chat(:final id) when id == widget.chat.coordinator => 'coordinator',
+      Chat(memberName: final team?) => team,
+      final sender? => sender.name,
+      null => item.name ?? item.terminal,
     };
-    final name = sender?.name ?? item.name ?? item.terminal;
     final text = item.text.trim();
     return InfoLineRow(
       glyph: widget.resting ? Glyphs.chevronRight : null,
       face: _Face(
         seed: sender?.avatarSeed ?? item.name ?? item.terminal,
-        colors: AvatarPalettes.of(sender?.project ?? widget.project),
+        colors: AvatarPalettes.of(sender?.project ?? widget.chat.project),
         way: Glyphs.messageIn,
       ),
       what: 'From $name',
       detail: text.isEmpty ? null : InfoDetail.quote(text.split('\n').first),
+    );
+  }
+
+  /// [item]'s line, led by the face of the member it names, as the rail's
+  /// rows have it, or one drawn from its name: Started and the member, its
+  /// vendor and the task's first line; To and the member, with the message's
+  /// way out, and its first words; Made worktree and the branch, under the
+  /// branch's icon. A refused call says Not, what it would have done and
+  /// why. A resting line keeps its face after its chevron.
+  Widget _teamLine(TeamCall item) {
+    final member = _chatOf(item.toChat);
+    final name = item.toName ?? member?.memberName ?? '';
+    final first = item.text.trim().split('\n').first;
+    final reason = item.reason;
+    final face = item.kind == TeamCallKind.worktree
+        ? null
+        : _Face(
+            seed: member?.avatarSeed ?? name,
+            colors: AvatarPalettes.of(member?.project ?? widget.chat.project),
+            way: item.kind == TeamCallKind.sent ? Glyphs.messageOut : null,
+          );
+    return InfoLineRow(
+      glyph: widget.resting
+          ? Glyphs.chevronRight
+          : face == null
+          ? Glyphs.branch
+          : null,
+      face: face,
+      what: switch ((item.kind, reason)) {
+        (TeamCallKind.started, null) => 'Started $name',
+        (TeamCallKind.started, _?) => 'Not started: $name',
+        (TeamCallKind.sent, null) => 'To $name',
+        (TeamCallKind.sent, _?) => 'Not sent: $name',
+        (TeamCallKind.worktree, null) => 'Made worktree',
+        (TeamCallKind.worktree, _?) => 'Not made: worktree',
+      },
+      detail: switch ((item.kind, reason)) {
+        (_, final reason?) => InfoDetail.plain(reason),
+        (TeamCallKind.started, null) => InfoDetail.plain(
+          [?member?.kind.label, if (first.isNotEmpty) first].join(' · '),
+        ),
+        (TeamCallKind.sent, null) when first.isNotEmpty => InfoDetail.quote(
+          first,
+        ),
+        (TeamCallKind.worktree, null) when first.isNotEmpty => InfoDetail.code(
+          first,
+        ),
+        _ => null,
+      },
     );
   }
 
@@ -380,6 +504,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Compaction() => 'Compacted',
     // [_fromLine] draws its line, by the sender as the app knows it.
     FromAgent(:final name, :final terminal) => 'From ${name ?? terminal}',
+    // [_teamLine] draws its line, by the member as its team names it.
+    TeamCall() => '',
     YourMessage(:final text) || AgentMessage(:final text) => text,
     // Never in a run: each is a piece of its own.
     Asked() => 'Allow? sent to you',
@@ -402,37 +528,43 @@ class _InfoLineState extends ConsumerState<InfoLine> {
 /// app.css puts it, since the line's fold holds the line alone and would cut
 /// it.
 class _Face extends StatelessWidget {
-  const _Face({required this.seed, required this.colors, required this.way});
+  const _Face({required this.seed, required this.colors, this.way});
 
   final String seed;
   final List<Color> colors;
-  final GlyphData way;
+
+  /// The message's way on it, in or out; none on a start's face.
+  final GlyphData? way;
 
   static const _size = 14.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final way = this.way;
     return SizedBox.square(
       dimension: _size,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           Avatar(seed: seed, colors: colors, size: _size, ring: palette.page),
-          Positioned(
-            right: -4,
-            bottom: -(FontSizes.s * InfoLineRow.height - _size) / 2,
-            width: 9,
-            height: 9,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: palette.ink3,
-                shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: palette.page, spreadRadius: 1.5)],
+          if (way != null)
+            Positioned(
+              right: -4,
+              bottom: -(FontSizes.s * InfoLineRow.height - _size) / 2,
+              width: 9,
+              height: 9,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.ink3,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(color: palette.page, spreadRadius: 1.5),
+                  ],
+                ),
+                child: Center(child: Glyph(way, size: 7, color: palette.page)),
               ),
-              child: Center(child: Glyph(way, size: 7, color: palette.page)),
             ),
-          ),
         ],
       ),
     );

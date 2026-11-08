@@ -120,6 +120,9 @@ class Chat {
     this.status,
     this.since,
     this.attention,
+    this.coordinator,
+    this.memberName,
+    this.members = const [],
   });
 
   /// How long a working agent goes without anything new, and with nothing
@@ -187,6 +190,18 @@ class Chat {
   /// Allow? answers, such as a stop (SPEC §8.3).
   final String? attention;
 
+  /// The chat of its coordinator, when its agent is a member of a team
+  /// (SPEC §19): its chat opens in place of the coordinator's, with Back.
+  final ChatId? coordinator;
+
+  /// Its name in its team, when it is a member: `--name`, else its role,
+  /// numbered when taken (SPEC §20).
+  final String? memberName;
+
+  /// Its members, when it is a coordinator, the oldest first, ended ones
+  /// too.
+  final List<Member> members;
+
   /// Whether its agent's stop needs you on its own: it stopped, and not at
   /// Claude's own dialog, whose Allow? stands for the stop it caused.
   bool get stopNeedsYou =>
@@ -239,6 +254,9 @@ class Chat {
     status: status ?? this.status,
     since: since,
     attention: attention,
+    coordinator: coordinator,
+    memberName: memberName,
+    members: members,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -258,7 +276,30 @@ class Chat {
     kind: kind,
     agentId: agentId,
     word: 'working',
+    coordinator: coordinator,
+    memberName: memberName,
+    members: members,
   );
+}
+
+/// One member of a coordinator's team (SPEC §19, §20): its chat, and its name
+/// in the team.
+@immutable
+class Member {
+  const Member({required this.chat, required this.name});
+
+  final ChatId chat;
+  final String name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Member && other.chat == chat && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(chat, name);
+
+  @override
+  String toString() => 'Member(${chat.value}, $name)';
 }
 
 /// [chats] by their latest activity, the latest first (shell.md, *One list by

@@ -32,6 +32,9 @@ abstract class ChatItem
     this.fromTerminal,
     this.fromName,
     this.fromChatId,
+    this.toName,
+    this.toChatId,
+    this.result,
     required this.at,
   });
 
@@ -51,6 +54,9 @@ abstract class ChatItem
     String? fromTerminal,
     String? fromName,
     int? fromChatId,
+    String? toName,
+    int? toChatId,
+    String? result,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -73,6 +79,9 @@ abstract class ChatItem
       fromTerminal: jsonSerialization['fromTerminal'] as String?,
       fromName: jsonSerialization['fromName'] as String?,
       fromChatId: jsonSerialization['fromChatId'] as int?,
+      toName: jsonSerialization['toName'] as String?,
+      toChatId: jsonSerialization['toChatId'] as int?,
+      result: jsonSerialization['result'] as String?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -122,6 +131,20 @@ abstract class ChatItem
   /// app's.
   int? fromChatId;
 
+  /// A team line ([ChatItemKind.startedAgent], [ChatItemKind.toAgent]):
+  /// the member it names as the call typed it (`--name` or the role for a
+  /// start; `coordinator` for a member's coordinator).
+  String? toName;
+
+  /// The chat of the member [toName] named when the call ran, when the
+  /// server can tell: the one that start made, or the one a send reached.
+  int? toChatId;
+
+  /// A team line's result, the line the agents' CLI printed, when the same
+  /// transcript line holds it (Codex). Claude's comes as the toolResult
+  /// with the line's toolCallId.
+  String? result;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -143,6 +166,9 @@ abstract class ChatItem
     String? fromTerminal,
     String? fromName,
     int? fromChatId,
+    String? toName,
+    int? toChatId,
+    String? result,
     DateTime? at,
   });
   @override
@@ -164,6 +190,9 @@ abstract class ChatItem
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
       if (fromName != null) 'fromName': fromName,
       if (fromChatId != null) 'fromChatId': fromChatId,
+      if (toName != null) 'toName': toName,
+      if (toChatId != null) 'toChatId': toChatId,
+      if (result != null) 'result': result,
       'at': at.toJson(),
     };
   }
@@ -187,6 +216,9 @@ abstract class ChatItem
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
       if (fromName != null) 'fromName': fromName,
       if (fromChatId != null) 'fromChatId': fromChatId,
+      if (toName != null) 'toName': toName,
+      if (toChatId != null) 'toChatId': toChatId,
+      if (result != null) 'result': result,
       'at': at.toJson(),
     };
   }
@@ -216,6 +248,9 @@ class _ChatItemImpl extends ChatItem {
     String? fromTerminal,
     String? fromName,
     int? fromChatId,
+    String? toName,
+    int? toChatId,
+    String? result,
     required DateTime at,
   }) : super._(
          id: id,
@@ -233,6 +268,9 @@ class _ChatItemImpl extends ChatItem {
          fromTerminal: fromTerminal,
          fromName: fromName,
          fromChatId: fromChatId,
+         toName: toName,
+         toChatId: toChatId,
+         result: result,
          at: at,
        );
 
@@ -256,6 +294,9 @@ class _ChatItemImpl extends ChatItem {
     Object? fromTerminal = _Undefined,
     Object? fromName = _Undefined,
     Object? fromChatId = _Undefined,
+    Object? toName = _Undefined,
+    Object? toChatId = _Undefined,
+    Object? result = _Undefined,
     DateTime? at,
   }) {
     return ChatItem(
@@ -276,6 +317,9 @@ class _ChatItemImpl extends ChatItem {
       fromTerminal: fromTerminal is String? ? fromTerminal : this.fromTerminal,
       fromName: fromName is String? ? fromName : this.fromName,
       fromChatId: fromChatId is int? ? fromChatId : this.fromChatId,
+      toName: toName is String? ? toName : this.toName,
+      toChatId: toChatId is int? ? toChatId : this.toChatId,
+      result: result is String? ? result : this.result,
       at: at ?? this.at,
     );
   }

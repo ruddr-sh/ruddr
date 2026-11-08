@@ -127,6 +127,99 @@ final class FromAgent extends ThreadItem {
   final ChatId? chat;
 }
 
+/// What the agent did through the agents' CLI (SPEC §20; the shell page's
+/// team state), drawn as one information line in place of its tool call: a
+/// member it started, a message it sent one of its team, or a worktree it
+/// made.
+final class TeamCall extends ThreadItem {
+  const TeamCall({
+    required super.id,
+    required super.at,
+    required this.kind,
+    required this.text,
+    this.callId,
+    this.toName,
+    this.toChat,
+    this.refusal,
+    this.path,
+  });
+
+  final TeamCallKind kind;
+
+  /// The id of its tool call, which its result names.
+  final String? callId;
+
+  /// The task a start pipes in, the message a send does, or the branch of a
+  /// worktree.
+  final String text;
+
+  /// The member it names, as the call typed it: `coordinator` for a member's
+  /// coordinator.
+  final String? toName;
+
+  /// The chat of the member it started or reached, once the server can tell.
+  final ChatId? toChat;
+
+  /// What the agents' CLI printed as it didn't do it, such as `refused: no
+  /// role designer` or `not sent: …`; null while it did, or hasn't said.
+  final String? refusal;
+
+  /// Where the worktree it made is, as the agents' CLI printed it; null for
+  /// another call, or until the CLI says.
+  final String? path;
+
+  /// It with what the agents' CLI answered it: whether it refused it, and
+  /// where a worktree it made is.
+  TeamCall answered({String? refusal, String? path}) => TeamCall(
+    id: id,
+    at: at,
+    kind: kind,
+    text: text,
+    callId: callId,
+    toName: toName,
+    toChat: toChat,
+    refusal: this.refusal ?? refusal,
+    path: this.path ?? (kind == TeamCallKind.worktree ? path : null),
+  );
+
+  /// Why the agents' CLI didn't do it, after what it printed first.
+  String? get reason => switch (refusal) {
+    final refusal? => switch (refusal.indexOf(': ')) {
+      final colon when colon >= 0 => refusal.substring(colon + 2).trim(),
+      _ => refusal,
+    },
+    null => null,
+  };
+}
+
+/// What the agents' CLI answered a call with, as its result printed it: what
+/// refused it, and where the worktree is that it made.
+typedef CliAnswer = ({String? refusal, String? path});
+
+/// [item] with what the agents' CLI answered it, if it is a team line whose
+/// call [answers] has, by the call's id; else [item] itself, as when the
+/// line has that answer already.
+ThreadItem answeredBy(ThreadItem item, Map<String, CliAnswer> answers) {
+  if (item is! TeamCall) return item;
+  final answer = answers[item.callId];
+  if (answer == null) return item;
+  final told = item.answered(refusal: answer.refusal, path: answer.path);
+  return told.refusal == item.refusal && told.path == item.path ? item : told;
+}
+
+/// What an agent's call of the agents' CLI does.
+enum TeamCallKind {
+  /// It starts a member: `ruddr agent start`.
+  started,
+
+  /// It sends a member, or a member's coordinator, a message: `ruddr agent
+  /// send`.
+  sent,
+
+  /// It makes a worktree beside the repository: `ruddr worktree add`.
+  worktree,
+}
+
 /// An artifact the agent published. Opening it comes with the side panel.
 final class Artifact extends ThreadItem {
   const Artifact({required super.id, required super.at, required this.title});
@@ -187,6 +280,7 @@ final class Stopped extends ThreadItem {
 class ThreadChange {
   const ThreadChange({
     this.items = const [],
+    this.answers = const {},
     this.gone = const [],
     this.resync = false,
     this.reread = false,
@@ -196,6 +290,11 @@ class ThreadChange {
 
   /// Each new item, and each item that changed, oldest first.
   final List<ThreadItem> items;
+
+  /// What the agents' CLI answered calls with in the change's results, by
+  /// the call's id: each team line of those calls takes its answer, the
+  /// thread's and those that come later.
+  final Map<String, CliAnswer> answers;
 
   /// The ids of the items that went: queued messages the agent took.
   final List<String> gone;
@@ -233,13 +332,18 @@ class HistoryExpiry {
 /// A page of a chat's thread (SPEC §9.2).
 @immutable
 class ThreadPage {
-  const ThreadPage({required this.items, this.before});
+  const ThreadPage({required this.items, this.before, this.answers = const {}});
 
   /// Its items, the oldest first.
   final List<ThreadItem> items;
 
   /// Where the page before it ends, or null at the chat's start.
   final String? before;
+
+  /// What the agents' CLI answered calls with in its results, by the call's
+  /// id. Its own team lines have theirs already; a call on a page before it,
+  /// or one the stream brought, takes its answer from here.
+  final Map<String, CliAnswer> answers;
 }
 
 /// What the thread draws as one piece: a bubble, a run of information lines,
@@ -274,8 +378,8 @@ final class Bubble extends ThreadEntry {
 }
 
 /// Information lines one after another: the agent's calls, its thinking,
-/// its program's notices and what other agents send it (shell.md,
-/// *Information lines pass by*).
+/// its program's notices, what other agents send it and what it does with
+/// its team (shell.md, *Information lines pass by*).
 final class Run extends ThreadEntry {
   const Run(this.lines);
 
@@ -340,7 +444,8 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items) {
           Notice() ||
           TooLarge() ||
           Artifact() ||
-          FromAgent():
+          FromAgent() ||
+          TeamCall():
         if (last is Run) {
           entries.last = Run([...last.lines, item]);
         } else {

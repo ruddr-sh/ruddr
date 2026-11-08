@@ -1,0 +1,333 @@
+import '../agents/agent_service.dart';
+import '../generated/protocol.dart';
+import '../roles/roles.dart';
+import 'worktrees.dart';
+
+/// The agents' team, as the agents' CLI drives it (SPEC §19, §20): a
+/// coordinator starts members in roles, messages them and stops them, and
+/// a member messages its coordinator and its siblings.
+///
+/// The caller is the chat whose token a call carries, while its agent is
+/// live. A member's coordinator is the chat whose token started it, and
+/// teams are one level: a member starts none. Names resolve in the
+/// caller's team.
+final class TeamService {
+  TeamService({required this.agents, Worktrees? worktrees})
+    : worktrees = worktrees ?? Worktrees();
+
+  final AgentService agents;
+  final Worktrees worktrees;
+
+  /// The name a member gives its coordinator.
+  static const coordinator = 'coordinator';
+
+  /// The names starts are taking now, by coordinator chat: a start still
+  /// pending holds its name (§20, Names).
+  final _starting = <int, Set<String>>{};
+
+  /// Starts a member of the caller's team, as [startMember] does, and
+  /// returns its name.
+  Future<String> start(
+    String token, {
+    required String role,
+    required String task,
+    String? name,
+    String? worktree,
+  }) async => (await startMember(
+    token,
+    role: role,
+    task: task,
+    name: name,
+    worktree: worktree,
+  )).name;
+
+  /// Starts a member of the caller's team in [role], on the role's agent
+  /// with its model and effort, with [task] as its first message, in the
+  /// caller's folder or in the worktree of [worktree]. Its name is [name],
+  /// else the role, numbered when taken (`implementer-2`). Returns it, and
+  /// the member's chat.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a member as caller, no task, a name that isn't an
+  /// hc name, `coordinator`, a name taken in the team, a role there's none
+  /// of, or a branch [Worktrees.add] refuses; and what a launch throws.
+  Future<({String name, int chatId})> startMember(
+    String token, {
+    required String role,
+    required String task,
+    String? name,
+    String? worktree,
+  }) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('a member starts no members: ask your coordinator');
+    }
+    if (task.trim().isEmpty) {
+      throw _invalid('pipe in the task: agent start $role <<\'MD\' … MD');
+    }
+    if (name != null) _checkName(name);
+    final team = caller.chat.id!;
+    // From here to the reservation nothing is awaited: two starts with
+    // one name make one member.
+    final taken = _takenIn(team);
+    final String chosen;
+    if (name != null) {
+      if (taken.contains(name)) {
+        throw _invalid('$name is taken in your team: name another');
+      }
+      chosen = name;
+    } else {
+      chosen = _numbered(role, taken);
+    }
+    final starting = _starting[team] ??= {};
+    starting.add(chosen);
+    try {
+      final roles = agents.roles;
+      if (roles == null) throw _invalid('this server keeps no roles');
+      final file = await roles.read(role);
+      final cwd = worktree == null
+          ? caller.chat.cwd
+          : await worktrees.add(caller.chat.cwd, worktree);
+      final member = await agents.launchMember(
+        LaunchRequest(
+          kind: file.role.agent,
+          cwd: cwd,
+          role: role,
+          task: task,
+        ),
+        coordinatorChatId: team,
+        name: chosen,
+        parent: caller.agent.id,
+      );
+      return (name: chosen, chatId: member.chatId);
+    } finally {
+      starting.remove(chosen);
+      if (starting.isEmpty) _starting.remove(team);
+    }
+  }
+
+  /// Types [text] into the agent of the caller's team member [name], as
+  /// from the caller's terminal, so hc wraps it as from there (§9.4).
+  /// Returns the chat it went to.
+  ///
+  /// Throws [AgentException]: `unauthorized` as [start]; `notFound` for a
+  /// name no one in the team has; `invalid` for no text, or the caller's
+  /// own name; `stopped` for a member whose agent has ended; `blocked`
+  /// while it waits on you, as hc refuses.
+  Future<int> send(String token, String name, String text) async {
+    final caller = await _caller(token);
+    if (text.trim().isEmpty) {
+      throw _invalid('pipe in the message: agent send $name <<\'MD\' … MD');
+    }
+    final target = _resolve(caller.chat, name);
+    final agent = agents.agentOf(target.id!);
+    if (target.endedAt != null || agent == null || !agent.live) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: '$name has ended',
+      );
+    }
+    try {
+      await agents.send(agent.id, text, caller: caller.agent.id);
+      return target.id!;
+    } on AgentException catch (error) {
+      throw switch (error.kind) {
+        AgentErrorKind.blocked => AgentException(
+          kind: AgentErrorKind.blocked,
+          message: '$name is blocked, waiting on you',
+        ),
+        AgentErrorKind.stopped => AgentException(
+          kind: AgentErrorKind.stopped,
+          message: '$name has ended',
+        ),
+        _ => error,
+      };
+    }
+  }
+
+  /// The caller's team: a coordinator's members, or a member's coordinator,
+  /// as `coordinator`, and its siblings. The newest of each name, ended
+  /// ones too, the oldest first.
+  Future<List<TeamMemberView>> list(String token) async {
+    final caller = await _caller(token);
+    final coordinatorId = caller.chat.coordinatorChatId;
+    final coordinatorChat = coordinatorId == null
+        ? null
+        : agents.chat(coordinatorId);
+    return [
+      if (coordinatorChat != null) _viewOf(coordinatorChat, coordinator),
+      for (final member in _newestByName(coordinatorId ?? caller.chat.id!))
+        if (member.id != caller.chat.id) _viewOf(member, member.memberName!),
+    ];
+  }
+
+  /// Stops the caller's member [name], as Stop does: its terminal ends and
+  /// goes, its chat stays. Returns false for one whose agent had ended.
+  ///
+  /// Throws [AgentException]: `unauthorized` as [start]; `invalid` for a
+  /// member as caller; `notFound` for a name none of its members has.
+  Future<bool> stop(String token, String name) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('only your coordinator stops members');
+    }
+    final member = _memberNamed(caller.chat.id!, name);
+    if (member == null) throw _notFound(name);
+    final agent = agents.agentOf(member.id!);
+    if (member.endedAt != null || agent == null || !agent.live) return false;
+    await agents.stop(agent.id);
+    return true;
+  }
+
+  /// The worktree of [branch] beside the caller's repository, made when
+  /// missing ([Worktrees.add]).
+  Future<String> addWorktree(String token, String branch) async {
+    final caller = await _caller(token);
+    return worktrees.add(caller.chat.cwd, branch);
+  }
+
+  /// The chat a team line of [chatId]'s names (§19), from the chat its
+  /// call printed it acted on, [printed]: for a start
+  /// ([ChatItemKind.startedAgent]), a member of [chatId]'s; for a send
+  /// ([ChatItemKind.toAgent]), one of [chatId]'s team, its coordinator
+  /// too, but not [chatId] itself. Null for any other chat.
+  int? lineTarget(int chatId, ChatItemKind kind, int printed) {
+    final chat = agents.chat(chatId);
+    final target = agents.chat(printed);
+    if (chat == null || target == null || printed == chatId) return null;
+    final team = chat.coordinatorChatId ?? chatId;
+    final inTeam = switch (kind) {
+      ChatItemKind.startedAgent => target.coordinatorChatId == chatId,
+      ChatItemKind.toAgent =>
+        target.coordinatorChatId == team || printed == team,
+      _ => false,
+    };
+    return inTeam ? printed : null;
+  }
+
+  /// The chat one of whose launches [token] was given to, while its agent
+  /// is live, and that agent: an ended chat's agent never runs, so its
+  /// tokens work no more (§20).
+  Future<({Chat chat, AgentView agent})> _caller(String token) async {
+    if (token.isEmpty) throw _unauthorized();
+    await agents.untilRead();
+    final chat = agents.chatOfToken(token);
+    if (chat == null) throw _unauthorized();
+    final agent = agents.agentOf(chat.id!);
+    if (agent == null || !agent.live) throw _unauthorized();
+    return (chat: chat, agent: agent);
+  }
+
+  /// The chat of [caller]'s team named [name]: its coordinator for
+  /// `coordinator`, else its member or sibling, the newest of that name.
+  Chat _resolve(Chat caller, String name) {
+    final coordinatorId = caller.coordinatorChatId;
+    if (name == coordinator) {
+      final chat = coordinatorId == null ? null : agents.chat(coordinatorId);
+      if (chat == null) {
+        throw _notFound(name, why: 'you have no coordinator: you are one');
+      }
+      return chat;
+    }
+    if (caller.memberName == name) throw _invalid('$name is you');
+    return _memberNamed(coordinatorId ?? caller.id!, name) ??
+        (throw _notFound(name));
+  }
+
+  /// [team]'s member named [name], the newest, live ones first.
+  Chat? _memberNamed(int team, String name) {
+    final named = [
+      for (final member in _membersOf(team))
+        if (member.memberName == name) member,
+    ];
+    return named.where((member) => member.endedAt == null).lastOrNull ??
+        named.lastOrNull;
+  }
+
+  /// [team]'s members, the oldest first.
+  List<Chat> _membersOf(int team) => [
+    for (final chat in agents.chats.values)
+      if (chat.coordinatorChatId == team) chat,
+  ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  /// [team]'s members, the newest of each name, the oldest first.
+  List<Chat> _newestByName(int team) {
+    final byName = <String, Chat>{};
+    for (final member in _membersOf(team)) {
+      byName.remove(member.memberName);
+      byName[member.memberName!] = member;
+    }
+    return byName.values.toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  }
+
+  /// The names [team] holds: its members' whose chat hasn't ended, or
+  /// whose terminal never came, since hc may still run a start whose answer
+  /// it lost (S11): that name is free once its fate is known. Then the
+  /// starts pending, and `coordinator`.
+  Set<String> _takenIn(int team) => {
+    coordinator,
+    for (final member in _membersOf(team))
+      if (member.endedAt == null || member.hcAddress == null)
+        ?member.memberName,
+    ...?_starting[team],
+  };
+
+  /// [role], else `role-2`, `role-3`…, the first not [taken], within hc's
+  /// 32 characters.
+  static String _numbered(String role, Set<String> taken) {
+    if (!taken.contains(role)) return role;
+    for (var n = 2; ; n++) {
+      final suffix = '-$n';
+      final stem = role.length + suffix.length > 32
+          ? role.substring(0, 32 - suffix.length)
+          : role;
+      final name = '$stem$suffix';
+      if (!taken.contains(name)) return name;
+    }
+  }
+
+  static void _checkName(String name) {
+    if (!Roles.namePattern.hasMatch(name)) {
+      throw _invalid('a name is 1 to 32 of a-z 0-9 - _, not $name');
+    }
+  }
+
+  TeamMemberView _viewOf(Chat chat, String name) {
+    final agent = agents.agentOf(chat.id!);
+    final status = agent?.status;
+    final String state;
+    if (chat.endedAt != null || (agent != null && !agent.live)) {
+      state = 'ended';
+    } else if (status == null) {
+      state = 'starting';
+    } else {
+      state = status.state == AgentState.unknown
+          ? status.word
+          : status.state.name;
+    }
+    return TeamMemberView(
+      name: name,
+      chatId: chat.id!,
+      role: chat.role,
+      agentKind: chat.agentKind,
+      state: state,
+      message: state == 'ended' ? null : status?.message,
+    );
+  }
+
+  static AgentException _invalid(String message) =>
+      AgentException(kind: AgentErrorKind.invalid, message: message);
+
+  static AgentException _notFound(String name, {String? why}) => AgentException(
+    kind: AgentErrorKind.notFound,
+    message: why ?? 'no $name in your team',
+  );
+
+  static AgentException _unauthorized() => AgentException(
+    kind: AgentErrorKind.unauthorized,
+    message:
+        'this call carries no token of a live chat: only an agent the app '
+        'started can call',
+  );
+}

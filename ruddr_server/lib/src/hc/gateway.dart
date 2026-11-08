@@ -110,13 +110,20 @@ final class HcGateway {
 
   /// `terminal.run` (§8): starts [argv] in a new terminal. The gateway adds
   /// no labels: the caller's [labels] must include the filter's to be seen.
+  ///
+  /// With [parent], the terminal is that one's child (a member of a
+  /// coordinator's team, §19): [outliveParent] keeps it running when the
+  /// parent's program ends, and [noNotify] keeps hc from typing its own
+  /// notes about it into the parent. Without, it has no parent.
   Future<HcTerminal> run({
     required List<String> argv,
     String? cwd,
     Map<String, String> env = const {},
     Map<String, String> labels = const {},
     String? name,
-    bool noParent = true,
+    String? parent,
+    bool outliveParent = false,
+    bool noNotify = false,
     Duration timeout = const Duration(seconds: 60),
   }) async => _terminal(
     await call('terminal.run', {
@@ -125,7 +132,13 @@ final class HcGateway {
       'env': env,
       'labels': labels,
       'name': ?name,
-      'no_parent': noParent,
+      if (parent == null)
+        'no_parent': true
+      else ...{
+        'parent': parent,
+        'outlive_parent': outliveParent,
+        'no_notify': noNotify,
+      },
     }, timeout: timeout),
   );
 
@@ -134,16 +147,20 @@ final class HcGateway {
       _terminal(await call('terminal.get', {'terminal': terminal}));
 
   /// `terminal.send`: pastes [text] and presses Enter. hc refuses a blocked
-  /// agent with `blocked`; the server never forces (§7.2).
+  /// agent with `blocked`; the server never forces (§7.2). With [caller],
+  /// another agent's terminal sends it, and hc wraps it as from that one
+  /// (`<hc from="t7">…</hc>`, §9.4).
   Future<HcSendResult> send(
     String terminal,
     String text, {
+    String? caller,
     Duration timeout = const Duration(seconds: 60),
   }) async => HcSendResult.fromJson(
     _map(
       await call('terminal.send', {
         'terminal': terminal,
         'text': text,
+        'caller': ?caller,
       }, timeout: timeout),
     ),
   );

@@ -1,0 +1,113 @@
+import '../generated/protocol.dart';
+import '../team/branches.dart';
+
+/// The agents' CLI (SPEC §20), as ruddr_client's `bin/ruddr.dart` is
+/// named and the roles teach it.
+const teamCommand = 'ruddr';
+
+/// A call of the agents' CLI that a team line draws (§19): its kind, the
+/// member it names, as typed, and the text it pipes in, or the branch.
+typedef TeamCall = ({ChatItemKind kind, String? toName, String text});
+
+/// A role or a member's name, as hc names terminals: 1 to 32 of a-z 0-9 -
+/// _ (Roles.namePattern).
+const _name = '[a-z0-9_-]{1,32}';
+
+final _start = RegExp(
+  '^$teamCommand agent start ($_name)((?: --(?:name $_name|worktree [^ ]+))*) '
+  '<<([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\\3\$',
+);
+final _send = RegExp(
+  '^$teamCommand agent send ($_name) '
+  '<<([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\\2\$',
+);
+final _worktree = RegExp('^$teamCommand worktree add ([^ ]+)\$');
+final _flag = RegExp(' --(name|worktree) ([^ ]+)');
+final _trailing = RegExp(r'\n+$');
+
+/// What a shell does more with than pass on: it splits, quotes, expands
+/// or redirects there.
+final _shellSpecial = RegExp(r'''[|&;()<>'"$`]''');
+
+/// A brace expansion, which a shell makes more words of.
+final _braces = RegExp(r'\{[^{}]*,[^{}]*\}');
+
+/// Whether a shell passes [word] to the CLI as it is, one word, and it is
+/// a branch by git's rule ([isBranchName]), the one the CLI's server
+/// checks.
+bool _isBranchWord(String word) =>
+    !word.startsWith('#') &&
+    !_shellSpecial.hasMatch(word) &&
+    !_braces.hasMatch(word) &&
+    isBranchName(word);
+
+/// The team line of the shell [command] an agent ran, when it is exactly
+/// one of the forms the roles teach, else null:
+///
+/// - `ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'`,
+///   then the task and `MD`;
+/// - `ruddr agent send <name> <<'MD'`, then the message and `MD`;
+/// - `ruddr worktree add <branch>`.
+///
+/// The here-document's word may be any, quoted or not, and only its last
+/// line ends it: a line of just that word before it, which a shell would
+/// read as the end and run what follows, leaves it a tool call. Anything
+/// around the call, such as a `cd` before it, a pipe after or a `;` after
+/// a branch, leaves it a tool call too.
+TeamCall? teamCallOf(String command) {
+  // Spaces after the word don't end a here-document: only newlines go.
+  final lines = command.trimLeft().replaceFirst(_trailing, '').split('\n');
+  final first = lines.first.trimRight();
+  if (lines.length == 1) {
+    final worktree = _worktree.firstMatch(first);
+    if (worktree == null || !_isBranchWord(worktree[1]!)) return null;
+    return (kind: ChatItemKind.madeWorktree, toName: null, text: worktree[1]!);
+  }
+  final start = _start.firstMatch(first);
+  final send = start == null ? _send.firstMatch(first) : null;
+  final word = start?[4] ?? send?[3];
+  if (word == null || lines.last != word) return null;
+  final body = lines.sublist(1, lines.length - 1);
+  if (body.contains(word)) return null;
+  final text = body.join('\n');
+  if (send != null) {
+    return (kind: ChatItemKind.toAgent, toName: send[1], text: text);
+  }
+  final flags = <String, String>{};
+  for (final flag in _flag.allMatches(start![2]!)) {
+    // Each flag once, as the CLI takes them.
+    if (flags.containsKey(flag[1])) return null;
+    flags[flag[1]!] = flag[2]!;
+  }
+  if (flags['worktree'] case final branch? when !_isBranchWord(branch)) {
+    return null;
+  }
+  return (
+    kind: ChatItemKind.startedAgent,
+    toName: flags['name'] ?? start[1],
+    text: text,
+  );
+}
+
+/// The one line `ruddr agent start` prints (§20): the member's name, then
+/// its chat, which the start's team line takes ([printedChatOf]).
+String startedLine(String name, int chatId) => 'started $name, chat $chatId';
+
+/// The one line `ruddr agent send` prints: the name sent to, then its chat.
+String sentLine(String name, int chatId) => 'sent to $name, chat $chatId';
+
+final _started = RegExp('^started $_name, chat ([1-9][0-9]{0,17})\$');
+final _sent = RegExp('^sent to $_name, chat ([1-9][0-9]{0,17})\$');
+
+/// What a team call's [output] says, when it is just [startedLine] or
+/// [sentLine]: the kind of call that prints it, and the chat. Else null.
+({ChatItemKind kind, int chatId})? printedChatOf(String output) {
+  final text = output.trim();
+  if (_started.firstMatch(text) case final started?) {
+    return (kind: ChatItemKind.startedAgent, chatId: int.parse(started[1]!));
+  }
+  if (_sent.firstMatch(text) case final sent?) {
+    return (kind: ChatItemKind.toAgent, chatId: int.parse(sent[1]!));
+  }
+  return null;
+}

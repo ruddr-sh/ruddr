@@ -7,6 +7,8 @@ import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/team/team_service.dart';
+import 'package:ruddr_server/src/team/worktrees.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -20,18 +22,25 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 /// transcripts, chat streams and the chat list. Stopped after the test or
 /// group that started it.
 final class ChatWorld {
-  ChatWorld._(this.core, this.terminals, this.agents, this.transcripts)
-    : streams = ChatStreams(agents: agents, transcripts: transcripts),
+  ChatWorld._(
+    this.core,
+    this.terminals,
+    this.agents,
+    this.transcripts,
+    this.team,
+  ) : streams = ChatStreams(agents: agents, transcripts: transcripts),
       list = ChatList(agents: agents, transcripts: transcripts);
 
   /// Starts the services on a new fake core; [home] is the server's home,
-  /// which a leading `~` in a launch's folder names, and [roles] the roles
-  /// a launch can start in.
+  /// which a leading `~` in a launch's folder names, [roles] the roles a
+  /// launch can start in, and [runTimeout] how long a launch waits for hc's
+  /// answer.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
     String? home,
     Roles? roles,
+    Duration runTimeout = const Duration(seconds: 60),
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -50,14 +59,20 @@ final class ChatWorld {
       home: home,
       now: now,
       roles: roles,
+      runTimeout: runTimeout,
+    );
+    final team = TeamService(
+      agents: agents,
+      worktrees: Worktrees(environment: scratchGit),
     );
     final transcripts = TranscriptService(
       gateway: gateway,
       withSession: withSession,
       chatOf: agents.chat,
       senderChat: agents.chatAt,
+      teamTarget: team.lineTarget,
     );
-    final world = ChatWorld._(core, terminals, agents, transcripts);
+    final world = ChatWorld._(core, terminals, agents, transcripts, team);
     transcripts.start();
     await agents.start();
     world.list.start();
@@ -70,6 +85,9 @@ final class ChatWorld {
   final FakeTerminals terminals;
   final AgentService agents;
   final TranscriptService transcripts;
+
+  /// The agents' team, as the agents' CLI drives it (SPEC §20).
+  final TeamService team;
   final ChatStreams streams;
   final ChatList list;
 
@@ -128,3 +146,9 @@ final class ChatWorld {
     );
   }
 }
+
+/// A git that reads no configuration of yours or the machine's, for tests.
+const scratchGit = {
+  'GIT_CONFIG_GLOBAL': '/dev/null',
+  'GIT_CONFIG_NOSYSTEM': '1',
+};

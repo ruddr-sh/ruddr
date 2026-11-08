@@ -4,6 +4,8 @@ import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/team/tokens.dart';
+import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -103,6 +105,129 @@ void main() {
       return chatId;
     }
 
+    group('Given a stuck launch followed by an unanswered replay,', () {
+      late _World world;
+      late int chatId;
+      late Map<String, Object?> original;
+
+      setUpAll(() async {
+        world = await start();
+        final folder = await world.homes.folder('late-original-token');
+        final session = newSession();
+        await world.homes.claudeSession(session, cwd: folder);
+        chatId = await stuck(world, session, folder);
+        original = Map.of(world.firstRun!);
+        world.loseFirstRun = true;
+        world.firstRun = null;
+        final replay = world.wait.run(
+          () => world.answer.run(
+            () => _outcome(
+              world.agents.bringIn(
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: folder,
+                  session: session,
+                ),
+              ),
+            ),
+          ),
+        );
+        await until(() => world.firstRun != null);
+        world.answer.fire();
+        await replay;
+      });
+
+      group(
+        'when hc finally reports the original launch and its agent calls,',
+        () {
+          late Object answer;
+
+          setUpAll(() async {
+            final record = world.normal('terminal.run', original) as Map;
+            await until(
+              () => world.agents.chat(chatId)?.hcAddress == record['address'],
+            );
+            answer = await _outcome(
+              TeamService(agents: world.agents).list(
+                (original['env'] as Map)['RUDDR_TOKEN'] as String,
+              ),
+            );
+          });
+
+          test('then the adopted live agent can use its launch token.', () {
+            expect(answer, isA<List<TeamMemberView>>());
+          });
+        },
+      );
+    });
+
+    group('Given a replay whose agent runs before its revival is written,', () {
+      late _World world;
+      late int chatId;
+      late String token;
+      late Completer<void> release;
+      late Future<Object> replay;
+
+      setUpAll(() async {
+        world = await start();
+        final folder = await world.homes.folder('replay-token-reload');
+        final session = newSession();
+        await world.homes.claudeSession(session, cwd: folder);
+        chatId = await stuck(world, session, folder);
+        release = Completer<void>();
+        addTearDown(() {
+          if (!release.isCompleted) release.complete();
+        });
+        world.core.onCall = (method, params) {
+          final answer = world.normal(method, params);
+          if (method == 'terminal.run') {
+            token = (params['env'] as Map)['RUDDR_TOKEN'] as String;
+            world.holdNextCall = release;
+          }
+          return answer;
+        };
+        replay = _outcome(
+          world.agents.bringIn(
+            LaunchRequest(
+              kind: AgentKind.claude,
+              cwd: folder,
+              session: session,
+            ),
+          ),
+        );
+        await until(() => world.heldCall);
+      });
+
+      group(
+        'when another server loads the last durable row and adopts that agent,',
+        () {
+          late Object answer;
+
+          setUpAll(() async {
+            final restarted = AgentService(
+              gateway: HcGateway(socketPath: world.core.socketPath),
+              hooksDirectory: '/srv/ruddr/hooks',
+              withSession: <T>(action) => action(sessionBuilder.build()),
+            );
+            addTearDown(restarted.close);
+            await restarted.start();
+            await until(() => restarted.agentOf(chatId)?.live ?? false);
+            answer = await _outcome(TeamService(agents: restarted).list(token));
+            await restarted.close();
+            release.complete();
+            await replay;
+          });
+
+          test(
+            'then the live agent can still use the token it was launched with.',
+            () {
+              expect(answer, isA<List<TeamMemberView>>());
+            },
+          );
+        },
+      );
+    });
+
     group('Given a Claude session brought in, its agent running,', () {
       late _World world;
       late String folder;
@@ -156,9 +281,311 @@ void main() {
       });
     });
 
-    group('Given a Claude session whose launch hc took and never answered, '
-        'its chat ended waiting for its terminal, '
-        'no process running it,', () {
+    group(
+      'Given a Claude session whose launch hc took and never answered, its chat ended waiting for its terminal, no process running it,',
+      () {
+        late _World world;
+        late String folder;
+        late String session;
+        late int chatId;
+
+        setUpAll(() async {
+          world = await start();
+          folder = await world.homes.folder('stuck');
+          session = newSession();
+          await world.homes.claudeSession(session, cwd: folder);
+          chatId = await stuck(world, session, folder);
+        });
+
+        group('when it is brought in again,', () {
+          late BringInResult again;
+          late Map<String, Object?> replay;
+          late int chats;
+          late Chat? row;
+
+          setUpAll(() async {
+            final chatsBefore = world.agents.chats.length;
+            again = await world.agents.bringIn(
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: folder,
+                session: session,
+              ),
+            );
+            replay = world.core.calls
+                .lastWhere((call) => call.$1 == 'terminal.run')
+                .$2;
+            chats = world.agents.chats.length - chatsBefore;
+            row = await Chat.db.findById(sessionBuilder.build(), chatId);
+          });
+
+          test('then it is replayed, in the same chat.', () {
+            expect(
+              (again.outcome, again.agent.chatId, chats),
+              (BringInOutcome.replayed, chatId, 0),
+            );
+          });
+
+          test(
+            'then hc ran it again with the same labels, argv and folder.',
+            () {
+              final first = world.firstRun!;
+
+              expect(replay['labels'], first['labels']);
+              expect(replay['argv'], first['argv']);
+              expect(replay['cwd'], first['cwd']);
+            },
+          );
+
+          test(
+            'then the chat has the new agent, live again, the hold settled.',
+            () {
+              expect(
+                (row?.hcAddress, row?.endedAt, row?.launchUnanswered),
+                (again.agent.id, null, false),
+              );
+            },
+          );
+
+          test(
+            'then the new agent has a token of its own, whose hash the row keeps (SPEC §20).',
+            () {
+              final token = (replay['env'] as Map)['RUDDR_TOKEN'] as String;
+              final first = (world.firstRun!['env'] as Map)['RUDDR_TOKEN'];
+
+              expect(
+                (token == first, row?.tokenHash),
+                (false, tokenHashOf(token)),
+              );
+            },
+          );
+
+          group('and hc runs the first launch after all,', () {
+            late String late;
+            late List<String> stopped;
+            late List<String> lines;
+            late Chat? kept;
+            late List<int> running;
+
+            setUpAll(() async {
+              lines = [];
+              final told = world.agents.liveLines.listen((line) {
+                if (line.chatId == chatId) lines.add(line.line.text ?? '');
+              });
+              addTearDown(told.cancel);
+              final record = world.normal('terminal.run', world.firstRun!)!;
+              late = (record as Map)['address'] as String;
+              await until(
+                () => world.core.calls.any(
+                  (call) =>
+                      call.$1 == 'terminal.rm' && call.$2['terminal'] == late,
+                ),
+              );
+              stopped = [
+                for (final (method, params) in world.core.calls)
+                  if (params['terminal'] == late &&
+                      (method == 'terminal.kill' || method == 'terminal.rm'))
+                    method,
+              ];
+              kept = world.agents.chat(chatId);
+              running = [
+                for (final agent in world.agents.agents.values)
+                  if (agent.live) agent.chatId,
+              ];
+            });
+
+            test('then the late one is stopped and removed.', () {
+              expect(stopped, ['terminal.kill', 'terminal.rm']);
+            });
+
+            test('then the chat keeps its agent, and isn\'t ended.', () {
+              expect(
+                (kept?.hcAddress, kept?.endedAt),
+                (again.agent.id, null),
+              );
+              expect(running, [chatId]);
+            });
+
+            test('then the chat is told.', () {
+              expect(lines, [
+                'A second agent started on this session and was stopped: '
+                    'this chat keeps its own',
+              ]);
+            });
+          });
+        });
+      },
+    );
+
+    group(
+      'Given a Claude session whose launch hc took and never answered, its chat still waiting for its terminal,',
+      () {
+        late _World world;
+        late String folder;
+        late String session;
+        late int chatId;
+
+        setUpAll(() async {
+          world = await start();
+          folder = await world.homes.folder('waiting');
+          session = newSession();
+          await world.homes.claudeSession(session, cwd: folder);
+          world.loseFirstRun = true;
+          final launching = world.wait.run(
+            () => world.answer.run(
+              () => _outcome(
+                world.agents.bringIn(
+                  LaunchRequest(
+                    kind: AgentKind.claude,
+                    cwd: folder,
+                    session: session,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await until(() => world.firstRun != null);
+          world.answer.fire();
+          await launching;
+          await until(() => world.wait.pending);
+          chatId = int.parse(
+            (world.firstRun!['labels'] as Map)['ruddr.chat'] as String,
+          );
+        });
+
+        group(
+          'when it is brought in again, the wait running out while hc runs it, the chat\'s end slow to write,',
+          () {
+            late BringInResult again;
+            late Chat? row;
+            late Chat? shown;
+            late int writesBeforeEnd;
+
+            setUpAll(() async {
+              final ended = <Chat>[];
+              final changes = world.agents.chatChanges.listen((chat) {
+                if (chat.id == chatId && chat.endedAt != null) ended.add(chat);
+              });
+              addTearDown(changes.cancel);
+              final answering = Completer<void>();
+              world.core.onCall = (method, params) => method == 'terminal.run'
+                  ? answering.future.then((_) => world.normal(method, params))
+                  : world.normal(method, params);
+              final bringing = world.agents.bringIn(
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: folder,
+                  session: session,
+                ),
+              );
+              await until(() => world.runs == 2);
+              final writing = Completer<void>();
+              world.holdNextCall = writing;
+              world.wait.fire();
+              await until(() => world.heldCall);
+              final calls = world.databaseCalls;
+              answering.complete();
+              await until(
+                () => world.agents.gateway.terminals.values.any(
+                  (terminal) => terminal.labels['ruddr.chat'] == '$chatId',
+                ),
+              );
+              final terminal = world.agents.gateway.terminals.values.firstWhere(
+                (terminal) => terminal.labels['ruddr.chat'] == '$chatId',
+              );
+              // Its run answer precedes this round trip. Let its continuations
+              // reach the held end, without depending on a wall-clock delay.
+              await world.agents.gateway.get(terminal.address);
+              await pumpEventQueue();
+              writesBeforeEnd = world.databaseCalls - calls;
+              writing.complete();
+              again = await bringing;
+              await until(() => ended.isNotEmpty);
+              await pumpEventQueue();
+              row = await Chat.db.findById(sessionBuilder.build(), chatId);
+              shown = world.agents.chat(chatId);
+            });
+
+            test('then it is replayed, in the same chat.', () {
+              expect(
+                (again.outcome, again.agent.chatId),
+                (BringInOutcome.replayed, chatId),
+              );
+            });
+
+            test('then no revival write starts ahead of the held end.', () {
+              expect(writesBeforeEnd, 0);
+            });
+
+            test('then its row has the new agent, live.', () {
+              expect((row?.hcAddress, row?.endedAt), (again.agent.id, null));
+            });
+
+            test('then the server shows it with the new agent, live.', () {
+              expect(
+                (shown?.hcAddress, shown?.endedAt),
+                (again.agent.id, null),
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group('Given a stuck Claude session, no process running it,', () {
+      late _World world;
+      late String folder;
+      late String session;
+      late int chatId;
+      late String firstToken;
+
+      setUpAll(() async {
+        world = await start();
+        folder = await world.homes.folder('refused-replay');
+        session = newSession();
+        await world.homes.claudeSession(session, cwd: folder);
+        chatId = await stuck(world, session, folder);
+        firstToken = (world.firstRun!['env'] as Map)['RUDDR_TOKEN'] as String;
+      });
+
+      group('when hc refuses its replay,', () {
+        late Object outcome;
+        late String? kept;
+        late Chat? row;
+
+        setUpAll(() async {
+          world.terminals.refuseRun = 'spawn_failed';
+          outcome = await _outcome(
+            world.agents.bringIn(
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: folder,
+                session: session,
+              ),
+            ),
+          );
+          world.terminals.refuseRun = null;
+          kept = world.agents.chat(chatId)?.tokenHash;
+          row = await Chat.db.findById(sessionBuilder.build(), chatId);
+        });
+
+        test('then the replay is refused.', () {
+          expect(outcome, isA<AgentException>());
+        });
+
+        test(
+          'then the chat keeps its first launch\'s token, which that launch may still call with (SPEC §20).',
+          () {
+            expect(
+              (kept, row?.tokenHash),
+              (tokenHashOf(firstToken), tokenHashOf(firstToken)),
+            );
+          },
+        );
+      });
+    });
+
+    group('Given a stuck Claude session, no process running it,', () {
       late _World world;
       late String folder;
       late String session;
@@ -166,131 +593,195 @@ void main() {
 
       setUpAll(() async {
         world = await start();
-        folder = await world.homes.folder('stuck');
+        folder = await world.homes.folder('lost-replay');
         session = newSession();
         await world.homes.claudeSession(session, cwd: folder);
         chatId = await stuck(world, session, folder);
       });
 
-      group('when it is brought in again,', () {
-        late BringInResult again;
-        late Map<String, Object?> replay;
-        late int chats;
+      group('when hc takes its replay and never answers either,', () {
+        late String replayToken;
+        late String? kept;
         late Chat? row;
 
         setUpAll(() async {
-          final chatsBefore = world.agents.chats.length;
-          again = await world.agents.bringIn(
-            LaunchRequest(
-              kind: AgentKind.claude,
-              cwd: folder,
-              session: session,
+          world.loseFirstRun = true;
+          world.firstRun = null;
+          final replaying = world.wait.run(
+            () => world.answer.run(
+              () => _outcome(
+                world.agents.bringIn(
+                  LaunchRequest(
+                    kind: AgentKind.claude,
+                    cwd: folder,
+                    session: session,
+                  ),
+                ),
+              ),
             ),
           );
-          replay = world.core.calls
-              .lastWhere((call) => call.$1 == 'terminal.run')
-              .$2;
-          chats = world.agents.chats.length - chatsBefore;
+          await until(() => world.firstRun != null);
+          world.answer.fire();
+          await replaying;
+          replayToken =
+              (world.firstRun!['env'] as Map)['RUDDR_TOKEN'] as String;
+          kept = world.agents.chat(chatId)?.tokenHash;
           row = await Chat.db.findById(sessionBuilder.build(), chatId);
         });
 
-        test('then it is replayed, in the same chat.', () {
-          expect(
-            (again.outcome, again.agent.chatId, chats),
-            (BringInOutcome.replayed, chatId, 0),
-          );
-        });
-
-        test('then hc ran it again with the same labels, argv and folder.', () {
-          final first = world.firstRun!;
-
-          expect(replay['labels'], first['labels']);
-          expect(replay['argv'], first['argv']);
-          expect(replay['cwd'], first['cwd']);
-        });
-
         test(
-          'then the chat has the new agent, live again, the hold settled.',
+          'then the chat and its row keep the replay\'s token, which its agent calls with once hc reports it (SPEC §20).',
           () {
             expect(
-              (row?.hcAddress, row?.endedAt, row?.launchUnanswered),
-              (again.agent.id, null, false),
+              (kept, row?.tokenHash),
+              (tokenHashOf(replayToken), tokenHashOf(replayToken)),
             );
           },
         );
-
-        group('and hc runs the first launch after all,', () {
-          late String late;
-          late List<String> stopped;
-          late List<String> lines;
-          late Chat? kept;
-          late List<int> running;
-
-          setUpAll(() async {
-            lines = [];
-            final told = world.agents.liveLines.listen((line) {
-              if (line.chatId == chatId) lines.add(line.line.text ?? '');
-            });
-            addTearDown(told.cancel);
-            final record = world.normal('terminal.run', world.firstRun!)!;
-            late = (record as Map)['address'] as String;
-            await until(
-              () => world.core.calls.any(
-                (call) =>
-                    call.$1 == 'terminal.rm' && call.$2['terminal'] == late,
-              ),
-            );
-            stopped = [
-              for (final (method, params) in world.core.calls)
-                if (params['terminal'] == late &&
-                    (method == 'terminal.kill' || method == 'terminal.rm'))
-                  method,
-            ];
-            kept = world.agents.chat(chatId);
-            running = [
-              for (final agent in world.agents.agents.values)
-                if (agent.live) agent.chatId,
-            ];
-          });
-
-          test('then the late one is stopped and removed.', () {
-            expect(stopped, ['terminal.kill', 'terminal.rm']);
-          });
-
-          test('then the chat keeps its agent, and isn\'t ended.', () {
-            expect(
-              (kept?.hcAddress, kept?.endedAt),
-              (again.agent.id, null),
-            );
-            expect(running, [chatId]);
-          });
-
-          test('then the chat is told.', () {
-            expect(lines, [
-              'A second agent started on this session and was stopped: '
-                  'this chat keeps its own',
-            ]);
-          });
-        });
       });
     });
 
-    group('Given a Claude session whose launch hc took and never answered, '
-        'its chat still waiting for its terminal,', () {
-      late _World world;
-      late String folder;
-      late String session;
-      late int chatId;
+    group(
+      'Given a stuck Claude session whose first launch hc then reports, running,',
+      () {
+        late _World world;
+        late String folder;
+        late String session;
+        late int chatId;
+        late String reported;
 
-      setUpAll(() async {
-        world = await start();
-        folder = await world.homes.folder('waiting');
-        session = newSession();
-        await world.homes.claudeSession(session, cwd: folder);
-        world.loseFirstRun = true;
-        final launching = world.wait.run(
-          () => world.answer.run(
-            () => _outcome(
+        setUpAll(() async {
+          world = await start();
+          folder = await world.homes.folder('stuck-then-reported');
+          session = newSession();
+          await world.homes.claudeSession(session, cwd: folder);
+          chatId = await stuck(world, session, folder);
+          reported =
+              (world.normal('terminal.run', world.firstRun!)! as Map)['address']
+                  as String;
+          await until(() => world.agents.chat(chatId)?.hcAddress == reported);
+        });
+
+        test(
+          'when it is brought in again, '
+          'then it is already in, with that terminal, and nothing is launched.',
+          () async {
+            final runsBefore = world.runs;
+
+            final again = await world.agents.bringIn(
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: folder,
+                session: session,
+              ),
+            );
+
+            expect(
+              (again.outcome, again.agent.id, world.runs - runsBefore),
+              (BringInOutcome.alreadyIn, reported, 0),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a stuck Claude session that a live process\'s record names, hc showing nothing of it,',
+      () {
+        late _World world;
+        late String folder;
+        late String session;
+        late OutsideProcess outside;
+
+        setUpAll(() async {
+          world = await start();
+          folder = await world.homes.folder('stuck-running');
+          session = newSession();
+          await world.homes.claudeSession(session, cwd: folder);
+          await stuck(world, session, folder);
+          outside = await OutsideProcess.start();
+          await world.homes.record(
+            outside.pid,
+            sessionId: session,
+            procStart: outside.procStart,
+          );
+        });
+
+        group('when it is brought in again with stop,', () {
+          late Object again;
+          late int runs;
+
+          setUpAll(() async {
+            final runsBefore = world.runs;
+            again = await _outcome(
+              world.agents.bringIn(
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: folder,
+                  session: session,
+                  stop: true,
+                ),
+              ),
+            );
+            runs = world.runs - runsBefore;
+          });
+
+          test('then it is refused as held, and nothing is launched.', () {
+            expect(
+              again,
+              isA<AgentException>().having(
+                (error) => error.kind,
+                'kind',
+                AgentErrorKind.invalid,
+              ),
+            );
+            expect(runs, 0);
+          });
+
+          test('then the process is never signalled.', () {
+            expect(outside.running, isTrue);
+          });
+        });
+      },
+    );
+
+    group(
+      'Given a stuck Claude session whose label a terminal of the app carries, that terminal ended,',
+      () {
+        late _World world;
+        late String folder;
+        late String session;
+
+        setUpAll(() async {
+          world = await start();
+          folder = await world.homes.folder('stuck-labelled');
+          session = newSession();
+          await world.homes.claudeSession(session, cwd: folder);
+          await stuck(world, session, folder);
+          final other = await world.agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: folder),
+          );
+          world.terminals.label(other.id, {
+            'ruddr.s.$session':
+                '{"path":"/scratch/$session.jsonl","source":"resume","at":1}',
+          });
+          await world.agents.gateway.kill(other.id);
+          await until(
+            () =>
+                world.agents.gateway.terminals[other.id]?.live == false &&
+                world.agents.gateway.terminals[other.id]!.labels.containsKey(
+                  'ruddr.s.$session',
+                ),
+          );
+        });
+
+        test(
+          'when it is brought in again, '
+          'then it is refused as held, and nothing is launched.',
+          () async {
+            final runsBefore = world.runs;
+
+            final again = await _outcome(
               world.agents.bringIn(
                 LaunchRequest(
                   kind: AgentKind.claude,
@@ -298,249 +789,21 @@ void main() {
                   session: session,
                 ),
               ),
-            ),
-          ),
-        );
-        await until(() => world.firstRun != null);
-        world.answer.fire();
-        await launching;
-        await until(() => world.wait.pending);
-        chatId = int.parse(
-          (world.firstRun!['labels'] as Map)['ruddr.chat'] as String,
-        );
-      });
+            );
 
-      group('when it is brought in again, '
-          'the wait running out while hc runs it, '
-          'the chat\'s end slow to write,', () {
-        late BringInResult again;
-        late Chat? row;
-        late Chat? shown;
-        late int writesBeforeEnd;
-
-        setUpAll(() async {
-          final ended = <Chat>[];
-          final changes = world.agents.chatChanges.listen((chat) {
-            if (chat.id == chatId && chat.endedAt != null) ended.add(chat);
-          });
-          addTearDown(changes.cancel);
-          final answering = Completer<void>();
-          world.core.onCall = (method, params) => method == 'terminal.run'
-              ? answering.future.then((_) => world.normal(method, params))
-              : world.normal(method, params);
-          final bringing = world.agents.bringIn(
-            LaunchRequest(
-              kind: AgentKind.claude,
-              cwd: folder,
-              session: session,
-            ),
-          );
-          await until(() => world.runs == 2);
-          final writing = Completer<void>();
-          world.holdNextCall = writing;
-          world.wait.fire();
-          await until(() => world.heldCall);
-          final calls = world.databaseCalls;
-          answering.complete();
-          await until(
-            () => world.agents.gateway.terminals.values.any(
-              (terminal) => terminal.labels['ruddr.chat'] == '$chatId',
-            ),
-          );
-          final terminal = world.agents.gateway.terminals.values.firstWhere(
-            (terminal) => terminal.labels['ruddr.chat'] == '$chatId',
-          );
-          // Its run answer precedes this round trip. Let its continuations
-          // reach the held end, without depending on a wall-clock delay.
-          await world.agents.gateway.get(terminal.address);
-          await pumpEventQueue();
-          writesBeforeEnd = world.databaseCalls - calls;
-          writing.complete();
-          again = await bringing;
-          await until(() => ended.isNotEmpty);
-          await pumpEventQueue();
-          row = await Chat.db.findById(sessionBuilder.build(), chatId);
-          shown = world.agents.chat(chatId);
-        });
-
-        test('then it is replayed, in the same chat.', () {
-          expect(
-            (again.outcome, again.agent.chatId),
-            (BringInOutcome.replayed, chatId),
-          );
-        });
-
-        test('then no revival write starts ahead of the held end.', () {
-          expect(writesBeforeEnd, 0);
-        });
-
-        test('then its row has the new agent, live.', () {
-          expect((row?.hcAddress, row?.endedAt), (again.agent.id, null));
-        });
-
-        test('then the server shows it with the new agent, live.', () {
-          expect((shown?.hcAddress, shown?.endedAt), (again.agent.id, null));
-        });
-      });
-    });
-
-    group('Given a stuck Claude session whose first launch hc then reports, '
-        'running,', () {
-      late _World world;
-      late String folder;
-      late String session;
-      late int chatId;
-      late String reported;
-
-      setUpAll(() async {
-        world = await start();
-        folder = await world.homes.folder('stuck-then-reported');
-        session = newSession();
-        await world.homes.claudeSession(session, cwd: folder);
-        chatId = await stuck(world, session, folder);
-        reported =
-            (world.normal('terminal.run', world.firstRun!)! as Map)['address']
-                as String;
-        await until(() => world.agents.chat(chatId)?.hcAddress == reported);
-      });
-
-      test(
-        'when it is brought in again, '
-        'then it is already in, with that terminal, and nothing is launched.',
-        () async {
-          final runsBefore = world.runs;
-
-          final again = await world.agents.bringIn(
-            LaunchRequest(
-              kind: AgentKind.claude,
-              cwd: folder,
-              session: session,
-            ),
-          );
-
-          expect(
-            (again.outcome, again.agent.id, world.runs - runsBefore),
-            (BringInOutcome.alreadyIn, reported, 0),
-          );
-        },
-      );
-    });
-
-    group('Given a stuck Claude session that a live process\'s record names, '
-        'hc showing nothing of it,', () {
-      late _World world;
-      late String folder;
-      late String session;
-      late OutsideProcess outside;
-
-      setUpAll(() async {
-        world = await start();
-        folder = await world.homes.folder('stuck-running');
-        session = newSession();
-        await world.homes.claudeSession(session, cwd: folder);
-        await stuck(world, session, folder);
-        outside = await OutsideProcess.start();
-        await world.homes.record(
-          outside.pid,
-          sessionId: session,
-          procStart: outside.procStart,
-        );
-      });
-
-      group('when it is brought in again with stop,', () {
-        late Object again;
-        late int runs;
-
-        setUpAll(() async {
-          final runsBefore = world.runs;
-          again = await _outcome(
-            world.agents.bringIn(
-              LaunchRequest(
-                kind: AgentKind.claude,
-                cwd: folder,
-                session: session,
-                stop: true,
+            expect(
+              again,
+              isA<AgentException>().having(
+                (error) => error.kind,
+                'kind',
+                AgentErrorKind.invalid,
               ),
-            ),
-          );
-          runs = world.runs - runsBefore;
-        });
-
-        test('then it is refused as held, and nothing is launched.', () {
-          expect(
-            again,
-            isA<AgentException>().having(
-              (error) => error.kind,
-              'kind',
-              AgentErrorKind.invalid,
-            ),
-          );
-          expect(runs, 0);
-        });
-
-        test('then the process is never signalled.', () {
-          expect(outside.running, isTrue);
-        });
-      });
-    });
-
-    group('Given a stuck Claude session whose label a terminal of the app '
-        'carries, that terminal ended,', () {
-      late _World world;
-      late String folder;
-      late String session;
-
-      setUpAll(() async {
-        world = await start();
-        folder = await world.homes.folder('stuck-labelled');
-        session = newSession();
-        await world.homes.claudeSession(session, cwd: folder);
-        await stuck(world, session, folder);
-        final other = await world.agents.launch(
-          LaunchRequest(kind: AgentKind.claude, cwd: folder),
+            );
+            expect(world.runs - runsBefore, 0);
+          },
         );
-        world.terminals.label(other.id, {
-          'ruddr.s.$session':
-              '{"path":"/scratch/$session.jsonl","source":"resume","at":1}',
-        });
-        await world.agents.gateway.kill(other.id);
-        await until(
-          () =>
-              world.agents.gateway.terminals[other.id]?.live == false &&
-              world.agents.gateway.terminals[other.id]!.labels.containsKey(
-                'ruddr.s.$session',
-              ),
-        );
-      });
-
-      test(
-        'when it is brought in again, '
-        'then it is refused as held, and nothing is launched.',
-        () async {
-          final runsBefore = world.runs;
-
-          final again = await _outcome(
-            world.agents.bringIn(
-              LaunchRequest(
-                kind: AgentKind.claude,
-                cwd: folder,
-                session: session,
-              ),
-            ),
-          );
-
-          expect(
-            again,
-            isA<AgentException>().having(
-              (error) => error.kind,
-              'kind',
-              AgentErrorKind.invalid,
-            ),
-          );
-          expect(world.runs - runsBefore, 0);
-        },
-      );
-    });
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
 

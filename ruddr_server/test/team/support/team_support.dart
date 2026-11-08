@@ -1,0 +1,166 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:test/test.dart';
+
+import '../../chats/support/chat_world.dart';
+import '../../hc/support/fake_core.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+
+/// The params of hc's latest `terminal.run` for chat [chatId].
+Map<String, Object?> runOf(FakeHcCore core, int chatId) => core.calls
+    .lastWhere(
+      (call) =>
+          call.$1 == 'terminal.run' &&
+          (call.$2['labels'] as Map)['ruddr.chat'] == '$chatId',
+    )
+    .$2;
+
+/// The token chat [chatId]'s agent got from its latest launch, in
+/// RUDDR_TOKEN (SPEC §20).
+String tokenOf(FakeHcCore core, int chatId) =>
+    (runOf(core, chatId)['env'] as Map)['RUDDR_TOKEN'] as String;
+
+/// The `terminal.send` calls hc got, as (terminal, text, caller).
+List<(Object?, Object?, Object?)> sends(FakeHcCore core) => [
+  for (final (method, params) in core.calls)
+    if (method == 'terminal.send')
+      (params['terminal'], params['text'], params['caller']),
+];
+
+/// A roles folder with the implementer, on Claude, and the reviewer, on
+/// Codex.
+Future<Roles> teamRoles() async {
+  final folder = await Directory.systemTemp.createTemp('roles.');
+  addTearDown(() => folder.delete(recursive: true));
+  await File(
+    '${folder.path}/implementer.md',
+  ).writeAsString('---\nagent: claude\n---\nYou implement the task.\n');
+  await File(
+    '${folder.path}/reviewer.md',
+  ).writeAsString('---\nagent: codex\n---\nYou review the change.\n');
+  return Roles(directory: folder.path);
+}
+
+/// A chat world whose roles are [teamRoles].
+Future<ChatWorld> teamWorld(
+  TestSessionBuilder sessionBuilder, {
+  Duration runTimeout = const Duration(seconds: 60),
+}) async => ChatWorld.start(
+  sessionBuilder,
+  roles: await teamRoles(),
+  runTimeout: runTimeout,
+);
+
+/// One of a team: its agent, its chat and the token it calls with.
+typedef Teammate = ({AgentView agent, int chatId, String token});
+
+/// A coordinator: a Claude chat launched with no role, in the fleet, and
+/// its token. With [cwd], it runs there.
+Future<Teammate> coordinatorIn(ChatWorld world, {String? cwd}) async {
+  final AgentView agent;
+  if (cwd == null) {
+    agent = await world.launch();
+  } else {
+    agent = await world.agents.launch(
+      LaunchRequest(kind: AgentKind.claude, cwd: cwd),
+    );
+    await until(() => world.agents.agents.containsKey(agent.id));
+  }
+  return (
+    agent: agent,
+    chatId: agent.chatId,
+    token: tokenOf(world.core, agent.chatId),
+  );
+}
+
+/// Starts [role]'s member of [coordinator]'s team, named [name] if given,
+/// waits for its agent in the fleet, and returns it.
+Future<Teammate> startIn(
+  ChatWorld world,
+  Teammate coordinator,
+  String role, {
+  String? name,
+  String task = 'Fix the parser',
+}) async {
+  final named = await world.team.start(
+    coordinator.token,
+    role: role,
+    task: task,
+    name: name,
+  );
+  final chat = memberNamed(world, coordinator.chatId, named);
+  await until(() => world.agents.agentOf(chat.id!) != null);
+  return (
+    agent: world.agents.agentOf(chat.id!)!,
+    chatId: chat.id!,
+    token: tokenOf(world.core, chat.id!),
+  );
+}
+
+/// The newest member chat named [name] of [coordinatorChatId]'s team.
+Chat memberNamed(ChatWorld world, int coordinatorChatId, String name) =>
+    (world.agents.chats.values
+            .where(
+              (chat) =>
+                  chat.coordinatorChatId == coordinatorChatId &&
+                  chat.memberName == name,
+            )
+            .toList()
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt)))
+        .last;
+
+/// Ends [teammate]'s agent as hc would, and waits for its chat to end.
+Future<void> endIn(ChatWorld world, Teammate teammate) async {
+  await world.agents.gateway.kill(teammate.agent.id);
+  await until(() => world.agents.chat(teammate.chatId)?.endedAt != null);
+}
+
+/// What [call] threw, or null.
+Future<Object?> failureOf(Future<void> Function() call) async {
+  try {
+    await call();
+  } on Object catch (error) {
+    return error;
+  }
+  return null;
+}
+
+/// An [AgentException] of [kind] saying [message].
+Matcher agentError(AgentErrorKind kind, String message) => isA<AgentException>()
+    .having((error) => error.kind, 'kind', kind)
+    .having((error) => error.message, 'message', message);
+
+/// A git repository, `app`, with one commit on main, in a scratch folder of
+/// its own, so the worktrees made beside it go with it.
+Future<String> gitRepository() async {
+  // Outside every other repository, as a test run's folder may not be.
+  final parent = await Directory('/dev/shm').createTemp('repos.');
+  addTearDown(() => parent.delete(recursive: true));
+  final repository = '${parent.path}/app';
+  await Directory(repository).create();
+  for (final args in [
+    ['init', '-q', '-b', 'main'],
+    [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'First',
+    ],
+  ]) {
+    final result = await Process.run('git', [
+      '-C',
+      repository,
+      ...args,
+    ], environment: scratchGit);
+    if (result.exitCode != 0) throw StateError('${result.stderr}');
+  }
+  return repository;
+}

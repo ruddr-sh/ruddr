@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shell/chat_area.dart';
 import 'shell/rail.dart';
+import 'shell/team.dart';
 import 'shell/thread_state.dart';
 import 'shell/title_bar.dart';
 import 'shell/window_frame.dart';
@@ -27,6 +28,9 @@ class Shell extends ConsumerWidget {
     // Each chat's Allow?s and stops are kept from the start, whether or not
     // its chat is open as they come and go.
     ref.listen(attentionsProvider, (_, _) {});
+    // So are the chats seen at a terminal, so that a member whose terminal
+    // went reads as ended wherever its row shows later.
+    ref.listen(hadTerminalProvider, (_, _) {});
     return BetweenBars(
       // What you type into rides on the keyboard as it opens and closes,
       // and the thread, which rests on its foot, keeps its newest line in

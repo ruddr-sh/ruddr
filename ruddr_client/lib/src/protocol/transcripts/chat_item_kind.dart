@@ -27,6 +27,19 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// A message another agent sent this one through hc (SPEC §9.4): never
   /// yours, never queued.
   fromAgent,
+
+  /// Team lines (SPEC §19, §20; the shell page's team state): the agent's
+  /// own call of the agents' CLI, drawn as one information line in place
+  /// of its tool call, its result paired by toolCallId. A start of a
+  /// member ("Started reviewer"): toName, toChatId, and the task in text.
+  startedAgent,
+
+  /// A message to a member, or to the coordinator ("To reviewer"):
+  /// toName, toChatId, and the message in text.
+  toAgent,
+
+  /// A worktree made beside the repository: the branch in text.
+  madeWorktree,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -51,6 +64,12 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.compaction;
       case 'fromAgent':
         return ChatItemKind.fromAgent;
+      case 'startedAgent':
+        return ChatItemKind.startedAgent;
+      case 'toAgent':
+        return ChatItemKind.toAgent;
+      case 'madeWorktree':
+        return ChatItemKind.madeWorktree;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

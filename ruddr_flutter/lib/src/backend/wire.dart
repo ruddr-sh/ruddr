@@ -58,6 +58,15 @@ Chat chatOf(wire.ChatListRow row, {String? screen}) {
     latest: row.latestMessage,
     latestAt: row.latestLineAt ?? row.latestMessageAt ?? row.createdAt,
     running: row.runningCommand != null,
+    coordinator: switch (row.coordinatorChatId) {
+      final chat? => ChatId(chat),
+      null => null,
+    },
+    memberName: row.memberName,
+    members: [
+      for (final member in row.members ?? const <wire.TeamMember>[])
+        Member(chat: ChatId(member.chatId), name: member.name),
+    ],
   );
 }
 
@@ -154,8 +163,92 @@ ThreadItem? itemOf(wire.ChatItem item) {
         _ => null,
       },
     ),
+    // The agent's own calls of the agents' CLI (SPEC §20), each one line in
+    // place of its tool call; what the CLI printed comes with Codex's.
+    wire.ChatItemKind.startedAgent ||
+    wire.ChatItemKind.toAgent ||
+    wire.ChatItemKind.madeWorktree =>
+      TeamCall(
+        id: id,
+        at: at,
+        kind: switch (item.kind) {
+          wire.ChatItemKind.startedAgent => TeamCallKind.started,
+          wire.ChatItemKind.toAgent => TeamCallKind.sent,
+          _ => TeamCallKind.worktree,
+        },
+        text: text ?? '',
+        callId: item.toolCallId,
+        toName: item.toName,
+        toChat: switch (item.toChatId) {
+          final chat? => ChatId(chat),
+          null => null,
+        },
+      ).answered(
+        refusal: switch (item.result) {
+          final result? => cliRefusalOf(result),
+          null => null,
+        },
+        path: switch (item.result) {
+          final result? => worktreePathOf(result),
+          null => null,
+        },
+      ),
     wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
   };
+}
+
+/// The line in which the agents' CLI said, in [output], that it didn't do
+/// what it was asked: `refused: …`, `not sent: …` or `failed: …`. Null when
+/// it says no such thing, as when it did.
+String? cliRefusalOf(String output) {
+  for (final line in output.split('\n')) {
+    final said = line.trim();
+    if (said.startsWith('refused: ') ||
+        said.startsWith('not sent: ') ||
+        said.startsWith('failed: ')) {
+      return said;
+    }
+  }
+  return null;
+}
+
+/// Where the worktree is that the agents' CLI made, from what it printed,
+/// [output]: its last line, the worktree's path (SPEC §20). Null when that
+/// is no path.
+String? worktreePathOf(String output) {
+  final last = output.trim().split('\n').last.trim();
+  return last.startsWith('/') ? last : null;
+}
+
+/// What the agents' CLI answered the call that [item], a result of Claude's,
+/// is the result of: what refused it, or where the worktree is that it
+/// made. Null for another item, and for a result that says neither.
+CliAnswer? cliAnswerOf(wire.ChatItem item) {
+  if (item.kind != wire.ChatItemKind.toolResult) return null;
+  final output = item.text ?? '';
+  final answer = (refusal: cliRefusalOf(output), path: worktreePathOf(output));
+  return answer.refusal == null && answer.path == null ? null : answer;
+}
+
+/// [items] as the thread draws them, in their order, each team line with
+/// what the CLI answered it among [items]' results, and those answers, by
+/// their call's id, for calls that come elsewhere: on another page, or from
+/// the stream.
+({List<ThreadItem> items, Map<String, CliAnswer> answers}) drawnOf(
+  List<wire.ChatItem>? items,
+) {
+  final answers = <String, CliAnswer>{
+    for (final item in items ?? const <wire.ChatItem>[])
+      if ((item.toolCallId, cliAnswerOf(item)) case (
+        final callId?,
+        final answer?,
+      ))
+        callId: answer,
+  };
+  return (
+    items: [for (final item in itemsOf(items)) answeredBy(item, answers)],
+    answers: answers,
+  );
 }
 
 /// [items] as the thread draws them, in their order.
@@ -163,9 +256,17 @@ List<ThreadItem> itemsOf(List<wire.ChatItem>? items) => [
   for (final item in items ?? const <wire.ChatItem>[]) ?itemOf(item),
 ];
 
-/// [page] as a page of the thread.
-ThreadPage pageOf(wire.ChatPage page) =>
-    ThreadPage(items: itemsOf(page.items), before: page.before);
+/// [page] as a page of the thread, with what the CLI answered in its
+/// results: each page answers what its own results do, whatever another
+/// page did.
+ThreadPage pageOf(wire.ChatPage page) {
+  final drawn = drawnOf(page.items);
+  return ThreadPage(
+    items: drawn.items,
+    before: page.before,
+    answers: drawn.answers,
+  );
+}
 
 /// What the thread's last line says of [error], the server's answer that
 /// ended a chat's stream: what the server said, in the window's words where

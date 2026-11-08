@@ -43,12 +43,25 @@ void main() {
         });
 
         test(
-          'then it built the server from the checkout into the service\'s folder.',
+          'then it built the server and the agents\' CLI from the checkout into the service\'s folder.',
           () {
             expect(scripts.dartCalls(), [
               '${scripts.source} | build cli --target bin/main.dart --output '
                   '${scripts.serviceDir}/build.new',
+              '${scripts.client} | compile exe bin/ruddr.dart -o '
+                  '${scripts.serviceDir}/build.new/ruddr',
             ]);
+          },
+        );
+
+        test(
+          'then the agents\' CLI is on PATH as ~/.local/bin/ruddr, the one file it put there.',
+          () {
+            expect(scripts.binFiles(), ['ruddr']);
+            expect(
+              File('${scripts.binHome}/ruddr').statSync().modeString(),
+              'rwxr-xr-x',
+            );
           },
         );
 
@@ -179,6 +192,10 @@ WantedBy=default.target
           'ruddr-server is removed; its database stays at '
           '${scripts.serviceDir}/ruddr.db\n',
         );
+      });
+
+      test('then the agents\' CLI is gone from ~/.local/bin.', () {
+        expect(scripts.binFiles(), isEmpty);
       });
     });
   });
@@ -773,6 +790,216 @@ WantedBy=default.target
       });
     },
   );
+
+  group('Given an installed service and a new build of the agents\' CLI,', () {
+    late _Scripts scripts;
+
+    setUpAll(() async {
+      scripts = await _Scripts.create(root, 'new-cli');
+      await scripts.run('install_service.sh');
+      await File('${scripts.root}/cli-version').writeAsString('new cli');
+    });
+
+    test(
+      'when the service is installed again, '
+      'then ~/.local/bin/ruddr is the new build.',
+      () async {
+        await scripts.run('install_service.sh');
+
+        expect(File('${scripts.binHome}/ruddr').readAsStringSync(), 'new cli');
+      },
+    );
+  });
+
+  group(
+    'Given an installed service and a claude of yours linked in ~/.local/bin,',
+    () {
+      late _Scripts scripts;
+      late String target;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'own-claude');
+        target = '${scripts.root}/home/.local/share/claude/versions/2.1.0';
+        File(target)
+          ..createSync(recursive: true)
+          ..writeAsStringSync('claude');
+        Link('${scripts.binHome}/claude').createSync(target, recursive: true);
+        await scripts.run('install_service.sh');
+      });
+
+      group('when the service is installed again and then removed,', () {
+        late String afterInstall;
+        late String afterRemoval;
+        late List<String> left;
+
+        setUpAll(() async {
+          await scripts.run('install_service.sh');
+          afterInstall = Link('${scripts.binHome}/claude').targetSync();
+          await scripts.run('remove_service.sh');
+          afterRemoval = Link('${scripts.binHome}/claude').targetSync();
+          left = scripts.binFiles();
+        });
+
+        test('then your claude points where it did, after each.', () {
+          expect((afterInstall, afterRemoval), (target, target));
+        });
+
+        test('then only your claude is left in ~/.local/bin.', () {
+          expect(left, ['claude']);
+        });
+      });
+    },
+  );
+
+  group('Given an installed service whose next CLI build fails,', () {
+    late _Scripts scripts;
+    late Map<String, String> published;
+    late String cli;
+
+    setUpAll(() async {
+      scripts = await _Scripts.create(root, 'failed-cli');
+      await scripts.run('install_service.sh');
+      File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
+      published = scripts.publishedContents();
+      cli = File('${scripts.binHome}/ruddr').readAsStringSync();
+      scripts.clearCalls();
+      await File('${scripts.root}/build-version').writeAsString('new binary');
+      await File('${scripts.root}/fail-cli').writeAsString('fail');
+    });
+
+    group('when the service is installed again,', () {
+      late ProcessResult installed;
+      late Map<String, String> after;
+      late String cliAfter;
+      late List<String> files;
+
+      setUpAll(() async {
+        installed = await scripts.run('install_service.sh');
+        after = scripts.publishedContents();
+        cliAfter = File('${scripts.binHome}/ruddr').readAsStringSync();
+        files = scripts.serviceFiles();
+      });
+
+      test('then it fails, saying the service is as it was.', () {
+        expect(installed.exitCode, 1);
+        expect(
+          installed.stderr,
+          'install_service.sh: building ruddr failed; '
+          'the service is as it was.\n',
+        );
+      });
+
+      test(
+        'then the service, its database and the CLI on PATH are as they were.',
+        () {
+          expect(after, published);
+          expect(cliAfter, cli);
+        },
+      );
+
+      test('then it neither stopped nor started the service.', () {
+        expect(scripts.systemctlCalls(), isEmpty);
+      });
+
+      test('then nothing it staged is left.', () {
+        expect(files.where((file) => file.contains('.new/')), isEmpty);
+      });
+    });
+  });
+
+  group('Given a checkout with no ruddr_client beside ruddr_server,', () {
+    late _Scripts scripts;
+
+    setUpAll(() async {
+      scripts = await _Scripts.create(root, 'no-client');
+      await Directory(scripts.client).delete(recursive: true);
+    });
+
+    group('when the service is installed,', () {
+      late ProcessResult installed;
+
+      setUpAll(() async {
+        installed = await scripts.run('install_service.sh');
+      });
+
+      test('then it is refused, naming what it builds the CLI from.', () {
+        expect(installed.exitCode, 1);
+        expect(
+          installed.stderr,
+          'install_service.sh: there\'s no ruddr_client beside '
+          'ruddr_server to build ruddr from; the service is as it was.\n',
+        );
+      });
+
+      test('then nothing was built, written or started.', () {
+        expect(scripts.dartCalls(), isEmpty);
+        expect(scripts.systemctlCalls(), isEmpty);
+        expect(scripts.unit.existsSync(), isFalse);
+      });
+    });
+  });
+
+  group(
+    'Given an installed service whose move of the agents\' CLI onto PATH will fail,',
+    () {
+      late _Scripts scripts;
+      late String cli;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'failed-cli-move');
+        await scripts.run('install_service.sh');
+        cli = File('${scripts.binHome}/ruddr').readAsStringSync();
+        scripts.clearCalls();
+        await File('${scripts.root}/cli-version').writeAsString('new cli');
+        await scripts.failCliMove();
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+        late List<String> bin;
+        late String cliAfter;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+          bin = scripts.binFiles();
+          cliAfter = File('${scripts.binHome}/ruddr').readAsStringSync();
+        });
+
+        test(
+          'then it succeeds, saying the agents can\'t call the CLI until it runs again.',
+          () {
+            expect(
+              (installed.exitCode, installed.stderr),
+              (
+                0,
+                'install_service.sh: putting ruddr in ${scripts.binHome} '
+                    'failed; the server runs, but its agents can\'t call it. '
+                    'Run the install again.\n',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then the CLI on PATH is the one before, with nothing beside it.',
+          () {
+            expect(bin, ['ruddr']);
+            expect(cliAfter, cli);
+          },
+        );
+
+        test('then it restarted the new server.', () {
+          expect(scripts.systemctlCalls(), [
+            '--user stop ruddr-server.service',
+            '--user daemon-reload',
+            '--user enable ruddr-server.service',
+            '--user restart ruddr-server.service',
+          ]);
+        });
+      });
+    },
+  );
+
   group(
     'Given command-server, the service from before the rename, installed with its database, write-ahead log, roles and hooks,',
     () {
@@ -1465,6 +1692,7 @@ final class _Scripts {
     final source = '$root/check out %1/ruddr_server';
     final scripts = _Scripts._(root, source, dataFolder);
     for (final folder in [
+      '$source/../ruddr_client/bin',
       '$source/tool',
       '$source/config',
       '$source/migrations/20261107054943678',
@@ -1500,6 +1728,23 @@ final class _Scripts {
     await _script('$root/bin/dart', r'''
 #!/bin/sh
 printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/dart.log"
+if [ "$1" = compile ]; then
+  out=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -o) out="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  if [ -e "$LOGS/fail-cli" ]; then exit 26; fi
+  if [ -e "$LOGS/cli-version" ]; then
+    cat "$LOGS/cli-version" > "$out"
+  else
+    printf '#!/bin/sh\nexit 0\n' > "$out"
+  fi
+  chmod 755 "$out"
+  exit 0
+fi
 out=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -1526,6 +1771,22 @@ printf '%s\n' "$*" >> "$LOGS/systemctl.log"
 
   /// The checkout's ruddr_server folder.
   final String source;
+
+  /// The checkout's ruddr_client folder, beside [source].
+  String get client => '$root/check out %1/ruddr_client';
+
+  /// The folder on PATH the agents' CLI goes to: `~/.local/bin`.
+  String get binHome => '$root/home/.local/bin';
+
+  /// Every file and link in [binHome], by name, sorted.
+  List<String> binFiles() {
+    final folder = Directory(binHome);
+    if (!folder.existsSync()) return const [];
+    return [
+      for (final entity in folder.listSync())
+        entity.path.substring(binHome.length + 1),
+    ]..sort();
+  }
 
   String get serviceDir => '$root/$dataFolder/ruddr';
 
@@ -1679,6 +1940,15 @@ exec /usr/bin/mv "$@"
 #!/bin/sh
 case "$*" in
   *'/hooks.new '*) exit 26 ;;
+esac
+exec /usr/bin/mv "$@"
+''');
+
+  /// Makes `mv` fail when it moves the agents' CLI onto PATH.
+  Future<void> failCliMove() => _script('$root/bin/mv', r'''
+#!/bin/sh
+case "$*" in
+  *'/.ruddr.new '*) exit 27 ;;
 esac
 exec /usr/bin/mv "$@"
 ''');

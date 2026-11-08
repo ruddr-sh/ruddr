@@ -3,6 +3,7 @@ import 'approvals/approval_service.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
 import 'roles/roles.dart';
+import 'team/team_service.dart';
 import 'transcripts/transcript_service.dart';
 
 /// The services the endpoints share, set up by `run` (lib/server.dart), or
@@ -57,4 +58,12 @@ abstract final class RuddrServices {
       _roles ?? (throw StateError('the roles are not set up'));
 
   static set roles(Roles? roles) => _roles = roles;
+
+  static TeamService? _team;
+
+  /// The agents' team. Throws [StateError] before `run` set it up.
+  static TeamService get team =>
+      _team ?? (throw StateError('the team is not set up'));
+
+  static set team(TeamService? team) => _team = team;
 }

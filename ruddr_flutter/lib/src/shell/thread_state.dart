@@ -127,11 +127,18 @@ class ThreadNotifier extends Notifier<Thread> {
   /// nothing more, and its queued one, brought again, doesn't come back.
   final _paired = <String, String>{};
 
+  /// What the agents' CLI answered calls with, by the call's id, from the
+  /// results of the pages the thread took and of what the stream brought: a
+  /// call's result can come before the call, on a newer page, and a take of
+  /// the call can come after it.
+  final _answers = <String, CliAnswer>{};
+
   @override
   Thread build() {
     _before = null;
     _older = null;
     _paired.clear();
+    _answers.clear();
     final backend = ref.watch(backendProvider);
     final live = backend.watchThread(chat).listen(_arrive, onError: _failed);
     ref.onDispose(live.cancel);
@@ -244,6 +251,7 @@ class ThreadNotifier extends Notifier<Thread> {
       state = state.copyWith(ended: ended);
       return;
     }
+    if (change.answers.isNotEmpty) _answer(change.answers);
     if (change.resync) {
       _requeue(change.items);
     } else {
@@ -257,6 +265,21 @@ class ThreadNotifier extends Notifier<Thread> {
           known: [for (final item in state.items) item.id],
         ),
       );
+    }
+  }
+
+  /// Takes [answers], what the agents' CLI answered calls with as the
+  /// stream brings its results: each team line the thread holds of those
+  /// calls takes its answer, and so does each take of them that comes later.
+  void _answer(Map<String, CliAnswer> answers) {
+    _answers.addAll(answers);
+    final items = state.items;
+    final told = [for (final item in items) answeredBy(item, answers)];
+    for (var index = 0; index < told.length; index++) {
+      if (!identical(told[index], items[index])) {
+        state = state.copyWith(items: told);
+        return;
+      }
     }
   }
 
@@ -318,7 +341,9 @@ class ThreadNotifier extends Notifier<Thread> {
   /// holds stays before the page, though the stream took that one away
   /// since. Else the thread starts again from the page, so that scrolling up
   /// reads what lies between, keeping only what no page holds and what the
-  /// stream brought meanwhile.
+  /// stream brought meanwhile. Each team line, the page's and the thread's,
+  /// takes what the CLI answered it, as the page's results or those the
+  /// thread took before say it, but a take the stream brought meanwhile.
   Future<void> _readNewest(
     Backend backend, {
     required List<String> known,
@@ -337,6 +362,7 @@ class ThreadNotifier extends Notifier<Thread> {
     if (!ref.mounted || !identical(_newest, read)) return;
     _newest = null;
     _older = null;
+    _answers.addAll(page.answers);
     final heard = read.heard;
     final held = {for (final item in page.items) item.id};
     final had = {for (final item in state.items) item.id: item};
@@ -344,7 +370,10 @@ class ThreadNotifier extends Notifier<Thread> {
     // it did while the page was on its way, and none it took away meanwhile.
     final fresh = [
       for (final item in _once(page.items))
-        if (!heard.contains(item.id)) item else ?had[item.id],
+        if (!heard.contains(item.id))
+          answeredBy(item, _answers)
+        else
+          ?had[item.id],
     ];
     final loaded = state.loaded;
     final reaches = page.before == null || held.any(known.contains);
@@ -358,7 +387,9 @@ class ThreadNotifier extends Notifier<Thread> {
     for (final item in state.items) {
       if (held.contains(item.id)) continue;
       if (restarts && !_liveOnly(item) && !heard.contains(item.id)) continue;
-      (before.contains(item.id) ? older : rest).add(item);
+      (before.contains(item.id) ? older : rest).add(
+        heard.contains(item.id) ? item : answeredBy(item, _answers),
+      );
     }
     if (!loaded || restarts) _before = page.before;
     state = state.copyWith(
@@ -413,7 +444,9 @@ class ThreadNotifier extends Notifier<Thread> {
     final held = {for (final item in state.items) item.id};
     final arrived = {...state.arrived};
     final fromQueue = {...state.fromQueue};
-    for (final item in change.items) {
+    for (final brought in change.items) {
+      // A take of a call the CLI answered before reads as answered.
+      final item = answeredBy(brought, _answers);
       if (went.contains(item.id)) continue;
       final at = next.indexWhere((old) => old.id == item.id);
       if (at >= 0) {
@@ -497,7 +530,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// order, each the thread holds as the thread has it, which the stream
   /// keeps fresh, and none the stream took away while the page was on its
   /// way. The lines no page holds that start the thread, kept as the newest
-  /// page started it again, take their time among the page's items.
+  /// page started it again, take their time among the page's items. Each
+  /// team line, the page's and the thread's, takes what the CLI answered it,
+  /// as the page's results or those the thread took before say it, but a
+  /// take the stream brought meanwhile.
   Future<void> loadOlder() async {
     if (!state.loaded || state.atStart || state.loadingOlder) return;
     final read = _older = _PageRead();
@@ -512,9 +548,14 @@ class ThreadNotifier extends Notifier<Thread> {
     if (!ref.mounted || !identical(_older, read)) return;
     _older = null;
     _before = page.before;
+    _answers.addAll(page.answers);
+    final heard = read.heard;
+    // Each team line but the takes the stream brought while the page was on
+    // its way takes what the CLI answered it, on this page or another.
     final had = {
       for (final item in state.items)
-        if (item is! Asked && item is! Stopped) item.id: item,
+        if (item is! Asked && item is! Stopped)
+          item.id: heard.contains(item.id) ? item : answeredBy(item, _answers),
     };
     final held = {for (final item in page.items) item.id};
     final rest = [
@@ -528,8 +569,8 @@ class ThreadNotifier extends Notifier<Thread> {
           for (final item in _once(page.items))
             if (had[item.id] case final kept?)
               kept
-            else if (!read.heard.contains(item.id))
-              item,
+            else if (!heard.contains(item.id))
+              answeredBy(item, _answers),
         ], rest.sublist(0, strays)),
         ...rest.skip(strays),
       ], ref.read(attentionsProvider)[chat] ?? const []),

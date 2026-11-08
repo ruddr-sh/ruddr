@@ -11,6 +11,7 @@ import 'adapter.dart';
 import 'chat_tail.dart';
 import 'entry.dart';
 import 'pager.dart';
+import 'team_calls.dart';
 
 /// One session as its `ruddr.s.<session id>` label tells it (SPEC §9.1).
 typedef LabelledSession = ({
@@ -61,6 +62,7 @@ final class TranscriptService {
     required this.withSession,
     required this.chatOf,
     this.senderChat,
+    this.teamTarget,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     void Function(String message)? log,
   }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
@@ -77,11 +79,23 @@ final class TranscriptService {
   /// names as its sender's chat (SPEC §9.4). None without it.
   final int? Function(String terminal, DateTime at)? senderChat;
 
+  /// The chat a team line of chat `chatId` names, from the chat `printed`
+  /// its call printed it acted on (TeamService.lineTarget): what a start or
+  /// a send names as its member's chat (§20). None without it.
+  final int? Function(int chatId, ChatItemKind kind, int printed)? teamTarget;
+
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;
   final void Function(String message) _log;
   final _rows = <int, Map<String, ChatTranscript>>{};
   final _pending = <int, Future<void>>{};
   final _tails = <int, Set<ChatTail>>{};
+
+  /// Each chat's team lines that wait for their call's output, read in its
+  /// current transcript by a page or a tail.
+  final _awaiting = <int, _TeamLinesAwaiting>{};
+
+  /// Each chat's tails' lines to send again, as their output came.
+  final _resends = <int, Set<_Resends>>{};
   StreamSubscription<HcChange>? _changes;
 
   /// Follows hc. Call it before the gateway starts, so the first snapshot
@@ -145,11 +159,45 @@ final class TranscriptService {
   }
 
   /// [chat]'s agent's adapter, its messages from other agents naming their
-  /// sender's chat.
-  TranscriptAdapter _adapterOf(Chat chat) {
-    final adapter = adapterFor(chat.agentKind);
+  /// sender's chat, and its team lines naming their member's chat (§20).
+  /// A tail's, with its [resends], sends a team line again when its call's
+  /// output comes.
+  TranscriptAdapter _adapterOf(Chat chat, {_Resends? resends}) {
+    var adapter = adapterFor(chat.agentKind);
+    if (teamTarget case final target?) {
+      final chatId = chat.id!;
+      adapter = _WithTeamTargets(
+        adapter,
+        chatId,
+        target,
+        () => _awaitingOf(chatId),
+        resends: resends,
+        answered: (callId, answer) {
+          for (final tail in _resends[chatId] ?? <_Resends>{}) {
+            tail[callId] = answer;
+          }
+        },
+      );
+    }
     final senderChat = this.senderChat;
     return senderChat == null ? adapter : _WithSenderChats(adapter, senderChat);
+  }
+
+  /// The team lines of [chatId]'s current transcript that wait for their
+  /// output: those of the transcript before it go with it, and a chat with
+  /// no agent's transcript has none.
+  _TeamLinesAwaiting? _awaitingOf(int chatId) {
+    final path = _terminalOf(
+      chatId,
+      gateway.terminals,
+    )?.labels['ruddr.transcript'];
+    final kept = _awaiting[chatId];
+    if (path == null) {
+      _awaiting.remove(chatId);
+      return null;
+    }
+    if (kept != null && kept.path == path) return kept;
+    return _awaiting[chatId] = _TeamLinesAwaiting(path);
   }
 
   /// The live tail of [chatId]'s current transcript, which moves with each
@@ -160,12 +208,18 @@ final class TranscriptService {
     final terminal = _terminalOf(chatId, gateway.terminals);
     if (chat == null || terminal == null || !terminal.live) return null;
     final path = terminal.labels['ruddr.transcript'];
+    final resends = _Resends();
+    (_resends[chatId] ??= {}).add(resends);
     final tail = ChatTail(
-      adapter: _adapterOf(chat),
+      adapter: _adapterOf(chat, resends: resends),
       key: terminal.labels['ruddr.session'] ?? path,
       path: path,
       log: _log,
-      onClose: (tail) => _tails[chatId]?.remove(tail),
+      onClose: (tail) {
+        _tails[chatId]?.remove(tail);
+        final tails = _resends[chatId]?..remove(resends);
+        if (tails != null && tails.isEmpty) _resends.remove(chatId);
+      },
     );
     (_tails[chatId] ??= {}).add(tail);
     await tail.ready;
@@ -372,6 +426,155 @@ final class TranscriptService {
   }
 }
 
+/// [inner], with each team line of chat [chatId] naming its member's chat
+/// (§20): for a start, the member it made, the one its result names once
+/// that is read (Codex's line holds it, Claude's comes after), else the
+/// one of its typed name it made by its time; for a send, the one it
+/// reached.
+final class _WithTeamTargets implements TranscriptAdapter {
+  _WithTeamTargets(
+    this.inner,
+    this.chatId,
+    this.target,
+    this.awaiting, {
+    required this.resends,
+    required this.answered,
+  });
+
+  final TranscriptAdapter inner;
+  final int chatId;
+  final int? Function(int chatId, ChatItemKind kind, int printed) target;
+
+  /// The chat's team lines that wait for their output, now.
+  final _TeamLinesAwaiting? Function() awaiting;
+
+  /// A tail's lines to send again, null for a page's. A tail sends a team
+  /// line read before, by it or a page, again once its output comes: the
+  /// app holds that line already, with no chat.
+  final _Resends? resends;
+
+  /// Gives a waiting line, its output come, to each of the chat's tails.
+  final void Function(String callId, _Answer answer) answered;
+
+  bool get _live => resends != null;
+
+  /// What the results a page read printed, by their call's id, until it
+  /// reads that call: a page reads newest first, so a result before its
+  /// call. Null for output that names no chat. A tail keeps none: each of
+  /// its calls comes before its result.
+  final _printed = <String, _Printed?>{};
+
+  @override
+  List<String> get queueHints => inner.queueHints;
+
+  @override
+  TranscriptEntry parse(String line) => switch (inner.parse(line)) {
+    ItemEntry(:final item, :final transient) when _isTeamLine(item) =>
+      ItemEntry(_named(item), transient: transient),
+    ItemEntry(:final item)
+        when item.kind == ChatItemKind.toolResult && item.toolCallId != null =>
+      () {
+        _read(item.toolCallId!, printedChatOf(item.text ?? ''));
+        return ItemEntry(item);
+      }(),
+    final entry => entry,
+  };
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) {
+    final settled = inner.settle(items);
+    final out = [
+      for (final item in settled) _isTeamLine(item) ? _named(item) : item,
+    ];
+    if (resends case final resends?) {
+      // Each line whose output came since: again, with its chat, unless
+      // it is here. Then it's sent, and goes.
+      for (final answer in resends.values) {
+        if (out.any((item) => item.id == answer.line.id)) continue;
+        out.add(_named(answer.line));
+      }
+      resends.clear();
+      return out;
+    }
+    for (final item in out) {
+      if (!_isTeamLine(item) || item.toolCallId == null) continue;
+      final callId = item.toolCallId!;
+      // Used, its result goes; a line whose output this page never read
+      // waits for it, for the chat's tails.
+      if (_printed.containsKey(callId)) {
+        _printed.remove(callId);
+      } else if (item.result == null) {
+        awaiting()?.wait(callId, item);
+      }
+    }
+    return out;
+  }
+
+  static bool _isTeamLine(ChatItem item) =>
+      (item.kind == ChatItemKind.startedAgent ||
+          item.kind == ChatItemKind.toAgent) &&
+      item.toName != null;
+
+  /// The result of call [callId] read, printing [printed]: a tail gives
+  /// the line that waited for it to each of the chat's tails.
+  void _read(String callId, _Printed? printed) {
+    if (!_live) {
+      _printed[callId] = printed;
+    } else if (awaiting()?.answer(callId) case final line?) {
+      answered(callId, (line: line, printed: printed));
+    }
+  }
+
+  /// [item] naming the chat its call printed, once its output is read, and
+  /// only a chat of [chatId]'s team; else none. A tail's line with no
+  /// output yet waits for it.
+  ChatItem _named(ChatItem item) {
+    final callId = item.toolCallId;
+    final _Printed? printed;
+    if (item.result case final result?) {
+      printed = printedChatOf(result);
+    } else if (callId != null && _printed.containsKey(callId)) {
+      printed = _printed[callId];
+    } else if (resends?[callId] case final answer?) {
+      printed = answer.printed;
+    } else {
+      if (_live && callId != null) awaiting()?.wait(callId, item);
+      return item.copyWith(toChatId: null);
+    }
+    final chat = printed != null && printed.kind == item.kind
+        ? target(chatId, item.kind, printed.chatId)
+        : null;
+    return item.copyWith(toChatId: chat);
+  }
+}
+
+/// What a team call printed: the kind of call and its chat
+/// ([printedChatOf]).
+typedef _Printed = ({ChatItemKind kind, int chatId});
+
+/// A waiting team line whose output came, and what that printed.
+typedef _Answer = ({ChatItem line, _Printed? printed});
+
+/// A tail's team lines to send again, by their call's id: each line whose
+/// output came since it last settled what it read, kept until it does.
+typedef _Resends = Map<String, _Answer>;
+
+/// A chat's team lines in its transcript at [path] that wait for their
+/// call's output, by the call's id: each stays until that output comes, or
+/// the chat's transcript is another.
+final class _TeamLinesAwaiting {
+  _TeamLinesAwaiting(this.path);
+
+  final String path;
+  final _waiting = <String, ChatItem>{};
+
+  void wait(String callId, ChatItem line) => _waiting[callId] = line;
+
+  /// The line that waited for call [callId]'s output, which came: it waits
+  /// no more.
+  ChatItem? answer(String callId) => _waiting.remove(callId);
+}
+
 /// [inner], with each message from another agent naming its sender's chat.
 final class _WithSenderChats implements TranscriptAdapter {
   const _WithSenderChats(this.inner, this.senderChat);
@@ -381,6 +584,9 @@ final class _WithSenderChats implements TranscriptAdapter {
 
   @override
   List<String> get queueHints => inner.queueHints;
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);
 
   @override
   TranscriptEntry parse(String line) => switch (inner.parse(line)) {

@@ -24,6 +24,10 @@
 # and never overwrites one; tool/remove_service.sh leaves them with the
 # database.
 #
+# The agents' CLI, ruddr (SPEC §20), is built from ruddr_client beside this
+# folder, staged with the rest, and put on PATH as ~/.local/bin/ruddr, the one
+# file the install writes there; tool/remove_service.sh removes it.
+#
 # Before the rename to Ruddr (2026-11-08) the service was command-server, run
 # from $XDG_DATA_HOME/command with its database, command.db. The first install
 # after it stops that service with this one, and while both are stopped moves
@@ -39,6 +43,9 @@
 set -eu
 
 source_dir=$(cd "$(dirname "$0")/.." && pwd)
+client_dir=$(dirname "$source_dir")/ruddr_client
+cli=ruddr
+bin_home=$HOME/.local/bin
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 service_dir=$data_home/ruddr
@@ -87,6 +94,8 @@ doc_url() {
   done
 }
 
+[ -d "$client_dir" ] ||
+  fail "there's no ruddr_client beside ruddr_server to build $cli from"
 mkdir -p "$service_dir" "$unit_dir"
 
 # The former service's folder, while it is one: not a link to another.
@@ -137,6 +146,10 @@ cp -p "$source_dir/config/production.yaml" "$stage/config/" ||
 cp -Rp "$source_dir/migrations/." "$stage/migrations/" ||
   fail "copying migrations/ failed"
 cp -Rp "$source_dir/hooks/." "$stage/hooks/" || fail "copying hooks/ failed"
+printf '%s\n' "Building the agents' CLI, $cli, into $stage"
+(cd "$client_dir" && "$dart" compile exe "bin/$cli.dart" -o "$stage/$cli") ||
+  fail "building $cli failed"
+[ -x "$stage/$cli" ] || fail "the build made no $cli"
 
 cat > "$unit_dir/$unit.new" <<UNIT || fail "writing $unit_dir/$unit failed"
 # Written by ruddr_server/tool/install_service.sh; tool/remove_service.sh
@@ -223,6 +236,16 @@ if ! swap; then
   exit 1
 fi
 mv "$unit_dir/$unit.new" "$unit_dir/$unit"
+
+# The agents' CLI on PATH, whole or not at all, beside nothing else there.
+install_cli() {
+  mkdir -p "$bin_home" && cp -p "$stage/$cli" "$bin_home/.$cli.new" &&
+    mv "$bin_home/.$cli.new" "$bin_home/$cli"
+}
+if ! install_cli; then
+  rm -f "$bin_home/.$cli.new"
+  printf '%s\n' "install_service.sh: putting $cli in $bin_home failed; the server runs, but its agents can't call it. Run the install again." >&2
+fi
 rm -rf "$old" "$stage"
 
 # The checkout's roles that the service hasn't one of: yours stay as they are.

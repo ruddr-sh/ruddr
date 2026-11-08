@@ -226,7 +226,7 @@ final class ChatTail {
     final removed = <String>[];
     void flush() {
       if (items.isEmpty && removed.isEmpty) return;
-      _events.add(TailItems(List.of(items), List.of(removed)));
+      _events.add(TailItems(adapter.settle(List.of(items)), List.of(removed)));
       items.clear();
       removed.clear();
     }

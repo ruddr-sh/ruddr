@@ -17,3 +17,9 @@ chats:
   - watchList:
 roles:
   - list:
+team:
+  - start:
+  - send:
+  - list:
+  - stop:
+  - addWorktree:

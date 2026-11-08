@@ -31,4 +31,15 @@ fields:
   ### The chat whose agent ran in that terminal, when it was one of the
   ### app's.
   fromChatId: int?
+  ### A team line ([ChatItemKind.startedAgent], [ChatItemKind.toAgent]):
+  ### the member it names as the call typed it (`--name` or the role for a
+  ### start; `coordinator` for a member's coordinator).
+  toName: String?
+  ### The chat of the member [toName] named when the call ran, when the
+  ### server can tell: the one that start made, or the one a send reached.
+  toChatId: int?
+  ### A team line's result, the line the agents' CLI printed, when the same
+  ### transcript line holds it (Codex). Claude's comes as the toolResult
+  ### with the line's toolCallId.
+  result: String?
   at: DateTime

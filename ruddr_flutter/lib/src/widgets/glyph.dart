@@ -160,6 +160,24 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-out`: a message's way out, to another agent.
+  static const messageOut = GlyphData([
+    PathMark(
+      'M3 8h9.5M8.5 4l4 4-4 4',
+      stroke: 2.6,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-branch`: a branch, as a worktree has one.
+  static const branch = GlyphData([
+    CircleMark(5, 3.6, 1.6, stroke: 1.3),
+    CircleMark(5, 12.4, 1.6, stroke: 1.3),
+    CircleMark(11, 5.6, 1.6, stroke: 1.3),
+    PathMark('M5 5.2v5.6M11 7.2c0 2.6-6 1.4-6 3.6', stroke: 1.3),
+  ]);
+
   /// `#i-back`: back to where it came from.
   static const back = GlyphData([
     PathMark(

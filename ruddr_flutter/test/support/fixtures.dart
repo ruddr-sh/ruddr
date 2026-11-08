@@ -339,3 +339,295 @@ abstract final class FailedState {
     ),
   ];
 }
+
+/// The shell page's team state (`design/shell/index.html#d-team`) in its own
+/// words, as far as this round backs it: Search's coordinator at work, with
+/// its prototyper working, its implementer idle and its reviewer done, and
+/// the members at work that the list's other rows draw.
+abstract final class TeamState {
+  /// Search's prototyper, at work on the capture its coordinator asked for.
+  static final prototyper = member(
+    id: 21,
+    name: 'prototyper',
+    title: 'Capture both layouts',
+    of: ChatState.search,
+    kind: AgentKind.claude,
+    seed: 'ac8y',
+    agentId: 't11',
+    state: AgentState.working,
+    word: 'working',
+    status: 'Capturing B with no search history',
+  );
+
+  /// Search's implementer, waiting for the decision.
+  static final implementer = member(
+    id: 22,
+    name: 'implementer',
+    title: 'Implement the empty state',
+    of: ChatState.search,
+    kind: AgentKind.codex,
+    seed: 'aamy',
+    agentId: 't13',
+    word: 'idle',
+    status: 'Waiting for the decision',
+  );
+
+  /// Search's reviewer, done with its second opinion.
+  static final reviewer = member(
+    id: 23,
+    name: 'reviewer',
+    title: 'Second opinion on both layouts',
+    of: ChatState.search,
+    kind: AgentKind.codex,
+    seed: 'aakn',
+    agentId: 't12',
+    word: 'done',
+    status: 'Second opinion sent: B',
+  );
+
+  /// Search's coordinator, at work, with its team.
+  static final search = Chat(
+    id: ChatState.search.id,
+    name: ChatState.search.name,
+    project: ChatState.search.project,
+    folder: ChatState.search.folder,
+    latest: ChatState.search.latest,
+    latestAt: ChatState.search.latestAt,
+    seed: ChatState.search.seed,
+    agentId: 't8',
+    state: AgentState.working,
+    word: 'working',
+    status: 'Asking the prototyper for a no-history capture',
+    members: const [
+      Member(chat: ChatId(21), name: 'prototyper'),
+      Member(chat: ChatId(22), name: 'implementer'),
+      Member(chat: ChatId(23), name: 'reviewer'),
+    ],
+  );
+
+  /// Retry fix's tester, running the integration tests.
+  static final tester = member(
+    id: 31,
+    name: 'tester',
+    title: 'Run the integration tests',
+    of: ChatState.retryFix,
+    kind: AgentKind.codex,
+    seed: 'ajuy',
+    agentId: 't21',
+    state: AgentState.working,
+    word: 'working',
+    status: 'dart test test/integration',
+  );
+
+  /// Retry fix's implementer, idle since its push.
+  static final retryImplementer = member(
+    id: 32,
+    name: 'implementer',
+    title: 'Fix the sync retry',
+    of: ChatState.retryFix,
+    kind: AgentKind.claude,
+    seed: '252m',
+    agentId: 't22',
+    word: 'idle',
+  );
+
+  /// Contagens's two members and Triage's one, at work.
+  static final contagensImplementer = member(
+    id: 41,
+    name: 'implementer',
+    title: 'Apply round 3',
+    of: ChatState.contagens,
+    kind: AgentKind.claude,
+    seed: 'ac5v',
+    agentId: 't31',
+    state: AgentState.working,
+    word: 'working',
+  );
+  static final contagensReviewer = member(
+    id: 42,
+    name: 'reviewer',
+    title: 'Review round 3',
+    of: ChatState.contagens,
+    kind: AgentKind.codex,
+    seed: 'asgb',
+    agentId: 't32',
+    state: AgentState.working,
+    word: 'working',
+  );
+  static final triager = member(
+    id: 51,
+    name: 'triager',
+    title: 'Card batch 4',
+    of: ChatState.triage,
+    kind: AgentKind.claude,
+    seed: 'aamt',
+    agentId: 't41',
+    state: AgentState.working,
+    word: 'working',
+  );
+
+  /// Every chat as the team state draws it, its members' too.
+  static final chats = [
+    for (final chat in ChatState.chats)
+      switch (chat.id) {
+        ChatId(value: 1) => teamOf(chat, [tester, retryImplementer]),
+        ChatId(value: 2) => search,
+        ChatId(value: 5) => teamOf(chat, [
+          contagensImplementer,
+          contagensReviewer,
+        ]),
+        ChatId(value: 6) => teamOf(chat, [triager]),
+        _ => chat,
+      },
+    prototyper,
+    implementer,
+    reviewer,
+    tester,
+    retryImplementer,
+    contagensImplementer,
+    contagensReviewer,
+    triager,
+  ];
+
+  /// Every chat as [chats] has it, with no agent at work, so that the window
+  /// can come to rest.
+  static final atRest = [
+    for (final chat in chats)
+      chat.state == AgentState.working
+          ? chat.copyWith(state: AgentState.idle)
+          : chat,
+  ];
+
+  /// A member of [of]'s team, in [of]'s folder, last heard from a minute
+  /// before the page's rows were drawn.
+  static Chat member({
+    required int id,
+    required String name,
+    required String title,
+    required Chat of,
+    required AgentKind kind,
+    required String seed,
+    String? agentId,
+    AgentState state = AgentState.idle,
+    String? word,
+    String? status,
+  }) => Chat(
+    id: ChatId(id),
+    name: title,
+    project: of.project,
+    folder: of.folder,
+    kind: kind,
+    seed: seed,
+    agentId: agentId,
+    state: state,
+    word: word,
+    status: status,
+    latest: status,
+    latestAt: DateTime(2026, 11, 6, 14, 30),
+    coordinator: of.id,
+    memberName: name,
+  );
+
+  /// [chat] as the coordinator of [members].
+  static Chat teamOf(Chat chat, List<Chat> members) => Chat(
+    id: chat.id,
+    name: chat.name,
+    project: chat.project,
+    folder: chat.folder,
+    approvals: chat.approvals,
+    latest: chat.latest,
+    latestAt: chat.latestAt,
+    seed: chat.seed,
+    members: [
+      for (final member in members)
+        Member(chat: member.id, name: member.memberName!),
+    ],
+  );
+
+  /// The task Search's coordinator started its reviewer with.
+  static const reviewerTask =
+      'second opinion on both layouts\n'
+      'Compare the captures of A and B at both widths.';
+
+  /// Search's thread as the team state draws it, as far as this round backs
+  /// it: its team's lines, its members' reports, its reply, your question,
+  /// which it passes on to the prototyper, and your message queued as it
+  /// works.
+  static final searchThread = <ThreadItem>[
+    YourMessage(
+      id: 'team-1',
+      at: DateTime(2026, 11, 6, 14, 10),
+      text: 'Next: the empty state for Search. This is how it looks today.',
+    ),
+    TeamCall(
+      id: 'team-2',
+      at: DateTime(2026, 11, 6, 14, 11),
+      kind: TeamCallKind.worktree,
+      text: 'search-empty-state',
+      path: '/home/you/code/Larch-search-empty-state',
+    ),
+    TeamCall(
+      id: 'team-3',
+      at: DateTime(2026, 11, 6, 14, 12),
+      kind: TeamCallKind.started,
+      text: 'Capture both layouts at both widths, light and dark.',
+      toName: 'prototyper',
+      toChat: prototyper.id,
+    ),
+    FromAgent(
+      id: 'team-4',
+      at: DateTime(2026, 11, 6, 14, 12),
+      text: 'A and B, captured at both widths in light and dark.',
+      terminal: 't11',
+      chat: prototyper.id,
+    ),
+    TeamCall(
+      id: 'team-5',
+      at: DateTime(2026, 11, 6, 14, 13),
+      kind: TeamCallKind.started,
+      text: reviewerTask,
+      toName: 'reviewer',
+      toChat: reviewer.id,
+    ),
+    TeamCall(
+      id: 'team-6',
+      at: DateTime(2026, 11, 6, 14, 13),
+      kind: TeamCallKind.sent,
+      text: 'Compare A and B for one-handed use.',
+      toName: 'reviewer',
+      toChat: reviewer.id,
+    ),
+    FromAgent(
+      id: 'team-7',
+      at: DateTime(2026, 11, 6, 14, 13),
+      text: 'B: recent searches sit under the thumb.',
+      terminal: 't12',
+      chat: reviewer.id,
+    ),
+    AgentMessage(
+      id: 'team-8',
+      at: DateTime(2026, 11, 6, 14, 29),
+      messageId: 'team-reply',
+      text: ChatState.searchReply,
+    ),
+    YourMessage(
+      id: 'team-9',
+      at: DateTime(2026, 11, 6, 14, 30),
+      text: 'Before I choose: how does B look with no history at all?',
+    ),
+    TeamCall(
+      id: 'team-10',
+      at: DateTime(2026, 11, 6, 14, 30),
+      kind: TeamCallKind.sent,
+      text: 'Capture B with no search history, both widths.',
+      toName: 'prototyper',
+      toChat: prototyper.id,
+    ),
+    YourMessage(
+      id: 'team-11',
+      at: DateTime(2026, 11, 6, 14, 31),
+      text: 'And the same in dark theme.',
+      queued: true,
+    ),
+  ];
+}

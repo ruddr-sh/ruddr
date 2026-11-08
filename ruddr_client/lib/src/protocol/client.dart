@@ -28,6 +28,8 @@ import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
+import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
+    as _iliqunfn;
 import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
     as _iddko62d;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
@@ -244,6 +246,90 @@ class EndpointRoles extends _isc.EndpointRef {
       );
 }
 
+/// The agents' CLI, `ruddr agent` and `ruddr worktree` (SPEC §20): each
+/// call carries the calling agent's token, from its RUDDR_TOKEN, and acts
+/// in that chat's team. Errors are [AgentException]s; a token of no live
+/// chat is `unauthorized`.
+/// {@category Endpoint}
+class EndpointTeam extends _isc.EndpointRef {
+  EndpointTeam(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'team';
+
+  /// Starts a member in [role] with [task] as its first message, named
+  /// [name] or after the role, in the worktree of [worktree] if given.
+  /// Returns the CLI's line, its name and its chat ([startedLine]).
+  _ida.Future<String> start(
+    String token,
+    String role,
+    String? name,
+    String? worktree,
+    String task,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'start',
+    {
+      'token': token,
+      'role': role,
+      'name': name,
+      'worktree': worktree,
+      'task': task,
+    },
+  );
+
+  /// Types [text] into the agent of the team's [name], as from the caller.
+  /// Returns the CLI's line, that name and its chat ([sentLine]).
+  _ida.Future<String> send(
+    String token,
+    String name,
+    String text,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'send',
+    {
+      'token': token,
+      'name': name,
+      'text': text,
+    },
+  );
+
+  /// The caller's team, and what each is doing.
+  _ida.Future<List<_iliqunfn.TeamMemberView>> list(String token) =>
+      caller.callServerEndpoint<List<_iliqunfn.TeamMemberView>>(
+        'team',
+        'list',
+        {'token': token},
+      );
+
+  /// Stops the caller's member [name]; false when it had ended.
+  _ida.Future<bool> stop(
+    String token,
+    String name,
+  ) => caller.callServerEndpoint<bool>(
+    'team',
+    'stop',
+    {
+      'token': token,
+      'name': name,
+    },
+  );
+
+  /// The worktree of [branch] beside the caller's repository, made when
+  /// missing. Returns its path.
+  _ida.Future<String> addWorktree(
+    String token,
+    String branch,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'addWorktree',
+    {
+      'token': token,
+      'branch': branch,
+    },
+  );
+}
+
 class Client extends _isc.ServerpodClientShared {
   Client(
     String host, {
@@ -276,6 +362,7 @@ class Client extends _isc.ServerpodClientShared {
     chat = EndpointChat(this);
     chats = EndpointChats(this);
     roles = EndpointRoles(this);
+    team = EndpointTeam(this);
   }
 
   late final EndpointAgents agents;
@@ -288,6 +375,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointRoles roles;
 
+  late final EndpointTeam team;
+
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'agents': agents,
@@ -295,6 +384,7 @@ class Client extends _isc.ServerpodClientShared {
     'chat': chat,
     'chats': chats,
     'roles': roles,
+    'team': team,
   };
 
   @override

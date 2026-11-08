@@ -12,8 +12,10 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
+import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
 import 'chat_avatar.dart';
@@ -23,12 +25,15 @@ import 'input_while_shown.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'screen_view.dart';
+import 'team.dart';
 import 'thread_state.dart';
 import 'thread_view.dart';
 
 /// The chat area: the open chat, which fades in as it opens, a new chat, or
-/// the empty state while none is open.
-class ChatArea extends ConsumerWidget {
+/// the empty state while none is open. A member's chat opened from its
+/// coordinator's is another view in place of it, which fades in from below,
+/// and its coordinator's, as you go back, from above (motion.md).
+class ChatArea extends HookConsumerWidget {
   const ChatArea({super.key});
 
   @override
@@ -36,31 +41,60 @@ class ChatArea extends ConsumerWidget {
     final draft = ref.watch(newChatProvider);
     final chat = ref.watch(openChatProvider);
     final keys = ref.watch(chatKeysProvider);
+    // Where the chat shown came from, as it came: up from below, as a member
+    // from its coordinator, down from above, back to it, or neither.
+    final shown = draft == null ? chat : null;
+    final last = useRef<Chat?>(null);
+    final rise = useRef(0.0);
+    if (shown?.id != last.value?.id) {
+      rise.value = switch ((last.value, shown)) {
+        (final from?, final to?) when to.coordinator == from.id =>
+          _ChatOrScreen._rise,
+        (final from?, final to?) when from.coordinator == to.id =>
+          -_ChatOrScreen._rise,
+        _ => 0,
+      };
+    }
+    last.value = shown;
+    final Widget view = switch ((draft, chat)) {
+      // A new chat keeps its key once it starts, so its chat carries on in
+      // place: the same key, of the same type.
+      (final draft?, _) => _ChatOrScreen(
+        key: ValueKey<Object?>(draft.key),
+        known: draft.key,
+        chat: draft.chat,
+        draft: draft,
+      ),
+      (null, final chat?) => _ChatOrScreen(
+        key: ValueKey<Object?>(keys[chat.id] ?? chat.id),
+        known: keys[chat.id] ?? chat.id,
+        chat: chat,
+      ),
+      (null, null) => KeyedSubtree(
+        key: const ValueKey<ChatId?>(null),
+        child: EmptyStates.chat(context),
+      ),
+    };
     return AnimatedSwitcher(
       duration: Motion.of(context).medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      // A new chat keeps its key once it starts, so its chat carries on in
-      // place: the same key, of the same type.
-      child: switch ((draft, chat)) {
-        (final draft?, _) => _ChatOrScreen(
-          key: ValueKey<Object?>(draft.key),
-          known: draft.key,
-          chat: draft.chat,
-          draft: draft,
+      // The view that comes moves, when it rises or comes down; the one that
+      // goes only fades. Each keeps its shape, so neither is built anew as
+      // the other comes.
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: Offset(0, child.key == view.key ? rise.value : 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
         ),
-        (null, final chat?) => _ChatOrScreen(
-          key: ValueKey<Object?>(keys[chat.id] ?? chat.id),
-          known: keys[chat.id] ?? chat.id,
-          chat: chat,
-        ),
-        (null, null) => KeyedSubtree(
-          key: const ValueKey<ChatId?>(null),
-          child: EmptyStates.chat(context),
-        ),
-      },
+      ),
+      child: view,
     );
   }
 }
@@ -144,7 +178,12 @@ class _ChatOrScreen extends ConsumerWidget {
 /// An open chat: its header over its thread, and the composer under it. A
 /// new chat has its folder and what it runs on in its header, and the hint
 /// that your first message starts it in place of its thread.
-class _ChatView extends StatelessWidget {
+///
+/// A coordinator's header has its team's button, which opens its team's
+/// strip under it, growing from it (the team state). A member's has Back to
+/// its coordinator's chat, named after it, then its own avatar, its name in
+/// the team and its title, muted.
+class _ChatView extends ConsumerWidget {
   const _ChatView({
     super.key,
     required this.known,
@@ -162,9 +201,20 @@ class _ChatView extends StatelessWidget {
   static const header = 49.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final draft = this.draft;
+    final chats = draft == null
+        ? ref.watch(chatsProvider).value ?? const <Chat>[]
+        : const <Chat>[];
+    final coordinator = switch (chat.coordinator) {
+      final id? => chats.where((each) => each.id == id).firstOrNull,
+      null => null,
+    };
+    final members = membersOf(chat, chats);
+    final strip = ref.watch(
+      teamStripsProvider.select((open) => open.contains(chat.id)),
+    );
     // Nothing typed or clicked reaches its chat once it leaves: for another
     // chat or a new one, for its agent's screen, as its chat goes from the
     // list, or as its view takes its new chat's key.
@@ -182,6 +232,18 @@ class _ChatView extends StatelessWidget {
             ),
             child: Row(
               children: [
+                if (coordinator != null) ...[
+                  Button(
+                    label: coordinator.name,
+                    glyph: Glyphs.back,
+                    look: ButtonLook.ghost,
+                    small: true,
+                    onPressed: () => ref
+                        .read(openChatIdProvider.notifier)
+                        .open(coordinator.id),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 ChatAvatar(
                   chat: chat,
                   size: 24,
@@ -190,12 +252,30 @@ class _ChatView extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: draft == null
-                      ? _Name(chat: chat)
-                      : _NewChatHeader(draft: draft),
+                  child: switch ((draft, coordinator)) {
+                    (final draft?, _) => _NewChatHeader(draft: draft),
+                    (null, final coordinator?) => _MemberName(
+                      name: teamNameOf(chat, coordinator),
+                      title: chat.name,
+                    ),
+                    (null, null) => _Name(chat: chat),
+                  },
                 ),
+                if (members.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  TeamButton(
+                    members: members,
+                    onTap: () =>
+                        ref.read(teamStripsProvider.notifier).toggle(chat.id),
+                  ),
+                ],
               ],
             ),
+          ),
+          Fold(
+            child: strip && members.isNotEmpty
+                ? TeamStrip(coordinator: chat, members: members)
+                : null,
           ),
           Expanded(
             child: ChatBody(known: known, chat: chat, draft: draft),
@@ -350,6 +430,52 @@ class _Name extends StatelessWidget {
               padding: const EdgeInsets.only(left: 8),
               child: Text(
                 chat.project,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A member's name in its team, and its chat's title muted after it.
+class _MemberName extends StatelessWidget {
+  const _MemberName({required this.name, required this.title});
+
+  final String name;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    // The name takes the room it needs and the title the rest, as a chat's
+    // name and project do.
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: FontSizes.l,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text(
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),

@@ -35,3 +35,17 @@ fields:
   ### of the chat (SPEC §19), as the chat was first launched with it: the
   ### file may change after.
   roleBody: String?, scope=serverOnly
+  ### A member's coordinator (SPEC §19, §20): the chat whose token started
+  ### it. Null for a chat no other started.
+  coordinatorChatId: int?
+  ### A member's name in its team, its handle there (SPEC §20): `--name`,
+  ### else its role, numbered when taken. Not the chat's name.
+  memberName: String?
+  ### The SHA-256, in hex, of the token its latest launch gave its agent in
+  ### RUDDR_TOKEN (SPEC §20): the server keeps no token itself.
+  tokenHash: String?, scope=serverOnly
+  ### The secret its launches' tokens are made with and checked against
+  ### (SPEC §20): kept from the row's insert, before its first launch, so a
+  ### token holds on disk before its agent can call, whichever launch hc
+  ### runs. Never sent.
+  tokenSecret: String?, scope=serverOnly

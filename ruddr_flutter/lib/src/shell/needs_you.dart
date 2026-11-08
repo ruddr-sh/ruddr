@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -14,6 +15,7 @@ import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_list.dart';
 import 'open_chat.dart';
+import 'team.dart';
 import 'time.dart';
 
 /// What blocks an agent until you answer: its stop, or one of its Allow?s.
@@ -118,7 +120,9 @@ class NeedsYou extends StatelessWidget {
 
 /// A row of Needs you (app.css's `.lrow`): the asking agent's avatar, what it
 /// asks to run or why it stopped, how long it has waited, and what it is in
-/// which chat. Tapping it opens the chat, where its card answers it.
+/// which chat: a member's, its coordinator's, which the list shows. Tapping
+/// it opens the agent's chat, a member's in place, where its card answers
+/// it.
 class NeedRow extends HookConsumerWidget {
   const NeedRow({super.key, required this.need});
 
@@ -131,6 +135,11 @@ class NeedRow extends HookConsumerWidget {
     final ground = rowGround(context);
     final hovered = useState(false);
     final chat = need.chat;
+    final listed = ref.watch(
+      chatsProvider.select(
+        (chats) => listedChatOf(chat, chats.value ?? const []).name,
+      ),
+    );
     final since = need.since;
     final now = useTime(
       ref.watch(clockProvider),
@@ -224,7 +233,7 @@ class NeedRow extends HookConsumerWidget {
                             child: LineBox(
                               fontSize: sizes.rowText,
                               child: Text(
-                                '$kind · ${chat.name}',
+                                '$kind · $listed',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: muted.copyWith(fontSize: sizes.rowText),

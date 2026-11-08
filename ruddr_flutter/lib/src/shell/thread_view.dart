@@ -40,8 +40,15 @@ class ThreadView extends HookConsumerWidget {
     final sizes = Sizes.of(context);
     final thread = ref.watch(threadProvider(chat.id));
     final scroll = useScrollController();
+    // Whether the thread is laid out: one built out of sight, as a
+    // coordinator's under its member's chat on the phone, is not until it
+    // shows, and rests at its end until then.
+    bool laidOut() =>
+        scroll.hasClients &&
+        scroll.position.hasPixels &&
+        scroll.position.hasContentDimensions;
     bool atEnd() =>
-        !scroll.hasClients ||
+        !laidOut() ||
         scroll.position.pixels <= scroll.position.minScrollExtent + .5;
 
     // What arrived and is shown. Coming back to the end shows the rest.
@@ -146,7 +153,7 @@ class ThreadView extends HookConsumerWidget {
     }
 
     void readOlder() {
-      if (!context.mounted || !scroll.hasClients) return;
+      if (!context.mounted || !laidOut()) return;
       final position = scroll.position;
       if (position.maxScrollExtent - position.pixels < _reach) {
         // A page that fails is read again at the next scroll.
@@ -214,101 +221,111 @@ class ThreadView extends HookConsumerWidget {
           colors: const [Color(0x00000000), Color(0xFF000000)],
           stops: [0, math.min(1, 28 / bounds.height)],
         ).createShader(bounds),
-        child: CustomScrollView(
-          controller: scroll,
-          reverse: true,
-          slivers: [
-            SliverLayoutBuilder(
-              builder: (context, constraints) {
-                final padding = sizes.threadPadding;
-                // One column, as wide as the window lets it be (app.css's
-                // `.thread`).
-                final side = switch (sizes.threadColumn) {
-                  final column? => math.max(
-                    padding.left,
-                    (constraints.crossAxisExtent - column) / 2,
-                  ),
-                  null => padding.left,
-                };
-                return SliverPadding(
-                  padding: padding.copyWith(left: side, right: side),
-                  sliver: SliverMainAxisGroup(
-                    slivers: [
-                      // Under everything, what you queued and the cards too,
-                      // what the server said as it ended the chat's stream.
-                      SliverToBoxAdapter(
-                        child: Fold(
-                          child: switch (ended.value) {
-                            final said? => Padding(
-                              padding: EdgeInsets.only(top: sizes.threadGap),
-                              child: InfoLineRow(
-                                glyph: Glyphs.alert,
-                                what: said,
-                              ),
-                            ),
-                            null => null,
-                          },
-                        ),
-                      ),
-                      // Above it, the day Claude starts deleting the chat's
-                      // history, from 15 days before (SPEC §9.1): there with
-                      // the newest page, it opens in or folds away as the day
-                      // comes near or moves off.
-                      if (thread.loaded)
+        // Laid out at last, as it shows, it reads the page before what it
+        // read as it would have then.
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            readOlder();
+            return false;
+          },
+          child: CustomScrollView(
+            controller: scroll,
+            reverse: true,
+            slivers: [
+              SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  final padding = sizes.threadPadding;
+                  // One column, as wide as the window lets it be (app.css's
+                  // `.thread`).
+                  final side = switch (sizes.threadColumn) {
+                    final column? => math.max(
+                      padding.left,
+                      (constraints.crossAxisExtent - column) / 2,
+                    ),
+                    null => padding.left,
+                  };
+                  return SliverPadding(
+                    padding: padding.copyWith(left: side, right: side),
+                    sliver: SliverMainAxisGroup(
+                      slivers: [
+                        // Under everything, what you queued and the cards too,
+                        // what the server said as it ended the chat's stream.
                         SliverToBoxAdapter(
                           child: Fold(
-                            child: switch (notice.value) {
-                              final words? => Padding(
+                            child: switch (ended.value) {
+                              final said? => Padding(
                                 padding: EdgeInsets.only(top: sizes.threadGap),
                                 child: InfoLineRow(
                                   glyph: Glyphs.alert,
-                                  what: words,
+                                  what: said,
                                 ),
                               ),
                               null => null,
                             },
                           ),
                         ),
-                      SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, place) {
-                            final (key, entry) = keyed[last - place];
-                            // A message the agent took from your queue opens
-                            // in if its queued one arrived and never did.
-                            final came = arrivedAs(entry.id);
-                            final arrived =
-                                thread.arrived.contains(came) &&
-                                !settled.contains(came) &&
-                                opened.add(key);
-                            return _Entry(
-                              key: ValueKey(key),
-                              entry: entry,
-                              arrived: arrived,
-                              leaving: leaving.contains(key),
-                              built: built,
-                              first: place == last,
-                              live: last - place == live,
-                              now: now,
-                              arrivals: thread.arrived,
-                              chat: chat,
-                              onInterrupt: interrupt,
-                              onLeft: () {
-                                folded.add(key);
-                                refold.value++;
+                        // Above it, the day Claude starts deleting the chat's
+                        // history, from 15 days before (SPEC §9.1): there with
+                        // the newest page, it opens in or folds away as the day
+                        // comes near or moves off.
+                        if (thread.loaded)
+                          SliverToBoxAdapter(
+                            child: Fold(
+                              child: switch (notice.value) {
+                                final words? => Padding(
+                                  padding: EdgeInsets.only(
+                                    top: sizes.threadGap,
+                                  ),
+                                  child: InfoLineRow(
+                                    glyph: Glyphs.alert,
+                                    what: words,
+                                  ),
+                                ),
+                                null => null,
                               },
-                            );
-                          },
-                          childCount: keyed.length,
-                          findChildIndexCallback: (key) =>
-                              places[(key as ValueKey<String>).value],
+                            ),
+                          ),
+                        SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, place) {
+                              final (key, entry) = keyed[last - place];
+                              // A message the agent took from your queue opens
+                              // in if its queued one arrived and never did.
+                              final came = arrivedAs(entry.id);
+                              final arrived =
+                                  thread.arrived.contains(came) &&
+                                  !settled.contains(came) &&
+                                  opened.add(key);
+                              return _Entry(
+                                key: ValueKey(key),
+                                entry: entry,
+                                arrived: arrived,
+                                leaving: leaving.contains(key),
+                                built: built,
+                                first: place == last,
+                                live: last - place == live,
+                                now: now,
+                                arrivals: thread.arrived,
+                                chat: chat,
+                                onInterrupt: interrupt,
+                                onLeft: () {
+                                  folded.add(key);
+                                  refold.value++;
+                                },
+                              );
+                            },
+                            childCount: keyed.length,
+                            findChildIndexCallback: (key) =>
+                                places[(key as ValueKey<String>).value],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -493,7 +510,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           ),
           final Run run => InfoRun(
             run: run,
-            project: widget.chat.project,
+            chat: widget.chat,
             live: widget.live,
           ),
           Attention(:final item) => AttentionPiece(

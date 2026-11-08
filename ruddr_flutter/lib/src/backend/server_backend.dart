@@ -95,13 +95,20 @@ final class ServerBackend implements Backend {
   @override
   Stream<ThreadChange> watchThread(ChatId chat) {
     var opened = 0;
+    // What the CLI answered in the results the stream brought, by the call's
+    // id, so that a take of the call it brings after one reads as answered.
+    final answers = <String, CliAnswer>{};
     return reconnecting(() {
       // The first opening's resync is the thread's start; each later one
       // follows a drop, after which the thread reads its newest page again.
       final again = opened++ > 0;
       return _api
           .watchChat(chat.value)
-          .expand((event) => [?_changeOf(chat.value, event, again: again)]);
+          .expand(
+            (event) => [
+              ?_changeOf(chat.value, event, again: again, answers: answers),
+            ],
+          );
     }, wait: wait).transform(
       StreamTransformer.fromHandlers(
         handleError: (error, stack, sink) {
@@ -116,17 +123,22 @@ final class ServerBackend implements Backend {
 
   /// What [event] of [chat]'s stream changes in its thread, if anything. Its
   /// status and Allow?s come with the rail's rows; the screen text it brings
-  /// goes to them too.
+  /// goes to them too. Its team lines take what the CLI answered them in
+  /// its results, or in those the stream brought before, its [answers],
+  /// which its results join.
   ThreadChange? _changeOf(
     int chat,
     wire.ChatEvent event, {
     required bool again,
+    required Map<String, CliAnswer> answers,
   }) {
     switch (event.kind) {
       case wire.ChatEventKind.resync:
         _screen(chat, event.screenText);
+        final drawn = _heardOf(event.items, answers);
         return ThreadChange(
-          items: itemsOf(event.items),
+          items: drawn.items,
+          answers: drawn.answers,
           resync: again,
           reread: again,
           expiry: HistoryExpiry(event.historyExpiresAt),
@@ -134,8 +146,10 @@ final class ServerBackend implements Backend {
       case wire.ChatEventKind.historyExpiry:
         return ThreadChange(expiry: HistoryExpiry(event.historyExpiresAt));
       case wire.ChatEventKind.items:
+        final drawn = _heardOf(event.items, answers);
         return ThreadChange(
-          items: itemsOf(event.items),
+          items: drawn.items,
+          answers: drawn.answers,
           gone: event.removedIds ?? const [],
         );
       case wire.ChatEventKind.approval || wire.ChatEventKind.needsAttention:
@@ -149,6 +163,21 @@ final class ServerBackend implements Backend {
       default:
         return null;
     }
+  }
+
+  /// [items] as the stream brings them, drawn as [drawnOf] draws them, each
+  /// team line answered by [answers] too, the stream's earlier results,
+  /// which those among [items] join.
+  static ({List<ThreadItem> items, Map<String, CliAnswer> answers}) _heardOf(
+    List<wire.ChatItem>? items,
+    Map<String, CliAnswer> answers,
+  ) {
+    final drawn = drawnOf(items);
+    answers.addAll(drawn.answers);
+    return (
+      items: [for (final item in drawn.items) answeredBy(item, answers)],
+      answers: drawn.answers,
+    );
   }
 
   /// Keeps [text] as what [chat]'s agent's screen shows, or forgets it.

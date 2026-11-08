@@ -1,6 +1,7 @@
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
+import 'team_calls.dart';
 
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
 /// them: one line per message block, ids from the entries' `uuid`.
@@ -12,6 +13,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
   /// or remove of each message queued in its turn.
   @override
   List<String> get queueHints => const ['queue-operation', 'turn_duration'];
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => items;
 
   @override
   TranscriptEntry parse(String line) {
@@ -142,7 +146,33 @@ final class ClaudeAdapter implements TranscriptAdapter {
         item(ChatItemKind.thinking, text: '${block['thinking'] ?? ''}'),
       ),
       'redacted_thinking' => ItemEntry(item(ChatItemKind.thinking, text: '')),
-      'tool_use' || 'server_tool_use' => ItemEntry(
+      'tool_use' => switch (_teamCall(block)) {
+        final call? => ItemEntry(
+          chatItem(
+            id: id,
+            kind: call.kind,
+            at: at,
+            messageId: messageId,
+            toolName: stringOf(block['name']),
+            toolCallId: stringOf(block['id']),
+            text: call.text,
+            toName: call.toName,
+          ),
+        ),
+        null => ItemEntry(
+          chatItem(
+            id: id,
+            kind: ChatItemKind.toolCall,
+            at: at,
+            messageId: messageId,
+            toolName: stringOf(block['name']),
+            toolCallId: stringOf(block['id']),
+            toolSummary: toolSummary(block['name'], block['input']),
+            running: true,
+          ),
+        ),
+      },
+      'server_tool_use' => ItemEntry(
         chatItem(
           id: id,
           kind: ChatItemKind.toolCall,
@@ -163,6 +193,14 @@ final class ClaudeAdapter implements TranscriptAdapter {
       _ => const Skipped(),
     };
   }
+
+  /// The team line of a Bash call of the agents' CLI in a taught form
+  /// (§19, §20), or null.
+  static TeamCall? _teamCall(Map<dynamic, dynamic> block) =>
+      switch ((block['name'], block['input'])) {
+        ('Bash', {'command': final String command}) => teamCallOf(command),
+        _ => null,
+      };
 
   TranscriptEntry _serverResult(
     String id,

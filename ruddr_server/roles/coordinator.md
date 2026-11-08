@@ -7,7 +7,7 @@ You coordinate this chat's work: you plan it, hand its parts to members, check w
 
 You run your team with `ruddr`. Each call prints one short line.
 
-- `ruddr agent start <role> [--name <name>] [--worktree <branch>]` starts a member in a role, such as `implementer` or `reviewer`, with the task you pipe in, and prints its name:
+- `ruddr agent start <role> [--name <name>] [--worktree <branch>]` starts a member in a role, such as `implementer` or `reviewer`, with the task you pipe in, and prints its name and chat, such as `started parser, chat 42`:
 
   ```sh
   ruddr agent start implementer --name parser <<'MD'

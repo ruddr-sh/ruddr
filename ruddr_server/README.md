@@ -50,7 +50,11 @@ The service runs from its own folder, `$XDG_DATA_HOME/ruddr` (by default
 `config/production.yaml`, `migrations/` and `hooks/`, and the database,
 `ruddr.db`, and the roles, `roles/`, which reinstalls and removal keep: an
 install copies a role from the checkout only when the service has none of
-that name, whole or not at all. Its log is the journal:
+that name, whole or not at all. The install also builds the agents' CLI,
+`ruddr`, from `ruddr_client` beside this folder, and puts it on PATH as
+`~/.local/bin/ruddr`, the one file it writes there, whole or not at all: a
+failed move there leaves the server running and says so, and removal takes
+it out. Its log is the journal:
 `journalctl --user -u ruddr-server`. `systemctl --user status
 ruddr-server` shows how it runs.
 
@@ -253,6 +257,51 @@ be read, and a session coming in with a role. The files are read at each
 list and launch, so an edit counts from the next one. The checkout ships
 `coordinator`, `implementer` and `reviewer`, whose words are yours to
 change.
+
+### The team
+
+An agent the app started runs its team with `ruddr` (SPEC §20), through the
+`team` endpoint:
+
+```sh
+ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
+The task, its first message.
+MD
+ruddr agent send <name> <<'MD'
+A message for the member, or for `coordinator`.
+MD
+ruddr agent ls                # the team: name, role, agent, state, message
+ruddr agent stop <name>
+ruddr worktree add <branch>   # <repository>-<branch>, beside it
+```
+
+Each launch, a replay's too, gets a token of its own in `RUDDR_TOKEN`,
+made with a secret its chat row keeps (`chat.tokenSecret`, from the row's
+insert, or the server's first load of an older row), so each token a chat's
+launches got works for it; the row keeps the latest's SHA-256 as well
+(`chat.tokenHash`). A call works while its chat's agent is live, never once
+the chat ends; anything else is refused as `unauthorized`. A start makes a member of the caller's team: a chat with
+`coordinatorChatId` and `memberName`, launched as a child of its
+coordinator's terminal that outlives it, in the role's agent, model and
+effort, the role's body its own instructions and the task its first message
+(§19), in the coordinator's folder or the branch's worktree. Its name is
+`--name`, else the role, numbered when taken (`implementer-2`), unique in the
+team, a start still pending included, and one whose answer hc lost until
+hc shows its terminal. Teams are one level: a member starts
+none, and names its coordinator `coordinator`. A send types into the
+member's agent as from the caller's terminal, so hc marks where it came
+from. `chats.watchList`'s rows carry each coordinator's members
+(`ChatListRow.members`), and the information lines (`startedAgent`,
+`toAgent`, `madeWorktree`) come from the coordinator's transcript, where its
+agent ran the command, never from the database (§6): only the forms above,
+anything around them leaving the plain tool call, a branch by git's own rule
+(`check-ref-format --branch`'s), which the server checks too. The CLI prints
+one line and exits 0, prints why and exits 1 when refused, and exits 2 for a
+wrong command line. A start prints `started <name>, chat <id>` and a send
+`sent to <name>, chat <id>`: a start's or a send's line takes its chat from
+that output only, a chat of the caller's team, so it has none before the
+output comes, and the live stream sends it again, with its chat, once it
+does.
 
 ### Bringing a session in
 

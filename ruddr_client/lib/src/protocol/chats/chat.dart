@@ -29,6 +29,8 @@ abstract class Chat
     this.sessionId,
     bool? launchUnanswered,
     this.role,
+    this.coordinatorChatId,
+    this.memberName,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false;
 
@@ -44,6 +46,8 @@ abstract class Chat
     String? sessionId,
     bool? launchUnanswered,
     String? role,
+    int? coordinatorChatId,
+    String? memberName,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -69,6 +73,8 @@ abstract class Chat
               jsonSerialization['launchUnanswered'],
             ),
       role: jsonSerialization['role'] as String?,
+      coordinatorChatId: jsonSerialization['coordinatorChatId'] as int?,
+      memberName: jsonSerialization['memberName'] as String?,
     );
   }
 
@@ -115,6 +121,14 @@ abstract class Chat
   /// The role its agent started in (SPEC §19), or null for none.
   String? role;
 
+  /// A member's coordinator (SPEC §19, §20): the chat whose token started
+  /// it. Null for a chat no other started.
+  int? coordinatorChatId;
+
+  /// A member's name in its team, its handle there (SPEC §20): `--name`,
+  /// else its role, numbered when taken. Not the chat's name.
+  String? memberName;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -130,6 +144,8 @@ abstract class Chat
     String? sessionId,
     bool? launchUnanswered,
     String? role,
+    int? coordinatorChatId,
+    String? memberName,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -146,6 +162,8 @@ abstract class Chat
       if (sessionId != null) 'sessionId': sessionId,
       'launchUnanswered': launchUnanswered,
       if (role != null) 'role': role,
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
+      if (memberName != null) 'memberName': memberName,
     };
   }
 
@@ -164,6 +182,8 @@ abstract class Chat
       if (sessionId != null) 'sessionId': sessionId,
       'launchUnanswered': launchUnanswered,
       if (role != null) 'role': role,
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
+      if (memberName != null) 'memberName': memberName,
     };
   }
 
@@ -188,6 +208,8 @@ class _ChatImpl extends Chat {
     String? sessionId,
     bool? launchUnanswered,
     String? role,
+    int? coordinatorChatId,
+    String? memberName,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -200,6 +222,8 @@ class _ChatImpl extends Chat {
          sessionId: sessionId,
          launchUnanswered: launchUnanswered,
          role: role,
+         coordinatorChatId: coordinatorChatId,
+         memberName: memberName,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -218,6 +242,8 @@ class _ChatImpl extends Chat {
     Object? sessionId = _Undefined,
     bool? launchUnanswered,
     Object? role = _Undefined,
+    Object? coordinatorChatId = _Undefined,
+    Object? memberName = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -231,6 +257,10 @@ class _ChatImpl extends Chat {
       sessionId: sessionId is String? ? sessionId : this.sessionId,
       launchUnanswered: launchUnanswered ?? this.launchUnanswered,
       role: role is String? ? role : this.role,
+      coordinatorChatId: coordinatorChatId is int?
+          ? coordinatorChatId
+          : this.coordinatorChatId,
+      memberName: memberName is String? ? memberName : this.memberName,
     );
   }
 }

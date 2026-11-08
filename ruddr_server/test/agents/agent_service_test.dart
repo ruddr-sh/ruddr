@@ -76,7 +76,12 @@ void main() {
                 'haiku',
               ],
               'cwd': folder.path,
-              'env': {'RUDDR_AGENT': '1', 'RUDDR_HOOKS': hooks},
+              'env': {
+                'RUDDR_AGENT': '1',
+                'RUDDR_HOOKS': hooks,
+                // Its own, for the agents' CLI (§20).
+                'RUDDR_TOKEN': matches(RegExp(r'^[A-Za-z0-9_-]{43}$')),
+              },
               'labels': {
                 'app': 'ruddr',
                 'ruddr.agent': 'claude',

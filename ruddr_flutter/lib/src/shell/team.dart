@@ -1,0 +1,798 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/avatar.dart';
+import '../widgets/beam.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
+import 'attention.dart';
+import 'open_chat.dart';
+
+// A coordinator's team (SPEC §19, §20; the shell page's team state): the
+// members it started, each in a chat of its own, which the list leaves out
+// and the coordinator's chat stands for.
+
+/// The chats the list shows: all but the members whose coordinator's chat
+/// is among them.
+List<Chat> listedChats(List<Chat> chats) {
+  final listed = {for (final chat in chats) chat.id};
+  return [
+    for (final chat in chats)
+      if (!listed.contains(chat.coordinator)) chat,
+  ];
+}
+
+/// The chat [chat] is listed by: its coordinator's, when [chats] have it,
+/// else its own.
+Chat listedChatOf(Chat chat, List<Chat> chats) => switch (chat.coordinator) {
+  final coordinator? =>
+    chats.where((each) => each.id == coordinator).firstOrNull ?? chat,
+  null => chat,
+};
+
+/// [coordinator]'s members as [chats] have them, the oldest first, ended ones
+/// too.
+List<Chat> membersOf(Chat coordinator, List<Chat> chats) {
+  if (coordinator.members.isEmpty) return const [];
+  final byId = {for (final chat in chats) chat.id: chat};
+  return [for (final member in coordinator.members) ?byId[member.chat]];
+}
+
+/// [member]'s name in its team (SPEC §20), as its row has it, or as its
+/// coordinator's does.
+String teamNameOf(Chat member, [Chat? coordinator]) =>
+    member.memberName ??
+    coordinator?.members
+        .where((each) => each.chat == member.id)
+        .firstOrNull
+        ?.name ??
+    member.name;
+
+/// The dot [chat]'s avatar carries for it and its [members]: the stop of any
+/// of them, else an Allow? any of them waits on.
+AvatarMark? teamMarkOf(Chat chat, List<Chat> members) {
+  final team = [chat, ...members];
+  if (team.any((each) => each.state == AgentState.stopped)) {
+    return AvatarMark.stop;
+  }
+  if (team.any((each) => each.approvals.isNotEmpty)) return AvatarMark.need;
+  return null;
+}
+
+/// Whether [member] was just started: its row has no terminal yet, nor had
+/// one since the window opened ([hadTerminal]), and its transcript nothing,
+/// so that hc has no word for it.
+bool isStarting(Chat member, {required bool hadTerminal}) =>
+    member.agentId == null &&
+    member.state != AgentState.stopped &&
+    !hadTerminal &&
+    member.latest == null;
+
+/// Whether [member]'s chat has ended: its agent left its terminal after it
+/// started, as the window saw it at one ([hadTerminal]) or its transcript
+/// says, and didn't stop.
+bool hasEnded(Chat member, {required bool hadTerminal}) =>
+    member.agentId == null &&
+    member.state != AgentState.stopped &&
+    (hadTerminal || member.latest != null);
+
+/// The chats the window saw at a terminal since it opened, so that a member
+/// whose terminal went before its transcript had anything reads as ended,
+/// not as just started.
+final hadTerminalProvider = NotifierProvider<HadTerminal, Set<ChatId>>(
+  HadTerminal.new,
+);
+
+class HadTerminal extends Notifier<Set<ChatId>> {
+  @override
+  Set<ChatId> build() {
+    ref.listen(chatsProvider, (_, chats) {
+      if (chats.value case final chats?) state = _seen(state, chats);
+    });
+    return switch (ref.read(chatsProvider).value) {
+      final chats? => _seen(const {}, chats),
+      null => const {},
+    };
+  }
+
+  /// [seen] with each of [chats] at a terminal now.
+  static Set<ChatId> _seen(Set<ChatId> seen, List<Chat> chats) {
+    final now = {
+      for (final chat in chats)
+        if (chat.agentId != null) chat.id,
+    };
+    return seen.containsAll(now) ? seen : {...seen, ...now};
+  }
+}
+
+/// Which strips are open, by the chat of the coordinator they show.
+final teamStripsProvider = NotifierProvider<TeamStrips, Set<ChatId>>(
+  TeamStrips.new,
+);
+
+class TeamStrips extends Notifier<Set<ChatId>> {
+  @override
+  Set<ChatId> build() => const {};
+
+  /// Opens [chat]'s strip, or closes it while it's open.
+  void toggle(ChatId chat) => state = state.contains(chat)
+      ? {
+          for (final each in state)
+            if (each != chat) each,
+        }
+      : {...state, chat};
+}
+
+/// A team's avatars, 16 px across, each over the one before by 4 px and
+/// ringed by [ring] (app.css's `.minis`): working ones move, one that
+/// stopped or waits on an Allow? carries its dot, and with [dimRest] the
+/// rest are faded. One that joins them opens in at its place, and one that
+/// leaves folds away where it was, while the rest glide aside (motion.md).
+class TeamAvatars extends StatefulWidget {
+  const TeamAvatars({
+    super.key,
+    required this.members,
+    required this.ring,
+    this.dimRest = true,
+  });
+
+  final List<Chat> members;
+
+  /// The ground they sit on (app.css's `--ring`).
+  final Color ring;
+
+  /// Whether the members neither working nor marked are faded, as the
+  /// header's are (the team state, note 1).
+  final bool dimRest;
+
+  @override
+  State<TeamAvatars> createState() => _TeamAvatarsState();
+}
+
+/// One of a team's avatars, and how far it has opened in: whole once it
+/// has, and back to nothing as it folds away.
+final class _Mini {
+  _Mini(this.member, {required TickerProvider vsync, required double open})
+    : controller = AnimationController(vsync: vsync, value: open);
+
+  Chat member;
+  final AnimationController controller;
+  late final CurvedAnimation open = Motion.curved(controller);
+
+  /// Whether it is on its way out.
+  var leaving = false;
+
+  void dispose() {
+    open.dispose();
+    controller.dispose();
+  }
+}
+
+class _TeamAvatarsState extends State<TeamAvatars>
+    with TickerProviderStateMixin {
+  /// How wide each avatar is, and how far it reaches over the one before.
+  static const _size = 16.0;
+  static const _over = 4.0;
+
+  /// The avatars on show, those on their way out included.
+  late var _minis = [
+    for (final member in widget.members) _mini(member, open: 1),
+  ];
+
+  _Mini _mini(Chat member, {required double open}) {
+    final mini = _Mini(member, vsync: this, open: open);
+    mini.controller.addStatusListener((status) {
+      if (status.isDismissed && mini.leaving && mounted) {
+        setState(() => _drop(mini));
+      }
+    });
+    return mini;
+  }
+
+  /// Takes [mini] off once it has folded away, and lets it go after the
+  /// frame, as nothing listens to it any more.
+  void _drop(_Mini mini) {
+    if (!_minis.remove(mini)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => mini.dispose());
+  }
+
+  @override
+  void didUpdateWidget(TeamAvatars oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final had = {for (final mini in _minis) mini.member.id: mini};
+    final stays = {for (final member in widget.members) member.id};
+    // Each member in its order, and each that left where it was: after the
+    // one it came after.
+    final next = [
+      for (final member in widget.members)
+        (had[member.id] ?? _mini(member, open: 0))..member = member,
+    ];
+    for (final (index, mini) in _minis.indexed) {
+      if (stays.contains(mini.member.id)) continue;
+      next.insert(index == 0 ? 0 : next.indexOf(_minis[index - 1]) + 1, mini);
+    }
+    _minis = next;
+    final duration = Motion.of(context).medium;
+    for (final mini in [..._minis]) {
+      mini.controller.duration = duration;
+      if (!stays.contains(mini.member.id)) {
+        if (mini.leaving) continue;
+        mini.leaving = true;
+        mini.controller.reverse();
+        // Under reduced motion the reverse ends at once, and a controller
+        // that started open never reported it open, so its listener hears
+        // nothing.
+        if (mini.controller.isDismissed) _drop(mini);
+      } else if (mini.leaving || mini.controller.isDismissed) {
+        mini.leaving = false;
+        mini.controller.forward();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final mini in _minis) {
+      mini.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_minis.isEmpty) return const SizedBox.shrink();
+    return AnimatedBuilder(
+      animation: Listenable.merge([for (final mini in _minis) mini.open]),
+      builder: (context, _) {
+        // Each after the one before, which it is drawn over, as far along as
+        // those before it have opened; one opening or folding shows as much
+        // of itself as it has opened.
+        var left = 0.0;
+        var opened = 0.0;
+        final placed = <Widget>[];
+        for (final mini in _minis) {
+          final open = mini.open.value;
+          placed.add(
+            Positioned(
+              key: ValueKey(mini.member.id),
+              left: left,
+              top: 0,
+              child: ClipRect(
+                clipBehavior: open < 1 ? Clip.hardEdge : Clip.none,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: open,
+                  child: MemberAvatar(
+                    member: mini.member,
+                    ring: widget.ring,
+                    dim: widget.dimRest,
+                  ),
+                ),
+              ),
+            ),
+          );
+          left += (_size - _over) * open;
+          opened += open;
+        }
+        return SizedBox(
+          width: (_size - _over) * opened + _over * math.min(1, opened),
+          height: _size,
+          child: Stack(clipBehavior: Clip.none, children: placed),
+        );
+      },
+    );
+  }
+}
+
+/// A member's avatar 16 px across, ringed by its ground (app.css's `.av.xs`):
+/// moving while it works, with its dot while it stopped or waits on an
+/// Allow?, and faded, with [dim], while neither.
+class MemberAvatar extends StatelessWidget {
+  const MemberAvatar({
+    super.key,
+    required this.member,
+    required this.ring,
+    this.dim = false,
+  });
+
+  final Chat member;
+  final Color ring;
+  final bool dim;
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = teamMarkOf(member, const []);
+    final working = member.state == AgentState.working;
+    return Avatar(
+      seed: member.avatarSeed,
+      colors: AvatarPalettes.of(member.project),
+      size: 16,
+      mark: mark,
+      working: working,
+      ring: ring,
+      ringed: true,
+      dim: dim && !working && mark == null,
+    );
+  }
+}
+
+/// The header's team button (app.css's `.teambtn`): every member's avatar,
+/// on the surface, raised as it is hovered. It opens the team's strip.
+class TeamButton extends StatefulWidget {
+  const TeamButton({super.key, required this.members, required this.onTap});
+
+  final List<Chat> members;
+  final VoidCallback onTap;
+
+  @override
+  State<TeamButton> createState() => _TeamButtonState();
+}
+
+class _TeamButtonState extends State<TeamButton> {
+  var _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        label: 'Team',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: StateFade(
+              on: _hovered,
+              builder: (context, t, _) {
+                final ground = Color.lerp(
+                  palette.surface,
+                  palette.hoverRaised,
+                  t,
+                )!;
+                return Container(
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    color: ground,
+                    borderRadius: BorderRadius.circular(Radii.control),
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    child: TeamAvatars(members: widget.members, ring: ground),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The team's strip (app.css's `.strip`), read-only: a row per member, ended
+/// ones too, the oldest first. A row opens its member's chat in place.
+class TeamStrip extends StatelessWidget {
+  const TeamStrip({
+    super.key,
+    required this.coordinator,
+    required this.members,
+  });
+
+  final Chat coordinator;
+  final List<Chat> members;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(bottom: BorderSide(color: palette.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, member) in members.indexed)
+            Padding(
+              padding: EdgeInsets.only(top: index == 0 ? 0 : 1),
+              child: StripRow(
+                key: ValueKey(member.id),
+                member: member,
+                name: teamNameOf(member, coordinator),
+                ground: palette.surface,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A member's row in its team's strip (app.css's `.strip-row`): its avatar
+/// and its name in the team, what it runs on, hc's word for it, and what it
+/// says it is doing, or why it stopped. One whose chat ended is faded, and
+/// one just started has no word yet. Tapping it opens its chat in place.
+class StripRow extends HookConsumerWidget {
+  const StripRow({
+    super.key,
+    required this.member,
+    required this.name,
+    required this.ground,
+    this.onOpened,
+  });
+
+  final Chat member;
+
+  /// Its name in its team.
+  final String name;
+
+  /// The ground the row is on, which rings its avatar until it is hovered.
+  final Color ground;
+
+  /// What else its tap does, after it opens the member's chat, as closing the
+  /// phone's sheet.
+  final VoidCallback? onOpened;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final hadTerminal = ref.watch(
+      hadTerminalProvider.select((seen) => seen.contains(member.id)),
+    );
+    final ended = hasEnded(member, hadTerminal: hadTerminal);
+    final step = switch (member) {
+      Chat(state: AgentState.stopped, :final stop?, :final kind) => stopReason(
+        stop,
+        kind,
+      ),
+      _ => member.status ?? '',
+    };
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            ref.read(openChatIdProvider.notifier).open(member.id);
+            onOpened?.call();
+          },
+          child: StateFade(
+            on: hovered.value,
+            builder: (context, t, _) {
+              final ring = Color.lerp(ground, palette.hoverRaised, t)!;
+              return Container(
+                height: 30,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: palette.hoverRaised.withValues(
+                    alpha: palette.hoverRaised.a * t,
+                  ),
+                  borderRadius: BorderRadius.circular(Radii.control),
+                ),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  child: _StripColumns(
+                    children: [
+                      Row(
+                        children: [
+                          // One whose chat ended fades, as the team's
+                          // avatars fade those that aren't working.
+                          MemberAvatar(member: member, ring: ring, dim: ended),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: AnimatedOpacity(
+                              opacity: ended ? Avatar.faded : 1,
+                              duration: Motion.of(context).short,
+                              curve: Motion.curve,
+                              child: Text(
+                                name,
+                                style: TextStyle(
+                                  fontSize: FontSizes.m,
+                                  fontWeight: FontWeight.w500,
+                                  color: palette.ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(member.kind.label),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        // One just started has no word until it has its
+                        // terminal.
+                        child: isStarting(member, hadTerminal: hadTerminal)
+                            ? null
+                            : StatusWord(member: member, ended: ended),
+                      ),
+                      Text(step),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A strip row's columns (app.css's `.strip-row` grid): the member, what it
+/// runs on and hc's word for it, as wide as the page has them and 10 px
+/// apart, then the step in the rest of the row. In a row too narrow for all
+/// of them, as on a narrow phone, the step gives way first, and then the
+/// columns, each as much as its width.
+class _StripColumns extends MultiChildRenderObjectWidget {
+  const _StripColumns({required super.children});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderColumns();
+}
+
+class _ColumnData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderColumns extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _ColumnData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _ColumnData> {
+  /// The columns' widths before the step's, as the page has them.
+  static const _widths = [136.0, 56.0, 108.0];
+
+  /// The room between each two columns.
+  static const _gap = 10.0;
+
+  static final _fixed = _widths.reduce((sum, width) => sum + width);
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ColumnData) child.parentData = _ColumnData();
+  }
+
+  List<RenderBox> get _children => getChildrenAsList();
+
+  /// The width the columns would take with room to spare, the step whole.
+  double get _natural =>
+      _fixed +
+      _gap * _widths.length +
+      (lastChild?.getMaxIntrinsicWidth(double.infinity) ?? 0);
+
+  /// Each column's width in [room], the step's last. Without room for the
+  /// step, its gap goes with it, and the rest share what there is.
+  List<double> _widthsIn(double room) {
+    final width = room.isFinite ? room : _natural;
+    final step = width - _fixed - _gap * _widths.length;
+    if (step >= 0) return [..._widths, step];
+    final share = math.max(0.0, width - _gap * (_widths.length - 1)) / _fixed;
+    return [for (final each in _widths) each * share, 0];
+  }
+
+  /// How tall the row is with [widths]: as its tallest column, laid out or
+  /// measured by [height].
+  double _heightOf(
+    List<double> widths,
+    double Function(RenderBox child, double width) height,
+  ) {
+    var tallest = 0.0;
+    for (final (index, child) in _children.indexed) {
+      if (index < widths.length) {
+        tallest = math.max(tallest, height(child, widths[index]));
+      }
+    }
+    return tallest;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => _natural;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _heightOf(
+    _widthsIn(width),
+    (child, width) => child.getMinIntrinsicHeight(width),
+  );
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _heightOf(
+    _widthsIn(width),
+    (child, width) => child.getMaxIntrinsicHeight(width),
+  );
+
+  BoxConstraints _column(double width, BoxConstraints constraints) =>
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: constraints.maxHeight,
+      );
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final widths = _widthsIn(constraints.maxWidth);
+    final width = widths.reduce((sum, each) => sum + each);
+    return constraints.constrain(
+      Size(
+        width + _gapsIn(widths),
+        _heightOf(
+          widths,
+          (child, width) =>
+              child.getDryLayout(_column(width, constraints)).height,
+        ),
+      ),
+    );
+  }
+
+  /// The room between the columns that have some.
+  double _gapsIn(List<double> widths) =>
+      _gap * (widths.last > 0 ? _widths.length : _widths.length - 1);
+
+  @override
+  void performLayout() {
+    final widths = _widthsIn(constraints.maxWidth);
+    final children = _children;
+    for (final (index, child) in children.indexed) {
+      child.layout(
+        _column(index < widths.length ? widths[index] : 0, constraints),
+        parentUsesSize: true,
+      );
+    }
+    final width = widths.reduce((sum, each) => sum + each);
+    size = constraints.constrain(
+      Size(
+        width + _gapsIn(widths),
+        children.fold(0.0, (tallest, child) {
+          return math.max(tallest, child.size.height);
+        }),
+      ),
+    );
+    // Each after the one before, a column given no room at the row's end.
+    var x = 0.0;
+    for (final child in children) {
+      (child.parentData! as _ColumnData).offset = Offset(
+        math.min(x, size.width - child.size.width),
+        (size.height - child.size.height) / 2,
+      );
+      x += child.size.width + _gap;
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    // A column given no room, as the step on a narrow phone, shows nothing.
+    for (final child in _children) {
+      if (child.size.width > 0) {
+        context.paintChild(
+          child,
+          (child.parentData! as _ColumnData).offset + offset,
+        );
+      }
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
+/// How hc's word for a member looks (app.css's `.sw`).
+enum WordLook {
+  /// Working: on the raised hover.
+  working,
+
+  /// Idle, paused or ended: outlined, muted.
+  resting,
+
+  /// Done: on the positive tint, after its dot.
+  done,
+
+  /// Waiting on an Allow?: on the accent's tint, after its dot.
+  asking,
+
+  /// Stopped: on the negative tint, in its ink.
+  stopped,
+}
+
+/// hc's word for [member], `ended` once its chat has, in its look (app.css's
+/// `.sw`): what it is doing, whether it waits on you, and whether it stopped.
+class StatusWord extends StatelessWidget {
+  const StatusWord({super.key, required this.member, required this.ended});
+
+  final Chat member;
+  final bool ended;
+
+  /// [member]'s word and its look.
+  static (String, WordLook) of(Chat member, {required bool ended}) {
+    final look = switch (member) {
+      Chat(state: AgentState.stopped) => WordLook.stopped,
+      Chat(approvals: [_, ...]) => WordLook.asking,
+      _ when ended => WordLook.resting,
+      Chat(word: 'done') => WordLook.done,
+      Chat(state: AgentState.working) => WordLook.working,
+      _ => WordLook.resting,
+    };
+    final word = ended
+        ? 'ended'
+        : member.word ??
+              switch (member.state) {
+                AgentState.working => 'working',
+                AgentState.stopped => 'stopped',
+                AgentState.idle => 'idle',
+              };
+    return (word, look);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final (word, look) = of(member, ended: ended);
+    final (ground, ink, dot) = switch (look) {
+      WordLook.working => (palette.hoverRaised, palette.ink2, null),
+      WordLook.resting => (null, palette.ink3, null),
+      WordLook.done => (palette.positiveSoft, palette.ink2, palette.positive),
+      WordLook.asking => (palette.accentSoft, palette.ink, palette.accent),
+      WordLook.stopped => (palette.negativeSoft, palette.negative, null),
+    };
+    return Container(
+      height: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: ground,
+        borderRadius: BorderRadius.circular(4),
+        border: look == WordLook.resting
+            ? Border.all(color: palette.line2)
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (dot != null) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+          ],
+          // Cut short, as its column gives way on a narrow phone.
+          Flexible(
+            child: Text(
+              word,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: Fonts.mono,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                height: 1,
+                color: ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

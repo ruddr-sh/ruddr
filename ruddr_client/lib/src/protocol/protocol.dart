@@ -14,6 +14,8 @@
 import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
     as _ij3nmn02;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
+import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
+    as _iliqunfn;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'agents/agent_error_kind.dart' as _itog65rr;
 import 'agents/agent_exception.dart' as _i5njomxk;
@@ -41,6 +43,8 @@ import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'roles/agent_role.dart' as _i06nx1t9;
+import 'team/team_member.dart' as _i6x84fa7;
+import 'team/team_member_view.dart' as _iz3ib3zs;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
 import 'transcripts/chat_item_kind.dart' as _isft1r15;
 import 'transcripts/chat_page.dart' as _imp8ll7y;
@@ -71,6 +75,8 @@ export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'roles/agent_role.dart';
+export 'team/team_member.dart';
+export 'team/team_member_view.dart';
 export 'transcripts/chat_item.dart';
 export 'transcripts/chat_item_kind.dart';
 export 'transcripts/chat_page.dart';
@@ -116,6 +122,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isty8tfh.ChatListEventKind>,
           _isc.getType<_id8excqf.ChatListRow>,
           _isc.getType<_i06nx1t9.AgentRole>,
+          _isc.getType<_i6x84fa7.TeamMember>,
+          _isc.getType<_iz3ib3zs.TeamMemberView>,
           _isc.getType<_i9o1x8ky.ChatItem>,
           _isc.getType<_isft1r15.ChatItemKind>,
           _isc.getType<_imp8ll7y.ChatPage>,
@@ -146,6 +154,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isty8tfh.ChatListEventKind?>,
           _isc.getType<_id8excqf.ChatListRow?>,
           _isc.getType<_i06nx1t9.AgentRole?>,
+          _isc.getType<_i6x84fa7.TeamMember?>,
+          _isc.getType<_iz3ib3zs.TeamMemberView?>,
           _isc.getType<_i9o1x8ky.ChatItem?>,
           _isc.getType<_isft1r15.ChatItemKind?>,
           _isc.getType<_imp8ll7y.ChatPage?>,
@@ -160,8 +170,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>?>,
           _isc.getType<List<_id8excqf.ChatListRow>>,
           _isc.getType<List<_id8excqf.ChatListRow>?>,
+          _isc.getType<List<_i6x84fa7.TeamMember>>,
+          _isc.getType<List<_i6x84fa7.TeamMember>?>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
           _isc.getType<List<_ikkvequ9.AgentRole>>,
+          _isc.getType<List<_iliqunfn.TeamMemberView>>,
         ],
         modules: const [],
         classNames: const [
@@ -191,6 +204,8 @@ class Protocol extends _isc.SerializationManager
           'ChatListEventKind',
           'ChatListRow',
           'AgentRole',
+          'TeamMember',
+          'TeamMemberView',
           'ChatItem',
           'ChatItemKind',
           'ChatPage',
@@ -300,6 +315,12 @@ class Protocol extends _isc.SerializationManager
     if (t == _i06nx1t9.AgentRole) {
       return _i06nx1t9.AgentRole.fromJson(data) as T;
     }
+    if (t == _i6x84fa7.TeamMember) {
+      return _i6x84fa7.TeamMember.fromJson(data) as T;
+    }
+    if (t == _iz3ib3zs.TeamMemberView) {
+      return _iz3ib3zs.TeamMemberView.fromJson(data) as T;
+    }
     if (t == _i9o1x8ky.ChatItem) {
       return _i9o1x8ky.ChatItem.fromJson(data) as T;
     }
@@ -403,6 +424,13 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i06nx1t9.AgentRole?>()) {
       return (data != null ? _i06nx1t9.AgentRole.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_i6x84fa7.TeamMember?>()) {
+      return (data != null ? _i6x84fa7.TeamMember.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iz3ib3zs.TeamMemberView?>()) {
+      return (data != null ? _iz3ib3zs.TeamMemberView.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_i9o1x8ky.ChatItem?>()) {
       return (data != null ? _i9o1x8ky.ChatItem.fromJson(data) : null) as T;
     }
@@ -481,6 +509,20 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i6x84fa7.TeamMember>) {
+      return (data as List)
+              .map((e) => deserialize<_i6x84fa7.TeamMember>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i6x84fa7.TeamMember>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i6x84fa7.TeamMember>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ij3nmn02.AgentSession>) {
       return (data as List)
               .map((e) => deserialize<_ij3nmn02.AgentSession>(e))
@@ -490,6 +532,12 @@ class Protocol extends _isc.SerializationManager
     if (t == List<_ikkvequ9.AgentRole>) {
       return (data as List)
               .map((e) => deserialize<_ikkvequ9.AgentRole>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iliqunfn.TeamMemberView>) {
+      return (data as List)
+              .map((e) => deserialize<_iliqunfn.TeamMemberView>(e))
               .toList()
           as T;
     }
@@ -524,6 +572,8 @@ class Protocol extends _isc.SerializationManager
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
       _i06nx1t9.AgentRole => 'AgentRole',
+      _i6x84fa7.TeamMember => 'TeamMember',
+      _iz3ib3zs.TeamMemberView => 'TeamMemberView',
       _i9o1x8ky.ChatItem => 'ChatItem',
       _isft1r15.ChatItemKind => 'ChatItemKind',
       _imp8ll7y.ChatPage => 'ChatPage',
@@ -594,6 +644,10 @@ class Protocol extends _isc.SerializationManager
         return 'ChatListRow';
       case _i06nx1t9.AgentRole():
         return 'AgentRole';
+      case _i6x84fa7.TeamMember():
+        return 'TeamMember';
+      case _iz3ib3zs.TeamMemberView():
+        return 'TeamMemberView';
       case _i9o1x8ky.ChatItem():
         return 'ChatItem';
       case _isft1r15.ChatItemKind():
@@ -689,6 +743,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'AgentRole') {
       return deserialize<_i06nx1t9.AgentRole>(data['data']);
+    }
+    if (dataClassName == 'TeamMember') {
+      return deserialize<_i6x84fa7.TeamMember>(data['data']);
+    }
+    if (dataClassName == 'TeamMemberView') {
+      return deserialize<_iz3ib3zs.TeamMemberView>(data['data']);
     }
     if (dataClassName == 'ChatItem') {
       return deserialize<_i9o1x8ky.ChatItem>(data['data']);
