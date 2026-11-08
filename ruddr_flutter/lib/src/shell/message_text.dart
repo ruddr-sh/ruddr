@@ -1,0 +1,412 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:markdown/markdown.dart' as md;
+import 'package:url_launcher/url_launcher.dart';
+
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+
+/// What a message's Markdown parses to, which a bubble draws (shell.md,
+/// *Formatted messages*): GitHub's flavour of Markdown, its HTML kept as
+/// written.
+List<md.Node> _parseMessage(String text) => md.Document(
+  extensionSet: md.ExtensionSet.gitHubFlavored,
+  encodeHtml: false,
+).parseLines(const LineSplitter().convert(text));
+
+/// Whether a link to [href] opens: one to a page on the web. A link of any
+/// other kind draws as its words alone, since it opens nothing.
+bool opensLink(String? href) {
+  final link = Uri.tryParse(href ?? '');
+  return link != null &&
+      (link.scheme == 'http' || link.scheme == 'https') &&
+      link.host.isNotEmpty;
+}
+
+/// Opens a link as url_launcher's `launchUrl` does, which tests stand in for.
+final launchLinkProvider =
+    Provider<Future<bool> Function(Uri link, {LaunchMode mode})>(
+      (ref) => launchUrl,
+    );
+
+/// How a link opens on [platform]: in a Custom Tab on Android, as the
+/// Artifacts panel's links do there (SPEC §11), and in the default browser
+/// on the desktop.
+LaunchMode linkMode(TargetPlatform platform) => switch (platform) {
+  TargetPlatform.android => LaunchMode.inAppBrowserView,
+  _ => LaunchMode.externalApplication,
+};
+
+/// A message's words as its bubble draws them (shell.md, *Formatted
+/// messages*): its Markdown, in the bubble's own type, which
+/// [DefaultTextStyle] gives, through flutter_markdown_plus. Lists, quotes,
+/// code and tables are styled as app.css's `.bubble` has them; a code block
+/// or a table keeps its lines whole and scrolls sideways when it is wider
+/// than the bubble. A link to the web opens; an image shows its words,
+/// fetching nothing; a line break is one, as you typed it.
+class MessageText extends ConsumerStatefulWidget {
+  const MessageText(this.text, {super.key});
+
+  final String text;
+
+  /// The room between blocks (app.css's `.bubble > * + *`).
+  static const blockGap = 8.0;
+
+  @override
+  ConsumerState<MessageText> createState() => _MessageTextState();
+}
+
+class _MessageTextState extends ConsumerState<MessageText>
+    implements MarkdownBuilderDelegate {
+  /// What opens each link drawn, which goes with the blocks.
+  final _links = <GestureRecognizer>[];
+
+  /// The blocks drawn, and what they were drawn from.
+  List<Widget>? _blocks;
+  (String, TextStyle, Palette)? _drawnFrom;
+
+  @override
+  void dispose() {
+    _forgetLinks();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = DefaultTextStyle.of(context).style;
+    final palette = Palette.of(context);
+    final from = (widget.text, text, palette);
+    if (_blocks == null || _drawnFrom != from) {
+      _forgetLinks();
+      _blocks = _draw(text, palette);
+      _drawnFrom = from;
+    }
+    // CSS sets a line's extra height evenly above and below its glyphs, and
+    // the package holds each block's lines to its type's height.
+    return DefaultTextHeightBehavior(
+      textHeightBehavior: const TextHeightBehavior(
+        leadingDistribution: TextLeadingDistribution.even,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _blocks!,
+      ),
+    );
+  }
+
+  List<Widget> _draw(TextStyle text, Palette palette) {
+    final builder = MarkdownBuilder(
+      delegate: this,
+      selectable: false,
+      styleSheet: _sheet(text, palette),
+      imageDirectory: null,
+      imageBuilder: null,
+      checkboxBuilder: null,
+      bulletBuilder: _bullet,
+      builders: {_CodeSpan.tag: _CodeSpan(palette, _open)},
+      paddingBuilders: const {},
+      listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,
+      softLineBreak: true,
+    );
+    // Each block on its own, so that blocks sit a gap apart while a list's
+    // items sit closer.
+    final blocks = <Widget>[];
+    for (final node in _shown(_parseMessage(widget.text))) {
+      for (final block in builder.build([node])) {
+        if (blocks.isNotEmpty) {
+          blocks.add(const SizedBox(height: MessageText.blockGap));
+        }
+        blocks.add(block);
+      }
+    }
+    return blocks;
+  }
+
+  /// app.css's `.bubble` rules for what Markdown draws, on [text], the
+  /// bubble's type.
+  MarkdownStyleSheet _sheet(TextStyle text, Palette palette) {
+    final strong = text.copyWith(fontWeight: FontWeight.w600);
+    // A table's type is smaller, and its line the type's own, as the page
+    // draws it (Chrome rounds its ascent and descent, to 17 px).
+    final table = text.copyWith(
+      fontSize: FontSizes.s,
+      height: 17 / FontSizes.s,
+    );
+    const cell = EdgeInsets.fromLTRB(0, 4, 14, 5);
+    final line = BorderSide(color: palette.line);
+    return MarkdownStyleSheet(
+      a: TextStyle(
+        decoration: TextDecoration.underline,
+        decorationColor: palette.accent,
+      ),
+      p: text,
+      pPadding: EdgeInsets.zero,
+      code: _CodeSpan.block(text),
+      // Headings in the bubble's own type, as its bold.
+      h1: strong,
+      h1Padding: EdgeInsets.zero,
+      h2: strong,
+      h2Padding: EdgeInsets.zero,
+      h3: strong,
+      h3Padding: EdgeInsets.zero,
+      h4: strong,
+      h4Padding: EdgeInsets.zero,
+      h5: strong,
+      h5Padding: EdgeInsets.zero,
+      h6: strong,
+      h6Padding: EdgeInsets.zero,
+      em: const TextStyle(fontStyle: FontStyle.italic),
+      strong: const TextStyle(fontWeight: FontWeight.w600),
+      del: const TextStyle(decoration: TextDecoration.lineThrough),
+      blockquote: text.copyWith(color: palette.ink2),
+      img: text,
+      checkbox: text.copyWith(color: palette.ink3),
+      // A list's items, two apart (`.bubble li + li`).
+      blockSpacing: 2,
+      listIndent: _listIndent,
+      listBullet: text,
+      listBulletPadding: EdgeInsets.zero,
+      tableHead: TextStyle(fontWeight: FontWeight.w600, color: palette.ink2),
+      tableBody: table,
+      tableHeadAlign: TextAlign.left,
+      tablePadding: EdgeInsets.zero,
+      // Each row's line under it, which the cell's room under it makes
+      // room for.
+      tableBorder: TableBorder(horizontalInside: line, bottom: line),
+      tableColumnWidth: const IntrinsicColumnWidth(),
+      tableCellsPadding: cell,
+      tableHeadCellsPadding: cell,
+      blockquotePadding: const EdgeInsets.only(left: 10),
+      blockquoteDecoration: BoxDecoration(
+        border: Border(left: BorderSide(color: palette.line2, width: 2)),
+      ),
+      // Its room inside, past the line around it.
+      codeblockPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+      codeblockDecoration: BoxDecoration(
+        color: palette.page,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: palette.line),
+      ),
+      horizontalRuleDecoration: BoxDecoration(border: Border(top: line)),
+    );
+  }
+
+  /// A list item's room before its words (`.bubble ul`'s padding).
+  static const _listIndent = 18.0;
+
+  /// A list's mark, in the room before its item: a disc, or the item's
+  /// number and a stop.
+  Widget _bullet(MarkdownBulletParameters bullet) => switch (bullet.style) {
+    // On the item's first line, where the disc places itself.
+    BulletStyle.unorderedList => const Text.rich(
+      TextSpan(
+        children: [
+          // Its foot on the baseline, which a bubble measuring its width
+          // first can find with no baseline of the disc's own.
+          WidgetSpan(
+            alignment: PlaceholderAlignment.aboveBaseline,
+            baseline: TextBaseline.alphabetic,
+            child: ListDisc(),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.end,
+    ),
+    BulletStyle.orderedList => Padding(
+      padding: const EdgeInsetsDirectional.only(end: 4),
+      child: Text(
+        '${bullet.index + 1}.',
+        textAlign: TextAlign.end,
+        softWrap: false,
+        overflow: TextOverflow.visible,
+      ),
+    ),
+  };
+
+  /// [nodes] as the bubble shows them: a link that opens nothing as its
+  /// words, an image as its words, and a code span as a box of its own.
+  List<md.Node> _shown(List<md.Node> nodes, {String? link}) => [
+    for (final node in nodes)
+      ...switch (node) {
+        md.Element(tag: 'a') when !opensLink(node.attributes['href']) => _shown(
+          node.children ?? const [],
+          link: link,
+        ),
+        md.Element(tag: 'a') => [
+          _copy(
+            node,
+            _shown(node.children ?? const [], link: node.attributes['href']),
+          ),
+        ],
+        md.Element(tag: 'img') => [md.Text(node.attributes['alt'] ?? '')],
+        md.Element(tag: 'pre') => [node],
+        md.Element(tag: 'code') => [
+          md.Element(_CodeSpan.tag, node.children)
+            ..attributes.addAll({'href': ?link}),
+        ],
+        md.Element(children: final children?) => [
+          _copy(node, _shown(children, link: link)),
+        ],
+        _ => [node],
+      },
+  ];
+
+  md.Element _copy(md.Element element, List<md.Node> children) =>
+      md.Element(element.tag, children)..attributes.addAll(element.attributes);
+
+  void _open(Uri link) {
+    unawaited(() async {
+      try {
+        await ref.read(launchLinkProvider)(
+          link,
+          mode: linkMode(defaultTargetPlatform),
+        );
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'ruddr',
+            context: ErrorDescription('while opening a link'),
+          ),
+        );
+      }
+    }());
+  }
+
+  void _forgetLinks() {
+    for (final link in _links) {
+      link.dispose();
+    }
+    _links.clear();
+  }
+
+  @override
+  GestureRecognizer createLink(String text, String? href, String title) {
+    final link = TapGestureRecognizer()..onTap = () => _open(Uri.parse(href!));
+    _links.add(link);
+    return link;
+  }
+
+  @override
+  TextSpan formatText(MarkdownStyleSheet styleSheet, String code) => TextSpan(
+    style: styleSheet.code,
+    text: code.replaceAll(RegExp(r'\n$'), ''),
+  );
+}
+
+/// A list item's disc, in the colour of the words around it, drawn as Chrome
+/// draws `list-style: disc` (app.css's `.bubble ul`), in whole pixels from
+/// the type's ascent: two thirds of it, halved, across; its foot above the
+/// baseline by what the rest of the ascent leaves; and its start before the
+/// item's words by those two thirds and Chrome's own room. It sits at the end
+/// of the room before them.
+class ListDisc extends StatelessWidget {
+  const ListDisc({super.key});
+
+  /// Geist's ascent, a share of its size.
+  static const _ascent = 1.005;
+
+  /// The room Chrome keeps between a marker and its item's words.
+  static const _room = 7;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style;
+    final ascent = ((style.fontSize ?? FontSizes.m) * _ascent).round();
+    final twoThirds = ascent * 2 ~/ 3;
+    final across = (twoThirds + 1) ~/ 2;
+    final top = 3 * (ascent - twoThirds) ~/ 2;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(
+        end: (twoThirds + _room - across).toDouble(),
+        bottom: (ascent - top - across).toDouble(),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(shape: BoxShape.circle, color: style.color),
+        child: SizedBox.square(dimension: across.toDouble()),
+      ),
+    );
+  }
+}
+
+/// A code span: its words in the mono type, in a box of the page's ground
+/// with a line around it (app.css's `.bubble code`). Opens its link when a
+/// link holds it.
+class _CodeSpan extends MarkdownElementBuilder {
+  _CodeSpan(this.palette, this.open);
+
+  /// The tag the bubble gives a code span, apart from a code block's.
+  static const tag = 'code-span';
+
+  final Palette palette;
+  final void Function(Uri link) open;
+
+  /// A code block's lines (`.bubble pre code`), on [text], the bubble's type.
+  static TextStyle block(TextStyle text) => text.copyWith(
+    fontFamily: Fonts.mono,
+    fontSize: _size,
+    fontWeight: FontWeight.w400,
+    fontStyle: FontStyle.normal,
+    height: 1.5,
+  );
+
+  static const _size = 12.0;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    const corners = BorderRadius.all(Radius.circular(4));
+    // The type's own height, as CSS draws an inline box's ground; its
+    // weight and slant its own too, as `font` resets them.
+    Widget box = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      decoration: BoxDecoration(color: palette.page, borderRadius: corners),
+      // A line inside its edge, drawn over it as an inset shadow is.
+      foregroundDecoration: BoxDecoration(
+        borderRadius: corners,
+        border: Border.all(color: palette.line),
+      ),
+      child: Text(
+        element.textContent,
+        style: TextStyle(
+          inherit: false,
+          fontFamily: Fonts.mono,
+          fontFamilyFallback: Fonts.fallback,
+          fontSize: _size,
+          color: parentStyle?.color ?? palette.ink,
+          decoration: parentStyle?.decoration,
+          decorationColor: parentStyle?.decorationColor,
+        ),
+      ),
+    );
+    if (element.attributes['href'] case final link?) {
+      box = MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(onTap: () => open(Uri.parse(link)), child: box),
+      );
+    }
+    return Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: box,
+          ),
+        ],
+      ),
+    );
+  }
+}

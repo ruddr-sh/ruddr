@@ -13,6 +13,7 @@ import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import 'composer_text.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
 /// chat keeps its own, while it is closed too.
@@ -96,7 +97,7 @@ class Composer extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final drafts = ref.read(composerDraftsProvider.notifier);
-    final controller = useTextEditingController(
+    final controller = useComposerText(
       text: ref.read(composerDraftsProvider)[draft] ?? '',
     );
     final focus = useFocusNode();
@@ -120,9 +121,12 @@ class Composer extends HookConsumerWidget {
       );
     });
 
+    // What you typed goes as you typed it, since its spaces and line breaks
+    // can be its Markdown (shell.md, *Formatted messages*); spaces alone
+    // don't go.
     Future<void> send() async {
-      final text = controller.text.trim();
-      if (text.isEmpty || !(ready?.call() ?? true)) return;
+      final text = controller.text;
+      if (text.trim().isEmpty || !(ready?.call() ?? true)) return;
       // The chat the message is from, whichever is open when it fails.
       final from = draft;
       controller.clear();
@@ -172,7 +176,7 @@ class Composer extends HookConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Flexible(child: column!),
+                    Flexible(child: ComposerMarks(child: column!)),
                     const SizedBox(height: _gap),
                     Align(
                       alignment: Alignment.centerRight,

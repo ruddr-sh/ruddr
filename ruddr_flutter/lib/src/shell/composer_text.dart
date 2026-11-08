@@ -1,0 +1,272 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:textf/textf.dart';
+
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+
+/// What you write in a composer, styled as you type (shell.md, *Formatted
+/// messages*): textf styles bold, italics, strikethrough, inline code and
+/// links as it reads them, and keeps their marks visible, muted (app.css's
+/// `.cmp-field .mk`). Its marks that aren't Markdown, `++underline++`,
+/// `==highlight==`, `^super^` and `~sub~`, stay plain, as do underscores
+/// inside a word, as in snake_case, and a fenced code block's lines, where
+/// `**` and `_` mean something else. Its text is what you typed, which Send
+/// sends.
+class ComposerText extends TextEditingController {
+  ComposerText({super.text});
+
+  /// textf's own controller, which styles the text as [_readable] gives it.
+  final _textf = TextfEditingController();
+
+  /// The styles last drawn, one for each character, and what they were
+  /// drawn from.
+  List<TextStyle?>? _styles;
+  (String, TextStyle, Palette, TextfOptionsData?)? _drawnFrom;
+
+  @override
+  void dispose() {
+    _textf.dispose();
+    super.dispose();
+  }
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    final field = style ?? const TextStyle();
+    final palette = Palette.of(context);
+    final from = (text, field, palette, TextfOptions.maybeOf(context));
+    if (_styles == null || _drawnFrom != from) {
+      _styles = _style(context, field, palette);
+      _drawnFrom = from;
+    }
+    final styles = [..._styles!];
+    final composing = value.composing;
+    // Only a range inside the text, as Flutter's own controller has it.
+    if (withComposing &&
+        value.isComposingRangeValid &&
+        !composing.isCollapsed) {
+      for (var i = composing.start; i < composing.end; i++) {
+        final style = styles[i] ?? const TextStyle();
+        styles[i] = style.copyWith(
+          decoration: TextDecoration.combine([
+            ?style.decoration,
+            TextDecoration.underline,
+          ]),
+        );
+      }
+    }
+    // One span for each run of characters drawn alike.
+    final spans = <TextSpan>[];
+    var start = 0;
+    for (var i = 1; i <= text.length; i++) {
+      if (i == text.length || styles[i] != styles[start]) {
+        spans.add(
+          TextSpan(text: text.substring(start, i), style: styles[start]),
+        );
+        start = i;
+      }
+    }
+    return TextSpan(style: style, children: spans);
+  }
+
+  /// The style of each character: textf's, its marks muted, and the field's
+  /// own, null, where textf adds none and on a fenced code block's lines.
+  List<TextStyle?> _style(
+    BuildContext context,
+    TextStyle field,
+    Palette palette,
+  ) {
+    _textf.value = TextEditingValue(text: _readable(text));
+    final drawn = _each(
+      _textf.buildTextSpan(
+        context: context,
+        style: field,
+        withComposing: false,
+      ),
+      text.length,
+    );
+    final code = _codeOf(text);
+    // textf draws a mark in the field's colour at 40%.
+    final muted = field.color?.withValues(alpha: .4);
+    return [
+      for (var i = 0; i < text.length; i++)
+        switch (drawn[i]) {
+          _ when code[i] => null,
+          final style? when muted != null && style.color == muted => TextStyle(
+            color: palette.ink4,
+          ),
+          final style => style == field ? null : style,
+        },
+    ];
+  }
+
+  /// What textf drew each of [length] characters in, from [span]'s leaves.
+  static List<TextStyle?> _each(InlineSpan span, int length) {
+    final styles = List<TextStyle?>.filled(length, null);
+    var at = 0;
+    void visit(InlineSpan span, TextStyle? outer) {
+      final style = span.style ?? outer;
+      switch (span) {
+        case TextSpan(:final text, :final children):
+          for (var i = 0; i < (text?.length ?? 0) && at < length; i++) {
+            styles[at++] = style;
+          }
+          for (final child in children ?? const <InlineSpan>[]) {
+            visit(child, style);
+          }
+        default:
+          // A widget takes one place.
+          at++;
+      }
+    }
+
+    visit(span, null);
+    return styles;
+  }
+
+  /// [text] as textf should read it, the same length: its marks that aren't
+  /// Markdown made plain, `++`, `==`, `^` and a single `~`, found as textf's
+  /// own reading finds them, left to right, after its escapes; and so are
+  /// underscores between two letters or digits, as in snake_case, which
+  /// GitHub's Markdown reads as no mark.
+  static String _readable(String text) {
+    final chars = List.of(text.codeUnits);
+    var i = 0;
+    while (i < chars.length) {
+      final char = chars[i];
+      final next = i + 1 < chars.length ? chars[i + 1] : null;
+      if (char == _backslash && _escapes.contains(next)) {
+        i += 2;
+      } else if (char == _underscore) {
+        var end = i + 1;
+        while (end < chars.length && chars[end] == _underscore) {
+          end++;
+        }
+        // The whole characters on each side, one UTF-16 unit or two.
+        if (i > 0 &&
+            end < chars.length &&
+            _endsInLetterOrDigit.hasMatch(
+              text.substring(math.max(0, i - 2), i),
+            ) &&
+            _startsWithLetterOrDigit.hasMatch(
+              text.substring(end, math.min(text.length, end + 2)),
+            )) {
+          chars.fillRange(i, end, _plain);
+        }
+        i = end;
+      } else if (char == _tilde && next == _tilde) {
+        // Strikethrough, which is Markdown's.
+        i += 2;
+      } else if (char == _tilde || char == _caret) {
+        chars[i++] = _plain;
+      } else if ((char == _plus || char == _equals) && next == char) {
+        chars[i++] = _plain;
+        chars[i++] = _plain;
+      } else {
+        i++;
+      }
+    }
+    return String.fromCharCodes(chars);
+  }
+
+  /// Whether each of [text]'s characters is on a fenced code block's line:
+  /// from a line that, after any quote's marks and up to three spaces, opens
+  /// with three backticks or tildes or more, through the one that closes it
+  /// with as many of the same or more and nothing after them, or the text's
+  /// end. A backtick fence's words hold no backtick, as Markdown's don't.
+  static List<bool> _codeOf(String text) {
+    final code = List.filled(text.length, false);
+    String? fence;
+    var start = 0;
+    for (final line in text.split('\n')) {
+      final end = start + line.length;
+      final mark = _fence.firstMatch(line.replaceFirst(_quotes, ''));
+      if (fence != null) {
+        code.fillRange(start, end, true);
+        if (mark != null &&
+            mark[1]!.startsWith(fence) &&
+            mark[2]!.trim().isEmpty) {
+          fence = null;
+        }
+      } else if (mark != null &&
+          !(mark[1]!.startsWith('`') && mark[2]!.contains('`'))) {
+        code.fillRange(start, end, true);
+        fence = mark[1];
+      }
+      start = end + 1;
+    }
+    return code;
+  }
+}
+
+/// A line's quotes' marks: each `>`, after up to three spaces, with the space
+/// or tab after it.
+final _quotes = RegExp(r'^(?: {0,3}>[ \t]?)*');
+
+/// A fence, after up to three spaces: three backticks or more, or three
+/// tildes or more, and what follows on its line.
+final _fence = RegExp(r'^ {0,3}(`{3,}|~{3,})([^\r]*)\r?$');
+
+/// What textf escapes after a backslash.
+final _escapes = r'*_~`+=^\[](){}'.codeUnits.toSet();
+
+/// A whole letter or digit, in any script, ending or starting a run of
+/// text: one UTF-16 unit, or two for one past the Basic Multilingual Plane.
+final _endsInLetterOrDigit = RegExp(r'[\p{L}\p{M}\p{N}]$', unicode: true);
+final _startsWithLetterOrDigit = RegExp(r'^[\p{L}\p{M}\p{N}]', unicode: true);
+
+const _backslash = 0x5C, _underscore = 0x5F, _tilde = 0x7E, _caret = 0x5E;
+const _plus = 0x2B, _equals = 0x3D;
+
+/// A character textf reads as no mark of its own, in place of one.
+const _plain = 0xE000;
+
+/// A [ComposerText] for as long as the widget that uses it.
+ComposerText useComposerText({String? text}) {
+  final controller = useMemoized(() => ComposerText(text: text));
+  useEffect(() => controller.dispose, [controller]);
+  return controller;
+}
+
+/// The styles textf gives what [child]'s composer holds: app.css's
+/// `.cmp-field` strong and code, and a bubble's italics, strikethrough and
+/// links.
+class ComposerMarks extends StatelessWidget {
+  const ComposerMarks({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return TextfOptions(
+      boldStyle: const TextStyle(fontWeight: FontWeight.w600),
+      italicStyle: const TextStyle(fontStyle: FontStyle.italic),
+      boldItalicStyle: const TextStyle(
+        fontWeight: FontWeight.w600,
+        fontStyle: FontStyle.italic,
+      ),
+      strikethroughStyle: const TextStyle(
+        decoration: TextDecoration.lineThrough,
+      ),
+      // Its own weight and slant, as CSS's `font` resets them.
+      codeStyle: const TextStyle(
+        fontFamily: Fonts.mono,
+        fontSize: 13,
+        fontWeight: FontWeight.w400,
+        fontStyle: FontStyle.normal,
+      ),
+      linkStyle: TextStyle(
+        decoration: TextDecoration.underline,
+        decorationColor: palette.accent,
+      ),
+      child: child,
+    );
+  }
+}
