@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -14,7 +15,8 @@ import 'glyph.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
 
-/// What floats under the control that opened it, such as a chip's menu. It
+/// What floats under the control that opened it, such as a chip's menu,
+/// kept above the keyboard and the system's bar at the screen's foot. It
 /// grows from that control and folds back into it (motion.md), and a tap
 /// elsewhere or Escape closes it. It leaves the focus where it was, so the
 /// composer keeps it while a header chip's menu is open (the shell page,
@@ -81,6 +83,13 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
   var _asSheet = false;
 
   var _motion = Motion.full;
+
+  @override
+  void initState() {
+    super.initState();
+    // A frame or more before its first menu can open.
+    _RenderAboveFoot.markFrames();
+  }
 
   @override
   void didChangeDependencies() {
@@ -202,15 +211,23 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
           offset: Offset(0, widget.gap),
           child: Align(
             alignment: Alignment.topLeft,
-            child: TapRegion(
-              groupId: this,
-              onTapOutside: (_) => _close(),
-              child: FadeTransition(
-                opacity: _growing,
-                child: ScaleTransition(
-                  scale: _growing,
-                  alignment: Alignment.topLeft,
-                  child: widget.panel(context, _close),
+            child: _AboveFoot(
+              control: this.context,
+              gap: widget.gap,
+              foot:
+                  MediaQuery.sizeOf(context).height -
+                  MediaQuery.viewInsetsOf(context).bottom -
+                  MediaQuery.paddingOf(context).bottom,
+              child: TapRegion(
+                groupId: this,
+                onTapOutside: (_) => _close(),
+                child: FadeTransition(
+                  opacity: _growing,
+                  child: ScaleTransition(
+                    scale: _growing,
+                    alignment: Alignment.topLeft,
+                    child: widget.panel(context, _close),
+                  ),
                 ),
               ),
             ),
@@ -219,6 +236,129 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
         child: TapRegion(groupId: this, child: widget.anchor(context, _toggle)),
       ),
     );
+  }
+}
+
+/// What floats under [control], given no more height than the room from
+/// there, past the gap under it, to the gap over [foot]: it keeps above the
+/// keyboard as it keeps clear of the system's bar, as on a phone turned
+/// sideways, and what doesn't fit scrolls (MenuPanel).
+class _AboveFoot extends SingleChildRenderObjectWidget {
+  const _AboveFoot({
+    required this.control,
+    required this.gap,
+    required this.foot,
+    required Widget super.child,
+  });
+
+  /// Where the control it opened from is.
+  final BuildContext control;
+
+  /// The room between the control and what floats, and over [foot].
+  final double gap;
+
+  /// How far down the screen it may reach: to the keyboard's top, or the
+  /// system's bar at the screen's foot.
+  final double foot;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAboveFoot(control, gap, foot);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderAboveFoot)
+      ..control = control
+      ..gap = gap
+      ..foot = foot;
+  }
+}
+
+class _RenderAboveFoot extends RenderProxyBox {
+  _RenderAboveFoot(this._control, this._gap, this._foot);
+
+  /// Those attached, each laid out again in every frame, after its control,
+  /// so that its room follows the control wherever it goes, in the frame it
+  /// moves.
+  static final _shown = <_RenderAboveFoot>{};
+
+  /// Whether the frames mark [_shown] for layout.
+  static var _marking = false;
+
+  /// Has the end of each frame mark [_shown] for layout, so that each is laid
+  /// out in the next frame, whatever brings it, and asks for no frame of its
+  /// own. A popover asks as it comes, before its first menu attaches.
+  static void markFrames() {
+    if (_marking) return;
+    _marking = true;
+    final scheduler = SchedulerBinding.instance
+      ..addPersistentFrameCallback((_) => _markShown());
+    // Flutter takes a frame's persistent callbacks before it draws it, so
+    // one asked for in a frame misses that frame's end: a menu that attaches
+    // in it, as one opened while its control first builds, is marked after
+    // it instead.
+    if (scheduler.schedulerPhase != SchedulerPhase.idle) {
+      scheduler.addPostFrameCallback((_) => _markShown());
+    }
+  }
+
+  static void _markShown() {
+    for (final shown in _shown) {
+      shown.markNeedsLayout();
+    }
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _shown.add(this);
+  }
+
+  @override
+  void detach() {
+    _shown.remove(this);
+    super.detach();
+  }
+
+  BuildContext _control;
+  set control(BuildContext value) {
+    if (identical(value, _control)) return;
+    _control = value;
+    markNeedsLayout();
+  }
+
+  double _gap;
+  set gap(double value) {
+    if (value == _gap) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  double _foot;
+  set foot(double value) {
+    if (value == _foot) return;
+    _foot = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    var room = constraints.maxHeight;
+    // An overlay's child is laid out after the control it follows, whose
+    // place it reads as a layout callback may.
+    invokeLayoutCallback<BoxConstraints>((_) {
+      if (_control.findRenderObject() case final RenderBox control?
+          when control.attached && control.hasSize) {
+        final under = control.localToGlobal(Offset(0, control.size.height));
+        room = math.min(room, math.max(0, _foot - _gap - under.dy - _gap));
+      }
+    });
+    final child = this.child!;
+    child.layout(
+      BoxConstraints(maxWidth: constraints.maxWidth, maxHeight: room),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(child.size);
   }
 }
 
@@ -642,9 +782,10 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext {
 }
 
 /// A menu's panel (app.css's `.menu`): the surface, outlined and floating.
-/// In the phone's sheet it spans the screen, which gives it its width, with
-/// its top corners rounded, and its items scroll when they need more room
-/// than the sheet has, a pull past their top taking the sheet down.
+/// Its items scroll when they need more room than it has, as over a
+/// keyboard. In the phone's sheet it spans the screen, which gives it its
+/// width, with its top corners rounded, and a pull past its items' top takes
+/// the sheet down.
 class MenuPanel extends StatelessWidget {
   const MenuPanel({super.key, this.width, required this.children});
 
@@ -663,15 +804,14 @@ class MenuPanel extends StatelessWidget {
       children: children,
     );
     if (width == null) items = IntrinsicWidth(child: items);
-    // Not the screen's own scroll, whose controller would move it too, as a
-    // tap on the status bar does on iOS, but the sheet's.
-    if (sheet != null) {
-      items = SingleChildScrollView(
-        primary: false,
-        controller: sheet.scroll,
-        child: items,
-      );
-    }
+    // In the phone's sheet, not the screen's own scroll, whose controller
+    // would move it too, as a tap on the status bar does on iOS, but the
+    // sheet's.
+    items = SingleChildScrollView(
+      primary: false,
+      controller: sheet?.scroll,
+      child: items,
+    );
     return Container(
       width: width,
       constraints: const BoxConstraints(minWidth: 216),
