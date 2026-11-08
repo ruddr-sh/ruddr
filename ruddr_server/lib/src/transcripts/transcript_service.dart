@@ -198,10 +198,11 @@ final class TranscriptService {
           _switch(terminal, path);
         }
       case HcRemoved(:final terminal):
+        // Only what was the removed terminal's ends: a second agent the
+        // server stopped on a chat (§8.5) leaves the tails of the agent the
+        // chat keeps, which follow its transcript as before.
         final chatId = chatIdOf(terminal);
-        for (final tail in _tails.remove(chatId)?.toList() ?? <ChatTail>[]) {
-          unawaited(tail.close());
-        }
+        if (chatId != null) _retarget(chatId, gateway.terminals);
     }
   }
 
@@ -242,10 +243,23 @@ final class TranscriptService {
 
   void _switch(HcTerminal terminal, String path) {
     final chatId = chatIdOf(terminal);
+    // The transcript of a second agent, which the server stops, is never
+    // the chat's: the tails stay on its own agent's, with no switch to it
+    // left to make once it is removed.
+    if (chatId == null || _secondOnChat(chatId, terminal)) return;
     final key = terminal.labels['command.session'] ?? path;
     for (final tail in _tails[chatId]?.toList() ?? <ChatTail>[]) {
       unawaited(tail.switchTo(key: key, path: path));
     }
+  }
+
+  /// Whether [terminal] is a second agent on chat [chatId] (§8.5): the
+  /// chat's own is another, and runs.
+  bool _secondOnChat(int chatId, HcTerminal terminal) {
+    final own = chatOf(chatId)?.hcAddress;
+    return own != null &&
+        own != terminal.address &&
+        (gateway.terminals[own]?.live ?? false);
   }
 
   /// Brings the chat's rows in line with [terminal]'s session labels, one

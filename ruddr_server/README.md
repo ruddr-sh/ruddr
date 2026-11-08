@@ -199,7 +199,10 @@ Never two agents on one chat or session. When two of the app's terminals
 are one chat's, as a first launch running late after a replay, the chat
 keeps its own: the other is left out of the fleet, stopped and removed as
 Stop does, and the chat gets a line, "A second agent started on this
-session and was stopped: this chat keeps its own". When two report one
+session and was stopped: this chat keeps its own". The transcript it labels
+never moves the chat's stream or rail row, and its removal ends only what
+was its own: the chat's stream, pages and rail row follow the agent it keeps
+as before. When two report one
 session (`command.session`), whatever their chats, the one that had it
 first keeps it (by its `command.s.<session>` label's time, else by when
 the server first saw it report the session): the other, its own chat's
