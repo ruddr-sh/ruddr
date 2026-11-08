@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -37,7 +36,7 @@ void main() {
           });
 
           group(
-            'when another live terminal for the chat labels a new transcript and writes to it,',
+            'when another live terminal for the chat labels a new transcript and keeps writing to it,',
             () {
               late List<String> shown;
 
@@ -57,24 +56,26 @@ void main() {
                   sessionId: 'later',
                   path: path,
                 );
-                await appendLines(path, [
-                  jsonEncode({
-                    'type': 'user',
-                    'uuid': 'later',
-                    'timestamp': '2026-11-08T15:00:00Z',
-                    'message': {'content': 'In the later transcript'},
-                  }),
-                ]);
-                try {
-                  await until(
-                    () => events.any(
-                      (event) =>
-                          event.items?.any((item) => item.id == 'later') ??
-                          false,
-                    ),
-                  );
-                } on TimeoutException {
-                  // What the stream showed is the outcome under test.
+                // A switch reads a transcript from its last whole line once
+                // it gets there: the agent writes on, a line every 100 ms,
+                // until one shows or 5 s pass.
+                bool showsLater() => events.any(
+                  (event) =>
+                      event.items?.any(
+                        (item) => item.id.startsWith('later-'),
+                      ) ??
+                      false,
+                );
+                for (var line = 0; line < 50 && !showsLater(); line++) {
+                  await appendLines(path, [
+                    jsonEncode({
+                      'type': 'user',
+                      'uuid': 'later-$line',
+                      'timestamp': '2026-11-08T15:00:00Z',
+                      'message': {'content': 'In the later transcript'},
+                    }),
+                  ]);
+                  await Future<void>.delayed(const Duration(milliseconds: 100));
                 }
                 shown = [
                   for (final event in events)
