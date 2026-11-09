@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import 'new_chat.dart';
+import 'rail_state.dart';
 
 /// Which chat the window has open. None opens at launch.
 final openChatIdProvider = NotifierProvider<OpenChat, ChatId?>(OpenChat.new);
@@ -11,13 +12,15 @@ class OpenChat extends Notifier<ChatId?> {
   @override
   ChatId? build() => null;
 
-  /// Opens [chat] in the window, leaving a new chat and a screen. The chat
-  /// opens before the new chat goes, so that a new chat's view carries on as
-  /// its chat's, never for a moment shown by neither.
+  /// Opens [chat] in the window, leaving a new chat, a screen and a
+  /// project's view. The chat opens before the new chat goes, so that a new
+  /// chat's view carries on as its chat's, never for a moment shown by
+  /// neither.
   void open(ChatId chat) {
     state = chat;
     ref.read(newChatProvider.notifier).leave();
     ref.read(openScreenProvider.notifier).close();
+    ref.read(railProvider.notifier).leavePage();
   }
 
   /// Opens none, as a new chat takes the chat area.

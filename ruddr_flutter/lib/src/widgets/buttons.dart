@@ -83,7 +83,8 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
   }
 }
 
-/// How a [Button] is drawn: app.css's `.btn`, `.btn.primary` and `.btn.ghost`.
+/// How a [Button] is drawn: app.css's `.btn`, `.btn.primary`, `.btn.ghost`
+/// and `.btn.danger`.
 enum ButtonLook {
   /// On the raised ground, which takes the accent's tint when hovered.
   plain,
@@ -93,6 +94,9 @@ enum ButtonLook {
 
   /// On no ground until hovered, muted.
   ghost,
+
+  /// As [plain], in the negative's ink: what can't be undone.
+  danger,
 }
 
 /// A button with its words, and an icon before them when it has one
@@ -144,6 +148,11 @@ class _ButtonState extends State<Button> {
         palette.hoverRaised.withValues(alpha: 0),
         palette.hoverRaised,
         palette.ink2,
+      ),
+      ButtonLook.danger => (
+        palette.hoverRaised,
+        palette.accentSoft,
+        palette.negative,
       ),
     };
     final fontSize = widget.small ? FontSizes.s : FontSizes.m;

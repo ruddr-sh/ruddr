@@ -861,7 +861,7 @@ void main() {
   });
 
   group(
-    "Given Search at 212k of Claude's 600k window, at rest since its turn ended at 14:43, its idle rule on, and the clock at 15:21, 38 minutes on,",
+    "Given Search at 212k of Claude's 600k window, at rest since its turn ended at 14:43, its idle rule on, the server timing its compaction for 15:33, and the clock at 15:21, 38 minutes on,",
     () {
       final search = CompactionState.searchAtRest(
         tokens: 212000,
@@ -869,6 +869,7 @@ void main() {
         ended: DateTime(2026, 11, 6, 14, 43),
         warmUntil: DateTime(2026, 11, 6, 15, 43),
         autoCompact: true,
+        compactsAt: DateTime(2026, 11, 6, 15, 33),
       );
       final now = DateTime(2026, 11, 6, 15, 21);
 
@@ -928,7 +929,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Search at 212k, at rest since its turn ended at 14:30, with no compaction, as when the idle rule's was dropped, and the clock at 15:21, 51 minutes on, "
+    "Given Search at 212k, at rest since its turn ended at 14:30, the server timing no compaction, as when the idle rule's was dropped, and the clock at 15:21, 51 minutes on, "
     'when the pointer rests on Compact when idle, '
     'then its tip says it is not due.',
     (tester) async {
@@ -957,75 +958,9 @@ void main() {
   );
 
   testWidgets(
-    'Given Search at 212k, its idle rule on, at work on a turn since its last ended at 15:20, '
-    'when the pointer rests on Compact when idle, '
-    'then its tip says it is not due.',
-    (tester) async {
-      final search = CompactionState.searchAtRest(
-        tokens: 212000,
-        window: 600000,
-        ended: DateTime(2026, 11, 6, 15, 20),
-        warmUntil: DateTime(2026, 11, 6, 16, 20),
-        autoCompact: true,
-      ).copyWith(state: AgentState.working, word: 'working');
-      await openAt(
-        tester,
-        withSearch(search, CompactionState.searchThread),
-        now: DateTime(2026, 11, 6, 15, 21),
-        chat: search.id,
-      );
-      await openDonut(tester);
-
-      await restOn(tester, find.byType(ToggleSwitch));
-
-      expect(
-        find.text('Idle rule: over 150k and idle 50 min. Not due.'),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets(
-    'Given Search at 212k, at rest since its turn ended at 15:20, its idle rule on, your message waiting in its queue, and the clock at 15:21, '
-    'when the pointer rests on Compact when idle, '
-    'then its tip says it is not due.',
-    (tester) async {
-      final search = CompactionState.searchAtRest(
-        tokens: 212000,
-        window: 600000,
-        ended: DateTime(2026, 11, 6, 15, 20),
-        warmUntil: DateTime(2026, 11, 6, 16, 20),
-        autoCompact: true,
-      );
-      final thread = CompactionState.threadEndingIn(
-        YourMessage(
-          id: 'live:q:1',
-          at: DateTime(2026, 11, 6, 15, 20),
-          text: 'And the same in dark theme.',
-          queued: true,
-        ),
-      );
-      await openAt(
-        tester,
-        withSearch(search, thread),
-        now: DateTime(2026, 11, 6, 15, 21),
-        chat: search.id,
-      );
-      await openDonut(tester);
-
-      await restOn(tester, find.byType(ToggleSwitch));
-
-      expect(
-        find.text('Idle rule: over 150k and idle 50 min. Not due.'),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets(
-    'Given Search at 212k, at rest since its turn ended at 14:42:30, its idle rule off, a server that answers a turn of it once the test lets it, and the clock at 15:21, '
+    'Given Search at 212k, at rest since its turn ended at 14:42:30, its idle rule off, the server timing no compaction, a server that answers a turn of it once the test lets it, and the clock at 15:21, '
     'when Compact when idle is clicked and 45 seconds pass unanswered, '
-    'then its tip says it compacts in 11 min.',
+    'then its tip says the rule is on and not due yet.',
     (tester) async {
       final search = CompactionState.searchAtRest(
         tokens: 212000,
@@ -1051,9 +986,7 @@ void main() {
       await tester.pump(const Duration(seconds: 45));
 
       expect(
-        find.byTooltip(
-          'Idle rule: over 150k and idle 50 min. Compacts in 11 min.',
-        ),
+        find.byTooltip('Idle rule: over 150k and idle 50 min. Not due.'),
         findsOneWidget,
       );
     },

@@ -23,7 +23,7 @@ final menuItems = find
 void main() {
   testWidgets(
     'Given a new chat on a phone turned sideways, above a 200 px keyboard, '
-    'when you open its folder chip\'s menu, '
+    'when you open its project chip\'s menu, '
     'then the menu opens under the chip and stands as far above the keyboard as under the chip, nothing overflowing.',
     (tester) async {
       setSideways(tester);
@@ -52,7 +52,7 @@ void main() {
   );
 
   group(
-    'Given a new chat\'s folder menu open on a phone turned sideways, above a 200 px keyboard,',
+    'Given a new chat\'s project menu open on a phone turned sideways, above a 200 px keyboard,',
     () {
       testWidgets(
         'when you scroll to Another folder… and tap it, '
@@ -127,7 +127,7 @@ void main() {
 
   testWidgets(
     'Given a new chat on a phone 360 px tall turned sideways, with no keyboard up, after chats in nine folders, '
-    'when you open its folder chip\'s menu, '
+    'when you open its project chip\'s menu, '
     'then the menu stands above the gesture bar, nothing overflowing.',
     (tester) async {
       setShortSideways(tester);
@@ -174,7 +174,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat\'s folder menu above a 200 px keyboard on a sideways phone, '
+    'Given a new chat\'s project menu above a 200 px keyboard on a sideways phone, '
     'when the status bar grows and moves its chip down, '
     'then the menu follows its chip while still fitting above the keyboard.',
     (tester) async {

@@ -19,7 +19,6 @@ import '../widgets/state_fade.dart';
 import '../widgets/toggle_switch.dart';
 import '../widgets/touch_target.dart';
 import 'kept_choices.dart';
-import 'thread_state.dart';
 import 'time.dart';
 
 // A chat's context and its compaction (SPEC §22; the shell page's
@@ -84,8 +83,7 @@ String cacheLabel(Chat chat, DateTime now) {
   if (now.isBefore(until)) {
     return 'warm, ${_minutesIn(until.difference(now))} min left';
   }
-  final when = stampLabel(until, now);
-  return 'cold since ${when == 'Yesterday' ? 'yesterday' : when}';
+  return _coldSince(until, now);
 }
 
 /// When [cacheLabel] of [chat] next changes after [now]: at each minute
@@ -97,53 +95,78 @@ DateTime? cacheLabelChanges(Chat chat, DateTime now) {
   return stampLabelChanges(until, now);
 }
 
-/// Whether [chat]'s agent is where the idle rule's `/compact` can go in
-/// (SPEC §22): live, its turn ended as hc's word tells it, idle or done,
-/// which an agent gone has none of and a block isn't, and no Allow?
-/// waiting on you.
-bool _atRest(Chat chat) =>
-    chat.state == AgentState.idle &&
-    (chat.word == 'idle' || chat.word == 'done') &&
-    chat.approvals.isEmpty;
-
-/// When the idle rule compacts [chat]'s agent, while it is due: its rule
-/// on, over 150k, at rest since its last turn ended, and nothing [waiting]
-/// in its queue, as a message you sent while it worked does until it takes
-/// it (SPEC §22). Null while it isn't due.
-DateTime? idleCompactionAt(Chat chat, {required bool waiting}) {
-  final ended = chat.turnEndedAt;
-  if (!chat.autoCompact ||
-      !(chat.context?.over ?? false) ||
-      ended == null ||
-      waiting ||
-      !_atRest(chat)) {
-    return null;
-  }
-  return ended.add(AgentContext.idle);
-}
+/// When the idle rule compacts [chat]'s agent, as its row says the server
+/// timed it (SPEC §22), while that is still to come: the app keeps no copy
+/// of the rule. Null while it isn't due.
+DateTime? _compactsAt(Chat chat, DateTime now) => switch (chat.compactsAt) {
+  final at? when now.isBefore(at) => at,
+  _ => null,
+};
 
 /// What the idle rule's switch tells on hover (the compaction state, note
 /// 3): the rule, and while it's on, whether it is due, with its countdown,
-/// in minutes rounded up, once it is. Past its time with no compaction, the
-/// rule's was dropped until the next idle stretch (SPEC §22), so it isn't
-/// due. With a message [waiting] in its queue, it isn't due either.
-String ruleTip(Chat chat, DateTime now, {required bool waiting}) {
+/// in minutes rounded up, once the server timed it. Past its time with no
+/// compaction, the rule's was dropped until the next idle stretch (SPEC
+/// §22), so it isn't due.
+String ruleTip(Chat chat, DateTime now) {
   final rule =
       'Idle rule: over ${tokensLabel(AgentContext.rule)} and idle '
       '${AgentContext.idle.inMinutes} min.';
   if (!chat.autoCompact) return rule;
-  final at = idleCompactionAt(chat, waiting: waiting);
-  if (at == null || !now.isBefore(at)) return '$rule Not due.';
+  final at = _compactsAt(chat, now);
+  if (at == null) return '$rule Not due.';
   return '$rule Compacts in ${_minutesIn(at.difference(now))} min.';
 }
 
 /// When [ruleTip] of [chat] next changes after [now]: at each minute of its
 /// countdown, and at its end.
-DateTime? ruleTipChanges(Chat chat, DateTime now, {required bool waiting}) =>
-    switch (idleCompactionAt(chat, waiting: waiting)) {
-      final at? when now.isBefore(at) => _nextMinute(at, now),
-      _ => null,
+DateTime? ruleTipChanges(Chat chat, DateTime now) =>
+    switch (_compactsAt(chat, now)) {
+      final at? => _nextMinute(at, now),
+      null => null,
     };
+
+/// [chat]'s cache as the Overview's row says it (the shell page, project,
+/// note 5): warm, with the minutes left, rounded up; cold since it went, or
+/// cold before Claude's first turn has ended; unknown for Codex's, which
+/// tells none. While the idle rule is due, its countdown follows, in
+/// minutes rounded up, as [compacts].
+({String cache, String? compacts}) overviewCacheLabel(Chat chat, DateTime now) {
+  final until = chat.cacheWarmUntil;
+  final cache = switch (chat.kind) {
+    AgentKind.codex => 'unknown',
+    AgentKind.claude when until == null => 'cold',
+    AgentKind.claude when now.isBefore(until!) =>
+      'warm ${_minutesIn(until.difference(now))} min',
+    AgentKind.claude => _coldSince(until!, now),
+  };
+  final at = _compactsAt(chat, now);
+  return (
+    cache: cache,
+    compacts: at == null
+        ? null
+        : 'compacts in ${_minutesIn(at.difference(now))}',
+  );
+}
+
+/// When [overviewCacheLabel] of [chat] next changes after [now]: as the
+/// popover's cache does, and at each minute of the idle rule's countdown.
+DateTime? overviewCacheLabelChanges(Chat chat, DateTime now) {
+  final changes = [
+    if (chat.kind == AgentKind.claude) ?cacheLabelChanges(chat, now),
+    ?ruleTipChanges(chat, now),
+  ];
+  return changes.isEmpty
+      ? null
+      : changes.reduce((a, b) => a.isBefore(b) ? a : b);
+}
+
+/// When a cache warm [until] went cold, as of [now]: at its time that day,
+/// then yesterday, then its date.
+String _coldSince(DateTime until, DateTime now) {
+  final when = stampLabel(until, now);
+  return 'cold since ${when == 'Yesterday' ? 'yesterday' : when}';
+}
 
 /// The context donut beside Send (app.css's `.ctxd`): [agentContext] in
 /// figures, then a ring that fills as it does against its window, with a
@@ -356,19 +379,11 @@ class ContextPanel extends HookConsumerWidget {
     // server took it and the row brought it.
     final turned = ref.watch(keptRulesProvider.select((kept) => kept[chat]));
     final shown = row?.copyWith(autoCompact: turned ?? row.autoCompact);
-    // A message waiting in its agent's queue holds the idle rule back, as
-    // nothing may wait when `/compact` goes in (SPEC §22).
-    final waiting = ref.watch(
-      threadProvider(chat).select(
-        (thread) =>
-            thread.items.any((item) => item is YourMessage && item.queued),
-      ),
-    );
     final now = useTime(ref.watch(clockProvider), (now) {
       if (shown == null) return null;
       final changes = [
         ?cacheLabelChanges(shown, now),
-        ?ruleTipChanges(shown, now, waiting: waiting),
+        ?ruleTipChanges(shown, now),
       ];
       return changes.isEmpty
           ? null
@@ -449,7 +464,7 @@ class ContextPanel extends HookConsumerWidget {
                     // The rule tells itself on a hover, and on the phone on
                     // a long press, as a tip does there.
                     child: Tooltip(
-                      message: ruleTip(shown, now, waiting: waiting),
+                      message: ruleTip(shown, now),
                       child: ToggleSwitch(
                         on: shown.autoCompact,
                         label: 'Compact when idle',

@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
+import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
 
@@ -94,6 +95,22 @@ abstract interface class Backend {
   /// its number. Each device watching the chat's thread gets it too (SPEC
   /// §6).
   Future<ChatDraft> setDraft(ChatId chat, String text);
+
+  /// Every project, in the order they were made (SPEC §19): the list now,
+  /// then the list again each time it changes, as when a chat starts in a
+  /// folder no project holds, or a note comes or goes.
+  Stream<List<Project>> watchProjects();
+
+  /// [project]'s notes, the last updated first.
+  Future<List<Note>> notes(ProjectId project);
+
+  /// Saves [note], new or over the one with its id; the last save wins, and
+  /// the server's clock dates it. Returns it as saved. A note deleted since
+  /// is refused.
+  Future<Note> saveNote(Note note);
+
+  /// Deletes the note [id]; its id is never used again.
+  Future<void> deleteNote(String id);
 }
 
 /// The keys that aren't characters, by the name [Backend.keys] takes.
@@ -145,4 +162,10 @@ final class ChatListing extends UnmodifiableListView<Chat> {
 /// there are none to show.
 final chatsProvider = StreamProvider<List<Chat>>(
   (ref) => ref.watch(backendProvider).watchChats(),
+);
+
+/// Every project, in the order they were made. Until the first list
+/// arrives there are none to show.
+final projectsProvider = StreamProvider<List<Project>>(
+  (ref) => ref.watch(backendProvider).watchProjects(),
 );

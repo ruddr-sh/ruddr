@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
+import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
@@ -22,10 +23,26 @@ import 'time.dart';
 /// glides to the row of the chat you open. A team's members have no rows:
 /// their coordinator's row stands for them, and is the one selected while
 /// one of their chats is open.
+///
+/// In Projects it lists one [project]'s chats, which [chats] are, with a new
+/// chat in it, and their rows leave the project's name out (the shell page,
+/// project, note 3); while the chat area shows one of the project's views
+/// instead of a chat, none is [selecting].
 class ChatList extends ConsumerWidget {
-  const ChatList({super.key, required this.chats});
+  const ChatList({
+    super.key,
+    required this.chats,
+    this.project,
+    this.selecting = true,
+  });
 
   final List<Chat> chats;
+
+  /// The project whose chats [chats] are, in Projects; null in Chats.
+  final ProjectId? project;
+
+  /// Whether the open chat's row is selected.
+  final bool selecting;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,13 +54,17 @@ class ChatList extends ConsumerWidget {
     Key keyOf(Chat chat) => ValueKey<Object?>(
       chat.id == NewChat.id ? draft!.key : keys[chat.id] ?? chat.id,
     );
-    final drafted = draft?.chat;
-    final selected =
-        drafted ??
-        switch (chats.where((chat) => chat.id == open).firstOrNull) {
-          final chat? => listedChatOf(chat, chats),
-          null => null,
-        };
+    final drafted = switch (draft?.chat) {
+      final chat? when project == null || chat.projectId == project => chat,
+      _ => null,
+    };
+    final selected = !selecting
+        ? null
+        : drafted ??
+              switch (chats.where((chat) => chat.id == open).firstOrNull) {
+                final chat? => listedChatOf(chat, chats),
+                null => null,
+              };
     return GlideColumn(
       gap: Sizes.of(context).rowsGap,
       selected: selected == null ? null : keyOf(selected),
@@ -53,6 +74,7 @@ class ChatList extends ConsumerWidget {
           ChatRow(
             key: keyOf(chat),
             chat: chat,
+            showsProject: project == null,
             selected: identical(chat, selected),
             working: [
               for (final member in membersOf(chat, chats))
@@ -116,11 +138,17 @@ class ChatRow extends HookConsumerWidget {
   const ChatRow({
     super.key,
     required this.chat,
+    this.showsProject = true,
     this.selected = false,
     this.working = const [],
   });
 
   final Chat chat;
+
+  /// Whether its project follows its name, as in Chats; in Projects the
+  /// project's name leaves the rows.
+  final bool showsProject;
+
   final bool selected;
 
   /// Its team's members that are working.
@@ -182,7 +210,9 @@ class ChatRow extends HookConsumerWidget {
                             fontSize: sizes.rowName,
                             child: Text.rich(
                               TextSpan(
-                                text: '${chat.name} ',
+                                text: showsProject && chat.project.isNotEmpty
+                                    ? '${chat.name} '
+                                    : chat.name,
                                 style: TextStyle(
                                   fontSize: sizes.rowName,
                                   fontWeight: FontWeight.w500,
@@ -191,7 +221,7 @@ class ChatRow extends HookConsumerWidget {
                                 ),
                                 children: [
                                   // A new chat with no folder yet has none.
-                                  if (chat.project.isNotEmpty)
+                                  if (showsProject && chat.project.isNotEmpty)
                                     TextSpan(
                                       text: '· ${chat.project}',
                                       style: muted.copyWith(

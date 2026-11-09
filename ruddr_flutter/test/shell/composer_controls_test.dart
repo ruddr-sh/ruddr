@@ -118,7 +118,7 @@ void main() {
     ]);
   });
 
-  testWidgets('Given reduced motion and a new chat with its folder menu open, '
+  testWidgets('Given reduced motion and a new chat with its project menu open, '
       'when Escape closes the menu, '
       'then one frame removes it without animation.', (tester) async {
     setReducedMotion(tester);

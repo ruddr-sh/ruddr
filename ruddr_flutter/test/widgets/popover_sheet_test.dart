@@ -35,7 +35,7 @@ final composerField = find.descendant(
   matching: find.byType(EditableText),
 );
 
-/// The folder menu's field for a folder's path.
+/// The project menu's field for a folder's path.
 final pathField = find.descendant(
   of: menu,
   matching: find.byType(EditableText),
@@ -247,7 +247,7 @@ void main() {
     );
 
     testWidgets(
-      'when you open its folder menu and fling it down a third of its height, '
+      'when you open its project menu and fling it down a third of its height, '
       'then within motion.md\'s limit after you let go the menu is gone.',
       (tester) async {
         setPhoneDrawingSize(tester);
@@ -299,7 +299,7 @@ void main() {
       expect(menu, findsNothing);
     });
 
-    testWidgets('when you open its folder menu and choose herdr, '
+    testWidgets('when you open its project menu and choose herdr, '
         'then the chat moves to herdr and the menu goes back down.', (
       tester,
     ) async {
@@ -317,7 +317,7 @@ void main() {
       expect(menu, findsNothing);
     });
 
-    testWidgets('when you open its folder chip, '
+    testWidgets('when you open its project chip, '
         'then the composer keeps the focus.', (tester) async {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
@@ -331,7 +331,7 @@ void main() {
     });
 
     testWidgets(
-      'when you open its folder menu, focus a typed path and dismiss it, '
+      'when you open its project menu, focus a typed path and dismiss it, '
       'then the composer has the focus back.',
       (tester) async {
         setPhoneDrawingSize(tester);
@@ -360,8 +360,8 @@ void main() {
     );
 
     testWidgets(
-      'when you open its role menu, dismiss it and immediately tap the folder chip, '
-      'then the folder menu opens as the role menu goes down.',
+      'when you open its role menu, dismiss it and immediately tap the project chip, '
+      'then the project menu opens as the role menu goes down.',
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);

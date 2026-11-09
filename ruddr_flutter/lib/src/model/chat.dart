@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'project.dart';
+
 /// A chat's id: the server's chat row (SPEC §6).
 extension type const ChatId(int value) {}
 
@@ -114,18 +116,16 @@ class ScreenText {
 class AgentContext {
   const AgentContext({required this.tokens, required this.window});
 
-  /// The idle rule's mark (SPEC §22): an agent over it compacts once it has
-  /// been idle for [idle].
+  /// The idle rule's mark (SPEC §22), as the donut and its tip show it: the
+  /// server compacts an agent over it once it has been idle for [idle].
   static const rule = 150000;
 
-  /// How long the idle rule waits after the agent's turn ends.
+  /// How long the idle rule waits after the agent's turn ends, as its tip and
+  /// its compaction's line say.
   static const idle = Duration(minutes: 50);
 
   final int tokens;
   final int window;
-
-  /// Whether it is over the idle rule's mark.
-  bool get over => tokens > rule;
 
   /// How much of the window it fills, from none to all of it.
   double get filled => window > 0 ? (tokens / window).clamp(0, 1) : 0;
@@ -153,6 +153,8 @@ class Chat {
     required this.name,
     this.titled = true,
     required this.project,
+    this.projectId,
+    this.palette = ProjectPalette.teal,
     this.state = AgentState.idle,
     this.approvals = const [],
     this.latest,
@@ -176,6 +178,7 @@ class Chat {
     this.turnEndedAt,
     this.cacheWarmUntil,
     this.autoCompact = false,
+    this.compactsAt,
     this.pausedAt,
     this.pausing = false,
     this.resuming = false,
@@ -197,8 +200,16 @@ class Chat {
   /// muted (the shell page, new).
   final bool titled;
 
-  /// The project it works in: this round, its folder's repository name.
+  /// The project it works in, by its name: its folder's name until the
+  /// server places it in one.
   final String project;
+
+  /// Its project, once the server placed it in one (SPEC §19).
+  final ProjectId? projectId;
+
+  /// The colours its avatars are drawn in: its project's (shell.md,
+  /// *Avatars*).
+  final ProjectPalette palette;
 
   final AgentState state;
 
@@ -281,6 +292,10 @@ class Chat {
   /// Whether the idle rule compacts its agent (SPEC §22).
   final bool autoCompact;
 
+  /// When the idle rule will compact its agent, as the server times it (SPEC
+  /// §22); null whenever it won't.
+  final DateTime? compactsAt;
+
   /// When its agent paused (SPEC §21): its terminal gone and its session
   /// kept, to resume. Null while it runs, and once it ended.
   final DateTime? pausedAt;
@@ -321,8 +336,9 @@ class Chat {
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
   /// [running], [command], [stop], [word], [status], [since], its context,
-  /// its terminal or its pause says changed: [agentId] and [pausedAt] take null, as an agent
-  /// that pauses or resumes has them.
+  /// its compaction, its terminal or its pause says changed: [compactsAt],
+  /// [agentId] and [pausedAt] take null, as an agent that pauses or resumes
+  /// has them.
   Chat copyWith({
     String? name,
     bool? titled,
@@ -341,6 +357,7 @@ class Chat {
     DateTime? turnEndedAt,
     DateTime? cacheWarmUntil,
     bool? autoCompact,
+    Object? compactsAt = _same,
     Object? agentId = _same,
     Object? pausedAt = _same,
     bool? pausing,
@@ -350,6 +367,8 @@ class Chat {
     name: name ?? this.name,
     titled: titled ?? this.titled,
     project: project,
+    projectId: projectId,
+    palette: palette,
     state: state ?? this.state,
     approvals: approvals ?? this.approvals,
     latest: latest ?? this.latest,
@@ -373,6 +392,9 @@ class Chat {
     turnEndedAt: turnEndedAt ?? this.turnEndedAt,
     cacheWarmUntil: cacheWarmUntil ?? this.cacheWarmUntil,
     autoCompact: autoCompact ?? this.autoCompact,
+    compactsAt: identical(compactsAt, _same)
+        ? this.compactsAt
+        : compactsAt as DateTime?,
     pausedAt: identical(pausedAt, _same)
         ? this.pausedAt
         : pausedAt as DateTime?,
@@ -387,6 +409,8 @@ class Chat {
     name: name,
     titled: titled,
     project: project,
+    projectId: projectId,
+    palette: palette,
     state: AgentState.working,
     approvals: approvals,
     latest: latest,

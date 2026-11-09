@@ -51,6 +51,22 @@ String stampLabel(DateTime at, DateTime now) {
   return day.year == today.year ? date : '$date, ${day.year}';
 }
 
+/// The day [at] was, as a note says when it was last updated (the shell
+/// page, notes): its date, today's too, with its year once it isn't this
+/// year's.
+String dayLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final date = '${_months[day.month - 1]} ${day.day}';
+  return day.year == now.toLocal().year ? date : '$date, ${day.year}';
+}
+
+/// When [dayLabel] of [at] next changes after [now]: on New Year's Day, when
+/// its date takes the year, and never after that.
+DateTime? dayLabelChanges(DateTime at, DateTime now) {
+  final year = now.toLocal().year;
+  return at.toLocal().year == year ? DateTime(year + 1) : null;
+}
+
 /// When [whenLabel] of [at] next changes after [now]: a minute after [at]
 /// while it says now, at midnight while it gives the time or says Yesterday,
 /// on New Year's Day when its date takes the year, and never after that.

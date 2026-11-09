@@ -360,4 +360,35 @@ void main() {
 
     expect(next, DateTime(2026, 3, 9));
   });
+
+  test('Given a note updated this morning, '
+      'when Notes says when it was updated, '
+      'then it gives the day alone, as for any day this year.', () {
+    final now = DateTime(2026, 11, 6, 14, 31);
+
+    final label = dayLabel(DateTime(2026, 11, 6, 9, 12), now);
+
+    expect(label, 'Nov 6');
+  });
+
+  test('Given a note updated last year, '
+      'when Notes says when it was updated, '
+      'then it gives the day with its year.', () {
+    final now = DateTime(2026, 11, 6, 14, 31);
+
+    final label = dayLabel(DateTime(2025, 11, 3, 11, 5), now);
+
+    expect(label, 'Nov 3, 2025');
+  });
+
+  test('Given a note updated this year, '
+      'when Notes asks when its label next changes, '
+      'then that wakeup gives it its year.', () {
+    final at = DateTime(2026, 11, 3, 11, 5);
+    final now = DateTime(2026, 12, 31, 23, 59, 50);
+
+    final changes = dayLabelChanges(at, now);
+
+    expect(dayLabel(at, changes!), 'Nov 3, 2026');
+  });
 }

@@ -328,7 +328,7 @@ class MemberAvatar extends StatelessWidget {
     final working = member.state == AgentState.working && !member.paused;
     return Avatar(
       seed: member.avatarSeed,
-      colors: AvatarPalettes.of(member.project),
+      colors: AvatarPalettes.of(member.palette),
       size: 16,
       mark: mark,
       working: working,

@@ -6,20 +6,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/project.dart';
 import '../model/role.dart';
 import 'draft_sync.dart';
 import 'open_chat.dart';
+import 'rail_state.dart';
 import 'time.dart';
 
 /// A chat you opened with +, until its first message starts its agent (the
-/// shell page, new). There's no form: it opens at once in the open chat's
-/// folder, or with none known it asks for one, as its coordinator unless you
-/// choose another role or none, and an empty one you leave goes away.
+/// shell page, new). There's no form: it opens at once in the project open
+/// in Projects, else the open chat's, or with none known it asks for a
+/// folder, as its coordinator unless you choose another role or none, and
+/// an empty one you leave goes away.
 @immutable
 class NewChat {
   const NewChat({
     required this.key,
     required this.seed,
+    this.project,
     required this.folder,
     required this.at,
     this.kind = AgentKind.claude,
@@ -44,8 +48,13 @@ class NewChat {
   /// What its avatar is drawn from, at random, for its agent's life.
   final String seed;
 
-  /// Where its agent starts, which the folder chip changes until you send;
-  /// null while no folder is known, which the chip asks for.
+  /// The project it starts in, which the project chip changes until you
+  /// send; null for a folder you typed, which the server places, and while
+  /// none is known.
+  final Project? project;
+
+  /// Where its agent starts: its project's folder, or one you typed; null
+  /// while none is known, which the project chip asks for.
   final String? folder;
 
   /// When it opened, which places its row.
@@ -77,15 +86,21 @@ class NewChat {
   /// How many times it asked for its folder, as a message waited for one.
   final int asks;
 
-  /// It as the rail's row and the chat's header draw it.
+  /// It as the rail's row and the chat's header draw it: in its project's
+  /// colours, or with a folder you typed, in its name and teal until its
+  /// chat's row names its project.
   Chat get chat => Chat(
     id: id,
     name: 'New chat',
     titled: false,
-    project: switch (folder) {
-      final folder? => projectOf(folder),
-      null => '',
-    },
+    project:
+        project?.name ??
+        switch (folder) {
+          final folder? => projectOf(folder),
+          null => '',
+        },
+    projectId: project?.id,
+    palette: project?.palette ?? ProjectPalette.teal,
     latest: 'Not started',
     latestAt: at,
     seed: seed,
@@ -110,6 +125,7 @@ class NewChat {
   }
 
   NewChat copyWith({
+    Object? project = _same,
     String? folder,
     AgentKind? kind,
     Object? role = _same,
@@ -121,6 +137,7 @@ class NewChat {
   }) => NewChat(
     key: key,
     seed: seed,
+    project: identical(project, _same) ? this.project : project as Project?,
     folder: folder ?? this.folder,
     at: at,
     kind: kind ?? this.kind,
@@ -132,11 +149,6 @@ class NewChat {
     asks: asks ?? this.asks,
   );
 }
-
-/// The folders a new chat can start in: the chats', the latest first.
-List<String> foldersOf(List<Chat> chats) => [
-  ...{for (final chat in byActivity(chats)) ?chat.folder},
-];
 
 /// Draws a new avatar's seed at random, as the shell page does.
 final seedProvider = Provider<String Function()>((ref) {
@@ -175,24 +187,50 @@ class NewChatNotifier extends Notifier<NewChat?> {
     return null;
   }
 
-  /// Opens a new chat in the open chat's folder, else in the latest chat's,
-  /// else in none yet: its folder chip asks for one. It asks the server for
-  /// its roles at once.
+  /// Opens a new chat in the project open in Projects, else in the open
+  /// chat's, else in the latest chat's (the shell page, new, note 4), in its
+  /// folder; with no project known, in that chat's folder, else in none yet:
+  /// its project chip asks for one. It asks the server for its roles at
+  /// once.
   void open() {
     if (state != null) return;
     final chats = ref.read(chatsProvider).value ?? const <Chat>[];
-    final folder =
-        ref.read(openChatProvider)?.folder ?? foldersOf(chats).firstOrNull;
+    final from = ref.read(openChatProvider) ?? byActivity(chats).firstOrNull;
+    final project = switch (ref.read(railProvider).view) {
+      RailView.projects => ref.read(openProjectProvider),
+      RailView.chats => _projectOf(from),
+    };
     _starting = null;
     final draft = NewChat(
       key: Object(),
       seed: ref.read(seedProvider)(),
-      folder: folder,
+      project: project,
+      folder: project?.folder ?? from?.folder,
       at: ref.read(clockProvider).now(),
     );
     state = draft;
     ref.read(openChatIdProvider.notifier).close();
+    ref.read(railProvider.notifier).leavePage();
     unawaited(_readRoles(draft.key));
+  }
+
+  /// [chat]'s project, as the server lists it, or as its row names it while
+  /// the projects aren't listed yet, as on a phone that hasn't read them;
+  /// none for a chat the server hasn't placed.
+  Project? _projectOf(Chat? chat) {
+    final id = chat?.projectId;
+    final folder = chat?.folder;
+    if (chat == null || id == null) return null;
+    final projects = ref.read(projectsProvider).value ?? const <Project>[];
+    return projects.where((each) => each.id == id).firstOrNull ??
+        (folder == null
+            ? null
+            : Project(
+                id: id,
+                name: chat.project,
+                folder: folder,
+                palette: chat.palette,
+              ));
   }
 
   /// Gives the new chat known by [key] the server's roles, unless it has
@@ -212,11 +250,19 @@ class NewChatNotifier extends Notifier<NewChat?> {
     state = draft.withRoles(roles);
   }
 
-  /// Starts it in [folder] instead, until you send.
-  void moveTo(String folder) {
+  /// Starts it in [project] instead, in its folder, until you send.
+  void moveTo(Project project) {
     final draft = state;
     if (draft == null || _starting != null) return;
-    state = draft.copyWith(folder: folder);
+    state = draft.copyWith(project: project, folder: project.folder);
+  }
+
+  /// Starts it in [folder] instead, a folder you typed, until you send: the
+  /// server places its chat in a project.
+  void moveToFolder(String folder) {
+    final draft = state;
+    if (draft == null || _starting != null) return;
+    state = draft.copyWith(project: null, folder: folder);
   }
 
   /// Starts it in the role [name] instead, or in none when it's null, until
@@ -242,7 +288,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
   }
 
   /// Whether a message can go now: not while no folder is known, which the
-  /// folder chip then asks for.
+  /// project chip then asks for.
   bool ready() {
     final draft = state;
     if (draft == null || draft.folder != null || _starting != null) {

@@ -488,7 +488,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       glyph: widget.resting ? Glyphs.chevronRight : null,
       face: _Face(
         seed: sender?.avatarSeed ?? item.name ?? item.terminal,
-        colors: AvatarPalettes.of(sender?.project ?? widget.chat.project),
+        colors: AvatarPalettes.of(sender?.palette ?? widget.chat.palette),
         way: Glyphs.messageIn,
       ),
       what: 'From $name',
@@ -505,7 +505,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     glyph: widget.resting ? Glyphs.chevronRight : null,
     face: _Face(
       seed: widget.chat.avatarSeed,
-      colors: AvatarPalettes.of(widget.chat.project),
+      colors: AvatarPalettes.of(widget.chat.palette),
     ),
     what: '',
     detail: InfoDetail.quote(firstLineOf(item.text)),
@@ -526,7 +526,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         ? null
         : _Face(
             seed: member?.avatarSeed ?? name,
-            colors: AvatarPalettes.of(member?.project ?? widget.chat.project),
+            colors: AvatarPalettes.of(member?.palette ?? widget.chat.palette),
             way: item.kind == TeamCallKind.sent ? Glyphs.messageOut : null,
           );
     return InfoLineRow(

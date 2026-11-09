@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -13,7 +14,7 @@ import '../support/phone.dart';
 
 void main() {
   testWidgets(
-    'Given a long folder menu on the phone scrolled away from its top, '
+    'Given a long project menu on the phone scrolled away from its top, '
     'when one pull crosses its top, '
     'then the sheet follows the remainder of that pull.',
     (tester) async {
@@ -23,6 +24,7 @@ void main() {
             id: ChatId(100 + index),
             name: 'Task $index',
             project: 'Folder $index',
+            projectId: ProjectId(100 + index),
             folder: '/scratch/Folder $index',
             latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
           ),
@@ -72,7 +74,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a long folder menu on the phone pulled down from its top, '
+    'Given a long project menu on the phone pulled down from its top, '
     'when the same pull reverses and returns the sheet home, '
     'then it moves the sheet first and scrolls the menu only after it returns.',
     (tester) async {
@@ -82,6 +84,7 @@ void main() {
             id: ChatId(100 + index),
             name: 'Task $index',
             project: 'Folder $index',
+            projectId: ProjectId(100 + index),
             folder: '/scratch/Folder $index',
             latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
           ),
@@ -134,7 +137,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a long folder sheet on the phone settling after a short pull, '
+    'Given a long project sheet on the phone settling after a short pull, '
     'when a new upward pull catches it before it returns, '
     'then the sheet follows the finger before its menu scrolls.',
     (tester) async {
@@ -144,6 +147,7 @@ void main() {
             id: ChatId(100 + index),
             name: 'Task $index',
             project: 'Folder $index',
+            projectId: ProjectId(100 + index),
             folder: '/scratch/Folder $index',
             latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
           ),

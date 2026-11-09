@@ -24,7 +24,7 @@ SemanticsNode readItem(WidgetTester tester, String label) =>
 void main() {
   group('Given a new chat opened from Search on the phone,', () {
     testWidgets(
-      'when a screen reader reads its folder sheet, '
+      'when a screen reader reads its project sheet, '
       'then only Larch reads as selected and all folder actions stay reachable.',
       (tester) async {
         final semantics = tester.ensureSemantics();
@@ -174,7 +174,7 @@ void main() {
 
   group('Given a new chat opened from Search on the desktop,', () {
     testWidgets(
-      'when a screen reader reads its folder menu, '
+      'when a screen reader reads its project menu, '
       'then only Larch reads as selected and all folder actions stay reachable.',
       (tester) async {
         final semantics = tester.ensureSemantics();
@@ -323,7 +323,7 @@ void main() {
   });
 
   testWidgets(
-    'Given a new chat opened from Search on the phone with its folder menu open, '
+    'Given a new chat opened from Search on the phone with its project menu open, '
     'when a screen reader chooses herdr and reopens the menu, '
     'then herdr replaces Larch as the selected folder.',
     (tester) async {
@@ -444,7 +444,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat opened from Search on the desktop with its folder menu open, '
+    'Given a new chat opened from Search on the desktop with its project menu open, '
     'when a screen reader chooses herdr and reopens the menu, '
     'then herdr replaces Larch as the selected folder.',
     (tester) async {

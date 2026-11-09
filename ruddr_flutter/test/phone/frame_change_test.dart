@@ -307,7 +307,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat in a window as narrow as a phone, with its folder sheet open, '
+    'Given a new chat in a window as narrow as a phone, with its project sheet open, '
     'when the window widens to a desktop\'s width, '
     'then the chat area shows the new chat with no menu, with nothing thrown.',
     (tester) async {
@@ -334,7 +334,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat in a window as narrow as a phone, with its folder sheet open, '
+    'Given a new chat in a window as narrow as a phone, with its project sheet open, '
     'when the window widens to a desktop\'s width, narrows back and Back is pressed, '
     'then Home shows without the new chat, with nothing thrown.',
     (tester) async {

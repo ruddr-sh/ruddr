@@ -53,7 +53,7 @@ void main() {
       });
 
       testWidgets('when you tap + on Home, '
-          'then the new chat\'s folder chip ends its name in ….', (
+          'then the new chat\'s project chip ends its name in ….', (
         tester,
       ) async {
         setPhoneDrawingSize(tester);
@@ -101,7 +101,7 @@ void main() {
       });
 
       testWidgets('when you tap +, '
-          'then the new chat\'s folder chip ends its name in ….', (
+          'then the new chat\'s project chip ends its name in ….', (
         tester,
       ) async {
         setWindowSize(tester, const Size(700, 800));
@@ -115,19 +115,20 @@ void main() {
     },
   );
 
-  testWidgets('Given the latest chat in a folder of a long name, '
-      'in a desktop window 900 px wide, '
-      'when you tap +, '
-      'then how the new chat will be named gives way before its folder chip.', (
-    tester,
-  ) async {
-    setWindowSize(tester, const Size(900, 800));
-    await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
+  testWidgets(
+    'Given the latest chat in a folder of a long name, '
+    'in a desktop window 900 px wide, '
+    'when you tap +, '
+    'then how the new chat will be named gives way before its project chip.',
+    (tester) async {
+      setWindowSize(tester, const Size(900, 800));
+      await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
 
-    await tester.tap(findGlyph(Glyphs.plus));
-    await settle(tester);
+      await tester.tap(findGlyph(Glyphs.plus));
+      await settle(tester);
 
-    expect(cutShort(tester, 'named after your first message'), isTrue);
-    expect(cutShort(tester, longName), isFalse);
-  });
+      expect(cutShort(tester, 'named after your first message'), isTrue);
+      expect(cutShort(tester, longName), isFalse);
+    },
+  );
 }

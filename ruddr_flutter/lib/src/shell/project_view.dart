@@ -1,0 +1,843 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/project.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
+import 'attention.dart';
+import 'chat_avatar.dart';
+import 'context_donut.dart';
+import 'input_while_shown.dart';
+import 'new_chat.dart';
+import 'notes_state.dart';
+import 'open_chat.dart';
+import 'rail_state.dart';
+import 'team.dart';
+import 'time.dart';
+
+// A project's views in the chat area (the shell page, project and notes):
+// its Overview, the tree of its chats, and its Notes.
+
+/// [folder] as the page writes a folder: your home as ~.
+String homeShortened(String folder) =>
+    folder.replaceFirst(RegExp(r'^/home/[^/]+(?=/|$)'), '~');
+
+/// How the Overview's header counts a project's chats and agents, with its
+/// folder after them.
+String overviewSummary({
+  required int chats,
+  required int agents,
+  required String folder,
+}) => [
+  '$chats ${chats == 1 ? 'chat' : 'chats'}',
+  '$agents ${agents == 1 ? 'agent' : 'agents'}',
+  homeShortened(folder),
+].join(' · ');
+
+/// One of [project]'s views, [page], with its header: its Overview or its
+/// Notes. It takes the keyboard, clicks and taps only while the chat area
+/// shows it.
+class ProjectPageView extends ConsumerWidget {
+  const ProjectPageView({super.key, required this.project, required this.page});
+
+  final Project project;
+  final ProjectPage page;
+
+  /// How tall its header is, as a chat's is.
+  static const header = 49.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    return InputWhileShown(
+      shows: (ref) => switch (ref.read(openPageProvider)) {
+        (final shown, final page) =>
+          shown.id == project.id && page == this.page,
+        null => false,
+      },
+      child: ColoredBox(
+        color: palette.page,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: header,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              alignment: Alignment.centerLeft,
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: palette.line)),
+              ),
+              child: switch (page) {
+                ProjectPage.overview => _OverviewHeader(project: project),
+                ProjectPage.notes => _Heading(
+                  title: 'Notes',
+                  detail: project.name,
+                ),
+              },
+            ),
+            Expanded(
+              child: switch (page) {
+                ProjectPage.overview => ProjectOverview(project: project),
+                ProjectPage.notes => ProjectNotes(project: project),
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A view's name and, muted after it, what it is of (app.css's `.ch-name`):
+/// the name takes the room it needs, and the rest gives way first.
+class _Heading extends StatelessWidget {
+  const _Heading({required this.title, required this.detail});
+
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: FontSizes.l,
+            fontWeight: FontWeight.w600,
+            color: palette.ink,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            detail,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The Overview's header: the project's name, how many chats and agents it
+/// has and its folder, and New chat, which opens a new chat in it.
+class _OverviewHeader extends ConsumerWidget {
+  const _OverviewHeader({required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chats = ref.watch(
+      chatsProvider.select(
+        (chats) => [
+          for (final chat in chats.value ?? const <Chat>[])
+            if (chat.projectId == project.id) chat,
+        ],
+      ),
+    );
+    final listed = listedChats(chats);
+    final agents = [
+      for (final chat in listed) ...[chat, ...membersOf(chat, chats)],
+    ];
+    return Row(
+      children: [
+        Expanded(
+          child: _Heading(
+            title: project.name,
+            detail: overviewSummary(
+              chats: listed.length,
+              agents: agents.length,
+              folder: project.folder,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Button(
+          label: 'New chat',
+          glyph: Glyphs.plus,
+          look: ButtonLook.primary,
+          small: true,
+          onPressed: ref.read(newChatProvider.notifier).open,
+        ),
+      ],
+    );
+  }
+}
+
+/// A project's Overview (the shell page, project, note 5): the pause sheet's
+/// tree, each chat its coordinator's row, by activity, with its members
+/// under it, the oldest first, and a line between chats. A row that comes
+/// opens in at its place, and one that goes folds away (motion.md).
+class ProjectOverview extends ConsumerWidget {
+  const ProjectOverview({super.key, required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chats = ref.watch(
+      chatsProvider.select(
+        (chats) => [
+          for (final chat in chats.value ?? const <Chat>[])
+            if (chat.projectId == project.id) chat,
+        ],
+      ),
+    );
+    final listed = byActivity(listedChats(chats));
+    final palette = Palette.of(context);
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: GlideColumn(
+              children: [
+                for (final (index, chat) in listed.indexed) ...[
+                  if (index > 0)
+                    Container(
+                      key: ValueKey(('line', chat.id)),
+                      height: 1,
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 7,
+                      ),
+                      color: palette.line,
+                    ),
+                  TreeRow(key: ValueKey(('chat', chat.id)), chat: chat),
+                  for (final member in membersOf(chat, chats))
+                    TreeRow(
+                      key: ValueKey(('member', member.id)),
+                      chat: member,
+                      coordinator: chat,
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the Overview's rows show at their width: the drawing's columns
+/// while they leave the step room for a few words. Narrower, the cache goes
+/// first, then the context, then hc's word, and the name narrows last, so
+/// that every row keeps the same columns at the same places.
+@immutable
+class TreeColumns {
+  const TreeColumns._({
+    required this.word,
+    required this.context,
+    required this.cache,
+    required this.narrower,
+  });
+
+  /// The columns of rows [width] wide.
+  factory TreeColumns.at(double width) {
+    var room = width - _least - _stepLeast;
+    // A column that goes takes those after it, however little room they
+    // would need, so that they go in their order as the row narrows.
+    bool fits(double column) {
+      if (room < column) {
+        room = double.negativeInfinity;
+        return false;
+      }
+      room -= column;
+      return true;
+    }
+
+    return TreeColumns._(
+      word: fits(_word),
+      context: fits(_context),
+      cache: fits(_cache),
+      narrower: switch (width - _least - _stepLeast) {
+        < 0 && final short => -short,
+        _ => 0,
+      },
+    );
+  }
+
+  /// A row's room for its avatar, name and gaps, with its margins: a
+  /// chat's and a member's alike, so that their columns line up.
+  static const _least = 248.0;
+
+  /// The room each column takes, with its gap.
+  static const _word = 66.0;
+  static const _context = 54.0;
+  static const _cache = 186.0;
+
+  /// The room the step keeps before a column goes: a few words.
+  static const _stepLeast = 120.0;
+
+  final bool word;
+  final bool context;
+  final bool cache;
+
+  /// How much narrower than the drawing's the name is.
+  final double narrower;
+}
+
+/// An agent's row in the Overview's tree (app.css's `.ptree.ov .pt-r`): its
+/// avatar, its name, a chat's in bold or a member's in its team, and its
+/// vendor muted; hc's word for it; its status message as the step, or why
+/// it stopped, or since when it is paused; its context; and its cache, with
+/// when the idle rule compacts it, each column there while the row's width
+/// has room for it ([TreeColumns]). A member's row hangs under its chat's.
+/// Tapping a row opens that agent's chat, a member's in place.
+class TreeRow extends HookConsumerWidget {
+  const TreeRow({super.key, required this.chat, this.coordinator});
+
+  final Chat chat;
+
+  /// Its chat's coordinator, when it is a member.
+  final Chat? coordinator;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final coordinator = this.coordinator;
+    final member = coordinator != null;
+    final hadTerminal = ref.watch(
+      hadTerminalProvider.select((seen) => seen.contains(chat.id)),
+    );
+    final ended = hasEnded(chat, hadTerminal: hadTerminal);
+    final pausedAt = chat.pausedAt;
+    final now = useTime(ref.watch(clockProvider), (now) {
+      final changes = [
+        ?overviewCacheLabelChanges(chat, now),
+        if (pausedAt != null) ?stampLabelChanges(pausedAt, now),
+      ];
+      return changes.isEmpty
+          ? null
+          : changes.reduce((a, b) => a.isBefore(b) ? a : b);
+    });
+    final word = isStarting(chat, hadTerminal: hadTerminal)
+        ? ''
+        : StatusWord.of(chat, ended: ended).$1;
+    final step = switch (chat) {
+      Chat(state: AgentState.stopped, :final stop?, :final kind) => stopReason(
+        stop,
+        kind,
+      ),
+      _ when pausedAt != null => sinceLabel(pausedAt, now),
+      _ => chat.status ?? '',
+    };
+    final cache = overviewCacheLabel(chat, now);
+    final muted = TextStyle(color: palette.ink3);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = TreeColumns.at(constraints.maxWidth);
+        return TouchTarget(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => hovered.value = true,
+            onExit: (_) => hovered.value = false,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
+              child: StateFade(
+                on: hovered.value,
+                builder: (context, t, row) => Container(
+                  height: member ? 26 : 30,
+                  padding: EdgeInsets.only(left: member ? 40 : 6, right: 8),
+                  decoration: BoxDecoration(
+                    color: palette.hoverRaised.withValues(
+                      alpha: palette.hoverRaised.a * t,
+                    ),
+                    borderRadius: BorderRadius.circular(Radii.control),
+                  ),
+                  child: row,
+                ),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      if (member)
+                        // The line from its chat's avatar down to it (app.css's
+                        // `.pt-r.m::before`).
+                        Positioned(
+                          left: -23,
+                          top: -8,
+                          width: 12,
+                          bottom: 13,
+                          child: CustomPaint(
+                            painter: _Hang(color: palette.line2),
+                          ),
+                        ),
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: member ? 16 : 24,
+                            child: Center(
+                              child: member
+                                  ? MemberAvatar(
+                                      member: chat,
+                                      ring: palette.page,
+                                      dim: ended,
+                                    )
+                                  : ChatAvatar(
+                                      chat: chat,
+                                      size: 24,
+                                      ring: palette.page,
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            width: math.max(
+                              0,
+                              (member ? 164 : 190) - columns.narrower,
+                            ),
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  if (coordinator != null)
+                                    TextSpan(
+                                      text: teamNameOf(chat, coordinator),
+                                    )
+                                  else
+                                    TextSpan(
+                                      text: chat.name,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w500,
+                                        // Muted until its agent titles it.
+                                        color: chat.titled
+                                            ? palette.ink
+                                            : palette.ink3,
+                                      ),
+                                    ),
+                                  TextSpan(
+                                    text: ' · ${chat.kind.label}',
+                                    style: muted,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (columns.word) ...[
+                            const SizedBox(width: 10),
+                            SizedBox(width: 56, child: Text(word)),
+                          ],
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(step, style: muted)),
+                          if (columns.context) ...[
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              width: 44,
+                              child: Text(
+                                switch (chat.context) {
+                                  final held? => tokensLabel(held.tokens),
+                                  null => '',
+                                },
+                                textAlign: TextAlign.right,
+                                style: const TextStyle(
+                                  fontFamily: Fonts.mono,
+                                  fontSize: 11.5,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (columns.cache) ...[
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              width: 176,
+                              child: Text.rich(
+                                TextSpan(
+                                  style: muted,
+                                  children: [
+                                    TextSpan(text: cache.cache),
+                                    if (cache.compacts
+                                        case final compacts?) ...[
+                                      const TextSpan(text: ', '),
+                                      TextSpan(
+                                        text: compacts,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w500,
+                                          color: palette.ink2,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The line a member's row hangs from: down from above it, then along to
+/// it, with a rounded corner.
+class _Hang extends CustomPainter {
+  const _Hang({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const radius = 4.0;
+    final path = Path()
+      ..moveTo(.5, 0)
+      ..lineTo(.5, size.height - radius)
+      ..arcToPoint(
+        Offset(.5 + radius, size.height - .5),
+        radius: const Radius.circular(radius),
+        clockwise: false,
+      )
+      ..lineTo(size.width, size.height - .5);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Hang oldDelegate) => oldDelegate.color != color;
+}
+
+/// A project's Notes (the shell page, notes): the last updated first, each
+/// a title and some text with the day it was last updated, and + Note,
+/// which opens a new one at the top. A note opens where it sits as you tap
+/// it, its title and text written in place, and Delete under them; it is
+/// saved a moment after you stop writing, and as you leave it. A new note
+/// opens in at its place, and one that goes folds away (motion.md).
+class ProjectNotes extends ConsumerWidget {
+  const ProjectNotes({super.key, required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final notes = ref.watch(notesProvider(project.id));
+    final notifier = ref.read(notesProvider(project.id).notifier);
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  // Its margin, and the gap between the notes.
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 4 + 2),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Recently updated',
+                          style: TextStyle(
+                            fontSize: FontSizes.s,
+                            color: palette.ink3,
+                          ),
+                        ),
+                      ),
+                      Button(
+                        label: 'Note',
+                        glyph: Glyphs.plus,
+                        small: true,
+                        onPressed: notifier.add,
+                      ),
+                    ],
+                  ),
+                ),
+                // The notes read show at once; only what changes after
+                // them moves.
+                if (notes.read || notes.notes.isNotEmpty)
+                  GlideColumn(
+                    gap: 2,
+                    selected: switch (notes.open) {
+                      final open? => ValueKey(open),
+                      null => null,
+                    },
+                    selection: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(Radii.card),
+                      ),
+                    ),
+                    children: [
+                      for (final note in notes.notes)
+                        NoteCard(
+                          key: ValueKey(note.id),
+                          note: note,
+                          open: note.id == notes.open,
+                          focused: note.id == notes.added,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A note (app.css's `.note`): its title and the day it was last updated,
+/// then its text, muted. Tapping it opens it, on the surface, its title and
+/// text written where they are, with Delete under them; Escape, or a tap
+/// anywhere else, leaves it.
+class NoteCard extends HookConsumerWidget {
+  const NoteCard({
+    super.key,
+    required this.note,
+    required this.open,
+    this.focused = false,
+  });
+
+  final Note note;
+
+  /// Whether it is the note open.
+  final bool open;
+
+  /// Whether its title takes the focus as it comes, as a new note's does.
+  final bool focused;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final notifier = ref.read(notesProvider(note.project).notifier);
+    final hovered = useState(false);
+    final title = useTextEditingController(text: note.title);
+    final text = useTextEditingController(text: note.text);
+    final titleFocus = useFocusNode(debugLabel: 'Note title');
+    final textFocus = useFocusNode(debugLabel: 'Note text');
+    // What the server says of a note you aren't writing in shows.
+    if (!open) {
+      if (title.text != note.title) title.text = note.title;
+      if (text.text != note.text) text.text = note.text;
+    }
+    useEffect(() {
+      if (focused) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (titleFocus.context != null) titleFocus.requestFocus();
+        });
+      }
+      return null;
+    }, [focused]);
+    final updatedAt = note.updatedAt;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => updatedAt == null ? null : dayLabelChanges(updatedAt, now),
+    );
+
+    void leave() => notifier.leave(note.id);
+
+    Widget field({
+      required TextEditingController controller,
+      required FocusNode focusNode,
+      required TextStyle style,
+      required String hint,
+      required ValueChanged<String> onChanged,
+      TextInputAction? action,
+      VoidCallback? onDone,
+    }) => Material(
+      type: MaterialType.transparency,
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        maxLines: null,
+        // The title takes Enter as its way to the text, which wraps as it
+        // does.
+        keyboardType: action == null
+            ? TextInputType.multiline
+            : TextInputType.text,
+        textInputAction: action,
+        onEditingComplete: onDone,
+        onChanged: onChanged,
+        cursorColor: palette.ink,
+        style: style,
+        mouseCursor: open ? SystemMouseCursors.text : SystemMouseCursors.click,
+        decoration: InputDecoration(
+          isCollapsed: true,
+          contentPadding: EdgeInsets.zero,
+          border: InputBorder.none,
+          // Its hint shows while it is open and empty, as a new note's do.
+          hintText: open ? hint : null,
+          hintStyle: style.copyWith(color: palette.ink4),
+          hintFadeDuration: Duration.zero,
+        ),
+      ),
+    );
+
+    // Material's field starts from its own type, so the note's is set in
+    // full.
+    final titleStyle = TextStyle(
+      fontSize: FontSizes.m,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0,
+      height: Fonts.height,
+      leadingDistribution: TextLeadingDistribution.even,
+      color: palette.ink,
+    );
+    final textStyle = TextStyle(
+      fontSize: FontSizes.s,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0,
+      height: 1.5,
+      leadingDistribution: TextLeadingDistribution.even,
+      color: palette.ink3,
+    );
+    return TapRegion(
+      // Its fields share the text fields' group, so that moving between
+      // them, or to another note's, is no tap outside it. A tap outside
+      // leaves it, and its field the keyboard, a touch's as a click's.
+      groupId: EditableText,
+      onTapOutside: open
+          ? (_) {
+              leave();
+              FocusManager.instance.primaryFocus?.unfocus();
+            }
+          : null,
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              FocusManager.instance.primaryFocus?.unfocus(),
+        },
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (focused) {
+            if (focused) {
+              notifier.open(note.id);
+            } else {
+              leave();
+            }
+          },
+          child: MouseRegion(
+            cursor: open ? MouseCursor.defer : SystemMouseCursors.click,
+            onEnter: (_) => hovered.value = true,
+            onExit: (_) => hovered.value = false,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              // A tap on the note away from its words opens it at its
+              // title.
+              onTap: open ? null : titleFocus.requestFocus,
+              child: StateFade(
+                on: hovered.value && !open,
+                builder: (context, t, content) => Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.hover.withValues(alpha: palette.hover.a * t),
+                    borderRadius: BorderRadius.circular(Radii.card),
+                  ),
+                  child: content,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Expanded(
+                          child: field(
+                            controller: title,
+                            focusNode: titleFocus,
+                            style: titleStyle,
+                            hint: 'Title',
+                            action: TextInputAction.next,
+                            onDone: textFocus.requestFocus,
+                            onChanged: (value) =>
+                                notifier.write(note.id, title: value),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          updatedAt == null ? '' : dayLabel(updatedAt, now),
+                          style: TextStyle(
+                            fontSize: FontSizes.xs,
+                            color: palette.ink3,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    field(
+                      controller: text,
+                      focusNode: textFocus,
+                      style: textStyle,
+                      hint: 'Note',
+                      onChanged: (value) =>
+                          notifier.write(note.id, text: value),
+                    ),
+                    Fold(
+                      child: open
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Row(
+                                children: [
+                                  Button(
+                                    label: 'Delete',
+                                    look: ButtonLook.danger,
+                                    small: true,
+                                    onPressed: () => notifier.delete(note.id),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -4,14 +4,15 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 
 import '../model/chat.dart';
+import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
 import 'backend.dart';
 
-/// A backend held in memory, whose chats are whatever was last set and whose
-/// threads hold whatever was written to them. What you send, interrupt,
-/// start, answer and press goes in as the server's agents would take it, and
-/// stays on record.
+/// A backend held in memory, whose chats and projects are whatever was last
+/// set and whose threads hold whatever was written to them. What you send,
+/// interrupt, start, answer, press and note goes in as the server and its
+/// agents would take it, and stays on record.
 class FakeBackend implements Backend {
   FakeBackend({
     List<Chat> chats = const [],
@@ -22,6 +23,8 @@ class FakeBackend implements Backend {
     this.roleFiles = shippedRoles,
     this.titles = const {},
     Map<ChatId, ChatDraft> drafts = const {},
+    List<Project>? projects,
+    Map<ProjectId, List<Note>> notes = const {},
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _threads = {
@@ -29,6 +32,10 @@ class FakeBackend implements Backend {
        },
        _expiries = {...expiries},
        _drafts = {...drafts},
+       _projects = List.unmodifiable(projects ?? _projectsOf(chats)),
+       _notes = {
+         for (final MapEntry(:key, :value) in notes.entries) key: [...value],
+       },
        _clock = clock ?? const Clock();
 
   /// A copy of what was set, as the server sends a list of its own each time:
@@ -372,7 +379,9 @@ class FakeBackend implements Backend {
     required String seed,
     String? role,
   }) async {
-    if (!folders.contains(folder) && !_chats.any((c) => c.folder == folder)) {
+    if (!folders.contains(folder) &&
+        !_chats.any((c) => c.folder == folder) &&
+        !_projects.any((p) => p.folder == folder)) {
       throw StateError('no folder at $folder');
     }
     if (role != null && !roleFiles.any((file) => file.name == role)) {
@@ -383,13 +392,16 @@ class FakeBackend implements Backend {
       _chats.fold(0, (last, chat) => math.max(last, chat.id.value)) + 1,
     );
     final now = _clock.now();
+    final project = _projectFor(folder);
     chats = [
       ..._chats,
       Chat(
         id: id,
         name: 'New chat',
         titled: false,
-        project: folder.split('/').where((part) => part.isNotEmpty).last,
+        project: project.name,
+        projectId: project.id,
+        palette: project.palette,
         folder: folder,
         state: AgentState.working,
         latest: task,
@@ -611,6 +623,138 @@ class FakeBackend implements Backend {
         ),
       ]);
     }
+  }
+
+  /// The projects as the server lists them now, in the order they were made.
+  List<Project> _projects;
+  final _projectChanges = StreamController<List<Project>>.broadcast();
+
+  @override
+  Stream<List<Project>> watchProjects() => Stream.multi((listener) {
+    listener.add(_projects);
+    final changes = _projectChanges.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// The projects as the server lists them now.
+  List<Project> get projects => _projects;
+
+  /// Replaces the projects, as the server's change.
+  set projects(List<Project> projects) {
+    _projects = List.unmodifiable(projects);
+    _projectChanges.add(_projects);
+  }
+
+  /// The projects [chats] are in, as the server lists them when none are
+  /// set: in the order they were made, each named, coloured and placed as
+  /// its first chat has it.
+  static List<Project> _projectsOf(List<Chat> chats) {
+    final projects = <ProjectId, Project>{};
+    for (final chat in chats) {
+      final id = chat.projectId;
+      if (id == null || projects.containsKey(id)) continue;
+      projects[id] = Project(
+        id: id,
+        name: chat.project,
+        folder: chat.folder ?? '',
+        palette: chat.palette,
+      );
+    }
+    return projects.values.toList()
+      ..sort((a, b) => a.id.value.compareTo(b.id.value));
+  }
+
+  /// The project a chat started in [folder] joins, as the server places it:
+  /// the project of that folder, else that of a chat in it, else a new one,
+  /// named after the folder, in teal, at the end of the list.
+  Project _projectFor(String folder) {
+    if (_projects.where((p) => p.folder == folder).firstOrNull
+        case final project?) {
+      return project;
+    }
+    if (_chats
+            .where((c) => c.folder == folder && c.projectId != null)
+            .firstOrNull
+        case final chat?) {
+      return Project(
+        id: chat.projectId!,
+        name: chat.project,
+        folder: folder,
+        palette: chat.palette,
+      );
+    }
+    final made = Project(
+      id: ProjectId(
+        _projects.fold(0, (last, p) => math.max(last, p.id.value)) + 1,
+      ),
+      name: projectOf(folder),
+      folder: folder,
+      palette: ProjectPalette.teal,
+    );
+    projects = [..._projects, made];
+    return made;
+  }
+
+  /// Each project's notes, in the order they were made.
+  final Map<ProjectId, List<Note>> _notes;
+
+  /// The ids of the notes deleted, which a save is refused as gone.
+  final _gone = <String>{};
+
+  /// Each save of a note asked for, as asked.
+  final savedNotes = <Note>[];
+
+  /// Each note deleted, by its id, in order.
+  final deletedNotes = <String>[];
+
+  @override
+  Future<List<Note>> notes(ProjectId project) async =>
+      [...?_notes[project]]..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
+
+  static DateTime _dateOf(Note note) =>
+      note.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Saves [note] as the server does: new, or over the one with its id,
+  /// dated by the clock; one deleted is refused. A new one counts in its
+  /// project's notes.
+  @override
+  Future<Note> saveNote(Note note) async {
+    savedNotes.add(note);
+    if (_gone.contains(note.id)) {
+      throw StateError('note ${note.id} was deleted');
+    }
+    final saved = note.copyWith(updatedAt: _clock.now());
+    final notes = _notes.putIfAbsent(note.project, () => []);
+    final at = notes.indexWhere((each) => each.id == note.id);
+    if (at < 0) {
+      notes.add(saved);
+      _count(note.project);
+    } else {
+      notes[at] = saved;
+    }
+    return saved;
+  }
+
+  /// Deletes the note [id] as the server does: it leaves its project's
+  /// notes and count, and its id is never saved again.
+  @override
+  Future<void> deleteNote(String id) async {
+    deletedNotes.add(id);
+    _gone.add(id);
+    for (final MapEntry(key: project, value: notes) in _notes.entries) {
+      if (!notes.any((note) => note.id == id)) continue;
+      notes.removeWhere((note) => note.id == id);
+      _count(project);
+    }
+  }
+
+  /// Counts [project]'s notes again in its project's row.
+  void _count(ProjectId project) {
+    final count = _notes[project]?.length ?? 0;
+    projects = [
+      for (final each in _projects)
+        each.id == project ? each.withNotes(count) : each,
+    ];
   }
 
   /// The paused member of [to]'s team an @ in [text] names, if any.

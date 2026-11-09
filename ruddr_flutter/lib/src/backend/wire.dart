@@ -1,6 +1,7 @@
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/chat.dart';
+import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
 
@@ -9,8 +10,10 @@ import '../model/thread.dart';
 /// nothing, or to its nearest.
 
 /// [row] as a chat in the rail, with [screen], what its agent's screen showed
-/// when its chat's stream last sent it.
-Chat chatOf(wire.ChatListRow row, {String? screen}) {
+/// when its chat's stream last sent it, in [project], the one its row names
+/// as the server last listed it: its folder's name and teal while that is
+/// unknown.
+Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
   final approvals = [
     for (final request in row.pendingApprovals)
       approvalOf(request, screen: screen),
@@ -38,7 +41,12 @@ Chat chatOf(wire.ChatListRow row, {String? screen}) {
     id: ChatId(row.chatId),
     name: row.name ?? 'New chat',
     titled: row.name != null,
-    project: projectOf(row.cwd),
+    project: project?.name ?? projectOf(row.cwd),
+    projectId: switch (row.projectId) {
+      final id? => ProjectId(id),
+      null => null,
+    },
+    palette: project?.palette ?? ProjectPalette.teal,
     folder: row.cwd,
     seed: row.avatarSeed,
     kind: kindOf(row.agentKind),
@@ -80,6 +88,9 @@ Chat chatOf(wire.ChatListRow row, {String? screen}) {
     cacheWarmUntil: row.cacheWarmUntil,
     // The server's default: on for Claude, off for Codex (SPEC §22).
     autoCompact: row.autoCompact ?? row.agentKind == wire.AgentKind.claude,
+    // When the idle rule compacts it, as the server times it: the app keeps
+    // no copy of the rule.
+    compactsAt: row.compactsAt,
     // Its pause, from the request until it paused, and since, and its
     // resume, from its mark until a terminal joins (SPEC §21).
     pausedAt: row.pausedAt,
@@ -103,6 +114,43 @@ Approval approvalOf(wire.ApprovalRequest request, {String? screen}) {
     screen: kind == ApprovalKind.dialog ? screen : null,
   );
 }
+
+/// [view] as the Projects view lists it.
+Project projectOfView(wire.ProjectView view) => Project(
+  id: ProjectId(view.id),
+  name: view.name,
+  folder: view.folder,
+  palette: paletteOf(view.palette),
+  notes: view.notes,
+);
+
+/// The colours [palette] names; one the app doesn't know yet is teal, as
+/// herdr's and any project's the page doesn't name.
+ProjectPalette paletteOf(wire.ProjectPalette palette) => switch (palette) {
+  wire.ProjectPalette.warm => ProjectPalette.warm,
+  wire.ProjectPalette.green => ProjectPalette.green,
+  wire.ProjectPalette.purple => ProjectPalette.purple,
+  wire.ProjectPalette.blue => ProjectPalette.blue,
+  wire.ProjectPalette.teal ||
+  wire.ProjectPalette.unknown => ProjectPalette.teal,
+};
+
+/// [view] as a note of its project.
+Note noteOfView(wire.NoteView view) => Note(
+  id: view.id,
+  project: ProjectId(view.projectId),
+  title: view.title,
+  text: view.text,
+  updatedAt: view.updatedAt,
+);
+
+/// [note] as the server saves it: its time is the server's.
+wire.NoteView viewOfNote(Note note) => wire.NoteView(
+  id: note.id,
+  projectId: note.project.value,
+  title: note.title,
+  text: note.text,
+);
 
 /// The program [kind] names; one the app doesn't know yet runs as Claude.
 AgentKind kindOf(wire.AgentKind kind) => switch (kind) {

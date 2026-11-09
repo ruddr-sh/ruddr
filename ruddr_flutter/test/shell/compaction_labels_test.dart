@@ -140,151 +140,154 @@ void main() {
     },
   );
 
-  group(
-    'Given a row at 212k of a 600k window, its idle rule on, its last turn ended at 15:29, and the clock at 15:30,',
+  test(
+    'Given a row with its idle rule on, which the server timed to compact at 16:19, and the clock at 15:30, '
+    "when the idle rule's tip says it, "
+    'then it compacts in 49 min.',
     () {
-      final ended = DateTime.utc(2026, 11, 6, 15, 29);
-      final now = DateTime.utc(2026, 11, 6, 15, 30);
-
-      test("with its live Claude agent at rest, as hc's word idle says, "
-          "when the idle rule's tip says it, "
-          'then it compacts in 49 min.', () {
-        final row = retryFixRow(status: statusOf(wire.AgentState.idle))
-            .copyWith(
-              contextTokens: 212000,
-              contextWindow: 600000,
-              lastTurnEndedAt: ended,
-              autoCompact: true,
-            );
-
-        final tip = ruleTip(chatOf(row), now, waiting: false);
-
-        expect(
-          tip,
-          'Idle rule: over 150k and idle 50 min. Compacts in 49 min.',
-        );
-      });
-
-      test(
-        "with its live Claude agent at rest, as hc's word idle says, and your message waiting in its queue, "
-        "when the idle rule's tip says it, "
-        'then it is not due.',
-        () {
-          final row = retryFixRow(status: statusOf(wire.AgentState.idle))
-              .copyWith(
-                contextTokens: 212000,
-                contextWindow: 600000,
-                lastTurnEndedAt: ended,
-                autoCompact: true,
-              );
-
-          final tip = ruleTip(chatOf(row), now, waiting: true);
-
-          expect(tip, 'Idle rule: over 150k and idle 50 min. Not due.');
-        },
+      final row = retryFixRow().copyWith(
+        autoCompact: true,
+        compactsAt: DateTime.utc(2026, 11, 6, 16, 19),
       );
 
-      test("with its live Codex agent done, as hc's word done says, "
-          "when the idle rule's tip says it, "
-          'then it compacts in 49 min.', () {
-        final row =
-            retryFixRow(
-              kind: wire.AgentKind.codex,
-              status: statusOf(wire.AgentState.done),
-            ).copyWith(
-              contextTokens: 212000,
-              contextWindow: 600000,
-              lastTurnEndedAt: ended,
-              autoCompact: true,
-            );
+      final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 15, 30));
 
-        final tip = ruleTip(chatOf(row), now, waiting: false);
-
-        expect(
-          tip,
-          'Idle rule: over 150k and idle 50 min. Compacts in 49 min.',
-        );
-      });
-
-      test('with its Claude agent blocked on its Allow?, '
-          "when the idle rule's tip says it, "
-          'then it is not due.', () {
-        final row =
-            retryFixRow(
-              status: statusOf(
-                wire.AgentState.blocked,
-                blockKind: 'permission',
-              ),
-              approvals: [pushRequest()],
-            ).copyWith(
-              contextTokens: 212000,
-              contextWindow: 600000,
-              lastTurnEndedAt: ended,
-              autoCompact: true,
-            );
-
-        final tip = ruleTip(chatOf(row), now, waiting: false);
-
-        expect(tip, 'Idle rule: over 150k and idle 50 min. Not due.');
-      });
-
-      test(
-        "with its Claude agent at rest by hc's word, an Allow? waiting on you, "
-        "when the idle rule's tip says it, "
-        'then it is not due.',
-        () {
-          final row =
-              retryFixRow(
-                status: statusOf(wire.AgentState.idle),
-                approvals: [pushRequest()],
-              ).copyWith(
-                contextTokens: 212000,
-                contextWindow: 600000,
-                lastTurnEndedAt: ended,
-                autoCompact: true,
-              );
-
-          final tip = ruleTip(chatOf(row), now, waiting: false);
-
-          expect(tip, 'Idle rule: over 150k and idle 50 min. Not due.');
-        },
-      );
-
-      test('with its agent gone from its terminal, '
-          "when the idle rule's tip says it, "
-          'then it is not due.', () {
-        final row = retryFixRow().copyWith(
-          agentId: null,
-          status: null,
-          contextTokens: 212000,
-          contextWindow: 600000,
-          lastTurnEndedAt: ended,
-          autoCompact: true,
-        );
-
-        final tip = ruleTip(chatOf(row), now, waiting: false);
-
-        expect(tip, 'Idle rule: over 150k and idle 50 min. Not due.');
-      });
-
-      test('with its Claude agent exited, its last word idle, '
-          "when the idle rule's tip says it, "
-          'then it is not due.', () {
-        final row =
-            retryFixRow(
-              status: statusOf(wire.AgentState.idle),
-              stopped: wire.AgentStop.exited,
-            ).copyWith(
-              contextTokens: 212000,
-              contextWindow: 600000,
-              lastTurnEndedAt: ended,
-              autoCompact: true,
-            );
-
-        final tip = ruleTip(chatOf(row), now, waiting: false);
-
-        expect(tip, 'Idle rule: over 150k and idle 50 min. Not due.');
-      });
+      expect(tip, 'Idle rule: over 150k and idle 50 min. Compacts in 49 min.');
     },
   );
+
+  test(
+    'Given a row with its idle rule on, which the server timed to compact at 16:19, and the clock at 16:18:30, '
+    "when the idle rule's tip says it, "
+    'then it compacts in 1 min, rounded up.',
+    () {
+      final row = retryFixRow().copyWith(
+        autoCompact: true,
+        compactsAt: DateTime.utc(2026, 11, 6, 16, 19),
+      );
+
+      final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 16, 18, 30));
+
+      expect(tip, 'Idle rule: over 150k and idle 50 min. Compacts in 1 min.');
+    },
+  );
+
+  test(
+    'Given a row with its idle rule on, which the server timed to compact at 15:29, and the clock at 15:30, '
+    "when the idle rule's tip says it, "
+    'then it is not due, as the rule dropped it.',
+    () {
+      final row = retryFixRow().copyWith(
+        autoCompact: true,
+        compactsAt: DateTime.utc(2026, 11, 6, 15, 29),
+      );
+
+      final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 15, 30));
+
+      expect(tip, 'Idle rule: over 150k and idle 50 min. Not due.');
+    },
+  );
+
+  test(
+    'Given a row with its idle rule on, which the server timed no compaction for, and the clock at 15:30, '
+    "when the idle rule's tip says it, "
+    'then it is not due.',
+    () {
+      final row = retryFixRow().copyWith(autoCompact: true);
+
+      final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 15, 30));
+
+      expect(tip, 'Idle rule: over 150k and idle 50 min. Not due.');
+    },
+  );
+
+  test(
+    'Given a row with its idle rule off, which the server still timed to compact at 16:19, and the clock at 15:30, '
+    "when the idle rule's tip says it, "
+    'then it says the rule alone.',
+    () {
+      final row = retryFixRow().copyWith(
+        autoCompact: false,
+        compactsAt: DateTime.utc(2026, 11, 6, 16, 19),
+      );
+
+      final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 15, 30));
+
+      expect(tip, 'Idle rule: over 150k and idle 50 min.');
+    },
+  );
+
+  test("Given Claude's row warm until 14:43, and the clock at 14:31, "
+      "when the Overview's row says its cache, "
+      'then it reads warm 12 min, with no compaction.', () {
+    final row = retryFixRow().copyWith(
+      cacheWarmUntil: DateTime.utc(2026, 11, 6, 14, 43),
+    );
+
+    final cache = overviewCacheLabel(
+      chatOf(row),
+      DateTime.utc(2026, 11, 6, 14, 31),
+    );
+
+    expect(cache, (cache: 'warm 12 min', compacts: null));
+  });
+
+  test(
+    "Given Claude's row warm until 14:43, which the server timed to compact at 14:33, and the clock at 14:31, "
+    "when the Overview's row says its cache, "
+    'then it reads warm 12 min, compacts in 2.',
+    () {
+      final row = retryFixRow().copyWith(
+        cacheWarmUntil: DateTime.utc(2026, 11, 6, 14, 43),
+        autoCompact: true,
+        compactsAt: DateTime.utc(2026, 11, 6, 14, 33),
+      );
+
+      final cache = overviewCacheLabel(
+        chatOf(row),
+        DateTime.utc(2026, 11, 6, 14, 31),
+      );
+
+      expect(cache, (cache: 'warm 12 min', compacts: 'compacts in 2'));
+    },
+  );
+
+  test("Given Claude's row warm until 13:10, and the clock at 14:31 that day, "
+      "when the Overview's row says its cache, "
+      'then it reads cold since 13:10.', () {
+    final row = retryFixRow().copyWith(
+      cacheWarmUntil: DateTime(2026, 11, 6, 13, 10),
+    );
+
+    final cache = overviewCacheLabel(
+      chatOf(row),
+      DateTime(2026, 11, 6, 14, 31),
+    );
+
+    expect(cache, (cache: 'cold since 13:10', compacts: null));
+  });
+
+  test("Given Claude's row before its first turn ended, with no cache yet, "
+      "when the Overview's row says its cache, "
+      'then it reads cold.', () {
+    final cache = overviewCacheLabel(
+      chatOf(retryFixRow()),
+      DateTime.utc(2026, 11, 6, 14, 31),
+    );
+
+    expect(cache, (cache: 'cold', compacts: null));
+  });
+
+  test("Given Codex's row, whose cache Codex doesn't tell, "
+      "when the Overview's row says its cache, "
+      'then it reads unknown.', () {
+    final row = retryFixRow(kind: wire.AgentKind.codex);
+
+    final cache = overviewCacheLabel(
+      chatOf(row),
+      DateTime.utc(2026, 11, 6, 14, 31),
+    );
+
+    expect(cache, (cache: 'unknown', compacts: null));
+  });
 }

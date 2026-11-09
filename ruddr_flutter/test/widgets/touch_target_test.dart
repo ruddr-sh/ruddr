@@ -755,7 +755,7 @@ void main() {
     });
 
     testWidgets(
-      'when you open its folder menu and tap 3 px above its first folder, '
+      'when you open its project menu and tap 3 px above its first project, '
       'then the chat moves to that folder.',
       (tester) async {
         await pumpNewChat(tester);

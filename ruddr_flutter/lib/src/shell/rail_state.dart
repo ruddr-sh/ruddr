@@ -1,0 +1,146 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/project.dart';
+import 'new_chat.dart';
+import 'open_chat.dart';
+
+// The rail's two views (shell.md, *A Projects view*): Chats, every chat by
+// its activity, and Projects, one project's views, its chats and every
+// project at its foot.
+
+/// The rail's views.
+enum RailView { chats, projects }
+
+/// The views of a project this round backs (*Only what the app can do*),
+/// which the chat area shows in place of a chat.
+enum ProjectPage { overview, notes }
+
+/// Which view the rail shows, the project open in Projects, and the view of
+/// it the chat area shows.
+@immutable
+class RailState {
+  const RailState({this.view = RailView.chats, this.project, this.page});
+
+  final RailView view;
+
+  /// The project open in Projects, kept while Chats shows, so that Projects
+  /// can open it again; null until one opened.
+  final ProjectId? project;
+
+  /// The project's view the chat area shows, while the rail is in Projects;
+  /// null while it shows a chat, a new one or none.
+  final ProjectPage? page;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RailState &&
+      other.view == view &&
+      other.project == project &&
+      other.page == page;
+
+  @override
+  int get hashCode => Object.hash(view, project, page);
+}
+
+/// The rail's view, and the project open in it. Chats shows at launch.
+final railProvider = NotifierProvider<RailViews, RailState>(RailViews.new);
+
+class RailViews extends Notifier<RailState> {
+  @override
+  RailState build() => const RailState();
+
+  /// Shows Projects, if it doesn't already, on the Overview of the open
+  /// chat's project, else of the one open there last, else of the first.
+  void showProjects() {
+    if (state.view == RailView.projects) return;
+    final projects = ref.read(projectsProvider).value ?? const <Project>[];
+    bool listed(ProjectId? id) => projects.any((project) => project.id == id);
+    final draft = ref.read(newChatProvider);
+    final chat = draft?.project?.id ?? ref.read(openChatProvider)?.projectId;
+    _open(
+      listed(chat)
+          ? chat
+          : listed(state.project)
+          ? state.project
+          : projects.firstOrNull?.id,
+    );
+  }
+
+  /// Opens [project] in Projects, on its Overview (the shell page, project,
+  /// note 4), as its name in a chat's header does.
+  void openProject(ProjectId project) => _open(project);
+
+  void _open(ProjectId? project) {
+    ref.read(newChatProvider.notifier).leave();
+    state = RailState(
+      view: RailView.projects,
+      project: project ?? state.project,
+      page: ProjectPage.overview,
+    );
+  }
+
+  /// Shows Chats, if it doesn't already, and in the chat area what Chats
+  /// left there: the chat that was open, if any, or a new one.
+  void showChats() {
+    if (state.view == RailView.chats) return;
+    state = RailState(project: state.project);
+  }
+
+  /// Shows the open project's [page] in the chat area. A new chat you sent
+  /// nothing to goes away, as when you open another chat.
+  void openPage(ProjectPage page) {
+    ref.read(newChatProvider.notifier).leave();
+    state = RailState(
+      view: RailView.projects,
+      project: state.project,
+      page: page,
+    );
+  }
+
+  /// Leaves the project's view the chat area shows, for a chat or a new
+  /// one.
+  void leavePage() {
+    if (state.page == null) return;
+    state = RailState(view: state.view, project: state.project);
+  }
+}
+
+/// The project open in Projects as the server lists it: the one opened
+/// there, or the first while none is.
+final openProjectProvider = Provider<Project?>((ref) {
+  final id = ref.watch(railProvider.select((rail) => rail.project));
+  final projects = ref.watch(projectsProvider).value ?? const <Project>[];
+  return projects.where((project) => project.id == id).firstOrNull ??
+      projects.firstOrNull;
+});
+
+/// The project's view the chat area shows, and its project: while the rail
+/// is in Projects, on one of its views, with no new chat open.
+final openPageProvider = Provider<(Project, ProjectPage)?>((ref) {
+  final rail = ref.watch(railProvider);
+  final project = ref.watch(openProjectProvider);
+  final page = rail.page;
+  if (rail.view != RailView.projects || page == null || project == null) {
+    return null;
+  }
+  if (ref.watch(newChatProvider) != null) return null;
+  return (project, page);
+});
+
+/// Whether the list of projects at the rail's foot is folded to the open
+/// project (shell.md, *The project list folds*). It starts folded, and stays
+/// as you leave it while the window lasts: the app keeps nothing on the
+/// device, so each launch starts folded again.
+final projectsFoldedProvider = NotifierProvider<ProjectsFolded, bool>(
+  ProjectsFolded.new,
+);
+
+class ProjectsFolded extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  /// Unfolds the list, or folds it again.
+  void toggle() => state = !state;
+}

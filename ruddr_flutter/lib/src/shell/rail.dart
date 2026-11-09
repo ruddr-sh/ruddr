@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -9,22 +10,45 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import 'chat_list.dart';
 import 'empty_states.dart';
 import 'needs_you.dart';
 import 'new_chat.dart';
+import 'projects_rail.dart';
+import 'rail_state.dart';
 
-/// The rail: its header, then Needs you, then every chat. This round's header
-/// holds Chats and + for a new chat: Projects, the bell and the filter come
-/// with what backs them.
-class Rail extends ConsumerWidget {
+/// The rail: its header, with its two views, Chats and Projects, and + for a
+/// new chat (the bell and the filter come with what backs them); then the
+/// view it shows. Chats holds Needs you, then every chat; Projects, one
+/// project's views, its chats and every project at its foot. The view that
+/// comes fades in, from below going to Projects and from above coming back
+/// (motion.md, *Rail views*).
+class Rail extends HookConsumerWidget {
   const Rail({super.key});
+
+  /// How far a view that comes rises or comes down, as a share of its
+  /// height.
+  static const _rise = .02;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    // The first list shows at once; only what changes after it moves.
-    final chats = ref.watch(chatsProvider).value;
+    final view = ref.watch(railProvider.select((rail) => rail.view));
+    // Where the view shown came from, as it came: up from below, going to
+    // Projects, down from above, coming back to Chats.
+    final last = useRef(view);
+    final rise = useRef(0.0);
+    if (view != last.value) {
+      rise.value = view == RailView.projects ? _rise : -_rise;
+      last.value = view;
+    }
+    final views = ref.read(railProvider.notifier);
+    final Widget shown = switch (view) {
+      RailView.chats => const _ChatsView(key: ValueKey(RailView.chats)),
+      RailView.projects => const ProjectsView(key: ValueKey(RailView.projects)),
+    };
     return Container(
       width: 272,
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
@@ -32,53 +56,153 @@ class Rail extends ConsumerWidget {
         color: palette.surface,
         border: Border(right: BorderSide(color: palette.line)),
       ),
-      child: LayoutBuilder(
-        builder: (context, rail) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 40,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Chats',
-                        style: TextStyle(
-                          fontSize: FontSizes.m,
-                          fontWeight: FontWeight.w600,
-                          color: palette.ink,
-                        ),
-                      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 40,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Row(
+                children: [
+                  RailViewLink(
+                    label: 'Chats',
+                    shown: view == RailView.chats,
+                    onTap: views.showChats,
+                  ),
+                  const SizedBox(width: 14),
+                  RailViewLink(
+                    label: 'Projects',
+                    shown: view == RailView.projects,
+                    onTap: views.showProjects,
+                  ),
+                  const Spacer(),
+                  IconButtonGhost(
+                    glyph: Glyphs.plus,
+                    label: 'New chat',
+                    onPressed: ref.read(newChatProvider.notifier).open,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: Motion.of(context).medium,
+              switchInCurve: Motion.curve,
+              switchOutCurve: Motion.reverseCurve,
+              layoutBuilder: (current, previous) => Stack(
+                fit: StackFit.expand,
+                children: [...previous, ?current],
+              ),
+              // The view that comes moves; the one that goes only fades.
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: Offset(0, child.key == shown.key ? rise.value : 0),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: shown,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One of the rail's views in its header (app.css's `.rh-v a`): its name,
+/// in ink while it shows, muted otherwise and darker as it is hovered, its
+/// colour changing as a small change of state does (motion.md).
+class RailViewLink extends HookWidget {
+  const RailViewLink({
+    super.key,
+    required this.label,
+    required this.shown,
+    required this.onTap,
+  });
+
+  final String label;
+
+  /// Whether the rail shows this view.
+  final bool shown;
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        selected: shown,
+        label: label,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, hover, _) => StateFade(
+                on: shown,
+                builder: (context, show, _) => Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: FontSizes.m,
+                    fontWeight: FontWeight.w600,
+                    color: Color.lerp(
+                      Color.lerp(palette.ink3, palette.ink2, hover),
+                      palette.ink,
+                      show,
                     ),
-                    IconButtonGhost(
-                      glyph: Glyphs.plus,
-                      label: 'New chat',
-                      onPressed: ref.read(newChatProvider.notifier).open,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 2),
-            if (chats != null) ...[
-              // Needs you takes half the rail at most, and the chats keep
-              // the rest.
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: rail.maxHeight / 2),
-                child: Fold(
-                  child: switch (needsOf(chats)) {
-                    [] => EmptyStates.needsYou(context),
-                    final needs => NeedsYou(needs: needs),
-                  },
-                ),
-              ),
-              Expanded(child: _Chats(chats: chats)),
-            ] else
-              const Spacer(),
-          ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// Chats: Needs you, then every chat.
+class _ChatsView extends ConsumerWidget {
+  const _ChatsView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The first list shows at once; only what changes after it moves.
+    final chats = ref.watch(chatsProvider).value;
+    if (chats == null) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, rail) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Needs you takes half the rail at most, and the chats keep the
+          // rest.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: (rail.maxHeight + 42) / 2),
+            child: Fold(
+              child: switch (needsOf(chats)) {
+                [] => EmptyStates.needsYou(context),
+                final needs => NeedsYou(needs: needs),
+              },
+            ),
+          ),
+          Expanded(child: _Chats(chats: chats)),
+        ],
       ),
     );
   }

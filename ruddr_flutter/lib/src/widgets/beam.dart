@@ -2,8 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../model/project.dart';
+
 /// The colours each project's avatars are drawn in, the shell page's `PAL`
-/// table (shell.md, *Avatars*).
+/// table (shell.md, *Avatars*), by the palette the server gives the project.
 abstract final class AvatarPalettes {
   /// Larch, warm.
   static const larch = [
@@ -41,7 +43,7 @@ abstract final class AvatarPalettes {
     Color(0xFF9FC6F3),
   ];
 
-  /// herdr, teal, and every other project's.
+  /// herdr, teal.
   static const herdr = [
     Color(0xFFC5EBE4),
     Color(0xFF174F4C),
@@ -50,14 +52,24 @@ abstract final class AvatarPalettes {
     Color(0xFF8DD5CB),
   ];
 
-  /// The colours of [project]'s avatars. Until step 2 gives projects their
-  /// palettes, a project is its folder's repository name, matched in any case.
-  static List<Color> of(String project) => switch (project.toLowerCase()) {
-    'larch' => larch,
-    'field_notebook' => fieldNotebook,
-    'pebble_sync' || 'pebble_sync_server' => pebbleSync,
-    'basalt upkeep' || 'serverpod' => serverpod,
-    _ => herdr,
+  /// The colours of the avatars of a project with [palette], the key the
+  /// server gives it.
+  static List<Color> of(ProjectPalette palette) => switch (palette) {
+    ProjectPalette.warm => larch,
+    ProjectPalette.green => fieldNotebook,
+    ProjectPalette.purple => pebbleSync,
+    ProjectPalette.blue => serverpod,
+    ProjectPalette.teal => herdr,
+  };
+
+  /// The colour of a project with [palette] on its own, as its dot in the
+  /// list of projects (app.css's `.pdot`, the page's `--pc`).
+  static Color dotOf(ProjectPalette palette) => switch (palette) {
+    ProjectPalette.warm => const Color(0xFFD45A68),
+    ProjectPalette.green => const Color(0xFF3D8A5A),
+    ProjectPalette.purple => const Color(0xFF7A5BD3),
+    ProjectPalette.blue => const Color(0xFF2F6FCF),
+    ProjectPalette.teal => const Color(0xFF24898A),
   };
 }
 

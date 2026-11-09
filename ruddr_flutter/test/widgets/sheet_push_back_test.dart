@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -13,7 +14,7 @@ import '../support/phone.dart';
 
 void main() {
   testWidgets(
-    "Given a long folder sheet on the phone pulled 40 px down from its menu's top, "
+    "Given a long project sheet on the phone pulled 40 px down from its menu's top, "
     'when the same pull goes back up 70 px in one move, '
     'then the sheet is back in its place and its menu has scrolled the other 30 px.',
     (tester) async {
@@ -23,6 +24,7 @@ void main() {
             id: ChatId(100 + index),
             name: 'Task $index',
             project: 'Folder $index',
+            projectId: ProjectId(100 + index),
             folder: '/scratch/Folder $index',
             latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
           ),

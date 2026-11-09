@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
@@ -76,9 +77,9 @@ void main() {
   );
 
   group(
-    'Given a new chat pushed over Home, the keyboard up, with more folders than its sheet has room for,',
+    'Given a new chat pushed over Home, the keyboard up, with more projects than its sheet has room for,',
     () {
-      testWidgets('when you pull its folder menu down from the top, '
+      testWidgets('when you pull its project menu down from the top, '
           'then the sheet follows your finger.', (tester) async {
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
         final chats = [
@@ -87,6 +88,7 @@ void main() {
               id: ChatId(100 + index),
               name: 'Task $index',
               project: 'Folder $index',
+              projectId: ProjectId(100 + index),
               folder: '/scratch/Folder $index',
               latestAt: DateTime(
                 2026,
@@ -120,7 +122,7 @@ void main() {
       });
 
       testWidgets(
-        'when you pull its folder menu down a little from the top and let go, '
+        'when you pull its project menu down a little from the top and let go, '
         'then within motion.md\'s limit the sheet stands where it stood.',
         (tester) async {
           tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -130,6 +132,7 @@ void main() {
                 id: ChatId(100 + index),
                 name: 'Task $index',
                 project: 'Folder $index',
+                projectId: ProjectId(100 + index),
                 folder: '/scratch/Folder $index',
                 latestAt: DateTime(
                   2026,
@@ -163,7 +166,7 @@ void main() {
       );
 
       testWidgets(
-        'when you pull its folder menu down from the top past half the sheet\'s height and let go, '
+        'when you pull its project menu down from the top past half the sheet\'s height and let go, '
         'then within motion.md\'s limit the menu is gone.',
         (tester) async {
           tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -173,6 +176,7 @@ void main() {
                 id: ChatId(100 + index),
                 name: 'Task $index',
                 project: 'Folder $index',
+                projectId: ProjectId(100 + index),
                 folder: '/scratch/Folder $index',
                 latestAt: DateTime(
                   2026,
@@ -206,7 +210,7 @@ void main() {
       );
 
       testWidgets(
-        'when you fling its folder menu down from the top a third of the sheet\'s height, '
+        'when you fling its project menu down from the top a third of the sheet\'s height, '
         'then within motion.md\'s limit the menu is gone.',
         (tester) async {
           tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -216,6 +220,7 @@ void main() {
                 id: ChatId(100 + index),
                 name: 'Task $index',
                 project: 'Folder $index',
+                projectId: ProjectId(100 + index),
                 folder: '/scratch/Folder $index',
                 latestAt: DateTime(
                   2026,
@@ -246,7 +251,7 @@ void main() {
       );
 
       testWidgets(
-        'when you scroll its folder menu down and then pull it back down, '
+        'when you scroll its project menu down and then pull it back down, '
         'then the menu scrolls back with your finger and the sheet stays where it stood.',
         (tester) async {
           tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -256,6 +261,7 @@ void main() {
                 id: ChatId(100 + index),
                 name: 'Task $index',
                 project: 'Folder $index',
+                projectId: ProjectId(100 + index),
                 folder: '/scratch/Folder $index',
                 latestAt: DateTime(
                   2026,
@@ -389,7 +395,7 @@ void main() {
       );
     });
 
-    testWidgets('when you open its folder menu and choose herdr, '
+    testWidgets('when you open its project menu and choose herdr, '
         'then the next frame shows herdr checked as the menu goes down.', (
       tester,
     ) async {

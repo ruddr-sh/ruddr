@@ -27,8 +27,16 @@ class FakeApi implements ServerApi {
   Stream<wire.ChatListEvent> watchList() {
     final stream = StreamController<wire.ChatListEvent>();
     lists.add(stream);
+    final opened = _listOpened;
+    _listOpened = null;
+    opened?.complete();
     return stream.stream;
   }
+
+  /// The next opening of the rail's rows, as the backend opens them again
+  /// after a drop.
+  Future<void> get listOpened => (_listOpened ??= Completer()).future;
+  Completer<void>? _listOpened;
 
   @override
   Stream<wire.ChatEvent> watchChat(int chatId) {
@@ -150,11 +158,66 @@ class FakeApi implements ServerApi {
     );
   }
 
+  /// The projects, in the order they were made, which [projects] lists.
+  var projectViews = <wire.ProjectView>[];
+
+  /// How many times the projects were listed: a listing is no call of [calls],
+  /// as the rail's rows ask for it on their own.
+  var projectListings = 0;
+
+  /// What a listing of the projects waits for before it answers, when set.
+  Completer<void>? holdProjects;
+
+  /// What a listing of the projects answers when set, as a server that
+  /// can't list them.
+  Object? projectsRefusal;
+
+  /// Each project's notes, by its id, which [notes] reads.
+  final noteViews = <int, List<wire.NoteView>>{};
+
+  /// What [saveNote] answers when set, as the server refusing it.
+  Object? noteRefusal;
+
+  /// The next time the projects are asked for.
+  Future<void> get projectsAsked => (_projectsAsked ??= Completer()).future;
+  Completer<void>? _projectsAsked;
+
+  @override
+  Future<List<wire.ProjectView>> projects() async {
+    projectListings++;
+    final asked = _projectsAsked;
+    _projectsAsked = null;
+    asked?.complete();
+    await holdProjects?.future;
+    if (projectsRefusal case final refusal?) throw refusal;
+    return [...projectViews];
+  }
+
+  @override
+  Future<List<wire.NoteView>> notes(int projectId) async {
+    calls.add(['notes', projectId]);
+    return [...?noteViews[projectId]];
+  }
+
+  @override
+  Future<wire.NoteView> saveNote(wire.NoteView note) async {
+    calls.add(['saveNote', note.id, note.projectId, note.title, note.text]);
+    if (noteRefusal case final refusal?) throw refusal;
+    return note.copyWith(updatedAt: DateTime.utc(2026, 11, 9, 14, 5));
+  }
+
+  @override
+  Future<void> deleteNote(String id) async => calls.add(['deleteNote', id]);
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
-    lists.last.add(event);
+    send(event);
     await pumpEventQueue();
   }
+
+  /// Sends [event] on the rail's rows opened last, for a test that awaits
+  /// what the app makes of it.
+  void send(wire.ChatListEvent event) => lists.last.add(event);
 
   /// Sends [event] on [chatId]'s stream opened last, and lets it arrive.
   Future<void> tell(int chatId, wire.ChatEvent event) async {
@@ -165,11 +228,17 @@ class FakeApi implements ServerApi {
   /// Drops every stream open now, as a closed WebSocket does, and lets the
   /// backend open them again.
   Future<void> drop() async {
+    await close();
+    await pumpEventQueue();
+  }
+
+  /// Drops every stream open now, as a closed WebSocket does, for a test
+  /// that awaits the backend opening them again, as [listOpened].
+  Future<void> close() async {
     for (final stream in [...lists, for (final each in chats.values) ...each]) {
       if (stream.isClosed) continue;
       stream.addError(const wire.WebSocketClosedException());
       await stream.close();
     }
-    await pumpEventQueue();
   }
 }

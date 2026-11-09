@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/phone/phone_shell.dart';
@@ -218,7 +219,7 @@ void main() {
 
   testWidgets('Given Home, '
       'when you tap +, '
-      'then a new chat is pushed, New chat over its folder and role chips.', (
+      'then a new chat is pushed, New chat over its project and role chips.', (
     tester,
   ) async {
     setPhoneDrawingSize(tester);
@@ -370,10 +371,10 @@ void main() {
   );
 
   group(
-    'Given a new chat pushed over Home under a 24 px status bar with more folders than its folder menu has room for,',
+    'Given a new chat pushed over Home under a 24 px status bar with more projects than its project menu has room for,',
     () {
       testWidgets(
-        'when you open its folder menu, '
+        'when you open its project menu, '
         'then 72 px of scrim, at the phone\'s scale, stand between the status bar and the menu.',
         (tester) async {
           setPhoneDrawingSize(tester);
@@ -385,6 +386,7 @@ void main() {
                 id: ChatId(100 + index),
                 name: 'Task $index',
                 project: 'Folder $index',
+                projectId: ProjectId(100 + index),
                 folder: '/scratch/Folder $index',
                 latestAt: DateTime(
                   2026,
@@ -412,8 +414,8 @@ void main() {
         },
       );
 
-      testWidgets('when you open its folder menu, '
-          'then its folder chip stays in sight above the menu.', (
+      testWidgets('when you open its project menu, '
+          'then its project chip stays in sight above the menu.', (
         tester,
       ) async {
         setPhoneDrawingSize(tester);
@@ -425,6 +427,7 @@ void main() {
               id: ChatId(100 + index),
               name: 'Task $index',
               project: 'Folder $index',
+              projectId: ProjectId(100 + index),
               folder: '/scratch/Folder $index',
               latestAt: DateTime(
                 2026,
@@ -453,7 +456,7 @@ void main() {
       });
 
       testWidgets(
-        'when you open its folder menu and tap where its folder chip is, '
+        'when you open its project menu and tap where its project chip is, '
         'then the tap lands in the gap and dismisses the menu.',
         (tester) async {
           setPhoneDrawingSize(tester);
@@ -465,6 +468,7 @@ void main() {
                 id: ChatId(100 + index),
                 name: 'Task $index',
                 project: 'Folder $index',
+                projectId: ProjectId(100 + index),
                 folder: '/scratch/Folder $index',
                 latestAt: DateTime(
                   2026,

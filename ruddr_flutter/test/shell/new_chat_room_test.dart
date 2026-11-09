@@ -20,7 +20,7 @@ void main() {
   testWidgets(
     'Given a server role of thirty-two wide letters and a new chat in pebble_sync on the phone, '
     'when that role is chosen, '
-    "then its chip ends its name in … at the app bar's end, while the folder chip stays whole.",
+    "then its chip ends its name in … at the app bar's end, while the project chip stays whole.",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(
@@ -95,7 +95,7 @@ void main() {
   testWidgets(
     'Given a new chat in a folder of a long name, cut short in a desktop window 700 px wide, '
     'when the window widens to 900 px, '
-    'then the next frame shows its folder chip whole, at its final width.',
+    'then the next frame shows its project chip whole, at its final width.',
     (tester) async {
       setWindowSize(tester, const Size(700, 800));
       await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));

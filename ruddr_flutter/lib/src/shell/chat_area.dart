@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
@@ -19,6 +20,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
+import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart';
@@ -29,37 +31,45 @@ import 'input_while_shown.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'pause.dart';
+import 'project_view.dart';
+import 'rail_state.dart';
 import 'screen_view.dart';
 import 'team.dart';
 import 'thread_state.dart';
 import 'thread_view.dart';
 
-/// The chat area: the open chat, which fades in as it opens, a new chat, or
-/// the empty state while none is open. A member's chat opened from its
-/// coordinator's is another view in place of it, which fades in from below,
-/// and its coordinator's, as you go back, from above (motion.md).
+/// The chat area: the open chat, which fades in as it opens, a new chat, one
+/// of the open project's views in Projects, or the empty state while none is
+/// open. A member's chat opened from its coordinator's is another view in
+/// place of it, which fades in from below, and its coordinator's, as you go
+/// back, from above; so is a project's view opened from another of its
+/// views, from below when it is further down the rail's list of them, and
+/// from above when it is higher up (motion.md).
 class ChatArea extends HookConsumerWidget {
   const ChatArea({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = ref.watch(newChatProvider);
-    final chat = ref.watch(openChatProvider);
+    final page = ref.watch(openPageProvider);
+    final chat = page == null ? ref.watch(openChatProvider) : null;
     final keys = ref.watch(chatKeysProvider);
-    // Where the chat shown came from, as it came: up from below, as a member
-    // from its coordinator, down from above, back to it, or neither.
-    final shown = draft == null ? chat : null;
-    final last = useRef<Chat?>(null);
+    // Where what shows came from, as it came: up from below, as a member
+    // from its coordinator or a view from one above it, down from above,
+    // back the other way, or neither.
+    final _Shown? shown = draft == null
+        ? (
+            chat: chat?.id,
+            coordinator: chat?.coordinator,
+            page: switch (page) {
+              (final project, final page) => (project.id, page),
+              null => null,
+            },
+          )
+        : null;
+    final last = useRef<_Shown?>(null);
     final rise = useRef(0.0);
-    if (shown?.id != last.value?.id) {
-      rise.value = switch ((last.value, shown)) {
-        (final from?, final to?) when to.coordinator == from.id =>
-          _ChatOrScreen._rise,
-        (final from?, final to?) when from.coordinator == to.id =>
-          -_ChatOrScreen._rise,
-        _ => 0,
-      };
-    }
+    if (shown != last.value) rise.value = _riseOf(last.value, shown);
     last.value = shown;
     final Widget view = switch ((draft, chat)) {
       // A new chat keeps its key once it starts, so its chat carries on in
@@ -69,6 +79,11 @@ class ChatArea extends HookConsumerWidget {
         known: draft.key,
         chat: draft.chat,
         draft: draft,
+      ),
+      _ when page != null => ProjectPageView(
+        key: ValueKey((page.$1.id, page.$2)),
+        project: page.$1,
+        page: page.$2,
       ),
       (null, final chat?) => _ChatOrScreen(
         key: ValueKey<Object?>(keys[chat.id] ?? chat.id),
@@ -102,6 +117,34 @@ class ChatArea extends HookConsumerWidget {
       child: view,
     );
   }
+}
+
+/// What the chat area shows, as far as where the next view comes from: a
+/// chat, with its coordinator when it is a member's, or one of a project's
+/// views.
+typedef _Shown = ({
+  ChatId? chat,
+  ChatId? coordinator,
+  (ProjectId, ProjectPage)? page,
+});
+
+/// How far what shows rises as it comes after [from], as a share of its
+/// height: up from below as a member's chat after its coordinator's, or as
+/// a project's view after one above it in the rail; down from above going
+/// back; otherwise not at all.
+double _riseOf(_Shown? from, _Shown? to) {
+  if (from == null || to == null) return 0;
+  if (from.chat != null && to.chat != null) {
+    if (to.coordinator == from.chat) return _ChatOrScreen._rise;
+    if (from.coordinator == to.chat) return -_ChatOrScreen._rise;
+    return 0;
+  }
+  return switch ((from.page, to.page)) {
+    ((final project, final above)?, (final same, final page)?)
+        when same == project && page != above =>
+      page.index > above.index ? _ChatOrScreen._rise : -_ChatOrScreen._rise,
+    _ => 0,
+  };
 }
 
 /// An open chat, or its agent's screen in its place: another view, which
@@ -458,15 +501,56 @@ class _Name extends StatelessWidget {
           Flexible(
             child: Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: Text(
-                chat.project,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-              ),
+              child: ProjectLink(chat: chat),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A chat's project, muted after its name in its header (app.css's
+/// `.ch-proj`), which opens the project in Projects, on its Overview (the
+/// shell page, chat, note 2). Hovered, it darkens to ink, as a small change
+/// of state does (motion.md). A chat the server hasn't placed in a project
+/// yet names its folder, which opens nothing.
+class ProjectLink extends HookConsumerWidget {
+  const ProjectLink({super.key, required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final project = chat.projectId;
+    Widget name(Color? color) => Text(
+      chat.project,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: FontSizes.s, color: color),
+    );
+    if (project == null) return name(palette.ink3);
+    void open() => ref.read(railProvider.notifier).openProject(project);
+    return Semantics(
+      link: true,
+      label: chat.project,
+      onTap: open,
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: open,
+          child: StateFade(
+            on: hovered.value,
+            builder: (context, t, _) =>
+                name(Color.lerp(palette.ink3, palette.ink, t)),
+          ),
+        ),
       ),
     );
   }
@@ -519,7 +603,7 @@ class _MemberName extends StatelessWidget {
 
 /// A new chat's header after its avatar (the shell page, new): New chat,
 /// muted, its chips, and how it will be named. In a narrow window how it
-/// will be named gives way first, then the folder chip.
+/// will be named gives way first, then the project chip.
 class _NewChatHeader extends StatelessWidget {
   const _NewChatHeader({required this.draft});
 
@@ -572,11 +656,11 @@ class _NewChatHeader extends StatelessWidget {
   }
 }
 
-/// A new chat's chips (the shell page, new): the chip of the folder it
+/// A new chat's chips (the shell page, new): the chip of the project it
 /// starts in, then the chip of what starts, its role, each opening its menu.
-/// Given less room than both need, the folder chip gives way first, its name
-/// ending in …, down to half the room; then the chip of what starts gives way
-/// too, as a long role's does on the phone.
+/// Given less room than both need, the project chip gives way first, its
+/// name ending in …, down to half the room; then the chip of what starts
+/// gives way too, as a long role's does on the phone.
 ///
 /// Each menu reads what it shows itself, so a choice shows in the frame it
 /// is made, in the phone's sheet too, which comes again with its chip only
@@ -590,19 +674,24 @@ class NewChatChips extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(newChatProvider.notifier);
     return _Chips(
-      folder: Popover(
+      project: Popover(
         // It asks again each time a message waits for its folder.
         openOn: draft.asks,
         anchor: (context, toggle) => HeaderChip(
-          label: switch (draft.folder) {
-            final folder? => projectOf(folder),
-            null => 'Which folder?',
+          label: switch ((draft.project, draft.folder)) {
+            (final project?, _) => project.name,
+            (null, final folder?) => projectOf(folder),
+            (null, null) => 'Which folder?',
           },
           onTap: toggle,
         ),
-        panel: (context, close) => _FolderMenu(
-          onChosen: (folder) {
-            notifier.moveTo(folder);
+        panel: (context, close) => _ProjectMenu(
+          onChosen: (project) {
+            notifier.moveTo(project);
+            close();
+          },
+          onTyped: (folder) {
+            notifier.moveToFolder(folder);
             close();
           },
         ),
@@ -627,13 +716,13 @@ class NewChatChips extends ConsumerWidget {
   }
 }
 
-/// The folder chip, then the role chip, side by side, each as wide as it
+/// The project chip, then the role chip, side by side, each as wide as it
 /// needs. Given less room, the role chip takes what it needs, up to what the
-/// folder chip leaves or half the room, whichever is more, and the folder
+/// project chip leaves or half the room, whichever is more, and the project
 /// chip the rest.
 class _Chips extends MultiChildRenderObjectWidget {
-  _Chips({required Widget folder, required Widget role})
-    : super(children: [folder, role]);
+  _Chips({required Widget project, required Widget role})
+    : super(children: [project, role]);
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderChips();
@@ -648,7 +737,7 @@ class _RenderChips extends RenderBox
   /// The room between the chips.
   static const _gap = 10.0;
 
-  RenderBox get _folder => firstChild!;
+  RenderBox get _project => firstChild!;
   RenderBox get _role => lastChild!;
 
   @override
@@ -657,13 +746,13 @@ class _RenderChips extends RenderBox
   }
 
   /// The most the role chip takes of [room], the chips' room past the gap:
-  /// what the folder chip leaves it, or half the room if that is less.
+  /// what the project chip leaves it, or half the room if that is less.
   double _roleRoom(double room) =>
-      math.max(room - _folder.getMaxIntrinsicWidth(double.infinity), room / 2);
+      math.max(room - _project.getMaxIntrinsicWidth(double.infinity), room / 2);
 
   /// The chips' size, each chip laid out by [lay]: the role chip first, in
   /// all the room it may take, since its width glides to another role's,
-  /// then the folder chip in what the role chip leaves.
+  /// then the project chip in what the role chip leaves.
   Size _arrange(
     BoxConstraints constraints,
     Size Function(RenderBox chip, BoxConstraints constraints) lay,
@@ -677,7 +766,7 @@ class _RenderChips extends RenderBox
       ),
     );
     final folder = lay(
-      _folder,
+      _project,
       BoxConstraints(
         maxWidth: math.max(0.0, room - role.width),
         maxHeight: constraints.maxHeight,
@@ -697,14 +786,14 @@ class _RenderChips extends RenderBox
       chip.layout(constraints, parentUsesSize: true);
       return chip.size;
     });
-    // Each chip on the middle of the line, the folder chip first.
+    // Each chip on the middle of the line, the project chip first.
     void place(RenderBox chip, double left) =>
         (chip.parentData! as _ChipData).offset = Offset(
           left,
           (size.height - chip.size.height) / 2,
         );
-    place(_folder, 0);
-    place(_role, _folder.size.width + _gap);
+    place(_project, 0);
+    place(_role, _project.size.width + _gap);
   }
 
   @override
@@ -715,25 +804,25 @@ class _RenderChips extends RenderBox
 
   @override
   double computeMinIntrinsicWidth(double height) =>
-      _folder.getMinIntrinsicWidth(height) +
+      _project.getMinIntrinsicWidth(height) +
       _gap +
       _role.getMinIntrinsicWidth(height);
 
   @override
   double computeMaxIntrinsicWidth(double height) =>
-      _folder.getMaxIntrinsicWidth(height) +
+      _project.getMaxIntrinsicWidth(height) +
       _gap +
       _role.getMaxIntrinsicWidth(height);
 
   @override
   double computeMinIntrinsicHeight(double width) => math.max(
-    _folder.getMinIntrinsicHeight(width),
+    _project.getMinIntrinsicHeight(width),
     _role.getMinIntrinsicHeight(width),
   );
 
   @override
   double computeMaxIntrinsicHeight(double width) => math.max(
-    _folder.getMaxIntrinsicHeight(width),
+    _project.getMaxIntrinsicHeight(width),
     _role.getMaxIntrinsicHeight(width),
   );
 
@@ -750,44 +839,52 @@ class _RenderChips extends RenderBox
       defaultPaint(context, offset);
 }
 
-/// The folder chip's menu: the chats' folders, the latest first, then
-/// Another folder…, a path you type, `~` for your home. With no folder known
-/// it is the path at once. It reads the folders and the one chosen itself.
-class _FolderMenu extends ConsumerStatefulWidget {
-  const _FolderMenu({required this.onChosen});
+/// The project chip's menu: every project, in the order of the list at the
+/// rail's foot, the chosen one checked, then Another folder…, a path you
+/// type, `~` for your home, for a folder no project holds yet, which the
+/// server makes one of. With no project known it is the path at once. It
+/// reads the projects and the one chosen itself.
+class _ProjectMenu extends ConsumerStatefulWidget {
+  const _ProjectMenu({required this.onChosen, required this.onTyped});
 
-  final ValueChanged<String> onChosen;
+  /// Takes the project chosen.
+  final ValueChanged<Project> onChosen;
+
+  /// Takes the folder whose path you typed.
+  final ValueChanged<String> onTyped;
 
   @override
-  ConsumerState<_FolderMenu> createState() => _FolderMenuState();
+  ConsumerState<_ProjectMenu> createState() => _ProjectMenuState();
 }
 
-class _FolderMenuState extends ConsumerState<_FolderMenu> {
-  late var _typing = _folders(ref.read(chatsProvider)).isEmpty;
+class _ProjectMenuState extends ConsumerState<_ProjectMenu> {
+  late var _typing = _projects(ref.read(projectsProvider)).isEmpty;
 
-  /// The folder chosen, which stays while the menu goes with a chat that
+  /// The project chosen, which stays while the menu goes with a chat that
   /// started.
-  String? _chosen;
+  ProjectId? _chosen;
 
-  static List<String> _folders(AsyncValue<List<Chat>> chats) =>
-      foldersOf(chats.value ?? const <Chat>[]);
+  static List<Project> _projects(AsyncValue<List<Project>> projects) =>
+      projects.value ?? const <Project>[];
 
   @override
   Widget build(BuildContext context) {
-    final folders = _folders(ref.watch(chatsProvider));
-    if (ref.watch(newChatProvider) case final draft?) _chosen = draft.folder;
+    final projects = _projects(ref.watch(projectsProvider));
+    if (ref.watch(newChatProvider) case final draft?) {
+      _chosen = draft.project?.id;
+    }
     return MenuPanel(
       // As wide as a path needs, so that Another folder… gives way to its
       // field in place.
       width: 300,
       children: [
-        for (final folder in folders)
+        for (final project in projects)
           MenuItem(
-            label: projectOf(folder),
-            chosen: folder == _chosen,
-            onTap: () => widget.onChosen(folder),
+            label: project.name,
+            chosen: project.id == _chosen,
+            onTap: () => widget.onChosen(project),
           ),
-        if (folders.isNotEmpty) const MenuDivider(),
+        if (projects.isNotEmpty) const MenuDivider(),
         Fold(
           child: _typing
               ? null
@@ -796,7 +893,7 @@ class _FolderMenuState extends ConsumerState<_FolderMenu> {
                   onTap: () => setState(() => _typing = true),
                 ),
         ),
-        Fold(child: _typing ? _PathField(onChosen: widget.onChosen) : null),
+        Fold(child: _typing ? _PathField(onChosen: widget.onTyped) : null),
       ],
     );
   }

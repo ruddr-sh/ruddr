@@ -53,6 +53,18 @@ abstract interface class ServerApi {
 
   /// `chat.setDraft(chatId, text)`: the draft stored, with its number.
   Future<wire.ChatDraft> setDraft(int chatId, String text);
+
+  /// `projects.list()`.
+  Future<List<wire.ProjectView>> projects();
+
+  /// `notes.list(projectId)`.
+  Future<List<wire.NoteView>> notes(int projectId);
+
+  /// `notes.save(note)`.
+  Future<wire.NoteView> saveNote(wire.NoteView note);
+
+  /// `notes.delete(id)`.
+  Future<void> deleteNote(String id);
 }
 
 /// The server's endpoints through its generated client.
@@ -126,4 +138,17 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatDraft> setDraft(int chatId, String text) =>
       client.chat.setDraft(chatId, text);
+
+  @override
+  Future<List<wire.ProjectView>> projects() => client.projects.list();
+
+  @override
+  Future<List<wire.NoteView>> notes(int projectId) =>
+      client.notes.list(projectId);
+
+  @override
+  Future<wire.NoteView> saveNote(wire.NoteView note) => client.notes.save(note);
+
+  @override
+  Future<void> deleteNote(String id) => client.notes.delete(id);
 }

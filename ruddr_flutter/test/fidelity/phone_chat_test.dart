@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -510,7 +511,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat\'s folder menu with more folders than fit open on the phone in the light theme, '
+    'Given a new chat\'s project menu with more projects than fit, Larch made last, open on the phone in the light theme, '
     'when the screen is captured, '
     'then the capture is the size of the phone\'s screen.',
     (tester) async {
@@ -522,6 +523,7 @@ void main() {
             id: ChatId(100 + index),
             name: 'Task $index',
             project: 'Folder $index',
+            projectId: ProjectId(100 + index),
             folder: '/scratch/Folder $index',
             latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
           ),
@@ -529,7 +531,19 @@ void main() {
       setWindowSize(tester, phoneScreen);
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: chats),
+        backend: FakeBackend(
+          chats: chats,
+          projects: [
+            for (var index = 0; index < 30; index++)
+              Project(
+                id: ProjectId(100 + index),
+                name: 'Folder $index',
+                folder: '/scratch/Folder $index',
+                palette: ProjectPalette.teal,
+              ),
+            Projects.larch,
+          ],
+        ),
         seeds: () => 'as56',
       );
       await tester.tap(findGlyph(Glyphs.plus));
@@ -548,7 +562,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat\'s folder menu with more folders than fit open on the phone in the dark theme, '
+    'Given a new chat\'s project menu with more projects than fit, Larch made last, open on the phone in the dark theme, '
     'when the screen is captured, '
     'then the capture is the size of the phone\'s screen.',
     (tester) async {
@@ -560,6 +574,7 @@ void main() {
             id: ChatId(100 + index),
             name: 'Task $index',
             project: 'Folder $index',
+            projectId: ProjectId(100 + index),
             folder: '/scratch/Folder $index',
             latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
           ),
@@ -567,7 +582,19 @@ void main() {
       setWindowSize(tester, phoneScreen);
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: chats),
+        backend: FakeBackend(
+          chats: chats,
+          projects: [
+            for (var index = 0; index < 30; index++)
+              Project(
+                id: ProjectId(100 + index),
+                name: 'Folder $index',
+                folder: '/scratch/Folder $index',
+                palette: ProjectPalette.teal,
+              ),
+            Projects.larch,
+          ],
+        ),
         seeds: () => 'as56',
       );
       await tester.tap(findGlyph(Glyphs.plus));

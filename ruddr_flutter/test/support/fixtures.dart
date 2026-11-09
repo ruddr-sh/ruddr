@@ -1,6 +1,50 @@
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+
+/// The shell page's projects (`design/shell/index.html#d-project`), in the
+/// order they were made, as the list at the rail's foot draws them, each in
+/// its palette.
+abstract final class Projects {
+  static const larch = Project(
+    id: ProjectId(1),
+    name: 'Larch',
+    folder: '~/code/Larch',
+    palette: ProjectPalette.warm,
+  );
+
+  static const fieldNotebook = Project(
+    id: ProjectId(2),
+    name: 'field_notebook',
+    folder: '~/code/field_notebook',
+    palette: ProjectPalette.green,
+  );
+
+  static const herdr = Project(
+    id: ProjectId(3),
+    name: 'herdr',
+    folder: '~/code/herdr',
+    palette: ProjectPalette.teal,
+  );
+
+  static const serverpod = Project(
+    id: ProjectId(4),
+    name: 'Basalt upkeep',
+    folder: '~/code/serverpod',
+    palette: ProjectPalette.blue,
+  );
+
+  static const pebbleSync = Project(
+    id: ProjectId(5),
+    name: 'pebble_sync',
+    folder: '~/code/pebble_sync',
+    palette: ProjectPalette.purple,
+  );
+
+  /// Every project, in the order they were made.
+  static const all = [larch, fieldNotebook, herdr, serverpod, pebbleSync];
+}
 
 /// The shell page's chat state (`design/shell/index.html#d-chat`) in its own
 /// words, as far as this round backs it.
@@ -16,7 +60,9 @@ abstract final class ChatState {
   static final retryFix = Chat(
     id: const ChatId(1),
     name: 'Retry fix',
-    project: 'pebble_sync',
+    project: Projects.pebbleSync.name,
+    projectId: Projects.pebbleSync.id,
+    palette: Projects.pebbleSync.palette,
     folder: '~/code/pebble_sync',
     approvals: [
       // Six minutes before the page's rows were drawn, as Needs you says.
@@ -35,7 +81,9 @@ abstract final class ChatState {
   static final search = Chat(
     id: const ChatId(2),
     name: 'Search',
-    project: 'Larch',
+    project: Projects.larch.name,
+    projectId: Projects.larch.id,
+    palette: Projects.larch.palette,
     folder: '~/code/Larch',
     latest: 'Two layouts are ready, captured at both widths in light and dark.',
     latestAt: DateTime(2026, 11, 6, 14, 29),
@@ -47,7 +95,9 @@ abstract final class ChatState {
   static final designPages = Chat(
     id: const ChatId(3),
     name: 'Design pages',
-    project: 'herdr',
+    project: Projects.herdr.name,
+    projectId: Projects.herdr.id,
+    palette: Projects.herdr.palette,
     folder: '~/code/herdr',
     state: AgentState.working,
     running: true,
@@ -59,7 +109,9 @@ abstract final class ChatState {
   static final observacoes = Chat(
     id: const ChatId(4),
     name: 'Observações',
-    project: 'field_notebook',
+    project: Projects.fieldNotebook.name,
+    projectId: Projects.fieldNotebook.id,
+    palette: Projects.fieldNotebook.palette,
     folder: '~/code/field_notebook',
     latest: 'The list is ready to check in the live app.',
     latestAt: DateTime(2026, 11, 6, 14, 7),
@@ -69,7 +121,9 @@ abstract final class ChatState {
   static final contagens = Chat(
     id: const ChatId(5),
     name: 'Contagens',
-    project: 'field_notebook',
+    project: Projects.fieldNotebook.name,
+    projectId: Projects.fieldNotebook.id,
+    palette: Projects.fieldNotebook.palette,
     folder: '~/code/field_notebook',
     latest: 'Round 3 of the review is up.',
     latestAt: DateTime(2026, 11, 6, 14, 5),
@@ -79,7 +133,9 @@ abstract final class ChatState {
   static final triage = Chat(
     id: const ChatId(6),
     name: 'Triage',
-    project: 'Basalt upkeep',
+    project: Projects.serverpod.name,
+    projectId: Projects.serverpod.id,
+    palette: Projects.serverpod.palette,
     folder: '~/code/serverpod',
     latest: 'Batch 3 of 4: 12 issues carded.',
     latestAt: DateTime(2026, 11, 6, 13, 52),
@@ -89,7 +145,9 @@ abstract final class ChatState {
   static final cadernos = Chat(
     id: const ChatId(7),
     name: 'Cadernos',
-    project: 'field_notebook',
+    project: Projects.fieldNotebook.name,
+    projectId: Projects.fieldNotebook.id,
+    palette: Projects.fieldNotebook.palette,
     folder: '~/code/field_notebook',
     latest: 'Reorder by drag is in.',
     latestAt: DateTime(2026, 11, 6, 12, 10),
@@ -99,7 +157,9 @@ abstract final class ChatState {
   static final home = Chat(
     id: const ChatId(8),
     name: 'Home',
-    project: 'Larch',
+    project: Projects.larch.name,
+    projectId: Projects.larch.id,
+    palette: Projects.larch.palette,
     folder: '~/code/Larch',
     latest: 'Three header spacings captured.',
     latestAt: DateTime(2026, 11, 5, 18, 40),
@@ -377,6 +437,8 @@ abstract final class FileState {
     id: ChatState.designPages.id,
     name: ChatState.designPages.name,
     project: ChatState.designPages.project,
+    projectId: ChatState.designPages.projectId,
+    palette: ChatState.designPages.palette,
     folder: folder,
     running: ChatState.designPages.running,
     latest: ChatState.designPages.latest,
@@ -522,6 +584,8 @@ abstract final class FailedState {
     id: ChatState.retryFix.id,
     name: ChatState.retryFix.name,
     project: ChatState.retryFix.project,
+    projectId: ChatState.retryFix.projectId,
+    palette: ChatState.retryFix.palette,
     folder: ChatState.retryFix.folder,
     seed: ChatState.retryFix.seed,
     latest: ChatState.retryFix.latest,
@@ -610,6 +674,8 @@ abstract final class TeamState {
     id: ChatState.search.id,
     name: ChatState.search.name,
     project: ChatState.search.project,
+    projectId: ChatState.search.projectId,
+    palette: ChatState.search.palette,
     folder: ChatState.search.folder,
     latest: ChatState.search.latest,
     latestAt: ChatState.search.latestAt,
@@ -736,6 +802,8 @@ abstract final class TeamState {
     id: ChatId(id),
     name: title,
     project: of.project,
+    projectId: of.projectId,
+    palette: of.palette,
     folder: of.folder,
     kind: kind,
     seed: seed,
@@ -754,6 +822,8 @@ abstract final class TeamState {
     id: chat.id,
     name: chat.name,
     project: chat.project,
+    projectId: chat.projectId,
+    palette: chat.palette,
     folder: chat.folder,
     approvals: chat.approvals,
     latest: chat.latest,
@@ -908,13 +978,15 @@ abstract final class CompactionState {
 
   /// Search's coordinator at rest, as hc's word says, since its turn ended
   /// at [ended], with [tokens] of its [window], Claude's cache warm until
-  /// [warmUntil], and its idle rule on as [autoCompact] says.
+  /// [warmUntil], its idle rule on as [autoCompact] says, and the server
+  /// timing its compaction for [compactsAt], or for none.
   static Chat searchAtRest({
     required int tokens,
     required int window,
     required DateTime ended,
     required DateTime warmUntil,
     required bool autoCompact,
+    DateTime? compactsAt,
   }) => search.copyWith(
     state: AgentState.idle,
     word: 'idle',
@@ -922,6 +994,7 @@ abstract final class CompactionState {
     turnEndedAt: ended,
     cacheWarmUntil: warmUntil,
     autoCompact: autoCompact,
+    compactsAt: compactsAt,
   );
 
   /// Search's thread as the team state draws it up to the coordinator's
@@ -1006,4 +1079,195 @@ abstract final class PauseOneState {
     pause,
     forReviewer,
   ];
+}
+
+/// The shell page's project state (`design/shell/index.html#d-project`) in
+/// its own words: field_notebook's three chats with their teams, and an
+/// agent of Larch's, field_notebook's and pebble_sync's each waiting on
+/// your Allow?.
+abstract final class ProjectState {
+  /// When the page draws it: the chat state's 14:31.
+  static final drawnAt = ChatState.drawnAt;
+
+  /// Contagens's implementer, at work on round 3.
+  static final implementer = TeamState.member(
+    id: 61,
+    name: 'implementer',
+    title: "Apply round 3's decisions",
+    of: ChatState.contagens,
+    kind: AgentKind.codex,
+    seed: 'ac5v',
+    agentId: 't51',
+    state: AgentState.working,
+    word: 'working',
+    status: "Applying round 3's decisions",
+  ).copyWith(context: const AgentContext(tokens: 96000, window: 272000));
+
+  /// Contagens's reviewer, at work, its cache warm for the hour.
+  static final reviewer =
+      TeamState.member(
+        id: 62,
+        name: 'reviewer',
+        title: 'Second opinion on round 3',
+        of: ChatState.contagens,
+        kind: AgentKind.claude,
+        seed: 'asgb',
+        agentId: 't52',
+        state: AgentState.working,
+        word: 'working',
+        status: "Second opinion on round 3's changes",
+      ).copyWith(
+        context: const AgentContext(tokens: 33000, window: 600000),
+        cacheWarmUntil: DateTime(2026, 11, 6, 15, 31),
+      );
+
+  /// Contagens, done with round 3, over the idle rule's mark: the server
+  /// times its compaction for 14:33.
+  static final contagens =
+      TeamState.teamOf(ChatState.contagens, [
+        implementer,
+        reviewer,
+      ]).copyWith(
+        agentId: 't45',
+        word: 'done',
+        status: 'Round 3 of the review is up',
+        context: const AgentContext(tokens: 168000, window: 600000),
+        cacheWarmUntil: DateTime(2026, 11, 6, 14, 43),
+        autoCompact: true,
+        compactsAt: DateTime(2026, 11, 6, 14, 33),
+      );
+
+  /// Observações's prototyper, done.
+  static final prototyper =
+      TeamState.member(
+        id: 63,
+        name: 'prototyper',
+        title: 'Capture the list at both widths',
+        of: ChatState.observacoes,
+        kind: AgentKind.claude,
+        seed: 'a2rr',
+        agentId: 't53',
+        word: 'done',
+        status: 'Captured the list at both widths',
+      ).copyWith(
+        context: const AgentContext(tokens: 52000, window: 600000),
+        cacheWarmUntil: DateTime(2026, 11, 6, 15, 2),
+      );
+
+  /// Observações, done, asking to run the app for you to check the list in.
+  static final observacoes = TeamState.teamOf(ChatState.observacoes, [prototyper])
+      .copyWith(
+        approvals: [
+          Approval(
+            id: 'live',
+            summary: 'flutter run -d chrome',
+            requestedAt: DateTime(2026, 11, 6, 14, 7),
+            tool: 'Bash',
+          ),
+        ],
+        agentId: 't44',
+        word: 'done',
+        status: 'The list is ready to check in the live app',
+        context: const AgentContext(tokens: 74000, window: 600000),
+        cacheWarmUntil: DateTime(2026, 11, 6, 15, 6),
+      );
+
+  /// Cadernos's implementer, done.
+  static final cadernosImplementer = TeamState.member(
+    id: 64,
+    name: 'implementer',
+    title: 'Reorder by drag',
+    of: ChatState.cadernos,
+    kind: AgentKind.codex,
+    seed: 'aauk',
+    agentId: 't54',
+    word: 'done',
+    status: 'Reorder by drag',
+  ).copyWith(context: const AgentContext(tokens: 38000, window: 272000));
+
+  /// Cadernos, done, its cache cold since 13:10.
+  static final cadernos =
+      TeamState.teamOf(ChatState.cadernos, [cadernosImplementer]).copyWith(
+        agentId: 't46',
+        word: 'done',
+        status: 'Reorder by drag is in',
+        context: const AgentContext(tokens: 61000, window: 600000),
+        cacheWarmUntil: DateTime(2026, 11, 6, 13, 10),
+      );
+
+  /// Search, asking to push its branch.
+  static final search = ChatState.search.copyWith(
+    approvals: [
+      Approval(
+        id: 'search-push',
+        summary: 'git push origin search/empty-state',
+        requestedAt: DateTime(2026, 11, 6, 14, 28),
+        tool: 'Bash',
+      ),
+    ],
+  );
+
+  /// Every chat, by its latest activity, then the members.
+  static final chats = [
+    ChatState.retryFix,
+    search,
+    ChatState.designPages,
+    observacoes,
+    contagens,
+    ChatState.triage,
+    cadernos,
+    ChatState.home,
+    implementer,
+    reviewer,
+    prototyper,
+    cadernosImplementer,
+  ];
+
+  /// The projects, field_notebook counting two notes and herdr three, as
+  /// the project and notes states draw them.
+  static final projects = [
+    for (final project in Projects.all)
+      switch (project.id) {
+        ProjectId(value: 2) => project.withNotes(2),
+        ProjectId(value: 3) => project.withNotes(3),
+        _ => project,
+      },
+  ];
+}
+
+/// The shell page's notes state (`design/shell/index.html#d-notes`): herdr's
+/// three notes, in this repository's own words, the last updated first.
+abstract final class NotesState {
+  static final emulator = Note(
+    id: '3f2b6c1d-9a4e-4b7f-8c2d-5e6f7a8b9c01',
+    project: Projects.herdr.id,
+    title: 'Native fidelity through the emulator',
+    text:
+        'If Flutter web falls short on a real Larch screen, show the Android '
+        "emulator's own screen stream instead. It needs gigabytes of RAM.",
+    updatedAt: DateTime(2026, 11, 6, 9, 12),
+  );
+
+  static final reviews = Note(
+    id: '7a1c9e3b-2d4f-4e6a-b8c0-1f2e3d4c5b02',
+    project: Projects.herdr.id,
+    title: 'Where the reviews page goes',
+    text:
+        'Once chats and Needs you exist, see whether running reviews still '
+        'need a page.',
+    updatedAt: DateTime(2026, 11, 5, 17, 40),
+  );
+
+  static final forks = Note(
+    id: 'c5d8e2f1-6b3a-4c9d-a7e0-2b4c6d8e0f03',
+    project: Projects.herdr.id,
+    title: 'Threads that fork and fold back',
+    text:
+        'A thread that becomes its own agent and comes back as an answer. '
+        'Deferred.',
+    updatedAt: DateTime(2026, 11, 3, 11, 5),
+  );
+
+  /// herdr's notes, the last updated first.
+  static final notes = [emulator, reviews, forks];
 }

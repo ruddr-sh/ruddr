@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/phone/phone_shell.dart';
@@ -123,8 +124,8 @@ void main() {
   });
 
   testWidgets(
-    'Given a new chat with thirty folders in a narrow desktop window, '
-    'when its folder sheet opens, '
+    'Given a new chat with thirty projects in a narrow desktop window, '
+    'when its project sheet opens, '
     'then its gap, at the phone\'s scale, starts below the desktop title bar and keeps the chip visible.',
     (tester) async {
       const window = Size(500, 700);
@@ -135,6 +136,7 @@ void main() {
             id: ChatId(100 + index),
             name: 'Task $index',
             project: 'Folder $index',
+            projectId: ProjectId(100 + index),
             folder: '/scratch/Folder $index',
             latestAt: DateTime(2026, 11, 7).subtract(Duration(minutes: index)),
           ),

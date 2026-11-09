@@ -10,11 +10,12 @@ import '../widgets/glyph.dart';
 import 'empty_states.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'rail_state.dart';
 import 'window_frame.dart';
 
 /// The window's own title bar, as the page draws it: the app's mark, the open
-/// chat or the new one with its project, the app's name, and the window's
-/// buttons. Dragging
+/// chat or the new one with its project, or the open project's view, the
+/// app's name, and the window's buttons. Dragging
 /// it moves the window, and a double click maximizes or restores it.
 class TitleBar extends ConsumerWidget {
   const TitleBar({super.key, required this.frame});
@@ -25,8 +26,10 @@ class TitleBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final draft = ref.watch(newChatProvider);
+    final page = ref.watch(openPageProvider);
     final keys = ref.watch(chatKeysProvider);
-    final chat = draft?.chat ?? ref.watch(openChatProvider);
+    final chat =
+        draft?.chat ?? (page == null ? ref.watch(openChatProvider) : null);
     return Container(
       height: 32,
       decoration: BoxDecoration(
@@ -63,19 +66,30 @@ class TitleBar extends ConsumerWidget {
                             alignment: Alignment.centerLeft,
                             children: [...previous, ?current],
                           ),
-                          child: chat == null
-                              ? KeyedSubtree(
-                                  key: const ValueKey<ChatId?>(null),
-                                  child: EmptyStates.title(context),
-                                )
-                              // A new chat's title carries on once it
-                              // starts, as its chat does.
-                              : _ChatTitle(
-                                  key: ValueKey<Object?>(
-                                    draft?.key ?? keys[chat.id] ?? chat.id,
-                                  ),
-                                  chat: chat,
-                                ),
+                          child: switch ((chat, page)) {
+                            // A new chat's title carries on once it starts,
+                            // as its chat does.
+                            (final chat?, _) => _Title(
+                              key: ValueKey<Object?>(
+                                draft?.key ?? keys[chat.id] ?? chat.id,
+                              ),
+                              title: [
+                                chat.name,
+                                if (chat.project.isNotEmpty) chat.project,
+                              ].join(' · '),
+                            ),
+                            (null, (final project, final page)?) => _Title(
+                              key: ValueKey((project.id, page)),
+                              title: switch (page) {
+                                ProjectPage.overview => project.name,
+                                ProjectPage.notes => '${project.name} · Notes',
+                              },
+                            ),
+                            (null, null) => KeyedSubtree(
+                              key: const ValueKey<ChatId?>(null),
+                              child: EmptyStates.title(context),
+                            ),
+                          },
                         ),
                       ),
                     ],
@@ -93,11 +107,12 @@ class TitleBar extends ConsumerWidget {
   }
 }
 
-/// The open chat and its project, then the app's name.
-class _ChatTitle extends StatelessWidget {
-  const _ChatTitle({super.key, required this.chat});
+/// What the window shows, as the open chat and its project, or the open
+/// project's view, then the app's name.
+class _Title extends StatelessWidget {
+  const _Title({super.key, required this.title});
 
-  final Chat chat;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +120,7 @@ class _ChatTitle extends StatelessWidget {
       children: [
         Flexible(
           child: Text(
-            [chat.name, if (chat.project.isNotEmpty) chat.project].join(' · '),
+            title,
             style: TextStyle(
               fontWeight: FontWeight.w600,
               color: Palette.of(context).ink,

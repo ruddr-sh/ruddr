@@ -47,7 +47,7 @@ class ChatAvatar extends HookConsumerWidget {
           );
     return Avatar(
       seed: chat.avatarSeed,
-      colors: AvatarPalettes.of(chat.project),
+      colors: AvatarPalettes.of(chat.palette),
       size: size,
       mark: mark,
       working: chat.state == AgentState.working && !chat.paused,

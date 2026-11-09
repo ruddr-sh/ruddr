@@ -257,6 +257,14 @@ abstract final class Glyphs {
     PathMark('M8 6.6v3M8 11.3v.1', stroke: 1.5, cap: StrokeCap.round),
   ]);
 
+  /// `#i-grid`: a project's Overview.
+  static const grid = GlyphData([
+    RectMark(2.5, 2.5, 4.4, 4.4, radius: 1.2, stroke: 1.35),
+    RectMark(9.1, 2.5, 4.4, 4.4, radius: 1.2, stroke: 1.35),
+    RectMark(2.5, 9.1, 4.4, 4.4, radius: 1.2, stroke: 1.35),
+    RectMark(9.1, 9.1, 4.4, 4.4, radius: 1.2, stroke: 1.35),
+  ]);
+
   /// `#i-note`.
   static const note = GlyphData([
     PathMark('M4 2.5h5.5L12 5v8.5H4z', stroke: 1.4, join: StrokeJoin.round),

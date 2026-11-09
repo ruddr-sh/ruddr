@@ -12,7 +12,7 @@ import 'sideways_test.dart';
 // Kept in its own file to open the first menu in a fresh app runtime.
 void main() {
   testWidgets(
-    'Given the first folder menu opened with reduced motion on a sideways phone above a 200 px keyboard, '
+    'Given the first project menu opened with reduced motion on a sideways phone above a 200 px keyboard, '
     'when the status bar moves its chip down in the following frame, '
     'then that frame already keeps the menu above the keyboard.',
     (tester) async {

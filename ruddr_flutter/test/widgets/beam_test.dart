@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -109,19 +110,34 @@ void main() {
     ));
   });
 
-  test('Given the folder of pebble_sync_server, '
+  test('Given a project the server gives the purple palette, '
       'when its avatars\' colours are looked up, '
-      'then they are pebble_sync\'s purple.', () {
-    final colors = AvatarPalettes.of('pebble_sync_server');
+      'then they are pebble_sync\'s.', () {
+    final colors = AvatarPalettes.of(ProjectPalette.purple);
 
     expect(colors, AvatarPalettes.pebbleSync);
   });
 
-  test('Given a project the page doesn\'t name, '
+  test('Given a project the server gives the teal palette, '
       'when its avatars\' colours are looked up, '
-      'then they are herdr\'s teal.', () {
-    final colors = AvatarPalettes.of('ruddr');
+      'then they are herdr\'s.', () {
+    final colors = AvatarPalettes.of(ProjectPalette.teal);
 
     expect(colors, AvatarPalettes.herdr);
+  });
+
+  test('Given a project named Larch that the server gives the blue palette, '
+      'when its avatars\' colours are looked up, '
+      'then they are Basalt upkeep\'s, whatever its name.', () {
+    const project = Project(
+      id: ProjectId(1),
+      name: 'Larch',
+      folder: '/home/you/code/Larch',
+      palette: ProjectPalette.blue,
+    );
+
+    final colors = AvatarPalettes.of(project.palette);
+
+    expect(colors, AvatarPalettes.serverpod);
   });
 }

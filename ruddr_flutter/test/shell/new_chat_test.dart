@@ -93,22 +93,22 @@ Future<void> sendFromComposer(WidgetTester tester, String text) async {
   await ctrlEnter(tester);
 }
 
-/// The folder chip's field for a folder's path.
+/// The project chip's field for a folder's path.
 final pathField = find.descendant(
   of: find.byType(MenuPanel),
   matching: find.byType(EditableText),
 );
 
-/// What the folder chip's field for a path opens in.
+/// What the project chip's field for a path opens in.
 final fieldFold = find
     .ancestor(of: pathField, matching: find.bySubtype<SizeTransition>())
     .first;
 
-/// How far the folder chip's field for a path has opened, from 0 to 1.
+/// How far the project chip's field for a path has opened, from 0 to 1.
 double fieldOpening(WidgetTester tester) =>
     tester.widget<SizeTransition>(fieldFold).sizeFactor.value;
 
-/// Types [path] in the folder chip's field and takes it, as Enter does.
+/// Types [path] in the project chip's field and takes it, as Enter does.
 Future<void> typePath(WidgetTester tester, String path) async {
   await tester.pump(motionLimit);
   await tester.enterText(pathField, path);
@@ -177,7 +177,7 @@ void main() {
   group('Given Search open,', () {
     testWidgets(
       'when you tap +, '
-      'then a new chat opens in Search\'s folder, as its coordinator, named after your first message.',
+      'then a new chat opens in Search\'s project, as its coordinator, named after your first message.',
       (tester) async {
         await pumpApp(
           tester,
@@ -401,7 +401,7 @@ void main() {
 
   testWidgets('Given no chat open, '
       'when you tap +, '
-      'then the new chat opens in the latest chat\'s folder.', (tester) async {
+      'then the new chat opens in the latest chat\'s project.', (tester) async {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
     await tapPlus(tester);
@@ -423,7 +423,7 @@ void main() {
 
   testWidgets('Given no chats, '
       'when you tap +, '
-      'then a new chat opens, its folder chip asking which folder.', (
+      'then a new chat opens, its project chip asking which folder.', (
     tester,
   ) async {
     await pumpApp(tester, backend: FakeBackend());
@@ -460,7 +460,7 @@ void main() {
     });
 
     testWidgets('when you send its first message, '
-        'then its folder chip asks for the folder\'s path.', (tester) async {
+        'then its project chip asks for the folder\'s path.', (tester) async {
       await openNew(tester);
 
       await sendFromComposer(tester, 'Next: the empty state for Search.');
@@ -471,7 +471,7 @@ void main() {
       expect(find.text("A folder's path, ~ for your home"), findsOneWidget);
     });
 
-    testWidgets('when you type a folder\'s path in its folder chip, '
+    testWidgets('when you type a folder\'s path in its project chip, '
         'then the chip names the folder\'s project.', (tester) async {
       await openNew(tester);
 
@@ -550,34 +550,38 @@ void main() {
   });
 
   group('Given a new chat opened from Search,', () {
-    testWidgets('when you open its folder chip, '
-        'then its menu lists the chats\' folders, the latest first, then '
-        'Another folder….', (tester) async {
-      final backend = FakeBackend(chats: ChatState.atRest);
-      await pumpApp(tester, backend: backend, seeds: () => 'as56');
-      await showChat(tester, ChatState.search.id);
-      await tapPlus(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
+    testWidgets(
+      'when you open its project chip, '
+      "then its menu lists the projects in the order they were made, as the rail's foot does, then Another folder….",
+      (tester) async {
+        final backend = FakeBackend(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
 
-      await tester.tap(chip('Larch'));
-      await tester.pump();
-      await tester.pump(motionLimit);
+        await tester.tap(chip('Larch'));
+        await tester.pump();
+        await tester.pump(motionLimit);
 
-      expect(
-        tester.widgetList<MenuItem>(find.byType(MenuItem)).map((i) => i.label),
-        [
-          'pebble_sync',
-          'Larch',
-          'herdr',
-          'field_notebook',
-          'serverpod',
-          'Another folder…',
-        ],
-      );
-    });
+        expect(
+          tester
+              .widgetList<MenuItem>(find.byType(MenuItem))
+              .map((i) => i.label),
+          [
+            'Larch',
+            'field_notebook',
+            'herdr',
+            'Basalt upkeep',
+            'pebble_sync',
+            'Another folder…',
+          ],
+        );
+      },
+    );
 
-    testWidgets('when you open its folder chip, '
+    testWidgets('when you open its project chip, '
         'then its menu checks Larch alone.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -601,7 +605,7 @@ void main() {
       );
     });
 
-    testWidgets('when you open its folder chip, '
+    testWidgets('when you open its project chip, '
         'then the menu starts growing from the chip.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -617,7 +621,7 @@ void main() {
       expect(menuGrowth(tester), inExclusiveRange(0, 1));
     });
 
-    testWidgets('when you open its folder chip, '
+    testWidgets('when you open its project chip, '
         'then within motion.md\'s limit the menu is open under the chip.', (
       tester,
     ) async {
@@ -640,7 +644,7 @@ void main() {
       expect(menu.top, greaterThanOrEqualTo(anchor.bottom));
     });
 
-    testWidgets('when you tap Another folder… in its folder menu, '
+    testWidgets('when you tap Another folder… in its project menu, '
         'then the path\'s field starts opening in its place.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -660,7 +664,7 @@ void main() {
       expect(fieldOpening(tester), inExclusiveRange(0, 1));
     });
 
-    testWidgets('when you tap Another folder… in its folder menu, '
+    testWidgets('when you tap Another folder… in its project menu, '
         'then within motion.md\'s limit the path\'s field is open where '
         'Another folder… was, in a menu as wide.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
@@ -686,7 +690,7 @@ void main() {
       expect(tester.getRect(find.byType(MenuPanel)).width, menu.width);
     });
 
-    testWidgets('when you choose herdr from its folder menu, '
+    testWidgets('when you choose herdr from its project menu, '
         'then the chat and its row move to herdr.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -706,7 +710,7 @@ void main() {
       expect(rowOf('New chat · herdr'), findsOneWidget);
     });
 
-    testWidgets('when you choose herdr from its folder menu, '
+    testWidgets('when you choose herdr from its project menu, '
         'then the menu folds back into the chip within motion.md\'s limit.', (
       tester,
     ) async {
@@ -731,7 +735,7 @@ void main() {
     });
 
     testWidgets(
-      'when you choose herdr from its folder menu and send its first message, '
+      'when you choose herdr from its project menu and send its first message, '
       'then its agent starts in herdr.',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
@@ -753,7 +757,7 @@ void main() {
       },
     );
 
-    testWidgets('when you press Escape in its folder menu, '
+    testWidgets('when you press Escape in its project menu, '
         'then the menu closes.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -772,7 +776,7 @@ void main() {
       expect(find.byType(MenuPanel), findsNothing);
     });
 
-    testWidgets('when you open its folder chip, '
+    testWidgets('when you open its project chip, '
         'then the composer keeps the focus.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -788,7 +792,7 @@ void main() {
       expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
     });
 
-    testWidgets('when you tap outside its folder menu, '
+    testWidgets('when you tap outside its project menu, '
         'then the menu closes and the chat stays in Larch.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -1138,7 +1142,7 @@ void main() {
       );
     });
 
-    testWidgets('when you tap + and open its folder chip, '
+    testWidgets('when you tap + and open its project chip, '
         'then the next frame shows its menu in full.', (tester) async {
       setReducedMotion(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));

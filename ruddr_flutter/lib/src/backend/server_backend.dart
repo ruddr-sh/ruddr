@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/chat.dart';
+import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
 import 'backend.dart';
@@ -10,11 +12,12 @@ import 'reconnecting.dart';
 import 'server_api.dart';
 import 'wire.dart';
 
-/// The backend over the app's server (SPEC §12.3): the rail's rows, each
-/// chat's thread, and what you do in a chat, through [ServerApi]. Its
-/// streams open again after the WebSocket drops, waiting longer after each
-/// try that brings nothing, and start over from the server's snapshot and
-/// `resync`, after which a chat reads its newest page again (SPEC §12.4).
+/// The backend over the app's server (SPEC §12.3): the rail's rows, each in
+/// its project, each chat's thread, what you do in a chat, and the projects
+/// and their notes, through [ServerApi]. Its streams open again after the
+/// WebSocket drops, waiting longer after each try that brings nothing, and
+/// start over from the server's snapshot and `resync`, after which a chat
+/// reads its newest page again (SPEC §12.4).
 final class ServerBackend implements Backend {
   ServerBackend(this._api, {this.wait = backoff});
 
@@ -42,17 +45,50 @@ final class ServerBackend implements Backend {
   /// Tells the rail's rows that a screen changed.
   final _screensChanged = StreamController<void>.broadcast(sync: true);
 
+  /// The projects as the server last listed them, in the order they were
+  /// made.
+  var _projects = const <Project>[];
+
+  /// Whether the projects were listed once, or failed to be: the rail's
+  /// rows wait for that, so that no avatar shows in colours it then loses.
+  var _projectsRead = false;
+
+  /// The listing of the projects under way, and whether another follows it,
+  /// as one asked for while it ran.
+  Future<void>? _listing;
+  var _listAgain = false;
+
+  /// The projects rows named that a listing since didn't have: each is
+  /// asked for once, until the server lists every chat again.
+  final _unlisted = <int>{};
+
+  /// Tells whoever follows the projects, the rail's rows too, that they
+  /// changed.
+  final _projectsChanged = StreamController<void>.broadcast(sync: true);
+
   @override
   Stream<List<Chat>> watchChats() => Stream.multi((listener) {
     final rows = <int, wire.ChatListRow>{};
     var listed = false;
+    // A snapshot waiting for the projects, which its listing tells.
+    var relisted = false;
     void list({bool resync = false}) {
       if (!listed) return;
+      if (!_projectsRead) {
+        relisted |= resync;
+        return;
+      }
+      final again = resync || relisted;
+      relisted = false;
       listener.add(
         ChatListing([
           for (final row in rows.values)
-            chatOf(row, screen: _screens[row.chatId]),
-        ], resync: resync),
+            chatOf(
+              row,
+              screen: _screens[row.chatId],
+              project: _projectOf(row.projectId),
+            ),
+        ], resync: again),
       );
     }
 
@@ -78,15 +114,111 @@ final class ServerBackend implements Backend {
         ..clear()
         ..addAll(rows);
       _launched.removeWhere((chat, _) => rows.containsKey(chat));
+      // The server lists the projects again with every chat, as after a
+      // dropped connection; a row in a project it hasn't listed, as a chat
+      // started in a new folder, asks for them too.
+      if (event.kind == wire.ChatListEventKind.snapshot) {
+        _unlisted.clear();
+        _listProjects();
+      } else if (_unknownIn(rows.values)) {
+        _listProjects();
+      }
       listed = true;
       list(resync: event.kind == wire.ChatListEventKind.snapshot);
     }, onError: listener.addError);
     final screens = _screensChanged.stream.listen((_) => list());
+    final projects = _projectsChanged.stream.listen((_) => list());
     listener.onCancel = () async {
+      await projects.cancel();
       await screens.cancel();
       await changes.cancel();
     };
   });
+
+  @override
+  Stream<List<Project>> watchProjects() => Stream.multi((listener) {
+    List<Project>? told;
+    void tell() {
+      if (!_projectsRead || identical(told, _projects)) return;
+      told = _projects;
+      listener.add(_projects);
+    }
+
+    tell();
+    final changes = _projectsChanged.stream.listen((_) => tell());
+    if (!_projectsRead) _listProjects();
+    listener.onCancel = changes.cancel;
+  });
+
+  /// The project [id] names, as the server last listed it, if it did.
+  Project? _projectOf(int? id) =>
+      id == null ? null : _projects.where((p) => p.id.value == id).firstOrNull;
+
+  /// Whether any of [rows] names a project the server hasn't listed, and
+  /// wasn't asked about yet; each such one is asked about from now on.
+  bool _unknownIn(Iterable<wire.ChatListRow> rows) {
+    var unknown = false;
+    for (final row in rows) {
+      final id = row.projectId;
+      if (id == null || _projectOf(id) != null) continue;
+      unknown |= _unlisted.add(id);
+    }
+    return unknown;
+  }
+
+  /// Lists the projects again, after the listing under way if there is one.
+  void _listProjects() {
+    if (_listing != null) {
+      _listAgain = true;
+      return;
+    }
+    _listing = _readProjects().whenComplete(() {
+      _listing = null;
+      if (_listAgain) {
+        _listAgain = false;
+        _listProjects();
+      }
+    });
+  }
+
+  /// Reads the projects, and tells of them when they changed, or when they
+  /// are read for the first time. One that can't be read, as while the
+  /// server can't be reached, leaves them as they were until the next
+  /// listing.
+  Future<void> _readProjects() async {
+    var projects = _projects;
+    try {
+      projects = List.unmodifiable([
+        for (final view in await _api.projects()) projectOfView(view),
+      ]);
+    } catch (_) {
+      // Listed again with the next snapshot, or the next unknown project.
+    }
+    if (_projectsRead && listEquals(projects, _projects)) return;
+    _projects = projects;
+    _projectsRead = true;
+    _projectsChanged.add(null);
+  }
+
+  @override
+  Future<List<Note>> notes(ProjectId project) async => [
+    for (final view in await _api.notes(project.value)) noteOfView(view),
+  ];
+
+  /// The projects are listed again after it, with their notes' counts.
+  @override
+  Future<Note> saveNote(Note note) async {
+    final saved = noteOfView(await _api.saveNote(viewOfNote(note)));
+    _listProjects();
+    return saved;
+  }
+
+  /// The projects are listed again after it, with their notes' counts.
+  @override
+  Future<void> deleteNote(String id) async {
+    await _api.deleteNote(id);
+    _listProjects();
+  }
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async =>

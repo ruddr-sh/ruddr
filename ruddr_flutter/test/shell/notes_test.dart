@@ -1,0 +1,519 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/shell/notes_state.dart';
+import 'package:ruddr_flutter/src/shell/project_view.dart';
+import 'package:ruddr_flutter/src/shell/projects_rail.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/shell/title_bar.dart';
+
+import '../support/app.dart';
+import '../support/captures.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+
+/// A backend with every chat at rest and herdr's three notes.
+FakeBackend herdrsNotes() => FakeBackend(
+  chats: ChatState.atRest,
+  projects: ProjectState.projects,
+  notes: {Projects.herdr.id: NotesState.notes},
+);
+
+/// herdr's three notes on a server the app can't reach to save them, until
+/// it [reaches] it again.
+class UnreachableNotes extends FakeBackend {
+  UnreachableNotes()
+    : super(
+        chats: ChatState.atRest,
+        projects: ProjectState.projects,
+        notes: {Projects.herdr.id: NotesState.notes},
+      );
+
+  /// Whether a save reaches the server.
+  var reaches = false;
+
+  @override
+  Future<Note> saveNote(Note note) async {
+    if (!reaches) throw StateError("the server can't be reached");
+    return super.saveNote(note);
+  }
+}
+
+/// A save [UnreachableNotes] refused, as the app reports it.
+final refusal = isA<StateError>().having(
+  (error) => error.message,
+  'message',
+  "the server can't be reached",
+);
+
+/// Runs [action] with what the app reports kept for the test, instead of
+/// failing it, and returns it: a refused save is reported.
+Future<List<Object>> reportedWhile(Future<void> Function() action) async {
+  final reported = <Object>[];
+  final report = FlutterError.onError;
+  FlutterError.onError = (details) => reported.add(details.exception);
+  try {
+    await action();
+  } finally {
+    FlutterError.onError = report;
+  }
+  return reported;
+}
+
+/// The titles of the notes Notes lists, top to bottom.
+List<String> titles(WidgetTester tester) => [
+  for (final card in tester.widgetList<NoteCard>(find.byType(NoteCard)))
+    card.note.title,
+];
+
+/// The card of the note titled [title].
+Finder noteCard(String title) => find.byWidgetPredicate(
+  (widget) => widget is NoteCard && widget.note.title == title,
+);
+
+/// The title's field, then the text's, of the note [card] finds.
+Finder titleField(Finder card) =>
+    find.descendant(of: card, matching: find.byType(EditableText)).first;
+Finder textField(Finder card) =>
+    find.descendant(of: card, matching: find.byType(EditableText)).last;
+
+/// How much of [card] shows as it opens in or folds away.
+double cardShown(WidgetTester tester, Finder card) => tester
+    .getSize(
+      find.ancestor(of: card, matching: find.bySubtype<SizeTransition>()).first,
+    )
+    .height;
+
+/// What a screen reader says Notes holds, in the rail.
+String notesCount(WidgetTester tester) => tester
+    .getSemantics(
+      find.descendant(
+        of: find.byType(ProjectViews),
+        matching: find.text('Notes'),
+      ),
+    )
+    .value;
+
+/// Clicks somewhere on Notes away from every note: its heading.
+Future<void> clickAway(WidgetTester tester) async {
+  await tester.tap(find.text('Recently updated'));
+  await settle(tester);
+}
+
+void main() {
+  group("Given herdr's three notes,", () {
+    testWidgets('when its Notes opens, '
+        'then they read the last updated first.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      expect(titles(tester), [
+        'Native fidelity through the emulator',
+        'Where the reviews page goes',
+        'Threads that fork and fold back',
+      ]);
+    });
+
+    testWidgets('when its Notes opens, '
+        'then each shows the day it was last updated.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      expect(
+        find.descendant(
+          of: noteCard('Where the reviews page goes'),
+          matching: find.text('Nov 5'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when its Notes opens, '
+        'then the title bar names herdr · Notes.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes(), frame: FakeFrame());
+
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      expect(
+        find.descendant(
+          of: find.byType(TitleBar),
+          matching: find.text('herdr · Notes'),
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group("Given herdr's three notes, open on its Notes,", () {
+    testWidgets('when you click + Note, '
+        'then an empty note opens at the top, its title taking the focus.', (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      await tester.tap(find.text('Note'));
+      await settle(tester);
+
+      final first = find.byType(NoteCard).first;
+      expect(tester.widget<NoteCard>(first).note.isEmpty, isTrue);
+      expect(
+        tester.widget<EditableText>(titleField(first)).focusNode.hasFocus,
+        isTrue,
+      );
+    });
+
+    testWidgets('when you click + Note, '
+        'then midway it is opening in at the top.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      await tester.tap(find.text('Note'));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final opening = cardShown(tester, find.byType(NoteCard).first);
+      await settle(tester);
+
+      expect(
+        opening,
+        inExclusiveRange(0, cardShown(tester, find.byType(NoteCard).first)),
+      );
+    });
+
+    testWidgets('when you click + Note and write its title, '
+        'then nothing is saved while you write.', (tester) async {
+      setDesktopDrawingSize(tester);
+      final backend = herdrsNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      await tester.tap(find.text('Note'));
+      await settle(tester);
+      await tester.enterText(
+        titleField(find.byType(NoteCard).first),
+        'Archive old chats',
+      );
+      await tester.pump();
+
+      expect(backend.savedNotes, isEmpty);
+    });
+
+    testWidgets('when you click + Note, write its title and stop, '
+        'then a moment later it is saved, with its title.', (tester) async {
+      setDesktopDrawingSize(tester);
+      final backend = herdrsNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      await tester.tap(find.text('Note'));
+      await settle(tester);
+      await tester.enterText(
+        titleField(find.byType(NoteCard).first),
+        'Archive old chats',
+      );
+      await tester.pump(NotesNotifier.saveAfter);
+      await tester.pump();
+
+      expect(
+        [
+          for (final note in backend.savedNotes)
+            (note.project, note.title, note.text),
+        ],
+        [(Projects.herdr.id, 'Archive old chats', '')],
+      );
+    });
+
+    testWidgets('when you click + Note, write its title and stop, '
+        'then Notes counts 4.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      await tester.tap(find.text('Note'));
+      await settle(tester);
+      await tester.enterText(
+        titleField(find.byType(NoteCard).first),
+        'Archive old chats',
+      );
+      await tester.pump(NotesNotifier.saveAfter);
+      await settle(tester);
+
+      expect(notesCount(tester), '4');
+    });
+
+    testWidgets('when you click + Note and then away from it, '
+        'then it goes, unsaved.', (tester) async {
+      setDesktopDrawingSize(tester);
+      final backend = herdrsNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      await tester.tap(find.text('Note'));
+      await settle(tester);
+      await clickAway(tester);
+
+      expect(find.byType(NoteCard), findsNWidgets(3));
+      expect(backend.savedNotes, isEmpty);
+    });
+
+    testWidgets('when you open the first note, '
+        'then Delete shows under its text.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Native fidelity through the emulator');
+
+      await tester.tap(textField(note));
+      await settle(tester);
+
+      expect(
+        tester.getRect(find.text('Delete')).top,
+        greaterThanOrEqualTo(tester.getRect(textField(note)).bottom),
+      );
+    });
+
+    testWidgets('when you open the first note and press Escape, '
+        'then it closes, Delete going with it.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      await tester.tap(
+        textField(noteCard('Native fidelity through the emulator')),
+      );
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+
+      expect(find.text('Delete'), findsNothing);
+    });
+
+    testWidgets('when you change the first note\'s text and click away, '
+        'then it is saved at once, with its new text.', (tester) async {
+      setDesktopDrawingSize(tester);
+      final backend = herdrsNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Native fidelity through the emulator');
+
+      await tester.tap(textField(note));
+      await settle(tester);
+      await tester.enterText(textField(note), 'Try the emulator first.');
+      await clickAway(tester);
+
+      expect(
+        [for (final note in backend.savedNotes) (note.id, note.text)],
+        [(NotesState.emulator.id, 'Try the emulator first.')],
+      );
+    });
+
+    testWidgets('when you change the second note\'s text and a moment passes, '
+        'then it stays second while it is open, though updated last.', (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      final backend = herdrsNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Where the reviews page goes');
+
+      await tester.tap(textField(note));
+      await settle(tester);
+      await tester.enterText(textField(note), 'Decided: no page.');
+      await tester.pump(NotesNotifier.saveAfter);
+      await settle(tester);
+
+      expect(backend.savedNotes, hasLength(1));
+      expect(titles(tester)[1], 'Where the reviews page goes');
+    });
+
+    testWidgets('when you change the second note\'s text and click away, '
+        'then it moves to the top, updated last.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Where the reviews page goes');
+
+      await tester.tap(textField(note));
+      await settle(tester);
+      await tester.enterText(textField(note), 'Decided: no page.');
+      await clickAway(tester);
+
+      expect(titles(tester), [
+        'Where the reviews page goes',
+        'Native fidelity through the emulator',
+        'Threads that fork and fold back',
+      ]);
+    });
+
+    testWidgets('when you open the first note and click Delete, '
+        'then midway it is folding away.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Native fidelity through the emulator');
+
+      await tester.tap(textField(note));
+      await settle(tester);
+      final open = cardShown(tester, note);
+      await tester.tap(find.text('Delete'));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final folding = cardShown(tester, note);
+      await settle(tester);
+
+      expect(folding, inExclusiveRange(0, open));
+      expect(note, findsNothing);
+    });
+
+    testWidgets('when you open the first note and click Delete, '
+        'then the server forgets it.', (tester) async {
+      setDesktopDrawingSize(tester);
+      final backend = herdrsNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      await tester.tap(
+        textField(noteCard('Native fidelity through the emulator')),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+
+      expect(backend.deletedNotes, [NotesState.emulator.id]);
+    });
+
+    testWidgets('when you open the first note and click Delete, '
+        'then Notes counts 2.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      await tester.tap(
+        textField(noteCard('Native fidelity through the emulator')),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+
+      expect(notesCount(tester), '2');
+    });
+  });
+
+  testWidgets(
+    "Given herdr's first note changed while the server can't be reached, its save refused, "
+    'when you leave Notes, its save refused again as it goes, and come back, '
+    'then the note shows your text.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: UnreachableNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Native fidelity through the emulator');
+      await tester.enterText(textField(note), 'Try the emulator first.');
+      final refused = await reportedWhile(() async {
+        await tester.pump(NotesNotifier.saveAfter);
+        await tester.pump();
+      });
+
+      final refusedAgain = await reportedWhile(
+        () => showChat(tester, ChatState.search.id),
+      );
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      expect(refused, [refusal]);
+      expect(refusedAgain, allOf(isNotEmpty, everyElement(refusal)));
+      expect(
+        tester.widget<EditableText>(textField(note)).controller.text,
+        'Try the emulator first.',
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's first note changed and closed while the server can't be reached, its save refused, "
+    'when you leave Notes once the server can be reached, '
+    'then the server has your text.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      final backend = UnreachableNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Native fidelity through the emulator');
+      await tester.tap(textField(note));
+      await settle(tester);
+      await tester.enterText(textField(note), 'Try the emulator first.');
+      final refused = await reportedWhile(() => clickAway(tester));
+
+      backend.reaches = true;
+      await showChat(tester, ChatState.search.id);
+
+      expect(refused, [refusal]);
+      expect(
+        [for (final note in backend.savedNotes) (note.id, note.text)],
+        [(NotesState.emulator.id, 'Try the emulator first.')],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Overview open, and a note saved on herdr from another device meanwhile, "
+    'when you open its Notes, '
+    'then the note shows first.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      final backend = herdrsNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.herdr.id);
+      await backend.saveNote(
+        const Note(
+          id: '9d3e1f2a-4b5c-4d6e-8f70-a1b2c3d4e5f6',
+          project: ProjectId(3),
+          title: 'From the phone',
+          text: 'Written away from the desk.',
+        ),
+      );
+
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      expect(titles(tester).first, 'From the phone');
+    },
+  );
+
+  testWidgets("Given herdr's three notes, and its Overview open in Projects, "
+      'when you click Notes, '
+      'then the frame its notes come in shows them whole, none opening in.', (
+    tester,
+  ) async {
+    setDesktopDrawingSize(tester);
+    await pumpApp(tester, backend: herdrsNotes());
+    await showProject(tester, Projects.herdr.id);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ProjectViews),
+        matching: find.text('Notes'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final fold = tester.widget<SizeTransition>(
+      find
+          .ancestor(
+            of: find.byType(NoteCard).first,
+            matching: find.bySubtype<SizeTransition>(),
+          )
+          .first,
+    );
+    expect(fold.sizeFactor.value, 1);
+  });
+}

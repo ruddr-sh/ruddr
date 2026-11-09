@@ -6,13 +6,17 @@ import '../backend/backend.dart';
 import '../widgets/pointer_gate.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'rail_state.dart';
 
 /// Whether the chat area shows the view of the chat known by [known], the
 /// key its new chat had or its id: its thread, which a new chat's composer
 /// takes the place of, or with [screen] its agent's screen in the thread's
-/// place. A chat's thread and its screen each ask it for themselves, from
-/// what decides what the chat area shows.
+/// place, and no project's view in its place. A chat's thread and its
+/// screen each ask it for themselves, from what decides what the chat area
+/// shows.
 bool chatAreaShows(WidgetRef ref, Object? known, {bool screen = false}) {
+  // A project's view shows over the chat it leaves open.
+  if (ref.read(openPageProvider) != null) return false;
   if (ref.read(newChatProvider) case final draft?) {
     return !screen && draft.key == known;
   }
@@ -38,7 +42,8 @@ class InputWhileShown extends HookConsumerWidget {
   const InputWhileShown({super.key, required this.shows, required this.child});
 
   /// Whether the chat area shows the view, from the new chat, the open chat,
-  /// its screen, the chats' list and their keys.
+  /// its screen, the chats' list and their keys, and the project's view
+  /// open.
   final bool Function(WidgetRef ref) shows;
 
   final Widget child;
@@ -65,7 +70,8 @@ class InputWhileShown extends HookConsumerWidget {
       ..listen(openChatIdProvider, (_, _) => moved())
       ..listen(openScreenProvider, (_, _) => moved())
       ..listen(chatsProvider, (_, _) => moved())
-      ..listen(chatKeysProvider, (_, _) => moved());
+      ..listen(chatKeysProvider, (_, _) => moved())
+      ..listen(openPageProvider, (_, _) => moved());
     return Focus.withExternalFocusNode(
       focusNode: keyboard,
       includeSemantics: false,

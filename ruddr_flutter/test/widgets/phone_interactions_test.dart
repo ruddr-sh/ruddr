@@ -1,6 +1,7 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/material.dart';
@@ -82,9 +83,9 @@ void main() {
   });
 
   testWidgets(
-    'Given a phone menu with more folders than fit above its keyboard, '
-    'when the first folder is brought into view and tapped, '
-    'then that folder can be chosen.',
+    'Given a phone menu with more projects than fit above its keyboard, '
+    'when the first project is brought into view and tapped, '
+    'then that project can be chosen.',
     (tester) async {
       setPhoneDrawingSize(tester);
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -97,6 +98,7 @@ void main() {
               id: ChatId(100 + index),
               name: 'Task $index',
               project: 'Folder $index',
+              projectId: ProjectId(100 + index),
               folder: '/scratch/Folder $index',
               latestAt: DateTime(
                 2026,
