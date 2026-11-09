@@ -117,6 +117,8 @@ void main() {
                 'claude',
                 '--settings',
                 '/srv/ruddr/hooks/claude-settings.json',
+                '--plugin-dir',
+                '/srv/ruddr/hooks/plugin',
                 '--append-system-prompt',
                 'You coordinate this chat.',
                 '--resume',

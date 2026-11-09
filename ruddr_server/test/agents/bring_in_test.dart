@@ -145,6 +145,8 @@ void main() {
               'claude',
               '--settings',
               '/srv/ruddr/hooks/claude-settings.json',
+              '--plugin-dir',
+              '/srv/ruddr/hooks/plugin',
               '--model',
               'haiku',
               '--effort',

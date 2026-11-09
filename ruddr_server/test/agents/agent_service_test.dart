@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/services.dart';
@@ -72,6 +73,8 @@ void main() {
                 'claude',
                 '--settings',
                 '$hooks/claude-settings.json',
+                '--plugin-dir',
+                '$hooks/plugin',
                 '--model',
                 'haiku',
               ],
@@ -87,7 +90,7 @@ void main() {
                 'ruddr.agent': 'claude',
                 'ruddr.chat': '${launched.chatId}',
                 // The launch it runs under (§8.6).
-                'ruddr.launch': '1',
+                'ruddr.launch': '${LaunchRecipe.version}',
               },
               'no_parent': true,
             });

@@ -1,0 +1,109 @@
+---
+name: ruddr
+description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to open, patch, settle or link a decision or a check; or when a `<ruddr-watch>` message arrives.
+---
+
+# Work through Ruddr
+
+Ruddr, the app you run in, gave you `ruddr`. Each call prints one short line, ids and states, and
+exits 0; a refused one prints why and exits 1. Pipe Markdown in with a quoted here-document,
+`<<'MD'`, so `$` and backticks stay as written.
+
+## Your team
+
+- `ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'` starts a member in a
+  role, such as `implementer` or `reviewer`, with the task you pipe in, and prints
+  `started <name>, chat <id>`. Its name is `--name`, else the role, numbered when taken. With
+  `--worktree`, it works in that branch's worktree, made if missing. Only a coordinator starts
+  members.
+- `ruddr agent send <name> <<'MD'` sends a member the message you pipe in. A member names its
+  coordinator `coordinator`, and its siblings by their names. A paused member resumes for it,
+  except while your team is pausing: then the message waits for the member's next resume. A
+  member stopped at an action the owner has to allow, with its Allow? card in Needs you, refuses
+  it as `not sent`, and so does one that has ended. A member waiting on a decision of its own
+  (`--waits`) takes the message as usual.
+- `ruddr agent ls` lists your team, one line each: name, role, agent, state and latest message.
+- `ruddr agent stop <name>` stops a member. Only a coordinator stops members.
+- `ruddr worktree add <branch>` makes the branch's worktree beside the repository and prints its
+  path.
+
+What your team sends you arrives in your chat as a message.
+
+## Asking the owner
+
+The owner answers in Ruddr, in Needs you and Not blocking, not in your chat.
+
+- A choice between ways to go is a **decision**. Open it with `--waits` when you can't go on
+  without the answer: it waits in Needs you. Otherwise open it with `--goes-on-with <option>`,
+  usually the one you recommend, and go on with that option meanwhile: it waits under Not
+  blocking.
+- Something for them to do or look at, with nothing to choose, is a **check**, whose one answer is
+  Done. It waits under Not blocking, or in Needs you with `--waits`.
+- `ruddr decision wait <id>` moves a decision you went on without to Needs you, once you can't go
+  on without its answer.
+
+### Opening one
+
+```
+ruddr decision open --topic shell --waits <<'MD'
+# Where does the live app's window go?
+It's a frameless WebView2 with its own title bar and size presets.
+## A. Docked, with Pop out {rec}
+In the side panel, scaled to fit. Pop out gives it its own window at 100%.
+## B. Always its own window
+Real size every time, snapped beside the app.
+MD
+```
+
+- The topic is lowercase letters, digits and `-`, such as `shell`.
+- The `#` line is the question, block `q`. What follows it up to the first `##` is the context,
+  `ctx`. Each `## A. <title>` with its text is an option, `A`, `B` and on. `{rec}` ends the
+  heading of the one you recommend; it shows as your recommendation and is never chosen for them.
+- `--several` lets them choose any of the options, numbered `## 1. <title>` and on.
+- `--check` opens a check: the `#` line and its context, with no options.
+- In the context or an option: a line of its own `[[<path>:<first>-<last>]]`, or
+  `[[<path>:<line>]]`, shows those lines of a file in your folder as they are when you write;
+  Markdown tables; and `mermaid` code blocks for diagrams.
+- It prints its id and state, as `shell/p8 · waiting · v1`, or `shell/c2 · not blocking` for a
+  check. Codes are per topic and never reused.
+
+`ruddr decision capture <id> <png…>` adds screenshots of the options, each named
+`<option>.<state>.<width>.<theme>.png`, as `a.rest.1280.light.png`; one with a name the decision
+has replaces it.
+
+### Their notes and answer
+
+They answer, or pin a note to the question, an option or a capture. Each comes to you once, as a
+line: `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A · “…”`, with `at v1` when they saw
+an older version.
+
+- After opening one, go on with your work, or end your turn. What comes is typed into your chat
+  as one message, its lines between `<ruddr-watch>` and `</ruddr-watch>`.
+- `ruddr decision watch` waits for them inside your turn instead, then prints them. Run it only
+  when you have nothing else to do until they come, and never in the background: a call left
+  running keeps Ruddr from bringing you to its new launches.
+
+Answer a note in its thread, or with a patch:
+
+- `ruddr decision reply <id> <note> <<'MD'` answers it with the Markdown you pipe in. On a
+  decision that waits, it calls them once.
+- `ruddr decision patch <id> <block> <<'MD'` replaces one block whole, in a new version, and never
+  calls: `q` with its `# ` line, `ctx`, or an option with its `## A. <title>` heading and text.
+  The next letter or number adds an option.
+
+On their answer, settle it:
+
+1. Fold their words into the chosen option with a patch, when they added any.
+2. `ruddr decision settle <id> [<option>…]` freezes it on one option, any of several, or none for
+   a check's Done. The chosen options keep their captures and the others' go. From then on it
+   takes only notes, replies and links.
+3. `ruddr decision link <id> <sha…>` links the commits that build it, as they land: it is built
+   once one of them is on main.
+
+### Reading them back
+
+- `ruddr decision show <id> [--version <n>]` prints its state, then a version's Markdown, the
+  latest without `--version`.
+- `ruddr decision list --open` lists your project's open decisions: id, state and question.
+- `ruddr decision find <text>` prints the ids of your project's decisions whose latest version
+  holds the text, the newest first.

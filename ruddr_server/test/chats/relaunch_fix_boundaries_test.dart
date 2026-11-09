@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 import 'package:serverpod/serverpod.dart' show Session;
@@ -54,7 +55,7 @@ void main() {
               'app': 'ruddr',
               'ruddr.chat': '${chat.id}',
               'ruddr.agent': 'claude',
-              'ruddr.launch': '1',
+              'ruddr.launch': '${LaunchRecipe.version}',
               'ruddr.session': 'review-adopt-mark',
             },
             status: {'state': 'done'},

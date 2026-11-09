@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -74,11 +75,11 @@ void main() {
 
     group(
       'Given Claude launched before the token with --model opus --effort max, reporting session "s39-old", its turn ended, '
-      'and Claude launched with a token before the launch\'s version, its turn ended,',
+      'and Claude launched under the launch now, its turn ended,',
       () {
         late PauseWorld before;
         late AgentView old;
-        late AgentView tokened;
+        late AgentView current;
 
         setUpAll(() async {
           before = await PauseWorld.start(builder);
@@ -89,9 +90,8 @@ void main() {
             effort: 'max',
             state: 'done',
           );
-          tokened = await claudeIn(before, session: 's39-tok', state: 'done');
+          current = await claudeIn(before, session: 's39-now', state: 'done');
           await asLaunchedBefore(builder, before, old);
-          await asLaunchedBefore(builder, before, tokened, token: true);
           await before.close();
         });
 
@@ -149,10 +149,10 @@ void main() {
             },
           );
 
-          test('then its terminal is labelled with launch 1.', () {
+          test('then its terminal is labelled with the launch now.', () {
             expect(
               (runOf(after.core, old.chatId)['labels'] as Map)['ruddr.launch'],
-              '1',
+              '${LaunchRecipe.version}',
             );
           });
 
@@ -178,12 +178,12 @@ void main() {
           );
 
           test(
-            'then the agent launched with a token before the version runs on, untouched.',
+            'then the agent launched under the launch now runs on, untouched.',
             () {
               expect(
                 (
-                  after.callsTo(tokened.id).contains('terminal.kill'),
-                  after.runsOf(tokened.chatId).length,
+                  after.callsTo(current.id).contains('terminal.kill'),
+                  after.runsOf(current.chatId).length,
                 ),
                 (false, 1),
               );
@@ -727,7 +727,7 @@ void main() {
           test(
             'then its agent comes back with --model opus --effort max on its session.',
             () {
-              expect(world.runsOf(stopped.id!).single.sublist(6), [
+              expect(world.runsOf(stopped.id!).single.sublist(8), [
                 '--model',
                 'opus',
                 '--effort',
@@ -778,7 +778,7 @@ void main() {
                 'app': 'ruddr',
                 'ruddr.agent': 'claude',
                 'ruddr.chat': '${chat.id}',
-                'ruddr.launch': '1',
+                'ruddr.launch': '${LaunchRecipe.version}',
                 'ruddr.session': 's39-joins',
                 'ruddr.s.s39-joins': jsonEncode({
                   'path': '/scratch/s39-joins.jsonl',

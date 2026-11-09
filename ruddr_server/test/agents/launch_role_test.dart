@@ -135,7 +135,7 @@ void main() {
           });
 
           test('then Claude runs with the role\'s model and effort.', () {
-            expect(argv.sublist(6, 10), [
+            expect(argv.sublist(8, 12), [
               '--model',
               'opus',
               '--effort',
@@ -146,7 +146,7 @@ void main() {
           test(
             'then Claude gets the role\'s body as its own instructions.',
             () {
-              expect(argv.sublist(10), ['--append-system-prompt', body]);
+              expect(argv.sublist(12), ['--append-system-prompt', body]);
             },
           );
 
@@ -232,7 +232,7 @@ void main() {
           });
 
           test('then Claude gets its role as instructions.', () {
-            expect(argv.sublist(10), ['--append-system-prompt', body]);
+            expect(argv.sublist(12), ['--append-system-prompt', body]);
           });
 
           test('then nothing is typed into the agent.', () {
@@ -256,7 +256,7 @@ void main() {
             ),
           );
 
-          expect(lastArgv(core).sublist(6, 10), [
+          expect(lastArgv(core).sublist(8, 12), [
             '--model',
             'haiku',
             '--effort',

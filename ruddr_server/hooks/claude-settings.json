@@ -26,7 +26,8 @@
   "permissions": {
     "allow": [
       "Bash(ruddr agent:*)",
-      "Bash(ruddr worktree:*)"
+      "Bash(ruddr worktree:*)",
+      "Bash(ruddr decision:*)"
     ]
   }
 }

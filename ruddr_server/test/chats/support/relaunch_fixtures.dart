@@ -43,6 +43,16 @@ Future<AgentView> claudeIn(
   return agent;
 }
 
+/// Makes [agent] look launched under launch [version] (SPEC §8.6): its
+/// terminal labelled with it.
+void asLaunchedUnder(PauseWorld world, AgentView agent, int version) {
+  final record = world.terminals.records[agent.id]!;
+  record['labels'] = {
+    ...(record['labels'] as Map).cast<String, String>(),
+    'ruddr.launch': '$version',
+  };
+}
+
 /// Makes [agent] look launched before the launch's version and, unless
 /// [token], before the token (SPEC §8.6): its terminal without the
 /// version label, its chat without the token's hash, and without its

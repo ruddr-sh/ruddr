@@ -110,7 +110,7 @@ void main() {
           test(
             'then hc runs Claude with --model haiku --effort low on its session.',
             () {
-              expect(argv.sublist(6), [
+              expect(argv.sublist(8), [
                 '--model',
                 'haiku',
                 '--effort',
@@ -186,7 +186,7 @@ void main() {
           test(
             'then hc runs Claude with --model claude-haiku-5-5 on its session.',
             () {
-              expect(argv.sublist(6), [
+              expect(argv.sublist(8), [
                 '--model',
                 'claude-haiku-5-5',
                 '--resume',

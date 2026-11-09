@@ -20,7 +20,7 @@ void main() {
     });
 
     test(
-      'then argv runs claude through a login shell with its settings and model, and no task.',
+      'then argv runs claude through a login shell with its settings, the hooks\' plugin and its model, and no task.',
       () {
         expect(recipe.argv, [
           '/bin/bash',
@@ -29,6 +29,8 @@ void main() {
           'claude',
           '--settings',
           '/srv/ruddr/hooks/claude-settings.json',
+          '--plugin-dir',
+          '/srv/ruddr/hooks/plugin',
           '--model',
           'haiku',
         ]);
@@ -46,22 +48,22 @@ void main() {
     );
 
     test(
-      'then the labels scope it to the app, as Claude, in chat 12, under launch 1.',
+      'then the labels scope it to the app, as Claude, in chat 12, under the launch now.',
       () {
         expect(recipe.labels, {
           'app': 'ruddr',
           'ruddr.agent': 'claude',
           'ruddr.chat': '12',
-          'ruddr.launch': '1',
+          'ruddr.launch': '${LaunchRecipe.version}',
         });
       },
     );
   });
 
   test(
-    'Given launch 1, '
+    'Given launch 2, '
     'when its recipes are built for Claude and Codex with all they take, '
-    'then their variables, flags and Claude\'s settings file are launch 1\'s, '
+    'then their variables, flags, Claude\'s settings file and its plugin\'s files are launch 2\'s, '
     'so a change to them bumps the version.',
     () {
       LaunchRecipe recipeOf(AgentKind kind) => LaunchRecipe.forAgent(
@@ -77,7 +79,8 @@ void main() {
       );
       final claude = recipeOf(AgentKind.claude);
       final codex = recipeOf(AgentKind.codex);
-      final settings = File('hooks/claude-settings.json').readAsBytesSync();
+      String hashOf(String path) =>
+          sha256.convert(File(path).readAsBytesSync()).toString();
 
       expect(
         [
@@ -92,13 +95,16 @@ void main() {
               if (arg.startsWith('-') || arg.contains('='))
                 arg.split('=').first,
           ],
-          sha256.convert(settings).toString(),
+          hashOf('hooks/claude-settings.json'),
+          hashOf('hooks/plugin/.claude-plugin/plugin.json'),
+          hashOf('hooks/plugin/skills/ruddr/SKILL.md'),
         ],
         [
-          1,
+          2,
           ['RUDDR_AGENT', 'RUDDR_HOOKS', 'RUDDR_TOKEN'],
           [
             '--settings',
+            '--plugin-dir',
             '--model',
             '--effort',
             '--permission-mode',
@@ -116,7 +122,9 @@ void main() {
             '-c',
             'developer_instructions',
           ],
-          '77e0db93ff823028476de15c9abcc46d75916891e65eed9323908e1441fe7b33',
+          '4fdc3c40b12955736f73c17d18678d3779df27b54c9c2716a071716aea7f1ce5',
+          'ab1f19326a3046f2ca2bacd29ba5e2cbe383fd04b1a93d740bf02151a61472a0',
+          'bbecb1a030252ed55fbb8498b83bbe9ad9738964d7205a55d18d13b55f0ec2f4',
         ],
       );
     },
@@ -135,7 +143,7 @@ void main() {
         permissionMode: 'plan',
       );
 
-      expect(recipe.argv.sublist(6), [
+      expect(recipe.argv.sublist(8), [
         '--model',
         'haiku',
         '--permission-mode',

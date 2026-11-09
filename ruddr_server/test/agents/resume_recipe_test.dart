@@ -10,7 +10,7 @@ void main() {
   test(
     'Given Claude with a model, an effort and a session, '
     'when its recipe is built, '
-    'then argv ends with the model, the effort and the resume.',
+    'then argv carries the hooks\' plugin, then ends with the model, the effort and the resume.',
     () {
       final recipe = LaunchRecipe.forAgent(
         kind: AgentKind.claude,
@@ -22,6 +22,8 @@ void main() {
       );
 
       expect(recipe.argv.sublist(6), [
+        '--plugin-dir',
+        '/srv/ruddr/hooks/plugin',
         '--model',
         'haiku',
         '--effort',

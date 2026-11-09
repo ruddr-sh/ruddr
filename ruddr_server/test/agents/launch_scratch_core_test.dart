@@ -75,6 +75,8 @@ void main() {
               expect(arguments, [
                 '--settings',
                 '${Directory.current.path}/hooks/claude-settings.json',
+                '--plugin-dir',
+                '${Directory.current.path}/hooks/plugin',
                 '--model',
                 'haiku',
               ]);
