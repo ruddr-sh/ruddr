@@ -17,6 +17,7 @@ approvals:
 chat:
   - page:
   - watch:
+  - setDraft:
 chats:
   - watchList:
   - rename:

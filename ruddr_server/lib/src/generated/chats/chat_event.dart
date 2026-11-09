@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_status_view.dart' as _ig4x8yqr;
 import '../agents/approval_request.dart' as _icl7p5qt;
+import '../chats/chat_draft.dart' as _io2m7w68;
 import '../chats/chat_event_kind.dart' as _il2tfifu;
 import '../transcripts/chat_item.dart' as _icynvqfu;
 
@@ -37,6 +38,7 @@ abstract class ChatEvent
     this.contextWindow,
     this.lastTurnEndedAt,
     this.cacheWarmUntil,
+    this.draft,
   });
 
   factory ChatEvent({
@@ -54,6 +56,7 @@ abstract class ChatEvent
     int? contextWindow,
     DateTime? lastTurnEndedAt,
     DateTime? cacheWarmUntil,
+    _io2m7w68.ChatDraft? draft,
   }) = _ChatEventImpl;
 
   factory ChatEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -108,6 +111,11 @@ abstract class ChatEvent
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['cacheWarmUntil'],
             ),
+      draft: jsonSerialization['draft'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_io2m7w68.ChatDraft>(
+              jsonSerialization['draft'],
+            ),
     );
   }
 
@@ -161,6 +169,10 @@ abstract class ChatEvent
 
   DateTime? cacheWarmUntil;
 
+  /// resync and draft: the chat's draft (SPEC §6), its text empty when
+  /// there's none, always numbered.
+  _io2m7w68.ChatDraft? draft;
+
   /// Returns a shallow copy of this [ChatEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -181,6 +193,7 @@ abstract class ChatEvent
     int? contextWindow,
     DateTime? lastTurnEndedAt = const _is.$UndefinedDateTime(),
     DateTime? cacheWarmUntil = const _is.$UndefinedDateTime(),
+    _io2m7w68.ChatDraft? draft = const _UndefinedChatEvent$draft(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -202,6 +215,7 @@ abstract class ChatEvent
       if (contextWindow != null) 'contextWindow': contextWindow,
       if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
       if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
+      if (draft != null) 'draft': draft?.toJson(),
     };
   }
 
@@ -228,6 +242,7 @@ abstract class ChatEvent
       if (contextWindow != null) 'contextWindow': contextWindow,
       if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
       if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
+      if (draft != null) 'draft': draft?.toJsonForProtocol(),
     };
   }
 
@@ -249,6 +264,11 @@ class _UndefinedChatEvent$approval extends _is.UndefinedSentinel
   const _UndefinedChatEvent$approval();
 }
 
+class _UndefinedChatEvent$draft extends _is.UndefinedSentinel
+    implements _io2m7w68.ChatDraft {
+  const _UndefinedChatEvent$draft();
+}
+
 class _ChatEventImpl extends ChatEvent {
   _ChatEventImpl({
     required _il2tfifu.ChatEventKind kind,
@@ -265,6 +285,7 @@ class _ChatEventImpl extends ChatEvent {
     int? contextWindow,
     DateTime? lastTurnEndedAt,
     DateTime? cacheWarmUntil,
+    _io2m7w68.ChatDraft? draft,
   }) : super._(
          kind: kind,
          items: items,
@@ -280,6 +301,7 @@ class _ChatEventImpl extends ChatEvent {
          contextWindow: contextWindow,
          lastTurnEndedAt: lastTurnEndedAt,
          cacheWarmUntil: cacheWarmUntil,
+         draft: draft,
        );
 
   /// Returns a shallow copy of this [ChatEvent]
@@ -303,6 +325,7 @@ class _ChatEventImpl extends ChatEvent {
     Object? contextWindow = _Undefined,
     DateTime? lastTurnEndedAt = const _is.$UndefinedDateTime(),
     DateTime? cacheWarmUntil = const _is.$UndefinedDateTime(),
+    _io2m7w68.ChatDraft? draft = const _UndefinedChatEvent$draft(),
   }) {
     return ChatEvent(
       kind: kind ?? this.kind,
@@ -335,6 +358,7 @@ class _ChatEventImpl extends ChatEvent {
       cacheWarmUntil: cacheWarmUntil is _is.UndefinedSentinel
           ? this.cacheWarmUntil
           : cacheWarmUntil,
+      draft: draft is _is.UndefinedSentinel ? this.draft?.copyWith() : draft,
     );
   }
 }

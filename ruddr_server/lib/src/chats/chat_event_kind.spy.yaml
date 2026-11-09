@@ -13,4 +13,5 @@ values:
   - needsAttention
   - historyExpiry
   - context
+  - draft
   - unknown

@@ -75,3 +75,12 @@ fields:
   ### What Claude's queue took of its held messages, whose dequeued lines
   ### let none go (SPEC §21, HeldDequeue).
   heldDequeues: List<HeldDequeue>?, scope=serverOnly
+  ### What you're writing in its composer (SPEC §6): the last write from
+  ### any device, null once it is cleared. A chat's stream sends it as a
+  ### ChatDraft.
+  draft: String?
+  ### When the server stored the last write or clear of [draft], by its own
+  ### clock; null for a chat never written to.
+  draftAt: DateTime?
+  ### How many times [draft] was written or cleared: the last one's number.
+  draftVersion: int, default=0

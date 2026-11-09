@@ -46,6 +46,7 @@ import 'approvals/approval_answer.dart' as _ie44jpe2;
 import 'approvals/approval_kind.dart' as _i3i9x6ws;
 import 'approvals/approval_outcome.dart' as _idbe0abd;
 import 'chats/chat.dart' as _i9taiusw;
+import 'chats/chat_draft.dart' as _iuegxogr;
 import 'chats/chat_event.dart' as _ixhji1eo;
 import 'chats/chat_event_kind.dart' as _ieicy4bv;
 import 'chats/chat_list_event.dart' as _i7aowtra;
@@ -89,6 +90,7 @@ export 'approvals/approval_answer.dart';
 export 'approvals/approval_kind.dart';
 export 'approvals/approval_outcome.dart';
 export 'chats/chat.dart';
+export 'chats/chat_draft.dart';
 export 'chats/chat_event.dart';
 export 'chats/chat_event_kind.dart';
 export 'chats/chat_list_event.dart';
@@ -146,6 +148,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3i9x6ws.ApprovalKind>,
           _is.getType<_idbe0abd.ApprovalOutcome>,
           _is.getType<_i9taiusw.Chat>,
+          _is.getType<_iuegxogr.ChatDraft>,
           _is.getType<_ixhji1eo.ChatEvent>,
           _is.getType<_ieicy4bv.ChatEventKind>,
           _is.getType<_i7aowtra.ChatListEvent>,
@@ -189,6 +192,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3i9x6ws.ApprovalKind?>,
           _is.getType<_idbe0abd.ApprovalOutcome?>,
           _is.getType<_i9taiusw.Chat?>,
+          _is.getType<_iuegxogr.ChatDraft?>,
           _is.getType<_ixhji1eo.ChatEvent?>,
           _is.getType<_ieicy4bv.ChatEventKind?>,
           _is.getType<_i7aowtra.ChatListEvent?>,
@@ -254,6 +258,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ApprovalKind',
           'ApprovalOutcome',
           'Chat',
+          'ChatDraft',
           'ChatEvent',
           'ChatEventKind',
           'ChatListEvent',
@@ -425,6 +430,25 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.json,
           isNullable: true,
           dartType: 'List<protocol:HeldDequeue>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draft',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftVersion',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
         ),
       ],
       foreignKeys: [
@@ -1000,6 +1024,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i9taiusw.Chat) {
       return _i9taiusw.Chat.fromJson(data) as T;
     }
+    if (t == _iuegxogr.ChatDraft) {
+      return _iuegxogr.ChatDraft.fromJson(data) as T;
+    }
     if (t == _ixhji1eo.ChatEvent) {
       return _ixhji1eo.ChatEvent.fromJson(data) as T;
     }
@@ -1138,6 +1165,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i9taiusw.Chat?>()) {
       return (data != null ? _i9taiusw.Chat.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iuegxogr.ChatDraft?>()) {
+      return (data != null ? _iuegxogr.ChatDraft.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ixhji1eo.ChatEvent?>()) {
       return (data != null ? _ixhji1eo.ChatEvent.fromJson(data) : null) as T;
@@ -1365,6 +1395,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i3i9x6ws.ApprovalKind => 'ApprovalKind',
       _idbe0abd.ApprovalOutcome => 'ApprovalOutcome',
       _i9taiusw.Chat => 'Chat',
+      _iuegxogr.ChatDraft => 'ChatDraft',
       _ixhji1eo.ChatEvent => 'ChatEvent',
       _ieicy4bv.ChatEventKind => 'ChatEventKind',
       _i7aowtra.ChatListEvent => 'ChatListEvent',
@@ -1446,6 +1477,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ApprovalOutcome';
       case _i9taiusw.Chat():
         return 'Chat';
+      case _iuegxogr.ChatDraft():
+        return 'ChatDraft';
       case _ixhji1eo.ChatEvent():
         return 'ChatEvent';
       case _ieicy4bv.ChatEventKind():
@@ -1569,6 +1602,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'Chat') {
       return deserialize<_i9taiusw.Chat>(data['data']);
+    }
+    if (dataClassName == 'ChatDraft') {
+      return deserialize<_iuegxogr.ChatDraft>(data['data']);
     }
     if (dataClassName == 'ChatEvent') {
       return deserialize<_ixhji1eo.ChatEvent>(data['data']);

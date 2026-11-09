@@ -36,10 +36,14 @@ abstract class Chat
     bool? pausing,
     this.pausedAt,
     bool? resuming,
+    this.draft,
+    this.draftAt,
+    int? draftVersion,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
-       resuming = resuming ?? false;
+       resuming = resuming ?? false,
+       draftVersion = draftVersion ?? 0;
 
   factory Chat({
     int? id,
@@ -60,6 +64,9 @@ abstract class Chat
     bool? pausing,
     DateTime? pausedAt,
     bool? resuming,
+    String? draft,
+    DateTime? draftAt,
+    int? draftVersion,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -100,6 +107,11 @@ abstract class Chat
       resuming: jsonSerialization['resuming'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['resuming']),
+      draft: jsonSerialization['draft'] as String?,
+      draftAt: jsonSerialization['draftAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['draftAt']),
+      draftVersion: jsonSerialization['draftVersion'] as int?,
     );
   }
 
@@ -178,6 +190,18 @@ abstract class Chat
   /// coming back, replays it as a bring-in does (§8.5).
   bool resuming;
 
+  /// What you're writing in its composer (SPEC §6): the last write from
+  /// any device, null once it is cleared. A chat's stream sends it as a
+  /// ChatDraft.
+  String? draft;
+
+  /// When the server stored the last write or clear of [draft], by its own
+  /// clock; null for a chat never written to.
+  DateTime? draftAt;
+
+  /// How many times [draft] was written or cleared: the last one's number.
+  int draftVersion;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -200,6 +224,9 @@ abstract class Chat
     bool? pausing,
     DateTime? pausedAt = const _isc.$UndefinedDateTime(),
     bool? resuming,
+    String? draft,
+    DateTime? draftAt = const _isc.$UndefinedDateTime(),
+    int? draftVersion,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -223,6 +250,9 @@ abstract class Chat
       'pausing': pausing,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
       'resuming': resuming,
+      if (draft != null) 'draft': draft,
+      if (draftAt != null) 'draftAt': draftAt?.toJson(),
+      'draftVersion': draftVersion,
     };
   }
 
@@ -248,6 +278,9 @@ abstract class Chat
       'pausing': pausing,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
       'resuming': resuming,
+      if (draft != null) 'draft': draft,
+      if (draftAt != null) 'draftAt': draftAt?.toJson(),
+      'draftVersion': draftVersion,
     };
   }
 
@@ -279,6 +312,9 @@ class _ChatImpl extends Chat {
     bool? pausing,
     DateTime? pausedAt,
     bool? resuming,
+    String? draft,
+    DateTime? draftAt,
+    int? draftVersion,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -298,6 +334,9 @@ class _ChatImpl extends Chat {
          pausing: pausing,
          pausedAt: pausedAt,
          resuming: resuming,
+         draft: draft,
+         draftAt: draftAt,
+         draftVersion: draftVersion,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -323,6 +362,9 @@ class _ChatImpl extends Chat {
     bool? pausing,
     DateTime? pausedAt = const _isc.$UndefinedDateTime(),
     bool? resuming,
+    Object? draft = _Undefined,
+    DateTime? draftAt = const _isc.$UndefinedDateTime(),
+    int? draftVersion,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -345,6 +387,9 @@ class _ChatImpl extends Chat {
       pausing: pausing ?? this.pausing,
       pausedAt: pausedAt is _isc.UndefinedSentinel ? this.pausedAt : pausedAt,
       resuming: resuming ?? this.resuming,
+      draft: draft is String? ? draft : this.draft,
+      draftAt: draftAt is _isc.UndefinedSentinel ? this.draftAt : draftAt,
+      draftVersion: draftVersion ?? this.draftVersion,
     );
   }
 }

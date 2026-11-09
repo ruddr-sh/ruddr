@@ -1,0 +1,12 @@
+### A chat's draft (SPEC §6, §12.2): what you're writing in its composer,
+### as the server last stored it, from any device.
+class: ChatDraft
+fields:
+  ### Its text; empty when there's none.
+  text: String
+  ### When the server stored it (the chat's draftAt), by its own clock; for
+  ### a chat never written to, when the chat was created.
+  at: DateTime
+  ### Its number (the chat's draftVersion): one more each write or clear,
+  ### 0 for a chat never written to.
+  version: int

@@ -24,6 +24,7 @@ import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
 import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
 import 'package:ruddr_client/src/protocol/approvals/approval_answer.dart'
     as _i949cpe1;
+import 'package:ruddr_client/src/protocol/chats/chat_draft.dart' as _igtg7tjd;
 import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
@@ -233,8 +234,8 @@ class EndpointApprovals extends _isc.EndpointRef {
   );
 }
 
-/// One chat's history and live stream (SPEC §12.3, §12.4). Errors are
-/// [AgentException]s.
+/// One chat's history, live stream and draft (SPEC §6, §12.3, §12.4).
+/// Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointChat extends _isc.EndpointRef {
   EndpointChat(_isc.EndpointCaller caller) : super(caller);
@@ -266,6 +267,21 @@ class EndpointChat extends _isc.EndpointRef {
         {'chatId': chatId},
         {},
       );
+
+  /// Replaces chat [chatId]'s draft with [text], empty text clearing it:
+  /// the last write wins, from any device. Answers with the draft stored
+  /// and its number, which the chat's watchers get as a `draft` event.
+  _ida.Future<_igtg7tjd.ChatDraft> setDraft(
+    int chatId,
+    String text,
+  ) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
+    'chat',
+    'setDraft',
+    {
+      'chatId': chatId,
+      'text': text,
+    },
+  );
 }
 
 /// The rail's rows (SPEC §12.3), the chats' names (§19), and their

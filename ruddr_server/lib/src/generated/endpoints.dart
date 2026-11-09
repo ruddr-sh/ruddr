@@ -430,6 +430,30 @@ class Endpoints extends _is.EndpointDispatch {
                 before: params['before'],
               ),
         ),
+        'setDraft': _is.MethodConnector(
+          name: 'setDraft',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).setDraft(
+                session,
+                params['chatId'],
+                params['text'],
+              ),
+        ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
           params: {

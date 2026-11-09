@@ -210,6 +210,14 @@ final class AgentService {
   /// they came.
   final _autoCompacts = <int, Future<void>>{};
 
+  /// Each chat's draft writes and clears, stored one at a time in the
+  /// order they came (§6).
+  final _draftWrites = <int, Future<void>>{};
+
+  /// Each draft a write or clear stored, with its chat (§6).
+  final _draftChanges =
+      StreamController<({int chatId, ChatDraft draft})>.broadcast(sync: true);
+
   /// How many of what the server typed into each agent hc hasn't answered
   /// yet, by hc address (SPEC §22, One way in).
   final _unanswered = <String, int>{};
@@ -404,6 +412,7 @@ final class AgentService {
     await _heldGone.close();
     await _lanesAnswered.close();
     await _chatChanges.close();
+    await _draftChanges.close();
   }
 
   /// The fleet now, then every change, and a fresh snapshot after each hc
@@ -632,6 +641,125 @@ final class AgentService {
       }),
     );
     return renamed;
+  }
+
+  /// Chat [chatId]'s draft as the server last stored it (SPEC §6): empty
+  /// and numbered 0, at the chat's creation, when nothing was ever written
+  /// to it. Null for a chat that isn't this server's.
+  ChatDraft? draftOf(int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null) return null;
+    return ChatDraft(
+      text: chat.draft ?? '',
+      at: _toMillis(chat.draftAt ?? chat.createdAt),
+      version: chat.draftVersion,
+    );
+  }
+
+  /// [at] to the millisecond, in UTC, as the database keeps it: the same
+  /// before a restart and after.
+  static DateTime _toMillis(DateTime at) => DateTime.fromMillisecondsSinceEpoch(
+    at.millisecondsSinceEpoch,
+    isUtc: true,
+  );
+
+  /// Each draft a write or clear stores (§6), with its chat, once it is
+  /// on disk.
+  Stream<({int chatId, ChatDraft draft})> get draftChanges =>
+      _draftChanges.stream;
+
+  /// Replaces chat [chatId]'s draft with [text], what you typed on a device
+  /// (SPEC §6): the last write wins, from any device. A chat's writes are
+  /// stored one at a time, in the order they came, each numbered one more
+  /// than the last and dated by the server's clock, its text and number on
+  /// disk together; empty text clears it, numbered as any write is.
+  /// Returns the draft stored, which [draftChanges] tells the chat's
+  /// watchers. A write the database refuses changes nothing, and fails.
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's.
+  Future<ChatDraft> setDraft(int chatId, String text) async {
+    if (!_isLoaded) await loaded;
+    if (!_chats.containsKey(chatId)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    return _writeDraft(chatId, text);
+  }
+
+  /// Stores [text] as [chatId]'s draft once the chat's writes before it
+  /// are done, as [setDraft] says.
+  Future<ChatDraft> _writeDraft(int chatId, String text) {
+    final previous = _draftWrites[chatId] ?? Future<void>.value();
+    final written = previous.then((_) async {
+      final chat = _chats[chatId];
+      if (chat == null) {
+        throw AgentException(
+          kind: AgentErrorKind.notFound,
+          message: 'no chat $chatId',
+        );
+      }
+      // The answer is what the database stores.
+      final at = _toMillis(_now());
+      final draft = ChatDraft(
+        text: text,
+        at: at,
+        version: chat.draftVersion + 1,
+      );
+      final stored = text.isEmpty ? null : text;
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          chat.copyWith(
+            draft: stored,
+            draftAt: at,
+            draftVersion: draft.version,
+          ),
+          columns: (t) => [t.draft, t.draftAt, t.draftVersion],
+        ),
+      );
+      // Only the draft: any other write may have changed the row meanwhile.
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = current.copyWith(
+          draft: stored,
+          draftAt: at,
+          draftVersion: draft.version,
+        );
+      }
+      if (!_draftChanges.isClosed) {
+        _draftChanges.add((chatId: chatId, draft: draft));
+      }
+      return draft;
+    });
+    final tracked = _draftWrites[chatId] = written.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    unawaited(
+      tracked.whenComplete(() {
+        if (identical(_draftWrites[chatId], tracked)) {
+          _draftWrites.remove(chatId);
+        }
+      }),
+    );
+    return written;
+  }
+
+  /// Clears [chatId]'s draft once the server took your message for it,
+  /// typed or held (§6): after the writes that came before, and before the
+  /// send answers, so a write after the send comes after the clear. Its
+  /// failure is logged; the send stands.
+  void _clearDraftFor(int chatId) {
+    if (!_chats.containsKey(chatId)) return;
+    unawaited(
+      _writeDraft(chatId, '').then<void>(
+        (_) {},
+        onError: (Object error) =>
+            _log('could not clear chat $chatId\'s draft: $error'),
+      ),
+    );
   }
 
   /// The chat whose agent ran in hc terminal [terminal] at [at], or null
@@ -1751,10 +1879,32 @@ final class AgentService {
   /// never reported takes its place as it is sent; refused as still
   /// starting, it waits there for its readiness, as a first task does
   /// (§8.3), whatever came since. Returns whether it waits.
+  ///
+  /// Once it takes yours, typed or held, it clears the chat's draft (§6);
+  /// another agent's, from [caller], leaves it.
   Future<bool> send(
     String agentId,
     String text, {
     bool interrupt = false,
+    String? caller,
+  }) async {
+    final chatId = _agent(agentId).chatId;
+    final waits = await _send(
+      agentId,
+      text,
+      interrupt: interrupt,
+      caller: caller,
+    );
+    if (caller == null) _clearDraftFor(chatId);
+    return waits;
+  }
+
+  /// Types or holds [text] for [agentId] as [send] does, its chat's draft
+  /// left as it is.
+  Future<bool> _send(
+    String agentId,
+    String text, {
+    required bool interrupt,
     String? caller,
   }) async {
     final view = _agent(agentId);
@@ -2162,7 +2312,8 @@ final class AgentService {
   /// one of a pausing coordinator's team marked pausing or paused, it waits
   /// for that one's next resume, and resumes nobody. Yours naming a paused
   /// member of the chat's team with an @ resumes that one, and waits until
-  /// it is ready (§21). Returns whether it waits.
+  /// it is ready (§21). Returns whether it waits. Yours, once taken, typed
+  /// or kept, clears the chat's draft (§6); another agent's leaves it.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `stopped` for one that ended, or has no agent to take it;
@@ -2194,6 +2345,7 @@ final class AgentService {
       caller: caller,
       wakes: caller == null || !_teamsPausing.contains(team),
     );
+    if (caller == null) _clearDraftFor(chatId);
     return true;
   }
 

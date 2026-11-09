@@ -24,6 +24,7 @@ enum ChatEventKind implements _isc.SerializableModel {
   needsAttention,
   historyExpiry,
   context,
+  draft,
   unknown;
 
   static ChatEventKind fromJson(String name) {
@@ -48,6 +49,8 @@ enum ChatEventKind implements _isc.SerializableModel {
         return ChatEventKind.historyExpiry;
       case 'context':
         return ChatEventKind.context;
+      case 'draft':
+        return ChatEventKind.draft;
       case 'unknown':
         return ChatEventKind.unknown;
       default:

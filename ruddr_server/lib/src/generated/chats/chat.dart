@@ -43,10 +43,14 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? resuming,
     this.heldLineId,
     this.heldDequeues,
+    this.draft,
+    this.draftAt,
+    int? draftVersion,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
-       resuming = resuming ?? false;
+       resuming = resuming ?? false,
+       draftVersion = draftVersion ?? 0;
 
   factory Chat({
     int? id,
@@ -72,6 +76,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? resuming,
     String? heldLineId,
     List<_iu7lobw4.HeldDequeue>? heldDequeues,
+    String? draft,
+    DateTime? draftAt,
+    int? draftVersion,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -121,6 +128,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _i9eg9cwp.Protocol().deserialize<List<_iu7lobw4.HeldDequeue>>(
               jsonSerialization['heldDequeues'],
             ),
+      draft: jsonSerialization['draft'] as String?,
+      draftAt: jsonSerialization['draftAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['draftAt']),
+      draftVersion: jsonSerialization['draftVersion'] as int?,
     );
   }
 
@@ -225,6 +237,18 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// let none go (SPEC §21, HeldDequeue).
   List<_iu7lobw4.HeldDequeue>? heldDequeues;
 
+  /// What you're writing in its composer (SPEC §6): the last write from
+  /// any device, null once it is cleared. A chat's stream sends it as a
+  /// ChatDraft.
+  String? draft;
+
+  /// When the server stored the last write or clear of [draft], by its own
+  /// clock; null for a chat never written to.
+  DateTime? draftAt;
+
+  /// How many times [draft] was written or cleared: the last one's number.
+  int draftVersion;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -256,6 +280,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? heldLineId,
     List<_iu7lobw4.HeldDequeue>? heldDequeues =
         const _is.$UndefinedList<_iu7lobw4.HeldDequeue>(),
+    String? draft,
+    DateTime? draftAt = const _is.$UndefinedDateTime(),
+    int? draftVersion,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -285,6 +312,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (heldLineId != null) 'heldLineId': heldLineId,
       if (heldDequeues != null)
         'heldDequeues': heldDequeues?.toJson(valueToJson: (v) => v.toJson()),
+      if (draft != null) 'draft': draft,
+      if (draftAt != null) 'draftAt': draftAt?.toJson(),
+      'draftVersion': draftVersion,
     };
   }
 
@@ -310,6 +340,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'pausing': pausing,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
       'resuming': resuming,
+      if (draft != null) 'draft': draft,
+      if (draftAt != null) 'draftAt': draftAt?.toJson(),
+      'draftVersion': draftVersion,
     };
   }
 
@@ -368,6 +401,9 @@ class _ChatImpl extends Chat {
     bool? resuming,
     String? heldLineId,
     List<_iu7lobw4.HeldDequeue>? heldDequeues,
+    String? draft,
+    DateTime? draftAt,
+    int? draftVersion,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -392,6 +428,9 @@ class _ChatImpl extends Chat {
          resuming: resuming,
          heldLineId: heldLineId,
          heldDequeues: heldDequeues,
+         draft: draft,
+         draftAt: draftAt,
+         draftVersion: draftVersion,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -423,6 +462,9 @@ class _ChatImpl extends Chat {
     Object? heldLineId = _Undefined,
     List<_iu7lobw4.HeldDequeue>? heldDequeues =
         const _is.$UndefinedList<_iu7lobw4.HeldDequeue>(),
+    Object? draft = _Undefined,
+    DateTime? draftAt = const _is.$UndefinedDateTime(),
+    int? draftVersion,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -452,6 +494,9 @@ class _ChatImpl extends Chat {
       heldDequeues: heldDequeues is _is.UndefinedSentinel
           ? this.heldDequeues?.map((e0) => e0.copyWith()).toList()
           : heldDequeues,
+      draft: draft is String? ? draft : this.draft,
+      draftAt: draftAt is _is.UndefinedSentinel ? this.draftAt : draftAt,
+      draftVersion: draftVersion ?? this.draftVersion,
     );
   }
 }
@@ -574,6 +619,22 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.heldDequeues,
     value,
   );
+
+  _is.ColumnValue<String, String> draft(String? value) => _is.ColumnValue(
+    table.draft,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> draftAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.draftAt,
+        value,
+      );
+
+  _is.ColumnValue<int, int> draftVersion(int value) => _is.ColumnValue(
+    table.draftVersion,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -671,6 +732,19 @@ class ChatTable extends _is.Table<int?> {
     heldDequeues = _is.ColumnSerializable<List<_iu7lobw4.HeldDequeue>>(
       'heldDequeues',
       this,
+    );
+    draft = _is.ColumnString(
+      'draft',
+      this,
+    );
+    draftAt = _is.ColumnDateTime(
+      'draftAt',
+      this,
+    );
+    draftVersion = _is.ColumnInt(
+      'draftVersion',
+      this,
+      hasDefault: true,
     );
   }
 
@@ -770,6 +844,18 @@ class ChatTable extends _is.Table<int?> {
   /// let none go (SPEC §21, HeldDequeue).
   late final _is.ColumnSerializable<List<_iu7lobw4.HeldDequeue>> heldDequeues;
 
+  /// What you're writing in its composer (SPEC §6): the last write from
+  /// any device, null once it is cleared. A chat's stream sends it as a
+  /// ChatDraft.
+  late final _is.ColumnString draft;
+
+  /// When the server stored the last write or clear of [draft], by its own
+  /// clock; null for a chat never written to.
+  late final _is.ColumnDateTime draftAt;
+
+  /// How many times [draft] was written or cleared: the last one's number.
+  late final _is.ColumnInt draftVersion;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -795,6 +881,9 @@ class ChatTable extends _is.Table<int?> {
     resuming,
     heldLineId,
     heldDequeues,
+    draft,
+    draftAt,
+    draftVersion,
   ];
 }
 

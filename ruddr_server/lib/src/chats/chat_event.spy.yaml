@@ -39,3 +39,6 @@ fields:
   ### Claude's cache is warm, an hour after it; null for Codex's.
   lastTurnEndedAt: DateTime?
   cacheWarmUntil: DateTime?
+  ### resync and draft: the chat's draft (SPEC §6), its text empty when
+  ### there's none, always numbered.
+  draft: ChatDraft?

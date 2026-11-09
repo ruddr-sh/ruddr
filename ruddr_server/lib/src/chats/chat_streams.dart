@@ -64,7 +64,9 @@ final class ChatStreams {
   /// when the agent blocks on anything but a permission, or when an agent
   /// other than Claude blocks on one (§10). The `resync` says when Claude
   /// starts deleting the chat's history, and `historyExpiry` each time that
-  /// moves, whether the chat's agent is live or not (§9.1).
+  /// moves, whether the chat's agent is live or not (§9.1). It holds the
+  /// chat's draft too, and `draft` brings each one a write or clear stores
+  /// (§6).
   ///
   /// A chat whose agent hasn't come, as a session coming in waits to stop
   /// outside, has its line in the `resync` (§8.5); its stream ends when the
@@ -131,6 +133,8 @@ final class ChatStreams {
         // The date as the moves start flowing: each move after it comes
         // after the resync, which must not read a later one.
         final historyAt = expiry?.current;
+        // The draft as its changes start flowing, for the same reason.
+        final draft = agents.draftOf(chatId);
         send(
           () async => ChatEvent(
             kind: ChatEventKind.resync,
@@ -147,6 +151,17 @@ final class ChatStreams {
             contextWindow: context?.window,
             lastTurnEndedAt: context?.endedAt,
             cacheWarmUntil: context?.warmUntil,
+            draft: draft,
+          ),
+        );
+        // The chat's draft, each time a write or clear stores it (§6).
+        subscriptions.add(
+          agents.draftChanges.where((change) => change.chatId == chatId).listen(
+            (change) {
+              send(
+                () => ChatEvent(kind: ChatEventKind.draft, draft: change.draft),
+              );
+            },
           ),
         );
         // The context as the rail's row tells it (§22), each time it moves.
