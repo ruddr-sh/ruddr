@@ -59,6 +59,40 @@ void main() {
       }
 
       group(
+        'Given "First" left going into a resumed agent whose turn is done as the server stopped, and the same words typed into its terminal from outside the app meanwhile,',
+        () {
+          late PauseWorld before;
+          late AgentView resumed;
+
+          setUpAll(() async {
+            late String path;
+            (before, resumed, path) = await leftGoing('s-done');
+            before.terminals.status(resumed.id, 'done');
+            await appendLines(path, [
+              claudePrompt('outside', 'First', DateTime.now().toUtc()),
+            ]);
+          });
+
+          group('when the server starts again and the settle time passes,', () {
+            late List<(String, HeldState)> held;
+
+            setUpAll(() async {
+              final settle = TimerGate(const Duration(hours: 1));
+              await again(before, settle);
+              await until(() => settle.pending);
+              settle.fire();
+              await untilHeld(builder, resumed.chatId, []);
+              held = await heldOnDisk(builder, resumed.chatId);
+            });
+
+            test('then its transcript settles it: it goes from disk.', () {
+              expect(held, isEmpty);
+            });
+          });
+        },
+      );
+
+      group(
         'Given "First" left going into an idle resumed agent as the server stopped, and the same words typed into its terminal from outside the app meanwhile,',
         () {
           late PauseWorld before;

@@ -1,0 +1,71 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../transcripts/support/fixtures.dart';
+import 'compaction_world.dart' show claudeReply, claudeTurnEnd;
+import 'pause_world.dart';
+
+/// Launches Claude with [model] and [effort] in a folder of its own,
+/// reporting [session], its transcript's [lines] after one turn that
+/// ended, hc saying [state]; returns its agent.
+Future<AgentView> claudeIn(
+  PauseWorld world, {
+  required String session,
+  String? model,
+  String? effort,
+  required String state,
+  List<String> lines = const [],
+}) async {
+  final folder = await Directory.systemTemp.createTemp('work.');
+  addTearDown(() => folder.delete(recursive: true));
+  final agent = await world.agents.launch(
+    LaunchRequest(
+      kind: AgentKind.claude,
+      cwd: folder.path,
+      model: model,
+      effort: effort,
+    ),
+  );
+  await until(() => world.agents.agents.containsKey(agent.id));
+  final path = '${(await scratchFolder()).path}/$session.jsonl';
+  final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+  await writeLines(path, [
+    claudeReply('reply-$session', 'Ready.', at, tokens: 40000),
+    claudeTurnEnd('end-$session', at),
+    ...lines,
+  ]);
+  await world.labelSession(agent.id, sessionId: session, path: path);
+  await world.status(agent.id, state);
+  return agent;
+}
+
+/// Makes [agent] look launched before the launch's version and, unless
+/// [token], before the token (SPEC §8.6): its terminal without the
+/// version label, its chat without the token's hash, and without its
+/// launch kept, as rows from then are.
+Future<void> asLaunchedBefore(
+  TestSessionBuilder builder,
+  PauseWorld world,
+  AgentView agent, {
+  bool token = false,
+}) async {
+  final record = world.terminals.records[agent.id]!;
+  record['labels'] = {
+    ...(record['labels'] as Map).cast<String, String>(),
+  }..remove('ruddr.launch');
+  final chat = (await Chat.db.findById(builder.build(), agent.chatId))!;
+  await Chat.db.updateRow(
+    builder.build(),
+    chat.copyWith(
+      tokenHash: token ? chat.tokenHash : null,
+      launchKept: false,
+      model: null,
+      effort: null,
+    ),
+    columns: (t) => [t.tokenHash, t.launchKept, t.model, t.effort],
+  );
+}

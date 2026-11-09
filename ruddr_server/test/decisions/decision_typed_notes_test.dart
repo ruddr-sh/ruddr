@@ -509,6 +509,26 @@ void main() {
         );
 
         test(
+          'when you note "Too small" on A, and its agent\'s turn is done after hc refused it, '
+          'then it is typed in again.',
+          () async {
+            await world.decisions.note(
+              decisionId,
+              version: 1,
+              pin: 'A',
+              text: 'Too small',
+            );
+            await until(() => world.typedInto(agent.agent.id).isNotEmpty);
+            world.chats.terminals
+              ..refuseSend = null
+              ..status(agent.agent.id, 'done');
+            await until(() => world.typedInto(agent.agent.id).length == 2);
+
+            expect(world.typedInto(agent.agent.id), [tooSmall, tooSmall]);
+          },
+        );
+
+        test(
           'when you note "Too small" on A, its agent is ready again after hc refused it, '
           'and watches once hc took it, '
           'then the watch is given nothing.',
@@ -554,6 +574,61 @@ void main() {
             () =>
                 world.chats.agents.agents[agent.agent.id]?.status?.state ==
                 AgentState.idle,
+          );
+          await world.chats.core.down();
+          await until(() => !world.chats.agents.gateway.connected);
+        });
+
+        test(
+          'when you note "Too small" on A, and hc is back once it couldn\'t take it, '
+          'then it is typed into its agent.',
+          () async {
+            await world.decisions.note(
+              decisionId,
+              version: 1,
+              pin: 'A',
+              text: 'Too small',
+            );
+            await until(
+              () => world.logLines.any(
+                (line) => line.startsWith(
+                  'chat ${agent.chatId}\'s agent didn\'t take its notes',
+                ),
+              ),
+            );
+            await world.chats.core.restart(
+              seq: 0,
+              terminals: world.chats.terminals.records.values.toList(),
+            );
+            await until(() => world.typedInto(agent.agent.id).isNotEmpty);
+
+            expect(world.typedInto(agent.agent.id), [tooSmall]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
+      'its agent\'s turn done, and hc gone,',
+      () {
+        late DecisionWorld world;
+        late Teammate agent;
+        late int decisionId;
+
+        setUp(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            hold: Duration.zero,
+            typesNotes: true,
+          );
+          agent = await world.coordinatorOf('app');
+          decisionId = await openWindow(world, agent);
+          world.chats.terminals.status(agent.agent.id, 'done');
+          await until(
+            () =>
+                world.chats.agents.agents[agent.agent.id]?.status?.state ==
+                AgentState.done,
           );
           await world.chats.core.down();
           await until(() => !world.chats.agents.gateway.connected);
@@ -653,6 +728,26 @@ void main() {
             );
             world.chats.terminals.onRun = (terminal) =>
                 world.chats.terminals.status(terminal, 'idle');
+            final back = await world.chats.agents.resume(agent.chatId);
+            await until(() => world.typedInto(back.id).isNotEmpty);
+
+            expect(world.typedInto(back.id), [tooSmall]);
+          },
+        );
+
+        test(
+          'when you note "Too small" on A, '
+          'and its agent comes back with its turn done before hc answers its resume, '
+          'then the note is typed into it.',
+          () async {
+            await world.decisions.note(
+              decisionId,
+              version: 1,
+              pin: 'A',
+              text: 'Too small',
+            );
+            world.chats.terminals.onRun = (terminal) =>
+                world.chats.terminals.status(terminal, 'done');
             final back = await world.chats.agents.resume(agent.chatId);
             await until(() => world.typedInto(back.id).isNotEmpty);
 

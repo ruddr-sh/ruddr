@@ -183,6 +183,12 @@ final class AgentService {
   /// as it needs. Set once the transcripts are read; without it, only the
   /// live tail matches.
   Future<ChatPage> Function(int chatId, {String? before})? readTranscript;
+
+  /// The model and effort chat `chatId`'s transcript names its agent ran
+  /// with, for a chat paused before the chat kept its launch's (§8.5);
+  /// without it, such a chat resumes on your defaults.
+  Future<({String? model, String? effort})> Function(int chatId)?
+  launchInTranscript;
   final _liveLines = StreamController<LiveLine>.broadcast(sync: true);
   final _lanesAnswered = StreamController<String>.broadcast(sync: true);
   final _readyChats = StreamController<int>.broadcast(sync: true);
@@ -315,7 +321,8 @@ final class AgentService {
   Future<void> _keepPauseRecords() async {
     for (final chat in _chats.values) {
       final pausedAt = chat.pausedAt;
-      if (pausedAt == null) continue;
+      // A relaunch records no pause (§8.6).
+      if (pausedAt == null || chat.relaunching) continue;
       final kept =
           _pauses[chat.id]?.any((p) => p.pausedAt.isAtSameMomentAs(pausedAt)) ??
           false;
@@ -551,6 +558,11 @@ final class AgentService {
     );
     return typed;
   }
+
+  /// Whether an agent whose status is [state] has ended its turn, as hc
+  /// says once it did: `idle`, or `done` until you look (§8.3).
+  static bool turnEnded(AgentState? state) =>
+      state == AgentState.idle || state == AgentState.done;
 
   /// How many of what the server typed into [agentId] hc hasn't answered
   /// yet.
@@ -964,6 +976,11 @@ final class AgentService {
         break;
     }
     final fresh = coming as _Coming?;
+    // What it runs on, which the row keeps for every launch after (§8.5).
+    final model =
+        _given(request.model) ?? (onRoleAgent ? role.role.model : null);
+    final effort =
+        _given(request.effort) ?? (onRoleAgent ? role.role.effort : null);
     // Its agent's calls of the agents' CLI carry a token made with the
     // chat's secret, which the row keeps from here; and the token's hash.
     final secret = newTokenSecret(_secure);
@@ -992,6 +1009,9 @@ final class AgentService {
             memberName: member?.name,
             tokenHash: tokenHashOf(token),
             tokenSecret: secret,
+            model: model,
+            effort: effort,
+            launchKept: true,
           ),
         ),
       );
@@ -1016,8 +1036,9 @@ final class AgentService {
       kind: request.kind,
       chatId: chat.id!,
       hooksDirectory: hooksDirectory,
-      model: _given(request.model) ?? (onRoleAgent ? role.role.model : null),
-      effort: _given(request.effort) ?? (onRoleAgent ? role.role.effort : null),
+      model: chat.model,
+      effort: chat.effort,
+      permissionMode: chat.permissionMode,
       session: session,
       instructions: chat.roleBody,
       token: token,
@@ -1369,12 +1390,16 @@ final class AgentService {
     final token = newToken(_secure, _chats[chatId]!.tokenSecret!);
     final firstToken = _chats[chatId]!.tokenHash;
     _chats[chatId] = _chats[chatId]!.copyWith(tokenHash: tokenHashOf(token));
+    // As its launch ran (§8.5): what the chat kept, else what the repeat
+    // names, for a chat from before it kept them.
+    final kept = _chats[chatId]!;
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,
       hooksDirectory: hooksDirectory,
-      model: _given(request.model),
-      effort: _given(request.effort),
+      model: kept.launchKept ? kept.model : _given(request.model),
+      effort: kept.launchKept ? kept.effort : _given(request.effort),
+      permissionMode: kept.launchKept ? kept.permissionMode : null,
       session: session,
       // Its role's body as it was first launched with it (§19).
       instructions: chat.roleBody,
@@ -1725,6 +1750,8 @@ final class AgentService {
     final terminal = _reportedFor(chatId);
     if (terminal != null) {
       await _adopt(terminal);
+      // A relaunch's agent, held out of the fleet while it ran (§8.6).
+      if (!_views.containsKey(terminal.address)) _update(terminal);
       final view = _viewFor(terminal, chatId);
       _log(
         'hc\'s answer to chat $chatId\'s launch was lost ($error), but it '
@@ -1805,12 +1832,13 @@ final class AgentService {
               launchUnanswered: false,
               pausedAt: resumed ? null : chat.pausedAt,
               resuming: resumed ? false : chat.resuming,
+              relaunching: resumed ? false : chat.relaunching,
             ),
             columns: (t) => [
               t.hcAddress,
               t.launchUnanswered,
               if (revived) t.endedAt,
-              if (resumed) ...[t.pausedAt, t.resuming],
+              if (resumed) ...[t.pausedAt, t.resuming, t.relaunching],
             ],
           ),
         );
@@ -1827,6 +1855,7 @@ final class AgentService {
         launchUnanswered: false,
         pausedAt: resumed ? null : current.pausedAt,
         resuming: resumed ? false : current.resuming,
+        relaunching: resumed ? false : current.relaunching,
       );
       _announce(_chats[chatId]!);
       if (resumed) await _resumedNow(chatId);
@@ -2113,25 +2142,157 @@ final class AgentService {
       );
     }
     if (chat.pausing) return true;
+    return _markPausing(chatId, session, ready: ready, relaunching: false);
+  }
+
+  /// Marks [chatId] pausing with [session] if [ready] says so, as
+  /// [markPausing] does, and relaunching too with [relaunching]: both shown
+  /// first, then written, and taken back if the write fails.
+  Future<bool> _markPausing(
+    int chatId,
+    String session, {
+    required bool Function() ready,
+    required bool relaunching,
+  }) async {
     if (!ready()) return false;
     // Nothing awaited from the check to the mark: no send gets between.
-    _chats[chatId] = chat.copyWith(pausing: true, sessionId: session);
+    _chats[chatId] = _chats[chatId]!.copyWith(
+      pausing: true,
+      sessionId: session,
+      relaunching: relaunching,
+    );
     try {
       await withSession(
         (db) => Chat.db.updateRow(
           db,
           _chats[chatId]!,
-          columns: (t) => [t.pausing, t.sessionId],
+          columns: (t) => [t.pausing, t.sessionId, t.relaunching],
         ),
       );
     } on Object {
       if (_chats[chatId] case final now?) {
-        _chats[chatId] = now.copyWith(pausing: false);
+        _chats[chatId] = now.copyWith(pausing: false, relaunching: false);
       }
       rethrow;
     }
     _announce(_chats[chatId]!);
     return true;
+  }
+
+  /// Whether [chatId]'s live agent runs under an older launch than the
+  /// server's (§8.6): its terminal's version label says so, or, from
+  /// before the label, its launch gave it no token.
+  bool behind(int chatId) {
+    final agent = _liveAgentOf(chatId);
+    final terminal = agent == null ? null : gateway.terminals[agent.id];
+    if (terminal == null) return false;
+    final version = LaunchRecipe.versionOf(
+      terminal.labels,
+      hasToken: _chats[chatId]?.tokenHash != null,
+    );
+    return version < LaunchRecipe.version;
+  }
+
+  /// Relaunches [chatId]'s live agent under the launch as it is now (§8.6),
+  /// at the idle moment [ready] says, in its lane as a pause's mark goes
+  /// in (§21): its chat marked relaunching and pausing, with its session,
+  /// so nothing more is typed; then its terminal ends, which pauses it
+  /// with no pause recorded, and the same session resumes at once with its
+  /// model, effort and permission mode, what waited going in after. The
+  /// relaunching mark goes once its agent is back. Returns whether it
+  /// marked: not while [ready] says no, its chat pauses, or its agent has
+  /// reported no session.
+  Future<bool> relaunch(int chatId, {required bool Function() ready}) async {
+    final chat = _chats[chatId];
+    final session = sessionOf(chatId);
+    if (chat == null ||
+        chat.pausing ||
+        chat.relaunching ||
+        session == null ||
+        _liveAgentOf(chatId) == null) {
+      return false;
+    }
+    if (!await _markPausing(chatId, session, ready: ready, relaunching: true)) {
+      return false;
+    }
+    _log('relaunching chat $chatId under the launch now');
+    await endForPause(chatId);
+    return true;
+  }
+
+  /// Keeps on [chatId]'s row the model, effort and permission mode its
+  /// transcript names its agent ran with, for a chat paused before the row
+  /// kept its launch's (§8.5), before its resume passes them; your
+  /// defaults when it names none.
+  Future<void> _keepLaunchOf(int chatId) async {
+    final chat = _chats[chatId];
+    final read = launchInTranscript;
+    if (chat == null || chat.launchKept || read == null) return;
+    ({String? model, String? effort}) named;
+    try {
+      named = await read(chatId);
+    } on Object catch (error) {
+      _log('could not read chat $chatId\'s launch from its transcript: $error');
+      return;
+    }
+    _keepLaunch(
+      chatId,
+      model: named.model,
+      effort: named.effort,
+      permissionMode: null,
+    );
+  }
+
+  /// Keeps on [chatId]'s row the model, effort and permission mode its
+  /// live agent's [terminal] was launched with, from its command line as hc
+  /// keeps it, for an agent launched before the row kept them (§8.5).
+  void _keepChoicesOf(HcTerminal terminal, int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null ||
+        chat.launchKept ||
+        !terminal.live ||
+        terminal.labels.containsKey(LaunchRecipe.versionLabel) ||
+        !_isTheChats(terminal)) {
+      return;
+    }
+    final choices = LaunchRecipe.choicesIn(chat.agentKind, terminal.argv);
+    _keepLaunch(
+      chatId,
+      model: choices.model,
+      effort: choices.effort,
+      permissionMode: choices.permissionMode,
+    );
+  }
+
+  /// Keeps [model], [effort] and [permissionMode] as [chatId]'s launch's:
+  /// in memory now, then on its row.
+  void _keepLaunch(
+    int chatId, {
+    required String? model,
+    required String? effort,
+    required String? permissionMode,
+  }) {
+    final kept = _chats[chatId]!.copyWith(
+      model: model,
+      effort: effort,
+      permissionMode: permissionMode,
+      launchKept: true,
+    );
+    _chats[chatId] = kept;
+    unawaited(
+      withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          kept,
+          columns: (t) => [t.model, t.effort, t.permissionMode, t.launchKept],
+        ),
+      ).then<void>(
+        (_) {},
+        onError: (Object error) {
+          _log('could not keep chat $chatId\'s launch: $error');
+        },
+      ),
+    );
   }
 
   /// Ends [chatId]'s agent, marked pausing, as Stop ends it (§21): its
@@ -2164,7 +2325,7 @@ final class AgentService {
       resumed.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
         if (identical(_resumes[chatId], resumed)) _resumes.remove(chatId);
         // Ready already, as it reported before its resume ended.
-        if (_liveAgentOf(chatId)?.status?.state == AgentState.idle) {
+        if (turnEnded(_liveAgentOf(chatId)?.status?.state)) {
           _tellReady(chatId);
         }
       }),
@@ -2255,6 +2416,7 @@ final class AgentService {
   /// Runs [chatId]'s resume of [session], its chat marked resuming and
   /// launching: its terminal joins it, and the marks go.
   Future<AgentView> _runResume(int chatId, String session) async {
+    await _keepLaunchOf(chatId);
     final chat = _chats[chatId]!;
     // A token of its own, made with the secret the row keeps (§20).
     final token = newToken(_secure, chat.tokenSecret!);
@@ -2266,6 +2428,9 @@ final class AgentService {
       kind: chat.agentKind,
       chatId: chatId,
       hooksDirectory: hooksDirectory,
+      model: chat.model,
+      effort: chat.effort,
+      permissionMode: chat.permissionMode,
       session: session,
       instructions: chat.roleBody,
       token: token,
@@ -2287,9 +2452,14 @@ final class AgentService {
           noNotify: coordinator != null,
           timeout: runTimeout,
         ),
-        revived: (chat, address) =>
-            chat.copyWith(hcAddress: address, pausedAt: null, resuming: false),
-        columns: (t) => [t.hcAddress, t.pausedAt, t.resuming],
+        // Back: a relaunch's mark goes with the resume's (§8.6).
+        revived: (chat, address) => chat.copyWith(
+          hcAddress: address,
+          pausedAt: null,
+          resuming: false,
+          relaunching: false,
+        ),
+        columns: (t) => [t.hcAddress, t.pausedAt, t.resuming, t.relaunching],
         joined: () => _resumedNow(chatId),
       );
     } on _NotRun catch (failed) {
@@ -2327,8 +2497,15 @@ final class AgentService {
       // Its mark stands: the terminal joins it, or a resume replays it.
       return _lost(chatId, error);
     }
-    // Ready already, as its events came before the row named it.
-    if (gateway.terminals[terminal.address] case final now?) _typeHeld(now);
+    if (gateway.terminals[terminal.address] case final now?) {
+      if (_views.containsKey(now.address)) {
+        // Ready already, as its events came before the row named it.
+        _typeHeld(now);
+      } else {
+        // A relaunch's agent, held out of the fleet until now (§8.6).
+        _update(now);
+      }
+    }
     return _viewFor(terminal, chatId);
   }
 
@@ -2520,9 +2697,7 @@ final class AgentService {
     if (chat.pausing || chat.pausedAt != null || chat.resuming) return false;
     if (chat.endedAt != null) return true;
     final agent = agentOf(chatId);
-    return agent != null &&
-        agent.live &&
-        agent.status?.state == AgentState.idle;
+    return agent != null && agent.live && turnEnded(agent.status?.state);
   }
 
   /// Types into each chat what waited for [chatId] to be ready (§21).
@@ -2542,6 +2717,20 @@ final class AgentService {
         (_) {},
         onError: (Object error) {
           _log('could not resume chat $chatId for its message: $error');
+        },
+      ),
+    );
+  }
+
+  /// Ends [chatId]'s agent for its relaunch again (§8.6), its pause's end
+  /// as a restart's goes on (§21): it resumes at once once it ended.
+  void _endRelaunchLogged(int chatId) {
+    _log('ending chat $chatId\'s agent again for its relaunch');
+    unawaited(
+      endForPause(chatId).then<void>(
+        (_) {},
+        onError: (Object error) {
+          _log('could not end chat $chatId\'s agent for its relaunch: $error');
         },
       ),
     );
@@ -2615,11 +2804,12 @@ final class AgentService {
         _forgetUnlisted(terminals);
         _views.clear();
         for (final terminal in terminals.values) {
+          if (_joinsLater(terminal)) continue;
           final view = _viewOf(terminal);
           if (view == null) continue;
           _views[terminal.address] = view;
           _typeHeld(terminal);
-          if (view.live && view.status?.state == AgentState.idle) {
+          if (view.live && turnEnded(view.status?.state)) {
             _tellReady(view.chatId);
           }
         }
@@ -2628,13 +2818,20 @@ final class AgentService {
         for (final chatId in _held.keys.toList()) {
           _settleGoing(chatId);
         }
-        // A resume that stood with no terminal in hc runs again (§21).
+        // A resume that stood with no terminal in hc runs again (§21), as
+        // does a relaunch its agent hasn't come back from (§8.6); one whose
+        // agent hc still runs, its end lost with hc, ends it again.
         for (final chat in _chats.values.toList()) {
-          if (chat.resuming &&
+          final chatId = chat.id!;
+          if ((chat.resuming || chat.relaunching) &&
               chat.pausedAt != null &&
-              !_launching.contains(chat.id) &&
-              _reportedFor(chat.id!) == null) {
-            _resumeLogged(chat.id!);
+              !_launching.contains(chatId) &&
+              _reportedFor(chatId) == null) {
+            _resumeLogged(chatId);
+          } else if (chat.relaunching &&
+              chat.pausing &&
+              _liveAgentOf(chatId) != null) {
+            _endRelaunchLogged(chatId);
           }
         }
       case HcAdded(:final terminal) || HcChanged(:final terminal):
@@ -2820,6 +3017,7 @@ final class AgentService {
 
   /// Puts [terminal]'s view in the fleet, telling the apps if it changed.
   void _update(HcTerminal terminal) {
+    if (_joinsLater(terminal)) return;
     final view = _viewOf(terminal);
     if (view == null) {
       // No longer one of ours, as when its ruddr.chat names no chat here.
@@ -2829,13 +3027,12 @@ final class AgentService {
     final before = _views[terminal.address];
     _views[terminal.address] = view;
     _typeHeld(terminal);
-    if (view.live && view.status?.state == AgentState.idle) {
+    if (view.live && turnEnded(view.status?.state)) {
       _tellReady(view.chatId);
     }
-    // Idle again: what was left going may settle now, and what waited for
-    // it to be ready goes in.
-    if (view.status?.state == AgentState.idle &&
-        before?.status?.state != AgentState.idle) {
+    // Its turn ended again: what was left going may settle now, and what
+    // waited for it to be ready goes in.
+    if (turnEnded(view.status?.state) && !turnEnded(before?.status?.state)) {
       _settleGoing(view.chatId);
       _typeWaitingOn(view.chatId);
     }
@@ -2846,6 +3043,20 @@ final class AgentService {
         agent: view,
       ),
     );
+  }
+
+  /// Whether [terminal] is the agent a relaunch's resume runs, which joins
+  /// the fleet once its chat's row has it back (§8.6), so nothing shows it
+  /// while the row still marks the relaunch: live, new to the fleet, and
+  /// its chat paused, relaunching, with its resume under way.
+  bool _joinsLater(HcTerminal terminal) {
+    if (!terminal.live || _views.containsKey(terminal.address)) return false;
+    final chatId = chatIdOf(terminal);
+    final chat = _chats[chatId];
+    return chat != null &&
+        chat.relaunching &&
+        chat.pausedAt != null &&
+        _launching.contains(chatId);
   }
 
   /// Types what [terminal]'s chat holds for its agent, in the order it
@@ -2867,7 +3078,7 @@ final class AgentService {
         _typingHeld.contains(chatId) ||
         !_isAgentOf(address, chatId) ||
         !terminal.live ||
-        terminal.status?.state != 'idle') {
+        !turnEnded(AgentState.fromJson(terminal.status?.state ?? ''))) {
       return;
     }
     _typingHeld.add(chatId);
@@ -3125,10 +3336,8 @@ final class AgentService {
     _settles[chatId] = Timer(from.add(settleAfter).difference(_now()), () {
       _settles.remove(chatId);
       final agent = agentOf(chatId);
-      // Again once it is idle: each idle report looks.
-      if (agent == null ||
-          !agent.live ||
-          agent.status?.state != AgentState.idle) {
+      // Again once its turn ended: each such report looks.
+      if (agent == null || !agent.live || !turnEnded(agent.status?.state)) {
         return;
       }
       unawaited(() async {
@@ -3455,6 +3664,7 @@ final class AgentService {
       _stopSecondsOn(session, besides: terminal.address);
     }
     unawaited(_adopt(terminal));
+    _keepChoicesOf(terminal, chatId);
     _watchReadiness(terminal);
     _watchDialog(terminal);
     return agentViewOf(
@@ -3640,12 +3850,15 @@ final class AgentService {
           columns: (t) => [t.pausing, t.pausedAt, t.sessionId, t.hcAddress],
         ),
       );
-      pause = await withSession(
-        (db) => ChatPause.db.insertRow(
-          db,
-          ChatPause(chatId: chatId, pausedAt: at.toUtc()),
-        ),
-      );
+      // A relaunch is no pause of yours: no line (§8.6).
+      if (!chat.relaunching) {
+        pause = await withSession(
+          (db) => ChatPause.db.insertRow(
+            db,
+            ChatPause(chatId: chatId, pausedAt: at.toUtc()),
+          ),
+        );
+      }
     } on Object catch (error) {
       _log('could not mark chat $chatId paused: $error');
     }
@@ -3666,8 +3879,10 @@ final class AgentService {
     _announce(_chats[chatId]!);
     _log('chat $chatId paused, to resume session $session');
     // What came after its mark, and wakes it, resumes it now (§21), as an
-    // @ naming it among others does.
-    if (_wakeOnPause.remove(chatId) | wakingHeld(chatId)) {
+    // @ naming it among others does; a relaunch resumes at once (§8.6).
+    if (_wakeOnPause.remove(chatId) |
+        wakingHeld(chatId) |
+        _chats[chatId]!.relaunching) {
       _resumeLogged(chatId);
     }
   }

@@ -10,6 +10,7 @@ import '../hc/terminal.dart';
 import 'adapter.dart';
 import 'chat_tail.dart';
 import 'entry.dart';
+import 'launch_reads.dart';
 import 'pager.dart';
 import 'team_calls.dart';
 
@@ -109,6 +110,9 @@ final class TranscriptService {
 
   /// Each chat's tails' lines to send again, as their output came.
   final _resends = <int, Set<_Resends>>{};
+
+  /// Each chat's background tasks, as its current transcript tells.
+  final _background = <int, BackgroundTasks>{};
   StreamSubscription<HcChange>? _changes;
 
   /// Follows hc. Call it before the gateway starts, so the first snapshot
@@ -132,6 +136,34 @@ final class TranscriptService {
     await _pending[chatId];
     final rows = await _load(chatId);
     return rows.values.toList()..sort(_order);
+  }
+
+  /// The model and effort chat [chatId]'s newest transcript names its
+  /// agent ran with (§8.5): for Claude, its latest reply's model; for
+  /// Codex, its latest turn's model and effort. Nones for a chat with no
+  /// transcript, or one that names none.
+  Future<({String? model, String? effort})> launchIn(int chatId) async {
+    final chat = chatOf(chatId);
+    final transcripts = await transcriptsOf(chatId);
+    if (chat == null || transcripts.isEmpty) return (model: null, effort: null);
+    return launchNamedIn(chat.agentKind, transcripts.last.path);
+  }
+
+  /// Whether a background task chat [chatId]'s live agent started still
+  /// runs (§8.6): for Claude, one whose `<task-notification>` its current
+  /// transcript doesn't hold yet (BackgroundTasks); never for Codex, whose
+  /// commands end with its turn.
+  Future<bool> backgroundRunning(int chatId) async {
+    final chat = chatOf(chatId);
+    final path = _terminalOf(
+      chatId,
+      gateway.terminals,
+    )?.labels['ruddr.transcript'];
+    if (chat?.agentKind != AgentKind.claude || path == null) return false;
+    final tasks = _background[chatId]?.path == path
+        ? _background[chatId]!
+        : _background[chatId] = BackgroundTasks(path);
+    return tasks.anyRunning();
   }
 
   /// The page of [chatId]'s history ending at the cursor [before], or its

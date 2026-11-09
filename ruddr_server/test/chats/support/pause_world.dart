@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
+import 'package:ruddr_server/src/chats/relaunches.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -40,6 +41,7 @@ final class PauseWorld {
     this.streams,
     this.compactor,
     this.pauses,
+    this.relaunches,
     this.logLines,
   );
 
@@ -51,7 +53,12 @@ final class PauseWorld {
   /// long without a turn a chat's agents pause on their own, looked at
   /// every [autoEvery]; [roles] the roles a team starts members in;
   /// [outside] the sessions that ran outside the app; [recordedLines] the
-  /// extra records merged into the chat's history, such as decisions.
+  /// extra records merged into the chat's history, such as decisions. With
+  /// [relaunching], agents launched under an older launch follow the
+  /// launch now (SPEC §8.6), as the server's do; [backgroundRunning] tells
+  /// them whether a chat's agent's background task runs, the transcripts'
+  /// by default. With [waitForCore] false, startup can finish while hc is
+  /// unavailable, as the real server's can.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -66,6 +73,9 @@ final class PauseWorld {
     OutsideSessions? outside,
     WithSession? agentSessions,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
+    bool relaunching = false,
+    bool waitForCore = true,
+    Future<bool> Function(int chatId)? backgroundRunning,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -106,6 +116,7 @@ final class PauseWorld {
       ],
     );
     agents.readTranscript = transcripts.page;
+    agents.launchInTranscript = transcripts.launchIn;
     final list = ChatList(agents: agents, transcripts: transcripts);
     final compactor = Compactor(
       agents: agents,
@@ -135,6 +146,15 @@ final class PauseWorld {
       ChatStreams(agents: agents, transcripts: transcripts, list: list),
       compactor,
       pauses,
+      relaunching
+          ? Relaunches(
+              agents: agents,
+              compactor: compactor,
+              backgroundRunning:
+                  backgroundRunning ?? transcripts.backgroundRunning,
+              logLine: logLines.add,
+            )
+          : null,
       logLines,
     );
     transcripts.start();
@@ -143,8 +163,9 @@ final class PauseWorld {
     list.start();
     compactor.start();
     addTearDown(world.close);
-    await until(() => gateway.connected);
+    if (waitForCore) await until(() => gateway.connected);
     await pauses.start();
+    await world.relaunches?.start();
     return world;
   }
 
@@ -158,6 +179,9 @@ final class PauseWorld {
   final Compactor compactor;
   final Pauses pauses;
 
+  /// The relaunches, when the world was started with them.
+  final Relaunches? relaunches;
+
   /// What the services logged.
   final List<String> logLines;
 
@@ -168,6 +192,7 @@ final class PauseWorld {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    await relaunches?.close();
     await pauses.close();
     await compactor.close();
     await list.close();

@@ -10,11 +10,13 @@ final class LaunchRecipe {
   });
 
   /// The recipe for [kind] in chat [chatId], with the hook scripts in
-  /// [hooksDirectory] (an absolute path), its [model] and [effort], and
-  /// the [session] it resumes (§8.5): a Claude session id or a Codex thread
-  /// id, the [instructions] it gets as its own (§19), a role's body:
-  /// Claude's appended system prompt, Codex's developer instructions, and
-  /// the [token] its calls of the agents' CLI carry, in RUDDR_TOKEN (§20).
+  /// [hooksDirectory] (an absolute path), its [model], [effort] and
+  /// [permissionMode] (Claude's `--permission-mode`, Codex's approval
+  /// policy), and the [session] it resumes (§8.5): a Claude session id or a
+  /// Codex thread id, the [instructions] it gets as its own (§19), a role's
+  /// body: Claude's appended system prompt, Codex's developer instructions,
+  /// and the [token] its calls of the agents' CLI carry, in RUDDR_TOKEN
+  /// (§20). Its terminal is labelled with the recipe's [version] (§8.6).
   /// Throws [ArgumentError] for an unknown kind.
   ///
   /// A launch's first task isn't in argv: it is typed once the agent is
@@ -26,6 +28,7 @@ final class LaunchRecipe {
     required String hooksDirectory,
     String? model,
     String? effort,
+    String? permissionMode,
     String? session,
     String? instructions,
     String? token,
@@ -37,6 +40,7 @@ final class LaunchRecipe {
         '$hooksDirectory/claude-settings.json',
         if (model != null) ...['--model', model],
         if (effort != null) ...['--effort', effort],
+        if (permissionMode != null) ...['--permission-mode', permissionMode],
         if (instructions != null) ...['--append-system-prompt', instructions],
         if (session != null) ...['--resume', session],
       ],
@@ -47,6 +51,7 @@ final class LaunchRecipe {
         'check_for_update_on_startup=false',
         if (model != null) ...['-m', model],
         if (effort != null) ...['-c', 'model_reasoning_effort=$effort'],
+        if (permissionMode != null) ...['-a', permissionMode],
         if (instructions != null) ...[
           '-c',
           'developer_instructions=${tomlString(instructions)}',
@@ -66,8 +71,56 @@ final class LaunchRecipe {
         'app': 'ruddr',
         'ruddr.agent': kind.name,
         'ruddr.chat': '$chatId',
+        versionLabel: '$version',
       },
     );
+  }
+
+  /// The launch's version (SPEC §8.6): one more with each change that gives
+  /// an agent something its launch didn't, a variable, a flag, a settings
+  /// file, a hook or a skill. A live agent launched under an older one is
+  /// relaunched under this one at its next idle moment. 1 is the token's
+  /// (§20).
+  static const version = 1;
+
+  /// The label that carries the version an agent was launched under.
+  static const versionLabel = 'ruddr.launch';
+
+  /// The version a terminal with [labels] was launched under: its label's,
+  /// else, from before the label, 1 when its launch gave it a token
+  /// ([hasToken]: its chat keeps the token's hash), else 0.
+  static int versionOf(Map<String, String> labels, {required bool hasToken}) =>
+      int.tryParse(labels[versionLabel] ?? '') ?? (hasToken ? 1 : 0);
+
+  /// The model, effort and permission mode a launch of [kind] passed in
+  /// [argv], its command line as hc keeps it: Claude's `--model`,
+  /// `--effort` and `--permission-mode`, Codex's `-m`,
+  /// `-c model_reasoning_effort=` and `-a`; null for one it didn't pass.
+  static ({String? model, String? effort, String? permissionMode}) choicesIn(
+    AgentKind kind,
+    List<String> argv,
+  ) {
+    String? model;
+    String? effort;
+    String? permissionMode;
+    for (var i = 0; i + 1 < argv.length; i++) {
+      final (flag, value) = (argv[i], argv[i + 1]);
+      switch ((kind, flag)) {
+        case (AgentKind.claude, '--model') || (AgentKind.codex, '-m'):
+          model = value;
+        case (AgentKind.claude, '--effort'):
+          effort = value;
+        case (AgentKind.codex, '-c')
+            when value.startsWith('model_reasoning_effort='):
+          effort = value.substring('model_reasoning_effort='.length);
+        case (AgentKind.claude, '--permission-mode') || (AgentKind.codex, '-a'):
+          permissionMode = value;
+        default:
+          continue;
+      }
+      i++;
+    }
+    return (model: model, effort: effort, permissionMode: permissionMode);
   }
 
   /// Through a login shell (D12): hc's PATH lacks `~/.local/bin`. `exec`

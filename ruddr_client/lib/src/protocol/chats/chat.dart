@@ -39,11 +39,18 @@ abstract class Chat
     this.draft,
     this.draftAt,
     int? draftVersion,
+    this.model,
+    this.effort,
+    this.permissionMode,
+    bool? launchKept,
+    bool? relaunching,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
        resuming = resuming ?? false,
-       draftVersion = draftVersion ?? 0;
+       draftVersion = draftVersion ?? 0,
+       launchKept = launchKept ?? false,
+       relaunching = relaunching ?? false;
 
   factory Chat({
     int? id,
@@ -67,6 +74,11 @@ abstract class Chat
     String? draft,
     DateTime? draftAt,
     int? draftVersion,
+    String? model,
+    String? effort,
+    String? permissionMode,
+    bool? launchKept,
+    bool? relaunching,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -112,6 +124,15 @@ abstract class Chat
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['draftAt']),
       draftVersion: jsonSerialization['draftVersion'] as int?,
+      model: jsonSerialization['model'] as String?,
+      effort: jsonSerialization['effort'] as String?,
+      permissionMode: jsonSerialization['permissionMode'] as String?,
+      launchKept: jsonSerialization['launchKept'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['launchKept']),
+      relaunching: jsonSerialization['relaunching'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['relaunching']),
     );
   }
 
@@ -202,6 +223,34 @@ abstract class Chat
   /// How many times [draft] was written or cleared: the last one's number.
   int draftVersion;
 
+  /// The model its agent runs on (SPEC §8.5): what its launch passed,
+  /// Claude's `--model` or Codex's `-m`, and every resume, replay and
+  /// relaunch passes again, so the session comes back as it ran; null for
+  /// none, your default then.
+  String? model;
+
+  /// Its reasoning effort, kept and passed again alike: Claude's
+  /// `--effort`, Codex's `model_reasoning_effort`; null for none.
+  String? effort;
+
+  /// Its permission mode, kept and passed again alike: Claude's
+  /// `--permission-mode`, Codex's approval policy (`-a`); null for none,
+  /// as no launch of the app's names one yet.
+  String? permissionMode;
+
+  /// Whether [model], [effort] and [permissionMode] hold its launch's: set
+  /// by every launch since the chat keeps them, and once read from a live
+  /// agent's own command line. A chat paused before then has them from
+  /// its transcript, where it names them, at its resume.
+  bool launchKept;
+
+  /// Whether its agent is being relaunched under the launch as it is now
+  /// (SPEC §8.6): set, with [pausing], before its agent ends, and cleared
+  /// only once its agent is back, so a restart or an hc that refuses or
+  /// loses the resume resumes it at the next start or when hc is back,
+  /// never leaving it paused. Its end records no pause.
+  bool relaunching;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -227,6 +276,11 @@ abstract class Chat
     String? draft,
     DateTime? draftAt = const _isc.$UndefinedDateTime(),
     int? draftVersion,
+    String? model,
+    String? effort,
+    String? permissionMode,
+    bool? launchKept,
+    bool? relaunching,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -253,6 +307,11 @@ abstract class Chat
       if (draft != null) 'draft': draft,
       if (draftAt != null) 'draftAt': draftAt?.toJson(),
       'draftVersion': draftVersion,
+      if (model != null) 'model': model,
+      if (effort != null) 'effort': effort,
+      if (permissionMode != null) 'permissionMode': permissionMode,
+      'launchKept': launchKept,
+      'relaunching': relaunching,
     };
   }
 
@@ -281,6 +340,11 @@ abstract class Chat
       if (draft != null) 'draft': draft,
       if (draftAt != null) 'draftAt': draftAt?.toJson(),
       'draftVersion': draftVersion,
+      if (model != null) 'model': model,
+      if (effort != null) 'effort': effort,
+      if (permissionMode != null) 'permissionMode': permissionMode,
+      'launchKept': launchKept,
+      'relaunching': relaunching,
     };
   }
 
@@ -315,6 +379,11 @@ class _ChatImpl extends Chat {
     String? draft,
     DateTime? draftAt,
     int? draftVersion,
+    String? model,
+    String? effort,
+    String? permissionMode,
+    bool? launchKept,
+    bool? relaunching,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -337,6 +406,11 @@ class _ChatImpl extends Chat {
          draft: draft,
          draftAt: draftAt,
          draftVersion: draftVersion,
+         model: model,
+         effort: effort,
+         permissionMode: permissionMode,
+         launchKept: launchKept,
+         relaunching: relaunching,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -365,6 +439,11 @@ class _ChatImpl extends Chat {
     Object? draft = _Undefined,
     DateTime? draftAt = const _isc.$UndefinedDateTime(),
     int? draftVersion,
+    Object? model = _Undefined,
+    Object? effort = _Undefined,
+    Object? permissionMode = _Undefined,
+    bool? launchKept,
+    bool? relaunching,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -390,6 +469,13 @@ class _ChatImpl extends Chat {
       draft: draft is String? ? draft : this.draft,
       draftAt: draftAt is _isc.UndefinedSentinel ? this.draftAt : draftAt,
       draftVersion: draftVersion ?? this.draftVersion,
+      model: model is String? ? model : this.model,
+      effort: effort is String? ? effort : this.effort,
+      permissionMode: permissionMode is String?
+          ? permissionMode
+          : this.permissionMode,
+      launchKept: launchKept ?? this.launchKept,
+      relaunching: relaunching ?? this.relaunching,
     );
   }
 }

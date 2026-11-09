@@ -12,6 +12,7 @@ import 'src/chats/claude_windows.dart';
 import 'src/chats/compactions.dart';
 import 'src/chats/history_expiry.dart';
 import 'src/chats/pauses.dart';
+import 'src/chats/relaunches.dart';
 import 'src/decisions/decision_service.dart';
 import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
@@ -111,6 +112,8 @@ Future<Serverpod> run(List<String> args) async {
   );
   // What was left going or typed settles against the transcript (§21).
   agents.readTranscript = transcripts.page;
+  // A chat paused before it kept its launch's resumes as its transcript ran.
+  agents.launchInTranscript = transcripts.launchIn;
   final approvals = RuddrServices.approvals = ApprovalService(
     agents: agents,
     log: (message) => stderr.writeln('approvals: $message'),
@@ -153,6 +156,13 @@ Future<Serverpod> run(List<String> args) async {
     team: team,
     logLine: (message) => stderr.writeln('pause: $message'),
   );
+  // Each agent launched before the launch now follows it (§8.6).
+  final relaunches = Relaunches(
+    agents: agents,
+    compactor: compactor,
+    backgroundRunning: transcripts.backgroundRunning,
+    logLine: (message) => stderr.writeln('relaunch: $message'),
+  );
   await onLoopbackOnly(pod.start);
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
   transcripts.start();
@@ -165,6 +175,7 @@ Future<Serverpod> run(List<String> args) async {
   chatList.start();
   compactor.start();
   unawaited(pauses.start());
+  unawaited(relaunches.start());
   await history.start();
   return pod;
 }

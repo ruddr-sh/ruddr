@@ -86,6 +86,8 @@ void main() {
                 'app': 'ruddr',
                 'ruddr.agent': 'claude',
                 'ruddr.chat': '${launched.chatId}',
+                // The launch it runs under (§8.6).
+                'ruddr.launch': '1',
               },
               'no_parent': true,
             });

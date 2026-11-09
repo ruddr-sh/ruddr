@@ -88,7 +88,10 @@ final class Pauses {
     }
     for (final chat in agents.chats.values) {
       final chatId = chat.id!;
-      if (chat.pausing && (agents.agentOf(chatId)?.live ?? false)) {
+      // A relaunch's agent ends again each time hc is back instead (§8.6).
+      if (chat.pausing &&
+          !chat.relaunching &&
+          (agents.agentOf(chatId)?.live ?? false)) {
         // Marked before the restart: nothing more is typed, it ends.
         unawaited(_logged(chatId, agents.endForPause(chatId)));
       } else if (chat.pausedAt != null &&
