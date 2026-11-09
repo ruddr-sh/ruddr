@@ -19,6 +19,7 @@ import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'compaction_marker.dart';
@@ -58,7 +59,10 @@ class ThreadView extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sizes = Sizes.of(context);
     final thread = ref.watch(threadProvider(chat.id));
-    final scroll = useScrollController();
+    // A wheel's notch glides, as a browser's does (chat.md, *Fixes you asked
+    // for*, 2).
+    final scroll = useMemoized(WheelGlideController.new);
+    useEffect(() => scroll.dispose, [scroll]);
     // Whether the thread is laid out: one built out of sight, as a
     // coordinator's under its member's chat on the phone, is not until it
     // shows, and rests at its end until then.
