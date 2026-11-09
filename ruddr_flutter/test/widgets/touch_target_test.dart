@@ -614,9 +614,10 @@ void main() {
     });
   });
 
-  testWidgets('Given a thought in Search\'s thread on the phone, '
+  testWidgets('Given a message from another agent in Search\'s thread on the '
+      'phone, '
       'when you tap 8 px below its line, '
-      'then the thought opens under it.', (tester) async {
+      'then the message opens under it.', (tester) async {
     await pumpSearch(
       tester,
       backend: FakeBackend(
@@ -624,11 +625,7 @@ void main() {
         threads: {
           ChatState.search.id: [
             ChatState.searchThread.first,
-            Thinking(
-              id: 'search-thought',
-              at: DateTime(2026, 11, 6, 14, 11),
-              text: 'Compare the two layouts at both widths first.',
-            ),
+            ChatState.reviewerReport,
             ChatState.searchThread.last,
           ],
         },
@@ -641,10 +638,7 @@ void main() {
     await tester.pump();
     await tester.pump(motionLimit);
 
-    expect(
-      find.text('Compare the two layouts at both widths first.'),
-      findsNWidgets(2),
-    );
+    expect(find.text(ChatState.reviewerReport.text), findsOneWidget);
   });
 
   testWidgets('Given Retry fix asking to push, on the phone, '

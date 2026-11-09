@@ -51,22 +51,18 @@ void main() {
   );
 
   testWidgets(
-    'Given an expanded thought in the thread above a reply, '
-    'when you close the thought, '
+    'Given an expanded message from another agent in the thread above a reply, '
+    'when you close the message, '
     'then it folds away with its foot fixed and the reply stays where it was.',
     (tester) async {
-      const thought = 'Compare the empty states.\nCheck the two themes.';
+      final message = ChatState.reviewerReport.text;
       const reply = 'Both layouts are ready.';
       final backend = FakeBackend(
         chats: ChatState.atRest,
         threads: {
           ChatState.search.id: [
             queue.asked('Draw the empty state.'),
-            Thinking(
-              id: 'thought',
-              at: DateTime(2026, 11, 6, 14, 12),
-              text: thought,
-            ),
+            ChatState.reviewerReport,
             AgentMessage(
               id: 'reply',
               at: DateTime(2026, 11, 6, 14, 13),
@@ -77,16 +73,16 @@ void main() {
       );
       await pumpApp(tester, backend: backend);
       await queue.showChat(tester, ChatState.search.id);
-      await tester.tap(queue.inThread('Thinking'));
+      await tester.tap(queue.inThread('From reviewer'));
       await tester.pump();
       await tester.pump(motionLimit);
-      final content = queue.inThread(thought);
+      final content = queue.inThread(message);
       final fold = foldOf(content);
       final full = tester.getSize(fold).height;
       final foot = tester.getRect(content).bottom;
       final replyBefore = tester.getRect(queue.inThread(reply));
 
-      await tester.tap(queue.inThread('Thinking'));
+      await tester.tap(queue.inThread('From reviewer'));
       await tester.pump();
       await tester.pump(midMotion);
       final folding = tester.getSize(fold).height;

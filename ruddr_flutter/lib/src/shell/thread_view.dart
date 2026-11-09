@@ -70,10 +70,14 @@ class ThreadView extends HookConsumerWidget {
     // A message the agent took from your queue arrived when its queued one
     // did: it waits, and opens in, as that one would have.
     String arrivedAs(String id) => thread.fromQueue[id] ?? id;
-    final entries = entriesOf([
+    // What the agent works on ends the thread, above what you queued for it,
+    // and a thinking shows only there.
+    final working = chat.state == AgentState.working;
+    final drawnItems = withoutPastThinking([
       for (final item in thread.items)
         if (!waiting.contains(arrivedAs(item.id))) item,
-    ]);
+    ], working: working);
+    final entries = entriesOf(drawnItems);
 
     // What arrived and has opened in, so it doesn't open again when it is
     // built anew after scrolling far from it.
@@ -135,7 +139,13 @@ class ThreadView extends HookConsumerWidget {
     final (keyed, leaving) = _withLeaving(
       named.reversed.toList(),
       drawn: drawn.value,
-      held: {for (final item in thread.items) item.id},
+      // A thinking the agent is past leaves as a line gone from the thread
+      // does.
+      held: {
+        for (final item in thread.items)
+          if (item is! Thinking) item.id,
+        for (final item in drawnItems) item.id,
+      },
       built: built.containsKey,
       folded: folded,
     );
@@ -187,8 +197,6 @@ class ThreadView extends HookConsumerWidget {
     final places = {
       for (final (index, (key, _)) in keyed.indexed) key: last - index,
     };
-    // What the agent works on ends the thread, above what you queued for it.
-    final working = chat.state == AgentState.working;
     final live = working
         ? keyed.lastIndexWhere(
             (each) => !_waits(each.$2) && !leaving.contains(each.$1),

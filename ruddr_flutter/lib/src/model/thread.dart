@@ -527,3 +527,21 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items) {
   }
   return [...entries, ...queued];
 }
+
+/// [items] without a thinking the agent is past: one shows only while it is
+/// what the agent does now, the last of [items] while it is [working], with
+/// only your queued messages, and those the server keeps, after it (chat.md,
+/// *Thinking*). Its next step of any kind takes it out of the history, and so
+/// does the agent going idle.
+List<ThreadItem> withoutPastThinking(
+  List<ThreadItem> items, {
+  required bool working,
+}) {
+  final now = working
+      ? items.where((item) => item is! YourMessage || !item.queued).lastOrNull
+      : null;
+  return [
+    for (final item in items)
+      if (item is! Thinking || identical(item, now)) item,
+  ];
+}

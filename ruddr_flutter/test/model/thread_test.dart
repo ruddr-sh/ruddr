@@ -115,6 +115,92 @@ void main() {
     },
   );
 
+  test('Given an agent at work whose thinking ends the thread, '
+      'when the thread is drawn, '
+      'then the thinking ends its run.', () {
+    final at = DateTime(2026, 11, 6, 14, 10);
+    final items = [
+      YourMessage(id: 'ask', at: at, text: 'Next: Search.'),
+      ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+      Thinking(id: 'think', at: at, text: 'Two layouts, then.'),
+    ];
+
+    final entries = entriesOf(withoutPastThinking(items, working: true));
+
+    expect(entries.map(shapeOf), ['yours: ask', 'run: ls think']);
+  });
+
+  test('Given an agent at work whose thinking a call follows, '
+      'when the thread is drawn, '
+      'then its run holds the calls alone.', () {
+    final at = DateTime(2026, 11, 6, 14, 10);
+    final items = [
+      ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+      Thinking(id: 'think', at: at, text: 'Two layouts, then.'),
+      ToolCall(id: 'send', at: at, name: 'Bash', summary: 'cmdr agent send'),
+    ];
+
+    final entries = entriesOf(withoutPastThinking(items, working: true));
+
+    expect(entries.map(shapeOf), ['run: ls send']);
+  });
+
+  test('Given an agent at work whose thinking its reply follows, '
+      'when the thread is drawn, '
+      'then no run is left between your message and the reply.', () {
+    final at = DateTime(2026, 11, 6, 14, 10);
+    final items = [
+      YourMessage(id: 'ask', at: at, text: 'Next: Search.'),
+      Thinking(id: 'think', at: at, text: 'Two layouts, then.'),
+      AgentMessage(id: 'reply', at: at, messageId: 'reply', text: 'Ready.'),
+    ];
+
+    final entries = entriesOf(withoutPastThinking(items, working: true));
+
+    expect(entries.map(shapeOf), ['yours: ask', 'agent: reply']);
+  });
+
+  test('Given an agent at work whose thinking only your queued and held '
+      'messages follow, '
+      'when the thread is drawn, '
+      'then the thinking still ends its run.', () {
+    final at = DateTime(2026, 11, 6, 14, 10);
+    final items = [
+      ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+      Thinking(id: 'think', at: at, text: 'Two layouts, then.'),
+      YourMessage(id: 'later', at: at, text: 'And B.', queued: true),
+      YourMessage(
+        id: 'held',
+        at: at,
+        text: '@reviewer look too.',
+        queued: true,
+        held: true,
+      ),
+    ];
+
+    final entries = entriesOf(withoutPastThinking(items, working: true));
+
+    expect(entries.map(shapeOf), [
+      'run: ls think',
+      'yours: later',
+      'yours: held',
+    ]);
+  });
+
+  test('Given an idle agent whose thinking ends the thread, '
+      'when the thread is drawn, '
+      'then the thinking is gone.', () {
+    final at = DateTime(2026, 11, 6, 14, 10);
+    final items = [
+      ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+      Thinking(id: 'think', at: at, text: 'Two layouts, then.'),
+    ];
+
+    final entries = entriesOf(withoutPastThinking(items, working: false));
+
+    expect(entries.map(shapeOf), ['run: ls']);
+  });
+
   test(
     'Given a block of the agent\'s reply, a call, and another block of the same reply, '
     'when the thread is drawn, '

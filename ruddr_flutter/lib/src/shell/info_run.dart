@@ -27,10 +27,11 @@ const passingLines = 4;
 /// A run of information lines (shell.md, *Information lines pass by*). It
 /// rests collapsed into its last line, which opens it. Open, or while its
 /// lines arrive, it shows the last four passing by, with ⋯ above for the
-/// rest, which shows them all. Open, it closes again from its lines, and
-/// what they opened folds away. While its lines pass by, a tap does nothing,
-/// and once they stop it folds into its last line, however it was opened
-/// before.
+/// rest, and how many they are, which shows them all. Open, it closes again
+/// from its lines, and what they opened folds away. While its lines pass by,
+/// they take no tap, and once they stop it folds into its last line; but
+/// the ⋯ opens it all as they pass, and it stays open as they arrive and
+/// after they stop, until you fold it (chat.md, *The live run opens too*).
 class InfoRun extends StatefulWidget {
   const InfoRun({
     super.key,
@@ -54,7 +55,8 @@ class InfoRun extends StatefulWidget {
 }
 
 class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
-  /// Whether you opened it.
+  /// Whether you opened it: from its last line, or from its ⋯ while its
+  /// lines pass by.
   var _open = false;
 
   /// Whether you asked for all of it.
@@ -112,10 +114,11 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
       (true, false) => lines.sublist(math.max(0, lines.length - passingLines)),
     };
     final resting = !expanded && lines.length > 1;
-    // Lines that arrive pass by on their own; otherwise the run opens and
-    // closes from its lines. The column stays put either way, so that its
-    // lines fold and open as the run does.
-    final toggles = !widget.live && lines.length > 1;
+    // Lines that arrive pass by on their own, until you open them all;
+    // otherwise the run opens and closes from its lines. The column stays
+    // put either way, so that its lines fold and open as the run does.
+    final passing = widget.live && !_open;
+    final toggles = !passing && lines.length > 1;
     final column = TouchTarget(
       active: toggles,
       child: MouseRegion(
@@ -135,7 +138,12 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
               if (expanded && shown.length < lines.length)
                 _Rest(
                   key: const ValueKey(_Rest),
-                  onTap: widget.live ? null : () => setState(() => _all = true),
+                  count: lines.length - shown.length,
+                  onTap: () => setState(() {
+                    _open = true;
+                    _all = true;
+                    _frameIt();
+                  }),
                 ),
               for (final line in shown)
                 InfoLine(
@@ -143,7 +151,7 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
                   item: line,
                   chat: widget.chat,
                   resting: resting,
-                  passing: widget.live,
+                  passing: passing,
                 ),
             ],
           ),
@@ -190,37 +198,51 @@ class _Side extends CustomPainter {
   bool shouldRepaint(_Side old) => old.color != color;
 }
 
-/// The ⋯ above the lines a run shows, standing for the rest (app.css's
-/// `.info-fold`).
+/// The ⋯ above the lines a run shows, standing for the rest, and how many
+/// they are (app.css's `.info-fold`, the chat page's `9 more`).
 class _Rest extends StatelessWidget {
-  const _Rest({super.key, required this.onTap});
+  const _Rest({super.key, required this.count, required this.onTap});
 
-  /// Shows the rest; null while the lines pass by.
-  final VoidCallback? onTap;
+  /// How many lines it stands for.
+  final int count;
+
+  /// Shows the rest.
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return TouchTarget(
-      active: onTap != null,
       child: Tooltip(
         message: 'Show the rest',
         child: MouseRegion(
-          cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+          cursor: SystemMouseCursors.click,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
-            child: Row(
-              children: [
-                Glyph(Glyphs.chevronDown, size: 12, color: palette.ink4),
-                const SizedBox(width: 6),
-                // The page's ⋯ at 15 px, drawn: the app's fonts have no such
-                // character.
-                CustomPaint(
-                  size: const Size(16, 15),
-                  painter: _Dots(palette.ink3),
-                ),
-              ],
+            // As tall as the page's count makes it, in the window's line.
+            child: LineBox(
+              fontSize: FontSizes.xs,
+              child: Row(
+                children: [
+                  Glyph(Glyphs.chevronDown, size: 12, color: palette.ink4),
+                  const SizedBox(width: 6),
+                  // The page's ⋯ at 15 px, drawn: the app's fonts have no
+                  // such character.
+                  CustomPaint(
+                    size: const Size(16, 15),
+                    painter: _Dots(palette.ink3),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$count more',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
