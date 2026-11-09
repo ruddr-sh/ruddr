@@ -426,4 +426,411 @@ void main() {
 
     expect(after.id, before.id);
   });
+
+  test(
+    'Given the agent\'s reply to you, and after it a member\'s mail, the agent\'s words and a call, '
+    'when the thread is drawn, '
+    'then the mail, the words and the call are one run after the reply.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Land S24 first, then S25.'),
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+          name: 'app-reviewer',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+        ToolCall(id: 'send', at: at, name: 'Bash', summary: 'ruddr agent send'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'agent: reply',
+        'run: mail words send',
+      ]);
+    },
+  );
+
+  test(
+    'Given the agent\'s reply to you, and after it a member\'s mail and two blocks of one message of the agent\'s, '
+    'when the thread is drawn, '
+    'then each block is a line of the mail\'s run.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'a', at: at, messageId: 'm', text: 'A24 is in.'),
+        AgentMessage(id: 'b', at: at, messageId: 'm', text: 'S24 is next.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), ['agent: reply', 'run: mail a b']);
+    },
+  );
+
+  test(
+    'Given the agent\'s reply to you, and after it a finished job\'s notice and the agent\'s words, '
+    'when the thread is drawn, '
+    'then the notice and the words are one run after the reply.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'The tests run.'),
+        Notice(
+          id: 'job',
+          at: at,
+          text: 'Background command "flutter test" completed (exit code 0)',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'They pass.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), ['agent: reply', 'run: job words']);
+    },
+  );
+
+  test(
+    'Given the agent\'s reply to you, and after it a line only the live tail brings, as a key you pressed, and the agent\'s words, '
+    'when the thread is drawn, '
+    'then the words are a bubble.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        Notice(id: 'live:key:1', at: at, text: 'You pressed Esc', live: true),
+        AgentMessage(id: 'words', at: at, text: 'Stopped, as you asked.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'agent: reply',
+        'run: live:key:1',
+        'agent: words',
+      ]);
+    },
+  );
+
+  test(
+    'Given your message, the agent\'s words and a call, a member\'s mail the agent read before its next call, and its reply, '
+    'when the thread is drawn, '
+    'then the reply is a bubble.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Land S24 first, then S25.'),
+        AgentMessage(
+          id: 'checking',
+          at: at,
+          messageId: 'm',
+          text: 'Checking the reviews.',
+        ),
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ruddr agent ls'),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        ToolCall(id: 'send', at: at, name: 'Bash', summary: 'ruddr agent send'),
+        AgentMessage(id: 'reply', at: at, text: 'S24 is in its last review.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'agent: checking',
+        'run: ls mail send',
+        'agent: reply',
+      ]);
+    },
+  );
+
+  test(
+    'Given your message, the agent\'s words and its message to a member, the member\'s answer, and the agent\'s reply, '
+    'when the thread is drawn, '
+    'then the reply is a bubble.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Ask the reviewer about S24.'),
+        AgentMessage(
+          id: 'asking',
+          at: at,
+          messageId: 'm',
+          text: 'Asking the reviewer.',
+        ),
+        TeamCall(
+          id: 'send',
+          at: at,
+          kind: TeamCallKind.sent,
+          text: 'Where does S24 stand?',
+          toName: 'server-reviewer',
+        ),
+        FromAgent(
+          id: 'answer',
+          at: at,
+          text: 'S24: round 3, one finding left.',
+          terminal: 't6',
+        ),
+        AgentMessage(id: 'reply', at: at, text: 'One finding is left.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'agent: asking',
+        'run: send answer',
+        'agent: reply',
+      ]);
+    },
+  );
+
+  test(
+    'Given the agent\'s reply, your message, a member\'s mail right after it, and the agent\'s words, '
+    'when the thread is drawn, '
+    'then the words are a bubble.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        YourMessage(id: 'ask', at: at, text: 'And A25?'),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A25 waits for the reset.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'agent: reply',
+        'yours: ask',
+        'run: mail',
+        'agent: words',
+      ]);
+    },
+  );
+
+  test(
+    'Given a turn a member\'s mail started, in which the agent took your message as it worked and wrote words after it, '
+    'when the thread is drawn, '
+    'then the words after your message are a bubble.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'own', at: at, text: 'A24 lands with S24.'),
+        ToolCall(id: 'send', at: at, name: 'Bash', summary: 'ruddr agent send'),
+        YourMessage(id: 'ask', at: at, text: 'And A25?'),
+        AgentMessage(id: 'answer', at: at, text: 'A25 waits for the reset.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'agent: reply',
+        'run: mail own send',
+        'yours: ask',
+        'agent: answer',
+      ]);
+    },
+  );
+
+  test(
+    'Given a turn a member\'s mail started, and your message queued in it before the agent\'s words, '
+    'when the thread is drawn, '
+    'then the words are a line of the mail\'s run.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        YourMessage(id: 'later', at: at, text: 'And A25?', queued: true),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'agent: reply',
+        'run: mail words',
+        'yours: later',
+      ]);
+    },
+  );
+
+  test(
+    'Given the agent\'s reply, and after it an idle compaction, a member\'s mail and the agent\'s words, '
+    'when the thread is drawn, '
+    'then the words are a line of the mail\'s run.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        Compaction(id: 'compact', at: at, cause: CompactionCause.idle),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'agent: reply',
+        'compaction: compact',
+        'run: mail words',
+      ]);
+    },
+  );
+
+  test(
+    'Given a call, and after it a compaction as the context filled, a member\'s mail and the agent\'s words, '
+    'when the thread is drawn, '
+    'then the words are a bubble.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Land S24 first, then S25.'),
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ruddr agent ls'),
+        Compaction(id: 'compact', at: at, cause: CompactionCause.fullWindow),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'S24 is in its last review.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'run: ls',
+        'compaction: compact',
+        'run: mail',
+        'agent: words',
+      ]);
+    },
+  );
+
+  test(
+    'Given the agent\'s reply, and after it its pause and resume, a member\'s mail and the agent\'s words, '
+    'when the thread is drawn, '
+    'then the words are a line of the mail\'s run.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        Pause(id: 'paused', at: at),
+        Pause(id: 'resumed', at: at, resumed: true),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'agent: reply',
+        'pause: paused',
+        'pause: resumed',
+        'run: mail words',
+      ]);
+    },
+  );
+
+  test(
+    'Given a member\'s mail first among the items read, the chat\'s start on a page not read yet, and the agent\'s words, '
+    'when the thread is drawn, '
+    'then the words are a bubble.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), ['run: mail', 'agent: words']);
+    },
+  );
+
+  test('Given a member\'s mail that opens the chat, and the agent\'s words, '
+      'when the thread is drawn from the chat\'s start, '
+      'then the words are a line of the mail\'s run.', () {
+    final at = DateTime(2026, 11, 6, 14, 40);
+
+    final items = [
+      FromAgent(
+        id: 'mail',
+        at: at,
+        text: 'approved: A24 at 2ab2ed0300c8',
+        terminal: 't5',
+      ),
+      AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+    ];
+
+    final entries = entriesOf(items, fromStart: true);
+
+    expect(entries.map(shapeOf), ['run: mail words']);
+  });
 }

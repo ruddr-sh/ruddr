@@ -125,7 +125,11 @@ class ThreadView extends HookConsumerWidget {
     // comes and goes as what arrives does, once you're back at the end.
     final working = useRef(chat.state == AgentState.working);
     if (atEnd()) working.value = chat.state == AgentState.working;
-    final entries = entriesOf(drawnItems, working: working.value);
+    final entries = entriesOf(
+      drawnItems,
+      working: working.value,
+      fromStart: thread.atStart,
+    );
 
     // What arrived and has opened in, so it doesn't open again when it is
     // built anew after scrolling far from it.

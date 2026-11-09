@@ -25,6 +25,56 @@ List<md.Node> _parseMessage(String text) => md.Document(
   encodeHtml: false,
 ).parseLines(const LineSplitter().convert(text));
 
+/// The first line of a message's words as its Markdown reads them, with no
+/// marks: those of its first block that has any, such as a paragraph, a
+/// heading, a list's item or a code block's code, up to their first line
+/// break. A block's words are all those of its own line, formatted or not,
+/// and none of a block it holds, such as a list in a list's item. Where its
+/// Markdown reads none, its first line as written.
+String firstLineOf(String text) {
+  String? wordsIn(List<md.Node> nodes) {
+    final own = StringBuffer();
+    for (final node in nodes) {
+      if (node is md.Element && _blocks.contains(node.tag)) {
+        if (own.toString().trim().isNotEmpty) return own.toString();
+        own.clear();
+        if (wordsIn(node.children ?? const []) case final words?) return words;
+      } else {
+        own.write(node.textContent);
+      }
+    }
+    return own.toString().trim().isNotEmpty ? own.toString() : null;
+  }
+
+  final words = wordsIn(_parseMessage(text))?.trim() ?? '';
+  return (words.isEmpty ? text.trim() : words).split('\n').first.trim();
+}
+
+/// The tags of the blocks Markdown parses to, which hold lines of their own;
+/// every other tag is formatting within a line, such as bold or a code span.
+const _blocks = {
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'blockquote',
+  'pre',
+  'hr',
+  'ul',
+  'ol',
+  'li',
+  'table',
+  'thead',
+  'tbody',
+  'tr',
+  'th',
+  'td',
+  'section',
+};
+
 /// Whether a link to [href] opens: one to a page on the web. A link of any
 /// other kind draws as its words alone, since it opens nothing.
 bool opensLink(String? href) {

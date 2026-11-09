@@ -441,7 +441,8 @@ sealed class ThreadEntry {
   List<ThreadItem> get items;
 }
 
-/// One message: yours, or the agent's blocks of one message.
+/// One message: yours, or the agent's blocks of one message in a turn of
+/// yours.
 final class Bubble extends ThreadEntry {
   const Bubble(this.blocks);
 
@@ -480,7 +481,9 @@ final class Bubble extends ThreadEntry {
 
 /// Information lines one after another: the agent's calls, its thinking,
 /// its program's notices, what other agents send it and what it does with
-/// its team (shell.md, *Information lines pass by*).
+/// its team (shell.md, *Information lines pass by*), and the words it
+/// writes in a turn you didn't start (quiet.md, *Only your words and the
+/// agent's replies to them are bubbles*).
 final class Run extends ThreadEntry {
   const Run(this.lines);
 
@@ -547,17 +550,56 @@ final class NowLine extends ThreadEntry {
 /// above them: a [NowLine]. A thinking is never a line of the history: it
 /// shows only on that line, while it is the agent's latest step (chat.md,
 /// *Thinking*).
-List<ThreadEntry> entriesOf(List<ThreadItem> items, {bool working = false}) {
+///
+/// Only your words and the agent's replies to them are bubbles (quiet.md,
+/// *Whose turn it is*): in a turn you didn't start, its words are lines of
+/// its run. A turn belongs to whoever wrote its first user line. Nothing
+/// read marks where a turn ends, and a message the agent reads between two
+/// steps comes as one that starts a turn does, so a mail from another
+/// agent, or a notice the transcript holds, hc's or a finished job's,
+/// starts a turn you didn't start only where the agent's latest step before
+/// it is its words, or, when the [items] begin at the chat's start
+/// ([fromStart]), where nothing came before it. After a call, or another
+/// user line, the agent read it within its turn, which stays whose it was.
+/// Your message, once it goes in, makes the rest of the turn yours, wherever
+/// it comes; queued, kept or on its way, it changes nothing yet. What comes
+/// before the first user line read, its turn's start on a page not read
+/// yet, is yours, as nothing that may answer you should fold away.
+List<ThreadEntry> entriesOf(
+  List<ThreadItem> items, {
+  bool working = false,
+  bool fromStart = false,
+}) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
+  // Whether the turn is yours.
+  var yours = true;
+  // Whether a user line now starts a turn: the agent's latest step is its
+  // words, or nothing came before it in the chat.
+  var turnEnded = fromStart;
+  void addLine(ThreadItem item) {
+    if (entries.lastOrNull case final Run last) {
+      entries.last = Run([...last.lines, item]);
+    } else {
+      entries.add(Run([item]));
+    }
+  }
+
   for (final item in items) {
     final last = entries.lastOrNull;
     switch (item) {
       case YourMessage(queued: true) ||
           YourMessage(sending: Sending(behind: true)):
         queued.add(Bubble([item]));
+      case YourMessage(sending: _?):
+        entries.add(Bubble([item]));
       case YourMessage():
         entries.add(Bubble([item]));
+        yours = true;
+        turnEnded = false;
+      case AgentMessage() when !yours:
+        addLine(item);
+        turnEnded = true;
       case AgentMessage(:final messageId?)
           when last is Bubble &&
               switch (last.blocks.last) {
@@ -566,8 +608,10 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items, {bool working = false}) {
                 _ => false,
               }:
         entries.last = Bubble([...last.blocks, item]);
+        turnEnded = true;
       case AgentMessage():
         entries.add(Bubble([item]));
+        turnEnded = true;
       case Compaction():
         entries.add(CompactionLine(item));
       case Pause():
@@ -576,17 +620,17 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items, {bool working = false}) {
         entries.add(Attention(item));
       case Thinking():
         break;
-      case ToolCall() ||
-          Notice() ||
-          TooLarge() ||
-          Artifact() ||
-          FromAgent() ||
-          TeamCall():
-        if (last is Run) {
-          entries.last = Run([...last.lines, item]);
-        } else {
-          entries.add(Run([item]));
-        }
+      // A user line that isn't yours: one only the live tail brings, such as
+      // a key you pressed, is the window's own, and none.
+      case FromAgent() || Notice(live: false):
+        if (turnEnded) yours = false;
+        turnEnded = false;
+        addLine(item);
+      case Notice() || TooLarge():
+        addLine(item);
+      case ToolCall() || Artifact() || TeamCall():
+        addLine(item);
+        turnEnded = false;
     }
   }
   return [

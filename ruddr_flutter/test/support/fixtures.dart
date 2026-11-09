@@ -262,6 +262,60 @@ abstract final class ChatState {
   ];
 }
 
+/// The quiet page's run (`design/quiet/index.html#d-run`) in Search's words:
+/// after the agent's reply to you, the reviewer's mail starts a turn you
+/// didn't start, and the words the agent writes in it are lines of its run,
+/// led by its face, never bubbles (quiet.md, *Only your words and the
+/// agent's replies to them are bubbles*).
+abstract final class QuietState {
+  /// The words' line: their first line, read as text.
+  static const wordsLine =
+      'B holds with no history: the field stays under the thumb.';
+
+  /// The line of the agent's last words in that turn, which its run rests
+  /// on.
+  static const lastWordsLine = 'Both captures are in search-empty-state.';
+
+  /// Search's thread with that turn after its reply to you.
+  static final searchThread = <ThreadItem>[
+    ...ChatState.searchThread,
+    FromAgent(
+      id: 'quiet-1',
+      at: DateTime(2026, 11, 6, 14, 40),
+      text: 'approved: B, with no history too.',
+      terminal: 't12',
+      name: 'reviewer',
+    ),
+    AgentMessage(
+      id: 'quiet-2',
+      at: DateTime(2026, 11, 6, 14, 41),
+      text:
+          '**B** holds with no history: the field stays under the thumb.\n'
+          '\n'
+          'The prototyper captures it next, at both widths.',
+    ),
+    TeamCall(
+      id: 'quiet-3',
+      at: DateTime(2026, 11, 6, 14, 41),
+      kind: TeamCallKind.sent,
+      text: 'Capture B with no search history, both widths.',
+      toName: 'prototyper',
+    ),
+    FromAgent(
+      id: 'quiet-4',
+      at: DateTime(2026, 11, 6, 14, 52),
+      text: 'done: B with no history, captured at both widths.',
+      terminal: 't11',
+      name: 'prototyper',
+    ),
+    AgentMessage(
+      id: 'quiet-5',
+      at: DateTime(2026, 11, 6, 14, 53),
+      text: 'Both captures are in `search-empty-state`.',
+    ),
+  ];
+}
+
 /// The shell page's formatted state (`design/shell/index.html#d-formatted`)
 /// in its own words: your question and the coordinator's answer in Search's
 /// thread, in Markdown, and what you are writing, its marks as you type them.

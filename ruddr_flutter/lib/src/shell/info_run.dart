@@ -22,6 +22,7 @@ import '../widgets/middle_cut.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'file_place.dart';
+import 'message_text.dart';
 import 'open_chat.dart';
 
 /// How many lines a run shows while open, or while its lines arrive.
@@ -345,11 +346,13 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    // What opens under it: a thinking's words, another agent's message, a
-    // message this one sent, or what a refused call carried.
+    // What opens under it: a thinking's words, another agent's message, the
+    // agent's words in a turn you didn't start, a message this one sent, or
+    // what a refused call carried.
     final words = switch (item) {
       Thinking(:final text) ||
       FromAgent(:final text) ||
+      AgentMessage(:final text) ||
       TeamCall(kind: TeamCallKind.sent, :final text) ||
       TeamCall(
         refusal: _?,
@@ -359,6 +362,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     };
     final line = switch (item) {
       FromAgent() => _fromLine(item),
+      AgentMessage() => _wordsLine(item),
       TeamCall() => _teamLine(item),
       _ => InfoLineRow(
         glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(item),
@@ -491,6 +495,21 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       detail: text.isEmpty ? null : InfoDetail.quote(text.split('\n').first),
     );
   }
+
+  /// [item]'s line, the agent's words in a turn you didn't start (quiet.md,
+  /// *Only your words and the agent's replies to them are bubbles*): led by
+  /// this chat's face, as another agent's message leads with its sender's,
+  /// then its first line as quoted words, its Markdown read as text. A
+  /// resting line keeps the face after its chevron.
+  Widget _wordsLine(AgentMessage item) => InfoLineRow(
+    glyph: widget.resting ? Glyphs.chevronRight : null,
+    face: _Face(
+      seed: widget.chat.avatarSeed,
+      colors: AvatarPalettes.of(widget.chat.project),
+    ),
+    what: '',
+    detail: InfoDetail.quote(firstLineOf(item.text)),
+  );
 
   /// [item]'s line, led by the face of the member it names, as the rail's
   /// rows have it, or one drawn from its name: Started and the member, its
@@ -883,22 +902,25 @@ class InfoLineRow extends StatelessWidget {
               ],
               if (face != null) ...[face, const SizedBox(width: 8)],
               // What happened keeps its room; the detail is cut short first.
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: math.max(0, constraints.maxWidth - lead),
-                ),
-                child: Text(
-                  what,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w500,
-                    color: warn ? palette.ink2 : null,
+              // A line that says it with its detail alone, as the agent's
+              // words do, leads with that.
+              if (what.isNotEmpty)
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(0, constraints.maxWidth - lead),
+                  ),
+                  child: Text(
+                    what,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w500,
+                      color: warn ? palette.ink2 : null,
+                    ),
                   ),
                 ),
-              ),
               if (detail != null)
                 Flexible(
                   child: Padding(
-                    padding: const EdgeInsets.only(left: 8),
+                    padding: EdgeInsets.only(left: what.isEmpty ? 0 : 8),
                     child: switch (detail._kind) {
                       _Detail.file => _File(detail),
                       _Detail.code => Text(detail.text, style: _code),
