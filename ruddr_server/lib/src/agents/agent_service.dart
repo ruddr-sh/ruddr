@@ -2302,7 +2302,14 @@ final class AgentService {
       await stop(agent.id);
     }
     // Its end may be on its way still: its row is paused once it lands.
-    await _ended(chatId);
+    // Only while it's marked pausing: paused since, it may be back already,
+    // as a relaunch or a message that wakes it resumes it at once, and
+    // only its new terminal's end ends it.
+    if (_chats[chatId]?.pausing ?? false) {
+      await _ended(chatId);
+    } else if (_endWrites[chatId] case final pausing?) {
+      await pausing;
+    }
   }
 
   /// Relaunches [chatId]'s paused agent with the §8 recipe and its session,

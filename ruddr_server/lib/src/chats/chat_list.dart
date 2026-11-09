@@ -45,6 +45,11 @@ final class ChatList {
 
   /// The chats whose pause is under way, from its request (§21).
   final _pausesUnderWay = <int>{};
+
+  /// The terminals that end, or ended, for their chat's pause (§21, §8.6):
+  /// each its chat's own as the chat was marked pausing, until hc removes
+  /// it. Their exit is no stop.
+  final _endingForPause = <String>{};
   final _opening = <int>{};
 
   /// What each chat's row was last read from: its transcripts' paths,
@@ -161,6 +166,10 @@ final class ChatList {
           for (final agent in event.agents ?? <AgentView>[])
             agent.chatId: agent,
         };
+        // One hc no longer has went while it was away.
+        _endingForPause.retainWhere(
+          (address) => byChat.values.any((agent) => agent.id == address),
+        );
         for (final chat in agents.chats.values) {
           if (!_rows.containsKey(chat.id)) {
             _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
@@ -195,6 +204,7 @@ final class ChatList {
           _setAgent(chat.id!, agent);
         }
       case FleetEventKind.removed:
+        _endingForPause.remove(event.agentId);
         final chatId = _rows.values
             .where((row) => row.agentId == event.agentId)
             .firstOrNull
@@ -214,6 +224,8 @@ final class ChatList {
       _addRow(chat);
       return;
     }
+    // Its mark: the terminal it runs in now ends for the pause.
+    if (chat.pausing) _endsForPause(chat, row.agentId);
     final named = _withContext(
       chatId,
       row.copyWith(
@@ -245,19 +257,38 @@ final class ChatList {
       ? AgentStop.noStatus
       : null;
 
+  /// Why [agent], [chat]'s, stopped, as its row says: none for the end of
+  /// a terminal that was its chat's when the chat was marked pausing, as a
+  /// pause or a relaunch ends it (§21, §8.6): that end is the pause, never
+  /// a stop. Any other terminal's exit, as a resumed one's, is its own.
+  AgentStop? _stopOf(Chat? chat, AgentView agent) {
+    if (chat != null && chat.pausing) _endsForPause(chat, agent.id);
+    return agent.stopped == AgentStop.exited &&
+            _endingForPause.contains(agent.id)
+        ? null
+        : agent.stopped;
+  }
+
+  /// Keeps [address] as a terminal that ends for [chat]'s pause when it is
+  /// the chat's own, [chat] marked pausing.
+  void _endsForPause(Chat chat, String? address) {
+    if (address == null) return;
+    final own = chat.hcAddress;
+    if (own == null || own == address) _endingForPause.add(address);
+  }
+
   /// Puts [agent]'s state in its chat's row, and follows its transcript
   /// while it lives.
   void _setAgent(int chatId, AgentView? agent, {bool announce = true}) {
     final row = _rows[chatId]!;
     final live = agent != null && agent.live;
+    final chat = agents.chat(chatId);
     _update(
       chatId,
       row.copyWith(
         agentId: agent?.id,
         status: agent?.status,
-        stopped: agent == null
-            ? _stopWithoutAgent(agents.chat(chatId))
-            : agent.stopped,
+        stopped: agent == null ? _stopWithoutAgent(chat) : _stopOf(chat, agent),
         pendingApprovals: agent?.pendingApprovals ?? [],
       ),
       announce: announce,
