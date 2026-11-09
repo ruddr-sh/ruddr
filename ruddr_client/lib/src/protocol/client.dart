@@ -28,6 +28,12 @@ import 'package:ruddr_client/src/protocol/chats/chat_draft.dart' as _igtg7tjd;
 import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
+import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
+    as _izx306qe;
+import 'package:ruddr_client/src/protocol/decisions/decision_kind.dart'
+    as _i5mpaurx;
+import 'package:ruddr_client/src/protocol/decisions/decision_version.dart'
+    as _iimkueby;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
@@ -345,6 +351,107 @@ class EndpointChats extends _isc.EndpointRef {
   );
 }
 
+/// The decisions (SPEC §25; decisions.md): the agents' CLI opens and reads
+/// them back, each call carrying the calling agent's token, from its
+/// RUDDR_TOKEN, and acting in that chat's project; the app follows them and
+/// reads their versions. Errors are [AgentException]s; a token of no live
+/// chat is `unauthorized`.
+/// {@category Endpoint}
+class EndpointDecisions extends _isc.EndpointRef {
+  EndpointDecisions(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'decisions';
+
+  /// `ruddr decision open`: opens a decision of [kind] in [topic], from its
+  /// [markdown], waited for with [waits], else going on with [goesOnWith].
+  /// Returns the CLI's line, as `shell/p8 · waiting · v1`.
+  _ida.Future<String> open(
+    String token,
+    String topic,
+    _i5mpaurx.DecisionKind kind,
+    bool waits,
+    String? goesOnWith,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'open',
+    {
+      'token': token,
+      'topic': topic,
+      'kind': kind,
+      'waits': waits,
+      'goesOnWith': goesOnWith,
+      'markdown': markdown,
+    },
+  );
+
+  /// `ruddr decision show`: the caller's decision [id], as `shell/p8`, at
+  /// [version], else its latest: a line, then the version's Markdown.
+  _ida.Future<String> show(
+    String token,
+    String id,
+    int? version,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'show',
+    {
+      'token': token,
+      'id': id,
+      'version': version,
+    },
+  );
+
+  /// `ruddr decision list --open`: the caller's project's open decisions,
+  /// one line each.
+  _ida.Future<String> listOpen(String token) =>
+      caller.callServerEndpoint<String>(
+        'decisions',
+        'listOpen',
+        {'token': token},
+      );
+
+  /// `ruddr decision find`: the ids of the caller's project's decisions
+  /// whose latest version holds [text].
+  _ida.Future<String> find(
+    String token,
+    String text,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'find',
+    {
+      'token': token,
+      'text': text,
+    },
+  );
+
+  /// Every decision's pointer row, then each change.
+  _ida.Stream<_izx306qe.DecisionEvent> watch() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_izx306qe.DecisionEvent>,
+        _izx306qe.DecisionEvent
+      >(
+        'decisions',
+        'watch',
+        {},
+        {},
+      );
+
+  /// Version [version] of decision [decisionId], its row's id, else its
+  /// latest: its blocks and the decision's captures' names.
+  _ida.Future<_iimkueby.DecisionVersion> get(
+    int decisionId,
+    int? version,
+  ) => caller.callServerEndpoint<_iimkueby.DecisionVersion>(
+    'decisions',
+    'get',
+    {
+      'decisionId': decisionId,
+      'version': version,
+    },
+  );
+}
+
 /// Your notes on a project (SPEC §19; shell.md, Notes stay plain): a title
 /// and some text. Errors are [AgentException]s.
 /// {@category Endpoint}
@@ -530,6 +637,7 @@ class Client extends _isc.ServerpodClientShared {
     approvals = EndpointApprovals(this);
     chat = EndpointChat(this);
     chats = EndpointChats(this);
+    decisions = EndpointDecisions(this);
     notes = EndpointNotes(this);
     projects = EndpointProjects(this);
     roles = EndpointRoles(this);
@@ -543,6 +651,8 @@ class Client extends _isc.ServerpodClientShared {
   late final EndpointChat chat;
 
   late final EndpointChats chats;
+
+  late final EndpointDecisions decisions;
 
   late final EndpointNotes notes;
 
@@ -558,6 +668,7 @@ class Client extends _isc.ServerpodClientShared {
     'approvals': approvals,
     'chat': chat,
     'chats': chats,
+    'decisions': decisions,
     'notes': notes,
     'projects': projects,
     'roles': roles,

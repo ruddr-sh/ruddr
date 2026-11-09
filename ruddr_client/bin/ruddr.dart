@@ -1,12 +1,18 @@
-// The agents' CLI (SPEC §20): an agent the app started runs its team with
-// it. Each call prints one short line, or one per member for `agent ls`,
-// and exits 0; a refused one prints why and exits 1.
+// The agents' CLI (SPEC §20): an agent the app started runs its team and
+// its decisions with it. Each call prints one short line, or one per member
+// for `agent ls`, one per decision for `decision list`, and a version for
+// `decision show`, and exits 0; a refused one prints why and exits 1.
 //
 //   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
 //   ruddr agent send <name> <<'MD'
 //   ruddr agent ls
 //   ruddr agent stop <name>
 //   ruddr worktree add <branch>
+//   ruddr decision open --topic <topic> (--waits | --goes-on-with <option>)
+//       [--several | --check] <<'MD'
+//   ruddr decision show <id> [--version <n>]
+//   ruddr decision list --open
+//   ruddr decision find <text>
 //
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
 // each agent it starts. The server is RUDDR_SERVER, else
@@ -38,6 +44,30 @@ Usage:
       Stops a member of yours.
   $cliName worktree add <branch>
       Makes the branch's worktree beside the repository, and prints its path.
+  $cliName decision open --topic <topic> --waits [--several] <<'MD'
+  $cliName decision open --topic <topic> --goes-on-with <option> [--several] <<'MD'
+      Opens a decision in your project's topic, lowercase letters, digits
+      and -, from the Markdown you pipe in: the question as its `#` line,
+      the context, then the options, `## A. <title>` and on, or with
+      --several, any of which can be chosen, `## 1. <title>` and on; `{rec}`
+      ends the heading of the one you recommend. With --waits it waits for
+      the answer, in Needs you; with --goes-on-with you go on with that
+      option meanwhile, and it waits under Not blocking. Prints its id and
+      state: `<topic>/p<n> · waiting · v1`.
+  $cliName decision open --topic <topic> --check [--waits] <<'MD'
+      Opens a check, something to do or look at, whose one answer is Done:
+      the Markdown is its `#` line and its context, with no options. It
+      waits under Not blocking, or with --waits in Needs you. Prints
+      `<topic>/c<n> · not blocking`.
+  $cliName decision show <id> [--version <n>]
+      Prints your project's decision <id>, as shell/p8, back: its state,
+      then the version's Markdown, the latest without --version.
+  $cliName decision list --open
+      Lists your project's open decisions, one line each: id, state and
+      question.
+  $cliName decision find <text>
+      Prints the ids of your project's decisions whose latest version
+      holds the text, the newest first.
 Only an agent the app started can call: it carries RUDDR_TOKEN. The server
 is RUDDR_SERVER, else http://localhost:8740/.''';
 
@@ -98,6 +128,23 @@ Future<int> ruddr(
         stdout.writeln(stopped ? 'stopped $name' : '$name had ended');
       case _Worktree(:final branch):
         stdout.writeln(await client.team.addWorktree(token, branch));
+      case _Open(:final topic, :final kind, :final waits, :final goesOnWith):
+        stdout.writeln(
+          await client.decisions.open(
+            token,
+            topic,
+            kind,
+            waits,
+            goesOnWith,
+            await _piped(input),
+          ),
+        );
+      case _Show(:final id, :final version):
+        stdout.writeln(await client.decisions.show(token, id, version));
+      case _ListOpen():
+        stdout.writeln(await client.decisions.listOpen(token));
+      case _Find(:final text):
+        stdout.writeln(await client.decisions.find(token, text));
     }
     return 0;
   } on AgentException catch (error) {
@@ -132,6 +179,16 @@ sealed class _Call {
     ['agent', 'ls'] => const _List(),
     ['agent', 'stop', final name] => _Stop(name),
     ['worktree', 'add', final branch] => _Worktree(branch),
+    ['decision', 'open', ...final flags] => _Open.parse(flags),
+    ['decision', 'show', final id] => _Show(id),
+    ['decision', 'show', final id, '--version', final version] => _Show.parse(
+      id,
+      version,
+    ),
+    ['decision', 'list', '--open'] => const _ListOpen(),
+    ['decision', 'find', ...final words] when words.isNotEmpty => _Find(
+      words.join(' '),
+    ),
     _ => null,
   };
 }
@@ -181,4 +238,75 @@ final class _Worktree extends _Call {
   const _Worktree(this.branch);
 
   final String branch;
+}
+
+final class _Open extends _Call {
+  const _Open(this.topic, this.kind, {required this.waits, this.goesOnWith});
+
+  final String topic;
+  final DecisionKind kind;
+  final bool waits;
+  final String? goesOnWith;
+
+  /// The call of [flags], or null for a flag that's unknown, given twice
+  /// or missing its value, no --topic, or both --several and --check. The
+  /// server refuses what the flags mean together.
+  static _Open? parse(List<String> flags) {
+    String? topic;
+    String? goesOnWith;
+    final switches = <String>{};
+    for (var i = 0; i < flags.length; i++) {
+      switch (flags[i]) {
+        case '--topic' when topic == null && i + 1 < flags.length:
+          topic = flags[++i];
+        case '--goes-on-with' when goesOnWith == null && i + 1 < flags.length:
+          goesOnWith = flags[++i];
+        case '--waits' || '--several' || '--check':
+          if (!switches.add(flags[i])) return null;
+        default:
+          return null;
+      }
+    }
+    if (topic == null) return null;
+    final kind = switch ((
+      switches.contains('--several'),
+      switches.contains('--check'),
+    )) {
+      (true, true) => null,
+      (true, false) => DecisionKind.several,
+      (false, true) => DecisionKind.check,
+      (false, false) => DecisionKind.one,
+    };
+    if (kind == null) return null;
+    return _Open(
+      topic,
+      kind,
+      waits: switches.contains('--waits'),
+      goesOnWith: goesOnWith,
+    );
+  }
+}
+
+final class _Show extends _Call {
+  const _Show(this.id, {this.version});
+
+  final String id;
+  final int? version;
+
+  /// The call, or null when [version] is no number from 1.
+  static _Show? parse(String id, String version) {
+    final number = int.tryParse(version);
+    if (number == null || number < 1) return null;
+    return _Show(id, version: number);
+  }
+}
+
+final class _ListOpen extends _Call {
+  const _ListOpen();
+}
+
+final class _Find extends _Call {
+  const _Find(this.text);
+
+  final String text;
 }

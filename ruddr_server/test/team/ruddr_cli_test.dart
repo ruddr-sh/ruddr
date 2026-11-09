@@ -11,9 +11,20 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
 
+/// Where the live app's window goes: options A, the recommendation, and B.
+const window =
+    "# Where does the live app's window go?\n"
+    "It's a frameless WebView2 with its own title bar and size presets.\n"
+    '## A. Docked, with Pop out {rec}\n'
+    'In the side panel, scaled to fit.\n'
+    '## B. Always its own window\n'
+    'Real size every time, snapped beside the app.';
+
 /// `ruddr_client/bin/ruddr.dart`, the agents' CLI (SPEC §20), against the
 /// server on the port it bound, with a fake hc core: each call carries the
 /// agent's RUDDR_TOKEN, prints one line, and exits 0, or 1 when refused.
+/// `decision show` prints a version back, and `decision list` a line per
+/// decision.
 void main() {
   final client = '${Directory.current.parent.path}/ruddr_client';
   late FakeHcCore core;
@@ -61,34 +72,35 @@ void main() {
     );
   }
 
+  /// Has the server launch Claude in a scratch folder of its own, so in a
+  /// project of its own, and returns the token its agent got.
+  Future<String> launchedToken() async {
+    final folder = await Directory.systemTemp.createTemp('work.');
+    addTearDown(() => folder.delete(recursive: true));
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    final request = await http.post('127.0.0.1', server.port, '/agents/launch');
+    request.headers.contentType = ContentType.json;
+    request.write(
+      jsonEncode({
+        'request': {'kind': 'claude', 'cwd': folder.path},
+      }),
+    );
+    final response = await request.close();
+    final body = await response.transform(utf8.decoder).join();
+    if (response.statusCode != HttpStatus.ok) {
+      throw StateError('The launch answered ${response.statusCode}: $body');
+    }
+    return ((core.calls.lastWhere((call) => call.$1 == 'terminal.run').$2['env']
+            as Map)['RUDDR_TOKEN'])
+        as String;
+  }
+
   group('Given a chat the server launched, and the token its agent got,', () {
     late String token;
 
     setUpAll(() async {
-      final folder = await Directory.systemTemp.createTemp('work.');
-      addTearDown(() => folder.delete(recursive: true));
-      final http = HttpClient();
-      addTearDown(() => http.close(force: true));
-      final request = await http.post(
-        '127.0.0.1',
-        server.port,
-        '/agents/launch',
-      );
-      request.headers.contentType = ContentType.json;
-      request.write(
-        jsonEncode({
-          'request': {'kind': 'claude', 'cwd': folder.path},
-        }),
-      );
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
-      if (response.statusCode != HttpStatus.ok) {
-        throw StateError('The launch answered ${response.statusCode}: $body');
-      }
-      token =
-          ((core.calls.lastWhere((call) => call.$1 == 'terminal.run').$2['env']
-                  as Map)['RUDDR_TOKEN'])
-              as String;
+      token = await launchedToken();
     });
 
     group('when its agent lists its team,', () {
@@ -144,6 +156,187 @@ void main() {
                 'agent the app started can call\n',
             1,
           ),
+        );
+      },
+    );
+  });
+
+  group('Given a chat the server launched, and the token its agent got,', () {
+    late String token;
+
+    setUpAll(() async {
+      token = await launchedToken();
+    });
+
+    group(
+      'when its agent opens "Where does the live app\'s window go?" in topic shell, waiting, its Markdown piped in,',
+      () {
+        late ProcessResult opened;
+
+        setUpAll(() async {
+          opened = await ruddr(
+            ['decision', 'open', '--topic', 'shell', '--waits'],
+            token: token,
+            input: '$window\n',
+          );
+        });
+
+        test('then it prints "shell/p1 · waiting · v1".', () {
+          expect(
+            opened.stdout,
+            'shell/p1 · waiting · v1\n',
+            reason: '${opened.stderr}',
+          );
+        });
+
+        test('then it exits 0.', () {
+          expect(opened.exitCode, 0);
+        });
+      },
+    );
+  });
+
+  group(
+    'Given a chat the server launched, with shell/p1 "Where does the live app\'s window go?" open, waiting,',
+    () {
+      late String token;
+
+      setUpAll(() async {
+        token = await launchedToken();
+        final opened = await ruddr(
+          ['decision', 'open', '--topic', 'shell', '--waits'],
+          token: token,
+          input: '$window\n',
+        );
+        if (opened.exitCode != 0) throw StateError('${opened.stdout}');
+      });
+
+      test(
+        'when its agent shows shell/p1 at version 1, '
+        'then it prints its id, state and version, then the Markdown as sent, and exits 0.',
+        () async {
+          final shown = await ruddr([
+            'decision',
+            'show',
+            'shell/p1',
+            '--version',
+            '1',
+          ], token: token);
+
+          expect(
+            (shown.stdout, shown.exitCode),
+            ('shell/p1 · waiting · v1\n$window\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent lists the open decisions, '
+        'then it prints shell/p1\'s line, and exits 0.',
+        () async {
+          final listed = await ruddr([
+            'decision',
+            'list',
+            '--open',
+          ], token: token);
+
+          expect(
+            (listed.stdout, listed.exitCode),
+            (
+              "shell/p1 · waiting · Where does the live app's window go?\n",
+              0,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its agent finds "pop out", '
+        'then it prints shell/p1, and exits 0.',
+        () async {
+          final found = await ruddr([
+            'decision',
+            'find',
+            'pop',
+            'out',
+          ], token: token);
+
+          expect((found.stdout, found.exitCode), ('shell/p1\n', 0));
+        },
+      );
+
+      test(
+        'when its agent shows shell/p1 at version 2, '
+        'then it prints that it is not found, and exits 1.',
+        () async {
+          final shown = await ruddr([
+            'decision',
+            'show',
+            'shell/p1',
+            '--version',
+            '2',
+          ], token: token);
+
+          expect(
+            (shown.stdout, shown.exitCode),
+            (
+              'refused: shell/p1 has no v2\n',
+              1,
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group('Given a chat the server launched, and the token its agent got,', () {
+    late String token;
+
+    setUpAll(() async {
+      token = await launchedToken();
+    });
+
+    test(
+      'when its agent opens one in topic "Shell", '
+      'then it prints the refusal, and exits 1.',
+      () async {
+        final opened = await ruddr(
+          ['decision', 'open', '--topic', 'Shell', '--waits'],
+          token: token,
+          input: '$window\n',
+        );
+
+        expect(
+          (opened.stdout, opened.exitCode),
+          (
+            'refused: topic "Shell": a topic is lowercase letters, digits and '
+                '-\n',
+            1,
+          ),
+        );
+      },
+    );
+
+    test(
+      'when its agent opens one with both --several and --check, '
+      'then it prints its usage, and exits 2.',
+      () async {
+        final opened = await ruddr(
+          [
+            'decision',
+            'open',
+            '--topic',
+            'shell',
+            '--several',
+            '--check',
+          ],
+          token: token,
+          input: '$window\n',
+        );
+
+        expect(
+          (opened.exitCode, (opened.stderr as String).startsWith('Usage:')),
+          (2, true),
         );
       },
     );

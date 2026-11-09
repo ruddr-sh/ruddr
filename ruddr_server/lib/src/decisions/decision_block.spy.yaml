@@ -1,0 +1,17 @@
+### One block of a decision's version (decisions.md, Blocks): its question,
+### its context, or one of its options.
+class: DecisionBlock
+fields:
+  ### `q`, `ctx`, or the option's letter (`A`) or, with several choices,
+  ### its number (`1`).
+  id: String
+  ### An option's title, its heading after the letter or number; null for
+  ### `q` and `ctx`.
+  title: String?
+  ### `q`: the question, its `#` line; `ctx`: the Markdown up to the first
+  ### option; an option: the Markdown under its heading. Empty when there's
+  ### none.
+  text: String
+  ### Whether an option is the recommendation, `{rec}` on its heading:
+  ### shown as a tag, never preselected.
+  recommended: bool

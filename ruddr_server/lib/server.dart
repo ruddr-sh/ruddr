@@ -12,6 +12,7 @@ import 'src/chats/claude_windows.dart';
 import 'src/chats/compactions.dart';
 import 'src/chats/history_expiry.dart';
 import 'src/chats/pauses.dart';
+import 'src/decisions/decision_service.dart';
 import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
@@ -84,6 +85,13 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('agents: $message'),
   );
   final team = RuddrServices.team = TeamService(agents: agents);
+  // In the data directory, beside the roles: the service's own folder, or
+  // the checkout's for a development run (README).
+  final decisions = RuddrServices.decisions = DecisionService(
+    directory: pod.serverDirectory.path,
+    withSession: withSession,
+    team: team,
+  );
   final compactions = CompactionLog(withSession: withSession);
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
@@ -145,6 +153,7 @@ Future<Serverpod> run(List<String> args) async {
   await compactions.start();
   // Before the chats load: one from before projects gets its own then.
   await projects.start();
+  await decisions.start();
   await agents.start();
   chatList.start();
   compactor.start();

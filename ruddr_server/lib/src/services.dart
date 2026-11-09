@@ -4,6 +4,7 @@ import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
 import 'chats/pauses.dart';
+import 'decisions/decision_service.dart';
 import 'projects/project_service.dart';
 import 'roles/roles.dart';
 import 'team/team_service.dart';
@@ -95,4 +96,12 @@ abstract final class RuddrServices {
       _projects ?? (throw StateError('the projects are not set up'));
 
   static set projects(ProjectService? projects) => _projects = projects;
+
+  static DecisionService? _decisions;
+
+  /// The decisions (§25). Throws [StateError] before `run` set them up.
+  static DecisionService get decisions =>
+      _decisions ?? (throw StateError('the decisions are not set up'));
+
+  static set decisions(DecisionService? decisions) => _decisions = decisions;
 }

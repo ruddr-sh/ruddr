@@ -53,6 +53,13 @@ import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
+import 'decisions/decision.dart' as _ismbzuvx;
+import 'decisions/decision_block.dart' as _idadqy53;
+import 'decisions/decision_event.dart' as _ivrwypui;
+import 'decisions/decision_event_kind.dart' as _ibfjdagy;
+import 'decisions/decision_kind.dart' as _i5b3eafs;
+import 'decisions/decision_state.dart' as _i5pq6poa;
+import 'decisions/decision_version.dart' as _iirggyxv;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_view.dart' as _ihroa95k;
 import 'projects/project.dart' as _il77500d;
@@ -97,6 +104,13 @@ export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
+export 'decisions/decision.dart';
+export 'decisions/decision_block.dart';
+export 'decisions/decision_event.dart';
+export 'decisions/decision_event_kind.dart';
+export 'decisions/decision_kind.dart';
+export 'decisions/decision_state.dart';
+export 'decisions/decision_version.dart';
 export 'projects/note.dart';
 export 'projects/note_view.dart';
 export 'projects/project.dart';
@@ -155,6 +169,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind>,
           _is.getType<_id8excqf.ChatListRow>,
           _is.getType<_iyntk669.Compaction>,
+          _is.getType<_ismbzuvx.Decision>,
+          _is.getType<_idadqy53.DecisionBlock>,
+          _is.getType<_ivrwypui.DecisionEvent>,
+          _is.getType<_ibfjdagy.DecisionEventKind>,
+          _is.getType<_i5b3eafs.DecisionKind>,
+          _is.getType<_i5pq6poa.DecisionState>,
+          _is.getType<_iirggyxv.DecisionVersion>,
           _is.getType<_iiahb00e.Note>,
           _is.getType<_ihroa95k.NoteView>,
           _is.getType<_il77500d.Project>,
@@ -199,6 +220,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind?>,
           _is.getType<_id8excqf.ChatListRow?>,
           _is.getType<_iyntk669.Compaction?>,
+          _is.getType<_ismbzuvx.Decision?>,
+          _is.getType<_idadqy53.DecisionBlock?>,
+          _is.getType<_ivrwypui.DecisionEvent?>,
+          _is.getType<_ibfjdagy.DecisionEventKind?>,
+          _is.getType<_i5b3eafs.DecisionKind?>,
+          _is.getType<_i5pq6poa.DecisionState?>,
+          _is.getType<_iirggyxv.DecisionVersion?>,
           _is.getType<_iiahb00e.Note?>,
           _is.getType<_ihroa95k.NoteView?>,
           _is.getType<_il77500d.Project?>,
@@ -226,6 +254,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_id8excqf.ChatListRow>?>,
           _is.getType<List<_i6x84fa7.TeamMember>>,
           _is.getType<List<_i6x84fa7.TeamMember>?>,
+          _is.getType<List<_ismbzuvx.Decision>>,
+          _is.getType<List<_ismbzuvx.Decision>?>,
+          _is.getType<List<_idadqy53.DecisionBlock>>,
           _is.getType<List<_ik125d1d.AgentSession>>,
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
@@ -265,6 +296,13 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatListEventKind',
           'ChatListRow',
           'Compaction',
+          'Decision',
+          'DecisionBlock',
+          'DecisionEvent',
+          'DecisionEventKind',
+          'DecisionKind',
+          'DecisionState',
+          'DecisionVersion',
           'Note',
           'NoteView',
           'Project',
@@ -673,6 +711,100 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'decision',
+      dartName: 'Decision',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'projectId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'topic',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'code',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'state',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:DecisionState',
+        ),
+        _isp.ColumnDefinition(
+          name: 'kind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:DecisionKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'latestVersion',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'goesOnWith',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'folder',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'decision_code_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'projectId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'topic',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'code',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'held_message',
       dartName: 'HeldMessage',
       schema: 'public',
@@ -1045,6 +1177,27 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
     }
+    if (t == _ismbzuvx.Decision) {
+      return _ismbzuvx.Decision.fromJson(data) as T;
+    }
+    if (t == _idadqy53.DecisionBlock) {
+      return _idadqy53.DecisionBlock.fromJson(data) as T;
+    }
+    if (t == _ivrwypui.DecisionEvent) {
+      return _ivrwypui.DecisionEvent.fromJson(data) as T;
+    }
+    if (t == _ibfjdagy.DecisionEventKind) {
+      return _ibfjdagy.DecisionEventKind.fromJson(data) as T;
+    }
+    if (t == _i5b3eafs.DecisionKind) {
+      return _i5b3eafs.DecisionKind.fromJson(data) as T;
+    }
+    if (t == _i5pq6poa.DecisionState) {
+      return _i5pq6poa.DecisionState.fromJson(data) as T;
+    }
+    if (t == _iirggyxv.DecisionVersion) {
+      return _iirggyxv.DecisionVersion.fromJson(data) as T;
+    }
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
     }
@@ -1190,6 +1343,32 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_ismbzuvx.Decision?>()) {
+      return (data != null ? _ismbzuvx.Decision.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_idadqy53.DecisionBlock?>()) {
+      return (data != null ? _idadqy53.DecisionBlock.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ivrwypui.DecisionEvent?>()) {
+      return (data != null ? _ivrwypui.DecisionEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ibfjdagy.DecisionEventKind?>()) {
+      return (data != null ? _ibfjdagy.DecisionEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i5b3eafs.DecisionKind?>()) {
+      return (data != null ? _i5b3eafs.DecisionKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i5pq6poa.DecisionState?>()) {
+      return (data != null ? _i5pq6poa.DecisionState.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iirggyxv.DecisionVersion?>()) {
+      return (data != null ? _iirggyxv.DecisionVersion.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_iiahb00e.Note?>()) {
       return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
     }
@@ -1326,6 +1505,26 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_ismbzuvx.Decision>) {
+      return (data as List)
+              .map((e) => deserialize<_ismbzuvx.Decision>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_ismbzuvx.Decision>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ismbzuvx.Decision>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_idadqy53.DecisionBlock>) {
+      return (data as List)
+              .map((e) => deserialize<_idadqy53.DecisionBlock>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ik125d1d.AgentSession>) {
       return (data as List)
               .map((e) => deserialize<_ik125d1d.AgentSession>(e))
@@ -1402,6 +1601,13 @@ class Protocol extends _is.DatabaseSerializationManager
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
       _iyntk669.Compaction => 'Compaction',
+      _ismbzuvx.Decision => 'Decision',
+      _idadqy53.DecisionBlock => 'DecisionBlock',
+      _ivrwypui.DecisionEvent => 'DecisionEvent',
+      _ibfjdagy.DecisionEventKind => 'DecisionEventKind',
+      _i5b3eafs.DecisionKind => 'DecisionKind',
+      _i5pq6poa.DecisionState => 'DecisionState',
+      _iirggyxv.DecisionVersion => 'DecisionVersion',
       _iiahb00e.Note => 'Note',
       _ihroa95k.NoteView => 'NoteView',
       _il77500d.Project => 'Project',
@@ -1491,6 +1697,20 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatListRow';
       case _iyntk669.Compaction():
         return 'Compaction';
+      case _ismbzuvx.Decision():
+        return 'Decision';
+      case _idadqy53.DecisionBlock():
+        return 'DecisionBlock';
+      case _ivrwypui.DecisionEvent():
+        return 'DecisionEvent';
+      case _ibfjdagy.DecisionEventKind():
+        return 'DecisionEventKind';
+      case _i5b3eafs.DecisionKind():
+        return 'DecisionKind';
+      case _i5pq6poa.DecisionState():
+        return 'DecisionState';
+      case _iirggyxv.DecisionVersion():
+        return 'DecisionVersion';
       case _iiahb00e.Note():
         return 'Note';
       case _ihroa95k.NoteView():
@@ -1624,6 +1844,27 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);
     }
+    if (dataClassName == 'Decision') {
+      return deserialize<_ismbzuvx.Decision>(data['data']);
+    }
+    if (dataClassName == 'DecisionBlock') {
+      return deserialize<_idadqy53.DecisionBlock>(data['data']);
+    }
+    if (dataClassName == 'DecisionEvent') {
+      return deserialize<_ivrwypui.DecisionEvent>(data['data']);
+    }
+    if (dataClassName == 'DecisionEventKind') {
+      return deserialize<_ibfjdagy.DecisionEventKind>(data['data']);
+    }
+    if (dataClassName == 'DecisionKind') {
+      return deserialize<_i5b3eafs.DecisionKind>(data['data']);
+    }
+    if (dataClassName == 'DecisionState') {
+      return deserialize<_i5pq6poa.DecisionState>(data['data']);
+    }
+    if (dataClassName == 'DecisionVersion') {
+      return deserialize<_iirggyxv.DecisionVersion>(data['data']);
+    }
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);
     }
@@ -1689,6 +1930,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i9taiusw.Chat.t;
       case _iyntk669.Compaction:
         return _iyntk669.Compaction.t;
+      case _ismbzuvx.Decision:
+        return _ismbzuvx.Decision.t;
       case _iiahb00e.Note:
         return _iiahb00e.Note.t;
       case _il77500d.Project:

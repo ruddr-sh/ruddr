@@ -1,0 +1,11 @@
+### Where a decision stands (decisions.md; shell.md, Needs you is what
+### blocks).
+enum: DecisionState
+serialized: byName
+default: unknown
+values:
+  ### Its agent waits for your answer: it sits in Needs you.
+  - waiting
+  ### Its agent goes on meanwhile: it sits under Not blocking.
+  - notBlocking
+  - unknown

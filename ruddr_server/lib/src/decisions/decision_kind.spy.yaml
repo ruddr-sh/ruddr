@@ -1,0 +1,12 @@
+### How a decision is answered (decisions.md, The CLI; quiet.md, A check).
+enum: DecisionKind
+serialized: byName
+default: unknown
+values:
+  ### One option, of those lettered A, B…
+  - one
+  ### Any of the options, numbered 1, 2… (`--several`).
+  - several
+  ### A check: its one answer is Done, and it has no options (`--check`).
+  - check
+  - unknown

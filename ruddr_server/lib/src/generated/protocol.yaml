@@ -23,6 +23,13 @@ chats:
   - rename:
   - compact:
   - setAutoCompact:
+decisions:
+  - open:
+  - show:
+  - listOpen:
+  - find:
+  - watch:
+  - get:
 notes:
   - list:
   - save:

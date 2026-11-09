@@ -1,0 +1,8 @@
+### What a decision event tells.
+enum: DecisionEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - unknown

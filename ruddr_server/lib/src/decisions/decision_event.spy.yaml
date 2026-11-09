@@ -1,0 +1,9 @@
+### The decisions' stream's one envelope (SPEC §12.1; decisions.watch): a
+### snapshot of the pointer rows first, then each change.
+class: DecisionEvent
+fields:
+  kind: DecisionEventKind
+  ### snapshot: every decision's row, in the order they were opened.
+  decisions: List<Decision>?
+  ### changed: the row as it is now, a new one included.
+  decision: Decision?

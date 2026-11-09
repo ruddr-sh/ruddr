@@ -237,6 +237,11 @@ final class TeamService {
     return inTeam ? printed : null;
   }
 
+  /// The caller of another verb of the agents' CLI, such as `ruddr
+  /// decision`, as this team's own calls find it ([_caller]). Throws
+  /// [AgentException] `unauthorized` for a [token] of no live chat.
+  Future<Chat> callerOf(String token) async => (await _caller(token)).chat;
+
   /// The chat one of whose launches [token] was given to, while its agent
   /// is live, and that agent: an ended chat's agent never runs, so its
   /// tokens work no more (§20).

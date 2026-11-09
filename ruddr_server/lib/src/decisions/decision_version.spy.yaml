@@ -1,0 +1,12 @@
+### One version of a decision, as the app shows it (decisions.get).
+class: DecisionVersion
+fields:
+  ### The decision's row (Decision.id).
+  decisionId: int
+  ### Its number: 1 as opened, one more each patch.
+  version: int
+  ### Its blocks in order: `q`, `ctx`, then the options.
+  blocks: List<DecisionBlock>
+  ### The decision's captures' file names, as
+  ### `<option>.<state>.<width>.<theme>.png`, in name order.
+  captures: List<String>
