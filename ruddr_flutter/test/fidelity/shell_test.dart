@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -56,6 +57,33 @@ Future<void> scrollSearchUp(
   backend.write(ChatState.search.id, [arriving]);
   await deliver(tester);
   await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// Drags the mouse across [words] in the open chat's thread, selecting them,
+/// and leaves it resting over them, as the page draws the hover state.
+Future<void> selectWords(WidgetTester tester, String words) async {
+  final range = find.textRange
+      .ofSubstring(words, descendentOf: find.byType(ThreadView))
+      .evaluate()
+      .single;
+  final paragraph = range.renderObject;
+  final boxes = paragraph.getBoxesForSelection(
+    TextSelection(
+      baseOffset: range.textRange.start,
+      extentOffset: range.textRange.end,
+    ),
+  );
+  final from = paragraph.localToGlobal(boxes.first.toRect().centerLeft);
+  final to = paragraph.localToGlobal(boxes.last.toRect().centerRight);
+  final mouse = await tester.startGesture(
+    from + const Offset(1, 0),
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pump();
+  await mouse.moveTo(to - const Offset(1, 0));
+  await tester.pump();
+  await mouse.up();
   await tester.pump();
 }
 
@@ -228,6 +256,54 @@ void main() {
     await tester.pump(motionLimit);
 
     final size = await captureWindow(tester, 'formatted.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the hover drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: FormattedState.thread},
+      ),
+      frame: FakeFrame(),
+    );
+    await showChat(tester, ChatState.search.id);
+    // A few of the agent's words selected, the pointer resting over them.
+    await selectWords(tester, 'stand in for recent searches.');
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'hover.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the hover drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: FormattedState.thread},
+      ),
+      frame: FakeFrame(),
+    );
+    await showChat(tester, ChatState.search.id);
+    // A few of the agent's words selected, the pointer resting over them.
+    await selectWords(tester, 'stand in for recent searches.');
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'hover.dark');
 
     expect(size, desktopDrawing);
   });

@@ -130,6 +130,16 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-copy`: Copy, a sheet over another.
+  static const copy = GlyphData([
+    RectMark(5.5, 5.5, 8, 8, radius: 1.6, stroke: 1.35),
+    PathMark(
+      'M10.5 3.6v-.2a1.4 1.4 0 0 0-1.4-1.4H3.9a1.4 1.4 0 0 0-1.4 1.4v5.2'
+      'a1.4 1.4 0 0 0 1.4 1.4h.2',
+      stroke: 1.35,
+    ),
+  ]);
+
   /// `#i-chevd`: what opens downward.
   static const chevronDown = GlyphData([
     PathMark(

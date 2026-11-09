@@ -17,6 +17,7 @@ import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/selection_lines.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
@@ -24,6 +25,7 @@ import 'compaction_marker.dart';
 import 'composer.dart';
 import 'info_run.dart';
 import 'jump_button.dart';
+import 'message_frame.dart';
 import 'message_text.dart';
 import 'pause.dart';
 import 'queue_link.dart';
@@ -401,7 +403,15 @@ class ThreadView extends HookConsumerWidget {
     return Stack(
       fit: StackFit.passthrough,
       clipBehavior: Clip.none,
-      children: [view, jumps],
+      children: [
+        // Its text selectable throughout, as a page's is (chat.md, *Hover and
+        // copy*), in the page's selection (`--accent-soft`).
+        DefaultSelectionStyle.merge(
+          selectionColor: Palette.of(context).accentSoft,
+          child: SelectionArea(child: view),
+        ),
+        jumps,
+      ],
     );
   }
 }
@@ -574,7 +584,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return SizeTransition(
+    final piece = SizeTransition(
       sizeFactor: _opening,
       // In the thread it keeps its foot as it opens or folds, so what it
       // shows stays where it is while what's above glides (motion.md).
@@ -625,6 +635,20 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           ),
         },
       ),
+    );
+    // What it holds of a selection is copied apart from the next piece's,
+    // and a message's Copy and mark are drawn past the piece's edges.
+    return SelectionLines(
+      child: switch (widget.entry) {
+        final Bubble bubble => MessageFrame(
+          text: [
+            for (final block in bubble.blocks) _textOf(block),
+          ].join('\n\n'),
+          ring: bubble.yours ? _yourCorners : null,
+          child: piece,
+        ),
+        _ => piece,
+      },
     );
   }
 }
@@ -708,10 +732,7 @@ class _BubbleViewState extends State<BubbleView> {
       for (final (index, block) in bubble.blocks.indexed)
         _Paragraph(
           key: ValueKey(block.id),
-          text: switch (block) {
-            YourMessage(:final text) || AgentMessage(:final text) => text,
-            _ => '',
-          },
+          text: _textOf(block),
           // As far apart as a block's own paragraphs.
           gap: index == 0 ? 0 : MessageText.blockGap,
           onPage: !yours,
@@ -729,26 +750,28 @@ class _BubbleViewState extends State<BubbleView> {
       ),
     );
     final who = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    return LayoutBuilder(
+    final frame = MessageFrame.of(context);
+    final time = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Text(stampLabel(bubble.blocks.first.at, widget.now), style: who),
+    );
+    final message = LayoutBuilder(
       builder: (context, constraints) => Column(
         crossAxisAlignment: yours
             ? CrossAxisAlignment.end
             : CrossAxisAlignment.start,
         children: [
-          // The time it came over it, yours as the agent's, at its edge. The
-          // agent's role comes with step 2; until then, its time alone.
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: LineBox(
-              fontSize: FontSizes.xs,
-              alignment: yours
-                  ? AlignmentDirectional.centerEnd
-                  : AlignmentDirectional.centerStart,
-              child: Text(
-                stampLabel(bubble.blocks.first.at, widget.now),
-                style: who,
-              ),
-            ),
+          // The time it came over it, yours as the agent's, at its edge, and
+          // its Copy beside it (the chat page's `.who`). The agent's role
+          // comes with step 2; until then, its time alone.
+          LineBox(
+            fontSize: FontSizes.xs,
+            alignment: yours
+                ? AlignmentDirectional.centerEnd
+                : AlignmentDirectional.centerStart,
+            child: frame == null
+                ? time
+                : CompositedTransformTarget(link: frame.time, child: time),
           ),
           const SizedBox(height: 3),
           ConstrainedBox(
@@ -776,6 +799,7 @@ class _BubbleViewState extends State<BubbleView> {
                 key: _drawn,
                 child: yours
                     ? DecoratedBox(
+                        key: frame?.marks,
                         decoration: BoxDecoration(
                           color: palette.me,
                           borderRadius: _yourCorners,
@@ -792,6 +816,7 @@ class _BubbleViewState extends State<BubbleView> {
                     // On the page, with no ground: the chat page's
                     // `.msg.agent .bubble`, its room at the sides alone.
                     : Padding(
+                        key: frame?.marks,
                         padding: const EdgeInsets.symmetric(horizontal: 2),
                         child: words,
                       ),
@@ -802,6 +827,26 @@ class _BubbleViewState extends State<BubbleView> {
             child: queued ? widget.heldLine ?? _queuedLine(palette, who) : null,
           ),
         ],
+      ),
+    );
+    if (frame == null) return message;
+    // The message's whole row, as the page's `.msg` is, which the pointer
+    // hovers on the desktop and a tap marks on the phone, and outside which
+    // a tap puts the mark away.
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return MouseRegion(
+      onEnter: (_) => frame.hover(true),
+      onExit: (_) => frame.hover(false),
+      child: TapRegion(
+        groupId: frame,
+        enabled: frame.marked,
+        onTapOutside: frame.downOutside,
+        onTapUpOutside: frame.upOutside,
+        child: GestureDetector(
+          behavior: phone ? HitTestBehavior.opaque : null,
+          onTap: phone ? frame.tap : null,
+          child: message,
+        ),
       ),
     );
   }
@@ -848,6 +893,12 @@ class _BubbleViewState extends State<BubbleView> {
 /// How much of a message waiting in the agent's queue shows, its ground and
 /// words alike: app.css's `.pending .bubble`.
 const _queuedDim = .45;
+
+/// The text of a message's [block], as written.
+String _textOf(ThreadItem block) => switch (block) {
+  YourMessage(:final text) || AgentMessage(:final text) => text,
+  _ => '',
+};
 
 /// Your bubble's corners, its tail at the foot of your side (app.css's
 /// `.msg.me .bubble`).

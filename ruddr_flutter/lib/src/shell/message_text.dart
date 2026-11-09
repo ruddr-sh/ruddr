@@ -11,7 +11,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/selection_lines.dart';
 import '../widgets/whole_pixels.dart';
+import 'copy_button.dart';
 
 /// What a message's Markdown parses to, which a bubble draws (shell.md,
 /// *Formatted messages*): GitHub's flavour of Markdown, its HTML kept as
@@ -52,11 +54,14 @@ LaunchMode linkMode(TargetPlatform platform) => switch (platform) {
 /// than the bubble. A link to the web opens; an image shows its words,
 /// fetching nothing; a line break is one, as you typed it.
 ///
+/// A code block has its own Copy inside its top right corner, for its code
+/// alone, with room on its right for it; it shows with its message's Copy
+/// (chat.md, *Hover and copy*).
+///
 /// [onPage], as the agent's words are drawn, with no bubble (chat.md, *The
 /// agent writes on the page*): each block is as wide as what it holds, up to
-/// the room it has, and a code block or a table stands on the surface ground,
-/// the code block with room on its right for its Copy (the chat page's
-/// `.b-c` rules).
+/// the room it has, and a code block or a table stands on the surface ground
+/// (the chat page's `.b-c` rules).
 class MessageText extends ConsumerStatefulWidget {
   const MessageText(this.text, {super.key, this.onPage = false});
 
@@ -141,11 +146,14 @@ class _MessageTextState extends ConsumerState<MessageText>
           blocks.add(const SizedBox(height: MessageText.blockGap));
         }
         blocks.add(switch (tag) {
-          // On the page, as wide as what it holds, out to a whole pixel, so
-          // its edge draws crisp.
-          'pre' when onPage => WholePixelWidth(child: block),
-          'table' when onPage => WholePixelWidth(
-            child: _onSurface(block, palette),
+          'pre' => _codeBlock(block, node.textContent, palette),
+          // Its lines whole, scrolling sideways when it is wider than the
+          // room it has.
+          'table' => _onPageWhole(
+            _onSurface(
+              _SideScroll(child: SelectionLines(child: block)),
+              palette,
+            ),
           ),
           _ => block,
         });
@@ -154,16 +162,53 @@ class _MessageTextState extends ConsumerState<MessageText>
     return blocks;
   }
 
-  /// A table on the page, on the surface ground with its corners rounded and
-  /// room inside it (the chat page's `.b-c .msg.agent .bubble table`).
-  Widget _onSurface(Widget table, Palette palette) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(8),
+  /// [block] on the page as wide as what it holds, out to a whole pixel, so
+  /// its edge draws crisp; in a bubble, as wide as the bubble.
+  Widget _onPageWhole(Widget block) =>
+      widget.onPage ? WholePixelWidth(child: block) : block;
+
+  /// A code block with its own Copy inside its top right corner, for its
+  /// [code] alone, without the line break that ends it. Its Copy stands on
+  /// the block's ground, so that a line running under it passes under that.
+  Widget _codeBlock(Widget block, String code, Palette palette) => _onPageWhole(
+    Stack(
+      fit: StackFit.passthrough,
+      children: [
+        block,
+        Positioned(
+          top: _copyInset,
+          right: _copyInset,
+          child: _CodeCopy(
+            code.replaceFirst(RegExp(r'\n$'), ''),
+            ground: _codeGround(palette),
+          ),
+        ),
+      ],
     ),
-    child: table,
   );
+
+  /// How far a code block's Copy sits inside its corner (the chat page's
+  /// `.bubble pre > .cpy`).
+  static const _copyInset = 4.0;
+
+  /// A code block's ground: the surface on the page, and the page in your
+  /// bubble.
+  Color _codeGround(Palette palette) =>
+      widget.onPage ? palette.surface : palette.page;
+
+  /// A table on the page, on the surface ground with its corners rounded and
+  /// room inside it (the chat page's `.b-c .msg.agent .bubble table`); in a
+  /// bubble, as it is.
+  Widget _onSurface(Widget table, Palette palette) => !widget.onPage
+      ? table
+      : Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: table,
+        );
 
   /// app.css's `.bubble` rules for what Markdown draws, on [text], the
   /// bubble's type.
@@ -216,20 +261,24 @@ class _MessageTextState extends ConsumerState<MessageText>
       // Each row's line under it, which the cell's room under it makes
       // room for.
       tableBorder: TableBorder(horizontalInside: line, bottom: line),
-      tableColumnWidth: const IntrinsicColumnWidth(),
+      // Each column as wide as what it holds, as IntrinsicColumnWidth is,
+      // which the package would scroll itself; the table's own scroll
+      // (_SideScroll) keeps a selection across its cells apart.
+      tableColumnWidth: const MaxColumnWidth(
+        IntrinsicColumnWidth(),
+        IntrinsicColumnWidth(),
+      ),
       tableCellsPadding: cell,
       tableHeadCellsPadding: cell,
       blockquotePadding: const EdgeInsets.only(left: 10),
       blockquoteDecoration: BoxDecoration(
         border: Border(left: BorderSide(color: palette.line2, width: 2)),
       ),
-      // Its room inside, past the line around it; on the page, with room on
-      // its right for its Copy.
-      codeblockPadding: widget.onPage
-          ? const EdgeInsets.fromLTRB(9, 7, 35, 7)
-          : const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+      // Its room inside, past the line around it, with room on its right for
+      // its Copy.
+      codeblockPadding: const EdgeInsets.fromLTRB(9, 7, 35, 7),
       codeblockDecoration: BoxDecoration(
-        color: widget.onPage ? palette.surface : palette.page,
+        color: _codeGround(palette),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: palette.line),
       ),
@@ -421,8 +470,10 @@ class _CodeSpan extends MarkdownElementBuilder {
       ),
     );
     if (element.attributes['href'] case final link?) {
-      box = MouseRegion(
-        cursor: SystemMouseCursors.click,
+      // The click cursor in place of the selection's I-beam, which the
+      // words would show under it.
+      box = DefaultSelectionStyle.merge(
+        mouseCursor: SystemMouseCursors.click,
         child: GestureDetector(onTap: () => open(Uri.parse(link)), child: box),
       );
     }
@@ -438,4 +489,54 @@ class _CodeSpan extends MarkdownElementBuilder {
       ),
     );
   }
+}
+
+/// A code block's Copy, which shows with its message's, on the block's
+/// [ground].
+class _CodeCopy extends StatelessWidget {
+  const _CodeCopy(this.code, {required this.ground});
+
+  final String code;
+  final Color ground;
+
+  @override
+  Widget build(BuildContext context) => CopyButton(
+    text: code,
+    label: 'Copy the code',
+    shown: CopyShown.of(context),
+    ground: ground,
+  );
+}
+
+/// What scrolls sideways when it is wider than the room it has, as the
+/// package scrolls a table, which this stands for, so that a selection
+/// across its cells is copied apart: [SelectionLines] goes inside it, where
+/// the package's scroll would join them.
+class _SideScroll extends StatefulWidget {
+  const _SideScroll({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SideScroll> createState() => _SideScrollState();
+}
+
+class _SideScrollState extends State<_SideScroll> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: _scroll,
+    child: SingleChildScrollView(
+      controller: _scroll,
+      scrollDirection: Axis.horizontal,
+      child: widget.child,
+    ),
+  );
 }

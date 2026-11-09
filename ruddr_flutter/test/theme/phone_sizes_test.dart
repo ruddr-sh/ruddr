@@ -51,7 +51,9 @@ final cardGround = find.descendant(
 
 /// The type size of the first word [text] draws.
 double sizeOf(WidgetTester tester, Finder text) {
-  final paragraph = tester.renderObject<RenderParagraph>(text);
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(of: text, matching: find.byType(RichText), matchRoot: true),
+  );
   TextStyle? style;
   InlineSpan span = paragraph.text;
   while (true) {

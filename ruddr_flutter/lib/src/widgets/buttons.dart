@@ -172,23 +172,27 @@ class _ButtonState extends State<Button> {
                   ),
                   child: row,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.glyph case final glyph?) ...[
-                      Glyph(glyph, size: 14, color: ink),
-                      const SizedBox(width: 6),
-                    ],
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        fontSize: fontSize,
-                        fontWeight: FontWeight.w500,
-                        height: 1,
-                        color: ink,
+                // Its words are no part of a selection around it, such as
+                // the thread's.
+                child: SelectionContainer.disabled(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.glyph case final glyph?) ...[
+                        Glyph(glyph, size: 14, color: ink),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        widget.label,
+                        style: TextStyle(
+                          fontSize: fontSize,
+                          fontWeight: FontWeight.w500,
+                          height: 1,
+                          color: ink,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -33,7 +33,9 @@ Future<void> scrollSearchUp(
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
-  await tester.drag(find.byType(ThreadView), Offset(0, by));
+  // The thread moves once the drag wins over the message's tap and the
+  // selection's press under it: past the drag's first move, its slop.
+  await tester.drag(find.byType(ThreadView), Offset(0, by + kDragSlopDefault));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
@@ -223,6 +225,72 @@ void main() {
       await tester.pump(motionLimit);
 
       final size = await captureWindow(tester, 'formatted.dark');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    'Given the agent\'s message tapped in Search\'s formatted chat on the '
+    'phone in the light theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: FormattedState.thread},
+        ),
+      );
+      await tester.tap(rowOf('Search · Larch'));
+      // The working avatar loops; wait only for finite transitions.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      // The agent's message marked, its Copy beside its time.
+      await tester.tap(
+        find.text('It does, at both widths. What changed in B:'),
+      );
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      final size = await captureWindow(tester, 'tap.light');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    'Given the agent\'s message tapped in Search\'s formatted chat on the '
+    'phone in the dark theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: FormattedState.thread},
+        ),
+      );
+      await tester.tap(rowOf('Search · Larch'));
+      // The working avatar loops; wait only for finite transitions.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      // The agent's message marked, its Copy beside its time.
+      await tester.tap(
+        find.text('It does, at both widths. What changed in B:'),
+      );
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      final size = await captureWindow(tester, 'tap.dark');
 
       expect(size, phoneScreen);
     },
