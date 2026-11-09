@@ -318,7 +318,9 @@ def mail(role):
     if not coordinator:
         print('no coordinator on the roster; your mail stays in the file')
         return
-    result = hc('send', coordinator, f'{role} mail ({path.relative_to(ROOT)}):\n{text}', check=False)
+    # The mail's own first line leads: hc's wrapper names the sender, and the
+    # app shows that line as the mail's title (docs/features/chat.md).
+    result = hc('send', coordinator, text, check=False)
     if result.returncode:
         print(f'the coordinator did not take it ({(result.stderr or result.stdout).strip()}); '
               'your mail stays in the file, where its watch finds it')
