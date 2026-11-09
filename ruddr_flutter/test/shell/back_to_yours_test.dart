@@ -97,14 +97,54 @@ void main() {
     );
 
     testWidgets('when it opens, '
-        'then the button back to your previous message shows.', (tester) async {
+        'then the button back to your previous message stays hidden.', (
+      tester,
+    ) async {
       await pumpApp(tester, backend: backend);
 
       await showChat(tester, ChatState.search.id);
       await settle(tester);
 
+      expect(backShown(tester), 0);
+    });
+
+    testWidgets('when you scroll up, '
+        'then the button back to your previous message shows.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+
+      await scrollUp(tester, 100);
+
       expect(backShown(tester), 1);
     });
+
+    testWidgets('when you scroll up and back down to its end, '
+        'then the button back to your previous message fades away.', (
+      tester,
+    ) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+
+      await scrollUp(tester, 100);
+      await scrollUp(tester, -400);
+
+      expect(backShown(tester), 0);
+    });
+  });
+
+  group('Given Search open on three questions of yours, '
+      'each answered at more length than the view holds, '
+      'scrolled up a little from its end,', () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = FakeBackend(
+        chats: ChatState.atRest,
+        threads: {ChatState.search.id: answeredAtLength},
+      ),
+    );
 
     testWidgets('when you press the button back, '
         'then your last question lands just under the thread\'s fade.', (
@@ -113,6 +153,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
 
       await pressBack(tester);
 
@@ -129,6 +170,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
 
       await pressBack(tester);
       await pressBack(tester);
@@ -146,6 +188,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
 
       await tester.tap(backToYours);
       await tester.pump();
@@ -165,6 +208,7 @@ void main() {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.search.id);
         await settle(tester);
+        await scrollUp(tester, 100);
 
         await pressBack(tester);
         await pressBack(tester);
@@ -181,6 +225,7 @@ void main() {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.search.id);
         await settle(tester);
+        await scrollUp(tester, 100);
         final view = tester.getSize(find.byType(ThreadView)).height;
 
         await tester.tap(backToYours);
@@ -201,6 +246,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
 
       // The jump lands at the next frame, and the glide sets off at the one
       // after it.
@@ -226,6 +272,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
 
       // The jump lands at the next frame, and the glide sets off at the one
       // after it.
@@ -248,6 +295,7 @@ void main() {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.search.id);
         await settle(tester);
+        await scrollUp(tester, 100);
 
         await pressBack(tester);
 
@@ -268,6 +316,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
 
       await tester.tap(backToYours);
       await tester.pump();
@@ -279,16 +328,32 @@ void main() {
       expect(scrolledUp(tester), 0);
     });
 
-    testWidgets('when you scroll up, '
-        'then the button back stays where it was at the end.', (tester) async {
+    testWidgets('when you scroll further up, '
+        'then the button back stays where it was.', (tester) async {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
       await settle(tester);
-      final atTheEnd = tester.getRect(backToYours);
+      await scrollUp(tester, 100);
+      final before = tester.getRect(backToYours);
 
       await scrollUp(tester, 300);
 
-      expect(tester.getRect(backToYours), atTheEnd);
+      expect(tester.getRect(backToYours), before);
+    });
+
+    testWidgets('when you tap the button to the latest, '
+        'then within the limit the button back fades away.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+      await scrollUp(tester, 100);
+
+      await tester.tap(toTheLatest);
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(backShown(tester), 0);
     });
   });
 
@@ -303,12 +368,13 @@ void main() {
       ),
     );
 
-    /// Opens Search at its end, and presses the button back until your
-    /// first question lands.
+    /// Opens Search a little up from its end, and presses the button back
+    /// until your first question lands.
     Future<void> backToTheFirst(WidgetTester tester) async {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
       await pressBack(tester);
       await pressBack(tester);
       await pressBack(tester);
@@ -360,6 +426,7 @@ void main() {
       );
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
       await pressBack(tester);
       // Down until its top is above the view's, its foot still in it.
       await scrollUp(tester, -(threadFade + 40));
@@ -428,8 +495,9 @@ void main() {
   });
 
   group('Given reduced motion, '
-      'and Search open at the end of three questions of yours, '
-      'each answered at length,', () {
+      'and Search open on three questions of yours, '
+      'each answered at length, '
+      'scrolled up a little from its end,', () {
     late FakeBackend backend;
 
     setUp(
@@ -447,6 +515,7 @@ void main() {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.search.id);
         await settle(tester);
+        await scrollUp(tester, 100);
 
         await tester.tap(backToYours);
         await tester.pump();
@@ -465,6 +534,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
 
       await pressBack(tester);
 
@@ -474,8 +544,8 @@ void main() {
 
   testWidgets(
     'Given reduced motion, '
-    'and Search open at the end of its newest page, '
-    'your last question and its answer, '
+    'and Search open on its newest page, your last question and its answer, '
+    'scrolled up a little from its end, '
     'when you press the button back, '
     'then the button back shows for your second question on the page before.',
     (tester) async {
@@ -490,6 +560,7 @@ void main() {
       );
       await showChat(tester, ChatState.search.id);
       await settle(tester);
+      await scrollUp(tester, 100);
 
       await pressBack(tester);
 

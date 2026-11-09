@@ -216,6 +216,78 @@ void main() {
     expect(size, desktopDrawing);
   });
 
+  testWidgets(
+    'Given Search open at the end of its long thread, your first questions above the view, as the agent\'s message arrives, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchLongThread},
+      );
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      openChat(tester, ChatState.search.id);
+      // Design pages' agent works and its avatar never comes to rest, so the
+      // capture waits out the rest's motion instead.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      backend.write(ChatState.search.id, [
+        AgentMessage(
+          id: 'search-8',
+          at: DateTime(2026, 11, 6, 14, 31),
+          text: 'B is in, with the recent searches under the thumb.',
+        ),
+      ]);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'long-end.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Search open at the end of its long thread, your first questions above the view, as the agent\'s message arrives, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchLongThread},
+      );
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      openChat(tester, ChatState.search.id);
+      // Design pages' agent works and its avatar never comes to rest, so the
+      // capture waits out the rest's motion instead.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      backend.write(ChatState.search.id, [
+        AgentMessage(
+          id: 'search-8',
+          at: DateTime(2026, 11, 6, 14, 31),
+          text: 'B is in, with the recent searches under the thumb.',
+        ),
+      ]);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'long-end.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
   testWidgets('Given the formatted drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {

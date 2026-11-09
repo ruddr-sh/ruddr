@@ -385,10 +385,10 @@ class ThreadView extends HookConsumerWidget {
         : -1;
     // Scrolled up, a button waits just above the composer at its right edge
     // and brings you back to the latest (chat.md, *Scrolled up*). Above it,
-    // in a place of its own, which it keeps at the end too, where the
-    // latest's stays empty, a second one takes you back to your previous
-    // message once one of yours is above the view. Their shadows fall on the
-    // composer, as the chat draws the thread over it.
+    // in a place of its own, which it keeps while the latest's fades, a
+    // second one takes you back to your previous message once one of yours
+    // is above the view. At the end, neither shows. Their shadows fall on
+    // the composer, as the chat draws the thread over it.
     final jumps = Positioned(
       left: 0,
       right: 0,
@@ -402,14 +402,23 @@ class ThreadView extends HookConsumerWidget {
             children: [
               HookBuilder(
                 builder: (context) {
-                  final above = useListenableSelector(
-                    tops,
-                    () => yoursAbove() != null,
+                  // Only once the view has left the end, and not on the way
+                  // back to it, as the button to the latest, so that at the
+                  // end it never covers your bubbles (the owner,
+                  // 2026-11-09).
+                  final read = useMemoized(
+                    () => Listenable.merge([moved, tops]),
+                    [moved, tops],
                   );
+                  final back = useListenableSelector(
+                    read,
+                    () => !atEnd() && yoursAbove() != null,
+                  );
+                  final going = useValueListenable(heading);
                   return JumpButton(
                     glyph: Glyphs.chevronsUp,
                     label: 'Your previous message',
-                    shown: above,
+                    shown: back && !going,
                     onPressed: () => unawaited(toYourPrevious()),
                   );
                 },

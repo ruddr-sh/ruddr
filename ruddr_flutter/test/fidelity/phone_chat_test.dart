@@ -172,6 +172,76 @@ void main() {
   );
 
   testWidgets(
+    'Given Search\'s chat pushed on the phone at the end of its long thread, your first questions above the view, as the agent\'s message arrives, in the light theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      setWindowSize(tester, phoneScreen);
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchLongThread},
+      );
+      await pumpApp(tester, backend: backend);
+      await tester.tap(rowOf('Search · Larch'));
+      // The working avatar loops; wait only for finite transitions.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      backend.write(ChatState.search.id, [
+        AgentMessage(
+          id: 'search-8',
+          at: DateTime(2026, 11, 6, 14, 31),
+          text: 'B is in, with the recent searches under the thumb.',
+        ),
+      ]);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'phone-long-end.light');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s chat pushed on the phone at the end of its long thread, your first questions above the view, as the agent\'s message arrives, in the dark theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      setWindowSize(tester, phoneScreen);
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchLongThread},
+      );
+      await pumpApp(tester, backend: backend);
+      await tester.tap(rowOf('Search · Larch'));
+      // The working avatar loops; wait only for finite transitions.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      backend.write(ChatState.search.id, [
+        AgentMessage(
+          id: 'search-8',
+          at: DateTime(2026, 11, 6, 14, 31),
+          text: 'B is in, with the recent searches under the thumb.',
+        ),
+      ]);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'phone-long-end.dark');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
     'Given Search\'s formatted chat pushed on the phone in the light theme, '
     'when the screen is captured, '
     'then the capture is the size of the phone\'s screen.',
