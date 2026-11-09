@@ -2,20 +2,24 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart';
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
+import '../widgets/state_fade.dart';
 import 'empty_states.dart';
+import 'needs_you.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'window_frame.dart';
 
 /// The window's own title bar, as the page draws it: the app's mark, the open
 /// chat or the new one with its project, the app's name, and the window's
-/// buttons. Dragging
-/// it moves the window, and a double click maximizes or restores it.
+/// buttons. The mark's dot turns amber while Needs you holds anything, and
+/// takes the colour of its r again once Needs you is empty (brand.md).
+/// Dragging it moves the window, and a double click maximizes or restores it.
 class TitleBar extends ConsumerWidget {
   const TitleBar({super.key, required this.frame});
 
@@ -27,6 +31,11 @@ class TitleBar extends ConsumerWidget {
     final draft = ref.watch(newChatProvider);
     final keys = ref.watch(chatKeysProvider);
     final chat = draft?.chat ?? ref.watch(openChatProvider);
+    final waits = ref.watch(
+      chatsProvider.select(
+        (chats) => needsOf(chats.value ?? const <Chat>[]).isNotEmpty,
+      ),
+    );
     return Container(
       height: 32,
       decoration: BoxDecoration(
@@ -48,10 +57,14 @@ class TitleBar extends ConsumerWidget {
                   padding: const EdgeInsets.only(left: 12),
                   child: Row(
                     children: [
-                      Glyph(
-                        Glyphs.mark,
-                        color: palette.ink,
-                        ground: palette.page,
+                      StateFade(
+                        on: waits,
+                        builder: (context, t, _) => Glyph(
+                          Glyphs.mark,
+                          color: palette.ink,
+                          ground: palette.page,
+                          accent: Color.lerp(palette.page, palette.accent, t),
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
