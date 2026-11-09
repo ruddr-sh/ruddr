@@ -173,7 +173,9 @@ void main() {
     await scrollSearchUp(
       tester,
       backend,
-      by: 300,
+      // Short of the thread's top, your first questions above the view, as
+      // the page draws both buttons.
+      by: 160,
       arriving: AgentMessage(
         id: 'search-8',
         at: DateTime(2026, 11, 6, 14, 31),
@@ -199,7 +201,9 @@ void main() {
     await scrollSearchUp(
       tester,
       backend,
-      by: 300,
+      // Short of the thread's top, your first questions above the view, as
+      // the page draws both buttons.
+      by: 160,
       arriving: AgentMessage(
         id: 'search-8',
         at: DateTime(2026, 11, 6, 14, 31),

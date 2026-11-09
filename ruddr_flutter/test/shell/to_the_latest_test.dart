@@ -26,7 +26,7 @@ double dotShown(WidgetTester tester) {
   return opacityOf(
     tester,
     find.descendant(
-      of: find.byType(JumpButton),
+      of: find.ancestor(of: toTheLatest, matching: find.byType(JumpButton)),
       matching: find.byWidgetPredicate(
         (widget) =>
             widget is Container &&
@@ -135,6 +135,8 @@ void main() {
     ) async {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
+      // At rest, the button back to your previous message faded in.
+      await settle(tester);
 
       await tester.drag(find.byType(ThreadView), const Offset(0, 900));
       final moved = await settle(tester);

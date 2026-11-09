@@ -161,6 +161,16 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-chevuu`: a jump up, as back to your previous message.
+  static const chevronsUp = GlyphData([
+    PathMark(
+      'M4 8.5l4-4 4 4M4 12.5l4-4 4 4',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chevr`: what opens.
   static const chevronRight = GlyphData([
     PathMark(

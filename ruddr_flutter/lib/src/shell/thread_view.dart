@@ -47,6 +47,15 @@ const _glide = 120.0;
 /// (the chat page's `.jumps`).
 const _overComposer = 10.0;
 
+/// How far apart the buttons that jump through the thread stand, one above
+/// the other (the chat page's `.jumps`).
+const _betweenJumps = 8.0;
+
+/// How far down the thread's top fades its older messages out (app.css's
+/// `.thread`): a message of yours the button back to it brings lands just
+/// under it, its first line whole.
+const threadFade = 28.0;
+
 /// An open chat's thread: your bubbles and the agent's, and the information
 /// lines between them, in one column with the newest at the foot. Older pages
 /// are read as you scroll up to them, and what arrives opens in at the end
@@ -65,6 +74,17 @@ class ThreadView extends HookConsumerWidget {
     // for*, 2).
     final scroll = useMemoized(WheelGlideController.new);
     useEffect(() => scroll.dispose, [scroll]);
+    // The list's own controller, which tells where its pieces are in the
+    // view and lands one there, built or not.
+    final list = useMemoized(ListController.new);
+    useEffect(() => list.dispose, [list]);
+    // Where the view is: a scroll's, or a jump of the list's, which lands
+    // in its layout and tells the scroll's listeners nothing, as where its
+    // pieces are then does.
+    final moved = useMemoized(
+      () => Listenable.merge([scroll, list.itemPositions]),
+      [scroll, list],
+    );
     // Whether the thread is laid out: one built out of sight, as a
     // coordinator's under its member's chat on the phone, is not until it
     // shows, and rests at its end until then.
@@ -259,6 +279,101 @@ class ThreadView extends HookConsumerWidget {
     final places = {
       for (final (index, (key, _)) in keyed.indexed) key: last - index,
     };
+
+    // Your messages' places, the nearest the end first.
+    final yours = [
+      for (final (index, (key, entry)) in keyed.indexed.toList().reversed)
+        if (entry is Bubble && entry.yours && !leaving.contains(key))
+          last - index,
+    ];
+    // How far a message's top is from its piece's: the gap over it, none
+    // for the oldest read.
+    double gapOver(int place) => place == last ? 0 : sizes.threadGap;
+    // Where each piece in view starts, up from the view's foot, by its key,
+    // as the list last laid them out: by place, they'd be wrong as soon as
+    // a piece comes in under them, until the list lays them out again.
+    final tops = useValueNotifier(const <String, double>{});
+    final laid = useRef(keyed);
+    laid.value = keyed;
+    useEffect(() {
+      void heard() {
+        if (!laidOut()) return;
+        final view = scroll.position.viewportDimension;
+        final pieces = laid.value;
+        tops.value = {
+          for (final each in list.itemPositions.value)
+            if (each.index < pieces.length)
+              pieces[pieces.length - 1 - each.index].$1:
+                  each.itemTrailingEdge * view,
+        };
+      }
+
+      list.itemPositions.addListener(heard);
+      return () => list.itemPositions.removeListener(heard);
+    }, [list]);
+    // The nearest of your messages whose top is above the view's, one cut
+    // at the top among them (chat.md, *Scrolled up*, 2).
+    int? yoursAbove() {
+      final shown = tops.value;
+      if (!laidOut() || shown.isEmpty) return null;
+      final view = scroll.position.viewportDimension;
+      final highest = shown.keys
+          .map((key) => places[key] ?? -1)
+          .reduce(math.max);
+      for (final place in yours) {
+        final top = shown[keyed[last - place].$1];
+        if (top == null && place > highest) return place;
+        if (top != null && top - gapOver(place) > view + .5) return place;
+      }
+      return null;
+    }
+
+    // Back to the next of your messages up the thread: its top lands just
+    // under the thread's fade, from far up with a jump to near it, then a
+    // glide the rest of the way, as the latest does (motion.md). A press
+    // before it lands goes on to the one above it.
+    final headingTo = useRef<String?>(null);
+    Future<void> toYourPrevious() async {
+      if (!laidOut() || !list.isAttached) return;
+      final from = places[headingTo.value];
+      final place = from == null
+          ? yoursAbove()
+          : yours.where((each) => each > from).firstOrNull;
+      if (place == null) return;
+      final key = keyed[last - place].$1;
+      headingTo.value = key;
+      final gap = gapOver(place);
+      Rect top(int _, RenderBox _) => Rect.fromLTWH(0, gap, 0, 0);
+      bool going() => context.mounted && headingTo.value == key;
+      final glide = Motion.of(context).medium;
+      try {
+        // Where it lands: with its piece's top at the view's, and then
+        // down by what's between its top and the fade's foot.
+        final landing =
+            list.estimateOffsetToReveal(place, 1) + threadFade - gap;
+        if (glide > Duration.zero &&
+            (landing - scroll.position.pixels).abs() > _glide) {
+          await list.jumpToIndex(
+            place,
+            alignment: 1,
+            offset: _glide - threadFade,
+            targetRectResolver: top,
+          );
+          if (!going()) return;
+        }
+        await list.scrollToIndex(
+          place,
+          alignment: 1,
+          offset: -threadFade,
+          targetRectResolver: top,
+          duration: glide,
+          curve: Motion.curve,
+        );
+      } finally {
+        if (headingTo.value == key) headingTo.value = null;
+      }
+    }
+
     // The piece above it is live: its lines pass by.
     final live = working.value
         ? keyed.lastIndexWhere(
@@ -269,10 +384,11 @@ class ThreadView extends HookConsumerWidget {
           )
         : -1;
     // Scrolled up, a button waits just above the composer at its right edge
-    // and brings you back to the latest (chat.md, *Scrolled up*). Its shadow
-    // falls on the composer, as the chat draws the thread over it. The
-    // button back to your previous message comes above it, with the page's
-    // 8 px between.
+    // and brings you back to the latest (chat.md, *Scrolled up*). Above it,
+    // in a place of its own, which it keeps at the end too, where the
+    // latest's stays empty, a second one takes you back to your previous
+    // message once one of yours is above the view. Their shadows fall on the
+    // composer, as the chat draws the thread over it.
     final jumps = Positioned(
       left: 0,
       right: 0,
@@ -281,18 +397,38 @@ class ThreadView extends HookConsumerWidget {
         child: Align(
           alignment: Alignment.bottomRight,
           heightFactor: 1,
-          child: HookBuilder(
-            builder: (context) {
-              final away = useListenableSelector(scroll, () => !atEnd());
-              final going = useValueListenable(heading);
-              return JumpButton(
-                glyph: Glyphs.chevronsDown,
-                label: 'To the latest',
-                shown: away && !going,
-                dot: news,
-                onPressed: () => unawaited(toTheLatest()),
-              );
-            },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              HookBuilder(
+                builder: (context) {
+                  final above = useListenableSelector(
+                    tops,
+                    () => yoursAbove() != null,
+                  );
+                  return JumpButton(
+                    glyph: Glyphs.chevronsUp,
+                    label: 'Your previous message',
+                    shown: above,
+                    onPressed: () => unawaited(toYourPrevious()),
+                  );
+                },
+              ),
+              const SizedBox(height: _betweenJumps),
+              HookBuilder(
+                builder: (context) {
+                  final away = useListenableSelector(moved, () => !atEnd());
+                  final going = useValueListenable(heading);
+                  return JumpButton(
+                    glyph: Glyphs.chevronsDown,
+                    label: 'To the latest',
+                    shown: away && !going,
+                    dot: news,
+                    onPressed: () => unawaited(toTheLatest()),
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),
@@ -308,7 +444,7 @@ class ThreadView extends HookConsumerWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: const [Color(0x00000000), Color(0xFF000000)],
-          stops: [0, math.min(1, 28 / bounds.height)],
+          stops: [0, math.min(1, threadFade / bounds.height)],
         ).createShader(bounds),
         // Laid out at last, as it shows, it reads the page before what it
         // read as it would have then.
@@ -390,6 +526,7 @@ class ThreadView extends HookConsumerWidget {
                         // jump to a piece, built or not (chat.md, *Fixes you
                         // asked for*, 2).
                         SuperSliverList(
+                          listController: list,
                           delegate: SliverChildBuilderDelegate(
                             (context, place) {
                               final (key, entry) = keyed[last - place];
