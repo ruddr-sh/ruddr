@@ -61,18 +61,23 @@ Future<({String? model, String? effort})> launchNamedIn(
 
 /// The background tasks a Claude agent started that haven't ended, as its
 /// transcript at [path] tells (SPEC §8.6; S39's probe on Claude Code
-/// 2.1.319): a Bash call run in the background names its task in its
-/// result, `toolUseResult.backgroundTaskId`, and the agent takes the task's
-/// `<task-notification>`, naming it by `<task-id>`, once it ended, as a
-/// user line at rest or a queued command mid-turn. Read as the file grows,
-/// each read going on from where the last stopped, a line still being
-/// written read whole the next time.
+/// 2.1.319, S39b's on 2.1.321): a Bash call run in the background names its
+/// task in its result, `toolUseResult.backgroundTaskId`, and the agent takes
+/// the task's `<task-notification>`, naming it by `<task-id>`, once it
+/// ended, as a user line at rest or a queued command mid-turn. A task the
+/// agent stops with TaskStop gets no notification: it ends with that call's
+/// result, which names it in `toolUseResult.task_id`. Read as the file
+/// grows, each read going on from where the last stopped, a line still
+/// being written read whole the next time.
 final class BackgroundTasks {
   BackgroundTasks(this.path);
 
   final String path;
   var _offset = 0;
   final _running = <String>{};
+
+  /// The ids of the agent's TaskStop calls whose result hasn't come yet.
+  final _stops = <String>{};
 
   static final _taskId = RegExp(r'<task-id>([^<]+)</task-id>');
 
@@ -111,14 +116,42 @@ final class BackgroundTasks {
   void _read(String line) {
     final starts = line.contains('backgroundTaskId');
     final ends = line.contains('<task-notification>');
-    if (!starts && !ends) return;
+    final stops = line.contains('"TaskStop"');
+    final stopped = _stops.isNotEmpty && line.contains('"task_id"');
+    if (!starts && !ends && !stops && !stopped) return;
     final json = jsonObject(line);
     if (json == null) return;
-    if (starts && json['type'] == 'user') {
-      if (json['toolUseResult'] case {
-        'backgroundTaskId': final String id,
-      } when id.isNotEmpty) {
-        _running.add(id);
+    if (stops && json['type'] == 'assistant') {
+      for (final block in _blocksOf(json)) {
+        if (block case {
+          'type': 'tool_use',
+          'name': 'TaskStop',
+          'id': final String id,
+        }) {
+          _stops.add(id);
+        }
+      }
+    }
+    if (json['type'] == 'user') {
+      if (starts) {
+        if (json['toolUseResult'] case {
+          'backgroundTaskId': final String id,
+        } when id.isNotEmpty) {
+          _running.add(id);
+        }
+      }
+      if (stopped) {
+        // A stop that failed has no task in its result: the task runs on.
+        for (final block in _blocksOf(json)) {
+          if (block case {
+            'type': 'tool_result',
+            'tool_use_id': final String call,
+          } when _stops.remove(call)) {
+            if (json['toolUseResult'] case {'task_id': final String id}) {
+              _running.remove(id);
+            }
+          }
+        }
       }
     }
     if (!ends) return;
@@ -133,4 +166,12 @@ final class BackgroundTasks {
       _running.remove(match[1]);
     }
   }
+
+  /// The content blocks of [json]'s message: none when its content is
+  /// text.
+  static Iterable<Object?> _blocksOf(Map<String, Object?> json) =>
+      switch (json['message']) {
+        {'content': final List<Object?> blocks} => blocks,
+        _ => const [],
+      };
 }

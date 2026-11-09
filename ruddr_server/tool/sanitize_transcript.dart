@@ -79,6 +79,18 @@ const claudeClassified = {
   'attachment.type',
 };
 
+/// The fields that tell a Claude agent's background tasks, read whatever
+/// the line (BackgroundTasks, SPEC §8.6): a Bash call's task, a TaskStop
+/// call and the task its result names.
+const claudeTasks = {
+  'message.content[].type',
+  'message.content[].name',
+  'message.content[].id',
+  'message.content[].tool_use_id',
+  'toolUseResult.backgroundTaskId',
+  'toolUseResult.task_id',
+};
+
 /// The fields the Codex adapter reads to draw a line.
 const codexDrawn = {
   'timestamp',
@@ -153,8 +165,8 @@ String sanitizeLine(AgentKind kind, String line) {
       switch ((codex, drawn)) {
         (true, true) => codexDrawn,
         (true, false) => codexClassified,
-        (false, true) => claudeDrawn,
-        (false, false) => claudeClassified,
+        (false, true) => {...claudeDrawn, ...claudeTasks},
+        (false, false) => {...claudeClassified, ...claudeTasks},
       },
     ),
   );

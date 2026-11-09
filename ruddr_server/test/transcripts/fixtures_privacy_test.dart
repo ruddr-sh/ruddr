@@ -32,8 +32,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are nine of them.', () {
-      expect(fixtures.length, 9);
+        'then there are ten of them.', () {
+      expect(fixtures.length, 10);
     });
 
     test(
@@ -95,7 +95,7 @@ void main() {
 
     test(
       'when every field in them is read, '
-      'then each is one the adapters read to classify or draw a line.',
+      'then each is one the adapters read to classify or draw a line, or one that tells a background task.',
       () {
         // Paths: `.` between keys, `[]` for a list's elements, `.*` for
         // anything below (a tool call's input, which its card reads).
@@ -131,6 +131,8 @@ void main() {
           'message.content[].content[].text',
           'toolUseResult.url',
           'toolUseResult.title',
+          'toolUseResult.backgroundTaskId',
+          'toolUseResult.task_id',
           'attachment.type',
           'attachment.commandMode',
           'attachment.delivery_id',

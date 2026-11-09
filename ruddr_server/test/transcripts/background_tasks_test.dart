@@ -7,10 +7,11 @@ import 'package:test/test.dart';
 import 'support/fixtures.dart';
 
 /// Claude's background tasks as its transcript tells them (SPEC §8.6;
-/// S39's probe on Claude Code 2.1.319): a Bash call's result names the task
-/// it runs in the background, and the task ends once the agent takes its
-/// `<task-notification>`, at rest as a user line or mid-turn as a queued
-/// command; its enqueue alone ends nothing. Read as the file grows.
+/// S39's probe on Claude Code 2.1.319, S39b's on 2.1.321): a Bash call's
+/// result names the task it runs in the background, and the task ends once
+/// the agent takes its `<task-notification>`, at rest as a user line or
+/// mid-turn as a queued command, or once the agent's TaskStop of it has its
+/// result; its enqueue alone ends nothing. Read as the file grows.
 void main() {
   /// The result of the Bash call that runs task [taskId] in the background.
   String started(String taskId) => jsonEncode({
@@ -73,6 +74,16 @@ void main() {
     await writeLines(path, lines);
     return path;
   }
+
+  /// S39b's probe (fixtures/README.md): Claude ran `sleep 300` as task
+  /// bmyj0p2i8 in the background, read its output, then stopped it with
+  /// TaskStop, whose result is the line [stopResultOf] finds.
+  List<String> probeLines() => fixtureLines('claude/task_stop.jsonl');
+
+  /// The index of the TaskStop's result, naming bmyj0p2i8, in [lines].
+  int stopResultOf(List<String> lines) => lines.indexWhere(
+    (line) => line.contains('"toolUseResult":{"task_id":"bmyj0p2i8"}'),
+  );
 
   test(
     'Given a transcript where task "b1" started, '
@@ -183,6 +194,57 @@ void main() {
           );
 
           expect(await tasks.anyRunning(), isTrue);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given the probe\'s transcript up to its TaskStop\'s result, where Claude started task "bmyj0p2i8" in the background, read its output and called TaskStop on it, '
+    'when it is read, '
+    'then a task runs.',
+    () async {
+      final lines = probeLines();
+      final tasks = BackgroundTasks(
+        await transcriptOf(lines.sublist(0, stopResultOf(lines))),
+      );
+
+      expect(await tasks.anyRunning(), isTrue);
+    },
+  );
+
+  test(
+    'Given the probe\'s transcript, where Claude started task "bmyj0p2i8" in the background, read its output, then stopped it with TaskStop, '
+    'when it is read, '
+    'then no task runs.',
+    () async {
+      final tasks = BackgroundTasks(await transcriptOf(probeLines()));
+
+      expect(await tasks.anyRunning(), isFalse);
+    },
+  );
+
+  group(
+    'Given the probe\'s transcript up to its TaskStop\'s result, read once,',
+    () {
+      late List<String> lines;
+      late String path;
+      late BackgroundTasks tasks;
+
+      setUp(() async {
+        lines = probeLines();
+        path = await transcriptOf(lines.sublist(0, stopResultOf(lines)));
+        tasks = BackgroundTasks(path);
+        await tasks.anyRunning();
+      });
+
+      test(
+        'when the rest of it, the result first, is written and it is read again, '
+        'then no task runs.',
+        () async {
+          await appendLines(path, lines.sublist(stopResultOf(lines)));
+
+          expect(await tasks.anyRunning(), isFalse);
         },
       );
     },
