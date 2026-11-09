@@ -1,5 +1,3 @@
-import 'dart:ui' show SemanticsAction;
-
 import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -11,13 +9,16 @@ import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -801,4 +802,234 @@ void main() {
     expect(controls, isNotEmpty);
     expect(result.passed, isTrue, reason: result.reason);
   });
+
+  group(
+    'Given Search\'s chat on the phone with "Same screen, dark." written,',
+    () {
+      testWidgets(
+        'when you tap 54 px left of the composer\'s right edge, 2 px above its bottom, '
+        'then the message is sent.',
+        (tester) async {
+          final backend = await pumpSearchWritten(tester, 'Same screen, dark.');
+
+          await tester.tapAt(
+            composerBox(tester).bottomRight - const Offset(54, 2),
+          );
+          await tester.pump();
+
+          expect(backend.sent, [(ChatState.search.id, 'Same screen, dark.')]);
+        },
+      );
+
+      testWidgets('when you tap 54 px left of the composer\'s right edge, '
+          'level with Send, '
+          'then the message is sent.', (tester) async {
+        final backend = await pumpSearchWritten(tester, 'Same screen, dark.');
+
+        await tester.tapAt(
+          Offset(
+            composerBox(tester).right - 54,
+            tester.getCenter(find.byType(SendButton)).dy,
+          ),
+        );
+        await tester.pump();
+
+        expect(backend.sent, [(ChatState.search.id, 'Same screen, dark.')]);
+      });
+
+      testWidgets('when you tap the field 2 px above its bottom, over Send, '
+          'then nothing is sent.', (tester) async {
+        final backend = await pumpSearchWritten(tester, 'Same screen, dark.');
+
+        await tester.tapAt(
+          Offset(
+            tester.getCenter(find.byType(SendButton)).dx,
+            tester.getRect(composerField).bottom - 2,
+          ),
+        );
+        await tester.pump();
+
+        expect(backend.sent, isEmpty);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given where you type to the agent on the phone, 40 px tall, with "ls" typed, '
+    'when you tap 26 px right of Send\'s centre, '
+    'then "ls" is sent.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final sent = <String>[];
+      await pumpOnGround(
+        tester,
+        Stack(
+          children: [
+            Positioned(
+              left: 20,
+              top: 100,
+              width: 300,
+              child: ScreenTypeRow(
+                controller: TextEditingController(text: 'ls'),
+                onSend: sent.add,
+                height: 40,
+              ),
+            ),
+          ],
+        ),
+      );
+
+      await tester.tapAt(
+        tester.getCenter(find.byType(SendButton)) + const Offset(26, 0),
+      );
+      await tester.pump();
+
+      expect(sent, ['ls']);
+    },
+  );
+
+  group('Given Send, 28 px across, on the desktop,', () {
+    testWidgets('when you click 5 px right of its circle, '
+        'then it is pressed.', (tester) async {
+      final presses = await pumpSendOnDesktop(tester);
+
+      await tester.tapAt(
+        tester.getCenter(find.byType(SendButton)) + const Offset(14 + 5, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+
+      expect(presses, ['Send']);
+    });
+
+    testWidgets('when you click 7 px right of its circle, '
+        'then nothing is pressed.', (tester) async {
+      final presses = await pumpSendOnDesktop(tester);
+
+      await tester.tapAt(
+        tester.getCenter(find.byType(SendButton)) + const Offset(14 + 7, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+
+      expect(presses, isEmpty);
+    });
+
+    testWidgets('when you click 5 px past the corner of the square it fills, '
+        'then nothing is pressed.', (tester) async {
+      final presses = await pumpSendOnDesktop(tester);
+
+      await tester.tapAt(
+        tester.getRect(find.byType(SendButton)).bottomRight +
+            const Offset(5, 5),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+
+      expect(presses, isEmpty);
+    });
+
+    testWidgets('when the pointer rests 5 px right of its circle, '
+        'then the cursor is the click\'s.', (tester) async {
+      await pumpSendOnDesktop(tester);
+
+      await restPointer(
+        tester,
+        tester.getCenter(find.byType(SendButton)) + const Offset(14 + 5, 0),
+      );
+
+      expect(
+        RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+        SystemMouseCursors.click,
+      );
+    });
+
+    testWidgets('when the pointer rests 5 px right of its circle, '
+        'then Send turns from its colour at rest, as under the pointer.', (
+      tester,
+    ) async {
+      await pumpSendOnDesktop(tester);
+      final atRest = sendGround(tester);
+
+      await restPointer(
+        tester,
+        tester.getCenter(find.byType(SendButton)) + const Offset(14 + 5, 0),
+      );
+
+      expect(sendGround(tester), isNot(atRest));
+    });
+  });
 }
+
+/// Starts Search's chat on the phone with [message] written in its
+/// composer; returns its backend, which keeps what is sent.
+Future<FakeBackend> pumpSearchWritten(
+  WidgetTester tester,
+  String message,
+) async {
+  final backend = FakeBackend(
+    chats: ChatState.atRest,
+    threads: {ChatState.search.id: ChatState.searchThread},
+  );
+  await pumpSearch(tester, backend: backend);
+  await tester.enterText(composerField, message);
+  return backend;
+}
+
+/// The composer's field, where you write.
+final composerField = find.descendant(
+  of: find.byType(Composer),
+  matching: find.byType(EditableText),
+);
+
+/// The composer's box, which draws its ground.
+Rect composerBox(WidgetTester tester) => tester.getRect(
+  find
+      .descendant(
+        of: find.descendant(
+          of: find.byType(Composer),
+          matching: find.byType(ComposerColumn),
+        ),
+        matching: find.byType(GestureDetector),
+      )
+      .first,
+);
+
+/// Starts Send on the desktop's ground at 100, 100; returns its presses.
+Future<List<String>> pumpSendOnDesktop(WidgetTester tester) async {
+  setWindowSize(tester, const Size(1280, 800));
+  final presses = <String>[];
+  await pumpOnGround(
+    tester,
+    Stack(
+      children: [
+        Positioned(
+          left: 100,
+          top: 100,
+          child: SendButton(onPressed: () => presses.add('Send')),
+        ),
+      ],
+    ),
+  );
+  return presses;
+}
+
+/// Rests the mouse at [where], once what it starts has run.
+Future<void> restPointer(WidgetTester tester, Offset where) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: where);
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// The colour Send's circle is drawn in now.
+Color? sendGround(WidgetTester tester) =>
+    ((tester.widget<Container>(
+              find.descendant(
+                of: find.byType(SendButton),
+                matching: find.byType(Container),
+              ),
+            )).decoration!
+            as BoxDecoration)
+        .color;

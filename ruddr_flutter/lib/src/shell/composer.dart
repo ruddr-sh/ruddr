@@ -241,6 +241,11 @@ class Composer extends HookConsumerWidget {
                       SendButton(
                         onPressed: () => unawaited(send()),
                         size: _send,
+                        // Out to the composer's edges beside and below it.
+                        reach: EdgeInsets.only(
+                          right: _padding.right,
+                          bottom: _padding.bottom,
+                        ),
                       ),
                     ],
                   ),
@@ -268,42 +273,45 @@ class Composer extends HookConsumerWidget {
                 unawaited(ctrlEnter());
                 return KeyEventResult.handled;
               },
-              // Material's field asks for a Material over it; the
-              // composer draws its own ground.
-              child: Material(
-                type: MaterialType.transparency,
-                child: TextField(
-                  controller: controller,
-                  focusNode: focus,
-                  autofocus: autofocus,
-                  minLines: 1,
-                  maxLines: 10,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
-                  cursorColor: palette.ink,
-                  cursorWidth: 1.5,
-                  cursorHeight: 17,
-                  // Material's field starts from its own type, so
-                  // the window's is set again in full.
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0,
-                    height: Fonts.height,
-                    leadingDistribution: TextLeadingDistribution.even,
-                    color: palette.ink,
-                  ),
-                  // No label, so nothing floats as it takes the
-                  // focus, and the hint goes as a page's placeholder
-                  // does, at the first key.
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    floatingLabelBehavior: FloatingLabelBehavior.never,
-                    hintText: hint,
-                    hintStyle: TextStyle(color: palette.ink3),
-                    hintFadeDuration: Duration.zero,
+              // A touch on the field stays its own, in Send's touch too.
+              child: TouchTarget.only(
+                // Material's field asks for a Material over it; the
+                // composer draws its own ground.
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focus,
+                    autofocus: autofocus,
+                    minLines: 1,
+                    maxLines: 10,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
+                    cursorColor: palette.ink,
+                    cursorWidth: 1.5,
+                    cursorHeight: 17,
+                    // Material's field starts from its own type, so
+                    // the window's is set again in full.
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      letterSpacing: 0,
+                      height: Fonts.height,
+                      leadingDistribution: TextLeadingDistribution.even,
+                      color: palette.ink,
+                    ),
+                    // No label, so nothing floats as it takes the
+                    // focus, and the hint goes as a page's placeholder
+                    // does, at the first key.
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      contentPadding: EdgeInsets.zero,
+                      border: InputBorder.none,
+                      floatingLabelBehavior: FloatingLabelBehavior.never,
+                      hintText: hint,
+                      hintStyle: TextStyle(color: palette.ink3),
+                      hintFadeDuration: Duration.zero,
+                    ),
                   ),
                 ),
               ),
@@ -347,7 +355,12 @@ class ComposerColumn extends StatelessWidget {
 /// Send: the icon alone, drawn in ink, the page's ground under it (the chat
 /// page's `.btn.primary.send`), so gold stays for the other actions.
 class SendButton extends HookWidget {
-  const SendButton({super.key, required this.onPressed, this.size = 28});
+  const SendButton({
+    super.key,
+    required this.onPressed,
+    this.size = 28,
+    this.reach = EdgeInsets.zero,
+  });
 
   final VoidCallback onPressed;
 
@@ -356,11 +369,24 @@ class SendButton extends HookWidget {
   /// on the phone draws it, 40 px.
   final double size;
 
+  /// How far its touch on the phone reaches past it, out to the edges of
+  /// what it sits in, as the composer's (TouchTarget.reach).
+  final EdgeInsets reach;
+
+  /// What it takes of touch on the phone at least, across and down, and
+  /// how far past its circle a click on the desktop takes it: Send is the
+  /// control you hit most, so it takes more than the rest (the owner,
+  /// 2026-11-09: "it is a bit hard to hit right now").
+  static const touch = 56.0, near = 6.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
     return TouchTarget(
+      least: touch,
+      reach: reach,
+      near: near,
       child: Semantics(
         button: true,
         label: 'Send',

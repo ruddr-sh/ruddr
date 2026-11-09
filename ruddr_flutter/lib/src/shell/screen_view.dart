@@ -12,6 +12,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
 import 'input_while_shown.dart';
@@ -565,47 +566,50 @@ class ScreenTypeRow extends StatelessWidget {
         Flexible(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth ?? double.infinity),
-            child: Container(
-              height: height,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: palette.well,
-                borderRadius: BorderRadius.circular(Radii.control),
-              ),
-              // app.css's `.inp`: a line inside its edge.
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.control),
-                border: Border.all(color: palette.line),
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: TextField(
-                  controller: controller,
-                  onSubmitted: (_) => send(),
-                  // While it waits, the keyboard stays up as it is.
-                  onEditingComplete: waiting ? () {} : null,
-                  inputFormatters: [
-                    if (waiting) const _Unchanged(),
-                    // The terminal presses no other character.
-                    FilteringTextInputFormatter.allow(const _Pressable()),
-                  ],
-                  cursorColor: palette.ink,
-                  style: TextStyle(
-                    fontSize: FontSizes.m,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0,
-                    height: 1.2,
-                    color: palette.ink,
-                  ),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    floatingLabelBehavior: FloatingLabelBehavior.never,
-                    hintText: 'Type to the agent',
-                    hintStyle: TextStyle(color: palette.ink3),
-                    hintFadeDuration: Duration.zero,
+            // A touch on the field stays its own, in Send's touch too.
+            child: TouchTarget.only(
+              child: Container(
+                height: height,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                alignment: Alignment.centerLeft,
+                decoration: BoxDecoration(
+                  color: palette.well,
+                  borderRadius: BorderRadius.circular(Radii.control),
+                ),
+                // app.css's `.inp`: a line inside its edge.
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Radii.control),
+                  border: Border.all(color: palette.line),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: TextField(
+                    controller: controller,
+                    onSubmitted: (_) => send(),
+                    // While it waits, the keyboard stays up as it is.
+                    onEditingComplete: waiting ? () {} : null,
+                    inputFormatters: [
+                      if (waiting) const _Unchanged(),
+                      // The terminal presses no other character.
+                      FilteringTextInputFormatter.allow(const _Pressable()),
+                    ],
+                    cursorColor: palette.ink,
+                    style: TextStyle(
+                      fontSize: FontSizes.m,
+                      fontWeight: FontWeight.w400,
+                      letterSpacing: 0,
+                      height: 1.2,
+                      color: palette.ink,
+                    ),
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      contentPadding: EdgeInsets.zero,
+                      border: InputBorder.none,
+                      floatingLabelBehavior: FloatingLabelBehavior.never,
+                      hintText: 'Type to the agent',
+                      hintStyle: TextStyle(color: palette.ink3),
+                      hintFadeDuration: Duration.zero,
+                    ),
                   ),
                 ),
               ),

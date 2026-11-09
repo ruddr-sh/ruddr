@@ -12,7 +12,8 @@ const minTouch = 48.0;
 /// Where each [TouchTarget] under it takes at least [minTouch] by [minTouch]
 /// of touch on the phone, around what it draws, so that nothing it draws
 /// moves. The app's root holds it, [enabled] on the phone; on the desktop,
-/// a touch goes only where it falls.
+/// a touch goes only where it falls, but for a control that reaches
+/// [TouchTarget.near] past its circle, as Send does.
 ///
 /// A touch near a control goes to it, before what lies under the finger,
 /// which has it too, so that a drag from there still scrolls:
@@ -40,15 +41,27 @@ class TouchTargets extends SingleChildRenderObjectWidget {
   ) => renderObject.enabled = enabled;
 }
 
-/// A control that takes at least [minTouch] by [minTouch] of touch on the
-/// phone, centred on what it draws, which it doesn't change. Screen readers
-/// find it as large there.
+/// A control that takes at least [least] by [least] of touch on the phone,
+/// centred on what it draws, which it doesn't change. Screen readers find
+/// it as large there.
 class TouchTarget extends SingleChildRenderObjectWidget {
   const TouchTarget({
     super.key,
     this.active = true,
+    this.least = minTouch,
+    this.reach = EdgeInsets.zero,
+    this.near,
     required Widget super.child,
   });
+
+  /// A control that takes only what it draws, so that a touch on it stays
+  /// its own, though it falls in the touch of a control beside it: the
+  /// field beside Send, say.
+  const TouchTarget.only({super.key, required Widget super.child})
+    : active = true,
+      least = 0,
+      reach = EdgeInsets.zero,
+      near = null;
 
   /// Whether it is a control now. One that does nothing at all, such as a
   /// run whose lines pass by, takes no touch beyond what it draws, so the
@@ -56,10 +69,26 @@ class TouchTarget extends SingleChildRenderObjectWidget {
   /// is, still takes its touch.
   final bool active;
 
+  /// How much touch it takes on the phone at least, across and down:
+  /// [minTouch], or more for one that's hard to hit, as Send.
+  final double least;
+
+  /// How far its touch on the phone reaches past what it draws first, out
+  /// to the edges of what it sits in, as the composer's Send does to the
+  /// composer's: from there it grows to [least] away from those edges.
+  final EdgeInsets reach;
+
+  /// How far past its circle a click on the desktop takes it, or null for
+  /// none: there, a click elsewhere goes only where it falls.
+  final double? near;
+
   @override
   RenderObject createRenderObject(BuildContext context) => RenderTouchTarget(
     phone: FormFactor.of(context) == FormFactor.phone,
     active: active,
+    least: least,
+    reach: reach,
+    near: near,
   );
 
   @override
@@ -68,7 +97,10 @@ class TouchTarget extends SingleChildRenderObjectWidget {
     RenderTouchTarget renderObject,
   ) => renderObject
     ..phone = FormFactor.of(context) == FormFactor.phone
-    ..active = active;
+    ..active = active
+    ..least = least
+    ..reach = reach
+    ..near = near;
 }
 
 /// The render object of [TouchTargets].
@@ -81,7 +113,6 @@ class RenderTouchTargets extends RenderProxyBox {
 
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (!enabled) return super.hitTest(result, position: position);
     final near = _nearest(position);
     if (near != null) {
       final centre = near.size.center(Offset.zero);
@@ -95,8 +126,31 @@ class RenderTouchTargets extends RenderProxyBox {
   }
 
   /// The control a touch at [position] goes to, when it isn't the one the
-  /// touch falls on.
+  /// touch falls on. Only what [position] falls in the touch of is looked
+  /// at further, so a pointer that moves over the desktop, near no Send,
+  /// costs one look at each control.
   RenderTouchTarget? _nearest(Offset position) {
+    final around = <(double, double, RenderTouchTarget)>[];
+    final transforms = <RenderTouchTarget, Matrix4>{};
+    for (final target in _targets) {
+      if (!target.active || !target.hasSize) continue;
+      // On the desktop, a click goes only where it falls, but near Send.
+      if (!enabled && target.near == null) continue;
+      final transform = target.getTransformTo(this);
+      if (!_touchOf(target, transform).contains(position)) continue;
+      if (!enabled && !_onCircleOf(target, transform, position)) continue;
+      final drawn = MatrixUtils.transformRect(
+        transform,
+        Offset.zero & target.size,
+      );
+      transforms[target] = transform;
+      around.add((
+        _distance(drawn, position),
+        drawn.width * drawn.height,
+        target,
+      ));
+    }
+    if (around.isEmpty) return null;
     final under = BoxHitTestResult();
     super.hitTest(under, position: position);
     final on = under.path
@@ -104,23 +158,11 @@ class RenderTouchTargets extends RenderProxyBox {
         .whereType<RenderTouchTarget>()
         .where((target) => target.active)
         .firstOrNull;
-    final around = <(double, double, RenderTouchTarget)>[];
-    for (final target in _targets) {
-      if (!target.active || !target.hasSize) continue;
-      if (on != null && !_within(target, on)) continue;
-      final transform = target.getTransformTo(this);
-      if (!_touchOf(target, transform).contains(position)) continue;
-      final drawn = MatrixUtils.transformRect(
-        transform,
-        Offset.zero & target.size,
-      );
-      if (!_reaches(target, transform)) continue;
-      around.add((
-        _distance(drawn, position),
-        drawn.width * drawn.height,
-        target,
-      ));
-    }
+    around.removeWhere(
+      (candidate) =>
+          (on != null && !_within(candidate.$3, on)) ||
+          !_reaches(candidate.$3, transforms[candidate.$3]!),
+    );
     // A control gives way to one inside it.
     around.removeWhere(
       (outer) => around.any(
@@ -142,7 +184,10 @@ class RenderTouchTargets extends RenderProxyBox {
   /// rounds in a region leave it whole, so that a control at a piece's edge
   /// still takes the room around it.
   Rect _touchOf(RenderTouchTarget target, Matrix4 transform) {
-    var touch = MatrixUtils.transformRect(transform, target.touch);
+    var touch = MatrixUtils.transformRect(
+      transform,
+      enabled ? target.touch : target.clickBounds,
+    );
     for (RenderObject child = target; !identical(child, this);) {
       final parent = child.parent!;
       if (parent is RenderAbstractViewport) {
@@ -170,6 +215,20 @@ class RenderTouchTargets extends RenderProxyBox {
     return reach.path.any((hit) => identical(hit.target, target));
   }
 
+  /// Whether a click at [position] falls within [RenderTouchTarget.near]
+  /// of [target]'s circle, which [transform] takes to this scope.
+  static bool _onCircleOf(
+    RenderTouchTarget target,
+    Matrix4 transform,
+    Offset position,
+  ) {
+    final inverse = Matrix4.tryInvert(transform);
+    if (inverse == null) return false;
+    final local = MatrixUtils.transformPoint(inverse, position);
+    return (local - target.size.center(Offset.zero)).distance <=
+        target.size.shortestSide / 2 + target.near!;
+  }
+
   /// Whether [target] is [of], or inside it.
   static bool _within(RenderObject target, RenderObject of) {
     for (RenderObject? at = target; at != null; at = at.parent) {
@@ -193,7 +252,34 @@ class RenderTouchTargets extends RenderProxyBox {
 
 /// The render object of a [TouchTarget].
 class RenderTouchTarget extends RenderProxyBox {
-  RenderTouchTarget({required this._phone, required this._active});
+  RenderTouchTarget({
+    required this._phone,
+    required this._active,
+    this._least = minTouch,
+    this._reach = EdgeInsets.zero,
+    this.near,
+  });
+
+  /// [TouchTarget.least].
+  double get least => _least;
+  double _least;
+  set least(double value) {
+    if (_least == value) return;
+    _least = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  /// [TouchTarget.reach].
+  EdgeInsets get reach => _reach;
+  EdgeInsets _reach;
+  set reach(EdgeInsets value) {
+    if (_reach == value) return;
+    _reach = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  /// [TouchTarget.near].
+  double? near;
 
   bool _phone;
   set phone(bool value) {
@@ -212,20 +298,56 @@ class RenderTouchTarget extends RenderProxyBox {
 
   RenderTouchTargets? _scope;
 
-  /// What it takes of touch: what it draws, grown to [minTouch] across and
-  /// down around its centre.
+  /// What it takes of touch on the phone: what it draws and its [reach],
+  /// grown to [least] across and down, away from the sides it reaches, or
+  /// evenly on both.
   Rect get touch {
-    final across = math.max(0.0, minTouch - size.width) / 2;
-    final down = math.max(0.0, minTouch - size.height) / 2;
+    final reached = Rect.fromLTRB(
+      -reach.left,
+      -reach.top,
+      size.width + reach.right,
+      size.height + reach.bottom,
+    );
+    final (left, right) = _grown(
+      least - reached.width,
+      before: reach.left,
+      after: reach.right,
+    );
+    final (top, bottom) = _grown(
+      least - reached.height,
+      before: reach.top,
+      after: reach.bottom,
+    );
     return Rect.fromLTRB(
-      -across,
-      -down,
-      size.width + across,
-      size.height + down,
+      reached.left - left,
+      reached.top - top,
+      reached.right + right,
+      reached.bottom + bottom,
     );
   }
 
-  bool get _large => _phone && _active;
+  /// How [missing] splits before and after it: all of it away from the one
+  /// side it reaches by [before] or [after], else half each.
+  static (double, double) _grown(
+    double missing, {
+    required double before,
+    required double after,
+  }) {
+    final grows = math.max(0.0, missing);
+    return switch ((before > 0, after > 0)) {
+      (false, true) => (grows, 0.0),
+      (true, false) => (0.0, grows),
+      _ => (grows / 2, grows / 2),
+    };
+  }
+
+  /// What a click on the desktop can fall in to take it: what it draws,
+  /// [near] past it, of which only its circle counts.
+  Rect get clickBounds => (Offset.zero & size).inflate(near ?? 0);
+
+  /// Whether it is larger to touch than it draws, which only the phone's
+  /// touch and its readers see.
+  bool get _large => _phone && _active && least > 0;
 
   @override
   void attach(PipelineOwner owner) {
