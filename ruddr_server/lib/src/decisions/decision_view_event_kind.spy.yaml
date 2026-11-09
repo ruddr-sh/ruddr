@@ -6,4 +6,6 @@ values:
   - snapshot
   - entry
   - captures
+  ### A link: the commits linked to the decision now.
+  - commits
   - unknown

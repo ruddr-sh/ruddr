@@ -1,0 +1,12 @@
+### A commit linked to a decision (decisions.md, The agent settles), as
+### the project's repository has it when the app reads the decision.
+class: DecisionCommit
+fields:
+  ### As its agent linked it: 7 to 40 hex digits.
+  sha: String
+  ### Its subject, its message's first line; null when the repository
+  ### doesn't hold it.
+  subject: String?
+  ### When it was written, its author's date, in UTC; null when the
+  ### repository doesn't hold it.
+  at: DateTime?

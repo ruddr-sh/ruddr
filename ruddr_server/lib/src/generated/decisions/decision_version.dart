@@ -13,6 +13,8 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../decisions/decision_block.dart' as _ifc3xkzw;
+import '../decisions/decision_code.dart' as _inzt7pq9;
+import '../decisions/decision_commit.dart' as _ilhdgqcx;
 
 /// One version of a decision, as the app shows it (decisions.get's
 /// snapshot).
@@ -23,6 +25,8 @@ abstract class DecisionVersion
     required this.version,
     required this.blocks,
     required this.captures,
+    this.code,
+    this.commits,
   });
 
   factory DecisionVersion({
@@ -30,6 +34,8 @@ abstract class DecisionVersion
     required int version,
     required List<_ifc3xkzw.DecisionBlock> blocks,
     required List<String> captures,
+    List<_inzt7pq9.DecisionCode>? code,
+    List<_ilhdgqcx.DecisionCommit>? commits,
   }) = _DecisionVersionImpl;
 
   factory DecisionVersion.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -42,6 +48,16 @@ abstract class DecisionVersion
       captures: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['captures'],
       ),
+      code: jsonSerialization['code'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_inzt7pq9.DecisionCode>>(
+              jsonSerialization['code'],
+            ),
+      commits: jsonSerialization['commits'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ilhdgqcx.DecisionCommit>>(
+              jsonSerialization['commits'],
+            ),
     );
   }
 
@@ -58,6 +74,15 @@ abstract class DecisionVersion
   /// `<option>.<state>.<width>.<theme>.png`, in name order.
   List<String> captures;
 
+  /// The lines of its code references the server read, in its blocks'
+  /// order, each block's in its order; null for a version written before
+  /// the server kept them.
+  List<_inzt7pq9.DecisionCode>? code;
+
+  /// The commits linked to the decision, each once, in the order they
+  /// were linked; null from a server that didn't carry them yet.
+  List<_ilhdgqcx.DecisionCommit>? commits;
+
   /// Returns a shallow copy of this [DecisionVersion]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -66,6 +91,10 @@ abstract class DecisionVersion
     int? version,
     List<_ifc3xkzw.DecisionBlock>? blocks,
     List<String>? captures,
+    List<_inzt7pq9.DecisionCode>? code =
+        const _is.$UndefinedList<_inzt7pq9.DecisionCode>(),
+    List<_ilhdgqcx.DecisionCommit>? commits =
+        const _is.$UndefinedList<_ilhdgqcx.DecisionCommit>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -75,6 +104,9 @@ abstract class DecisionVersion
       'version': version,
       'blocks': blocks.toJson(valueToJson: (v) => v.toJson()),
       'captures': captures.toJson(),
+      if (code != null) 'code': code?.toJson(valueToJson: (v) => v.toJson()),
+      if (commits != null)
+        'commits': commits?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -86,6 +118,10 @@ abstract class DecisionVersion
       'version': version,
       'blocks': blocks.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'captures': captures.toJson(),
+      if (code != null)
+        'code': code?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (commits != null)
+        'commits': commits?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -101,11 +137,15 @@ class _DecisionVersionImpl extends DecisionVersion {
     required int version,
     required List<_ifc3xkzw.DecisionBlock> blocks,
     required List<String> captures,
+    List<_inzt7pq9.DecisionCode>? code,
+    List<_ilhdgqcx.DecisionCommit>? commits,
   }) : super._(
          decisionId: decisionId,
          version: version,
          blocks: blocks,
          captures: captures,
+         code: code,
+         commits: commits,
        );
 
   /// Returns a shallow copy of this [DecisionVersion]
@@ -117,12 +157,22 @@ class _DecisionVersionImpl extends DecisionVersion {
     int? version,
     List<_ifc3xkzw.DecisionBlock>? blocks,
     List<String>? captures,
+    List<_inzt7pq9.DecisionCode>? code =
+        const _is.$UndefinedList<_inzt7pq9.DecisionCode>(),
+    List<_ilhdgqcx.DecisionCommit>? commits =
+        const _is.$UndefinedList<_ilhdgqcx.DecisionCommit>(),
   }) {
     return DecisionVersion(
       decisionId: decisionId ?? this.decisionId,
       version: version ?? this.version,
       blocks: blocks ?? this.blocks.map((e0) => e0.copyWith()).toList(),
       captures: captures ?? this.captures.map((e0) => e0).toList(),
+      code: code is _is.UndefinedSentinel
+          ? this.code?.map((e0) => e0.copyWith()).toList()
+          : code,
+      commits: commits is _is.UndefinedSentinel
+          ? this.commits?.map((e0) => e0.copyWith()).toList()
+          : commits,
     );
   }
 }

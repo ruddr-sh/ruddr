@@ -9,6 +9,7 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../generated/protocol.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show typedNote;
+import 'code_lines.dart';
 import 'decision_markdown.dart';
 
 /// The decisions (SPEC §25; decisions.md): the agent opens one through the
@@ -196,8 +197,10 @@ final class DecisionService {
   /// agent waits for with [waits], else one it goes on meanwhile with
   /// [goesOnWith], one of its options; a check, [DecisionKind.check], is
   /// either waited for or not blocking. Its code is the topic's next:
-  /// `pN`, or `cN` for a check. Returns the CLI's line, as
-  /// `shell/p8 · waiting · v1`, or `round2/c1 · not blocking` for a check.
+  /// `pN`, or `cN` for a check. Its code references' lines are read from
+  /// the caller's folder as it opens ([codeLinesOf]) and kept with v1.
+  /// Returns the CLI's line, as `shell/p8 · waiting · v1`, or
+  /// `round2/c1 · not blocking` for a check.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a chat of no project, a topic that isn't
@@ -236,6 +239,10 @@ final class DecisionService {
         !blocks.skip(2).any((block) => block.id == goesOnWith)) {
       throw _invalid('no option "$goesOnWith" to go on with');
     }
+    final code = [
+      for (final block in blocks.skip(1))
+        ...await codeLinesOf(block, caller.folder),
+    ];
     final row = await _write(
       () => _open(
         Decision(
@@ -251,6 +258,7 @@ final class DecisionService {
           openedAt: _now().toUtc(),
         ),
         markdown,
+        code,
       ),
     );
     final line = '${_idOf(row)} · ${_openedState(row)}';
@@ -265,15 +273,21 @@ final class DecisionService {
     return written;
   }
 
-  /// Writes [draft]'s folder with [markdown] as its v1.md, under the
-  /// topic's next code, then its row, and tells the watchers.
-  Future<Decision> _open(Decision draft, String markdown) async {
+  /// Writes [draft]'s folder with [markdown] as its v1.md, its code
+  /// references' [lines] before it, under the topic's next code, then its
+  /// row, and tells the watchers.
+  Future<Decision> _open(
+    Decision draft,
+    String markdown,
+    List<DecisionCode> lines,
+  ) async {
     await _read.future;
     final prefix = draft.kind == DecisionKind.check ? 'c' : 'p';
     final topicFolder = 'decisions/${draft.projectId}/${draft.topic}';
     final code = '$prefix${await _lastNumber(draft, prefix, topicFolder) + 1}';
     final folder = '$topicFolder/$code';
     await Directory('$directory/$folder').create(recursive: true);
+    await _writeCode('$directory/$folder', 1, lines);
     await _writeOnce('$directory/$folder/v1.md', markdown);
     final row = await withSession(
       (session) => Decision.db.insertRow(
@@ -332,6 +346,23 @@ final class DecisionService {
     await part.rename(path);
   }
 
+  /// Writes the [lines] of version [version]'s code references, as
+  /// `v<N>.code.json` in [folder], whole, before its `v<N>.md`: one a
+  /// version never written left is replaced.
+  static Future<void> _writeCode(
+    String folder,
+    int version,
+    List<DecisionCode> lines,
+  ) async {
+    final path = '$folder/v$version.code.json';
+    final part = File('$path.part');
+    await part.writeAsString(
+      jsonEncode([for (final code in lines) code.toJson()]),
+      flush: true,
+    );
+    await part.rename(path);
+  }
+
   /// Version [version] of the caller's decision [id], the latest when
   /// null, as `ruddr decision show` prints it: a line with its id, its
   /// state and the version's number, then the version's Markdown as sent.
@@ -352,8 +383,10 @@ final class DecisionService {
   /// Replaces block [block] of the caller's decision [id] whole with
   /// [markdown], or appends it as the next option, as `ruddr decision
   /// patch` does (patchedDecision): a new version, written once, one more
-  /// than the last written. Returns the CLI's line, as
-  /// `shell/p8 · v2 · block A`.
+  /// than the last written. The block's code references are read from the
+  /// caller's folder ([codeLinesOf]); the other blocks keep theirs as the
+  /// version before kept them, none for one written before they were.
+  /// Returns the CLI's line, as `shell/p8 · v2 · block A`.
   ///
   /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
   /// for a settled decision, and as patchedDecision.
@@ -372,7 +405,16 @@ final class DecisionService {
         block,
         markdown,
       );
+      final kept = await _codeOf(row, row.latestVersion) ?? const [];
+      final code = [
+        for (final written in decisionBlocks(patched, row.kind).skip(1))
+          if (written.id == block)
+            ...await codeLinesOf(written, caller.folder)
+          else
+            ...kept.where((code) => code.block == written.id),
+      ];
       final version = await _nextVersion(row);
+      await _writeCode('$directory/${row.folder}', version, code);
       await _writeOnce('$directory/${row.folder}/v$version.md', patched);
       await _addToThread(row, {
         'kind': 'patch',
@@ -516,9 +558,10 @@ final class DecisionService {
   }
 
   /// Links [commits] of the project's repository to the caller's decision
-  /// [id], as `ruddr decision link` does. A settled one is built once one
-  /// of the commits linked to it is on the repository's `main`, as this
-  /// link, a restart or a read of it finds it. Returns the CLI's line, as
+  /// [id], as `ruddr decision link` does, and tells [get]'s streams of it
+  /// its commits now. A settled one is built once one of the commits
+  /// linked to it is on the repository's `main`, as this link, a restart
+  /// or a read of it finds it. Returns the CLI's line, as
   /// `search/p2 · built · 3 commits`, or `shell/p8 · settled on A · 3
   /// commits, none on main yet`.
   ///
@@ -542,6 +585,13 @@ final class DecisionService {
         }
       }
       await _addToThread(row, {'kind': 'link', 'commits': commits});
+      _tell(
+        row,
+        DecisionViewEvent(
+          kind: DecisionViewEventKind.commits,
+          commits: await _linkedCommitsOf(row),
+        ),
+      );
       final linked = await _commitsOf(row);
       row = await _followMain(row);
       final count = _count(linked.length, 'commit');
@@ -854,9 +904,11 @@ final class DecisionService {
 
   /// Decision [decisionId] as the app shows it, as `decisions.get` streams
   /// it: a snapshot first, of version [version], the latest when null,
-  /// with its blocks and the decision's captures' names, and the thread;
-  /// then each new entry of the thread, and the captures' names each time
-  /// they change, a capture replaced included. Taken between two writes, so
+  /// with its blocks, its code references' lines as kept with it, the
+  /// decision's captures' names and its commits with their subjects and
+  /// dates, and the thread; then each new entry of the thread, the
+  /// captures' names each time they change, a capture replaced included,
+  /// and the commits each time some are linked. Taken between two writes, so
   /// the snapshot and the changes after it miss nothing and repeat nothing.
   /// A settled decision is built first when one of its linked commits is
   /// on main now.
@@ -880,6 +932,8 @@ final class DecisionService {
                 version: number,
                 blocks: await _blocksOf(row, number),
                 captures: await _capturesOf(row),
+                code: await _codeOf(row, number),
+                commits: await _linkedCommitsOf(row),
               ),
               thread: [
                 for (final entry in await _threadOf(row)) _entryOf(entry),
@@ -1011,19 +1065,19 @@ final class DecisionService {
     return ByteData.sublistView(bytes);
   }
 
-  /// The caller's chat and project. Throws [AgentException]
-  /// `unauthorized` for a [token] of no live chat, `invalid` for a chat of
-  /// no project.
-  Future<({int chatId, int projectId})> _callerOf(String token) async {
+  /// The caller's chat, its project and the folder it runs in, where its
+  /// code references are read. Throws [AgentException] `unauthorized` for
+  /// a [token] of no live chat, `invalid` for a chat of no project.
+  Future<_Caller> _callerOf(String token) async {
     final chat = await team.callerOf(token);
     await _read.future;
     final projectId = chat.projectId;
     if (projectId == null) throw _invalid('your chat belongs to no project');
-    return (chatId: chat.id!, projectId: projectId);
+    return (chatId: chat.id!, projectId: projectId, folder: chat.cwd);
   }
 
   /// [caller]'s project's decision [id].
-  Decision _rowOf(({int chatId, int projectId}) caller, String id) {
+  Decision _rowOf(_Caller caller, String id) {
     final match = _id.firstMatch(id);
     if (match == null) {
       throw _invalid(
@@ -1042,7 +1096,7 @@ final class DecisionService {
 
   /// [caller]'s project's decision [id], while it isn't settled: a settled
   /// decision takes only notes, replies and links.
-  Decision _openRowOf(({int chatId, int projectId}) caller, String id) =>
+  Decision _openRowOf(_Caller caller, String id) =>
       _unsettled(_rowOf(caller, id));
 
   /// [row], while it isn't settled.
@@ -1377,16 +1431,56 @@ final class DecisionService {
     return commits;
   }
 
+  /// The commits linked to [row], each once, in the order they were, each
+  /// with its subject and its author's date as its project's repository
+  /// has them; none for one it doesn't hold.
+  Future<List<DecisionCommit>> _linkedCommitsOf(Decision row) async {
+    final linked = await _commitsOf(row);
+    if (linked.isEmpty) return [];
+    final gitDir = await _gitDirOrNull(row.projectId);
+    return [
+      for (final sha in linked)
+        switch (gitDir == null ? null : await _subjectAndDate(gitDir, sha)) {
+          (final subject, final at) => DecisionCommit(
+            sha: sha,
+            subject: subject,
+            at: at,
+          ),
+          null => DecisionCommit(sha: sha),
+        },
+    ];
+  }
+
+  /// Commit [sha]'s subject and its author's date, in UTC, as the
+  /// repository [gitDir] has them; null when it doesn't hold it.
+  Future<(String, DateTime)?> _subjectAndDate(String gitDir, String sha) async {
+    final result = await Process.run(
+      git,
+      [
+        '--git-dir=$gitDir',
+        'log',
+        '-1',
+        '--format=%s%x00%aI',
+        '$sha^{commit}',
+        '--',
+      ],
+      environment: environment,
+      stdoutEncoding: utf8,
+    );
+    if (result.exitCode != 0) return null;
+    return switch ((result.stdout as String).trimRight().split('\x00')) {
+      [final subject, final date] => (subject, DateTime.parse(date).toUtc()),
+      _ => null,
+    };
+  }
+
   /// [row], built when it is settled and one of the commits linked to it
   /// is on its project's `main` now; else as it was.
   Future<Decision> _followMain(Decision row) async {
     if (row.state != DecisionState.settled) return row;
     final linked = await _commitsOf(row);
     if (linked.isEmpty) return row;
-    final project = await withSession(
-      (session) => Project.db.findById(session, row.projectId),
-    );
-    final gitDir = project?.gitDir;
+    final gitDir = await _gitDirOrNull(row.projectId);
     if (gitDir == null) return row;
     for (final commit in linked) {
       if (await _gitHolds(gitDir, [
@@ -1406,14 +1500,20 @@ final class DecisionService {
 
   /// The git directory of project [projectId]'s repository.
   Future<String> _gitDirOf(int projectId) async {
-    final project = await withSession(
-      (session) => Project.db.findById(session, projectId),
-    );
-    final gitDir = project?.gitDir;
+    final gitDir = await _gitDirOrNull(projectId);
     if (gitDir == null) {
       throw _invalid('your project has no git repository');
     }
     return gitDir;
+  }
+
+  /// The git directory of project [projectId]'s repository; null for a
+  /// project in none.
+  Future<String?> _gitDirOrNull(int projectId) async {
+    final project = await withSession(
+      (session) => Project.db.findById(session, projectId),
+    );
+    return project?.gitDir;
   }
 
   /// Whether git, run with [args] in the repository [gitDir], says yes.
@@ -1477,6 +1577,17 @@ final class DecisionService {
   Future<List<DecisionBlock>> _blocksOf(Decision row, int version) async =>
       decisionBlocks(await _versionOf(row, version), row.kind);
 
+  /// The lines of [row]'s version [version]'s code references, as written
+  /// with it; null for a version written before they were kept.
+  Future<List<DecisionCode>?> _codeOf(Decision row, int version) async {
+    final file = File('$directory/${row.folder}/v$version.code.json');
+    if (!await file.exists()) return null;
+    return [
+      for (final code in jsonDecode(await file.readAsString()) as List)
+        DecisionCode.fromJson(code as Map<String, dynamic>),
+    ];
+  }
+
   /// The names of [row]'s captures, in name order.
   Future<List<String>> _capturesOf(Decision row) async {
     final folder = Directory('$directory/${row.folder}/captures');
@@ -1529,3 +1640,7 @@ final class DecisionService {
   static AgentException _notFound(String message) =>
       AgentException(kind: AgentErrorKind.notFound, message: message);
 }
+
+/// Who calls the CLI: its chat, that chat's project, and the folder it
+/// runs in.
+typedef _Caller = ({int chatId, int projectId, String folder});

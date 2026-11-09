@@ -99,6 +99,27 @@ String patchedDecision(
   return result;
 }
 
+/// The code references in [text], a block's Markdown (decisions.md,
+/// Embeds): each `[[path:lines]]` on a line of its own, outside fenced
+/// code, as written between its brackets, once each, in order. The app
+/// draws these apart, with their lines.
+List<String> codeReferencesOf(String text) {
+  final references = <String>[];
+  String? fence;
+  for (final line in text.split('\n')) {
+    if (fence == null) {
+      if (_codeReference.firstMatch(line)?.group(1)?.trim()
+          case final reference? when !references.contains(reference)) {
+        references.add(reference);
+      }
+    }
+    fence = _fenceAfter(line, fence);
+  }
+  return references;
+}
+
+final _codeReference = RegExp(r'^\s*\[\[([^\]\n]+)\]\]\s*$');
+
 AgentException _changesOthers(String id) =>
     _invalid('block $id\'s Markdown would change the other blocks');
 

@@ -1,6 +1,7 @@
 ### One decision's stream's one envelope (SPEC §12.1; decisions.get): a
 ### snapshot of the version asked for and the thread first, then each new
-### entry of the thread and each change to the captures.
+### entry of the thread, each change to the captures and each commit
+### linked.
 class: DecisionViewEvent
 fields:
   kind: DecisionViewEventKind
@@ -12,3 +13,6 @@ fields:
   entry: DecisionEntry?
   ### captures: the decision's captures' names now, in name order.
   captures: List<String>?
+  ### commits: the commits linked to the decision now, as the snapshot's
+  ### version has them.
+  commits: List<DecisionCommit>?

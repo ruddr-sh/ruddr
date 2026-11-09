@@ -236,22 +236,34 @@ List<int> pngBytes(String body) => [
 ];
 
 /// Commits [message] in [repository], on [branch], made from the commit
-/// checked out when it is new, and returns the commit's hash.
+/// checked out when it is new, and returns the commit's hash. With
+/// [writtenAt] and [committedAt], git's dates for its author and its
+/// committer, as `2026-11-05T14:30:00-03:00`.
 Future<String> commitIn(
   String repository,
   String message, {
   required String branch,
+  String? writtenAt,
+  String? committedAt,
 }) async {
   Future<String> git(List<String> args) async {
-    final result = await Process.run('git', [
-      '-C',
-      repository,
-      '-c',
-      'user.name=Test',
-      '-c',
-      'user.email=test@example.com',
-      ...args,
-    ], environment: scratchGit);
+    final result = await Process.run(
+      'git',
+      [
+        '-C',
+        repository,
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        ...args,
+      ],
+      environment: {
+        ...scratchGit,
+        'GIT_AUTHOR_DATE': ?writtenAt,
+        'GIT_COMMITTER_DATE': ?committedAt,
+      },
+    );
     if (result.exitCode != 0) {
       throw StateError('git ${args.first}: ${result.stderr}');
     }
@@ -261,6 +273,26 @@ Future<String> commitIn(
   await git(['checkout', '-q', '-B', branch]);
   await git(['commit', '-q', '--allow-empty', '-m', message]);
   return git(['rev-parse', 'HEAD']);
+}
+
+/// Deletes [branch] in [repository], main checked out, and prunes the
+/// commits only it held, as a history rewritten and cleaned up does.
+Future<void> forgetIn(String repository, String branch) async {
+  for (final args in [
+    ['checkout', '-q', 'main'],
+    ['branch', '-q', '-D', branch],
+    ['reflog', 'expire', '--expire=now', '--all'],
+    ['gc', '-q', '--prune=now'],
+  ]) {
+    final result = await Process.run('git', [
+      '-C',
+      repository,
+      ...args,
+    ], environment: scratchGit);
+    if (result.exitCode != 0) {
+      throw StateError('git ${args.first}: ${result.stderr}');
+    }
+  }
 }
 
 /// Merges [branch] into main in [repository], as landing it does.

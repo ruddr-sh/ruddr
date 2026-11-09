@@ -17,6 +17,9 @@ enum DecisionViewEventKind implements _isc.SerializableModel {
   snapshot,
   entry,
   captures,
+
+  /// A link: the commits linked to the decision now.
+  commits,
   unknown;
 
   static DecisionViewEventKind fromJson(String name) {
@@ -27,6 +30,8 @@ enum DecisionViewEventKind implements _isc.SerializableModel {
         return DecisionViewEventKind.entry;
       case 'captures':
         return DecisionViewEventKind.captures;
+      case 'commits':
+        return DecisionViewEventKind.commits;
       case 'unknown':
         return DecisionViewEventKind.unknown;
       default:

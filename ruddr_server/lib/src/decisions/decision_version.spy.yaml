@@ -11,3 +11,10 @@ fields:
   ### The decision's captures' file names, as
   ### `<option>.<state>.<width>.<theme>.png`, in name order.
   captures: List<String>
+  ### The lines of its code references the server read, in its blocks'
+  ### order, each block's in its order; null for a version written before
+  ### the server kept them.
+  code: List<DecisionCode>?
+  ### The commits linked to the decision, each once, in the order they
+  ### were linked; null from a server that didn't carry them yet.
+  commits: List<DecisionCommit>?

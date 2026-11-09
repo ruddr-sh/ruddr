@@ -58,7 +58,9 @@ Usage:
       and -, from the Markdown you pipe in: the question as its `#` line,
       the context, then the options, `## A. <title>` and on, or with
       --several, any of which can be chosen, `## 1. <title>` and on; `{rec}`
-      ends the heading of the one you recommend. With --waits it waits for
+      ends the heading of the one you recommend. A line of its own
+      `[[<path>:<first>-<last>]]` shows those lines of a file in your
+      folder, as it has them as you write it. With --waits it waits for
       the answer, in Needs you; with --goes-on-with you go on with that
       option meanwhile, and it waits under Not blocking. Prints its id and
       state: `<topic>/p<n> · waiting · v1`.

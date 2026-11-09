@@ -1,0 +1,17 @@
+### The lines of one of a version's code references, `[[path:lines]]` on a
+### line of its own (decisions.md, Embeds), as the file had them when its
+### block was written, read from the folder of the chat that wrote it. A
+### reference the server couldn't read there has none, and shows its path
+### and lines only.
+class: DecisionCode
+fields:
+  ### Its block: `ctx` or an option's id.
+  block: String
+  ### The reference as written between the brackets, as
+  ### `PROTOTYPES.md:113-116`.
+  reference: String
+  ### The number of its first line, from 1.
+  firstLine: int
+  ### Its lines, as the file had them, each without its line break; cut at
+  ### the file's end.
+  lines: List<String>

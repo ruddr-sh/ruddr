@@ -53,6 +53,8 @@ import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
 import 'decisions/decision.dart' as _ismbzuvx;
 import 'decisions/decision_block.dart' as _idadqy53;
+import 'decisions/decision_code.dart' as _ixxvjhbd;
+import 'decisions/decision_commit.dart' as _i2g96knl;
 import 'decisions/decision_entry.dart' as _iir6lv4h;
 import 'decisions/decision_entry_kind.dart' as _i26xl887;
 import 'decisions/decision_event.dart' as _ivrwypui;
@@ -108,6 +110,8 @@ export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
 export 'decisions/decision.dart';
 export 'decisions/decision_block.dart';
+export 'decisions/decision_code.dart';
+export 'decisions/decision_commit.dart';
 export 'decisions/decision_entry.dart';
 export 'decisions/decision_entry_kind.dart';
 export 'decisions/decision_event.dart';
@@ -178,6 +182,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iyntk669.Compaction>,
           _isc.getType<_ismbzuvx.Decision>,
           _isc.getType<_idadqy53.DecisionBlock>,
+          _isc.getType<_ixxvjhbd.DecisionCode>,
+          _isc.getType<_i2g96knl.DecisionCommit>,
           _isc.getType<_iir6lv4h.DecisionEntry>,
           _isc.getType<_i26xl887.DecisionEntryKind>,
           _isc.getType<_ivrwypui.DecisionEvent>,
@@ -233,6 +239,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iyntk669.Compaction?>,
           _isc.getType<_ismbzuvx.Decision?>,
           _isc.getType<_idadqy53.DecisionBlock?>,
+          _isc.getType<_ixxvjhbd.DecisionCode?>,
+          _isc.getType<_i2g96knl.DecisionCommit?>,
           _isc.getType<_iir6lv4h.DecisionEntry?>,
           _isc.getType<_i26xl887.DecisionEntryKind?>,
           _isc.getType<_ivrwypui.DecisionEvent?>,
@@ -270,6 +278,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ismbzuvx.Decision>>,
           _isc.getType<List<_ismbzuvx.Decision>?>,
           _isc.getType<List<_idadqy53.DecisionBlock>>,
+          _isc.getType<List<_ixxvjhbd.DecisionCode>>,
+          _isc.getType<List<_ixxvjhbd.DecisionCode>?>,
+          _isc.getType<List<_i2g96knl.DecisionCommit>>,
+          _isc.getType<List<_i2g96knl.DecisionCommit>?>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>?>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
@@ -314,6 +326,8 @@ class Protocol extends _isc.SerializationManager
           'Compaction',
           'Decision',
           'DecisionBlock',
+          'DecisionCode',
+          'DecisionCommit',
           'DecisionEntry',
           'DecisionEntryKind',
           'DecisionEvent',
@@ -461,6 +475,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _idadqy53.DecisionBlock) {
       return _idadqy53.DecisionBlock.fromJson(data) as T;
+    }
+    if (t == _ixxvjhbd.DecisionCode) {
+      return _ixxvjhbd.DecisionCode.fromJson(data) as T;
+    }
+    if (t == _i2g96knl.DecisionCommit) {
+      return _i2g96knl.DecisionCommit.fromJson(data) as T;
     }
     if (t == _iir6lv4h.DecisionEntry) {
       return _iir6lv4h.DecisionEntry.fromJson(data) as T;
@@ -639,6 +659,13 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_idadqy53.DecisionBlock?>()) {
       return (data != null ? _idadqy53.DecisionBlock.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ixxvjhbd.DecisionCode?>()) {
+      return (data != null ? _ixxvjhbd.DecisionCode.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i2g96knl.DecisionCommit?>()) {
+      return (data != null ? _i2g96knl.DecisionCommit.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_iir6lv4h.DecisionEntry?>()) {
@@ -820,6 +847,34 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ixxvjhbd.DecisionCode>) {
+      return (data as List)
+              .map((e) => deserialize<_ixxvjhbd.DecisionCode>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_ixxvjhbd.DecisionCode>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ixxvjhbd.DecisionCode>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i2g96knl.DecisionCommit>) {
+      return (data as List)
+              .map((e) => deserialize<_i2g96knl.DecisionCommit>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i2g96knl.DecisionCommit>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i2g96knl.DecisionCommit>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_iir6lv4h.DecisionEntry>) {
       return (data as List)
               .map((e) => deserialize<_iir6lv4h.DecisionEntry>(e))
@@ -905,6 +960,8 @@ class Protocol extends _isc.SerializationManager
       _iyntk669.Compaction => 'Compaction',
       _ismbzuvx.Decision => 'Decision',
       _idadqy53.DecisionBlock => 'DecisionBlock',
+      _ixxvjhbd.DecisionCode => 'DecisionCode',
+      _i2g96knl.DecisionCommit => 'DecisionCommit',
       _iir6lv4h.DecisionEntry => 'DecisionEntry',
       _i26xl887.DecisionEntryKind => 'DecisionEntryKind',
       _ivrwypui.DecisionEvent => 'DecisionEvent',
@@ -1007,6 +1064,10 @@ class Protocol extends _isc.SerializationManager
         return 'Decision';
       case _idadqy53.DecisionBlock():
         return 'DecisionBlock';
+      case _ixxvjhbd.DecisionCode():
+        return 'DecisionCode';
+      case _i2g96knl.DecisionCommit():
+        return 'DecisionCommit';
       case _iir6lv4h.DecisionEntry():
         return 'DecisionEntry';
       case _i26xl887.DecisionEntryKind():
@@ -1159,6 +1220,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'DecisionBlock') {
       return deserialize<_idadqy53.DecisionBlock>(data['data']);
+    }
+    if (dataClassName == 'DecisionCode') {
+      return deserialize<_ixxvjhbd.DecisionCode>(data['data']);
+    }
+    if (dataClassName == 'DecisionCommit') {
+      return deserialize<_i2g96knl.DecisionCommit>(data['data']);
     }
     if (dataClassName == 'DecisionEntry') {
       return deserialize<_iir6lv4h.DecisionEntry>(data['data']);

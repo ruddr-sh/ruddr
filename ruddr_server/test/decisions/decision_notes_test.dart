@@ -1008,8 +1008,11 @@ void main() {
             test('then the app is told the link.', () {
               expect(
                 [
+                  // The commits it tells after the link have a test of
+                  // their own (decision_commits_test.dart).
                   for (final event in events.skip(1))
-                    [event.kind, event.entry?.kind, event.entry?.commits],
+                    if (event.kind != DecisionViewEventKind.commits)
+                      [event.kind, event.entry?.kind, event.entry?.commits],
                 ],
                 [
                   [
