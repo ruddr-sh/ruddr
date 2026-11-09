@@ -171,25 +171,35 @@ def chat_of(address):
     return labels.get('ruddr.chat') or labels.get('command.chat')
 
 
-def coordinator_now(roster):
+# How long a member's mail waits for its coordinator's chat to have a live
+# terminal again, as while the app relaunches it (SPEC §8.6).
+COORDINATOR_BACK_SECONDS = 180
+
+
+def coordinator_now(roster, wait=COORDINATOR_BACK_SECONDS):
     """The coordinator's terminal: the roster's while it lives, else the live
-    one of its chat, which the roster then keeps."""
+    one of its chat, which the roster then keeps. While the chat has none, as
+    in the moments the app relaunches it, it waits up to [wait] seconds."""
     coordinator = roster.get('coordinator')
     if coordinator and terminal(coordinator):
         return coordinator
     chat = roster.get('coordinator_chat')
     if not chat:
         return coordinator
-    found = hc('ls', '--json', '--label', f'ruddr.chat={chat}', check=False)
-    try:
-        live = json.loads(found.stdout or '{}').get('terminals') or []
-    except ValueError:
-        live = []
-    if not live:
-        return coordinator
-    roster['coordinator'] = live[0]['address']
-    save(roster)
-    return roster['coordinator']
+    deadline = time.time() + wait
+    while True:
+        found = hc('ls', '--json', '--label', f'ruddr.chat={chat}', check=False)
+        try:
+            live = json.loads(found.stdout or '{}').get('terminals') or []
+        except ValueError:
+            live = []
+        if live:
+            roster['coordinator'] = live[0]['address']
+            save(roster)
+            return roster['coordinator']
+        if time.time() >= deadline:
+            return coordinator
+        time.sleep(5)
 
 
 def status_of(record):
@@ -351,6 +361,10 @@ def mail(role):
     # The mail's own first line leads: hc's wrapper names the sender, and the
     # app shows that line as the mail's title (docs/features/chat.md).
     result = hc('send', coordinator, text, check=False)
+    if result.returncode and terminal(coordinator) is None:
+        # It went in the moment between: its chat's next terminal takes it.
+        coordinator = coordinator_now(roster)
+        result = hc('send', coordinator, text, check=False) if coordinator else result
     if result.returncode:
         print(f'the coordinator did not take it ({(result.stderr or result.stdout).strip()}); '
               'your mail stays in the file, where its watch finds it')
