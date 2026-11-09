@@ -7,7 +7,8 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 final createdAt = DateTime.utc(2026, 11, 6, 13);
 
 /// Retry fix's row as the server lists it, with what [status], [stopped],
-/// [kind] and [approvals] say.
+/// [kind] and [approvals] say, running [runningCommand] since [runningSince],
+/// or since the chat was made.
 wire.ChatListRow retryFixRow({
   String? name = 'Retry fix',
   wire.AgentKind kind = wire.AgentKind.claude,
@@ -17,6 +18,7 @@ wire.ChatListRow retryFixRow({
   DateTime? latestLineAt,
   DateTime? latestMessageAt,
   String? runningCommand,
+  DateTime? runningSince,
 }) => wire.ChatListRow(
   chatId: 1,
   name: name,
@@ -31,7 +33,7 @@ wire.ChatListRow retryFixRow({
   latestMessageAt: latestMessageAt,
   latestLineAt: latestLineAt,
   runningCommand: runningCommand,
-  runningSince: runningCommand == null ? null : createdAt,
+  runningSince: runningCommand == null ? null : runningSince ?? createdAt,
   createdAt: createdAt,
 );
 

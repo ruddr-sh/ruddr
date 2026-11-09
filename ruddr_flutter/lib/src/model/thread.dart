@@ -479,13 +479,32 @@ final class Attention extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// What the agent does now, which ends the thread while it works, above what
+/// you queued (chat.md, *Thinking*): a line of no item of its own, which
+/// says Thinking while the agent's latest step is a thinking.
+final class NowLine extends ThreadEntry {
+  const NowLine({this.thinking = false});
+
+  /// Whether the agent thinks now.
+  final bool thinking;
+
+  @override
+  String get id => 'now';
+
+  @override
+  List<ThreadItem> get items => const [];
+}
+
 /// [items], the oldest first, as the thread draws them: each of your messages
 /// a bubble, the blocks of one agent message one bubble, the information
 /// lines between them runs, a message from another agent among them, and
 /// each compaction, pause, Allow? and stop a piece of its own. Your queued
 /// messages, and those the server keeps, wait at the end, as the agent's
-/// queue does.
-List<ThreadEntry> entriesOf(List<ThreadItem> items) {
+/// queue does. While the agent is [working], what it does now ends the rest,
+/// above them: a [NowLine]. A thinking is never a line of the history: it
+/// shows only on that line, while it is the agent's latest step (chat.md,
+/// *Thinking*).
+List<ThreadEntry> entriesOf(List<ThreadItem> items, {bool working = false}) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
   for (final item in items) {
@@ -511,8 +530,9 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items) {
         entries.add(PauseLine(item));
       case Asked() || Stopped():
         entries.add(Attention(item));
-      case Thinking() ||
-          ToolCall() ||
+      case Thinking():
+        break;
+      case ToolCall() ||
           Notice() ||
           TooLarge() ||
           Artifact() ||
@@ -525,23 +545,18 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items) {
         }
     }
   }
-  return [...entries, ...queued];
-}
-
-/// [items] without a thinking the agent is past: one shows only while it is
-/// what the agent does now, the last of [items] while it is [working], with
-/// only your queued messages, and those the server keeps, after it (chat.md,
-/// *Thinking*). Its next step of any kind takes it out of the history, and so
-/// does the agent going idle.
-List<ThreadItem> withoutPastThinking(
-  List<ThreadItem> items, {
-  required bool working,
-}) {
-  final now = working
-      ? items.where((item) => item is! YourMessage || !item.queued).lastOrNull
-      : null;
   return [
-    for (final item in items)
-      if (item is! Thinking || identical(item, now)) item,
+    ...entries,
+    if (working)
+      NowLine(
+        // Its latest step, with only your queued messages, and those the
+        // server keeps, after it.
+        thinking:
+            items
+                    .where((item) => item is! YourMessage || !item.queued)
+                    .lastOrNull
+                is Thinking,
+      ),
+    ...queued,
   ];
 }

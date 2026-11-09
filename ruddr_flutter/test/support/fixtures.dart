@@ -468,7 +468,7 @@ abstract final class TeamState {
     status: 'Second opinion sent: B',
   );
 
-  /// Search's coordinator, at work, with its team.
+  /// Search's coordinator, at work since 14:29:48, with its team.
   static final search = Chat(
     id: ChatState.search.id,
     name: ChatState.search.name,
@@ -481,6 +481,7 @@ abstract final class TeamState {
     state: AgentState.working,
     word: 'working',
     status: 'Asking the prototyper for a no-history capture',
+    since: DateTime(2026, 11, 6, 14, 29, 48),
     members: const [
       Member(chat: ChatId(21), name: 'prototyper'),
       Member(chat: ChatId(22), name: 'implementer'),

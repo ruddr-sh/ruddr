@@ -95,6 +95,25 @@ DateTime agoLabelChanges(DateTime at, DateTime now) =>
 int _secondsSince(DateTime at, DateTime now) =>
     math.max(1, now.difference(at).inSeconds);
 
+/// How long the agent has been at what it does now, from [since], as its
+/// live line counts it (the chat page's `.live`): `6 s` within the minute,
+/// then `1:12`, and `1:02:03` past the hour.
+String elapsedLabel(DateTime since, DateTime now) {
+  final seconds = math.max(0, now.difference(since).inSeconds);
+  if (seconds < 60) return '$seconds s';
+  String two(int n) => n.toString().padLeft(2, '0');
+  final minutes = seconds ~/ 60;
+  return minutes < 60
+      ? '$minutes:${two(seconds % 60)}'
+      : '${minutes ~/ 60}:${two(minutes % 60)}:${two(seconds % 60)}';
+}
+
+/// When [elapsedLabel] of [since] next changes after [now]: at its next
+/// whole second.
+DateTime elapsedLabelChanges(DateTime since, DateTime now) => since.add(
+  Duration(seconds: math.max(0, now.difference(since).inSeconds) + 1),
+);
+
 /// How long what came at [at] has waited, as Needs you says it: now within
 /// the minute, then as [spanLabel] says it.
 String waitLabel(DateTime at, DateTime now) {

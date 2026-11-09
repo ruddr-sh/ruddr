@@ -96,6 +96,20 @@ void main() {
     expect(chat.running, isTrue);
   });
 
+  test('Given a row whose agent runs dart test since 14:02, '
+      'when the app maps it, '
+      'then the chat runs dart test since 14:02.', () {
+    final chat = chatOf(
+      retryFixRow(
+        runningCommand: 'dart test',
+        runningSince: DateTime.utc(2026, 11, 6, 14, 2),
+      ),
+    );
+
+    expect(chat.command, 'dart test');
+    expect(chat.commandSince, DateTime.utc(2026, 11, 6, 14, 2));
+  });
+
   test("Given Retry fix's row at 31,200 tokens of a 600,000 window, "
       'when the app maps it, '
       "then its agent's context is 31,200 tokens of 600,000.", () {

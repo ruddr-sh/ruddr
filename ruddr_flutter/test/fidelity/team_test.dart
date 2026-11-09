@@ -67,4 +67,66 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets('Given the team drawing in the light theme, its coordinator '
+      'running a call since 14:29:48, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: [
+          for (final chat in TeamState.chats)
+            if (chat.id == TeamState.search.id)
+              chat.copyWith(
+                running: true,
+                command: 'Ask the prototyper for a no-history capture',
+                commandSince: DateTime(2026, 11, 6, 14, 29, 48),
+              )
+            else
+              chat,
+        ],
+        threads: {TeamState.search.id: TeamState.searchThread},
+      ),
+      frame: FakeFrame(),
+    );
+    await openTeam(tester);
+
+    final size = await captureWindow(tester, 'team-command.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the team drawing in the dark theme, its coordinator '
+      'running a call since 14:29:48, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: [
+          for (final chat in TeamState.chats)
+            if (chat.id == TeamState.search.id)
+              chat.copyWith(
+                running: true,
+                command: 'Ask the prototyper for a no-history capture',
+                commandSince: DateTime(2026, 11, 6, 14, 29, 48),
+              )
+            else
+              chat,
+        ],
+        threads: {TeamState.search.id: TeamState.searchThread},
+      ),
+      frame: FakeFrame(),
+    );
+    await openTeam(tester);
+
+    final size = await captureWindow(tester, 'team-command.dark');
+
+    expect(size, desktopDrawing);
+  });
 }

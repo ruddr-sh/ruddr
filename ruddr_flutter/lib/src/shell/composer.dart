@@ -9,9 +9,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
-import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
-import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -53,7 +51,6 @@ class Composer extends HookConsumerWidget {
     this.ready,
     this.interrupt,
     this.queued,
-    this.status,
     this.beside,
     this.autofocus = false,
   });
@@ -83,11 +80,6 @@ class Composer extends HookConsumerWidget {
   /// isn't in it.
   final bool Function()? queued;
 
-  /// What the agent says it is doing while it works, where a spinner would
-  /// be (SPEC §9.6, *Between blocks*). It changes in place, and the line
-  /// opens and folds as the work starts and ends.
-  final String? status;
-
   /// What sits before Send, as the context donut does (the shell page's
   /// compaction state).
   final Widget? beside;
@@ -103,13 +95,13 @@ class Composer extends HookConsumerWidget {
   /// How tall Send is (`.ico.s`).
   static const _send = 28.0;
 
-  /// How tall the composer is at the least, at [context]'s sizes: its edge,
-  /// what the agent is doing, which it may show at any time, and Send, with
-  /// no room left for what you write, which then scrolls inside itself.
+  /// How tall the composer is at the least, at [context]'s sizes: its edge
+  /// and Send, with no room left for what you write, which then scrolls
+  /// inside itself. It holds only what you write: what the agent does is the
+  /// thread's last line (chat.md, *Thinking*).
   static double least(BuildContext context) =>
       Sizes.of(context).composerMargin.vertical +
       _padding.vertical +
-      _StatusLine.height +
       _gap +
       _send;
 
@@ -239,77 +231,67 @@ class Composer extends HookConsumerWidget {
                 ],
               ),
             ),
-            child: _FieldColumn(
-              children: [
-                Fold(
-                  child: switch (status) {
-                    final status? => _StatusLine(status: status),
-                    null => null,
-                  },
-                ),
-                Focus(
-                  canRequestFocus: false,
-                  skipTraversal: true,
-                  onKeyEvent: (node, event) {
-                    final enter =
-                        event.logicalKey == LogicalKeyboardKey.enter ||
-                        event.logicalKey == LogicalKeyboardKey.numpadEnter;
-                    if (event is KeyUpEvent ||
-                        !enter ||
-                        HardwareKeyboard.instance.isShiftPressed ||
-                        // Enter that ends a word an input method is
-                        // composing isn't a send.
-                        controller.value.composing.isValid) {
-                      return KeyEventResult.ignored;
-                    }
-                    unawaited(
-                      HardwareKeyboard.instance.isControlPressed
-                          ? interruptAndSend()
-                          : send(),
-                    );
-                    return KeyEventResult.handled;
-                  },
-                  // Material's field asks for a Material over it; the
-                  // composer draws its own ground.
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: TextField(
-                      controller: controller,
-                      focusNode: focus,
-                      autofocus: autofocus,
-                      minLines: 1,
-                      maxLines: 10,
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: TextInputAction.newline,
-                      cursorColor: palette.ink,
-                      cursorWidth: 1.5,
-                      cursorHeight: 17,
-                      // Material's field starts from its own type, so
-                      // the window's is set again in full.
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w400,
-                        letterSpacing: 0,
-                        height: Fonts.height,
-                        leadingDistribution: TextLeadingDistribution.even,
-                        color: palette.ink,
-                      ),
-                      // No label, so nothing floats as it takes the
-                      // focus, and the hint goes as a page's placeholder
-                      // does, at the first key.
-                      decoration: InputDecoration(
-                        isCollapsed: true,
-                        contentPadding: EdgeInsets.zero,
-                        border: InputBorder.none,
-                        floatingLabelBehavior: FloatingLabelBehavior.never,
-                        hintText: hint,
-                        hintStyle: TextStyle(color: palette.ink3),
-                        hintFadeDuration: Duration.zero,
-                      ),
-                    ),
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: (node, event) {
+                final enter =
+                    event.logicalKey == LogicalKeyboardKey.enter ||
+                    event.logicalKey == LogicalKeyboardKey.numpadEnter;
+                if (event is KeyUpEvent ||
+                    !enter ||
+                    HardwareKeyboard.instance.isShiftPressed ||
+                    // Enter that ends a word an input method is
+                    // composing isn't a send.
+                    controller.value.composing.isValid) {
+                  return KeyEventResult.ignored;
+                }
+                unawaited(
+                  HardwareKeyboard.instance.isControlPressed
+                      ? interruptAndSend()
+                      : send(),
+                );
+                return KeyEventResult.handled;
+              },
+              // Material's field asks for a Material over it; the
+              // composer draws its own ground.
+              child: Material(
+                type: MaterialType.transparency,
+                child: TextField(
+                  controller: controller,
+                  focusNode: focus,
+                  autofocus: autofocus,
+                  minLines: 1,
+                  maxLines: 10,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  cursorColor: palette.ink,
+                  cursorWidth: 1.5,
+                  cursorHeight: 17,
+                  // Material's field starts from its own type, so
+                  // the window's is set again in full.
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    letterSpacing: 0,
+                    height: Fonts.height,
+                    leadingDistribution: TextLeadingDistribution.even,
+                    color: palette.ink,
+                  ),
+                  // No label, so nothing floats as it takes the
+                  // focus, and the hint goes as a page's placeholder
+                  // does, at the first key.
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    floatingLabelBehavior: FloatingLabelBehavior.never,
+                    hintText: hint,
+                    hintStyle: TextStyle(color: palette.ink3),
+                    hintFadeDuration: Duration.zero,
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -342,71 +324,6 @@ class ComposerColumn extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: _width),
           child: child,
         ),
-      ),
-    );
-  }
-}
-
-/// What the agent is doing over what you write, the last of [children],
-/// which takes the room left under it, and scrolls inside itself when that
-/// is less than it needs.
-class _FieldColumn extends StatelessWidget {
-  const _FieldColumn({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ...children.take(children.length - 1),
-      Flexible(child: children.last),
-    ],
-  );
-}
-
-/// The agent's status in the composer (app.css's `.cmp-status`): a dot,
-/// then what it says it is doing, muted, above the field.
-class _StatusLine extends StatelessWidget {
-  const _StatusLine({required this.status});
-
-  final String status;
-
-  /// The room under it, over what you write.
-  static const _under = 6.0;
-
-  /// How tall it is: its line, and the room under it.
-  static const height = FontSizes.s * Fonts.height + _under;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: _under),
-      child: Row(
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: palette.ink4,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: LineBox(
-              fontSize: FontSizes.s,
-              child: Text(
-                status,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

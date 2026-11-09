@@ -300,33 +300,6 @@ void main() {
     expect(inThread('1 more'), findsOneWidget);
   });
 
-  testWidgets('Given a live run ending on thinking with words, '
-      'when that passing line is tapped, '
-      'then its words stay folded.', (tester) async {
-    setReducedMotion(tester);
-    final chat = ChatState.designPages;
-    final backend = FakeBackend(
-      chats: [chat],
-      threads: {
-        chat.id: [
-          bash('call', 'call'),
-          Thinking(
-            id: 'thought',
-            at: DateTime(2026, 11, 6),
-            text: 'First line.\nSecond line.',
-          ),
-        ],
-      },
-    );
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, chat.id);
-
-    await tester.tap(inThread('Thinking'));
-    await tester.pump();
-
-    expect(inThread('First line.\nSecond line.'), findsNothing);
-  });
-
   testWidgets('Given an open run at an older-page boundary, '
       'when older calls extend that run, '
       'then its visible lines stay open and keep their positions.', (
@@ -1271,33 +1244,7 @@ void main() {
     },
   );
 
-  testWidgets('Given an agent at work thinking with words, '
-      'when the chat opens, '
-      'then its line quotes the thinking\'s first line.', (tester) async {
-    await pumpApp(
-      tester,
-      backend: FakeBackend(
-        chats: ChatState.chats,
-        threads: {
-          ChatState.designPages.id: [
-            Thinking(
-              id: 'think',
-              at: DateTime(2026, 11, 6, 14, 12),
-              text: 'Two layouts, then.\nB reads better with one hand.',
-            ),
-          ],
-        },
-      ),
-    );
-
-    await showChat(tester, ChatState.designPages.id);
-
-    expect(inThread('Thinking'), findsOneWidget);
-    expect(inThread('Two layouts, then.'), findsOneWidget);
-  });
-
-  group('Given an agent at work whose run, opened from its ⋯, ends on its '
-      'thinking with words,', () {
+  group('Given an agent at work thinking with words,', () {
     late FakeBackend backend;
 
     setUp(() {
@@ -1305,7 +1252,7 @@ void main() {
         chats: ChatState.chats,
         threads: {
           ChatState.designPages.id: [
-            for (var i = 1; i <= 4; i++) bash('call-$i', 'call $i'),
+            bash('ls', 'cmdr agent ls'),
             Thinking(
               id: 'think',
               at: DateTime(2026, 11, 6, 14, 12),
@@ -1316,76 +1263,23 @@ void main() {
       );
     });
 
-    // Its agent's face moves as it works, so the thread's folds tell when
-    // it has settled.
-    Future<void> openFromItsRest(WidgetTester tester) async {
+    testWidgets('when the chat opens, '
+        'then the thread says it thinks.', (tester) async {
       await pumpApp(tester, backend: backend);
+
       await showChat(tester, ChatState.designPages.id);
-      await tester.tap(find.byTooltip('Show the rest'));
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.pump();
-    }
 
-    testWidgets('when the line is tapped, '
-        'then the words start unfolding under it.', (tester) async {
-      await openFromItsRest(tester);
-
-      await tester.tap(inThread('Thinking'));
-      await tester.pump();
-      final moving = threadMoves(tester);
-
-      expect(moving, isTrue);
+      expect(inThread('Thinking'), findsOneWidget);
     });
 
-    testWidgets('when the line is tapped, '
-        'then within the limit all its words show under it.', (tester) async {
-      await openFromItsRest(tester);
+    testWidgets('when the chat opens, '
+        'then none of the thinking\'s words show.', (tester) async {
+      await pumpApp(tester, backend: backend);
 
-      await tester.tap(inThread('Thinking'));
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.pump();
+      await showChat(tester, ChatState.designPages.id);
 
-      final words = inThread(
-        'Two layouts, then.\nB reads better with one hand.',
-      );
-      expect(threadMoves(tester), isFalse);
-      expect(
-        tester.getRect(words).top,
-        greaterThan(tester.getRect(inThread('Thinking')).bottom),
-      );
+      expect(find.textContaining('Two layouts, then.'), findsNothing);
     });
-  });
-
-  testWidgets('Given an agent at work whose run, opened from its ⋯, ends on '
-      'its thinking without words, '
-      'when the line is tapped, '
-      'then the run passes its last four lines again, with nothing to open.', (
-    tester,
-  ) async {
-    setReducedMotion(tester);
-    await pumpApp(
-      tester,
-      backend: FakeBackend(
-        chats: ChatState.chats,
-        threads: {
-          ChatState.designPages.id: [
-            for (var i = 1; i <= 4; i++) bash('call-$i', 'call $i'),
-            Thinking(id: 'think', at: DateTime(2026, 11, 6, 14, 12)),
-          ],
-        },
-      ),
-    );
-    await showChat(tester, ChatState.designPages.id);
-    await tester.tap(find.byTooltip('Show the rest'));
-    await tester.pump();
-
-    await tester.tap(inThread('Thinking'));
-    await tester.pump();
-    await settle(tester);
-
-    expect(inThread('call 1'), findsNothing);
   });
 
   group('Given an agent at work thinking after a call,', () {
@@ -1409,7 +1303,9 @@ void main() {
     });
 
     testWidgets('when its next call arrives, '
-        'then the thinking line leaves the run.', (tester) async {
+        'then the thread no longer says it thinks, and keeps its calls.', (
+      tester,
+    ) async {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
 
@@ -1425,7 +1321,7 @@ void main() {
     });
 
     testWidgets('when you queue a message, '
-        'then the thinking line still ends the run.', (tester) async {
+        'then the thread still says it thinks.', (tester) async {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
 
@@ -1446,7 +1342,7 @@ void main() {
 
   testWidgets('Given an agent at work whose thread ends on its thinking, '
       'when its reply arrives, '
-      'then the thinking line starts folding away.', (tester) async {
+      'then the thread no longer says it thinks.', (tester) async {
     final backend = FakeBackend(
       chats: ChatState.chats,
       threads: {
@@ -1472,22 +1368,15 @@ void main() {
       ),
     ]);
     await deliver(tester);
-    final folds = tester.widgetList<SizeTransition>(
-      find.ancestor(
-        of: inThread('Thinking'),
-        matching: find.byType(SizeTransition),
-      ),
-    );
 
-    expect(
-      folds.map((fold) => fold.sizeFactor.status),
-      contains(AnimationStatus.reverse),
-    );
+    expect(inThread('Thinking'), findsNothing);
   });
 
   testWidgets('Given an agent at work whose thread ends on its thinking, '
       'when the agent stops working, '
-      'then within the limit the thinking line has gone.', (tester) async {
+      'then within the limit the line that says it thinks has gone.', (
+    tester,
+  ) async {
     final backend = FakeBackend(
       chats: ChatState.chats,
       threads: {
@@ -1517,7 +1406,7 @@ void main() {
   testWidgets('Given an agent at work whose long thread ends on its thinking, '
       'scrolled up from its end, '
       'when its next call arrives, '
-      'then the thinking line still shows.', (tester) async {
+      'then the thread still says it thinks.', (tester) async {
     final backend = FakeBackend(
       chats: ChatState.chats,
       threads: {

@@ -1,6 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -15,9 +14,6 @@ import '../support/system.dart';
 
 Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
-
-Finder inComposer(String text) =>
-    find.descendant(of: find.byType(Composer), matching: find.text(text));
 
 double drawnOpacity(WidgetTester tester, Finder finder) {
   var opacity = opacityOf(tester, finder);
@@ -228,57 +224,4 @@ void main() {
     expect(drawnOpacity(tester, find.byType(EditableText)), 1);
     expect(tester.hasRunningAnimations, isFalse);
   });
-
-  testWidgets('Given reduced motion and Design pages idle, '
-      'when its agent starts working with a status message, '
-      'then the status line opens without animation.', (tester) async {
-    setReducedMotion(tester);
-    final backend = FakeBackend(
-      chats: [ChatState.designPages.copyWith(state: AgentState.idle)],
-    );
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, ChatState.designPages.id);
-
-    backend.chats = [
-      ChatState.designPages.copyWith(status: 'Drawing the Projects view'),
-    ];
-    await deliver(tester);
-
-    expect(
-      inComposer('Claude is working: Drawing the Projects view'),
-      findsOneWidget,
-    );
-    expect(
-      opacityOf(
-        tester,
-        inComposer('Claude is working: Drawing the Projects view'),
-      ),
-      1,
-    );
-    expect(tester.hasRunningAnimations, isFalse);
-  });
-
-  testWidgets(
-    'Given reduced motion and Design pages working with a status message, '
-    'when its agent finishes, '
-    'then the status line folds away without animation.',
-    (tester) async {
-      setReducedMotion(tester);
-      final working = ChatState.designPages.copyWith(
-        status: 'Drawing the Projects view',
-      );
-      final backend = FakeBackend(chats: [working]);
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, working.id);
-
-      backend.chats = [working.copyWith(state: AgentState.idle)];
-      await deliver(tester);
-
-      expect(
-        inComposer('Claude is working: Drawing the Projects view'),
-        findsNothing,
-      );
-      expect(tester.hasRunningAnimations, isFalse);
-    },
-  );
 }

@@ -145,6 +145,8 @@ class Chat {
     this.latest,
     this.latestAt,
     this.running = false,
+    this.command,
+    this.commandSince,
     this.seed,
     this.folder,
     this.kind = AgentKind.claude,
@@ -201,6 +203,12 @@ class Chat {
   /// background command that hasn't reported back.
   final bool running;
 
+  /// The call its agent runs now, as its card names it, and since when, which
+  /// the thread's live line shows (chat.md, *Its next step*); null while it
+  /// runs none.
+  final String? command;
+  final DateTime? commandSince;
+
   /// What its avatar is drawn from. Step 2 draws one at random when the agent
   /// starts (SPEC §6); until then the chat's id stands in.
   final String? seed;
@@ -223,8 +231,8 @@ class Chat {
   /// The agent's own status word, as hc reports it, such as blocked.
   final String? word;
 
-  /// What the agent says it is doing, as hc reports it, which the composer
-  /// shows while it works (SPEC §9.6, *Between blocks*).
+  /// What the agent says it is doing, as hc reports it, which the thread's
+  /// live line shows while it works (SPEC §9.6, *Between blocks*).
   final String? status;
 
   /// When the agent's status word last changed.
@@ -299,8 +307,8 @@ class Chat {
   };
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
-  /// [running], [stop], [word], [status], its context, its terminal or its
-  /// pause says changed: [agentId] and [pausedAt] take null, as an agent
+  /// [running], [command], [stop], [word], [status], [since], its context,
+  /// its terminal or its pause says changed: [agentId] and [pausedAt] take null, as an agent
   /// that pauses or resumes has them.
   Chat copyWith({
     String? name,
@@ -310,9 +318,12 @@ class Chat {
     String? latest,
     DateTime? latestAt,
     bool? running,
+    String? command,
+    DateTime? commandSince,
     AgentStop? stop,
     String? word,
     String? status,
+    DateTime? since,
     AgentContext? context,
     DateTime? turnEndedAt,
     DateTime? cacheWarmUntil,
@@ -331,6 +342,8 @@ class Chat {
     latest: latest ?? this.latest,
     latestAt: latestAt ?? this.latestAt,
     running: running ?? this.running,
+    command: command ?? this.command,
+    commandSince: commandSince ?? this.commandSince,
     seed: seed,
     folder: folder,
     kind: kind,
@@ -338,7 +351,7 @@ class Chat {
     stop: stop ?? this.stop,
     word: word ?? this.word,
     status: status ?? this.status,
-    since: since,
+    since: since ?? this.since,
     attention: attention,
     coordinator: coordinator,
     memberName: memberName,
@@ -366,6 +379,8 @@ class Chat {
     latest: latest,
     latestAt: latestAt,
     running: running,
+    command: command,
+    commandSince: commandSince,
     seed: seed,
     folder: folder,
     kind: kind,

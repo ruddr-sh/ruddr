@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,10 +45,6 @@ Future<void> takeQueued(WidgetTester tester, FakeBackend backend) async {
   await deliver(tester);
 }
 
-/// Where Queued and Interrupt and send start, from the window's top.
-double queuedTop(WidgetTester tester) =>
-    tester.getTopLeft(find.textContaining('Queued · ')).dy;
-
 /// How tall Queued and Interrupt and send show, as they fold: their own
 /// fold.
 double queuedShown(WidgetTester tester) => tester
@@ -85,23 +82,62 @@ final dayFarOff = DateTime(2026, 12, 18, 9, 40);
 final dayNear = DateTime(2026, 11, 18, 9, 40);
 
 void main() {
-  testWidgets('Given your message queued in Design pages, '
-      'when the agent takes it, '
-      'then Queued folds away where it was.', (tester) async {
-    final backend = await queueInDesignPages(tester);
-    final before = queuedTop(tester);
-    final full = queuedShown(tester);
+  group('Given your message queued in Design pages, under the line of what '
+      'its agent does now,', () {
+    testWidgets('when the agent takes it, '
+        'then Queued starts folding away.', (tester) async {
+      final backend = await queueInDesignPages(tester);
+      final full = queuedShown(tester);
 
-    await takeQueued(tester, backend);
-    await tester.pump(midMotion);
-    final foldingTop = queuedTop(tester);
-    final foldingHeight = queuedShown(tester);
-    await tester.pump(motionLimit);
-    await tester.pump();
+      await takeQueued(tester, backend);
+      await tester.pump(midMotion);
 
-    expect(foldingTop, moreOrLessEquals(before));
-    expect(foldingHeight, inExclusiveRange(0, full));
-    expect(find.textContaining('Queued · '), findsNothing);
+      expect(queuedShown(tester), inExclusiveRange(0, full));
+    });
+
+    testWidgets('when the agent takes it, '
+        'then within the limit Queued is gone.', (tester) async {
+      final backend = await queueInDesignPages(tester);
+
+      await takeQueued(tester, backend);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(find.textContaining('Queued · '), findsNothing);
+    });
+
+    testWidgets('when the agent takes it, '
+        'then your message glides up over the line, never jumping.', (
+      tester,
+    ) async {
+      final backend = await queueInDesignPages(tester);
+      final before = tester.getRect(messageOf(words)).bottom;
+
+      await takeQueued(tester, backend);
+      await tester.pump(midMotion);
+      final midway = tester.getRect(messageOf(words)).bottom;
+      await tester.pump(motionLimit);
+      await tester.pump();
+      final after = tester.getRect(messageOf(words)).bottom;
+
+      expect(midway, inExclusiveRange(after, before));
+    });
+
+    testWidgets('when the agent takes it, '
+        'then within the limit the line ends the thread under it.', (
+      tester,
+    ) async {
+      final backend = await queueInDesignPages(tester);
+
+      await takeQueued(tester, backend);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(
+        tester.getRect(find.byType(LiveLine)).top,
+        greaterThan(tester.getRect(messageOf(words)).bottom),
+      );
+    });
   });
 
   testWidgets('Given Search\'s thread ending with its notice, '

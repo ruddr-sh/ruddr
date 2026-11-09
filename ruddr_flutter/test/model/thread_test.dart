@@ -3,8 +3,8 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
-/// agent's, a run of information lines, a compaction or pause line, or an
-/// Allow? or a stop.
+/// agent's, a run of information lines, a compaction or pause line, an
+/// Allow? or a stop, or what the agent does now, and whether it thinks.
 String shapeOf(ThreadEntry entry) => switch (entry) {
   Bubble(yours: true, :final blocks) => 'yours: ${idsOf(blocks)}',
   Bubble(:final blocks) => 'agent: ${idsOf(blocks)}',
@@ -12,6 +12,8 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   CompactionLine(:final item) => 'compaction: ${item.id}',
   PauseLine(:final item) => 'pause: ${item.id}',
   Attention(:final item) => 'attention: ${item.id}',
+  NowLine(thinking: true) => 'now: thinking',
+  NowLine() => 'now',
 };
 
 String idsOf(List<ThreadItem> items) => items.map((item) => item.id).join(' ');
@@ -91,7 +93,7 @@ void main() {
   test(
     'Given calls, thinking, a notice, a line too large and an artifact between two messages, '
     'when the thread is drawn, '
-    'then they are one run between the two bubbles.',
+    'then all but the thinking are one run between the two bubbles.',
     () {
       final at = DateTime(2026, 11, 6, 14, 10);
 
@@ -109,7 +111,7 @@ void main() {
 
       expect(entries.map(shapeOf), [
         'yours: ask',
-        'run: think ls notice large page',
+        'run: ls notice large page',
         'agent: reply',
       ]);
     },
@@ -117,7 +119,8 @@ void main() {
 
   test('Given an agent at work whose thinking ends the thread, '
       'when the thread is drawn, '
-      'then the thinking ends its run.', () {
+      'then its run holds the call alone, and the thread ends on what the '
+      'agent does now, thinking.', () {
     final at = DateTime(2026, 11, 6, 14, 10);
     final items = [
       YourMessage(id: 'ask', at: at, text: 'Next: Search.'),
@@ -125,14 +128,14 @@ void main() {
       Thinking(id: 'think', at: at, text: 'Two layouts, then.'),
     ];
 
-    final entries = entriesOf(withoutPastThinking(items, working: true));
+    final entries = entriesOf(items, working: true);
 
-    expect(entries.map(shapeOf), ['yours: ask', 'run: ls think']);
+    expect(entries.map(shapeOf), ['yours: ask', 'run: ls', 'now: thinking']);
   });
 
   test('Given an agent at work whose thinking a call follows, '
       'when the thread is drawn, '
-      'then its run holds the calls alone.', () {
+      'then its run holds the calls alone, and the agent thinks no more.', () {
     final at = DateTime(2026, 11, 6, 14, 10);
     final items = [
       ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
@@ -140,9 +143,9 @@ void main() {
       ToolCall(id: 'send', at: at, name: 'Bash', summary: 'cmdr agent send'),
     ];
 
-    final entries = entriesOf(withoutPastThinking(items, working: true));
+    final entries = entriesOf(items, working: true);
 
-    expect(entries.map(shapeOf), ['run: ls send']);
+    expect(entries.map(shapeOf), ['run: ls send', 'now']);
   });
 
   test('Given an agent at work whose thinking its reply follows, '
@@ -155,15 +158,15 @@ void main() {
       AgentMessage(id: 'reply', at: at, messageId: 'reply', text: 'Ready.'),
     ];
 
-    final entries = entriesOf(withoutPastThinking(items, working: true));
+    final entries = entriesOf(items, working: true);
 
-    expect(entries.map(shapeOf), ['yours: ask', 'agent: reply']);
+    expect(entries.map(shapeOf), ['yours: ask', 'agent: reply', 'now']);
   });
 
   test('Given an agent at work whose thinking only your queued and held '
       'messages follow, '
       'when the thread is drawn, '
-      'then the thinking still ends its run.', () {
+      'then what the agent does now, thinking, ends the rest, above them.', () {
     final at = DateTime(2026, 11, 6, 14, 10);
     final items = [
       ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
@@ -178,10 +181,11 @@ void main() {
       ),
     ];
 
-    final entries = entriesOf(withoutPastThinking(items, working: true));
+    final entries = entriesOf(items, working: true);
 
     expect(entries.map(shapeOf), [
-      'run: ls think',
+      'run: ls',
+      'now: thinking',
       'yours: later',
       'yours: held',
     ]);
@@ -189,14 +193,14 @@ void main() {
 
   test('Given an idle agent whose thinking ends the thread, '
       'when the thread is drawn, '
-      'then the thinking is gone.', () {
+      'then the thinking is gone, and nothing says what the agent does.', () {
     final at = DateTime(2026, 11, 6, 14, 10);
     final items = [
       ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
       Thinking(id: 'think', at: at, text: 'Two layouts, then.'),
     ];
 
-    final entries = entriesOf(withoutPastThinking(items, working: false));
+    final entries = entriesOf(items);
 
     expect(entries.map(shapeOf), ['run: ls']);
   });

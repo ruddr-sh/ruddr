@@ -1,0 +1,75 @@
+import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../model/chat.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/glyph.dart';
+import '../widgets/line_box.dart';
+import 'chat_avatar.dart';
+import 'time.dart';
+
+/// What the agent does now, the thread's last line while it works, above
+/// what you queued (chat.md, *Thinking*; the chat page's `.live`): its
+/// avatar moving, what it does, and how long it has been at it. A call it
+/// runs leads with the terminal's glyph and is named as its card names it,
+/// timed from its start (*Its next step*); a thinking says Thinking; and
+/// otherwise it says what hc says the agent does, or Working.
+class LiveLine extends HookConsumerWidget {
+  const LiveLine({super.key, required this.chat, this.thinking = false});
+
+  final Chat chat;
+
+  /// Whether what the agent does now is to think: the thread's latest step is
+  /// a thinking.
+  final bool thinking;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final command = thinking ? null : chat.command;
+    final since = command == null ? chat.since : chat.commandSince;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => since == null ? null : elapsedLabelChanges(since, now),
+    );
+    return LineBox(
+      fontSize: FontSizes.s,
+      child: Row(
+        children: [
+          ChatAvatar(chat: chat, size: 16, dot: false, ring: palette.page),
+          const SizedBox(width: 8),
+          if (command != null) ...[
+            Glyph(Glyphs.terminal, size: 14, color: palette.ink3),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+            child: Text(
+              switch ((thinking, command)) {
+                (true, _) => 'Thinking',
+                (_, final command?) => command,
+                _ => chat.status ?? 'Working',
+              },
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+            ),
+          ),
+          if (since != null) ...[
+            const SizedBox(width: 8),
+            Text(
+              elapsedLabel(since, now),
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                color: palette.ink3,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -296,6 +296,54 @@ void main() {
     },
   );
 
+  testWidgets('Given Search\'s coordinator at work, pushed on the phone in '
+      'the light theme, '
+      'when the screen is captured, '
+      'then the capture is the size of the phone\'s screen.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    setWindowSize(tester, phoneScreen);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: TeamState.chats,
+        threads: {TeamState.search.id: TeamState.searchThread},
+      ),
+    );
+    await tester.tap(rowOf('Search · Larch'));
+    // The working avatars loop; wait only for finite transitions.
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'working.light');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets('Given Search\'s coordinator at work, pushed on the phone in '
+      'the dark theme, '
+      'when the screen is captured, '
+      'then the capture is the size of the phone\'s screen.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    setWindowSize(tester, phoneScreen);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: TeamState.chats,
+        threads: {TeamState.search.id: TeamState.searchThread},
+      ),
+    );
+    await tester.tap(rowOf('Search · Larch'));
+    // The working avatars loop; wait only for finite transitions.
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    final size = await captureWindow(tester, 'working.dark');
+
+    expect(size, phoneScreen);
+  });
+
   testWidgets('Given a new chat pushed on the phone in the light theme, '
       'when the screen is captured, '
       'then the capture is the size of the phone\'s screen.', (tester) async {

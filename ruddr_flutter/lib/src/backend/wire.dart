@@ -58,6 +58,8 @@ Chat chatOf(wire.ChatListRow row, {String? screen}) {
     latest: row.latestMessage,
     latestAt: row.latestLineAt ?? row.latestMessageAt ?? row.createdAt,
     running: row.runningCommand != null,
+    command: row.runningCommand,
+    commandSince: row.runningSince,
     coordinator: switch (row.coordinatorChatId) {
       final chat? => ChatId(chat),
       null => null,

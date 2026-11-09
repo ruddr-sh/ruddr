@@ -367,11 +367,6 @@ class ChatBody extends ConsumerWidget {
           .read(threadProvider(chat.id))
           .items
           .any((item) => item is YourMessage && item.queued && !item.held),
-      status: switch (chat) {
-        Chat(state: AgentState.working, :final status?) when draft == null =>
-          '${chat.kind.label} is working: $status',
-        _ => null,
-      },
       // Its agent's context, once the server knows it (SPEC §22).
       beside: switch (chat.context) {
         final context? when draft == null => ContextDonut(

@@ -25,6 +25,7 @@ import 'compaction_marker.dart';
 import 'composer.dart';
 import 'info_run.dart';
 import 'jump_button.dart';
+import 'live_line.dart';
 import 'message_frame.dart';
 import 'message_text.dart';
 import 'pause.dart';
@@ -84,19 +85,21 @@ class ThreadView extends HookConsumerWidget {
     // A message the agent took from your queue arrived when its queued one
     // did: it waits, and opens in, as that one would have.
     String arrivedAs(String id) => thread.fromQueue[id] ?? id;
-    // What the agent works on ends the thread, above what you queued for it,
-    // and a thinking shows only there.
-    final working = chat.state == AgentState.working;
-    final drawnItems = withoutPastThinking([
+    final drawnItems = [
       for (final item in thread.items)
         if (!waiting.contains(arrivedAs(item.id))) item,
-    ], working: working);
+    ];
     // Whether what waits holds something you'd stop to read, which the
     // button to the latest marks with its dot.
     final news = thread.items.any(
       (item) => waiting.contains(arrivedAs(item.id)) && _callsYou(item),
     );
-    final entries = entriesOf(drawnItems);
+    // What the agent does now ends the thread while it works, above what you
+    // queued for it (chat.md, *Thinking*). While you read further up, it
+    // comes and goes as what arrives does, once you're back at the end.
+    final working = useRef(chat.state == AgentState.working);
+    if (atEnd()) working.value = chat.state == AgentState.working;
+    final entries = entriesOf(drawnItems, working: working.value);
 
     // What arrived and has opened in, so it doesn't open again when it is
     // built anew after scrolling far from it.
@@ -155,16 +158,32 @@ class ThreadView extends HookConsumerWidget {
     // Newest first, so that the last part of a piece a reread splits keeps
     // its key.
     final named = [for (final entry in entries.reversed) (keyOf(entry), entry)];
+    // The line of what the agent does now takes a key of its own each time it
+    // comes, and again as a message you queued goes above it, as the agent
+    // takes it: the line then folds away over the message and opens in under
+    // it, so that neither jumps (motion.md). It is just there when the chat
+    // opens on it, and opens in otherwise.
+    final nowKey = useRef(0);
+    final underNow = useRef(const <String>{});
+    final hadNow = useRef<bool?>(null);
+    final nowAt = named.indexWhere((each) => each.$2 is NowLine);
+    if (nowAt >= 0) {
+      final over = [for (final (key, _) in named.skip(nowAt + 1)) key];
+      if (hadNow.value != true || over.any(underNow.value.contains)) {
+        nowKey.value++;
+      }
+      final key = 'live line ${nowKey.value}';
+      named[nowAt] = (key, named[nowAt].$2);
+      if (hadNow.value == null) opened.add(key);
+    }
+    underNow.value = {
+      for (final (key, _) in named.take(math.max(0, nowAt))) key,
+    };
+    hadNow.value = nowAt >= 0;
     final (keyed, leaving) = _withLeaving(
       named.reversed.toList(),
       drawn: drawn.value,
-      // A thinking the agent is past leaves as a line gone from the thread
-      // does.
-      held: {
-        for (final item in thread.items)
-          if (item is! Thinking) item.id,
-        for (final item in drawnItems) item.id,
-      },
+      held: {for (final item in thread.items) item.id},
       built: built.containsKey,
       folded: folded,
     );
@@ -234,9 +253,13 @@ class ThreadView extends HookConsumerWidget {
     final places = {
       for (final (index, (key, _)) in keyed.indexed) key: last - index,
     };
-    final live = working
+    // The piece above it is live: its lines pass by.
+    final live = working.value
         ? keyed.lastIndexWhere(
-            (each) => !_waits(each.$2) && !leaving.contains(each.$1),
+            (each) =>
+                !_waits(each.$2) &&
+                each.$2 is! NowLine &&
+                !leaving.contains(each.$1),
           )
         : -1;
     // Scrolled up, a button waits just above the composer at its right edge
@@ -363,10 +386,11 @@ class ThreadView extends HookConsumerWidget {
                               // A message the agent took from your queue opens
                               // in if its queued one arrived and never did.
                               final came = arrivedAs(entry.id);
-                              final arrived =
-                                  thread.arrived.contains(came) &&
-                                  !settled.contains(came) &&
-                                  opened.add(key);
+                              final arrived = entry is NowLine
+                                  ? opened.add(key)
+                                  : thread.arrived.contains(came) &&
+                                        !settled.contains(came) &&
+                                        opened.add(key);
                               return _Entry(
                                 key: ValueKey(key),
                                 entry: entry,
@@ -525,12 +549,17 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
         });
   late final _opening = Motion.curved(_open);
 
+  /// Its chat as it was while the piece was in the thread, whose words the
+  /// line of what the agent does now keeps as it folds away.
+  late Chat _chat;
+
   /// What the thread knows it by.
   String get _known => (widget.key! as ValueKey<String>).value;
 
   @override
   void initState() {
     super.initState();
+    _chat = widget.chat;
     widget.built[_known] = this;
   }
 
@@ -548,6 +577,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(_Entry oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.leaving) _chat = widget.chat;
     if (widget.leaving == oldWidget.leaving) return;
     if (widget.leaving) {
       _fold();
@@ -622,6 +652,14 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           CompactionLine(:final item) => CompactionMarker(
             compaction: item,
             now: widget.now,
+          ),
+          // As it folds away, it keeps what it said, and its avatar rests
+          // once the agent does.
+          NowLine(:final thinking) => LiveLine(
+            chat: widget.leaving
+                ? _chat.copyWith(state: widget.chat.state)
+                : widget.chat,
+            thinking: thinking,
           ),
           // When it paused or resumed, or which member did, with when after
           // it (the shell page, pauseone).
