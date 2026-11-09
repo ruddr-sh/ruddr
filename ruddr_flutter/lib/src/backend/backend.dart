@@ -1,8 +1,10 @@
 import 'dart:collection';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
+import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
@@ -111,6 +113,21 @@ abstract interface class Backend {
 
   /// Deletes the note [id]; its id is never used again.
   Future<void> deleteNote(String id);
+
+  /// Every decision, in the order their agents opened them (decisions.md):
+  /// the list now, then the list again after each change, such as a new
+  /// version, a wait or a settle.
+  Stream<List<Decision>> watchDecisions();
+
+  /// Decision [id] as its panel shows it: its latest version as it is now,
+  /// with its captures' names and its thread, then the view again after each
+  /// new entry of the thread and each change to the captures. A later
+  /// version comes on a later watch.
+  Stream<DecisionView> watchDecision(DecisionId id);
+
+  /// The bytes of decision [id]'s capture [name], a PNG, one of the names
+  /// its view gives.
+  Future<Uint8List> capture(DecisionId id, String name);
 }
 
 /// The keys that aren't characters, by the name [Backend.keys] takes.
@@ -168,4 +185,10 @@ final chatsProvider = StreamProvider<List<Chat>>(
 /// arrives there are none to show.
 final projectsProvider = StreamProvider<List<Project>>(
   (ref) => ref.watch(backendProvider).watchProjects(),
+);
+
+/// Every decision, in the order their agents opened them. Until the first
+/// list arrives there are none to show.
+final decisionsProvider = StreamProvider<List<Decision>>(
+  (ref) => ref.watch(backendProvider).watchDecisions(),
 );

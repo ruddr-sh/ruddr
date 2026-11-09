@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../shell/chat_list.dart';
+import '../shell/decisions_state.dart';
 import '../shell/empty_states.dart';
 import '../shell/needs_you.dart';
 import '../shell/new_chat.dart';
@@ -17,7 +18,8 @@ import '../widgets/glyph.dart';
 import 'app_bar.dart';
 
 /// Home, the phone's only root (shell.md, *Home is the phone's only root*):
-/// its app bar, then Needs you, then every chat by activity, at touch size,
+/// its app bar, then Needs you and Not blocking, then every chat by
+/// activity, at touch size,
 /// scrolling under the app bar. Its app bar holds Chats and + for a new chat,
 /// as the desktop's rail does: Projects, the bell and the filter come with
 /// what backs them.
@@ -54,20 +56,27 @@ class Home extends ConsumerWidget {
         Expanded(
           child: chats == null
               ? const SizedBox.shrink()
-              : _HomeList(chats: chats),
+              : _HomeList(
+                  chats: chats,
+                  decisions: ref.watch(listedDecisionsProvider),
+                ),
         ),
       ],
     );
   }
 }
 
-/// Needs you over every chat, in one list that scrolls under the app bar and
-/// fades out at its foot (app.css's `.ph-list`), or the empty state without
-/// any chat.
+/// Needs you and Not blocking over every chat, in one list that scrolls
+/// under the app bar and fades out at its foot (app.css's `.ph-list`), or
+/// the empty state without any chat. A decision's row opens its chat, until
+/// the phone has the decision's own screens (decisions-app.md, A39).
 class _HomeList extends StatelessWidget {
-  const _HomeList({required this.chats});
+  const _HomeList({required this.chats, required this.decisions});
 
   final List<Chat> chats;
+
+  /// The open decisions, with their questions.
+  final List<ListedDecision> decisions;
 
   /// How far the list fades out at its foot, which is also the room it leaves
   /// under its last row, so that the row can rest clear of the fade.
@@ -98,9 +107,15 @@ class _HomeList extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Fold(
-                    child: switch (needsOf(chats)) {
-                      [] => EmptyStates.needsYou(context),
-                      final needs => NeedsYou(needs: needs),
+                    child: switch ((
+                      needsOf(chats, decisions),
+                      notBlockingOf(chats, decisions),
+                    )) {
+                      ([], []) => EmptyStates.needsYou(context),
+                      (final needs, final notBlocking) => NeedsYou(
+                        needs: needs,
+                        notBlocking: notBlocking,
+                      ),
                     },
                   ),
                   ChatList(chats: chats),

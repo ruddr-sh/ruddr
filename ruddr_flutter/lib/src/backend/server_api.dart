@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 /// The server's endpoints the app calls (SPEC §12.3), as one interface, so
@@ -65,6 +67,16 @@ abstract interface class ServerApi {
 
   /// `notes.delete(id)`.
   Future<void> deleteNote(String id);
+
+  /// `decisions.watch()`: every decision's row, then each change.
+  Stream<wire.DecisionEvent> watchDecisions();
+
+  /// `decisions.get(decisionId, null)`: its latest version and its thread,
+  /// then each new entry and each change to its captures.
+  Stream<wire.DecisionViewEvent> watchDecision(int decisionId);
+
+  /// `decisions.capture(decisionId, name)`.
+  Future<ByteData> capture(int decisionId, String name);
 }
 
 /// The server's endpoints through its generated client.
@@ -151,4 +163,15 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> deleteNote(String id) => client.notes.delete(id);
+
+  @override
+  Stream<wire.DecisionEvent> watchDecisions() => client.decisions.watch();
+
+  @override
+  Stream<wire.DecisionViewEvent> watchDecision(int decisionId) =>
+      client.decisions.get(decisionId, null);
+
+  @override
+  Future<ByteData> capture(int decisionId, String name) =>
+      client.decisions.capture(decisionId, name);
 }

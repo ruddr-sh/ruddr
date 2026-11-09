@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/decision.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import 'team.dart';
@@ -11,9 +12,10 @@ import 'time.dart';
 /// A chat's agent as its avatar shows it: in its project's colours, moving
 /// while it works, quiet once it has worked 10 minutes with nothing new and
 /// nothing running, faded and still while it is paused (the shell page,
-/// pauseone, note 2), and, with [dot], marked when it needs you or stopped.
-/// A coordinator's dot speaks for its team too: a member that stopped, or
-/// waits on an Allow?, marks it.
+/// pauseone, note 2), and, with [dot], marked when it needs you or stopped:
+/// an Allow? or a decision its agent waits for marks it as needing you. A
+/// coordinator's dot speaks for its team too: a member that stopped, or
+/// waits on an Allow? or a decision, marks it.
 class ChatAvatar extends HookConsumerWidget {
   const ChatAvatar({
     super.key,
@@ -35,16 +37,26 @@ class ChatAvatar extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = useTime(ref.watch(clockProvider), (_) => chat.quietFrom);
+    final team = {chat.id, for (final member in chat.members) member.chat};
     final mark = !dot
         ? null
-        : chat.members.isEmpty
-        ? teamMarkOf(chat, const [])
-        : ref.watch(
-            chatsProvider.select(
-              (chats) =>
-                  teamMarkOf(chat, membersOf(chat, chats.value ?? const [])),
-            ),
-          );
+        : (chat.members.isEmpty
+                  ? teamMarkOf(chat, const [])
+                  : ref.watch(
+                      chatsProvider.select(
+                        (chats) => teamMarkOf(
+                          chat,
+                          membersOf(chat, chats.value ?? const []),
+                        ),
+                      ),
+                    )) ??
+              (ref.watch(
+                    decisionsProvider.select(
+                      (decisions) => waitsIn(team, decisions.value),
+                    ),
+                  )
+                  ? AvatarMark.need
+                  : null);
     return Avatar(
       seed: chat.avatarSeed,
       colors: AvatarPalettes.of(chat.palette),

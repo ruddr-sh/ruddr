@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/decision.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -21,11 +22,20 @@ import 'rail_state.dart';
 // views, then its chats, and every project at the rail's foot.
 
 /// Whether one of [project]'s agents needs you, as Needs you counts them
-/// among [chats]: a stop or an Allow?.
-bool needsYouIn(ProjectId project, List<Chat> chats) => needsOf([
-  for (final chat in chats)
-    if (chat.projectId == project) chat,
-]).isNotEmpty;
+/// among [chats]: a stop or an Allow?, or, among [decisions], a decision it
+/// waits for.
+bool needsYouIn(
+  ProjectId project,
+  List<Chat> chats, [
+  List<Decision> decisions = const [],
+]) {
+  final inProject = [
+    for (final chat in chats)
+      if (chat.projectId == project) chat,
+  ];
+  return needsOf(inProject).isNotEmpty ||
+      waitsIn({for (final chat in inProject) chat.id}, decisions);
+}
 
 /// Projects: the open project's views, its chats by activity, then every
 /// project at the foot, each part set off by a line. Under the views, the
@@ -273,9 +283,10 @@ class ProjectList extends ConsumerWidget {
     final open = ref.watch(openProjectProvider);
     final folded = ref.watch(projectsFoldedProvider);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final decisions = ref.watch(decisionsProvider).value ?? const <Decision>[];
     final needing = {
       for (final project in projects)
-        if (needsYouIn(project.id, chats)) project.id,
+        if (needsYouIn(project.id, chats, decisions)) project.id,
     };
     final count = needing.where((id) => id != open?.id).length;
     return Semantics(

@@ -1,6 +1,7 @@
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/chat.dart';
+import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
@@ -151,6 +152,103 @@ wire.NoteView viewOfNote(Note note) => wire.NoteView(
   title: note.title,
   text: note.text,
 );
+
+/// [row] as the app lists the decision it points at, or null for one it
+/// can't: a row with no id, or in a state or of a kind the app doesn't know
+/// yet, as one the server adds later.
+Decision? decisionOf(wire.Decision row) {
+  final id = row.id;
+  final state = switch (row.state) {
+    wire.DecisionState.waiting => DecisionState.waiting,
+    wire.DecisionState.notBlocking => DecisionState.notBlocking,
+    wire.DecisionState.settled => DecisionState.settled,
+    wire.DecisionState.built => DecisionState.built,
+    _ => null,
+  };
+  final kind = switch (row.kind) {
+    wire.DecisionKind.one => DecisionKind.one,
+    wire.DecisionKind.several => DecisionKind.several,
+    wire.DecisionKind.check => DecisionKind.check,
+    _ => null,
+  };
+  if (id == null || state == null || kind == null) return null;
+  return Decision(
+    id: DecisionId(id),
+    project: ProjectId(row.projectId),
+    topic: row.topic,
+    code: row.code,
+    chat: ChatId(row.chatId),
+    state: state,
+    kind: kind,
+    latestVersion: row.latestVersion,
+    goesOnWith: row.goesOnWith,
+    openedAt: row.openedAt,
+  );
+}
+
+/// [version] as the decision's panel shows it, with [thread], the
+/// decision's thread, of which it keeps the entries it knows.
+DecisionView decisionViewOf(
+  wire.DecisionVersion version,
+  List<wire.DecisionEntry> thread,
+) => DecisionView(
+  version: version.version,
+  blocks: [
+    for (final block in version.blocks)
+      DecisionBlock(
+        id: block.id,
+        title: block.title,
+        text: block.text,
+        recommended: block.recommended,
+      ),
+  ],
+  code: [
+    for (final code in version.code ?? const <wire.DecisionCode>[])
+      DecisionCode(
+        block: code.block,
+        reference: code.reference,
+        firstLine: code.firstLine,
+        lines: List.unmodifiable(code.lines),
+      ),
+  ],
+  captures: List.unmodifiable(version.captures),
+  thread: [for (final entry in thread) ?decisionEntryOf(entry)],
+  commits: decisionCommitsOf(version.commits),
+);
+
+/// [commits], linked to a decision, as its panel lists them: none from a
+/// server that doesn't carry them.
+List<DecisionCommit> decisionCommitsOf(List<wire.DecisionCommit>? commits) =>
+    List.unmodifiable([
+      for (final commit in commits ?? const <wire.DecisionCommit>[])
+        DecisionCommit(commit.sha, subject: commit.subject, at: commit.at),
+    ]);
+
+/// [entry] as the decision's thread keeps it, or null for one of a kind the
+/// app doesn't know yet, as one the server adds later.
+DecisionEntry? decisionEntryOf(wire.DecisionEntry entry) {
+  final kind = switch (entry.kind) {
+    wire.DecisionEntryKind.note => DecisionEntryKind.note,
+    wire.DecisionEntryKind.answer => DecisionEntryKind.answer,
+    wire.DecisionEntryKind.reply => DecisionEntryKind.reply,
+    wire.DecisionEntryKind.patch => DecisionEntryKind.patch,
+    wire.DecisionEntryKind.settle => DecisionEntryKind.settle,
+    wire.DecisionEntryKind.link => DecisionEntryKind.link,
+    _ => null,
+  };
+  if (kind == null) return null;
+  return DecisionEntry(
+    id: entry.id,
+    kind: kind,
+    at: entry.at,
+    pin: entry.pin,
+    version: entry.version,
+    text: entry.text,
+    options: List.unmodifiable(entry.options ?? const <String>[]),
+    block: entry.block,
+    commits: List.unmodifiable(entry.commits ?? const <String>[]),
+  );
+}
 
 /// The program [kind] names; one the app doesn't know yet runs as Claude.
 AgentKind kindOf(wire.AgentKind kind) => switch (kind) {

@@ -1,0 +1,365 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/decision.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../widgets/buttons.dart';
+import '../widgets/chips.dart';
+import '../widgets/glyph.dart';
+import '../widgets/least_height.dart';
+import 'chat_area.dart';
+import 'decision_view.dart';
+import 'decisions_state.dart';
+import 'rail.dart';
+import 'team.dart';
+
+/// How tall the rail stays at the least: its header, and Needs you's heading
+/// and line in the half of the rest that Needs you takes at most.
+const _railLeast = 120.0;
+
+/// The window's body under its title bar (shell.md, *One side panel*): the
+/// rail, the chat area and the side panel, which shows a decision. The panel
+/// slides in from the right as the chat narrows, and out as it closes; under
+/// [besideFrom] wide it takes the chat's place instead, the rail kept
+/// (decisions-app.md, A36's answer 4). Expand grows it from its place to the
+/// whole body, and Collapse returns it (motion.md, *Side panel*). What it
+/// covers keeps its state, and takes no taps, keys or animations.
+///
+/// The panel moves in layout alone, so nothing builds again as it moves.
+/// The rail and the chat sit in no [LayoutBuilder]: one puts off what
+/// builds under it to a frame callback of its own, which reads as an
+/// animation running where nothing moves.
+class WindowBody extends HookConsumerWidget {
+  const WindowBody({super.key});
+
+  /// How wide the panel is beside the chat (app.css's `.side`).
+  static const panelWidth = 472.0;
+
+  /// How wide the window is at the least, between Android's bars, for the
+  /// panel to sit beside the chat: the rail, the panel, and as much again
+  /// for the chat.
+  static const besideFrom = 1216.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final panel = ref.watch(sidePanelProvider);
+    final motion = Motion.of(context);
+    final shows = panel.decision;
+    // The decision it shows as it slides out: the last one it showed.
+    final last = useRef(shows);
+    if (shows != null) last.value = shows;
+    final opening = useAnimationController(
+      duration: motion.long,
+      initialValue: shows == null ? 0 : 1,
+    );
+    final expanding = useAnimationController(
+      duration: motion.long,
+      initialValue: panel.expanded ? 1 : 0,
+    );
+    opening.duration = motion.long;
+    expanding.duration = motion.long;
+    useEffect(() {
+      shows == null ? opening.reverse() : opening.forward();
+      return null;
+    }, [shows == null]);
+    useEffect(() {
+      panel.expanded ? expanding.forward() : expanding.reverse();
+      return null;
+    }, [panel.expanded]);
+    final open = _useCurved(opening);
+    final expanded = _useCurved(expanding);
+    final opened = _useStatus(opening);
+    final whole = _useStatus(expanding).isCompleted;
+    // The shell sets the body between Android's bars (BetweenBars).
+    final room =
+        MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final beside = room >= besideFrom;
+    final decision = last.value;
+    final panelShows = decision != null && !opened.isDismissed;
+    return ClipRect(
+      // What slides in from past the body's edge shows only within it.
+      clipBehavior: panelShows ? Clip.hardEdge : Clip.none,
+      child: CustomMultiChildLayout(
+        delegate: _BodyLayout(open: open, expanded: expanded, beside: beside),
+        children: [
+          LayoutId(
+            id: _Part.rail,
+            child: _Covered(
+              covered: whole,
+              // Over a keyboard that leaves the rail too little, it keeps
+              // its top, and its foot goes under the keyboard.
+              child: const LeastHeight(
+                least: _railLeast,
+                alignment: Alignment.topCenter,
+                child: Rail(),
+              ),
+            ),
+          ),
+          LayoutId(
+            id: _Part.chat,
+            child: _Covered(
+              covered: whole || (!beside && opened.isCompleted),
+              child: const ChatArea(),
+            ),
+          ),
+          if (panelShows)
+            LayoutId(
+              id: _Part.panel,
+              child: SidePanelView(
+                decision: decision,
+                expanded: panel.expanded,
+                edge: !whole,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [parent] on the one curve both ways, disposed with the widget.
+Animation<double> _useCurved(AnimationController parent) {
+  final curved = useMemoized(() => Motion.curved(parent), [parent]);
+  useEffect(() => curved.dispose, [curved]);
+  return curved;
+}
+
+/// [animation]'s status, the widget building again as it changes: as it is
+/// now, a change an effect made while it builds included.
+AnimationStatus _useStatus(Animation<double> animation) {
+  final heard = useState(animation.status);
+  useEffect(() {
+    void hear(AnimationStatus status) => heard.value = status;
+    animation.addStatusListener(hear);
+    return () => animation.removeStatusListener(hear);
+  }, [animation]);
+  return animation.status;
+}
+
+/// The body's parts, as [_BodyLayout] places them.
+enum _Part { rail, chat, panel }
+
+/// Where the rail, the chat and the panel stand as the panel opens [open]
+/// and grows [expanded] of the way: the rail at the left, as tall as the
+/// body; the chat beside it, narrowed by what the panel takes when it sits
+/// [beside] the chat; and the panel at the right, or over the chat's place,
+/// growing to the whole body.
+class _BodyLayout extends MultiChildLayoutDelegate {
+  _BodyLayout({
+    required this.open,
+    required this.expanded,
+    required this.beside,
+  }) : super(relayout: Listenable.merge([open, expanded]));
+
+  final Animation<double> open;
+  final Animation<double> expanded;
+  final bool beside;
+
+  @override
+  void performLayout(Size size) {
+    final rail = layoutChild(
+      _Part.rail,
+      BoxConstraints.tightFor(height: size.height),
+    ).width;
+    final chat = size.width - rail;
+    final taken = beside ? WindowBody.panelWidth * open.value : 0.0;
+    layoutChild(
+      _Part.chat,
+      BoxConstraints.tightFor(
+        width: math.max(0, chat - taken),
+        height: size.height,
+      ),
+    );
+    positionChild(_Part.rail, Offset.zero);
+    positionChild(_Part.chat, Offset(rail, 0));
+    if (!hasChild(_Part.panel)) return;
+    final docked = beside
+        ? Rect.fromLTWH(
+            size.width - taken,
+            0,
+            WindowBody.panelWidth,
+            size.height,
+          )
+        : Rect.fromLTWH(
+            rail + chat * (1 - open.value),
+            0,
+            math.max(0, chat),
+            size.height,
+          );
+    final at = Rect.lerp(docked, Offset.zero & size, expanded.value)!;
+    layoutChild(_Part.panel, BoxConstraints.tight(at.size));
+    positionChild(_Part.panel, at.topLeft);
+  }
+
+  @override
+  bool shouldRelayout(_BodyLayout oldDelegate) =>
+      oldDelegate.open != open ||
+      oldDelegate.expanded != expanded ||
+      oldDelegate.beside != beside;
+}
+
+/// [child], kept as it is under the side panel while [covered]: it takes no
+/// taps, no keys and no screen reader, and nothing in it moves.
+class _Covered extends StatelessWidget {
+  const _Covered({required this.covered, required this.child});
+
+  final bool covered;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TickerMode(
+    enabled: !covered,
+    child: ExcludeFocus(
+      excluding: covered,
+      child: ExcludeSemantics(
+        excluding: covered,
+        child: IgnorePointer(ignoring: covered, child: child),
+      ),
+    ),
+  );
+}
+
+/// The side panel (app.css's `.side`): its head, with its tabs, where what
+/// it shows comes from, Expand or Collapse, and ✕, over a decision. On the
+/// surface, set off by a line on its left while it is docked. Another
+/// decision, or the other layout, cross-fades in (motion.md, *Side panel*).
+class SidePanelView extends ConsumerWidget {
+  const SidePanelView({
+    super.key,
+    required this.decision,
+    required this.expanded,
+    this.edge = true,
+  });
+
+  final DecisionId decision;
+
+  /// Whether it has the whole window, with the options side by side.
+  final bool expanded;
+
+  /// Whether the line on its left shows: not once it has the whole window.
+  final bool edge;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: edge ? Border(left: BorderSide(color: palette.line)) : null,
+      ),
+      // Over what it covers, it takes every tap.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _PanelHead(decision: decision, expanded: expanded),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: motion.medium,
+                switchInCurve: Motion.curve,
+                switchOutCurve: Motion.reverseCurve,
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                child: DecisionPane(
+                  key: ValueKey((decision, expanded)),
+                  id: decision,
+                  expanded: expanded,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The panel's head (app.css's `.panel-h`): its tabs, Decisions alone until
+/// App and Artifacts come, then the decision's project and chat, Expand or
+/// Collapse, and ✕, which closes it.
+class _PanelHead extends ConsumerWidget {
+  const _PanelHead({required this.decision, required this.expanded});
+
+  final DecisionId decision;
+  final bool expanded;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final panel = ref.read(sidePanelProvider.notifier);
+    final from = ref.watch(_fromProvider(decision));
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(bottom: BorderSide(color: palette.line)),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          Tabs(
+            values: const ['Decisions'],
+            chosen: 'Decisions',
+            labelOf: (tab) => tab,
+            onChosen: (_) {},
+          ),
+          Expanded(
+            child: Text(
+              from,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: TextStyle(fontSize: 12, color: palette.ink3),
+            ),
+          ),
+          if (expanded)
+            IconButtonGhost(
+              glyph: Glyphs.collapse,
+              label: 'Collapse',
+              onPressed: panel.collapse,
+            )
+          else
+            IconButtonGhost(
+              glyph: Glyphs.expand,
+              label: 'Expand',
+              onPressed: panel.expand,
+            ),
+          IconButtonGhost(
+            glyph: Glyphs.x,
+            label: 'Close the panel',
+            onPressed: panel.close,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Where decision [id] comes from, as the panel's head says it: its
+/// project and the chat that lists its agent's, as `herdr · Design pages`.
+final _fromProvider = Provider.autoDispose.family<String, DecisionId>((
+  ref,
+  id,
+) {
+  final decision = ref
+      .watch(decisionsProvider)
+      .value
+      ?.where((decision) => decision.id == id)
+      .firstOrNull;
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final chat = chats.where((chat) => chat.id == decision?.chat).firstOrNull;
+  if (chat == null) return '';
+  return '${chat.project} · ${listedChatOf(chat, chats).name}';
+});

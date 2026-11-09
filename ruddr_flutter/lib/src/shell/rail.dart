@@ -13,6 +13,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'chat_list.dart';
+import 'decisions_state.dart';
 import 'empty_states.dart';
 import 'needs_you.dart';
 import 'new_chat.dart';
@@ -177,7 +178,7 @@ class RailViewLink extends HookWidget {
   }
 }
 
-/// Chats: Needs you, then every chat.
+/// Chats: Needs you and Not blocking, then every chat.
 class _ChatsView extends ConsumerWidget {
   const _ChatsView({super.key});
 
@@ -186,6 +187,9 @@ class _ChatsView extends ConsumerWidget {
     // The first list shows at once; only what changes after it moves.
     final chats = ref.watch(chatsProvider).value;
     if (chats == null) return const SizedBox.shrink();
+    final decisions = ref.watch(listedDecisionsProvider);
+    final needs = needsOf(chats, decisions);
+    final notBlocking = notBlockingOf(chats, decisions);
     return LayoutBuilder(
       builder: (context, rail) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -195,10 +199,9 @@ class _ChatsView extends ConsumerWidget {
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: (rail.maxHeight + 42) / 2),
             child: Fold(
-              child: switch (needsOf(chats)) {
-                [] => EmptyStates.needsYou(context),
-                final needs => NeedsYou(needs: needs),
-              },
+              child: needs.isEmpty && notBlocking.isEmpty
+                  ? EmptyStates.needsYou(context)
+                  : NeedsYou(needs: needs, notBlocking: notBlocking),
             ),
           ),
           Expanded(child: _Chats(chats: chats)),

@@ -1,0 +1,433 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
+
+import '../support/fake_api.dart';
+import '../support/heard.dart';
+import 'server_backend_test.dart' show backendOver;
+
+/// Shell P8's row as the server lists it: Design pages' decision, opened
+/// at 17:31 UTC and waiting, unless [state] says otherwise.
+wire.Decision p8Row({
+  wire.DecisionState state = wire.DecisionState.waiting,
+  int latestVersion = 1,
+}) => wire.Decision(
+  id: 8,
+  projectId: 3,
+  topic: 'shell',
+  code: 'p8',
+  chatId: 3,
+  state: state,
+  kind: wire.DecisionKind.one,
+  latestVersion: latestVersion,
+  folder: 'decisions/3/shell/p8',
+  openedAt: DateTime.utc(2026, 11, 6, 17, 31),
+);
+
+/// Prototypes P3's row: Brief's decision of several choices, waiting.
+wire.Decision p3Row({wire.DecisionState state = wire.DecisionState.waiting}) =>
+    wire.Decision(
+      id: 3,
+      projectId: 3,
+      topic: 'prototypes',
+      code: 'p3',
+      chatId: 9,
+      state: state,
+      kind: wire.DecisionKind.several,
+      latestVersion: 1,
+      folder: 'decisions/3/prototypes/p3',
+      openedAt: DateTime.utc(2026, 11, 6, 13, 24),
+    );
+
+/// Shell P17's row: Design pages goes on with A.
+wire.Decision p17Row() => wire.Decision(
+  id: 17,
+  projectId: 3,
+  topic: 'shell',
+  code: 'p17',
+  chatId: 3,
+  state: wire.DecisionState.notBlocking,
+  kind: wire.DecisionKind.one,
+  latestVersion: 1,
+  goesOnWith: 'A',
+  folder: 'decisions/3/shell/p17',
+  openedAt: DateTime.utc(2026, 11, 6, 17, 40),
+);
+
+/// The decisions' snapshot of [rows].
+wire.DecisionEvent decisionsOf(List<wire.Decision> rows) =>
+    wire.DecisionEvent(kind: wire.DecisionEventKind.snapshot, decisions: rows);
+
+/// [row], changed or new.
+wire.DecisionEvent changedTo(wire.Decision row) =>
+    wire.DecisionEvent(kind: wire.DecisionEventKind.changed, decision: row);
+
+/// P8's v1 as decisions.get gives it: its blocks, its context reading
+/// [context], two captures and your note on A, with [code], the lines the
+/// server read of its code references, and [commits], those linked to it,
+/// from a server that carries them.
+wire.DecisionViewEvent p8Snapshot({
+  String context = '',
+  List<wire.DecisionCode>? code,
+  List<wire.DecisionCommit>? commits,
+}) => wire.DecisionViewEvent(
+  kind: wire.DecisionViewEventKind.snapshot,
+  version: wire.DecisionVersion(
+    decisionId: 8,
+    version: 1,
+    code: code,
+    commits: commits,
+    blocks: [
+      wire.DecisionBlock(
+        id: 'q',
+        text: "Where does the live app's window go?",
+        recommended: false,
+      ),
+      wire.DecisionBlock(id: 'ctx', text: context, recommended: false),
+      wire.DecisionBlock(
+        id: 'A',
+        title: 'Docked, with Pop out',
+        text: 'In the side panel, scaled to fit.',
+        recommended: true,
+      ),
+      wire.DecisionBlock(
+        id: 'B',
+        title: 'Always its own window',
+        text: 'Real size every time.',
+        recommended: false,
+      ),
+    ],
+    captures: ['a.phone.2560.light.png', 'b.phone.2560.light.png'],
+  ),
+  thread: [p8Note()],
+);
+
+/// The commit that built P8's A, as the repository has it: written at
+/// 17:50 UTC.
+wire.DecisionCommit dockCommit() => wire.DecisionCommit(
+  sha: '4f2a9c1e7b3d5f8a0c6e2b4d9f1a3c5e7b9d0f2a',
+  subject: 'Dock the live app in the side panel',
+  at: DateTime.utc(2026, 11, 6, 17, 50),
+);
+
+/// The commit that tested it, which the repository doesn't hold.
+wire.DecisionCommit testsCommit() =>
+    wire.DecisionCommit(sha: '8b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a2c4e6b8d');
+
+/// Your note on P8's A, at 17:36 UTC.
+wire.DecisionEntry p8Note() => wire.DecisionEntry(
+  id: 'n1',
+  kind: wire.DecisionEntryKind.note,
+  at: DateTime.utc(2026, 11, 6, 17, 36),
+  pin: 'A',
+  version: 1,
+  text: 'Pop-out or the expand button that we have already added',
+);
+
+void main() {
+  group('Given the server listing P3 and P8, in the order they were opened,', () {
+    late FakeApi api;
+    late Heard<List<Decision>> lists;
+
+    setUp(() {
+      api = FakeApi();
+      lists = Heard(backendOver(api).watchDecisions());
+    });
+
+    test('when their snapshot comes, '
+        'then the app lists both, P3 first.', () async {
+      api.decisionLists.last.add(decisionsOf([p3Row(), p8Row()]));
+      final listed = await lists.next;
+
+      expect([for (final decision in listed) decision.code], ['p3', 'p8']);
+    });
+
+    test(
+      'when their snapshot comes, '
+      'then P8 is as its row has it: in herdr, from Design pages, waiting, of one option, at v1, opened at 17:31 UTC.',
+      () async {
+        api.decisionLists.last.add(decisionsOf([p3Row(), p8Row()]));
+        final listed = await lists.next;
+
+        expect(
+          listed.last,
+          Decision(
+            id: const DecisionId(8),
+            project: const ProjectId(3),
+            topic: 'shell',
+            code: 'p8',
+            chat: const ChatId(3),
+            state: DecisionState.waiting,
+            kind: DecisionKind.one,
+            latestVersion: 1,
+            openedAt: DateTime.utc(2026, 11, 6, 17, 31),
+          ),
+        );
+      },
+    );
+
+    test('when P3 is settled after their snapshot, '
+        'then P3 keeps its place, first, settled.', () async {
+      api.decisionLists.last.add(decisionsOf([p3Row(), p8Row()]));
+      await lists.next;
+      api.decisionLists.last.add(
+        changedTo(p3Row(state: wire.DecisionState.settled)),
+      );
+      final listed = await lists.next;
+
+      expect(
+        [for (final decision in listed) (decision.code, decision.state)],
+        [('p3', DecisionState.settled), ('p8', DecisionState.waiting)],
+      );
+    });
+
+    test('when P17 opens after their snapshot, '
+        'then it is listed last, going on with A.', () async {
+      api.decisionLists.last.add(decisionsOf([p3Row(), p8Row()]));
+      await lists.next;
+      api.decisionLists.last.add(changedTo(p17Row()));
+      final listed = await lists.next;
+
+      expect(
+        [for (final decision in listed) (decision.code, decision.goesOnWith)],
+        [('p3', null), ('p8', null), ('p17', 'A')],
+      );
+    });
+
+    test('when P8 changes to a state the app does not know, '
+        'then it is no longer listed.', () async {
+      api.decisionLists.last.add(decisionsOf([p3Row(), p8Row()]));
+      await lists.next;
+      api.decisionLists.last.add(
+        changedTo(p8Row(state: wire.DecisionState.unknown)),
+      );
+      final listed = await lists.next;
+
+      expect([for (final decision in listed) decision.code], ['p3']);
+    });
+
+    test('when the connection drops and the server lists P8 alone again, '
+        'then the app lists P8 alone.', () async {
+      api.decisionLists.last.add(decisionsOf([p3Row(), p8Row()]));
+      await lists.next;
+      final opened = api.decisionsOpened;
+      await api.close();
+      await opened;
+      api.decisionLists.last.add(decisionsOf([p8Row()]));
+      final listed = await lists.next;
+
+      expect([for (final decision in listed) decision.code], ['p8']);
+    });
+  });
+
+  group("Given P8's stream from the server,", () {
+    late FakeApi api;
+    late Heard<DecisionView> views;
+
+    setUp(() {
+      api = FakeApi();
+      views = Heard(backendOver(api).watchDecision(const DecisionId(8)));
+    });
+
+    test(
+      'when its snapshot comes, '
+      'then its view has its question, its options, its captures and its thread.',
+      () async {
+        api.decisionViews[8]!.last.add(p8Snapshot());
+        final view = await views.next;
+
+        expect(
+          [
+            view.question,
+            [for (final option in view.options) option.title],
+            view.captures,
+            [for (final entry in view.thread) entry.text],
+          ],
+          [
+            "Where does the live app's window go?",
+            ['Docked, with Pop out', 'Always its own window'],
+            ['a.phone.2560.light.png', 'b.phone.2560.light.png'],
+            ['Pop-out or the expand button that we have already added'],
+          ],
+        );
+      },
+    );
+
+    test(
+      'when its snapshot comes with the lines its code reference had, '
+      'then its view has them for its context, from their first line.',
+      () async {
+        api.decisionViews[8]!.last.add(
+          p8Snapshot(
+            context: 'As the window notes say:\n\n[[docs/window.md:4-5]]',
+            code: [
+              wire.DecisionCode(
+                block: 'ctx',
+                reference: 'docs/window.md:4-5',
+                firstLine: 4,
+                lines: ['## Where it goes', 'Docked, until you pop it out.'],
+              ),
+            ],
+          ),
+        );
+        final view = await views.next;
+
+        expect(view.codeIn('ctx'), const [
+          DecisionCode(
+            block: 'ctx',
+            reference: 'docs/window.md:4-5',
+            firstLine: 4,
+            lines: ['## Where it goes', 'Docked, until you pop it out.'],
+          ),
+        ]);
+      },
+    );
+
+    test(
+      'when its snapshot comes with two commits linked, '
+      'then its view has them in the order they were linked, one with its subject and date, the other, which the repository lacks, with its sha alone.',
+      () async {
+        api.decisionViews[8]!.last.add(
+          p8Snapshot(commits: [dockCommit(), testsCommit()]),
+        );
+        final view = await views.next;
+
+        expect(view.commits, [
+          DecisionCommit(
+            '4f2a9c1e7b3d5f8a0c6e2b4d9f1a3c5e7b9d0f2a',
+            subject: 'Dock the live app in the side panel',
+            at: DateTime.utc(2026, 11, 6, 17, 50),
+          ),
+          const DecisionCommit('8b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a2c4e6b8d'),
+        ]);
+      },
+    );
+
+    test(
+      'when its snapshot comes from a server that keeps no code lines or commits, '
+      'then its view has none.',
+      () async {
+        api.decisionViews[8]!.last.add(p8Snapshot());
+        final view = await views.next;
+
+        expect((view.code.length, view.commits.length), (0, 0));
+      },
+    );
+
+    test('when its agent links a commit after its snapshot, '
+        'then its view has the commits linked now.', () async {
+      api.decisionViews[8]!.last.add(p8Snapshot(commits: [dockCommit()]));
+      await views.next;
+      api.decisionViews[8]!.last.add(
+        wire.DecisionViewEvent(
+          kind: wire.DecisionViewEventKind.commits,
+          commits: [dockCommit(), testsCommit()],
+        ),
+      );
+      final view = await views.next;
+
+      expect(
+        [for (final commit in view.commits) commit.short],
+        ['4f2a9c1', '8b1d3f5'],
+      );
+    });
+
+    test('when its agent settles it after its snapshot, '
+        'then its view ends its thread with the settle on A.', () async {
+      api.decisionViews[8]!.last.add(p8Snapshot());
+      await views.next;
+      api.decisionViews[8]!.last.add(
+        wire.DecisionViewEvent(
+          kind: wire.DecisionViewEventKind.entry,
+          entry: wire.DecisionEntry(
+            kind: wire.DecisionEntryKind.settle,
+            at: DateTime.utc(2026, 11, 6, 17, 44),
+            options: ['A'],
+          ),
+        ),
+      );
+      final view = await views.next;
+
+      expect(
+        [view.thread.last.kind, view.thread.last.options],
+        [
+          DecisionEntryKind.settle,
+          ['A'],
+        ],
+      );
+    });
+
+    test('when its captures change after its snapshot, '
+        'then its view has their names now, to be read once more.', () async {
+      api.decisionViews[8]!.last.add(p8Snapshot());
+      final first = await views.next;
+      api.decisionViews[8]!.last.add(
+        wire.DecisionViewEvent(
+          kind: wire.DecisionViewEventKind.captures,
+          captures: ['a.phone.2560.light.png'],
+        ),
+      );
+      final view = await views.next;
+
+      expect(
+        [view.captures, view.capturesRead],
+        [
+          ['a.phone.2560.light.png'],
+          first.capturesRead + 1,
+        ],
+      );
+    });
+
+    test('when an event of a kind the app does not know comes before a note, '
+        "then the next view is the note's.", () async {
+      api.decisionViews[8]!.last
+        ..add(p8Snapshot())
+        ..add(wire.DecisionViewEvent(kind: wire.DecisionViewEventKind.unknown))
+        ..add(
+          wire.DecisionViewEvent(
+            kind: wire.DecisionViewEventKind.entry,
+            entry: p8Note().copyWith(id: 'n2', text: 'And the phone?'),
+          ),
+        );
+      await views.next;
+      final view = await views.next;
+
+      expect(view.thread.last.text, 'And the phone?');
+    });
+
+    test(
+      'when the connection drops after its snapshot, '
+      "then the server's next snapshot comes with its captures to be read once more.",
+      () async {
+        api.decisionViews[8]!.last.add(p8Snapshot());
+        final first = await views.next;
+        final opened = api.viewOpened;
+        await api.close();
+        await opened;
+        api.decisionViews[8]!.last.add(p8Snapshot());
+        final view = await views.next;
+
+        expect(view.capturesRead, first.capturesRead + 1);
+      },
+    );
+  });
+
+  test("Given P8's capture a.phone.2560.light.png on the server, "
+      'when the app reads it, '
+      'then it has its bytes.', () async {
+    final api = FakeApi()
+      ..captureFiles[(8, 'a.phone.2560.light.png')] = ByteData.sublistView(
+        Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]),
+      );
+
+    final bytes = await backendOver(
+      api,
+    ).capture(const DecisionId(8), 'a.phone.2560.light.png');
+
+    expect(bytes, [0x89, 0x50, 0x4E, 0x47]);
+  });
+}

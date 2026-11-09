@@ -3,8 +3,10 @@ import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
@@ -69,6 +71,29 @@ void openChat(WidgetTester tester, ChatId chat) {
   ProviderScope.containerOf(
     tester.element(find.byType(RuddrApp)),
   ).read(openChatIdProvider.notifier).open(chat);
+}
+
+/// Lets the decisions reach the window after the app starts: their list
+/// comes a frame after the chats', each one's question a frame after it,
+/// and then their rows open in.
+Future<void> readDecisions(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// Opens [decision] in the side panel, as its row does, giving it the whole
+/// window when [expanded].
+void openDecision(
+  WidgetTester tester,
+  DecisionId decision, {
+  bool expanded = false,
+}) {
+  final panel = ProviderScope.containerOf(
+    tester.element(find.byType(RuddrApp)),
+  ).read(sidePanelProvider.notifier)..open(decision);
+  if (expanded) panel.expand();
 }
 
 /// Opens [chat] as [openChat] does, and lets its opening end.

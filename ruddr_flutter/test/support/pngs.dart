@@ -1,0 +1,91 @@
+import 'dart:io' show ZLibCodec;
+import 'dart:typed_data';
+import 'dart:ui' show Color, Rect;
+
+/// Pixels to paint a PNG on: rectangles, square or rounded, in colours.
+class Pixels {
+  Pixels(this.width, this.height) : _rgba = Uint8List(width * height * 4);
+
+  final int width;
+  final int height;
+  final Uint8List _rgba;
+
+  /// Paints [rect] in [color], its corners rounded by [radius], over what
+  /// is there, as its colour's alpha lets it through.
+  void fill(Rect rect, Color color, {double radius = 0}) {
+    final left = rect.left.floor().clamp(0, width);
+    final right = rect.right.ceil().clamp(0, width);
+    final top = rect.top.floor().clamp(0, height);
+    final bottom = rect.bottom.ceil().clamp(0, height);
+    for (var y = top; y < bottom; y++) {
+      for (var x = left; x < right; x++) {
+        if (radius > 0 && !_inside(rect, radius, x + .5, y + .5)) continue;
+        final at = (y * width + x) * 4;
+        final a = color.a;
+        _rgba[at] = _mix(_rgba[at], color.r, a);
+        _rgba[at + 1] = _mix(_rgba[at + 1], color.g, a);
+        _rgba[at + 2] = _mix(_rgba[at + 2], color.b, a);
+        _rgba[at + 3] = 255;
+      }
+    }
+  }
+
+  static int _mix(int under, double over, double alpha) =>
+      (under * (1 - alpha) + over * 255 * alpha).round().clamp(0, 255);
+
+  static bool _inside(Rect rect, double radius, double x, double y) {
+    final cx = x.clamp(rect.left + radius, rect.right - radius);
+    final cy = y.clamp(rect.top + radius, rect.bottom - radius);
+    final dx = x - cx;
+    final dy = y - cy;
+    return dx * dx + dy * dy <= radius * radius;
+  }
+
+  /// The pixels as a PNG's bytes.
+  Uint8List get png {
+    final rows = BytesBuilder();
+    for (var y = 0; y < height; y++) {
+      rows
+        ..addByte(0)
+        ..add(Uint8List.sublistView(_rgba, y * width * 4, (y + 1) * width * 4));
+    }
+    final header = ByteData(13)
+      ..setUint32(0, width)
+      ..setUint32(4, height)
+      ..setUint8(8, 8)
+      ..setUint8(9, 6);
+    return (BytesBuilder()
+          ..add(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+          ..add(_chunk('IHDR', header.buffer.asUint8List()))
+          ..add(_chunk('IDAT', ZLibCodec().encode(rows.takeBytes())))
+          ..add(_chunk('IEND', const [])))
+        .takeBytes();
+  }
+
+  static Uint8List _chunk(String type, List<int> data) {
+    final typed = [...type.codeUnits, ...data];
+    final length = ByteData(4)..setUint32(0, data.length);
+    final crc = ByteData(4)..setUint32(0, _crc32(typed));
+    return (BytesBuilder()
+          ..add(length.buffer.asUint8List())
+          ..add(typed)
+          ..add(crc.buffer.asUint8List()))
+        .takeBytes();
+  }
+
+  static final _table = [
+    for (var n = 0; n < 256; n++)
+      List.generate(
+        8,
+        (_) => 0,
+      ).fold<int>(n, (c, _) => c & 1 == 1 ? 0xEDB88320 ^ (c >> 1) : c >> 1),
+  ];
+
+  static int _crc32(List<int> bytes) {
+    var crc = 0xFFFFFFFF;
+    for (final byte in bytes) {
+      crc = _table[(crc ^ byte) & 0xFF] ^ (crc >> 8);
+    }
+    return crc ^ 0xFFFFFFFF;
+  }
+}

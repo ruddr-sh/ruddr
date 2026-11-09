@@ -1,16 +1,19 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 
 import '../model/chat.dart';
+import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
 import 'backend.dart';
 
-/// A backend held in memory, whose chats and projects are whatever was last
-/// set and whose threads hold whatever was written to them. What you send,
+/// A backend held in memory, whose chats, projects and decisions are
+/// whatever was last set and whose threads hold whatever was written to
+/// them. What you send,
 /// interrupt, start, answer, press and note goes in as the server and its
 /// agents would take it, and stays on record.
 class FakeBackend implements Backend {
@@ -25,8 +28,14 @@ class FakeBackend implements Backend {
     Map<ChatId, ChatDraft> drafts = const {},
     List<Project>? projects,
     Map<ProjectId, List<Note>> notes = const {},
+    List<Decision> decisions = const [],
+    Map<DecisionId, DecisionView> decisionViews = const {},
+    Map<(DecisionId, String), Uint8List> captures = const {},
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
+       _decisions = List.unmodifiable(decisions),
+       _views = {...decisionViews},
+       _captures = {...captures},
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
@@ -756,6 +765,90 @@ class FakeBackend implements Backend {
         each.id == project ? each.withNotes(count) : each,
     ];
   }
+
+  /// The decisions as the server lists them now, in the order they were
+  /// opened.
+  List<Decision> _decisions;
+  final _decisionChanges = StreamController<List<Decision>>.broadcast();
+
+  @override
+  Stream<List<Decision>> watchDecisions() => Stream.multi((listener) {
+    listener.add(_decisions);
+    final changes = _decisionChanges.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// The decisions as the server lists them now.
+  List<Decision> get decisions => _decisions;
+
+  /// Replaces the decisions, as the server tells each change to their rows.
+  set decisions(List<Decision> decisions) {
+    _decisions = List.unmodifiable(decisions);
+    _decisionChanges.add(_decisions);
+  }
+
+  /// Each decision's view as the server has it now, its latest version's.
+  final Map<DecisionId, DecisionView> _views;
+  final _viewChanges = StreamController<(DecisionId, DecisionView)>.broadcast();
+
+  /// Each decision whose view was watched, in order, as often as it was.
+  final watchedViews = <DecisionId>[];
+
+  /// A decision this backend has no view of ends its watch with an error,
+  /// as the server's answer does.
+  @override
+  Stream<DecisionView> watchDecision(DecisionId id) => Stream.multi((listener) {
+    watchedViews.add(id);
+    final view = _views[id];
+    if (view == null) {
+      listener
+        ..addError(StateError('no decision ${id.value}'))
+        ..close();
+      return;
+    }
+    listener.add(view);
+    final changes = _viewChanges.stream
+        .where((change) => change.$1 == id)
+        .listen((change) => listener.add(change.$2));
+    listener.onCancel = changes.cancel;
+  });
+
+  /// Tells each watch of decision [id] its [view], as the server tells a new
+  /// entry of its thread or a change to its captures.
+  void tellView(DecisionId id, DecisionView view) {
+    _views[id] = view;
+    _viewChanges.add((id, view));
+  }
+
+  /// Patches decision [id] to [view], a new version, as the server does: its
+  /// row's latest version changes, and its view, which watches started
+  /// before don't get, as the server gives a version only as a watch opens.
+  void patch(DecisionId id, DecisionView view) {
+    _views[id] = view;
+    decisions = [
+      for (final decision in _decisions)
+        decision.id == id
+            ? decision.copyWith(latestVersion: view.version)
+            : decision,
+    ];
+  }
+
+  /// Each decision's captures, by its id and their names.
+  final Map<(DecisionId, String), Uint8List> _captures;
+
+  /// Each capture read, by its decision and its name, in order.
+  final capturesRead = <(DecisionId, String)>[];
+
+  @override
+  Future<Uint8List> capture(DecisionId id, String name) async {
+    capturesRead.add((id, name));
+    return _captures[(id, name)] ??
+        (throw StateError('no capture $name of decision ${id.value}'));
+  }
+
+  /// Puts [bytes] as decision [id]'s capture [name], over one of that name.
+  void setCapture(DecisionId id, String name, Uint8List bytes) =>
+      _captures[(id, name)] = bytes;
 
   /// The paused member of [to]'s team an @ in [text] names, if any.
   Chat? _pausedNamedIn(Chat to, String text) {

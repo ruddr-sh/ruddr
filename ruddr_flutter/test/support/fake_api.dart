@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_api.dart';
@@ -209,6 +210,56 @@ class FakeApi implements ServerApi {
   @override
   Future<void> deleteNote(String id) async => calls.add(['deleteNote', id]);
 
+  /// Each opening of the decisions' stream, in order.
+  final decisionLists = <StreamController<wire.DecisionEvent>>[];
+
+  /// Each opening of each decision's stream, by its row's id, in order.
+  final decisionViews = <int, List<StreamController<wire.DecisionViewEvent>>>{};
+
+  /// Each decision's captures, by its row's id and their names, which
+  /// [capture] reads.
+  final captureFiles = <(int, String), ByteData>{};
+
+  @override
+  Stream<wire.DecisionEvent> watchDecisions() {
+    final stream = StreamController<wire.DecisionEvent>();
+    decisionLists.add(stream);
+    final opened = _decisionsOpened;
+    _decisionsOpened = null;
+    opened?.complete();
+    return stream.stream;
+  }
+
+  /// The next opening of the decisions' stream, as the backend opens it
+  /// again after a drop.
+  Future<void> get decisionsOpened => (_decisionsOpened ??= Completer()).future;
+  Completer<void>? _decisionsOpened;
+
+  @override
+  Stream<wire.DecisionViewEvent> watchDecision(int decisionId) {
+    final stream = StreamController<wire.DecisionViewEvent>();
+    (decisionViews[decisionId] ??= []).add(stream);
+    final opened = _viewOpened;
+    _viewOpened = null;
+    opened?.complete();
+    return stream.stream;
+  }
+
+  /// The next opening of a decision's stream, as the backend opens it again
+  /// after a drop.
+  Future<void> get viewOpened => (_viewOpened ??= Completer()).future;
+  Completer<void>? _viewOpened;
+
+  @override
+  Future<ByteData> capture(int decisionId, String name) async {
+    calls.add(['capture', decisionId, name]);
+    return captureFiles[(decisionId, name)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'no capture $name',
+        ));
+  }
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     send(event);
@@ -235,7 +286,12 @@ class FakeApi implements ServerApi {
   /// Drops every stream open now, as a closed WebSocket does, for a test
   /// that awaits the backend opening them again, as [listOpened].
   Future<void> close() async {
-    for (final stream in [...lists, for (final each in chats.values) ...each]) {
+    for (final stream in <StreamController<Object>>[
+      ...lists,
+      for (final each in chats.values) ...each,
+      ...decisionLists,
+      for (final each in decisionViews.values) ...each,
+    ]) {
       if (stream.isClosed) continue;
       stream.addError(const wire.WebSocketClosedException());
       await stream.close();

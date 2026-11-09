@@ -304,6 +304,72 @@ abstract final class Glyphs {
       stroke: 1.2,
     ),
   ]);
+
+  /// `#i-x`: closes a panel.
+  static const x = GlyphData([
+    PathMark('M4.5 4.5l7 7M11.5 4.5l-7 7', stroke: 1.5, cap: StrokeCap.round),
+  ]);
+
+  /// `#i-expand`: gives a panel the whole window.
+  static const expand = GlyphData([
+    PathMark(
+      'M9.6 2.8h3.6v3.6M13.2 2.8L9.4 6.6M6.4 13.2H2.8V9.6M2.8 13.2l3.8-3.8',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-collapse`: docks a panel given the whole window again.
+  static const collapse = GlyphData([
+    PathMark(
+      'M13.2 2.8L9.6 6.4M9.6 3.4v3h3M2.8 13.2l3.6-3.6M6.4 12.6v-3h-3',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-start`: what an agent goes on with.
+  static const start = GlyphData([
+    PathMark('M5.2 3.6l6.6 4.4-6.6 4.4z', stroke: 1.4, join: StrokeJoin.round),
+  ]);
+
+  /// `#i-sun`: the light theme.
+  static const sun = GlyphData([
+    CircleMark(8, 8, 2.7, stroke: 1.4),
+    PathMark(
+      'M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1'
+      'M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
+  /// `#i-moon`: the dark theme.
+  static const moon = GlyphData([
+    PathMark(
+      'M13 9.7A5.3 5.3 0 0 1 6.3 3a5.3 5.3 0 1 0 6.7 6.7z',
+      stroke: 1.4,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-code`: a reference to a file's lines.
+  static const code = GlyphData([
+    PathMark(
+      'M5.6 4.4L2 8l3.6 3.6M10.4 4.4L14 8l-3.6 3.6',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-commit`: a commit.
+  static const commit = GlyphData([
+    CircleMark(8, 8, 2.5, stroke: 1.4),
+    PathMark('M1.6 8h3.9M10.5 8h3.9', stroke: 1.4, cap: StrokeCap.round),
+  ]);
 }
 
 /// Draws [data] at [size], in [color] or, as CSS's `currentColor`, in the

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/chat.dart';
+import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
@@ -430,4 +431,96 @@ final class ServerBackend implements Backend {
   Future<List<Role>> roles() async => [
     for (final role in await _api.roles()) roleOf(role),
   ];
+
+  /// After a drop, the server's snapshot lists every decision again.
+  @override
+  Stream<List<Decision>> watchDecisions() => Stream.multi((listener) {
+    // By their row's id, in the order they were opened: a changed row keeps
+    // its place, and a new one comes last.
+    final rows = <int, Decision>{};
+    final changes = reconnecting(_api.watchDecisions, wait: wait).listen((
+      event,
+    ) {
+      switch (event.kind) {
+        case wire.DecisionEventKind.snapshot:
+          rows
+            ..clear()
+            ..addAll({
+              for (final decision in [
+                for (final row in event.decisions ?? const <wire.Decision>[])
+                  ?decisionOf(row),
+              ])
+                decision.id.value: decision,
+            });
+        case wire.DecisionEventKind.changed:
+          final row = event.decision;
+          final id = row?.id;
+          if (row == null || id == null) return;
+          switch (decisionOf(row)) {
+            case final decision?:
+              rows[id] = decision;
+            case null:
+              rows.remove(id);
+          }
+        // A kind the server adds later, which the app doesn't know yet.
+        default:
+          return;
+      }
+      listener.add(List.unmodifiable(rows.values));
+    }, onError: listener.addError);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// After a drop, the server's snapshot gives the view again, and its
+  /// captures are read again, since one may have been replaced meanwhile.
+  /// The server's answer that ends it, such as that it has no such
+  /// decision, comes as its error.
+  @override
+  Stream<DecisionView> watchDecision(DecisionId id) {
+    DecisionView? view;
+    var reads = 0;
+    return reconnecting(() => _api.watchDecision(id.value), wait: wait).expand((
+      event,
+    ) {
+      final shown = view;
+      switch (event.kind) {
+        case wire.DecisionViewEventKind.snapshot:
+          final version = event.version;
+          if (version == null) return const <DecisionView>[];
+          view = decisionViewOf(
+            version,
+            event.thread ?? const [],
+          ).copyWith(capturesRead: shown == null ? 0 : ++reads);
+        case wire.DecisionViewEventKind.entry:
+          final entry = switch (event.entry) {
+            final entry? => decisionEntryOf(entry),
+            null => null,
+          };
+          if (shown == null || entry == null) return const <DecisionView>[];
+          view = shown.copyWith(
+            thread: List.unmodifiable([...shown.thread, entry]),
+          );
+        case wire.DecisionViewEventKind.captures:
+          if (shown == null) return const <DecisionView>[];
+          view = shown.copyWith(
+            captures: List.unmodifiable(event.captures ?? const <String>[]),
+            capturesRead: ++reads,
+          );
+        case wire.DecisionViewEventKind.commits:
+          if (shown == null) return const <DecisionView>[];
+          view = shown.copyWith(commits: decisionCommitsOf(event.commits));
+        // A kind the server adds later, which the app doesn't know yet,
+        // changes nothing.
+        default:
+          return const <DecisionView>[];
+      }
+      return [view!];
+    });
+  }
+
+  @override
+  Future<Uint8List> capture(DecisionId id, String name) async {
+    final bytes = await _api.capture(id.value, name);
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  }
 }

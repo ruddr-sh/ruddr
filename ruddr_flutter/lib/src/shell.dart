@@ -1,27 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'shell/chat_area.dart';
 import 'shell/chat_name.dart';
 import 'shell/context_donut.dart';
 import 'shell/pause.dart';
-import 'shell/rail.dart';
+import 'shell/side_panel.dart';
 import 'shell/team.dart';
 import 'shell/thread_state.dart';
 import 'shell/title_bar.dart';
 import 'shell/window_frame.dart';
-import 'widgets/least_height.dart';
 import 'widgets/system_bars.dart';
 
-/// How tall the rail stays at the least: its header, and Needs you's heading
-/// and line in the half of the rest that Needs you takes at most.
-const _railLeast = 120.0;
-
 /// The window's content on the page's ground: on a desktop, the title bar
-/// over the rail and the chat area. A phone turned sideways, as wide as a
-/// desktop's window, gets them too, between Android's bars and clear of the
-/// camera's cutout ([BetweenBars]), standing on the keyboard when one is up,
-/// as the phone's chat does. A desktop's keyboard takes no room.
+/// over the rail, the chat area and the side panel ([WindowBody]). A phone
+/// turned sideways, as wide as a desktop's window, gets them too, between
+/// Android's bars and clear of the camera's cutout ([BetweenBars]), standing
+/// on the keyboard when one is up, as the phone's chat does. A desktop's
+/// keyboard takes no room.
 class Shell extends ConsumerWidget {
   const Shell({super.key});
 
@@ -56,21 +51,7 @@ class Shell extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (frame != null) TitleBar(frame: frame),
-              const Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Over a keyboard that leaves the rail too little, it
-                    // keeps its top, and its foot goes under the keyboard.
-                    LeastHeight(
-                      least: _railLeast,
-                      alignment: Alignment.topCenter,
-                      child: Rail(),
-                    ),
-                    Expanded(child: ChatArea()),
-                  ],
-                ),
-              ),
+              const Expanded(child: WindowBody()),
             ],
           ),
         ),
