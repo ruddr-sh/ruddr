@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -20,7 +21,9 @@ import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'compaction_marker.dart';
+import 'composer.dart';
 import 'info_run.dart';
+import 'jump_button.dart';
 import 'message_text.dart';
 import 'pause.dart';
 import 'queue_link.dart';
@@ -29,6 +32,14 @@ import 'time.dart';
 
 /// How near the top of what's read the page before it is read.
 const _reach = 600.0;
+
+/// How far from the end the way to the latest glides, after it jumps there
+/// from further up (motion.md, *The review*).
+const _glide = 120.0;
+
+/// How far above the composer the buttons that jump through the thread wait
+/// (the chat page's `.jumps`).
+const _overComposer = 10.0;
 
 /// An open chat's thread: your bubbles and the agent's, and the information
 /// lines between them, in one column with the newest at the foot. Older pages
@@ -78,6 +89,11 @@ class ThreadView extends HookConsumerWidget {
       for (final item in thread.items)
         if (!waiting.contains(arrivedAs(item.id))) item,
     ], working: working);
+    // Whether what waits holds something you'd stop to read, which the
+    // button to the latest marks with its dot.
+    final news = thread.items.any(
+      (item) => waiting.contains(arrivedAs(item.id)) && _callsYou(item),
+    );
     final entries = entriesOf(drawnItems);
 
     // What arrived and has opened in, so it doesn't open again when it is
@@ -194,6 +210,24 @@ class ThreadView extends HookConsumerWidget {
       return null;
     }, [thread.pages, thread.items.length]);
 
+    // The latest into view: from far up, a jump to near the end, then a
+    // glide the rest of the way, as the review lands far down its page
+    // (motion.md). The button fades away as the thread goes, and comes back
+    // if a scroll of yours stops it short. What waited opens in at the end,
+    // as it does when you scroll back.
+    final heading = useValueNotifier(false);
+    Future<void> toTheLatest() async {
+      if (!laidOut()) return;
+      final position = scroll.position;
+      final end = position.minScrollExtent;
+      final glide = Motion.of(context).medium;
+      if (glide == Duration.zero) return scroll.jumpTo(end);
+      if (position.pixels > end + _glide) scroll.jumpTo(end + _glide);
+      heading.value = true;
+      await scroll.animateTo(end, duration: glide, curve: Motion.curve);
+      if (context.mounted) heading.value = false;
+    }
+
     final last = keyed.length - 1;
     final places = {
       for (final (index, (key, _)) in keyed.indexed) key: last - index,
@@ -203,10 +237,39 @@ class ThreadView extends HookConsumerWidget {
             (each) => !_waits(each.$2) && !leaving.contains(each.$1),
           )
         : -1;
+    // Scrolled up, a button waits just above the composer at its right edge
+    // and brings you back to the latest (chat.md, *Scrolled up*). Its shadow
+    // falls on the composer, as the chat draws the thread over it. The
+    // button back to your previous message comes above it, with the page's
+    // 8 px between.
+    final jumps = Positioned(
+      left: 0,
+      right: 0,
+      bottom: _overComposer,
+      child: ComposerColumn(
+        child: Align(
+          alignment: Alignment.bottomRight,
+          heightFactor: 1,
+          child: HookBuilder(
+            builder: (context) {
+              final away = useListenableSelector(scroll, () => !atEnd());
+              final going = useValueListenable(heading);
+              return JumpButton(
+                glyph: Glyphs.chevronsDown,
+                label: 'To the latest',
+                shown: away && !going,
+                dot: news,
+                onPressed: () => unawaited(toTheLatest()),
+              );
+            },
+          ),
+        ),
+      ),
+    );
     // The thread rests on its newest line, so what opens or folds in it
     // keeps its foot, and stays where it is as what's above glides
     // (motion.md).
-    return RestsOnFoot(
+    final view = RestsOnFoot(
       child: ShaderMask(
         // Older messages fade out above (app.css's `.thread`).
         blendMode: BlendMode.dstIn,
@@ -335,11 +398,26 @@ class ThreadView extends HookConsumerWidget {
         ),
       ),
     );
+    return Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [view, jumps],
+    );
   }
 }
 
 /// Whether [entry] is a message you queued, which waits at the thread's foot.
 bool _waits(ThreadEntry entry) => entry is Bubble && entry.queued;
+
+/// Whether [item] is what you'd stop to read when it comes in below: the
+/// agent's message, another agent's mail, or what asks you while it waits,
+/// an Allow? or a stop. Lines that pass by, as a working agent's calls and
+/// thinking, its notices and the stream's end, don't call you back.
+bool _callsYou(ThreadItem item) => switch (item) {
+  AgentMessage() || FromAgent() => true,
+  Asked(went: false) || Stopped(went: false) => true,
+  _ => false,
+};
 
 /// [keyed] with each piece [drawn] showed whose items have all left the
 /// thread since, none of them [held] now, kept where it was, after the piece

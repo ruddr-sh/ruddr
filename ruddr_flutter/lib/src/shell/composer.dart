@@ -182,140 +182,165 @@ class Composer extends HookConsumerWidget {
       }
     }
 
+    final margin = Sizes.of(context).composerMargin;
     return Padding(
-      padding: Sizes.of(context).composerMargin,
-      // Centred under the thread's column, on whole pixels as it is.
-      child: WholePixelAlign(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: GestureDetector(
-            // The whole box is the field's.
-            onTap: focus.requestFocus,
-            child: StateFade(
-              on: focused,
-              builder: (context, t, column) => Container(
-                padding: _padding,
-                decoration: BoxDecoration(
-                  color: palette.well,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                // app.css's `.composer.focus`: a line inside its edge, drawn
-                // over it as an inset shadow is, so it takes no room.
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: palette.line2.withValues(alpha: palette.line2.a * t),
-                  ),
-                ),
-                // What you write takes the room the composer is given over
-                // Send, which stays whole under it.
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Flexible(child: ComposerMarks(child: column!)),
-                    const SizedBox(height: _gap),
-                    Row(
-                      children: [
-                        const Spacer(),
-                        // What sits before Send fades in once there is
-                        // something, and out once there isn't (motion.md).
-                        AnimatedSwitcher(
-                          duration: Motion.of(context).short,
-                          switchInCurve: Motion.curve,
-                          switchOutCurve: Motion.reverseCurve,
-                          child: switch (beside) {
-                            final beside? => Padding(
-                              padding: const EdgeInsetsDirectional.only(end: 8),
-                              child: beside,
-                            ),
-                            null => null,
-                          },
-                        ),
-                        SendButton(
-                          onPressed: () => unawaited(send()),
-                          size: _send,
-                        ),
-                      ],
-                    ),
-                  ],
+      padding: EdgeInsets.only(top: margin.top, bottom: margin.bottom),
+      child: ComposerColumn(
+        child: GestureDetector(
+          // The whole box is the field's.
+          onTap: focus.requestFocus,
+          child: StateFade(
+            on: focused,
+            builder: (context, t, column) => Container(
+              padding: _padding,
+              decoration: BoxDecoration(
+                color: palette.well,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              // app.css's `.composer.focus`: a line inside its edge, drawn
+              // over it as an inset shadow is, so it takes no room.
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: palette.line2.withValues(alpha: palette.line2.a * t),
                 ),
               ),
-              child: _FieldColumn(
+              // What you write takes the room the composer is given over
+              // Send, which stays whole under it.
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Fold(
-                    child: switch (status) {
-                      final status? => _StatusLine(status: status),
-                      null => null,
-                    },
-                  ),
-                  Focus(
-                    canRequestFocus: false,
-                    skipTraversal: true,
-                    onKeyEvent: (node, event) {
-                      final enter =
-                          event.logicalKey == LogicalKeyboardKey.enter ||
-                          event.logicalKey == LogicalKeyboardKey.numpadEnter;
-                      if (event is KeyUpEvent ||
-                          !enter ||
-                          HardwareKeyboard.instance.isShiftPressed ||
-                          // Enter that ends a word an input method is
-                          // composing isn't a send.
-                          controller.value.composing.isValid) {
-                        return KeyEventResult.ignored;
-                      }
-                      unawaited(
-                        HardwareKeyboard.instance.isControlPressed
-                            ? interruptAndSend()
-                            : send(),
-                      );
-                      return KeyEventResult.handled;
-                    },
-                    // Material's field asks for a Material over it; the
-                    // composer draws its own ground.
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: TextField(
-                        controller: controller,
-                        focusNode: focus,
-                        autofocus: autofocus,
-                        minLines: 1,
-                        maxLines: 10,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: TextInputAction.newline,
-                        cursorColor: palette.ink,
-                        cursorWidth: 1.5,
-                        cursorHeight: 17,
-                        // Material's field starts from its own type, so
-                        // the window's is set again in full.
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w400,
-                          letterSpacing: 0,
-                          height: Fonts.height,
-                          leadingDistribution: TextLeadingDistribution.even,
-                          color: palette.ink,
-                        ),
-                        // No label, so nothing floats as it takes the
-                        // focus, and the hint goes as a page's placeholder
-                        // does, at the first key.
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          contentPadding: EdgeInsets.zero,
-                          border: InputBorder.none,
-                          floatingLabelBehavior: FloatingLabelBehavior.never,
-                          hintText: hint,
-                          hintStyle: TextStyle(color: palette.ink3),
-                          hintFadeDuration: Duration.zero,
-                        ),
+                  Flexible(child: ComposerMarks(child: column!)),
+                  const SizedBox(height: _gap),
+                  Row(
+                    children: [
+                      const Spacer(),
+                      // What sits before Send fades in once there is
+                      // something, and out once there isn't (motion.md).
+                      AnimatedSwitcher(
+                        duration: Motion.of(context).short,
+                        switchInCurve: Motion.curve,
+                        switchOutCurve: Motion.reverseCurve,
+                        child: switch (beside) {
+                          final beside? => Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 8),
+                            child: beside,
+                          ),
+                          null => null,
+                        },
                       ),
-                    ),
+                      SendButton(
+                        onPressed: () => unawaited(send()),
+                        size: _send,
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
+            child: _FieldColumn(
+              children: [
+                Fold(
+                  child: switch (status) {
+                    final status? => _StatusLine(status: status),
+                    null => null,
+                  },
+                ),
+                Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: (node, event) {
+                    final enter =
+                        event.logicalKey == LogicalKeyboardKey.enter ||
+                        event.logicalKey == LogicalKeyboardKey.numpadEnter;
+                    if (event is KeyUpEvent ||
+                        !enter ||
+                        HardwareKeyboard.instance.isShiftPressed ||
+                        // Enter that ends a word an input method is
+                        // composing isn't a send.
+                        controller.value.composing.isValid) {
+                      return KeyEventResult.ignored;
+                    }
+                    unawaited(
+                      HardwareKeyboard.instance.isControlPressed
+                          ? interruptAndSend()
+                          : send(),
+                    );
+                    return KeyEventResult.handled;
+                  },
+                  // Material's field asks for a Material over it; the
+                  // composer draws its own ground.
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: TextField(
+                      controller: controller,
+                      focusNode: focus,
+                      autofocus: autofocus,
+                      minLines: 1,
+                      maxLines: 10,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
+                      cursorColor: palette.ink,
+                      cursorWidth: 1.5,
+                      cursorHeight: 17,
+                      // Material's field starts from its own type, so
+                      // the window's is set again in full.
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
+                        letterSpacing: 0,
+                        height: Fonts.height,
+                        leadingDistribution: TextLeadingDistribution.even,
+                        color: palette.ink,
+                      ),
+                      // No label, so nothing floats as it takes the
+                      // focus, and the hint goes as a page's placeholder
+                      // does, at the first key.
+                      decoration: InputDecoration(
+                        isCollapsed: true,
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        floatingLabelBehavior: FloatingLabelBehavior.never,
+                        hintText: hint,
+                        hintStyle: TextStyle(color: palette.ink3),
+                        hintFadeDuration: Duration.zero,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the composer stands across the chat: inside its margin's sides, as
+/// wide as it may be (app.css's `.composer`), centred under the thread's
+/// column on whole pixels as that is. What floats at its edge, as the button
+/// to the latest does, stands in it too, so that their edges meet.
+class ComposerColumn extends StatelessWidget {
+  const ComposerColumn({super.key, required this.child});
+
+  /// What takes its whole width.
+  final Widget child;
+
+  /// How wide the composer is at the most.
+  static const _width = 760.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final margin = Sizes.of(context).composerMargin;
+    return Padding(
+      padding: EdgeInsets.only(left: margin.left, right: margin.right),
+      child: WholePixelAlign(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _width),
+          child: child,
         ),
       ),
     );

@@ -1,6 +1,8 @@
 import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
@@ -29,6 +31,30 @@ Future<void> openNewChatsRoles(
   await tester.pump(motionLimit);
   await tester.tap(find.widgetWithText(HeaderChip, role));
   await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// Opens Search on its long thread, scrolls it up by [by], and lets
+/// [arriving] come in below, as the page draws the scrolled state.
+Future<void> scrollSearchUp(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required double by,
+  required ThreadItem arriving,
+}) async {
+  openChat(tester, ChatState.search.id);
+  // Design pages' agent works and its avatar never comes to rest, so the
+  // capture waits out the rest's motion instead.
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+  await tester.drag(find.byType(ThreadView), Offset(0, by));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+  backend.write(ChatState.search.id, [arriving]);
+  await deliver(tester);
   await tester.pump(motionLimit);
   await tester.pump();
 }
@@ -102,6 +128,58 @@ void main() {
     await tester.pump();
 
     final size = await captureWindow(tester, 'chat.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the scrolled drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    final backend = FakeBackend(
+      chats: ChatState.chats,
+      threads: {ChatState.search.id: ChatState.searchLongThread},
+    );
+    await pumpApp(tester, backend: backend, frame: FakeFrame());
+    await scrollSearchUp(
+      tester,
+      backend,
+      by: 300,
+      arriving: AgentMessage(
+        id: 'search-8',
+        at: DateTime(2026, 11, 6, 14, 31),
+        text: 'B is in, with the recent searches under the thumb.',
+      ),
+    );
+
+    final size = await captureWindow(tester, 'scrolled.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the scrolled drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setDesktopDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    final backend = FakeBackend(
+      chats: ChatState.chats,
+      threads: {ChatState.search.id: ChatState.searchLongThread},
+    );
+    await pumpApp(tester, backend: backend, frame: FakeFrame());
+    await scrollSearchUp(
+      tester,
+      backend,
+      by: 300,
+      arriving: AgentMessage(
+        id: 'search-8',
+        at: DateTime(2026, 11, 6, 14, 31),
+        text: 'B is in, with the recent searches under the thumb.',
+      ),
+    );
+
+    final size = await captureWindow(tester, 'scrolled.dark');
 
     expect(size, desktopDrawing);
   });

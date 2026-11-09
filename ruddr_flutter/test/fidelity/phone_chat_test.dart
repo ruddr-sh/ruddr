@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
@@ -18,6 +19,29 @@ import '../support/system.dart';
 /// Finds the row whose first line reads [line]: a chat's name and project.
 Finder rowOf(String line) =>
     find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
+
+/// Pushes Search on its long thread, scrolls it up by [by], and lets
+/// [arriving] come in below, as the page draws the phone scrolled up.
+Future<void> scrollSearchUp(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required double by,
+  required ThreadItem arriving,
+}) async {
+  await tester.tap(rowOf('Search · Larch'));
+  // The working avatar loops; wait only for finite transitions.
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+  await tester.drag(find.byType(ThreadView), Offset(0, by));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+  backend.write(ChatState.search.id, [arriving]);
+  await deliver(tester);
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
 
 void main() {
   testWidgets('Given Search\'s chat pushed on the phone in the light theme, '
@@ -83,6 +107,66 @@ void main() {
 
     expect(size, phoneScreen);
   });
+
+  testWidgets(
+    'Given Search\'s chat pushed on the phone and scrolled up in the light '
+    'theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      setWindowSize(tester, phoneScreen);
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchLongThread},
+      );
+      await pumpApp(tester, backend: backend);
+      await scrollSearchUp(
+        tester,
+        backend,
+        by: 300,
+        arriving: AgentMessage(
+          id: 'search-8',
+          at: DateTime(2026, 11, 6, 14, 31),
+          text: 'B is in, with the recent searches under the thumb.',
+        ),
+      );
+
+      final size = await captureWindow(tester, 'up.light');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s chat pushed on the phone and scrolled up in the dark '
+    'theme, '
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      setWindowSize(tester, phoneScreen);
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {ChatState.search.id: ChatState.searchLongThread},
+      );
+      await pumpApp(tester, backend: backend);
+      await scrollSearchUp(
+        tester,
+        backend,
+        by: 300,
+        arriving: AgentMessage(
+          id: 'search-8',
+          at: DateTime(2026, 11, 6, 14, 31),
+          text: 'B is in, with the recent searches under the thumb.',
+        ),
+      );
+
+      final size = await captureWindow(tester, 'up.dark');
+
+      expect(size, phoneScreen);
+    },
+  );
 
   testWidgets(
     'Given Search\'s formatted chat pushed on the phone in the light theme, '

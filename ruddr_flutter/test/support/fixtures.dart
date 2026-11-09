@@ -184,6 +184,46 @@ abstract final class ChatState {
     ),
   ];
 
+  /// Search's thread after the morning's exchange, long enough to scroll up
+  /// from its end, on the phone as at a desktop drawing's size.
+  static final searchLongThread = <ThreadItem>[
+    for (final (n, (asked, answered)) in _searchMorning.indexed) ...[
+      YourMessage(
+        id: 'search-morning-${2 * n}',
+        at: DateTime(2026, 11, 6, 9, 10 * n),
+        text: asked,
+      ),
+      AgentMessage(
+        id: 'search-morning-${2 * n + 1}',
+        at: DateTime(2026, 11, 6, 9, 10 * n + 4),
+        text: answered,
+      ),
+    ],
+    ...searchThread,
+  ];
+
+  /// What you asked Search's agent in the morning, and what it answered.
+  static const _searchMorning = [
+    (
+      'Where does Search stand?',
+      'The results list is in. The filters and the empty state are next.',
+    ),
+    ('Filters first.', 'Filters are in: kind and date, under the field.'),
+    (
+      'Can the date filter take a range?',
+      'It can now: from and to, with today as the end.',
+    ),
+    (
+      'Keep the last search when I come back.',
+      'Done: the field and its filters stay until you clear them.',
+    ),
+    (
+      "And the results' spacing?",
+      "Rows are 8 px apart now, as the chat list's are.",
+    ),
+    ('Good. Commit it.', 'Committed on search-filters.'),
+  ];
+
   /// The agent's reply that ends Search's thread.
   static const searchReply =
       'Two layouts are ready, captured at both widths in light and dark. '

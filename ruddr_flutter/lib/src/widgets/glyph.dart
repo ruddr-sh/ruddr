@@ -140,6 +140,17 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-chevdd`: a jump down, as to the thread's latest, where one chevron
+  /// would read as a step.
+  static const chevronsDown = GlyphData([
+    PathMark(
+      'M4 3.5l4 4 4-4M4 7.5l4 4 4-4',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chevr`: what opens.
   static const chevronRight = GlyphData([
     PathMark(

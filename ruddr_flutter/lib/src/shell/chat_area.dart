@@ -385,14 +385,17 @@ class ChatBody extends ConsumerWidget {
     // then what you write scrolls inside it. Given less than its least, as
     // over a keyboard that leaves little, it keeps its foot whole, and its
     // top goes out of sight under what is above.
+    // The thread is drawn over the composer, so that what floats at its
+    // foot, as the button to the latest does, casts its shadow on the
+    // composer, as the chat page's `.jumps` do.
     return CustomMultiChildLayout(
       delegate: _ComposerUnderThread(),
       children: [
-        LayoutId(id: _ChatPart.thread, child: thread),
         LayoutId(
           id: _ChatPart.composer,
           child: LeastHeight(least: Composer.least(context), child: composer),
         ),
+        LayoutId(id: _ChatPart.thread, child: thread),
       ],
     );
   }
