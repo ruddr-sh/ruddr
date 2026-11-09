@@ -1,5 +1,6 @@
 import 'package:command_flutter/src/backend/fake_backend.dart';
 import 'package:command_flutter/src/shell/title_bar.dart';
+import 'package:command_flutter/src/theme/palette.dart';
 import 'package:command_flutter/src/widgets/glyph.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
@@ -13,6 +14,21 @@ import '../support/system.dart';
 /// Finds [text] in the title bar.
 Finder inTitleBar(String text) =>
     find.descendant(of: find.byType(TitleBar), matching: find.text(text));
+
+/// The colour the title bar's mark gives its dot.
+Color? dotOf(WidgetTester tester) => tester
+    .widget<Glyph>(
+      find.descendant(
+        of: find.byType(TitleBar),
+        matching: findGlyph(Glyphs.mark),
+      ),
+    )
+    .accent;
+
+/// Every chat at rest with nothing waiting on you: Retry fix's push answered.
+final nothingWaits = [
+  for (final chat in ChatState.atRest) chat.copyWith(approvals: const []),
+];
 
 void main() {
   testWidgets('Given a desktop window with no chat open, '
@@ -164,6 +180,98 @@ void main() {
 
     expect(tester.hasRunningAnimations, isFalse);
     expect(opacityOf(tester, inTitleBar('Search · Larch')), 1);
+  });
+
+  group('Given a desktop window and nothing waiting on you,', () {
+    testWidgets('when the app starts, '
+        'then the mark\'s dot takes the colour of its r.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: nothingWaits),
+        frame: FakeFrame(),
+      );
+
+      expect(dotOf(tester), Palette.light.page);
+    });
+
+    testWidgets('when an agent starts waiting on you, '
+        'then the mark\'s dot starts turning amber.', (tester) async {
+      final backend = FakeBackend(chats: nothingWaits);
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+
+      backend.chats = ChatState.atRest;
+      await deliver(tester);
+      final moving = tester.hasRunningAnimations;
+      await tester.pump(midMotion);
+
+      expect(moving, isTrue);
+      expect(
+        dotOf(tester),
+        isNot(anyOf(Palette.light.page, Palette.light.accent)),
+      );
+    });
+
+    testWidgets('when an agent starts waiting on you, '
+        'then the mark\'s dot is amber within motion.md\'s limit.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(chats: nothingWaits);
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+
+      backend.chats = ChatState.atRest;
+      await deliver(tester);
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(dotOf(tester), Palette.light.accent);
+    });
+  });
+
+  group('Given a desktop window and an agent waiting on you,', () {
+    testWidgets('when the app starts, '
+        'then the mark\'s dot is amber once the chats arrive.', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+      );
+      await settle(tester);
+
+      expect(dotOf(tester), Palette.light.accent);
+    });
+
+    testWidgets('when the last thing waiting on you is answered, '
+        'then the mark\'s dot takes the colour of its r again.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+
+      backend.chats = nothingWaits;
+      await deliver(tester);
+      await settle(tester);
+
+      expect(dotOf(tester), Palette.light.page);
+    });
+  });
+
+  testWidgets('Given reduced motion, a desktop window and nothing '
+      'waiting on you, '
+      'when an agent starts waiting on you, '
+      'then one frame turns the mark\'s dot amber and nothing moves.', (
+    tester,
+  ) async {
+    setReducedMotion(tester);
+    final backend = FakeBackend(chats: nothingWaits);
+    await pumpApp(tester, backend: backend, frame: FakeFrame());
+
+    backend.chats = ChatState.atRest;
+    await deliver(tester);
+
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(dotOf(tester), Palette.light.accent);
   });
 
   testWidgets('Given a window with no frame of its own, as on a phone, '
