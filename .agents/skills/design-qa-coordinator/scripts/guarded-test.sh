@@ -189,6 +189,23 @@ prune_test_cache() {
   return 0
 }
 
+# Serverpod's test tools give each test process its own SQLite file beside the configured one,
+# sp_test_<pid>_<token>.db, and delete it with its -wal, -shm and -journal files when the process shuts its server
+# down. A process killed or stopped before that leaves them behind, so after each run the working directory's files of
+# test processes no longer running are deleted.
+prune_test_databases() {
+  local f p n=0
+  for f in "$PWD"/sp_test_*.db "$PWD"/sp_test_*.db-wal "$PWD"/sp_test_*.db-shm "$PWD"/sp_test_*.db-journal; do
+    [[ -e $f ]] || continue
+    p=${f##*/sp_test_}; p=${p%%_*}
+    [[ $p =~ ^[0-9]+$ ]] || continue
+    kill -0 "$p" 2>/dev/null && continue
+    rm -f -- "$f" && n=$(( n + 1 ))
+  done
+  (( n )) && echo "GUARD: deleted ${n} files of test databases whose test process had ended" | tee -a "$log" >&2
+  return 0
+}
+
 # Prints each failure in a test log: its test, its message without the stack, and where the expectation failed.
 # A widget test's exception block comes before its failing line, so that line is not reported twice.
 digest() {
@@ -339,6 +356,7 @@ cleanup() {
   # A run cut short would teach the next ones too little.
   (( killed || status == 130 || status == 143 )) || remember "$peak_run" "$peak_disk"
   prune_test_cache
+  prune_test_databases
 
   echo "GUARD SUMMARY: exit=${status} profile=${profile} cap_mb=${cap_mb} expected_mb=${expect_mb} peak_run_mb=${peak_run} cpus=${cpus} cpu_cap=${first_cap}-${cpu_cap} waited_s=${waited} peak_tester_rss_mb=${peak_rss} lowest_available_mb=${low_avail} peak_run_tmp_mb=${peak_tmp} peak_load1=${peak_load} expected_disk_mb=${expect_disk_mb} peak_disk_mb=${peak_disk} lowest_disk_room_mb=${low_room}" | tee -a "$log"
   (( status != 0 )) && digest "$log"
