@@ -1,0 +1,14 @@
+### One decision's stream's one envelope (SPEC §12.1; decisions.get): a
+### snapshot of the version asked for and the thread first, then each new
+### entry of the thread and each change to the captures.
+class: DecisionViewEvent
+fields:
+  kind: DecisionViewEventKind
+  ### snapshot: the version, its blocks and the decision's captures' names.
+  version: DecisionVersion?
+  ### snapshot: the thread's entries, in order.
+  thread: List<DecisionEntry>?
+  ### entry: the thread's new entry.
+  entry: DecisionEntry?
+  ### captures: the decision's captures' names now, in name order.
+  captures: List<String>?

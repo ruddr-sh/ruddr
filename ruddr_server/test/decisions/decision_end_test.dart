@@ -855,7 +855,7 @@ void main() {
               await landIn(repository, 'dock');
               final row = (await world.rowsOf(coordinator)).single;
 
-              await world.decisions.get(row.id!);
+              await world.decisions.get(row.id!).first;
               await until(() => events.length > 1);
 
               expect(

@@ -25,9 +25,10 @@ import 'decision_markdown.dart';
 ///
 /// Beside its versions, the folder keeps the decision's captures, one per
 /// name, a new one replacing the old, so an older version shows today's;
-/// and `thread.jsonl`, a JSON line for each patch, the settle and each
-/// link, each written whole. A settled decision takes only notes, replies
-/// and links.
+/// and `thread.jsonl`, its thread: a JSON line for each of your notes and
+/// answers, its agent's replies, each patch, the settle and each link,
+/// the file written whole each time. A settled decision takes only notes,
+/// replies and links.
 ///
 /// A caller of the CLI acts in its chat's project: a decision's id there is
 /// `<topic>/<code>`, as `shell/p8`.
@@ -38,8 +39,10 @@ final class DecisionService {
     required this.team,
     this.git = 'git',
     this.environment,
+    Duration? hold,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  }) : hold = hold ?? const Duration(seconds: 10),
+       _now = now ?? DateTime.now;
 
   /// The server's data directory: the decisions' folders are under its
   /// `decisions/`.
@@ -54,12 +57,25 @@ final class DecisionService {
   final String git;
   final Map<String, String>? environment;
 
+  /// How long one call of [nextNotes] waits for a note before it answers
+  /// with none, for the CLI to call again: within the client's timeout.
+  final Duration hold;
+
   final DateTime Function() _now;
 
   /// The pointer rows, by id, in the order they were opened.
   final _rows = <int, Decision>{};
 
   final _changes = StreamController<DecisionEvent>.broadcast(sync: true);
+
+  /// Each decision's changes, as [get] streams them.
+  final _views =
+      StreamController<({int decisionId, DecisionViewEvent event})>.broadcast(
+        sync: true,
+      );
+
+  /// The chat a note or an answer came for, as each comes.
+  final _noted = StreamController<int>.broadcast(sync: true);
 
   /// The writes, one at a time, in the order the server took them.
   Future<void> _writing = Future.value();
@@ -81,6 +97,9 @@ final class DecisionService {
 
   /// A commit, as `link` takes it: 7 to 40 hex digits.
   static final _commit = RegExp(r'^[0-9a-f]{7,40}$');
+
+  /// A note's, an answer's or a reply's id: `n` and its number.
+  static final _entryId = RegExp(r'^n([1-9][0-9]*)$');
 
   /// Reads the rows kept, and builds each settled decision one of whose
   /// linked commits reached main meanwhile.
@@ -104,7 +123,11 @@ final class DecisionService {
   }
 
   /// Ends the decisions' streams.
-  Future<void> close() => _changes.close();
+  Future<void> close() async {
+    await _changes.close();
+    await _views.close();
+    await _noted.close();
+  }
 
   /// Opens a decision in [topic] of the caller's project, its version 1
   /// [markdown] (decisionBlocks), as `ruddr decision open` does: one its
@@ -355,6 +378,7 @@ final class DecisionService {
         final part = await File(path).copy('$target.part');
         await part.rename(target);
       }
+      await _tellCaptures(row);
       return _capturedLine(added, replaced);
     });
   }
@@ -393,24 +417,12 @@ final class DecisionService {
     final caller = await _callerOf(token);
     return _write(() async {
       final row = _openRowOf(caller, id);
-      final known = [
-        for (final block in (await _blocksOf(row, row.latestVersion)).skip(2))
-          block.id,
-      ];
-      final chosen = <String>[];
-      for (final option in options) {
-        final match = known
-            .where((id) => id.toLowerCase() == option.toLowerCase())
-            .firstOrNull;
-        if (match == null) {
-          throw _invalid(
-            row.kind == DecisionKind.check
-                ? 'a check settles on no option: its one answer is Done'
-                : '${_idOf(row)} has no option "$option"',
-          );
-        }
-        if (!chosen.contains(match)) chosen.add(match);
-      }
+      final chosen = await _chosenOf(
+        row,
+        row.latestVersion,
+        options,
+        forCheck: 'a check settles on no option: its one answer is Done',
+      );
       if (row.kind == DecisionKind.one && chosen.length != 1) {
         throw _invalid('${_idOf(row)} settles on one option');
       }
@@ -426,6 +438,7 @@ final class DecisionService {
           deleted++;
         }
       }
+      if (deleted > 0) await _tellCaptures(row);
       await _update(
         row.copyWith(state: DecisionState.settled, goesOnWith: null),
         (t) => [t.state, t.goesOnWith],
@@ -474,6 +487,89 @@ final class DecisionService {
         _ => '${_idOf(row)} · ${await _stateOf(row)} · $count',
       };
     });
+  }
+
+  /// Replies to your note or answer [note] in the thread of the caller's
+  /// decision [id] with [markdown], as `ruddr decision reply` does, in any
+  /// state, settled included. A reply on a decision its agent waits for
+  /// calls you, once; any reply marks the decision's row until the app
+  /// shows it to you (decisions.md, A reply calls once, on a waiting
+  /// decision). Returns the CLI's line: the reply's id, as `n2`.
+  ///
+  /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
+  /// for blank [markdown], or a decision another chat opened: only its own
+  /// agent replies; `notFound` for no note or answer [note] in it.
+  Future<String> reply(
+    String token,
+    String id,
+    String note,
+    String markdown,
+  ) async {
+    final caller = await _callerOf(token);
+    final text = _trimmedMarkdown(markdown);
+    if (text.isEmpty) throw _invalid('reply needs its Markdown, piped in');
+    return _write(() async {
+      final row = _rowOf(caller, id);
+      if (row.chatId != caller.chatId) {
+        throw _invalid(
+          '${_idOf(row)} is another chat\'s decision: only its own agent '
+          'replies',
+        );
+      }
+      final thread = await _threadOf(row);
+      if (!thread.any(
+        (entry) =>
+            entry['id'] == note &&
+            (entry['kind'] == 'note' || entry['kind'] == 'answer'),
+      )) {
+        throw _notFound('${_idOf(row)} has no note or answer $note');
+      }
+      final added = await _addToThread(row, {
+        'kind': 'reply',
+        'id': 'n${_nextNumber(thread)}',
+        'replyTo': note,
+        'text': text,
+        'calls': row.state == DecisionState.waiting,
+      });
+      if (!row.replyUnseen) {
+        await _update(row.copyWith(replyUnseen: true), (t) => [t.replyUnseen]);
+      }
+      return added.id!;
+    });
+  }
+
+  /// Your notes and answers on the caller's chat's own decisions that no
+  /// watch had yet, as `ruddr decision watch` prints them: oldest first,
+  /// one line each, as `shell/p8 note n1 on A · “…”` or `shell/p8 answer
+  /// n2: A · “…”`, with `at v1` when you saw an older version than the
+  /// latest. Each is given once: the rows keep what a watch had. With none
+  /// yet, it waits up to [hold] for one, then answers with none, an empty
+  /// line, for the CLI to call again.
+  ///
+  /// Throws [AgentException] `unauthorized` as [open].
+  Future<String> nextNotes(String token) async {
+    final caller = await _callerOf(token);
+    final arrived = Completer<void>();
+    StreamSubscription<int>? waiting;
+    try {
+      final given = await _write(() async {
+        final given = await _giveNotes(caller.chatId);
+        if (given.isEmpty) {
+          waiting = _noted.stream.listen((chatId) {
+            if (chatId == caller.chatId && !arrived.isCompleted) {
+              arrived.complete();
+            }
+          });
+        }
+        return given;
+      });
+      if (given.isNotEmpty) return given;
+      await arrived.future.timeout(hold, onTimeout: () {});
+    } finally {
+      await waiting?.cancel();
+    }
+    if (!arrived.isCompleted) return '';
+    return _write(() => _giveNotes(caller.chatId));
   }
 
   /// The caller's project's open decisions, waited for or not blocking,
@@ -566,28 +662,146 @@ final class DecisionService {
     return controller.stream;
   }
 
-  /// Version [version] of decision [decisionId], the latest when null, as
-  /// the app shows it: its blocks, and the decision's captures' names. A
-  /// settled one is built first when one of its linked commits is on main
-  /// now.
+  /// Decision [decisionId] as the app shows it, as `decisions.get` streams
+  /// it: a snapshot first, of version [version], the latest when null,
+  /// with its blocks and the decision's captures' names, and the thread;
+  /// then each new entry of the thread, and the captures' names each time
+  /// they change, a capture replaced included. Taken between two writes, so
+  /// the snapshot and the changes after it miss nothing and repeat nothing.
+  /// A settled decision is built first when one of its linked commits is
+  /// on main now.
   ///
-  /// Throws [AgentException] `notFound` for no such decision, or no such
-  /// version of it.
-  Future<DecisionVersion> get(int decisionId, {int? version}) async {
-    final row = await _write(() async {
-      await _read.future;
-      final row = _rows[decisionId];
-      if (row == null) throw _notFound('no decision $decisionId');
-      return _followMain(row);
-    });
-    final number = version ?? row.latestVersion;
-    return DecisionVersion(
-      decisionId: decisionId,
-      version: number,
-      blocks: await _blocksOf(row, number),
-      captures: await _capturesOf(row),
+  /// The stream fails with [AgentException] `notFound` for no such
+  /// decision, or no such version of it.
+  Stream<DecisionViewEvent> get(int decisionId, {int? version}) {
+    StreamSubscription<DecisionViewEvent>? changes;
+    var cancelled = false;
+    late final StreamController<DecisionViewEvent> controller;
+    controller = StreamController<DecisionViewEvent>(
+      onListen: () async {
+        try {
+          await _write(() async {
+            final row = await _followMain(await _decisionOf(decisionId));
+            final number = version ?? row.latestVersion;
+            final snapshot = DecisionViewEvent(
+              kind: DecisionViewEventKind.snapshot,
+              version: DecisionVersion(
+                decisionId: decisionId,
+                version: number,
+                blocks: await _blocksOf(row, number),
+                captures: await _capturesOf(row),
+              ),
+              thread: [
+                for (final entry in await _threadOf(row)) _entryOf(entry),
+              ],
+            );
+            if (cancelled) return;
+            controller.add(snapshot);
+            changes = _views.stream
+                .where((told) => told.decisionId == decisionId)
+                .map((told) => told.event)
+                .listen(controller.add, onDone: controller.close);
+          });
+        } on Object catch (error, stack) {
+          controller.addError(error, stack);
+          await controller.close();
+        }
+      },
+      onCancel: () {
+        cancelled = true;
+        return changes?.cancel();
+      },
     );
+    return controller.stream;
   }
+
+  /// Your note on decision [decisionId], pinned to [pin]: `q` for the
+  /// question, one of the options of [version], the version you saw, or
+  /// one of the decision's captures. It takes the decision's next id, as
+  /// `n1`, and waits for its agent's next `ruddr decision watch`. A
+  /// settled decision takes notes too. Returns the entry.
+  ///
+  /// Throws [AgentException]: `notFound` as [get]; `invalid` for blank
+  /// [text], or a [pin] that is none of those.
+  Future<DecisionEntry> note(
+    int decisionId, {
+    required int version,
+    required String pin,
+    required String text,
+  }) async {
+    final words = text.trim();
+    if (words.isEmpty) throw _invalid('a note needs its text');
+    return _write(() async {
+      final row = await _decisionOf(decisionId);
+      final pins = [
+        'q',
+        for (final block in (await _blocksOf(row, version)).skip(2)) block.id,
+        ...await _capturesOf(row),
+      ];
+      if (!pins.contains(pin)) {
+        throw _invalid(
+          '"$pin" is no pin of ${_idOf(row)} v$version: a note pins to q, '
+          'an option or a capture',
+        );
+      }
+      final thread = await _threadOf(row);
+      return _addToThread(row, {
+        'kind': 'note',
+        'id': 'n${_nextNumber(thread)}',
+        'pin': pin,
+        'version': version,
+        'text': words,
+      });
+    });
+  }
+
+  /// Your answer to decision [decisionId]: [options] of [version], the
+  /// version you saw, counted as its kind takes them (one option of one
+  /// choice; any of several, none included; none for a check's Done), with
+  /// [note] or none. It takes the decision's next id and waits for its
+  /// agent's next watch, which settles on it; another answer before the
+  /// settle stands in its place. Returns the entry.
+  ///
+  /// Throws [AgentException]: `notFound` as [get]; `invalid` for a settled
+  /// decision, an option [version] hasn't, or a count of options its kind
+  /// doesn't take.
+  Future<DecisionEntry> answer(
+    int decisionId, {
+    required int version,
+    required List<String> options,
+    String? note,
+  }) => _write(() async {
+    final row = _unsettled(await _decisionOf(decisionId));
+    final chosen = await _chosenOf(
+      row,
+      version,
+      options,
+      forCheck: 'a check is answered with no option: its one answer is Done',
+    );
+    if (row.kind == DecisionKind.one && chosen.length != 1) {
+      throw _invalid('${_idOf(row)} is answered with one option');
+    }
+    final words = note?.trim() ?? '';
+    final thread = await _threadOf(row);
+    return _addToThread(row, {
+      'kind': 'answer',
+      'id': 'n${_nextNumber(thread)}',
+      'version': version,
+      'options': chosen,
+      if (words.isNotEmpty) 'text': words,
+    });
+  });
+
+  /// Clears decision [decisionId]'s mark for a reply you haven't seen, as
+  /// the app does once it shows you the decision.
+  ///
+  /// Throws [AgentException] `notFound` for no such decision.
+  Future<void> seen(int decisionId) => _write(() async {
+    final row = await _decisionOf(decisionId);
+    if (row.replyUnseen) {
+      await _update(row.copyWith(replyUnseen: false), (t) => [t.replyUnseen]);
+    }
+  });
 
   /// The bytes of decision [decisionId]'s capture [name], as the app shows
   /// it.
@@ -638,8 +852,11 @@ final class DecisionService {
 
   /// [caller]'s project's decision [id], while it isn't settled: a settled
   /// decision takes only notes, replies and links.
-  Decision _openRowOf(({int chatId, int projectId}) caller, String id) {
-    final row = _rowOf(caller, id);
+  Decision _openRowOf(({int chatId, int projectId}) caller, String id) =>
+      _unsettled(_rowOf(caller, id));
+
+  /// [row], while it isn't settled.
+  static Decision _unsettled(Decision row) {
     if (row.state == DecisionState.settled ||
         row.state == DecisionState.built) {
       throw _invalid(
@@ -648,6 +865,136 @@ final class DecisionService {
     }
     return row;
   }
+
+  /// Decision [decisionId]'s row, once the rows kept were read.
+  Future<Decision> _decisionOf(int decisionId) async {
+    await _read.future;
+    final row = _rows[decisionId];
+    if (row == null) throw _notFound('no decision $decisionId');
+    return row;
+  }
+
+  /// The options of [row]'s version [version] that [options] name, their
+  /// case aside, each once, in the order named. Throws [AgentException]
+  /// `invalid` for one that names none: [forCheck] for a check's.
+  Future<List<String>> _chosenOf(
+    Decision row,
+    int version,
+    List<String> options, {
+    required String forCheck,
+  }) async {
+    final known = [
+      for (final block in (await _blocksOf(row, version)).skip(2)) block.id,
+    ];
+    final chosen = <String>[];
+    for (final option in options) {
+      final match = known
+          .where((id) => id.toLowerCase() == option.toLowerCase())
+          .firstOrNull;
+      if (match == null) {
+        throw _invalid(
+          row.kind == DecisionKind.check
+              ? forCheck
+              : '${_idOf(row)} has no option "$option"',
+        );
+      }
+      if (!chosen.contains(match)) chosen.add(match);
+    }
+    return chosen;
+  }
+
+  /// Gives the notes and answers on chat [chatId]'s decisions that no
+  /// watch had, as [nextNotes] prints them, and keeps in each row the
+  /// latest it gave.
+  Future<String> _giveNotes(int chatId) async {
+    final given = <({DateTime at, String line})>[];
+    for (final row in _rows.values.toList()) {
+      if (row.chatId != chatId) continue;
+      var last = row.watchedUpTo;
+      for (final entry in await _threadOf(row)) {
+        if (entry['kind'] != 'note' && entry['kind'] != 'answer') continue;
+        final number = _numberOf(entry['id']);
+        if (number <= row.watchedUpTo) continue;
+        given.add((
+          at: DateTime.parse(entry['at'] as String),
+          line: _watchedLineOf(row, entry),
+        ));
+        if (number > last) last = number;
+      }
+      if (last > row.watchedUpTo) {
+        await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
+      }
+    }
+    final ordered = given.indexed.toList()
+      ..sort((a, b) {
+        final byTime = a.$2.at.compareTo(b.$2.at);
+        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, note) in ordered) note.line].join('\n');
+  }
+
+  /// [entry], a note or an answer on [row], as a watch prints it.
+  static String _watchedLineOf(Decision row, Map<String, Object?> entry) {
+    final version = entry['version'] as int;
+    final seen = version < row.latestVersion ? ' at v$version' : '';
+    final said = switch (entry['text']) {
+      final String text => ' · “$text”',
+      _ => '',
+    };
+    if (entry['kind'] == 'note') {
+      final pin = entry['pin'] as String;
+      return '${_idOf(row)} note ${entry['id']} on '
+          '${pin == 'q' ? 'the question' : pin}$seen$said';
+    }
+    final options = (entry['options'] as List).cast<String>();
+    final picked = row.kind == DecisionKind.check
+        ? 'Done'
+        : options.isEmpty
+        ? 'none'
+        : options.join(', ');
+    return '${_idOf(row)} answer ${entry['id']}: $picked$seen$said';
+  }
+
+  /// The number of a note's, an answer's or a reply's [id], as 3 for n3;
+  /// 0 for no such id.
+  static int _numberOf(Object? id) =>
+      int.tryParse(_entryId.firstMatch('${id ?? ''}')?.group(1) ?? '') ?? 0;
+
+  /// The number the next note, answer or reply in [thread] takes.
+  static int _nextNumber(List<Map<String, Object?>> thread) =>
+      thread.fold(0, (last, entry) {
+        final number = _numberOf(entry['id']);
+        return number > last ? number : last;
+      }) +
+      1;
+
+  /// [markdown] without its blank lines at either end.
+  static String _trimmedMarkdown(String markdown) {
+    final lines = markdown.split('\n');
+    var start = 0;
+    var end = lines.length;
+    while (start < end && lines[start].trim().isEmpty) {
+      start++;
+    }
+    while (end > start && lines[end - 1].trim().isEmpty) {
+      end--;
+    }
+    return lines.sublist(start, end).join('\n').trimRight();
+  }
+
+  /// Tells [get]'s streams of [row] [event].
+  void _tell(Decision row, DecisionViewEvent event) {
+    if (!_views.isClosed) _views.add((decisionId: row.id!, event: event));
+  }
+
+  /// Tells [get]'s streams of [row] its captures' names now.
+  Future<void> _tellCaptures(Decision row) async => _tell(
+    row,
+    DecisionViewEvent(
+      kind: DecisionViewEventKind.captures,
+      captures: await _capturesOf(row),
+    ),
+  );
 
   /// Writes [row]'s [columns], keeps it, and tells the watchers.
   Future<Decision> _update(
@@ -693,20 +1040,50 @@ final class DecisionService {
   }
 
   /// Adds [entry], stamped with the time, to [row]'s thread, the file
-  /// written whole.
-  Future<void> _addToThread(Decision row, Map<String, Object?> entry) async {
+  /// written whole, then tells [get]'s streams, and for a note or an
+  /// answer the watches of [row]'s chat. Returns the entry.
+  Future<DecisionEntry> _addToThread(
+    Decision row,
+    Map<String, Object?> entry,
+  ) async {
     final path = '$directory/${row.folder}/thread.jsonl';
     final file = File(path);
     final before = await file.exists() ? await file.readAsString() : '';
-    final line = jsonEncode({
+    final stamped = {
       'kind': entry['kind'],
       'at': _now().toUtc().toIso8601String(),
       ...entry,
-    });
+    };
     final part = File('$path.part');
-    await part.writeAsString('$before$line\n', flush: true);
+    await part.writeAsString('$before${jsonEncode(stamped)}\n', flush: true);
     await part.rename(path);
+    final added = _entryOf(stamped);
+    _tell(
+      row,
+      DecisionViewEvent(kind: DecisionViewEventKind.entry, entry: added),
+    );
+    if ((added.kind == DecisionEntryKind.note ||
+            added.kind == DecisionEntryKind.answer) &&
+        !_noted.isClosed) {
+      _noted.add(row.chatId);
+    }
+    return added;
   }
+
+  /// A line of a thread, as the app gets it.
+  static DecisionEntry _entryOf(Map<String, Object?> line) => DecisionEntry(
+    id: line['id'] as String?,
+    kind: DecisionEntryKind.fromJson('${line['kind']}'),
+    at: DateTime.parse(line['at'] as String),
+    pin: line['pin'] as String?,
+    version: line['version'] as int?,
+    text: line['text'] as String?,
+    options: (line['options'] as List?)?.cast<String>(),
+    block: line['block'] as String?,
+    replyTo: line['replyTo'] as String?,
+    calls: line['calls'] as bool?,
+    commits: (line['commits'] as List?)?.cast<String>(),
+  );
 
   /// The options [row] was settled on, by its thread's last settle.
   Future<List<String>> _settledOn(Decision row) async {

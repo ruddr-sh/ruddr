@@ -33,7 +33,10 @@ abstract class Decision
     required this.latestVersion,
     this.goesOnWith,
     required this.folder,
-  });
+    int? watchedUpTo,
+    bool? replyUnseen,
+  }) : watchedUpTo = watchedUpTo ?? 0,
+       replyUnseen = replyUnseen ?? false;
 
   factory Decision({
     int? id,
@@ -46,6 +49,8 @@ abstract class Decision
     required int latestVersion,
     String? goesOnWith,
     required String folder,
+    int? watchedUpTo,
+    bool? replyUnseen,
   }) = _DecisionImpl;
 
   factory Decision.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -64,6 +69,10 @@ abstract class Decision
       latestVersion: jsonSerialization['latestVersion'] as int,
       goesOnWith: jsonSerialization['goesOnWith'] as String?,
       folder: jsonSerialization['folder'] as String,
+      watchedUpTo: jsonSerialization['watchedUpTo'] as int?,
+      replyUnseen: jsonSerialization['replyUnseen'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['replyUnseen']),
     );
   }
 
@@ -103,6 +112,16 @@ abstract class Decision
   /// `decisions/<project>/<topic>/<code>`.
   String folder;
 
+  /// The number of the latest of your notes and answers its agent's
+  /// `ruddr decision watch` had, as 3 for n3; 0 for none. A watch gives
+  /// each one once, a restart's included.
+  int watchedUpTo;
+
+  /// Whether its agent replied in its thread since the app last showed it
+  /// to you (decisions.seen): a reply marks the row, and on a waiting
+  /// decision it calls, too.
+  bool replyUnseen;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -120,6 +139,8 @@ abstract class Decision
     int? latestVersion,
     String? goesOnWith,
     String? folder,
+    int? watchedUpTo,
+    bool? replyUnseen,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -135,6 +156,8 @@ abstract class Decision
       'latestVersion': latestVersion,
       if (goesOnWith != null) 'goesOnWith': goesOnWith,
       'folder': folder,
+      'watchedUpTo': watchedUpTo,
+      'replyUnseen': replyUnseen,
     };
   }
 
@@ -152,6 +175,8 @@ abstract class Decision
       'latestVersion': latestVersion,
       if (goesOnWith != null) 'goesOnWith': goesOnWith,
       'folder': folder,
+      'watchedUpTo': watchedUpTo,
+      'replyUnseen': replyUnseen,
     };
   }
 
@@ -197,6 +222,8 @@ class _DecisionImpl extends Decision {
     required int latestVersion,
     String? goesOnWith,
     required String folder,
+    int? watchedUpTo,
+    bool? replyUnseen,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -208,6 +235,8 @@ class _DecisionImpl extends Decision {
          latestVersion: latestVersion,
          goesOnWith: goesOnWith,
          folder: folder,
+         watchedUpTo: watchedUpTo,
+         replyUnseen: replyUnseen,
        );
 
   /// Returns a shallow copy of this [Decision]
@@ -225,6 +254,8 @@ class _DecisionImpl extends Decision {
     int? latestVersion,
     Object? goesOnWith = _Undefined,
     String? folder,
+    int? watchedUpTo,
+    bool? replyUnseen,
   }) {
     return Decision(
       id: id is int? ? id : this.id,
@@ -237,6 +268,8 @@ class _DecisionImpl extends Decision {
       latestVersion: latestVersion ?? this.latestVersion,
       goesOnWith: goesOnWith is String? ? goesOnWith : this.goesOnWith,
       folder: folder ?? this.folder,
+      watchedUpTo: watchedUpTo ?? this.watchedUpTo,
+      replyUnseen: replyUnseen ?? this.replyUnseen,
     );
   }
 }
@@ -292,6 +325,16 @@ class DecisionUpdateTable extends _is.UpdateTable<DecisionTable> {
     table.folder,
     value,
   );
+
+  _is.ColumnValue<int, int> watchedUpTo(int value) => _is.ColumnValue(
+    table.watchedUpTo,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> replyUnseen(bool value) => _is.ColumnValue(
+    table.replyUnseen,
+    value,
+  );
 }
 
 class DecisionTable extends _is.Table<int?> {
@@ -335,6 +378,16 @@ class DecisionTable extends _is.Table<int?> {
       'folder',
       this,
     );
+    watchedUpTo = _is.ColumnInt(
+      'watchedUpTo',
+      this,
+      hasDefault: true,
+    );
+    replyUnseen = _is.ColumnBool(
+      'replyUnseen',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final DecisionUpdateTable updateTable;
@@ -368,6 +421,16 @@ class DecisionTable extends _is.Table<int?> {
   /// `decisions/<project>/<topic>/<code>`.
   late final _is.ColumnString folder;
 
+  /// The number of the latest of your notes and answers its agent's
+  /// `ruddr decision watch` had, as 3 for n3; 0 for none. A watch gives
+  /// each one once, a restart's included.
+  late final _is.ColumnInt watchedUpTo;
+
+  /// Whether its agent replied in its thread since the app last showed it
+  /// to you (decisions.seen): a reply marks the row, and on a waiting
+  /// decision it calls, too.
+  late final _is.ColumnBool replyUnseen;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -380,6 +443,8 @@ class DecisionTable extends _is.Table<int?> {
     latestVersion,
     goesOnWith,
     folder,
+    watchedUpTo,
+    replyUnseen,
   ];
 }
 

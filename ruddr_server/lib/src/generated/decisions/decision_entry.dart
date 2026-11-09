@@ -1,0 +1,238 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../decisions/decision_entry_kind.dart' as _ifkv3swy;
+
+/// One entry of a decision's thread, `thread.jsonl` in its folder
+/// (decisions.md, One thread, each note pinned), in the order the server
+/// took them.
+abstract class DecisionEntry
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  DecisionEntry._({
+    this.id,
+    required this.kind,
+    required this.at,
+    this.pin,
+    this.version,
+    this.text,
+    this.options,
+    this.block,
+    this.replyTo,
+    this.calls,
+    this.commits,
+  });
+
+  factory DecisionEntry({
+    String? id,
+    required _ifkv3swy.DecisionEntryKind kind,
+    required DateTime at,
+    String? pin,
+    int? version,
+    String? text,
+    List<String>? options,
+    String? block,
+    String? replyTo,
+    bool? calls,
+    List<String>? commits,
+  }) = _DecisionEntryImpl;
+
+  factory DecisionEntry.fromJson(Map<String, dynamic> jsonSerialization) {
+    return DecisionEntry(
+      id: jsonSerialization['id'] as String?,
+      kind: _ifkv3swy.DecisionEntryKind.fromJson(
+        (jsonSerialization['kind'] as String),
+      ),
+      at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      pin: jsonSerialization['pin'] as String?,
+      version: jsonSerialization['version'] as int?,
+      text: jsonSerialization['text'] as String?,
+      options: jsonSerialization['options'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['options'],
+            ),
+      block: jsonSerialization['block'] as String?,
+      replyTo: jsonSerialization['replyTo'] as String?,
+      calls: jsonSerialization['calls'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['calls']),
+      commits: jsonSerialization['commits'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['commits'],
+            ),
+    );
+  }
+
+  /// A note's, an answer's or a reply's id in its decision, `n1`, `n2`…
+  /// in the order they came; null for a patch, the settle and a link.
+  String? id;
+
+  _ifkv3swy.DecisionEntryKind kind;
+
+  /// When the server took it, in UTC.
+  DateTime at;
+
+  /// A note's pin: `q` for the question, an option's id, or a capture's
+  /// file name.
+  String? pin;
+
+  /// A note's or an answer's version: the one you saw when you wrote it,
+  /// so a patch that lands first never changes what it meant. A patch's:
+  /// the version it made.
+  int? version;
+
+  /// A note's text, an answer's note, or a reply's Markdown; null for an
+  /// answer with no note.
+  String? text;
+
+  /// An answer's options, or the settle's: none for a check's Done, or a
+  /// several-choice answered with none.
+  List<String>? options;
+
+  /// A patch's block: `q`, `ctx` or an option's id.
+  String? block;
+
+  /// A reply's note or answer, by its id.
+  String? replyTo;
+
+  /// Whether a reply calls you: its decision waited for your answer.
+  bool? calls;
+
+  /// A link's commits.
+  List<String>? commits;
+
+  /// Returns a shallow copy of this [DecisionEntry]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  DecisionEntry copyWith({
+    String? id,
+    _ifkv3swy.DecisionEntryKind? kind,
+    DateTime? at,
+    String? pin,
+    int? version,
+    String? text,
+    List<String>? options = const _is.$UndefinedList<String>(),
+    String? block,
+    String? replyTo,
+    bool? calls,
+    List<String>? commits = const _is.$UndefinedList<String>(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'DecisionEntry',
+      if (id != null) 'id': id,
+      'kind': kind.toJson(),
+      'at': at.toJson(),
+      if (pin != null) 'pin': pin,
+      if (version != null) 'version': version,
+      if (text != null) 'text': text,
+      if (options != null) 'options': options?.toJson(),
+      if (block != null) 'block': block,
+      if (replyTo != null) 'replyTo': replyTo,
+      if (calls != null) 'calls': calls,
+      if (commits != null) 'commits': commits?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'DecisionEntry',
+      if (id != null) 'id': id,
+      'kind': kind.toJson(),
+      'at': at.toJson(),
+      if (pin != null) 'pin': pin,
+      if (version != null) 'version': version,
+      if (text != null) 'text': text,
+      if (options != null) 'options': options?.toJson(),
+      if (block != null) 'block': block,
+      if (replyTo != null) 'replyTo': replyTo,
+      if (calls != null) 'calls': calls,
+      if (commits != null) 'commits': commits?.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _DecisionEntryImpl extends DecisionEntry {
+  _DecisionEntryImpl({
+    String? id,
+    required _ifkv3swy.DecisionEntryKind kind,
+    required DateTime at,
+    String? pin,
+    int? version,
+    String? text,
+    List<String>? options,
+    String? block,
+    String? replyTo,
+    bool? calls,
+    List<String>? commits,
+  }) : super._(
+         id: id,
+         kind: kind,
+         at: at,
+         pin: pin,
+         version: version,
+         text: text,
+         options: options,
+         block: block,
+         replyTo: replyTo,
+         calls: calls,
+         commits: commits,
+       );
+
+  /// Returns a shallow copy of this [DecisionEntry]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  DecisionEntry copyWith({
+    Object? id = _Undefined,
+    _ifkv3swy.DecisionEntryKind? kind,
+    DateTime? at,
+    Object? pin = _Undefined,
+    Object? version = _Undefined,
+    Object? text = _Undefined,
+    List<String>? options = const _is.$UndefinedList<String>(),
+    Object? block = _Undefined,
+    Object? replyTo = _Undefined,
+    Object? calls = _Undefined,
+    List<String>? commits = const _is.$UndefinedList<String>(),
+  }) {
+    return DecisionEntry(
+      id: id is String? ? id : this.id,
+      kind: kind ?? this.kind,
+      at: at ?? this.at,
+      pin: pin is String? ? pin : this.pin,
+      version: version is int? ? version : this.version,
+      text: text is String? ? text : this.text,
+      options: options is _is.UndefinedSentinel
+          ? this.options?.map((e0) => e0).toList()
+          : options,
+      block: block is String? ? block : this.block,
+      replyTo: replyTo is String? ? replyTo : this.replyTo,
+      calls: calls is bool? ? calls : this.calls,
+      commits: commits is _is.UndefinedSentinel
+          ? this.commits?.map((e0) => e0).toList()
+          : commits,
+    );
+  }
+}

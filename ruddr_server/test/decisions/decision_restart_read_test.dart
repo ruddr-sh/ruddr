@@ -58,7 +58,10 @@ void main() {
 
             setUpAll(() async {
               final watching = restarted.watch().first;
-              final getting = restarted.get(kept.id!);
+              final getting = restarted
+                  .get(kept.id!)
+                  .first
+                  .then((event) => event.version!);
               final results = Future.wait<Object>([watching, getting]);
 
               release.complete();

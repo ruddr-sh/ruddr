@@ -1,7 +1,8 @@
 // The agents' CLI (SPEC §20): an agent the app started runs its team and
 // its decisions with it. Each call prints one short line, or one per member
-// for `agent ls`, one per decision for `decision list`, and a version for
-// `decision show`, and exits 0; a refused one prints why and exits 1.
+// for `agent ls`, one per decision for `decision list`, one per note or
+// answer for `decision watch`, and a version for `decision show`, and exits
+// 0; a refused one prints why and exits 1.
 //
 //   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
 //   ruddr agent send <name> <<'MD'
@@ -18,6 +19,8 @@
 //   ruddr decision wait <id>
 //   ruddr decision settle <id> [<option>…]
 //   ruddr decision link <id> <sha…>
+//   ruddr decision watch
+//   ruddr decision reply <id> <note> <<'MD'
 //
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
 // each agent it starts. The server is RUDDR_SERVER, else
@@ -92,6 +95,13 @@ Usage:
   $cliName decision link <id> <sha…>
       Links commits of your project's repository to a settled decision; it
       is built once one of them is on main.
+  $cliName decision watch
+      Waits for your next notes and answers on your chat's decisions, then
+      prints each once, with what it's pinned to, as
+      `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A`.
+  $cliName decision reply <id> <note> <<'MD'
+      Answers your note or answer <note>, as n1, in the decision's thread
+      with the Markdown you pipe in. Prints the reply's id.
 Only an agent the app started can call: it carries RUDDR_TOKEN. The server
 is RUDDR_SERVER, else http://localhost:8740/.''';
 
@@ -185,6 +195,16 @@ Future<int> ruddr(
         stdout.writeln(await client.decisions.settle(token, id, options));
       case _Link(:final id, :final commits):
         stdout.writeln(await client.decisions.link(token, id, commits));
+      case _WatchNotes():
+        var given = '';
+        while (given.isEmpty) {
+          given = await client.decisions.nextNotes(token);
+        }
+        stdout.writeln(given);
+      case _Reply(:final id, :final note):
+        stdout.writeln(
+          await client.decisions.reply(token, id, note, await _piped(input)),
+        );
     }
     return 0;
   } on AgentException catch (error) {
@@ -236,6 +256,8 @@ sealed class _Call {
     ['decision', 'settle', final id, ...final options] => _Settle(id, options),
     ['decision', 'link', final id, ...final commits] when commits.isNotEmpty =>
       _Link(id, commits),
+    ['decision', 'watch'] => const _WatchNotes(),
+    ['decision', 'reply', final id, final note] => _Reply(id, note),
     _ => null,
   };
 }
@@ -390,4 +412,15 @@ final class _Link extends _Call {
 
   final String id;
   final List<String> commits;
+}
+
+final class _WatchNotes extends _Call {
+  const _WatchNotes();
+}
+
+final class _Reply extends _Call {
+  const _Reply(this.id, this.note);
+
+  final String id;
+  final String note;
 }

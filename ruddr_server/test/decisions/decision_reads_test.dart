@@ -248,11 +248,11 @@ void main() {
             () async {
               final row = (await world.rowsOf(app)).first;
 
-              final version = await endpoints.decisions.get(
-                sessionBuilder,
-                row.id!,
-                null,
-              );
+              final version =
+                  (await endpoints.decisions
+                          .get(sessionBuilder, row.id!, null)
+                          .first)
+                      .version!;
 
               expect(
                 [
@@ -307,7 +307,7 @@ void main() {
               final row = (await world.rowsOf(app)).first;
 
               final refusal = await failureOf(
-                () => endpoints.decisions.get(sessionBuilder, row.id!, 2),
+                () => endpoints.decisions.get(sessionBuilder, row.id!, 2).first,
               );
 
               expect(

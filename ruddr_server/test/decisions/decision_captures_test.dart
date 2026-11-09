@@ -80,11 +80,11 @@ void main() {
                 );
                 held = world.capturesIn(coordinator, 'shell', 'p1');
                 final row = (await world.rowsOf(coordinator)).single;
-                version = await endpoints.decisions.get(
-                  sessionBuilder,
-                  row.id!,
-                  null,
-                );
+                version =
+                    (await endpoints.decisions
+                            .get(sessionBuilder, row.id!, null)
+                            .first)
+                        .version!;
                 bytes = (await endpoints.decisions.capture(
                   sessionBuilder,
                   row.id!,
@@ -243,7 +243,9 @@ void main() {
               );
               final row = (await world.rowsOf(coordinator)).single;
 
-              final first = await world.decisions.get(row.id!, version: 1);
+              final first =
+                  (await world.decisions.get(row.id!, version: 1).first)
+                      .version!;
 
               expect(first.captures, ['a.desktop.2560.light.png']);
             },

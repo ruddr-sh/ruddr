@@ -1,0 +1,9 @@
+### What a decision's stream (decisions.get) tells.
+enum: DecisionViewEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - entry
+  - captures
+  - unknown

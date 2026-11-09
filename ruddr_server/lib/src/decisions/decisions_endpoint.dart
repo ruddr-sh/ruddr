@@ -6,11 +6,12 @@ import '../generated/protocol.dart';
 import '../services.dart';
 
 /// The decisions (SPEC §25; decisions.md): the agents' CLI opens, patches,
-/// captures, settles and links them, and reads them back, each call
-/// carrying the calling agent's token, from its RUDDR_TOKEN, and acting in
-/// that chat's project; the app follows them and reads their versions and
-/// captures. Errors are [AgentException]s; a token of no live chat is
-/// `unauthorized`.
+/// captures, settles and links them, reads them back, watches for your
+/// notes and answers and replies to them, each call carrying the calling
+/// agent's token, from its RUDDR_TOKEN, and acting in that chat's project;
+/// the app follows them, reads their versions, captures and threads, and
+/// writes your notes and answers. Errors are [AgentException]s; a token of
+/// no live chat is `unauthorized`.
 class DecisionsEndpoint extends Endpoint {
   /// `ruddr decision open`: opens a decision of [kind] in [topic], from its
   /// [markdown], waited for with [waits], else going on with [goesOnWith].
@@ -97,13 +98,33 @@ class DecisionsEndpoint extends Endpoint {
   Future<String> find(Session session, String token, String text) =>
       RuddrServices.decisions.find(token, text);
 
+  /// `ruddr decision watch`, one call of it: your notes and answers on the
+  /// caller's chat's decisions that no watch had, one line each, or an
+  /// empty line once it has waited a while for one, for the CLI to call
+  /// again.
+  Future<String> nextNotes(Session session, String token) =>
+      RuddrServices.decisions.nextNotes(token);
+
+  /// `ruddr decision reply`: replies to your note or answer [note] in the
+  /// caller's decision [id] with [markdown]. Returns the reply's id, as
+  /// `n2`.
+  Future<String> reply(
+    Session session,
+    String token,
+    String id,
+    String note,
+    String markdown,
+  ) => RuddrServices.decisions.reply(token, id, note, markdown);
+
   /// Every decision's pointer row, then each change.
   Stream<DecisionEvent> watch(Session session) =>
       RuddrServices.decisions.watch();
 
-  /// Version [version] of decision [decisionId], its row's id, else its
-  /// latest: its blocks and the decision's captures' names.
-  Future<DecisionVersion> get(
+  /// Decision [decisionId], its row's id: a snapshot of version [version],
+  /// else its latest, with its blocks, the decision's captures' names and
+  /// its thread; then each new entry of the thread and each change to the
+  /// captures.
+  Stream<DecisionViewEvent> get(
     Session session,
     int decisionId,
     int? version,
@@ -113,4 +134,39 @@ class DecisionsEndpoint extends Endpoint {
   /// [get] gives.
   Future<ByteData> capture(Session session, int decisionId, String name) =>
       RuddrServices.decisions.capture(decisionId, name);
+
+  /// Your note on decision [decisionId], pinned to [pin] (`q`, an option of
+  /// [version], the version you saw, or a capture's name). Returns its
+  /// entry.
+  Future<DecisionEntry> note(
+    Session session,
+    int decisionId,
+    int version,
+    String pin,
+    String text,
+  ) => RuddrServices.decisions.note(
+    decisionId,
+    version: version,
+    pin: pin,
+    text: text,
+  );
+
+  /// Your answer to decision [decisionId]: [options] of [version], the
+  /// version you saw, with [note] or none. Returns its entry.
+  Future<DecisionEntry> answer(
+    Session session,
+    int decisionId,
+    int version,
+    List<String> options,
+    String? note,
+  ) => RuddrServices.decisions.answer(
+    decisionId,
+    version: version,
+    options: options,
+    note: note,
+  );
+
+  /// Clears decision [decisionId]'s mark for a reply you haven't seen.
+  Future<void> seen(Session session, int decisionId) =>
+      RuddrServices.decisions.seen(decisionId);
 }

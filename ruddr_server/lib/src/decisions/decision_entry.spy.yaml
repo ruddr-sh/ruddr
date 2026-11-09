@@ -1,0 +1,32 @@
+### One entry of a decision's thread, `thread.jsonl` in its folder
+### (decisions.md, One thread, each note pinned), in the order the server
+### took them.
+class: DecisionEntry
+fields:
+  ### A note's, an answer's or a reply's id in its decision, `n1`, `n2`…
+  ### in the order they came; null for a patch, the settle and a link.
+  id: String?
+  kind: DecisionEntryKind
+  ### When the server took it, in UTC.
+  at: DateTime
+  ### A note's pin: `q` for the question, an option's id, or a capture's
+  ### file name.
+  pin: String?
+  ### A note's or an answer's version: the one you saw when you wrote it,
+  ### so a patch that lands first never changes what it meant. A patch's:
+  ### the version it made.
+  version: int?
+  ### A note's text, an answer's note, or a reply's Markdown; null for an
+  ### answer with no note.
+  text: String?
+  ### An answer's options, or the settle's: none for a check's Done, or a
+  ### several-choice answered with none.
+  options: List<String>?
+  ### A patch's block: `q`, `ctx` or an option's id.
+  block: String?
+  ### A reply's note or answer, by its id.
+  replyTo: String?
+  ### Whether a reply calls you: its decision waited for your answer.
+  calls: bool?
+  ### A link's commits.
+  commits: List<String>?

@@ -14,7 +14,8 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../decisions/decision_block.dart' as _ifc3xkzw;
 
-/// One version of a decision, as the app shows it (decisions.get).
+/// One version of a decision, as the app shows it (decisions.get's
+/// snapshot).
 abstract class DecisionVersion
     implements _is.SerializableModel, _is.ProtocolSerialization {
   DecisionVersion._({

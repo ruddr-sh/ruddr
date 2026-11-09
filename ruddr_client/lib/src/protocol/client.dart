@@ -29,12 +29,14 @@ import 'package:ruddr_client/src/protocol/chats/chat_draft.dart' as _igtg7tjd;
 import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
+import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
+    as _ieyncbfw;
 import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
     as _izx306qe;
 import 'package:ruddr_client/src/protocol/decisions/decision_kind.dart'
     as _i5mpaurx;
-import 'package:ruddr_client/src/protocol/decisions/decision_version.dart'
-    as _iimkueby;
+import 'package:ruddr_client/src/protocol/decisions/decision_view_event.dart'
+    as _i7bwk0gq;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
@@ -353,11 +355,12 @@ class EndpointChats extends _isc.EndpointRef {
 }
 
 /// The decisions (SPEC §25; decisions.md): the agents' CLI opens, patches,
-/// captures, settles and links them, and reads them back, each call
-/// carrying the calling agent's token, from its RUDDR_TOKEN, and acting in
-/// that chat's project; the app follows them and reads their versions and
-/// captures. Errors are [AgentException]s; a token of no live chat is
-/// `unauthorized`.
+/// captures, settles and links them, reads them back, watches for your
+/// notes and answers and replies to them, each call carrying the calling
+/// agent's token, from its RUDDR_TOKEN, and acting in that chat's project;
+/// the app follows them, reads their versions, captures and threads, and
+/// writes your notes and answers. Errors are [AgentException]s; a token of
+/// no live chat is `unauthorized`.
 /// {@category Endpoint}
 class EndpointDecisions extends _isc.EndpointRef {
   EndpointDecisions(_isc.EndpointCaller caller) : super(caller);
@@ -511,6 +514,36 @@ class EndpointDecisions extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr decision watch`, one call of it: your notes and answers on the
+  /// caller's chat's decisions that no watch had, one line each, or an
+  /// empty line once it has waited a while for one, for the CLI to call
+  /// again.
+  _ida.Future<String> nextNotes(String token) =>
+      caller.callServerEndpoint<String>(
+        'decisions',
+        'nextNotes',
+        {'token': token},
+      );
+
+  /// `ruddr decision reply`: replies to your note or answer [note] in the
+  /// caller's decision [id] with [markdown]. Returns the reply's id, as
+  /// `n2`.
+  _ida.Future<String> reply(
+    String token,
+    String id,
+    String note,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'reply',
+    {
+      'token': token,
+      'id': id,
+      'note': note,
+      'markdown': markdown,
+    },
+  );
+
   /// Every decision's pointer row, then each change.
   _ida.Stream<_izx306qe.DecisionEvent> watch() =>
       caller.callStreamingServerEndpoint<
@@ -523,19 +556,26 @@ class EndpointDecisions extends _isc.EndpointRef {
         {},
       );
 
-  /// Version [version] of decision [decisionId], its row's id, else its
-  /// latest: its blocks and the decision's captures' names.
-  _ida.Future<_iimkueby.DecisionVersion> get(
+  /// Decision [decisionId], its row's id: a snapshot of version [version],
+  /// else its latest, with its blocks, the decision's captures' names and
+  /// its thread; then each new entry of the thread and each change to the
+  /// captures.
+  _ida.Stream<_i7bwk0gq.DecisionViewEvent> get(
     int decisionId,
     int? version,
-  ) => caller.callServerEndpoint<_iimkueby.DecisionVersion>(
-    'decisions',
-    'get',
-    {
-      'decisionId': decisionId,
-      'version': version,
-    },
-  );
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i7bwk0gq.DecisionViewEvent>,
+        _i7bwk0gq.DecisionViewEvent
+      >(
+        'decisions',
+        'get',
+        {
+          'decisionId': decisionId,
+          'version': version,
+        },
+        {},
+      );
 
   /// The bytes of decision [decisionId]'s capture [name], one of the names
   /// [get] gives.
@@ -549,6 +589,50 @@ class EndpointDecisions extends _isc.EndpointRef {
       'decisionId': decisionId,
       'name': name,
     },
+  );
+
+  /// Your note on decision [decisionId], pinned to [pin] (`q`, an option of
+  /// [version], the version you saw, or a capture's name). Returns its
+  /// entry.
+  _ida.Future<_ieyncbfw.DecisionEntry> note(
+    int decisionId,
+    int version,
+    String pin,
+    String text,
+  ) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
+    'decisions',
+    'note',
+    {
+      'decisionId': decisionId,
+      'version': version,
+      'pin': pin,
+      'text': text,
+    },
+  );
+
+  /// Your answer to decision [decisionId]: [options] of [version], the
+  /// version you saw, with [note] or none. Returns its entry.
+  _ida.Future<_ieyncbfw.DecisionEntry> answer(
+    int decisionId,
+    int version,
+    List<String> options,
+    String? note,
+  ) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
+    'decisions',
+    'answer',
+    {
+      'decisionId': decisionId,
+      'version': version,
+      'options': options,
+      'note': note,
+    },
+  );
+
+  /// Clears decision [decisionId]'s mark for a reply you haven't seen.
+  _ida.Future<void> seen(int decisionId) => caller.callServerEndpoint<void>(
+    'decisions',
+    'seen',
+    {'decisionId': decisionId},
   );
 }
 

@@ -1,4 +1,5 @@
-### One version of a decision, as the app shows it (decisions.get).
+### One version of a decision, as the app shows it (decisions.get's
+### snapshot).
 class: DecisionVersion
 fields:
   ### The decision's row (Decision.id).

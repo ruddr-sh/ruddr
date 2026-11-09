@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
+import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../projects/support/folders.dart';
 import '../../team/support/team_support.dart';
@@ -16,15 +17,23 @@ import '../../team/support/team_support.dart';
 /// projects, with a data directory of their own. Stopped after the test or
 /// group that started it.
 final class DecisionWorld {
-  DecisionWorld._(this.chats, this.directory, this._sessionBuilder, this._now);
+  DecisionWorld._(
+    this.chats,
+    this.directory,
+    this._sessionBuilder,
+    this._now,
+    this._hold,
+  );
 
   /// Starts the services; the decisions write their rows through
   /// [decisionSessions] when given, as a test that stops the server
-  /// mid-write does, and read the time from [now].
+  /// mid-write does, read the time from [now], and hold a watch's call
+  /// for [hold] when given, else as the server does.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
     DateTime Function()? now,
+    Duration? hold,
   }) async {
     final chats = await ChatWorld.start(
       sessionBuilder,
@@ -35,7 +44,13 @@ final class DecisionWorld {
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
-    final world = DecisionWorld._(chats, directory.path, sessionBuilder, now);
+    final world = DecisionWorld._(
+      chats,
+      directory.path,
+      sessionBuilder,
+      now,
+      hold,
+    );
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -52,6 +67,7 @@ final class DecisionWorld {
 
   final TestSessionBuilder _sessionBuilder;
   final DateTime Function()? _now;
+  final Duration? _hold;
 
   Future<DecisionService> _decisionsOn(WithSession withSession) async {
     final decisions = DecisionService(
@@ -59,6 +75,7 @@ final class DecisionWorld {
       withSession: withSession,
       team: chats.team,
       environment: scratchGit,
+      hold: _hold,
       now: _now,
     );
     await decisions.start();
@@ -79,6 +96,11 @@ final class DecisionWorld {
   /// its chat is in a project of that folder's.
   Future<Teammate> coordinatorOf(String name) async =>
       coordinatorIn(chats, cwd: await scratchFolder(name));
+
+  /// A second coordinator in [caller]'s folder, so its chat is in
+  /// [caller]'s project.
+  Future<Teammate> coordinatorBeside(Teammate caller) =>
+      coordinatorIn(chats, cwd: chats.agents.chat(caller.chatId)!.cwd);
 
   /// A coordinator in the git repository [repository], so its chat is in
   /// that repository's project.
@@ -110,6 +132,22 @@ final class DecisionWorld {
     final file = File('${folderOf(caller, topic, code)}/thread.jsonl');
     if (!file.existsSync()) return [];
     return [for (final line in file.readAsLinesSync()) jsonDecode(line)];
+  }
+
+  /// What the app gets of decision [decisionId], at [version] when given,
+  /// as it comes: the stream's snapshot first, waited for, then each
+  /// change. Followed until the test ends.
+  Future<List<DecisionViewEvent>> viewing(
+    int decisionId, {
+    int? version,
+  }) async {
+    final events = <DecisionViewEvent>[];
+    final subscription = decisions
+        .get(decisionId, version: version)
+        .listen(events.add);
+    addTearDown(subscription.cancel);
+    await until(() => events.isNotEmpty);
+    return events;
   }
 
   /// [caller]'s project's decision rows, in the order they were opened.

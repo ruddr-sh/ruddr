@@ -51,7 +51,8 @@ void main() {
                 await pngNamed('b.preview.1280.light.png', body: 'first B'),
               ]);
 
-              first = await world.decisions.get(decisionId, version: 1);
+              first = (await world.decisions.get(decisionId, version: 1).first)
+                  .version!;
               capture = (await world.decisions.capture(
                 decisionId,
                 'a.preview.1280.light.png',

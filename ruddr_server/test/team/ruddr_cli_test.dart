@@ -20,15 +20,37 @@ const window =
     '## B. Always its own window\n'
     'Real size every time, snapped beside the app.';
 
+/// The app's note, as a script on ruddr_client: the newest decision
+/// `<topic>/<code>` from the decisions' stream, then decisions.note on it at
+/// v1. Its arguments: the server, the topic, the code, the pin, the text.
+const appNote = r'''
+import 'package:ruddr_client/ruddr_client.dart';
+
+Future<void> main(List<String> args) async {
+  final [server, topic, code, pin, text] = args;
+  final client = Client(server);
+  try {
+    final snapshot = await client.decisions.watch().first;
+    final row = snapshot.decisions!.lastWhere(
+      (row) => row.topic == topic && row.code == code,
+    );
+    await client.decisions.note(row.id!, 1, pin, text);
+  } finally {
+    client.close();
+  }
+}
+''';
+
 /// `ruddr_client/bin/ruddr.dart`, the agents' CLI (SPEC §20), against the
 /// server on the port it bound, with a fake hc core: each call carries the
 /// agent's RUDDR_TOKEN, prints one line, and exits 0, or 1 when refused.
-/// `decision show` prints a version back, and `decision list` a line per
-/// decision.
+/// `decision show` prints a version back, `decision list` a line per
+/// decision, and `decision watch` a line per note of yours.
 void main() {
   final client = '${Directory.current.parent.path}/ruddr_client';
   late FakeHcCore core;
   late StartedServer server;
+  late String appNoteScript;
 
   setUpAll(() async {
     core = await FakeHcCore.start();
@@ -39,6 +61,13 @@ void main() {
     );
     addTearDown(server.stop);
     await until(() => core.connections > 0);
+  });
+
+  setUpAll(() async {
+    final folder = await Directory.systemTemp.createTemp('app.');
+    addTearDown(() => folder.delete(recursive: true));
+    appNoteScript = '${folder.path}/app_note.dart';
+    await File(appNoteScript).writeAsString(appNote);
   });
 
   /// Runs the CLI with [args] and [token], piping in [input], in
@@ -97,6 +126,28 @@ void main() {
     return ((core.calls.lastWhere((call) => call.$1 == 'terminal.run').$2['env']
             as Map)['RUDDR_TOKEN'])
         as String;
+  }
+
+  /// Notes [text] on [pin] of the newest decision [topic]/[code] at v1,
+  /// as the app does, through ruddr_client.
+  Future<void> noteAsTheApp(
+    String topic,
+    String code,
+    String pin,
+    String text,
+  ) async {
+    final result = await Process.run(Platform.resolvedExecutable, [
+      '--packages=$client/.dart_tool/package_config.json',
+      appNoteScript,
+      'http://127.0.0.1:${server.port}/',
+      topic,
+      code,
+      pin,
+      text,
+    ]);
+    if (result.exitCode != 0) {
+      throw StateError('The app\'s note failed: ${result.stderr}');
+    }
   }
 
   group('Given a chat the server launched, and the token its agent got,', () {
@@ -485,6 +536,89 @@ void main() {
             (
               captured.exitCode,
               (captured.stderr as String).startsWith('Usage:'),
+            ),
+            (2, true),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat the server launched, with shell/p1 "Where does the live app\'s window go?" open, waiting, '
+    'and your note "Too small" on A,',
+    () {
+      late String token;
+
+      setUp(() async {
+        token = await launchedToken();
+        final opened = await ruddr(
+          ['decision', 'open', '--topic', 'shell', '--waits'],
+          token: token,
+          input: '$window\n',
+        );
+        if (opened.exitCode != 0) throw StateError('${opened.stdout}');
+        await noteAsTheApp('shell', 'p1', 'A', 'Too small');
+      });
+
+      test(
+        'when its agent watches, '
+        'then it prints "shell/p1 note n1 on A · “Too small”", and exits 0.',
+        () async {
+          final watched = await ruddr(['decision', 'watch'], token: token);
+
+          expect(
+            (watched.stdout, watched.exitCode),
+            ('shell/p1 note n1 on A · “Too small”\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent replies to n1, its Markdown piped in, '
+        'then it prints "n2", and exits 0.',
+        () async {
+          final replied = await ruddr(
+            ['decision', 'reply', 'shell/p1', 'n1'],
+            token: token,
+            input: 'Made it bigger in v2.\n',
+          );
+
+          expect((replied.stdout, replied.exitCode), ('n2\n', 0));
+        },
+      );
+
+      test(
+        'when its agent replies to n2, '
+        'then it prints the refusal, and exits 1.',
+        () async {
+          final replied = await ruddr(
+            ['decision', 'reply', 'shell/p1', 'n2'],
+            token: token,
+            input: 'Made it bigger in v2.\n',
+          );
+
+          expect(
+            (replied.stdout, replied.exitCode),
+            ('refused: shell/p1 has no note or answer n2\n', 1),
+          );
+        },
+      );
+
+      test(
+        'when its agent replies with no note named, '
+        'then it prints its usage, and exits 2.',
+        () async {
+          final replied = await ruddr(
+            ['decision', 'reply', 'shell/p1'],
+            token: token,
+            input: 'Made it bigger in v2.\n',
+          );
+
+          expect(
+            (
+              replied.exitCode,
+              (replied.stderr as String).startsWith('Usage:'),
             ),
             (2, true),
           );

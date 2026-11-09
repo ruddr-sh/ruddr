@@ -33,9 +33,14 @@ decisions:
   - link:
   - listOpen:
   - find:
+  - nextNotes:
+  - reply:
   - watch:
   - get:
   - capture:
+  - note:
+  - answer:
+  - seen:
 notes:
   - list:
   - save:
