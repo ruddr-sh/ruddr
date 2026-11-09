@@ -97,10 +97,30 @@ final class ToolCall extends ThreadItem {
     required super.at,
     required this.name,
     this.summary,
+    this.callId,
+    this.running = false,
   });
 
   final String name;
   final String? summary;
+
+  /// The id of its call, which its result names.
+  final String? callId;
+
+  /// Whether it runs still: no result of it has come.
+  final bool running;
+
+  /// What the line of what the agent does now names it by, as the agent's
+  /// state does: its summary, or its tool's name.
+  String get command => switch (summary) {
+    final summary? when summary.isNotEmpty => summary,
+    _ => name,
+  };
+
+  /// It once its result has come.
+  ToolCall get ended => running
+      ? ToolCall(id: id, at: at, name: name, summary: summary, callId: callId)
+      : this;
 }
 
 /// Where the agent's context was compacted. The chat keeps all that came
@@ -268,19 +288,30 @@ final class TeamCall extends ThreadItem {
   };
 }
 
-/// What the agents' CLI answered a call with, as its result printed it: what
-/// refused it, and where the worktree is that it made.
+/// What a call's result answered it with: that it ended, by coming at all,
+/// and, for a call of the agents' CLI, what refused it and where the
+/// worktree is that it made, as the result printed them.
 typedef CliAnswer = ({String? refusal, String? path});
 
-/// [item] with what the agents' CLI answered it, if it is a team line whose
-/// call [answers] has, by the call's id; else [item] itself, as when the
-/// line has that answer already.
+/// [item] with what its call's result answered it, if [answers] has that
+/// call, by its id: a call that ran has ended, and a team line takes what
+/// the agents' CLI said. Else [item] itself, as when it has that answer
+/// already.
 ThreadItem answeredBy(ThreadItem item, Map<String, CliAnswer> answers) {
-  if (item is! TeamCall) return item;
-  final answer = answers[item.callId];
-  if (answer == null) return item;
-  final told = item.answered(refusal: answer.refusal, path: answer.path);
-  return told.refusal == item.refusal && told.path == item.path ? item : told;
+  switch (item) {
+    case ToolCall(running: true, :final callId?)
+        when answers.containsKey(callId):
+      return item.ended;
+    case TeamCall(:final callId):
+      final answer = answers[callId];
+      if (answer == null) return item;
+      final told = item.answered(refusal: answer.refusal, path: answer.path);
+      return told.refusal == item.refusal && told.path == item.path
+          ? item
+          : told;
+    default:
+      return item;
+  }
 }
 
 /// What an agent's call of the agents' CLI does.
@@ -368,9 +399,9 @@ class ThreadChange {
   /// Each new item, and each item that changed, oldest first.
   final List<ThreadItem> items;
 
-  /// What the agents' CLI answered calls with in the change's results, by
-  /// the call's id: each team line of those calls takes its answer, the
-  /// thread's and those that come later.
+  /// What the change's results answered their calls with, by the call's id:
+  /// each of those calls takes its answer, the thread's and those that come
+  /// later.
   final Map<String, CliAnswer> answers;
 
   /// The ids of the items that went: queued messages the agent took.
@@ -422,9 +453,9 @@ class ThreadPage {
   /// Where the page before it ends, or null at the chat's start.
   final String? before;
 
-  /// What the agents' CLI answered calls with in its results, by the call's
-  /// id. Its own team lines have theirs already; a call on a page before it,
-  /// or one the stream brought, takes its answer from here.
+  /// What its results answered their calls with, by the call's id. Its own
+  /// calls have theirs already; a call on a page before it, or one the
+  /// stream brought, takes its answer from here.
   final Map<String, CliAnswer> answers;
 }
 
@@ -526,12 +557,18 @@ final class Attention extends ThreadEntry {
 
 /// What the agent does now, which ends the thread while it works, above what
 /// you queued (chat.md, *Thinking*): a line of no item of its own, which
-/// says Thinking while the agent's latest step is a thinking.
+/// says Thinking while the agent's latest step is a thinking, and names the
+/// call it runs (*Its next step*).
 final class NowLine extends ThreadEntry {
-  const NowLine({this.thinking = false});
+  const NowLine({this.thinking = false, this.command, this.commandSince});
 
   /// Whether the agent thinks now.
   final bool thinking;
+
+  /// The call the agent runs now, as its card names it, and since when; null
+  /// while it runs none.
+  final String? command;
+  final DateTime? commandSince;
 
   @override
   String get id => 'now';
@@ -550,6 +587,17 @@ final class NowLine extends ThreadEntry {
 /// above them: a [NowLine]. A thinking is never a line of the history: it
 /// shows only on that line, while it is the agent's latest step (chat.md,
 /// *Thinking*).
+///
+/// Neither is a call it runs (chat.md, *Its next step*): one with no result
+/// yet at the foot, after its latest step that is no call, shows only on
+/// that line while the agent works, and joins its run once it ends. The line
+/// names the latest of them, unless one that ended came after it. Either the
+/// call or the agent's state saying it runs it can come first: the line
+/// names what that state says it runs, [command] since [commandSince], only
+/// while the [items] hold no call that started then or later. Once they do,
+/// they tell whether it runs, so that the line never names a call that
+/// ended, nor one its run shows, such as Codex's whose line went as its
+/// execution came.
 ///
 /// Only your words and the agent's replies to them are bubbles (quiet.md,
 /// *Whose turn it is*): in a turn you didn't start, its words are lines of
@@ -576,9 +624,26 @@ List<ThreadEntry> entriesOf(
   bool working = false,
   bool fromStart = false,
   bool waitsForStart = false,
+  String? command,
+  DateTime? commandSince,
 }) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
+  // The calls the agent runs now, at the foot, and the one the line names.
+  final running = <String>{};
+  ToolCall? now;
+  if (working) {
+    var latest = true;
+    for (final item in items.reversed) {
+      if (_waitsAtFoot(item)) continue;
+      if (item is! ToolCall) break;
+      if (item.running) {
+        running.add(item.id);
+        if (latest) now = item;
+      }
+      latest = false;
+    }
+  }
   // Where the items the thread draws begin, but for what waits at the foot.
   final from = waitsForStart && !fromStart
       ? turnStartIn(items) ?? items.length
@@ -642,10 +707,13 @@ List<ThreadEntry> entriesOf(
       case Notice() || TooLarge():
         addLine(item);
       case ToolCall() || Artifact() || TeamCall():
-        addLine(item);
+        if (!running.contains(item.id)) addLine(item);
         turnEnded = false;
     }
   }
+  final told =
+      commandSince != null &&
+      items.any((item) => item is ToolCall && !item.at.isBefore(commandSince));
   return [
     ...entries,
     if (working)
@@ -661,6 +729,8 @@ List<ThreadEntry> entriesOf(
                     )
                     .lastOrNull
                 is Thinking,
+        command: now?.command ?? (told ? null : command),
+        commandSince: now?.at ?? (told ? null : commandSince),
       ),
     ...queued,
   ];

@@ -16,7 +16,13 @@ import 'time.dart';
 /// timed from its start (*Its next step*); a thinking says Thinking; and
 /// otherwise it says what hc says the agent does, or Working.
 class LiveLine extends HookConsumerWidget {
-  const LiveLine({super.key, required this.chat, this.thinking = false});
+  const LiveLine({
+    super.key,
+    required this.chat,
+    this.thinking = false,
+    this.command,
+    this.commandSince,
+  });
 
   final Chat chat;
 
@@ -24,11 +30,16 @@ class LiveLine extends HookConsumerWidget {
   /// a thinking.
   final bool thinking;
 
+  /// The call the agent runs, as the thread tells it, and since when; null
+  /// while it runs none.
+  final String? command;
+  final DateTime? commandSince;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final command = thinking ? null : chat.command;
-    final since = command == null ? chat.since : chat.commandSince;
+    final command = thinking ? null : this.command;
+    final since = command == null ? chat.since : commandSince;
     final now = useTime(
       ref.watch(clockProvider),
       (now) => since == null ? null : elapsedLabelChanges(since, now),

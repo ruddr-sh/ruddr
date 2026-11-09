@@ -198,6 +198,22 @@ class FakeBackend implements Backend {
     ));
   }
 
+  /// Ends the call [callId] in [chat]'s thread as its result comes, as the
+  /// server's stream brings a result: by its call's id, which the thread
+  /// takes as that call's answer. A page read after it holds the call ended.
+  void endCall(ChatId chat, String callId) {
+    final thread = _threads[chat] ?? [];
+    for (var at = 0; at < thread.length; at++) {
+      if (thread[at] case final ToolCall call when call.callId == callId) {
+        thread[at] = call.ended;
+      }
+    }
+    _writes.add((
+      chat,
+      ThreadChange(answers: {callId: (refusal: null, path: null)}),
+    ));
+  }
+
   /// Moves the day Claude starts deleting [chat]'s history to [at], or to
   /// none, as the server says when a transcript is written or deleted.
   void expire(ChatId chat, DateTime? at) {

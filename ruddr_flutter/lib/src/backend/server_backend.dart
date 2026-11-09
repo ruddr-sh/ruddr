@@ -230,8 +230,9 @@ final class ServerBackend implements Backend {
   @override
   Stream<ThreadChange> watchThread(ChatId chat) {
     var opened = 0;
-    // What the CLI answered in the results the stream brought, by the call's
-    // id, so that a take of the call it brings after one reads as answered.
+    // What the results the stream brought answered their calls with, by the
+    // call's id, so that a take of a call it brings after one reads as
+    // answered.
     final answers = <String, CliAnswer>{};
     return reconnecting(() {
       // The first opening's resync is the thread's start; each later one
@@ -258,9 +259,9 @@ final class ServerBackend implements Backend {
 
   /// What [event] of [chat]'s stream changes in its thread, if anything. Its
   /// status and Allow?s come with the rail's rows; the screen text it brings
-  /// goes to them too. Its team lines take what the CLI answered them in
-  /// its results, or in those the stream brought before, its [answers],
-  /// which its results join.
+  /// goes to them too. Its calls take what its results answered them with,
+  /// or those the stream brought before, its [answers], which its results
+  /// join.
   ThreadChange? _changeOf(
     int chat,
     wire.ChatEvent event, {

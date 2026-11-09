@@ -161,10 +161,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// nothing more, and its queued one, brought again, doesn't come back.
   final _paired = <String, String>{};
 
-  /// What the agents' CLI answered calls with, by the call's id, from the
-  /// results of the pages the thread took and of what the stream brought: a
-  /// call's result can come before the call, on a newer page, and a take of
-  /// the call can come after it.
+  /// What results answered their calls with, by the call's id, from the
+  /// pages the thread took and from what the stream brought: a call's result
+  /// can come before the call, on a newer page, and a take of the call can
+  /// come after it.
   final _answers = <String, CliAnswer>{};
 
   /// How long each message on its way, once its send went through, has left
@@ -335,9 +335,9 @@ class ThreadNotifier extends Notifier<Thread> {
     }
   }
 
-  /// Takes [answers], what the agents' CLI answered calls with as the
-  /// stream brings its results: each team line the thread holds of those
-  /// calls takes its answer, and so does each take of them that comes later.
+  /// Takes [answers], what results answered their calls with as the stream
+  /// brings them: each of those calls the thread holds takes its answer, and
+  /// so does each take of them that comes later.
   void _answer(Map<String, CliAnswer> answers) {
     _answers.addAll(answers);
     final items = state.items;
@@ -465,8 +465,8 @@ class ThreadNotifier extends Notifier<Thread> {
   /// holds stays before the page, though the stream took that one away
   /// since. Else the thread starts again from the page, so that scrolling up
   /// reads what lies between, keeping only what no page holds and what the
-  /// stream brought meanwhile. Each team line, the page's and the thread's,
-  /// takes what the CLI answered it, as the page's results or those the
+  /// stream brought meanwhile. Each call, the page's and the thread's, takes
+  /// what its result answered it, as the page's results or those the
   /// thread took before say it, but a take the stream brought meanwhile.
   /// Each message of yours new to the thread takes the place of the first
   /// of yours on its way with its words, of those [sent] before the page was
@@ -601,7 +601,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final arrived = {...state.arrived};
     final fromQueue = {...state.fromQueue};
     for (final brought in change.items) {
-      // A take of a call the CLI answered before reads as answered.
+      // A take of a call answered before reads as answered.
       final item = answeredBy(brought, _answers);
       if (went.contains(item.id)) continue;
       final at = next.indexWhere((old) => old.id == item.id);
@@ -838,7 +838,7 @@ class ThreadNotifier extends Notifier<Thread> {
   /// keeps fresh, and none the stream took away while the page was on its
   /// way. The lines no page holds that start the thread, kept as the newest
   /// page started it again, take their time among the page's items. Each
-  /// team line, the page's and the thread's, takes what the CLI answered it,
+  /// call, the page's and the thread's, takes what its result answered it,
   /// as the page's results or those the thread took before say it, but a
   /// take the stream brought meanwhile.
   Future<void> loadOlder() async {
@@ -857,8 +857,8 @@ class ThreadNotifier extends Notifier<Thread> {
     _before = page.before;
     _answers.addAll(page.answers);
     final heard = read.heard;
-    // Each team line but the takes the stream brought while the page was on
-    // its way takes what the CLI answered it, on this page or another.
+    // Each call but the takes the stream brought while the page was on its
+    // way takes what its result answered it, on this page or another.
     final had = {
       for (final item in state.items)
         if (item is! Asked && item is! Stopped)

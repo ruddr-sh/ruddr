@@ -293,11 +293,15 @@ ThreadItem? itemOf(wire.ChatItem item) {
       messageId: item.messageId,
     ),
     wire.ChatItemKind.thinking => Thinking(id: id, at: at, text: text ?? ''),
+    // Running until its result comes, by its call's id (SPEC §9.4), or, for
+    // a Codex call's line, until it goes (§9.5).
     wire.ChatItemKind.toolCall => ToolCall(
       id: id,
       at: at,
       name: item.toolName ?? '',
       summary: item.toolSummary,
+      callId: item.toolCallId,
+      running: item.running,
     ),
     wire.ChatItemKind.artifact => Artifact(
       id: id,
@@ -414,29 +418,24 @@ String? worktreePathOf(String output) {
   return last.startsWith('/') ? last : null;
 }
 
-/// What the agents' CLI answered the call that [item], a result of Claude's,
-/// is the result of: what refused it, or where the worktree is that it
-/// made. Null for another item, and for a result that says neither.
-CliAnswer? cliAnswerOf(wire.ChatItem item) {
+/// What [item], a result of Claude's, answers the call it is the result of
+/// with: that the call ended, and, for a call of the agents' CLI, what
+/// refused it, or where the worktree is that it made. Null for another item.
+CliAnswer? answerOf(wire.ChatItem item) {
   if (item.kind != wire.ChatItemKind.toolResult) return null;
   final output = item.text ?? '';
-  final answer = (refusal: cliRefusalOf(output), path: worktreePathOf(output));
-  return answer.refusal == null && answer.path == null ? null : answer;
+  return (refusal: cliRefusalOf(output), path: worktreePathOf(output));
 }
 
-/// [items] as the thread draws them, in their order, each team line with
-/// what the CLI answered it among [items]' results, and those answers, by
-/// their call's id, for calls that come elsewhere: on another page, or from
-/// the stream.
+/// [items] as the thread draws them, in their order, each call with what
+/// its result among [items] answered it, and those answers, by their call's
+/// id, for calls that come elsewhere: on another page, or from the stream.
 ({List<ThreadItem> items, Map<String, CliAnswer> answers}) drawnOf(
   List<wire.ChatItem>? items,
 ) {
   final answers = <String, CliAnswer>{
     for (final item in items ?? const <wire.ChatItem>[])
-      if ((item.toolCallId, cliAnswerOf(item)) case (
-        final callId?,
-        final answer?,
-      ))
+      if ((item.toolCallId, answerOf(item)) case (final callId?, final answer?))
         callId: answer,
   };
   return (
@@ -450,8 +449,8 @@ List<ThreadItem> itemsOf(List<wire.ChatItem>? items) => [
   for (final item in items ?? const <wire.ChatItem>[]) ?itemOf(item),
 ];
 
-/// [page] as a page of the thread, with what the CLI answered in its
-/// results: each page answers what its own results do, whatever another
+/// [page] as a page of the thread, with what its results answered their
+/// calls with: each page answers what its own results do, whatever another
 /// page did.
 ThreadPage pageOf(wire.ChatPage page) {
   final drawn = drawnOf(page.items);

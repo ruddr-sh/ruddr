@@ -126,12 +126,16 @@ class ThreadView extends HookConsumerWidget {
     final working = useRef(chat.state == AgentState.working);
     if (atEnd()) working.value = chat.state == AgentState.working;
     // A turn whose start is on a page not read yet waits for it, undrawn,
-    // while the thread reads on (K2).
+    // while the thread reads on (K2); and the call the agent runs shows on
+    // that line alone until it ends, whether the thread or the agent's state
+    // tells of it first (chat.md, *Its next step*).
     final entries = entriesOf(
       drawnItems,
       working: working.value,
       fromStart: thread.atStart,
       waitsForStart: thread.waitsForStart,
+      command: chat.command,
+      commandSince: chat.commandSince,
     );
 
     // What arrived and has opened in, so it doesn't open again when it is
@@ -823,14 +827,19 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             compaction: item,
             now: widget.now,
           ),
-          // As it folds away, it keeps what it said, and its avatar rests
-          // once the agent does.
-          NowLine(:final thinking) => LiveLine(
-            chat: widget.leaving
-                ? _chat.copyWith(state: widget.chat.state)
-                : widget.chat,
-            thinking: thinking,
-          ),
+          // As it folds away, it keeps what it said, but a call it named,
+          // which has joined its run or which the line opening in under a
+          // message you queued names now, and its avatar rests once the
+          // agent does.
+          NowLine(:final thinking, :final command, :final commandSince) =>
+            LiveLine(
+              chat: widget.leaving
+                  ? _chat.copyWith(state: widget.chat.state)
+                  : widget.chat,
+              thinking: thinking,
+              command: widget.leaving ? null : command,
+              commandSince: commandSince,
+            ),
           // When it paused or resumed, or which member did, with when after
           // it (the shell page, pauseone).
           PauseLine(:final item) => InfoLineRow(

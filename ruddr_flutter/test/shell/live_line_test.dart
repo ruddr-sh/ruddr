@@ -2,6 +2,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -20,6 +21,10 @@ Finder onLine(String text) =>
 /// Finds [text] in the open chat's thread.
 Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
+
+/// Finds [text] on a line of a run in the open chat's thread.
+Finder inRun(String text) =>
+    find.descendant(of: find.byType(InfoLine), matching: find.text(text));
 
 /// How far the line of what the agent does now has opened, from 0 folded to
 /// 1 whole.
@@ -195,6 +200,168 @@ void main() {
       await deliver(tester);
 
       expect(onLine('1:12'), findsOneWidget);
+    });
+
+    group('its call of dart test since 14:29:48 with no result yet,', () {
+      final dartTest = ToolCall(
+        id: 'dart-test',
+        at: DateTime(2026, 11, 6, 14, 29, 48),
+        name: 'Bash',
+        summary: 'dart test',
+        callId: 'toolu-dart-test',
+        running: true,
+      );
+      final runningIt = drawing.copyWith(
+        command: 'dart test',
+        commandSince: DateTime(2026, 11, 6, 14, 29, 48),
+      );
+
+      testWidgets('when the transcript brings the call before the agent\'s '
+          'state says it runs it, '
+          'then the line names the call.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.write(ChatState.designPages.id, [dartTest]);
+        await deliver(tester);
+
+        expect(onLine('dart test'), findsOneWidget);
+      });
+
+      testWidgets('when the transcript brings the call before the agent\'s '
+          'state says it runs it, '
+          'then the call is no line of the thread.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.write(ChatState.designPages.id, [dartTest]);
+        await deliver(tester);
+
+        expect(inRun('dart test'), findsNothing);
+      });
+
+      testWidgets('when the agent\'s state says it runs the call before the '
+          'transcript brings it, '
+          'then the call is no line of the thread.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(runningIt);
+        await deliver(tester);
+        backend.write(ChatState.designPages.id, [dartTest]);
+        await deliver(tester);
+
+        expect(inRun('dart test'), findsNothing);
+      });
+
+      testWidgets('when the call ends, '
+          'then it joins the thread as one line.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        backend.write(ChatState.designPages.id, [dartTest]);
+        backend.chats = chatsWith(runningIt);
+        await deliver(tester);
+
+        backend.endCall(ChatState.designPages.id, 'toolu-dart-test');
+        backend.chats = chatsWith(drawing);
+        await deliver(tester);
+
+        expect(inRun('dart test'), findsOneWidget);
+      });
+
+      testWidgets('when the call ends before the agent\'s state says so, '
+          'then the line no longer names it.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        backend.write(ChatState.designPages.id, [dartTest]);
+        backend.chats = chatsWith(runningIt);
+        await deliver(tester);
+
+        backend.endCall(ChatState.designPages.id, 'toolu-dart-test');
+        await deliver(tester);
+
+        expect(onLine('dart test'), findsNothing);
+      });
+
+      testWidgets('when the call ends as the agent takes a message you queued '
+          'while it ran, '
+          'then the line folding away over your message no longer names '
+          'the call.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        backend.write(ChatState.designPages.id, [
+          dartTest,
+          YourMessage(
+            id: 'live:q:1',
+            at: DateTime(2026, 11, 6, 14, 30, 10),
+            text: 'And the empty state.',
+            queued: true,
+          ),
+        ]);
+        backend.chats = chatsWith(runningIt);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        backend.endCall(ChatState.designPages.id, 'toolu-dart-test');
+        backend.write(
+          ChatState.designPages.id,
+          [
+            YourMessage(
+              id: 'taken',
+              at: DateTime(2026, 11, 6, 14, 30, 50),
+              text: 'And the empty state.',
+            ),
+          ],
+          gone: ['live:q:1'],
+        );
+        backend.chats = chatsWith(drawing);
+        await deliver(tester);
+        await tester.pump(midMotion);
+
+        expect(onLine('dart test'), findsNothing);
+      });
+    });
+
+    testWidgets('its Codex call of dart test since 14:29:48 with no output '
+        'yet, '
+        'when the call\'s line goes as its execution comes, before the '
+        'agent\'s state says it ended, '
+        'then the line no longer names it.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      backend.write(ChatState.designPages.id, [
+        ToolCall(
+          id: 'call-dart-test',
+          at: DateTime(2026, 11, 6, 14, 29, 48),
+          name: 'exec_command',
+          summary: 'dart test',
+          callId: 'call-dart-test',
+          running: true,
+        ),
+      ]);
+      backend.chats = chatsWith(
+        drawing.copyWith(
+          command: 'dart test',
+          commandSince: DateTime(2026, 11, 6, 14, 29, 48),
+        ),
+      );
+      await deliver(tester);
+
+      backend.write(
+        ChatState.designPages.id,
+        [
+          ToolCall(
+            id: 'execution-dart-test',
+            at: DateTime(2026, 11, 6, 14, 30, 50),
+            name: 'command',
+            summary: 'dart test',
+          ),
+        ],
+        gone: ['call-dart-test'],
+      );
+      await deliver(tester);
+
+      expect(onLine('dart test'), findsNothing);
     });
 
     testWidgets('when its turn ends, '
