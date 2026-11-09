@@ -80,15 +80,16 @@ final class TitleEntry extends TranscriptEntry {
 
 /// A message sent while the agent works, queued (Claude's
 /// `queue-operation` `enqueue`, D11): yours, one another agent sent through
-/// hc, or a notice: Claude Code's own of a background task's end, or hc's
-/// own. Only yours shows queued; the others hold their place in the queue
-/// (SPEC §9.4).
+/// hc, a notice: Claude Code's own of a background task's end, or hc's
+/// own, or the server's typed note (§25). Only yours shows queued; the
+/// others hold their place in the queue (SPEC §9.4).
 final class Enqueued extends TranscriptEntry {
   const Enqueued({
     required this.text,
     required this.at,
     this.fromAgent = false,
     this.notice = false,
+    this.typedNote = false,
   });
 
   final String text;
@@ -101,8 +102,12 @@ final class Enqueued extends TranscriptEntry {
   /// hc's own.
   final bool notice;
 
+  /// Whether it is the server's typed note of your notes and answers on a
+  /// decision (isTypedNote): never your message.
+  final bool typedNote;
+
   /// Whether it is yours, so it shows queued.
-  bool get yours => !fromAgent && !notice;
+  bool get yours => !fromAgent && !notice && !typedNote;
 }
 
 /// The queue's oldest message leaves it: taken mid-turn, taken at the turn's

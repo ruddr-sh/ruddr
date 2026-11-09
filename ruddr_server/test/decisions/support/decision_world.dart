@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -14,8 +15,9 @@ import '../../projects/support/folders.dart';
 import '../../team/support/team_support.dart';
 
 /// The decisions as `run` wires them, on a chat world whose chats join
-/// projects, with a data directory of their own. Stopped after the test or
-/// group that started it.
+/// projects, with a data directory of their own: the chats' pages take
+/// their pauses' lines and their decisions' cards and lines. Stopped after
+/// the test or group that started it.
 final class DecisionWorld {
   DecisionWorld._(
     this.chats,
@@ -23,33 +25,43 @@ final class DecisionWorld {
     this._sessionBuilder,
     this._now,
     this._hold,
+    this._typesNotes,
   );
 
   /// Starts the services; the decisions write their rows through
   /// [decisionSessions] when given, as a test that stops the server
   /// mid-write does, read the time from [now], and hold a watch's call
-  /// for [hold] when given, else as the server does.
+  /// for [hold] when given, else as the server does. With [typesNotes],
+  /// they type your notes into the agents no watch of whose waits, as the
+  /// server does; else each waits for a watch.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
     DateTime Function()? now,
     Duration? hold,
+    bool typesNotes = false,
   }) async {
+    late final DecisionWorld world;
     final chats = await ChatWorld.start(
       sessionBuilder,
       projects: ProjectService(
         withSession: <T>(action) => action(sessionBuilder.build()),
         environment: scratchGit,
       ),
+      recordedLines: (chatId) async => [
+        ...world.chats.agents.pauseLinesOf(chatId),
+        ...await world.decisions.chatLinesOf(chatId),
+      ],
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
-    final world = DecisionWorld._(
+    world = DecisionWorld._(
       chats,
       directory.path,
       sessionBuilder,
       now,
       hold,
+      typesNotes,
     );
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
@@ -62,21 +74,34 @@ final class DecisionWorld {
   /// The server's data directory.
   final String directory;
 
+  /// What the decisions logged, across restarts.
+  final logLines = <String>[];
+
   /// The decisions now: the latest [restart]'s.
   late DecisionService decisions;
 
   final TestSessionBuilder _sessionBuilder;
   final DateTime Function()? _now;
   final Duration? _hold;
+  final bool _typesNotes;
+
+  /// The chats' streams, as `run` wires them, with the decisions now.
+  ChatStreams get streams => ChatStreams(
+    agents: chats.agents,
+    transcripts: chats.transcripts,
+    decisions: decisions,
+  );
 
   Future<DecisionService> _decisionsOn(WithSession withSession) async {
     final decisions = DecisionService(
       directory: directory,
       withSession: withSession,
       team: chats.team,
+      agents: _typesNotes ? chats.agents : null,
       environment: scratchGit,
       hold: _hold,
       now: _now,
+      log: logLines.add,
     );
     await decisions.start();
     addTearDown(decisions.close);
@@ -148,6 +173,39 @@ final class DecisionWorld {
     addTearDown(subscription.cancel);
     await until(() => events.isNotEmpty);
     return events;
+  }
+
+  /// What the server typed into [agentId], in order, what hc refused
+  /// included.
+  List<String> typedInto(String agentId) => [
+    for (final (terminal, text, _) in sends(chats.core))
+      if (terminal == agentId) text! as String,
+  ];
+
+  /// Pauses [caller]'s agent as Pause does once it is ready (SPEC §21):
+  /// its chat marked pausing with its [session], then its terminal ended.
+  Future<void> pause(Teammate caller, {required String session}) async {
+    await chats.agents.markPausing(
+      caller.chatId,
+      session,
+      ready: () => true,
+    );
+    await chats.agents.endForPause(caller.chatId);
+  }
+
+  /// Waits for the agent that came back for paused chat [chatId], reports
+  /// it ready, idle, as hc does, and returns it.
+  Future<AgentView> readyBack(int chatId) async {
+    AgentView? back() => chats.agents.agents.values
+        .where((agent) => agent.chatId == chatId && agent.live)
+        .firstOrNull;
+    await until(() => back() != null);
+    final agent = back()!;
+    chats.terminals.status(agent.id, 'idle');
+    await until(
+      () => chats.agents.agents[agent.id]?.status?.state == AgentState.idle,
+    );
+    return agent;
   }
 
   /// [caller]'s project's decision rows, in the order they were opened.

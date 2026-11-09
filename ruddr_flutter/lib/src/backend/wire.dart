@@ -170,7 +170,8 @@ Role roleOf(wire.AgentRole role) =>
     Role(name: role.name, agent: kindOf(role.agent));
 
 /// [item] as the thread draws it, or null for what it doesn't: a call's
-/// result, which ends the call it names, and a kind the app doesn't know.
+/// result, which ends the call it names, a decision's card or line, which
+/// the thread doesn't draw yet, and a kind the app doesn't know.
 ThreadItem? itemOf(wire.ChatItem item) {
   final wire.ChatItem(:id, :at, :text) = item;
   return switch (item.kind) {
@@ -285,7 +286,10 @@ ThreadItem? itemOf(wire.ChatItem item) {
           null => null,
         },
       ),
-    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
+    wire.ChatItemKind.toolResult ||
+    wire.ChatItemKind.decisionCard ||
+    wire.ChatItemKind.decisionLine ||
+    wire.ChatItemKind.unknown => null,
   };
 }
 

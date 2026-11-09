@@ -10,7 +10,9 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../decisions/decision_entry.dart' as _i4s7w8oo;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
 
@@ -40,6 +42,8 @@ abstract class ChatItem
     this.compactionCause,
     this.contextBefore,
     this.contextAfter,
+    this.decisionId,
+    this.entry,
     required this.at,
   }) : held = held ?? false;
 
@@ -66,6 +70,8 @@ abstract class ChatItem
     _i2r63wp3.CompactionCause? compactionCause,
     int? contextBefore,
     int? contextAfter,
+    int? decisionId,
+    _i4s7w8oo.DecisionEntry? entry,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -103,6 +109,12 @@ abstract class ChatItem
             ),
       contextBefore: jsonSerialization['contextBefore'] as int?,
       contextAfter: jsonSerialization['contextAfter'] as int?,
+      decisionId: jsonSerialization['decisionId'] as int?,
+      entry: jsonSerialization['entry'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i4s7w8oo.DecisionEntry>(
+              jsonSerialization['entry'],
+            ),
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -183,6 +195,14 @@ abstract class ChatItem
 
   int? contextAfter;
 
+  /// A decision's card or line ([ChatItemKind.decisionCard],
+  /// [ChatItemKind.decisionLine]): the decision, by its row's id.
+  int? decisionId;
+
+  /// A decision's line: the entry of its thread it stands for, your note,
+  /// your answer or a patch.
+  _i4s7w8oo.DecisionEntry? entry;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -211,6 +231,8 @@ abstract class ChatItem
     _i2r63wp3.CompactionCause? compactionCause,
     int? contextBefore,
     int? contextAfter,
+    int? decisionId,
+    _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
     DateTime? at,
   });
   @override
@@ -239,6 +261,8 @@ abstract class ChatItem
       if (compactionCause != null) 'compactionCause': compactionCause?.toJson(),
       if (contextBefore != null) 'contextBefore': contextBefore,
       if (contextAfter != null) 'contextAfter': contextAfter,
+      if (decisionId != null) 'decisionId': decisionId,
+      if (entry != null) 'entry': entry?.toJson(),
       'at': at.toJson(),
     };
   }
@@ -269,6 +293,8 @@ abstract class ChatItem
       if (compactionCause != null) 'compactionCause': compactionCause?.toJson(),
       if (contextBefore != null) 'contextBefore': contextBefore,
       if (contextAfter != null) 'contextAfter': contextAfter,
+      if (decisionId != null) 'decisionId': decisionId,
+      if (entry != null) 'entry': entry?.toJsonForProtocol(),
       'at': at.toJson(),
     };
   }
@@ -280,6 +306,11 @@ abstract class ChatItem
 }
 
 class _Undefined {}
+
+class _UndefinedChatItem$entry extends _isc.UndefinedSentinel
+    implements _i4s7w8oo.DecisionEntry {
+  const _UndefinedChatItem$entry();
+}
 
 class _ChatItemImpl extends ChatItem {
   _ChatItemImpl({
@@ -305,6 +336,8 @@ class _ChatItemImpl extends ChatItem {
     _i2r63wp3.CompactionCause? compactionCause,
     int? contextBefore,
     int? contextAfter,
+    int? decisionId,
+    _i4s7w8oo.DecisionEntry? entry,
     required DateTime at,
   }) : super._(
          id: id,
@@ -329,6 +362,8 @@ class _ChatItemImpl extends ChatItem {
          compactionCause: compactionCause,
          contextBefore: contextBefore,
          contextAfter: contextAfter,
+         decisionId: decisionId,
+         entry: entry,
          at: at,
        );
 
@@ -359,6 +394,8 @@ class _ChatItemImpl extends ChatItem {
     Object? compactionCause = _Undefined,
     Object? contextBefore = _Undefined,
     Object? contextAfter = _Undefined,
+    Object? decisionId = _Undefined,
+    _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
     DateTime? at,
   }) {
     return ChatItem(
@@ -388,6 +425,8 @@ class _ChatItemImpl extends ChatItem {
           : this.compactionCause,
       contextBefore: contextBefore is int? ? contextBefore : this.contextBefore,
       contextAfter: contextAfter is int? ? contextAfter : this.contextAfter,
+      decisionId: decisionId is int? ? decisionId : this.decisionId,
+      entry: entry is _isc.UndefinedSentinel ? this.entry?.copyWith() : entry,
       at: at ?? this.at,
     );
   }

@@ -91,6 +91,8 @@ Future<Serverpod> run(List<String> args) async {
     directory: pod.serverDirectory.path,
     withSession: withSession,
     team: team,
+    agents: agents,
+    log: (message) => stderr.writeln('decisions: $message'),
   );
   final compactions = CompactionLog(withSession: withSession);
   final transcripts = RuddrServices.transcripts = TranscriptService(
@@ -100,7 +102,11 @@ Future<Serverpod> run(List<String> args) async {
     senderChat: agents.chatAt,
     teamTarget: team.lineTarget,
     compactionCause: compactions.causeAt,
-    recordedLines: agents.pauseLinesOf,
+    // Its pauses' lines, and its decisions' cards and lines (§21, §25).
+    recordedLines: (chatId) async => [
+      ...agents.pauseLinesOf(chatId),
+      ...await decisions.chatLinesOf(chatId),
+    ],
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   // What was left going or typed settles against the transcript (§21).
@@ -131,6 +137,7 @@ Future<Serverpod> run(List<String> args) async {
     transcripts: transcripts,
     history: history,
     list: chatList,
+    decisions: decisions,
   );
   final compactor = RuddrServices.compactor = Compactor(
     agents: agents,

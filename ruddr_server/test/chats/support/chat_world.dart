@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -35,7 +36,8 @@ final class ChatWorld {
   /// Starts the services on a new fake core; [home] is the server's home,
   /// which a leading `~` in a launch's folder names, [roles] the roles a
   /// launch can start in, [runTimeout] how long a launch waits for hc's
-  /// answer, and [projects] the projects its chats join, started first.
+  /// answer, [projects] the projects its chats join, started first, and
+  /// [recordedLines] the lines its pages take from the server's records.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -43,6 +45,7 @@ final class ChatWorld {
     Roles? roles,
     Duration runTimeout = const Duration(seconds: 60),
     ProjectService? projects,
+    FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -74,6 +77,7 @@ final class ChatWorld {
       chatOf: agents.chat,
       senderChat: agents.chatAt,
       teamTarget: team.lineTarget,
+      recordedLines: recordedLines,
     );
     final world = ChatWorld._(core, terminals, agents, transcripts, team);
     transcripts.start();

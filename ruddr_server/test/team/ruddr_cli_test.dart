@@ -49,13 +49,14 @@ Future<void> main(List<String> args) async {
 void main() {
   final client = '${Directory.current.parent.path}/ruddr_client';
   late FakeHcCore core;
+  late FakeTerminals terminals;
   late StartedServer server;
   late String appNoteScript;
 
   setUpAll(() async {
     core = await FakeHcCore.start();
     addTearDown(core.stop);
-    FakeTerminals(core);
+    terminals = FakeTerminals(core);
     server = await StartedServer.start(
       environment: {'HC_SOCKET': core.socketPath},
     );
@@ -126,6 +127,29 @@ void main() {
     return ((core.calls.lastWhere((call) => call.$1 == 'terminal.run').$2['env']
             as Map)['RUDDR_TOKEN'])
         as String;
+  }
+
+  /// The chat of the agent the server launched last.
+  int lastLaunchedChat() => int.parse(
+    (core.calls.lastWhere((call) => call.$1 == 'terminal.run').$2['labels']
+            as Map)['ruddr.chat']
+        as String,
+  );
+
+  /// The newest page of chat [chatId]'s history, as the app reads it, as
+  /// JSON.
+  Future<Map<String, Object?>> pageOf(int chatId) async {
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    final request = await http.post('127.0.0.1', server.port, '/chat/page');
+    request.headers.contentType = ContentType.json;
+    request.write(jsonEncode({'chatId': chatId}));
+    final response = await request.close();
+    final body = await response.transform(utf8.decoder).join();
+    if (response.statusCode != HttpStatus.ok) {
+      throw StateError('The page answered ${response.statusCode}: $body');
+    }
+    return jsonDecode(body) as Map<String, Object?>;
   }
 
   /// Notes [text] on [pin] of the newest decision [topic]/[code] at v1,
@@ -545,12 +569,15 @@ void main() {
   );
 
   group(
-    'Given a chat the server launched, with shell/p1 "Where does the live app\'s window go?" open, waiting, '
-    'and your note "Too small" on A,',
+    'Given a chat the server launched, hc refusing what is typed into its agent, as for a blocked one, '
+    'with shell/p1 "Where does the live app\'s window go?" open, waiting, '
+    'and your note "Too small" on A, so it waits for a watch,',
     () {
       late String token;
 
       setUp(() async {
+        terminals.refuseSend = 'blocked';
+        addTearDown(() => terminals.refuseSend = null);
         token = await launchedToken();
         final opened = await ruddr(
           ['decision', 'open', '--topic', 'shell', '--waits'],
@@ -621,6 +648,67 @@ void main() {
               (replied.stderr as String).startsWith('Usage:'),
             ),
             (2, true),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat the server launched, with shell/p1 "Where does the live app\'s window go?" open, waiting, '
+    'and no watch of its agent waiting,',
+    () {
+      late int chatId;
+
+      setUp(() async {
+        final token = await launchedToken();
+        chatId = lastLaunchedChat();
+        final opened = await ruddr(
+          ['decision', 'open', '--topic', 'shell', '--waits'],
+          token: token,
+          input: '$window\n',
+        );
+        if (opened.exitCode != 0) throw StateError('${opened.stdout}');
+      });
+
+      test(
+        'when you note "Too small" on A, '
+        'then the server types it into its agent, in a ruddr-watch block.',
+        () async {
+          final terminal = terminals.records.entries
+              .singleWhere(
+                (record) =>
+                    (record.value['labels'] as Map)['ruddr.chat'] == '$chatId',
+              )
+              .key;
+          List<Object?> typed() => [
+            for (final (method, params) in core.calls)
+              if (method == 'terminal.send' && params['terminal'] == terminal)
+                params['text'],
+          ];
+          await noteAsTheApp('shell', 'p1', 'A', 'Too small');
+          await until(() => typed().isNotEmpty);
+
+          expect(typed(), [
+            '<ruddr-watch>\n'
+                'shell/p1 note n1 on A · “Too small”\n'
+                '</ruddr-watch>',
+          ]);
+        },
+      );
+
+      test(
+        'when you note "Too small" on A, '
+        'then its chat\'s page holds the decision\'s card and the note\'s line.',
+        () async {
+          await noteAsTheApp('shell', 'p1', 'A', 'Too small');
+          final page = await pageOf(chatId);
+
+          expect(
+            [
+              for (final item in page['items']! as List) (item as Map)['kind'],
+            ],
+            ['decisionCard', 'decisionLine'],
           );
         },
       );

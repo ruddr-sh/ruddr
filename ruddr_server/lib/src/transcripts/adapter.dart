@@ -159,6 +159,35 @@ String? pastedContentOf(String text) => switch (_paste.matchAsPrefix(text)) {
 String sentText(String text) =>
     text.replaceAllMapped(_paste, (paste) => paste[2]!);
 
+/// The server's typed note (SPEC §25; decisions.md): your notes and answers
+/// on the chat's decisions that no watch of its agent waited for, typed in
+/// as one message, `<ruddr-watch>`, then each line as
+/// `ruddr decision watch` prints it, then `</ruddr-watch>`, each on a line
+/// of its own.
+String typedNote(Iterable<String> lines) =>
+    '<ruddr-watch>\n${lines.join('\n')}\n</ruddr-watch>';
+
+/// [typedNote]'s block, the whole message, with no such tag inside it.
+final _typedNote = RegExp(
+  r'^<ruddr-watch>\n(?:(?!</?ruddr-watch>)[\s\S])*\n</ruddr-watch>$',
+);
+
+/// Whether [text] is the server's typed note ([typedNote]): one whole
+/// block. One that goes on after it, or holds a second block, stays yours.
+bool isTypedNote(String text) => _typedNote.hasMatch(text);
+
+/// The entry of a message that went into the agent, [text] as it was sent:
+/// none for the server's typed note, which draws no bubble of yours, since
+/// the decision's lines in the chat stand for it ([isTypedNote]); else its
+/// item ([messageItem]).
+TranscriptEntry messageEntry({
+  required String id,
+  required DateTime at,
+  required String text,
+}) => isTypedNote(text)
+    ? const Skipped()
+    : ItemEntry(messageItem(id: id, at: at, text: text));
+
 /// The item of a message that went into the agent, [text] as it was sent:
 /// one from another agent ([ChatItemKind.fromAgent], SPEC §9.4), its text
 /// inside hc's wrapper; hc's own notice, an information line

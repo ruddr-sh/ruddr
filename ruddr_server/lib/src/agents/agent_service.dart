@@ -185,6 +185,7 @@ final class AgentService {
   Future<ChatPage> Function(int chatId, {String? before})? readTranscript;
   final _liveLines = StreamController<LiveLine>.broadcast(sync: true);
   final _lanesAnswered = StreamController<String>.broadcast(sync: true);
+  final _readyChats = StreamController<int>.broadcast(sync: true);
 
   /// Counts the live lines, so each line's id is its own even when the
   /// clock steps back.
@@ -411,6 +412,7 @@ final class AgentService {
     await _liveLines.close();
     await _heldGone.close();
     await _lanesAnswered.close();
+    await _readyChats.close();
     await _chatChanges.close();
     await _draftChanges.close();
   }
@@ -1954,6 +1956,50 @@ final class AgentService {
     return false;
   }
 
+  /// Whether what the server types for [chatId]'s agent itself, as
+  /// [typeFor] does, may go in now (§21): its agent is live, and nothing
+  /// waits for it in the database, its chat neither marked pausing,
+  /// paused nor resuming. A paused agent, or one with no terminal, takes
+  /// it once it's back and ready ([readyChats]).
+  bool takesTyping(int chatId) =>
+      _liveAgentOf(chatId) != null && !_waitsFor(chatId);
+
+  /// Types [text], the server's own, into [chatId]'s agent as [send]
+  /// types yours, in its lane (§22): at once, mid-turn too, after what
+  /// went in before, when it [takesTyping]. Never held, and never your
+  /// message: it leaves the chat's draft, and resumes nobody. Returns
+  /// whether hc took it; false, with nothing typed, when it doesn't take
+  /// typing now.
+  ///
+  /// Throws [AgentException] for what hc doesn't take: a refusal, as for
+  /// a blocked agent or one still starting, or an hc it can't reach; one
+  /// whose answer was lost too, as hc may not have taken it.
+  Future<bool> typeFor(int chatId, String text) async {
+    // Nothing awaited from the check to the lane: no mark gets between.
+    if (!takesTyping(chatId)) return false;
+    final agentId = _liveAgentOf(chatId)!.id;
+    await _hc(() => _inLane(agentId, () => gateway.send(agentId, text)));
+    return true;
+  }
+
+  /// Each chat, by its id, as its agent may take what the server types for
+  /// it again ([takesTyping]): once it is ready, idle, and once what was
+  /// held for it went in.
+  Stream<int> get readyChats => _readyChats.stream;
+
+  /// Tells [readyChats] [chatId] when its agent takes typing now.
+  void _tellReady(int chatId) {
+    if (!_readyChats.isClosed && takesTyping(chatId)) _readyChats.add(chatId);
+  }
+
+  /// [chatId]'s live agent, the chat's own, or null.
+  AgentView? _liveAgentOf(int chatId) => _views.values
+      .where(
+        (view) =>
+            view.chatId == chatId && view.live && _isAgentOf(view.id, chatId),
+      )
+      .firstOrNull;
+
   /// The agent's screen as text, and when it was read, for the screen view
   /// (SPEC §12.3), which asks every second while it's open.
   Future<ScreenView> screen(String agentId) async {
@@ -2117,6 +2163,10 @@ final class AgentService {
     unawaited(
       resumed.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
         if (identical(_resumes[chatId], resumed)) _resumes.remove(chatId);
+        // Ready already, as it reported before its resume ended.
+        if (_liveAgentOf(chatId)?.status?.state == AgentState.idle) {
+          _tellReady(chatId);
+        }
       }),
     );
     return resumed;
@@ -2569,6 +2619,9 @@ final class AgentService {
           if (view == null) continue;
           _views[terminal.address] = view;
           _typeHeld(terminal);
+          if (view.live && view.status?.state == AgentState.idle) {
+            _tellReady(view.chatId);
+          }
         }
         _endGoneChats(terminals);
         _fleet.add(_snapshot());
@@ -2776,6 +2829,9 @@ final class AgentService {
     final before = _views[terminal.address];
     _views[terminal.address] = view;
     _typeHeld(terminal);
+    if (view.live && view.status?.state == AgentState.idle) {
+      _tellReady(view.chatId);
+    }
     // Idle again: what was left going may settle now, and what waited for
     // it to be ready goes in.
     if (view.status?.state == AgentState.idle &&
@@ -2871,6 +2927,8 @@ final class AgentService {
         }
       } finally {
         _typingHeld.remove(chatId);
+        // What waited behind what was held may go in now.
+        _tellReady(chatId);
       }
     }());
   }
@@ -3096,10 +3154,20 @@ final class AgentService {
     });
   }
 
+  /// The kinds of the lines a page takes from the server's own records,
+  /// never from the transcript (TranscriptService.recordedLines).
+  static const _recordedKinds = {
+    ChatItemKind.paused,
+    ChatItemKind.resumed,
+    ChatItemKind.decisionCard,
+    ChatItemKind.decisionLine,
+  };
+
   /// [chatId]'s transcript, oldest first, as far back as its settle needs
   /// (§21): its newest page, then each older one until a page's own lines
   /// reach back past the oldest message typed or going, or the transcript's
-  /// start; an empty page, or one of pause lines only, reads on.
+  /// start; an empty page, or one of the server's own records only, pause
+  /// lines and decisions' cards and lines, reads on.
   Future<List<ChatItem>> _readBack(
     Future<ChatPage> Function(int chatId, {String? before}) read,
     int chatId,
@@ -3118,14 +3186,11 @@ final class AgentService {
       before = page.before;
       if (oldest == null) break;
       // The page's earliest line of the transcript's own: an empty page,
-      // as of progress lines it doesn't show, or one of pause lines only,
-      // whose dates are the pauses', tells nothing of how far back it is.
+      // as of progress lines it doesn't show, or one of the server's own
+      // records only, pause lines and decisions' cards and lines, whose
+      // dates are theirs, tells nothing of how far back it is.
       final first = page.items
-          .where(
-            (item) =>
-                item.kind != ChatItemKind.paused &&
-                item.kind != ChatItemKind.resumed,
-          )
+          .where((item) => !_recordedKinds.contains(item.kind))
           .firstOrNull
           ?.at;
       if (first != null && first.isBefore(oldest)) break;

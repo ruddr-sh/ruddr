@@ -92,9 +92,10 @@ final class TranscriptService {
   final CompactionCause? Function(int chatId, DateTime at)? compactionCause;
 
   /// The lines chat `chatId`'s pages take from the server's own records,
-  /// not its transcripts, oldest first: its pauses and resumes (§21). None
+  /// not its transcripts, in any order: its pauses and resumes (§21), and
+  /// its decisions' cards and lines (§25). A page takes them by time. None
   /// without it.
-  final List<ChatItem> Function(int chatId)? recordedLines;
+  final FutureOr<List<ChatItem>> Function(int chatId)? recordedLines;
 
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;
   final void Function(String message) _log;
@@ -163,12 +164,12 @@ final class TranscriptService {
         ? null
         : page.items.firstOrNull?.at ?? cursor?.until;
     final until = cursor?.until;
-    final recorded = [
-      for (final line in recordedLines?.call(chatId) ?? const <ChatItem>[])
+    final recorded = _byTime([
+      for (final line in await recordedLines?.call(chatId) ?? <ChatItem>[])
         if ((from == null || !line.at.isBefore(from)) &&
             (until == null || line.at.isBefore(until)))
           line,
-    ];
+    ]);
     return ChatPage(
       items: recorded.isEmpty ? page.items : _merged(page.items, recorded),
       before: switch (page.before) {
@@ -182,6 +183,16 @@ final class TranscriptService {
         null => null,
       },
     );
+  }
+
+  /// [lines], oldest first; those of one time in the order they came.
+  static List<ChatItem> _byTime(List<ChatItem> lines) {
+    final ordered = lines.indexed.toList()
+      ..sort((a, b) {
+        final byTime = a.$2.at.compareTo(b.$2.at);
+        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, line) in ordered) line];
   }
 
   /// [items] with [recorded] among them by time, each after the items of

@@ -34,6 +34,9 @@ fields:
   ### to you (decisions.seen): a reply marks the row, and on a waiting
   ### decision it calls, too.
   replyUnseen: bool, default=false
+  ### When its agent opened it, in UTC: its card's time in its chat. Null
+  ### for one opened before the server kept it, which gets no card.
+  openedAt: DateTime?
 indexes:
   decision_code_idx:
     fields: projectId, topic, code

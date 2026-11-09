@@ -55,4 +55,10 @@ fields:
   compactionCause: CompactionCause?
   contextBefore: int?
   contextAfter: int?
+  ### A decision's card or line ([ChatItemKind.decisionCard],
+  ### [ChatItemKind.decisionLine]): the decision, by its row's id.
+  decisionId: int?
+  ### A decision's line: the entry of its thread it stands for, your note,
+  ### your answer or a patch.
+  entry: DecisionEntry?
   at: DateTime

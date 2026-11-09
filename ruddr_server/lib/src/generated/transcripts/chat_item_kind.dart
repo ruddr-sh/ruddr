@@ -47,6 +47,19 @@ enum ChatItemKind implements _is.SerializableModel {
   /// in toName and its chat in toChatId.
   paused,
   resumed,
+
+  /// A decision its agent opened in this chat (SPEC §25; decisions.md),
+  /// at `at`, its open time, from the server's records: the card, which
+  /// the app keeps current from the decision, by decisionId; with id
+  /// `decision:<id>`.
+  decisionCard,
+
+  /// A line for one of your notes or answers on the chat's decision, or
+  /// for one of its patches, at its time, from the decision's thread: the
+  /// entry in entry, never a copy of the talk; with id
+  /// `decision:<id>:n1` for a note or an answer, `decision:<id>:v2` for
+  /// a patch. The settle, links and replies get none.
+  decisionLine,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -81,6 +94,10 @@ enum ChatItemKind implements _is.SerializableModel {
         return ChatItemKind.paused;
       case 'resumed':
         return ChatItemKind.resumed;
+      case 'decisionCard':
+        return ChatItemKind.decisionCard;
+      case 'decisionLine':
+        return ChatItemKind.decisionLine;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

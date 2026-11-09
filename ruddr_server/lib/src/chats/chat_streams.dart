@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../agents/agent_service.dart';
+import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
@@ -18,11 +19,16 @@ final class ChatStreams {
     required this.transcripts,
     this.history,
     this.list,
+    this.decisions,
     this.screenWait = const Duration(seconds: 2),
   });
 
   final AgentService agents;
   final TranscriptService transcripts;
+
+  /// The decisions, whose cards and lines a stream brings as each comes
+  /// (§25); without it, a stream brings none.
+  final DecisionService? decisions;
 
   /// The rail's rows, whose context a stream sends (§22); without it, a
   /// stream tells none.
@@ -198,14 +204,28 @@ final class ChatStreams {
           );
         }
         // The lines only the live tail brings: a key's goes to the chat its
-        // agent belongs to now.
-        StreamSubscription<LiveLine> liveLines() => agents.liveLines
-            .where((live) => live.chatId == chatId)
-            .listen((live) {
-              send(
-                () => ChatEvent(kind: ChatEventKind.items, items: [live.line]),
-              );
-            });
+        // agent belongs to now. Then those of the server's records its pages
+        // hold too: its decisions' cards and lines, as each comes (§25).
+        List<StreamSubscription<Object?>> liveLines() => [
+          agents.liveLines.where((live) => live.chatId == chatId).listen((
+            live,
+          ) {
+            send(
+              () => ChatEvent(kind: ChatEventKind.items, items: [live.line]),
+            );
+          }),
+          if (decisions case final decisions?)
+            decisions.chatLines
+                .where((recorded) => recorded.chatId == chatId)
+                .listen((recorded) {
+                  send(
+                    () => ChatEvent(
+                      kind: ChatEventKind.items,
+                      items: [recorded.line],
+                    ),
+                  );
+                }),
+        ];
         // A held message goes once it went in, or was dropped (§21).
         subscriptions.add(
           agents.heldGone.where((gone) => gone.chatId == chatId).listen((
@@ -226,7 +246,7 @@ final class ChatStreams {
           // Its stream ends when the agent comes, and the app watches again
           // with it.
           subscriptions
-            ..add(liveLines())
+            ..addAll(liveLines())
             ..add(
               agents.watchFleet().listen((event) {
                 final comes = switch (event.kind) {
@@ -313,7 +333,7 @@ final class ChatStreams {
               attention = blocked;
             }),
           )
-          ..add(liveLines());
+          ..addAll(liveLines());
         // With no transcript to follow, the stream ends once its chat's
         // agent is live, for the app to watch it again and follow it: it
         // never stays open without following its transcript.

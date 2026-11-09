@@ -447,6 +447,20 @@ void main() {
       expect(item, isNull);
     });
 
+    test('when the app maps a decision\'s card, '
+        'then the thread draws nothing for it yet.', () {
+      final item = itemOf(itemOfKind(wire.ChatItemKind.decisionCard));
+
+      expect(item, isNull);
+    });
+
+    test('when the app maps a line of a decision\'s, '
+        'then the thread draws nothing for it yet.', () {
+      final item = itemOf(itemOfKind(wire.ChatItemKind.decisionLine));
+
+      expect(item, isNull);
+    });
+
     test('when the app maps a compaction you asked for, '
         'then it is a compaction of yours.', () {
       final item = itemOf(

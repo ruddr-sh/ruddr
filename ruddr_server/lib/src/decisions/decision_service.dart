@@ -5,9 +5,10 @@ import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart' show Column;
 
-import '../agents/agent_service.dart' show WithSession;
+import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../generated/protocol.dart';
 import '../team/team_service.dart';
+import '../transcripts/adapter.dart' show typedNote;
 import 'decision_markdown.dart';
 
 /// The decisions (SPEC §25; decisions.md): the agent opens one through the
@@ -32,17 +33,28 @@ import 'decision_markdown.dart';
 ///
 /// A caller of the CLI acts in its chat's project: a decision's id there is
 /// `<topic>/<code>`, as `shell/p8`.
+///
+/// Each of your notes and answers reaches its agent once: through a watch
+/// that waits for it, else typed in (SPEC §21's lanes; decisions.md). And
+/// the decision's chat shows its card, where its agent opened it, and a
+/// line for each of your notes and answers and each patch, from its
+/// records, never a copy of the talk.
 final class DecisionService {
   DecisionService({
     required this.directory,
     required this.withSession,
     required this.team,
+    this.agents,
     this.git = 'git',
     this.environment,
     Duration? hold,
+    Duration? grace,
     DateTime Function()? now,
+    void Function(String message)? log,
   }) : hold = hold ?? const Duration(seconds: 10),
-       _now = now ?? DateTime.now;
+       grace = grace ?? const Duration(seconds: 5),
+       _now = now ?? DateTime.now,
+       _log = log ?? ((_) {});
 
   /// The server's data directory: the decisions' folders are under its
   /// `decisions/`.
@@ -51,6 +63,10 @@ final class DecisionService {
 
   /// Who calls, from the token a call of the CLI carries (§20).
   final TeamService team;
+
+  /// The agents your notes and answers are typed into when no watch waits
+  /// for them; without it, none is typed, and each waits for a watch.
+  final AgentService? agents;
 
   /// The git executable that reads the projects' commits, and the
   /// environment it runs in.
@@ -61,7 +77,12 @@ final class DecisionService {
   /// with none, for the CLI to call again: within the client's timeout.
   final Duration hold;
 
+  /// How long a chat still watches after one of its watch calls answered
+  /// with none: the CLI calls again well within it.
+  final Duration grace;
+
   final DateTime Function() _now;
+  final void Function(String message) _log;
 
   /// The pointer rows, by id, in the order they were opened.
   final _rows = <int, Decision>{};
@@ -74,8 +95,34 @@ final class DecisionService {
         sync: true,
       );
 
-  /// The chat a note or an answer came for, as each comes.
+  /// The chat a note or an answer came for, as each comes, and the chat
+  /// whose typing hc answered.
   final _noted = StreamController<int>.broadcast(sync: true);
+
+  /// Each chat's cards and lines, as each comes ([chatLines]).
+  final _chatLines = StreamController<({int chatId, ChatItem line})>.broadcast(
+    sync: true,
+  );
+
+  /// Each chat's watch calls held now.
+  final _watchCalls = <int, int>{};
+
+  /// The chats whose last watch call answered with none, until [grace]
+  /// runs out.
+  final _graces = <int, Timer>{};
+
+  /// The chats whose notes go into their agent typed, until hc answers.
+  final _typing = <int>{};
+
+  /// The latest of your notes and answers in each decision's thread, by its
+  /// row's id: as 3 for n3.
+  final _lastNoted = <int, int>{};
+
+  /// The chats whose agent was ready again while their notes went in.
+  final _readyMeanwhile = <int>{};
+
+  /// The agents ready again, as [agents] tells them.
+  StreamSubscription<int>? _ready;
 
   /// The writes, one at a time, in the order the server took them.
   Future<void> _writing = Future.value();
@@ -113,7 +160,16 @@ final class DecisionService {
         ..addEntries([for (final row in rows) MapEntry(row.id!, row)]);
       for (final row in rows) {
         await _followMain(row);
+        _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
       }
+      // What a paused agent was owed goes in once it's ready.
+      _ready = agents?.readyChats.listen((chatId) {
+        if (_typing.contains(chatId)) {
+          _readyMeanwhile.add(chatId);
+        } else {
+          unawaited(_typeOwed(chatId));
+        }
+      });
       _isRead = true;
       if (!_read.isCompleted) _read.complete();
     } on Object catch (error, stack) {
@@ -124,9 +180,15 @@ final class DecisionService {
 
   /// Ends the decisions' streams.
   Future<void> close() async {
+    await _ready?.cancel();
+    for (final timer in _graces.values) {
+      timer.cancel();
+    }
+    _graces.clear();
     await _changes.close();
     await _views.close();
     await _noted.close();
+    await _chatLines.close();
   }
 
   /// Opens a decision in [topic] of the caller's project, its version 1
@@ -186,6 +248,7 @@ final class DecisionService {
           latestVersion: 1,
           goesOnWith: goesOnWith,
           folder: '',
+          openedAt: _now().toUtc(),
         ),
         markdown,
       ),
@@ -219,11 +282,13 @@ final class DecisionService {
       ),
     );
     _rows[row.id!] = row;
+    _lastNoted[row.id!] = 0;
     if (!_changes.isClosed) {
       _changes.add(
         DecisionEvent(kind: DecisionEventKind.changed, decision: row),
       );
     }
+    if (_cardOf(row) case final card?) _tellChat(row, card);
     return row;
   }
 
@@ -542,35 +607,160 @@ final class DecisionService {
   /// watch had yet, as `ruddr decision watch` prints them: oldest first,
   /// one line each, as `shell/p8 note n1 on A · “…”` or `shell/p8 answer
   /// n2: A · “…”`, with `at v1` when you saw an older version than the
-  /// latest. Each is given once: the rows keep what a watch had. With none
-  /// yet, it waits up to [hold] for one, then answers with none, an empty
-  /// line, for the CLI to call again.
+  /// latest. Each is given once: the rows keep what a watch had, and what
+  /// was typed in. With none yet, it waits up to [hold] for one, then
+  /// answers with none, an empty line, for the CLI to call again.
+  ///
+  /// The chat watches while one of its calls waits, and for [grace] after
+  /// one answers with none: what comes meanwhile waits for its watch.
+  /// What is typed in meanwhile, as it goes in, is given by none.
   ///
   /// Throws [AgentException] `unauthorized` as [open].
   Future<String> nextNotes(String token) async {
     final caller = await _callerOf(token);
-    final arrived = Completer<void>();
-    StreamSubscription<int>? waiting;
+    final chatId = caller.chatId;
+    _graces.remove(chatId)?.cancel();
+    _watchCalls[chatId] = (_watchCalls[chatId] ?? 0) + 1;
+    var given = '';
     try {
-      final given = await _write(() async {
-        final given = await _giveNotes(caller.chatId);
+      given = await _watchFor(chatId);
+    } finally {
+      final left = _watchCalls[chatId]! - 1;
+      if (left > 0) {
+        _watchCalls[chatId] = left;
+      } else {
+        _watchCalls.remove(chatId);
+        // One that gave notes gave all it was owed: what comes after it
+        // finds no watch, and is typed in.
         if (given.isEmpty) {
-          waiting = _noted.stream.listen((chatId) {
-            if (chatId == caller.chatId && !arrived.isCompleted) {
-              arrived.complete();
-            }
+          _graces[chatId] = Timer(grace, () {
+            _graces.remove(chatId);
+            // Still owed as its watch stopped: typed in.
+            unawaited(_typeOwed(chatId));
           });
         }
-        return given;
-      });
-      if (given.isNotEmpty) return given;
-      await arrived.future.timeout(hold, onTimeout: () {});
-    } finally {
-      await waiting?.cancel();
+      }
     }
-    if (!arrived.isCompleted) return '';
-    return _write(() => _giveNotes(caller.chatId));
+    return given;
   }
+
+  /// Gives chat [chatId]'s notes and answers as [nextNotes] does, waiting
+  /// up to [hold] for one: none while some go in typed, until hc answers.
+  Future<String> _watchFor(int chatId) async {
+    final expired = Completer<void>();
+    final holding = Timer(hold, expired.complete);
+    try {
+      while (true) {
+        final arrived = Completer<void>();
+        StreamSubscription<int>? waiting;
+        try {
+          final given = await _write(() async {
+            final given = _typing.contains(chatId)
+                ? ''
+                : await _giveNotes(chatId);
+            if (given.isEmpty) {
+              waiting = _noted.stream.listen((noted) {
+                if (noted == chatId && !arrived.isCompleted) {
+                  arrived.complete();
+                }
+              });
+            }
+            return given;
+          });
+          if (given.isNotEmpty || expired.isCompleted) return given;
+          await Future.any([arrived.future, expired.future]);
+          if (!arrived.isCompleted) return '';
+        } finally {
+          await waiting?.cancel();
+        }
+      }
+    } finally {
+      holding.cancel();
+    }
+  }
+
+  /// Types into chat [chatId]'s agent your notes and answers it is owed,
+  /// on its own decisions, while no watch of its waits for them: in one
+  /// message ([typedNote]), each line as a watch prints it, oldest first,
+  /// at once and through its lane, as a message is typed
+  /// ([AgentService.typeFor]). While they go in, no watch gives them; once
+  /// hc takes them they count as given, so none gives them after. What hc
+  /// doesn't take stays owed, and goes in once the agent is ready again
+  /// ([AgentService.readyChats]), as does what a paused or pausing agent,
+  /// or one with no terminal, is owed once it's back and ready: it never
+  /// resumes for them.
+  Future<void> _typeOwed(int chatId) async {
+    final agents = this.agents;
+    if (agents == null || !_free(chatId) || !_owes(chatId)) return;
+    try {
+      final owed = await _write(() async {
+        if (!_free(chatId) || !agents.takesTyping(chatId)) return null;
+        final owed = await _owedTo(chatId);
+        if (owed.lines.isEmpty) return null;
+        _typing.add(chatId);
+        _readyMeanwhile.remove(chatId);
+        return owed;
+      });
+      if (owed == null) return;
+      var taken = false;
+      try {
+        taken = await agents.typeFor(chatId, typedNote(owed.lines));
+      } on Object catch (error) {
+        _log('chat $chatId\'s agent didn\'t take its notes: $error');
+      }
+      await _write(() async {
+        try {
+          if (taken) await _given(owed.upTo);
+        } finally {
+          _typing.remove(chatId);
+        }
+      });
+      // A watch that came meanwhile gives what is still owed.
+      if (!_noted.isClosed) _noted.add(chatId);
+      // What came while they went in goes next; what hc didn't take, once
+      // the agent is ready again, as it may have been meanwhile.
+      if (_readyMeanwhile.remove(chatId) || taken) await _typeOwed(chatId);
+    } on Object catch (error) {
+      _log('could not type chat $chatId\'s notes: $error');
+    }
+  }
+
+  /// Whether nothing stands before typing chat [chatId]'s notes: no watch
+  /// of its waits, in a call or its [grace], and none of them goes in now.
+  bool _free(int chatId) =>
+      !_watchCalls.containsKey(chatId) &&
+      !_graces.containsKey(chatId) &&
+      !_typing.contains(chatId);
+
+  /// Whether chat [chatId]'s agent is owed one of your notes or answers on
+  /// its decisions: one no watch had, and none typed in.
+  bool _owes(int chatId) => _rows.values.any(
+    (row) =>
+        row.chatId == chatId && (_lastNoted[row.id] ?? 0) > row.watchedUpTo,
+  );
+
+  /// The lines chat [chatId] takes from its own decisions, those its agent
+  /// opened (decisions.md, Thread and patch): each one's card, at its open
+  /// time, then a line for each of your notes and answers and each of its
+  /// patches, at its time, never a copy of the talk; none for the settle,
+  /// a link or a reply. The decisions in the order they were opened, each
+  /// one's in its thread's order.
+  Future<List<ChatItem>> chatLinesOf(int chatId) async {
+    await _read.future;
+    final lines = <ChatItem>[];
+    for (final row in _rows.values.toList()) {
+      if (row.chatId != chatId) continue;
+      if (_cardOf(row) case final card?) lines.add(card);
+      for (final entry in await _threadOf(row)) {
+        if (_lineOf(row, _entryOf(entry)) case final line?) lines.add(line);
+      }
+    }
+    return lines;
+  }
+
+  /// Each chat's cards and lines ([chatLinesOf]), as each comes: a card as
+  /// its decision opens, a line as its entry is added.
+  Stream<({int chatId, ChatItem line})> get chatLines => _chatLines.stream;
 
   /// The caller's project's open decisions, waited for or not blocking,
   /// in the order they were opened, as `ruddr decision list --open` prints
@@ -907,7 +1097,19 @@ final class DecisionService {
   /// watch had, as [nextNotes] prints them, and keeps in each row the
   /// latest it gave.
   Future<String> _giveNotes(int chatId) async {
-    final given = <({DateTime at, String line})>[];
+    final owed = await _owedTo(chatId);
+    await _given(owed.upTo);
+    return owed.lines.join('\n');
+  }
+
+  /// Your notes and answers on chat [chatId]'s decisions that no watch had,
+  /// and none typed in: their lines, as [nextNotes] prints them, oldest
+  /// first, and by decision, the latest of them.
+  Future<({List<String> lines, Map<int, int> upTo})> _owedTo(
+    int chatId,
+  ) async {
+    final owed = <({DateTime at, String line})>[];
+    final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (row.chatId != chatId) continue;
       var last = row.watchedUpTo;
@@ -915,23 +1117,44 @@ final class DecisionService {
         if (entry['kind'] != 'note' && entry['kind'] != 'answer') continue;
         final number = _numberOf(entry['id']);
         if (number <= row.watchedUpTo) continue;
-        given.add((
+        owed.add((
           at: DateTime.parse(entry['at'] as String),
           line: _watchedLineOf(row, entry),
         ));
         if (number > last) last = number;
       }
-      if (last > row.watchedUpTo) {
-        await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
-      }
+      if (last > row.watchedUpTo) upTo[row.id!] = last;
     }
-    final ordered = given.indexed.toList()
+    final ordered = owed.indexed.toList()
       ..sort((a, b) {
         final byTime = a.$2.at.compareTo(b.$2.at);
         return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
       });
-    return [for (final (_, note) in ordered) note.line].join('\n');
+    return (
+      lines: [for (final (_, note) in ordered) note.line],
+      upTo: upTo,
+    );
   }
+
+  /// Keeps in each row [upTo] names the latest of your notes and answers
+  /// its agent had, by its id.
+  Future<void> _given(Map<int, int> upTo) async {
+    for (final MapEntry(key: id, value: last) in upTo.entries) {
+      final row = _rows[id]!;
+      if (last > row.watchedUpTo) {
+        await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
+      }
+    }
+  }
+
+  /// The number of the latest of your notes and answers in [thread]; 0
+  /// for none.
+  static int _lastNotedIn(List<Map<String, Object?>> thread) =>
+      thread.fold(0, (last, entry) {
+        if (entry['kind'] != 'note' && entry['kind'] != 'answer') return last;
+        final number = _numberOf(entry['id']);
+        return number > last ? number : last;
+      });
 
   /// [entry], a note or an answer on [row], as a watch prints it.
   static String _watchedLineOf(Decision row, Map<String, Object?> entry) {
@@ -1062,12 +1285,58 @@ final class DecisionService {
       row,
       DecisionViewEvent(kind: DecisionViewEventKind.entry, entry: added),
     );
-    if ((added.kind == DecisionEntryKind.note ||
-            added.kind == DecisionEntryKind.answer) &&
-        !_noted.isClosed) {
-      _noted.add(row.chatId);
+    if (_lineOf(row, added) case final line?) _tellChat(row, line);
+    if (added.kind == DecisionEntryKind.note ||
+        added.kind == DecisionEntryKind.answer) {
+      _lastNoted[row.id!] = _numberOf(added.id);
+      if (!_noted.isClosed) _noted.add(row.chatId);
+      // With no watch waiting for it, typed in.
+      unawaited(_typeOwed(row.chatId));
     }
     return added;
+  }
+
+  /// [row]'s card in its chat, at its open time; none for a row opened
+  /// before the server kept that.
+  static ChatItem? _cardOf(Decision row) => switch (row.openedAt) {
+    final at? => ChatItem(
+      id: 'decision:${row.id}',
+      kind: ChatItemKind.decisionCard,
+      truncated: false,
+      running: false,
+      queued: false,
+      decisionId: row.id,
+      at: at,
+    ),
+    null => null,
+  };
+
+  /// [entry]'s line in [row]'s chat, at its time: your note's, your
+  /// answer's or a patch's; none for the settle, a link or a reply.
+  static ChatItem? _lineOf(Decision row, DecisionEntry entry) {
+    final key = switch (entry.kind) {
+      DecisionEntryKind.note || DecisionEntryKind.answer => entry.id,
+      DecisionEntryKind.patch => 'v${entry.version}',
+      _ => null,
+    };
+    if (key == null) return null;
+    return ChatItem(
+      id: 'decision:${row.id}:$key',
+      kind: ChatItemKind.decisionLine,
+      truncated: false,
+      running: false,
+      queued: false,
+      decisionId: row.id,
+      entry: entry,
+      at: entry.at,
+    );
+  }
+
+  /// Tells [chatLines] [line], of [row]'s chat.
+  void _tellChat(Decision row, ChatItem line) {
+    if (!_chatLines.isClosed) {
+      _chatLines.add((chatId: row.chatId, line: line));
+    }
   }
 
   /// A line of a thread, as the app gets it.

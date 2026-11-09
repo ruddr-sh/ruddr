@@ -98,7 +98,10 @@ Usage:
   $cliName decision watch
       Waits for your next notes and answers on your chat's decisions, then
       prints each once, with what it's pinned to, as
-      `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A`.
+      `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A`. Those that
+      come while no watch waits are typed into your chat instead, once:
+      one message of these lines between `<ruddr-watch>` and
+      `</ruddr-watch>`. Answer either with `decision reply` or a patch.
   $cliName decision reply <id> <note> <<'MD'
       Answers your note or answer <note>, as n1, in the decision's thread
       with the Markdown you pipe in. Prints the reply's id.

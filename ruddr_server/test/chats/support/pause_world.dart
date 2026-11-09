@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -49,7 +50,8 @@ final class PauseWorld {
   /// terminal started an agent may report its session; [autoAfter] how
   /// long without a turn a chat's agents pause on their own, looked at
   /// every [autoEvery]; [roles] the roles a team starts members in;
-  /// [outside] the sessions that ran outside the app.
+  /// [outside] the sessions that ran outside the app; [recordedLines] the
+  /// extra records merged into the chat's history, such as decisions.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -63,6 +65,7 @@ final class PauseWorld {
     Roles? roles,
     OutsideSessions? outside,
     WithSession? agentSessions,
+    FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -97,7 +100,10 @@ final class PauseWorld {
       senderChat: agents.chatAt,
       teamTarget: team.lineTarget,
       compactionCause: log.causeAt,
-      recordedLines: agents.pauseLinesOf,
+      recordedLines: (chatId) async => [
+        ...agents.pauseLinesOf(chatId),
+        ...await recordedLines?.call(chatId) ?? <ChatItem>[],
+      ],
     );
     agents.readTranscript = transcripts.page;
     final list = ChatList(agents: agents, transcripts: transcripts);

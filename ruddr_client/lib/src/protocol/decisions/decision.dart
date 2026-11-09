@@ -34,6 +34,7 @@ abstract class Decision
     required this.folder,
     int? watchedUpTo,
     bool? replyUnseen,
+    this.openedAt,
   }) : watchedUpTo = watchedUpTo ?? 0,
        replyUnseen = replyUnseen ?? false;
 
@@ -50,6 +51,7 @@ abstract class Decision
     required String folder,
     int? watchedUpTo,
     bool? replyUnseen,
+    DateTime? openedAt,
   }) = _DecisionImpl;
 
   factory Decision.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -72,6 +74,9 @@ abstract class Decision
       replyUnseen: jsonSerialization['replyUnseen'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['replyUnseen']),
+      openedAt: jsonSerialization['openedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['openedAt']),
     );
   }
 
@@ -119,6 +124,10 @@ abstract class Decision
   /// decision it calls, too.
   bool replyUnseen;
 
+  /// When its agent opened it, in UTC: its card's time in its chat. Null
+  /// for one opened before the server kept it, which gets no card.
+  DateTime? openedAt;
+
   /// Returns a shallow copy of this [Decision]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -135,6 +144,7 @@ abstract class Decision
     String? folder,
     int? watchedUpTo,
     bool? replyUnseen,
+    DateTime? openedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -152,6 +162,7 @@ abstract class Decision
       'folder': folder,
       'watchedUpTo': watchedUpTo,
       'replyUnseen': replyUnseen,
+      if (openedAt != null) 'openedAt': openedAt?.toJson(),
     };
   }
 
@@ -171,6 +182,7 @@ abstract class Decision
       'folder': folder,
       'watchedUpTo': watchedUpTo,
       'replyUnseen': replyUnseen,
+      if (openedAt != null) 'openedAt': openedAt?.toJson(),
     };
   }
 
@@ -196,6 +208,7 @@ class _DecisionImpl extends Decision {
     required String folder,
     int? watchedUpTo,
     bool? replyUnseen,
+    DateTime? openedAt,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -209,6 +222,7 @@ class _DecisionImpl extends Decision {
          folder: folder,
          watchedUpTo: watchedUpTo,
          replyUnseen: replyUnseen,
+         openedAt: openedAt,
        );
 
   /// Returns a shallow copy of this [Decision]
@@ -228,6 +242,7 @@ class _DecisionImpl extends Decision {
     String? folder,
     int? watchedUpTo,
     bool? replyUnseen,
+    DateTime? openedAt = const _isc.$UndefinedDateTime(),
   }) {
     return Decision(
       id: id is int? ? id : this.id,
@@ -242,6 +257,7 @@ class _DecisionImpl extends Decision {
       folder: folder ?? this.folder,
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
       replyUnseen: replyUnseen ?? this.replyUnseen,
+      openedAt: openedAt is _isc.UndefinedSentinel ? this.openedAt : openedAt,
     );
   }
 }

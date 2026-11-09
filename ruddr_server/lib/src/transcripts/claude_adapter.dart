@@ -64,7 +64,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     }
     if (content is String) {
       if (_isLocalCommand(content)) return const Skipped();
-      return ItemEntry(messageItem(id: id, at: at, text: sentText(content)));
+      return messageEntry(id: id, at: at, text: sentText(content));
     }
     if (content is! List) return const Skipped();
     final blocks = content.whereType<Map>().toList();
@@ -84,7 +84,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final images = blocks.where((b) => b['type'] == 'image').length;
     if (text.isEmpty && images == 0) return const Skipped();
     if (images == 0) {
-      return ItemEntry(messageItem(id: id, at: at, text: sentText(text)));
+      return messageEntry(id: id, at: at, text: sentText(text));
     }
     return ItemEntry(
       chatItem(
@@ -270,6 +270,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
           fromAgent: hcMessageIn(text) != null,
           // Its enqueue names no origin: only its text tells it.
           notice: _wholeNotification.hasMatch(text) || hcNoticeIn(text) != null,
+          typedNote: isTypedNote(text),
         );
       case 'dequeue' || 'remove':
         return const Dequeued();
@@ -290,12 +291,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
       return ItemEntry(_notice(id, at, _promptText(attachment['prompt'])));
     }
     if (mode != null && mode != 'prompt') return const Skipped();
-    return ItemEntry(
-      messageItem(
-        id: id,
-        at: at,
-        text: sentText(_promptText(attachment['prompt'])),
-      ),
+    return messageEntry(
+      id: id,
+      at: at,
+      text: sentText(_promptText(attachment['prompt'])),
     );
   }
 
