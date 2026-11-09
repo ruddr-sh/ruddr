@@ -22,6 +22,7 @@ class Thread {
     this.atStart = false,
     this.loadingOlder = false,
     this.pages = 0,
+    this.pagesWithoutStart = 0,
     this.fromQueue = const {},
     this.taken = const {},
     this.ended,
@@ -45,6 +46,17 @@ class Thread {
   /// How many pages were read. Each moves reading on, even one that brought
   /// nothing new.
   final int pages;
+
+  /// How many pages in a row the thread read with no turn's start it can
+  /// tell ([turnStartIn]): none once a page brings the first start the
+  /// thread holds. A newest page read again after a drop counts none.
+  final int pagesWithoutStart;
+
+  /// Whether what comes before the first turn's start the items tell waits
+  /// undrawn ([entriesOf]): until the thread reaches the chat's start, or
+  /// for [_startPages] pages with no start, after which it is drawn as
+  /// yours.
+  bool get waitsForStart => !atStart && pagesWithoutStart < _startPages;
 
   /// The queued message that each message the agent took was, by id: it is
   /// drawn where that one was, and arrived when that one did, so that it
@@ -74,6 +86,7 @@ class Thread {
     bool? atStart,
     bool? loadingOlder,
     int? pages,
+    int? pagesWithoutStart,
     Map<String, String>? fromQueue,
     Map<String, String>? taken,
     String? ended,
@@ -85,12 +98,18 @@ class Thread {
     atStart: atStart ?? this.atStart,
     loadingOlder: loadingOlder ?? this.loadingOlder,
     pages: pages ?? this.pages,
+    pagesWithoutStart: pagesWithoutStart ?? this.pagesWithoutStart,
     fromQueue: fromQueue ?? this.fromQueue,
     taken: taken ?? this.taken,
     ended: ended ?? this.ended,
     expiry: expiry ?? this.expiry,
   );
 }
+
+/// How many pages in a row with no turn's start the thread reads while what
+/// comes before the first start it can tell waits undrawn, so that a turn
+/// longer than that shows (K2).
+const _startPages = 3;
 
 /// How long a queued message the agent took waits for its message, which
 /// Claude writes some milliseconds after it took it (SPEC §9.4). One Claude
@@ -517,11 +536,19 @@ class ThreadNotifier extends Notifier<Thread> {
       );
     }
     if (!loaded || restarts) _before = page.before;
+    final items = _place([
+      ...older,
+      ..._merge(fresh, rest),
+    ], ref.read(attentionsProvider)[chat] ?? const []);
+    // Read again after a drop, it brings only what's newer: it counts no
+    // page, unless the first turn's start the thread tells is its own.
+    final start = _startOf(items);
+    final pagesWithoutStart = loaded && reaches
+        ? (start == _startOf(state.items) ? state.pagesWithoutStart : 0)
+        : (start == null ? 1 : 0);
     state = state.copyWith(
-      items: _place([
-        ...older,
-        ..._merge(fresh, rest),
-      ], ref.read(attentionsProvider)[chat] ?? const []),
+      items: items,
+      pagesWithoutStart: pagesWithoutStart,
       arrived: {
         ...state.arrived,
         if (loaded)
@@ -843,23 +870,35 @@ class ThreadNotifier extends Notifier<Thread> {
         if (!held.contains(item.id)) item,
     ];
     final strays = rest.takeWhile(_liveOnly).length;
+    final items = _place([
+      ..._merge([
+        for (final item in _once(page.items))
+          if (had[item.id] case final kept?)
+            kept
+          else if (!heard.contains(item.id))
+            answeredBy(item, _answers),
+      ], rest.sublist(0, strays)),
+      ...rest.skip(strays),
+    ], ref.read(attentionsProvider)[chat] ?? const []);
     state = state.copyWith(
-      items: _place([
-        ..._merge([
-          for (final item in _once(page.items))
-            if (had[item.id] case final kept?)
-              kept
-            else if (!heard.contains(item.id))
-              answeredBy(item, _answers),
-        ], rest.sublist(0, strays)),
-        ...rest.skip(strays),
-      ], ref.read(attentionsProvider)[chat] ?? const []),
+      items: items,
+      // A page that brings the first turn's start the thread tells ends the
+      // count; one that doesn't adds to it.
+      pagesWithoutStart: _startOf(items) == _startOf(state.items)
+          ? state.pagesWithoutStart + 1
+          : 0,
       atStart: page.before == null,
       loadingOlder: false,
       pages: state.pages + 1,
     );
   }
 }
+
+/// The id of the first turn's start [items] tell, if any ([turnStartIn]).
+String? _startOf(List<ThreadItem> items) => switch (turnStartIn(items)) {
+  final at? => items[at].id,
+  null => null,
+};
 
 /// A page on its way, with the ids of the items the stream brought or took
 /// away since it was asked for, whose takes are newer than the page's.

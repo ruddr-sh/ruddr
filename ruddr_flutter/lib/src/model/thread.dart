@@ -562,21 +562,33 @@ final class NowLine extends ThreadEntry {
 /// ([fromStart]), where nothing came before it. After a call, or another
 /// user line, the agent read it within its turn, which stays whose it was.
 /// Your message, once it goes in, makes the rest of the turn yours, wherever
-/// it comes; queued, kept or on its way, it changes nothing yet. What comes
-/// before the first user line read, its turn's start on a page not read
-/// yet, is yours, as nothing that may answer you should fold away.
+/// it comes; queued, kept or on its way, it changes nothing yet.
+///
+/// What comes before the first turn's start the [items] tell
+/// ([turnStartIn]), a turn whose start is on a page not read yet, waits
+/// undrawn while the thread [waitsForStart], so that no piece turns from the
+/// agent's words into a line as that page comes in (K2): only what waits at
+/// the foot shows, your messages queued, kept or on their way, and the cards
+/// that wait for you. Once the thread stops waiting, it is yours, as nothing
+/// that may answer you should fold away.
 List<ThreadEntry> entriesOf(
   List<ThreadItem> items, {
   bool working = false,
   bool fromStart = false,
+  bool waitsForStart = false,
 }) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
+  // Where the items the thread draws begin, but for what waits at the foot.
+  final from = waitsForStart && !fromStart
+      ? turnStartIn(items) ?? items.length
+      : 0;
   // Whether the turn is yours.
   var yours = true;
   // Whether a user line now starts a turn: the agent's latest step is its
-  // words, or nothing came before it in the chat.
-  var turnEnded = fromStart;
+  // words, or nothing came before it in the chat, or it is the turn's start
+  // the thread begins with.
+  var turnEnded = fromStart || from > 0;
   void addLine(ThreadItem item) {
     if (entries.lastOrNull case final Run last) {
       entries.last = Run([...last.lines, item]);
@@ -585,7 +597,8 @@ List<ThreadEntry> entriesOf(
     }
   }
 
-  for (final item in items) {
+  for (final (index, item) in items.indexed) {
+    if (index < from && !_waitsAtFoot(item)) continue;
     final last = entries.lastOrNull;
     switch (item) {
       case YourMessage(queued: true) ||
@@ -652,3 +665,44 @@ List<ThreadEntry> entriesOf(
     ...queued,
   ];
 }
+
+/// Where the first turn starts whose start [items] tell, as [entriesOf]
+/// reads turns: your first message that went in, or the first mail from
+/// another agent or notice of the transcript's right after the agent's
+/// words, past thinking, compactions, pauses, cards and the window's own
+/// lines. Null when they tell none, as when they begin in a turn and hold no
+/// message of yours.
+int? turnStartIn(List<ThreadItem> items) {
+  var turnEnded = false;
+  for (final (index, item) in items.indexed) {
+    switch (item) {
+      case YourMessage(queued: true) || YourMessage(sending: _?):
+        break;
+      case YourMessage():
+        return index;
+      case FromAgent() || Notice(live: false):
+        if (turnEnded) return index;
+      case AgentMessage():
+        turnEnded = true;
+      case ToolCall() || Artifact() || TeamCall():
+        turnEnded = false;
+      case Thinking() ||
+          Compaction() ||
+          Pause() ||
+          Asked() ||
+          Stopped() ||
+          Notice() ||
+          TooLarge():
+        break;
+    }
+  }
+  return null;
+}
+
+/// Whether [item] waits at the thread's foot whatever turn it is in: your
+/// message queued, kept or on its way, or a card that waits for you.
+bool _waitsAtFoot(ThreadItem item) => switch (item) {
+  YourMessage(:final queued, :final sending) => queued || sending != null,
+  Asked(went: false) || Stopped(went: false) => true,
+  _ => false,
+};

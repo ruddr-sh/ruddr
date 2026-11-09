@@ -4,31 +4,120 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
+import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/phone.dart';
+import '../support/thread_pages.dart';
 import 'from_agents_test.dart' show faceOf, lineOf, openSearch, tapLine;
 import 'queue_test.dart' show inThread;
 
-/// A backend that holds every page before the newest until [bringOlder].
+/// A backend that brings the newest page and the [comes] pages before it,
+/// and holds every page before those.
 class HeldOlderPages extends FakeBackend {
-  HeldOlderPages({super.chats, super.threads, super.pageSize});
+  HeldOlderPages({super.chats, super.threads, super.pageSize, this.comes = 0});
 
-  final _older = Completer<void>();
+  /// How many pages before the newest come.
+  final int comes;
 
-  /// Lets the pages before the newest come in.
-  void bringOlder() => _older.complete();
+  var _came = 0;
+  final _held = Completer<void>();
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async {
-    if (before != null) await _older.future;
+    if (before != null && _came++ >= comes) await _held.future;
     return super.page(chat, before: before);
   }
+}
+
+/// Search's thread after your message and the agent's reply to it: a turn
+/// the implementer's mail started, in eight steps of a call and the agent's
+/// words on it, the last ending the thread.
+final implementersTurn = <ThreadItem>[
+  YourMessage(
+    id: 'ask',
+    at: DateTime(2026, 11, 6, 13),
+    text: 'Next: A35, then its review.',
+  ),
+  AgentMessage(
+    id: 'reply',
+    at: DateTime(2026, 11, 6, 13, 1),
+    text: 'A35 goes to the light implementer now.',
+  ),
+  FromAgent(
+    id: 'mail',
+    at: DateTime(2026, 11, 6, 13, 5),
+    text: "done: A35 ready, with the reviewer's blocker 1 fixed.",
+    terminal: 't14',
+    name: 'light-implementer',
+  ),
+  for (var step = 0; step < 8; step++) ...[
+    ToolCall(
+      id: 'call-$step',
+      at: DateTime(2026, 11, 6, 13, 6 + 2 * step),
+      name: 'Bash',
+      summary: 'git apply --check .fidelity/light/a35.patch',
+    ),
+    AgentMessage(
+      id: 'words-$step',
+      at: DateTime(2026, 11, 6, 13, 7 + 2 * step),
+      text:
+          'Step $step: the patch applies on 7e618d0.\n'
+          '\n'
+          "Next, its captures beside the page's drawings.",
+    ),
+  ],
+];
+
+/// The words drawn lowest in the open chat's thread, in view, if any.
+String? footOf(WidgetTester tester) {
+  final view = tester.getRect(find.byType(ThreadView));
+  RenderParagraph? lowest;
+  var bottom = double.negativeInfinity;
+  for (final element
+      in find
+          .descendant(
+            of: find.byType(ThreadView),
+            matching: find.byType(RichText),
+          )
+          .evaluate()) {
+    final paragraph = element.renderObject! as RenderParagraph;
+    if (!paragraph.attached || !paragraph.hasSize) continue;
+    final rect = MatrixUtils.transformRect(
+      paragraph.getTransformTo(null),
+      Offset.zero & paragraph.size,
+    );
+    if (rect.top < view.top || rect.bottom > view.bottom + .5) continue;
+    if (rect.bottom > bottom) {
+      bottom = rect.bottom;
+      lowest = paragraph;
+    }
+  }
+  return lowest?.text.toPlainText();
+}
+
+/// Opens [chat], lets a second of the screen's frames come, and returns the
+/// words at the thread's foot each time they changed, once they show.
+Future<List<String>> feetAsItOpens(WidgetTester tester, ChatId chat) async {
+  openChat(tester, chat);
+  final feet = <String>[];
+  for (var frame = 0; frame < 60; frame++) {
+    await tester.pump(const Duration(milliseconds: 16));
+    if (footOf(tester) case final foot? when foot != feet.lastOrNull) {
+      feet.add(foot);
+    }
+  }
+  await settle(tester);
+  return feet;
 }
 
 /// The bubble that holds [text], in or out of the view.
@@ -247,62 +336,183 @@ void main() {
   );
 
   group(
-    'Given Search open on a turn the reviewer\'s mail started, the agent\'s reply to you before it on a page not read yet,',
+    'Given Search\'s newest page of ten in the middle of a turn the implementer\'s mail started, the mail on the page before it, each page 80 ms late,',
     () {
-      // Pages of two: the newest holds the mail and the words, the one before
-      // it your message and the agent's reply.
-      final thread = <ThreadItem>[
+      testWidgets(
+        'when the chat opens on the desktop, '
+        'then the words at the thread\'s foot are the same from the first frame that draws them.',
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await pumpApp(
+            tester,
+            backend: LatePages(
+              chats: ChatState.atRest,
+              threads: {ChatState.search.id: implementersTurn},
+              pageSize: 10,
+              late: const Duration(milliseconds: 80),
+            ),
+            frame: FakeFrame(),
+          );
+
+          final feet = await feetAsItOpens(tester, ChatState.search.id);
+
+          expect(feet, ['Step 7: the patch applies on 7e618d0.']);
+        },
+      );
+
+      testWidgets(
+        'when the chat opens on the phone, '
+        'then the words at the thread\'s foot are the same from the first frame that draws them.',
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          await pumpApp(
+            tester,
+            backend: LatePages(
+              chats: ChatState.atRest,
+              threads: {ChatState.search.id: implementersTurn},
+              pageSize: 10,
+              late: const Duration(milliseconds: 80),
+            ),
+          );
+
+          final feet = await feetAsItOpens(tester, ChatState.search.id);
+
+          expect(feet, ['Step 7: the patch applies on 7e618d0.']);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s newest page of ten in the middle of a turn the implementer\'s mail started, the page before it held, '
+    'when the chat opens, '
+    'then none of the turn\'s words shows.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: HeldOlderPages(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: implementersTurn},
+          pageSize: 10,
+        ),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        find.descendant(
+          of: find.byType(ThreadView),
+          matching: find.textContaining('the patch applies'),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  group(
+    'Given Search at work, its newest page of ten in the middle of a turn the implementer\'s mail started, the page before it held, your message queued and an Allow? waiting,',
+    () {
+      final chats = [
+        for (final chat in ChatState.atRest)
+          chat.id == ChatState.search.id
+              ? chat.copyWith(
+                  state: AgentState.working,
+                  approvals: [
+                    Approval(
+                      id: 'push-light',
+                      summary: 'git push origin light',
+                      requestedAt: DateTime(2026, 11, 6, 13, 30),
+                      tool: 'Bash',
+                    ),
+                  ],
+                )
+              : chat,
+      ];
+      final thread = [
+        ...implementersTurn,
         YourMessage(
-          id: 'ask',
-          at: DateTime(2026, 11, 6, 14, 10),
-          text: 'Next: the empty state for Search.',
-        ),
-        AgentMessage(
-          id: 'reply',
-          at: DateTime(2026, 11, 6, 14, 29),
-          text: 'Two layouts are ready.',
-        ),
-        reviewerMail,
-        AgentMessage(
-          id: 'words',
-          at: DateTime(2026, 11, 6, 14, 41),
-          text: 'B holds with no history.',
+          id: 'queued',
+          at: DateTime(2026, 11, 6, 13, 31),
+          text: 'Then L22.',
+          queued: true,
         ),
       ];
 
-      testWidgets('when it opens, '
-          'then the agent\'s words are a bubble.', (tester) async {
+      testWidgets('when the chat opens, '
+          'then your queued message shows.', (tester) async {
         await pumpApp(
           tester,
           backend: HeldOlderPages(
-            chats: ChatState.atRest,
+            chats: chats,
             threads: {ChatState.search.id: thread},
-            pageSize: 2,
+            pageSize: 10,
           ),
         );
 
         await showChat(tester, ChatState.search.id);
 
-        expect(bubbleOf('B holds with no history.'), findsOneWidget);
+        expect(bubbleOf('Then L22.'), findsOneWidget);
       });
 
-      testWidgets('when the page before comes in, '
-          'then the agent\'s words become a line of the mail\'s run.', (
-        tester,
-      ) async {
-        final backend = HeldOlderPages(
-          chats: ChatState.atRest,
-          threads: {ChatState.search.id: thread},
-          pageSize: 2,
+      testWidgets('when the chat opens, '
+          'then the Allow? shows.', (tester) async {
+        await pumpApp(
+          tester,
+          backend: HeldOlderPages(
+            chats: chats,
+            threads: {ChatState.search.id: thread},
+            pageSize: 10,
+          ),
         );
-        await pumpApp(tester, backend: backend);
+
         await showChat(tester, ChatState.search.id);
 
-        backend.bringOlder();
-        await settle(tester);
-
-        expect(lineOf('B holds with no history.'), findsOneWidget);
+        expect(inThread('git push origin light'), findsOneWidget);
       });
+
+      testWidgets('when the chat opens, '
+          'then the line of what the agent does now shows.', (tester) async {
+        await pumpApp(
+          tester,
+          backend: HeldOlderPages(
+            chats: chats,
+            threads: {ChatState.search.id: thread},
+            pageSize: 10,
+          ),
+        );
+
+        await showChat(tester, ChatState.search.id);
+
+        expect(
+          find.descendant(
+            of: find.byType(ThreadView),
+            matching: find.byType(LiveLine),
+          ),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s newest three pages of four in the middle of a turn the implementer\'s mail started, the pages before them held, '
+    'when the chat opens, '
+    'then the agent\'s words show on the page, as in a turn of yours.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: HeldOlderPages(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: implementersTurn},
+          pageSize: 4,
+          comes: 2,
+        ),
+      );
+
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+
+      expect(bubbleOf('Step 7: the patch applies on 7e618d0.'), findsOneWidget);
     },
   );
 }

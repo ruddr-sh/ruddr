@@ -125,10 +125,13 @@ class ThreadView extends HookConsumerWidget {
     // comes and goes as what arrives does, once you're back at the end.
     final working = useRef(chat.state == AgentState.working);
     if (atEnd()) working.value = chat.state == AgentState.working;
+    // A turn whose start is on a page not read yet waits for it, undrawn,
+    // while the thread reads on (K2).
     final entries = entriesOf(
       drawnItems,
       working: working.value,
       fromStart: thread.atStart,
+      waitsForStart: thread.waitsForStart,
     );
 
     // What arrived and has opened in, so it doesn't open again when it is

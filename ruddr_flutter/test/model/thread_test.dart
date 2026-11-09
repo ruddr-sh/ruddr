@@ -833,4 +833,81 @@ void main() {
 
     expect(entries.map(shapeOf), ['run: mail words']);
   });
+
+  test(
+    'Given the agent\'s words and a call, then your message and the agent\'s reply, '
+    'when the thread is drawn waiting for a turn\'s start, '
+    'then it begins at your message.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'checking', at: at, text: 'Checking the reviews.'),
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ruddr agent ls'),
+        YourMessage(id: 'ask', at: at, text: 'Land S24 first, then S25.'),
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+      ];
+
+      final entries = entriesOf(items, waitsForStart: true);
+
+      expect(entries.map(shapeOf), ['yours: ask', 'agent: reply']);
+    },
+  );
+
+  test(
+    'Given a call and the agent\'s words, then a member\'s mail right after them and the agent\'s words in its turn, '
+    'when the thread is drawn waiting for a turn\'s start, '
+    'then it begins at the mail\'s run.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ruddr agent ls'),
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(items, waitsForStart: true);
+
+      expect(entries.map(shapeOf), ['run: mail words']);
+    },
+  );
+
+  test(
+    'Given a call, a member\'s mail after it and the agent\'s words, an Allow? that waits and your message queued, '
+    'when the thread is drawn waiting for a turn\'s start, '
+    'then only the Allow? and your queued message are drawn.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ruddr agent ls'),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+        Asked(
+          Approval(
+            id: 'push',
+            summary: 'git push origin light',
+            requestedAt: at,
+          ),
+        ),
+        YourMessage(id: 'later', at: at, text: 'And A25?', queued: true),
+      ];
+
+      final entries = entriesOf(items, waitsForStart: true);
+
+      expect(entries.map(shapeOf), ['attention: ask:push', 'yours: later']);
+    },
+  );
 }

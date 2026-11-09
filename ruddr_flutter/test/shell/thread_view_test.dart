@@ -18,6 +18,32 @@ import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/thread_pages.dart';
 
+/// A block of the agent's message whose blocks lie on four pages.
+AgentMessage _block(String id, String text) => AgentMessage(
+  id: id,
+  messageId: 'reply',
+  at: DateTime(2026, 11, 6, 14, 29),
+  text: text,
+);
+
+/// Four pages of one message of the agent's, a block on each, by their
+/// cursors: none tells its turn's start.
+final _bubbleOnFourPages = {
+  null: ThreadPage(
+    items: [_block('last', 'Last paragraph.')],
+    before: 'second',
+  ),
+  'second': ThreadPage(
+    items: [_block('third', 'Third paragraph.')],
+    before: 'third',
+  ),
+  'third': ThreadPage(
+    items: [_block('second', 'Second paragraph.')],
+    before: 'older',
+  ),
+  'older': ThreadPage(items: [_block('first', 'First paragraph.')]),
+};
+
 /// Finds [text] in the open chat's thread.
 Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
@@ -304,29 +330,39 @@ void main() {
   });
 
   testWidgets('Given an open run at an older-page boundary, '
+      'drawn as three pages brought no turn\'s start, '
       'when older calls extend that run, '
       'then its visible lines stay open and keep their positions.', (
     tester,
   ) async {
     setReducedMotion(tester);
     final chat = ChatState.search;
-    final backend = HeldThreadPages(
+    final backend = HeldCursorPages(
       chats: [chat],
-      newest: ThreadPage(
-        items: [for (var i = 4; i <= 8; i++) bash('call-$i', 'call $i')],
-        before: 'older',
-      ),
-      older: ThreadPage(
-        items: [for (var i = 1; i <= 3; i++) bash('call-$i', 'call $i')],
-      ),
+      pages: {
+        null: ThreadPage(
+          items: [for (var i = 7; i <= 8; i++) bash('call-$i', 'call $i')],
+          before: 'second',
+        ),
+        'second': ThreadPage(
+          items: [for (var i = 5; i <= 6; i++) bash('call-$i', 'call $i')],
+          before: 'third',
+        ),
+        'third': ThreadPage(items: [bash('call-4', 'call 4')], before: 'older'),
+        'older': ThreadPage(
+          items: [for (var i = 1; i <= 3; i++) bash('call-$i', 'call $i')],
+        ),
+      },
+      held: 'older',
     );
     await pumpApp(tester, backend: backend);
     await showChat(tester, chat.id);
+    await settle(tester);
     await tester.tap(inThread('call 8'));
     await tester.pump();
     final before = tester.getRect(inThread('call 6'));
 
-    backend.releaseOlder.complete();
+    backend.releaseHeld.complete();
     await deliver(tester);
 
     expect(inThread('call 6'), findsOneWidget);
@@ -359,78 +395,42 @@ void main() {
   });
 
   testWidgets('Given an agent bubble straddling an older-page boundary, '
+      'drawn as three pages brought no turn\'s start, '
       'when the earlier block loads, '
       'then the block being read stays in the same place.', (tester) async {
     setReducedMotion(tester);
     final chat = ChatState.search;
-    final at = DateTime(2026, 11, 6, 14, 29);
-    final backend = HeldThreadPages(
+    final backend = HeldCursorPages(
       chats: [chat],
-      newest: ThreadPage(
-        items: [
-          AgentMessage(
-            id: 'later',
-            messageId: 'reply',
-            at: at,
-            text: 'Last paragraph.',
-          ),
-        ],
-        before: 'older',
-      ),
-      older: ThreadPage(
-        items: [
-          AgentMessage(
-            id: 'earlier',
-            messageId: 'reply',
-            at: at,
-            text: 'First paragraph.',
-          ),
-        ],
-      ),
+      pages: _bubbleOnFourPages,
+      held: 'older',
     );
     await pumpApp(tester, backend: backend);
     await showChat(tester, chat.id);
+    await settle(tester);
     final before = tester.getRect(inThread('Last paragraph.'));
 
-    backend.releaseOlder.complete();
+    backend.releaseHeld.complete();
     await deliver(tester);
 
     expect(tester.getRect(inThread('Last paragraph.')), before);
   });
 
   testWidgets('Given an agent bubble straddling an older-page boundary, '
+      'drawn as three pages brought no turn\'s start, '
       'when the earlier block loads, '
       'then it shows at once instead of opening in.', (tester) async {
     final chat = ChatState.search;
-    final at = DateTime(2026, 11, 6, 14, 29);
-    final backend = HeldThreadPages(
+    final backend = HeldCursorPages(
       chats: [chat],
-      newest: ThreadPage(
-        items: [
-          AgentMessage(
-            id: 'later',
-            messageId: 'reply',
-            at: at,
-            text: 'Last paragraph.',
-          ),
-        ],
-        before: 'older',
-      ),
-      older: ThreadPage(
-        items: [
-          AgentMessage(
-            id: 'earlier',
-            messageId: 'reply',
-            at: at,
-            text: 'First paragraph.',
-          ),
-        ],
-      ),
+      pages: _bubbleOnFourPages,
+      held: 'older',
     );
     await pumpApp(tester, backend: backend);
     await showChat(tester, chat.id);
+    await settle(tester);
 
-    backend.releaseOlder.complete();
+    backend.releaseHeld.complete();
     await deliver(tester);
 
     expect(inThread('First paragraph.'), findsOneWidget);

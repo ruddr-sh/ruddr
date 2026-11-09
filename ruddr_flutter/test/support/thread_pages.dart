@@ -31,6 +31,22 @@ class CursorPages extends FakeBackend {
       pages[before]!;
 }
 
+/// Pages served by their opaque cursors, as [CursorPages] serves them, but
+/// for the one that ends at [held], released by the test.
+class HeldCursorPages extends FakeBackend {
+  HeldCursorPages({super.chats, required this.pages, required this.held});
+
+  final Map<String?, ThreadPage> pages;
+  final String held;
+  final releaseHeld = Completer<void>();
+
+  @override
+  Future<ThreadPage> page(ChatId chat, {String? before}) async {
+    if (before == held) await releaseHeld.future;
+    return pages[before]!;
+  }
+}
+
 /// The pages of a backend held in memory, counting the older ones read.
 class CountedPages extends FakeBackend {
   CountedPages({super.chats, super.threads, super.pageSize});
@@ -41,6 +57,20 @@ class CountedPages extends FakeBackend {
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) {
     if (before != null) older++;
+    return super.page(chat, before: before);
+  }
+}
+
+/// The pages of a backend held in memory, each coming [late] after it is
+/// asked for, as the server's do.
+class LatePages extends FakeBackend {
+  LatePages({super.chats, super.threads, super.pageSize, required this.late});
+
+  final Duration late;
+
+  @override
+  Future<ThreadPage> page(ChatId chat, {String? before}) async {
+    await Future<void>.delayed(late);
     return super.page(chat, before: before);
   }
 }
