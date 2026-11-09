@@ -11,6 +11,10 @@ import 'package:flutter/widgets.dart';
 /// (`MultiSelectableSelectionContainerDelegate.getSelectedContent`). A
 /// selection that runs on past its end ends with a line break, so that what
 /// follows starts on a line of its own.
+///
+/// A drag selects all of it that lies between where it started and where the
+/// pointer is, however far the pointer goes in one move, up or down
+/// ([_Lines.handleSelectionEdgeUpdate]).
 class SelectionLines extends StatefulWidget {
   const SelectionLines({super.key, required this.child});
 
@@ -38,6 +42,193 @@ class _Lines extends StaticSelectionContainerDelegate {
   /// How far apart, in logical pixels, two pieces of a selection are before
   /// they read as apart: less is a rounding of where they meet.
   static const _slack = 1.0;
+
+  /// Where the selection's start and end were last put, as the base class
+  /// keeps them.
+  Offset? _start;
+  Offset? _end;
+
+  /// The parts that hold the start and the end, as the base class counts
+  /// them.
+  final _holdingStart = <Selectable>{};
+  final _holdingEnd = <Selectable>{};
+
+  /// Puts the selection's [event] edge where it says. An edge put here
+  /// anew, with the other one here already, is looked for from the part
+  /// that holds the other one, toward where it goes, so that each part
+  /// between the two takes it, as Flutter 3.45 does
+  /// (flutter/flutter#184423). Flutter 3.44 looks from the first part
+  /// instead (`MultiSelectableSelectionContainerDelegate._initSelection`)
+  /// and stops at the first the edge lies before: a selection dragged up
+  /// past these lines in one move held their first alone, a message's time.
+  @override
+  SelectionResult handleSelectionEdgeUpdate(SelectionEdgeUpdateEvent event) {
+    final isEnd = event.type == SelectionEventType.endEdgeUpdate;
+    final at = isEnd ? currentSelectionEndIndex : currentSelectionStartIndex;
+    final other = isEnd ? currentSelectionStartIndex : currentSelectionEndIndex;
+    if (at != -1 || other == -1) return super.handleSelectionEdgeUpdate(event);
+    updateLastSelectionEdgeLocation(
+      globalSelectionEdgeLocation: event.globalPosition,
+      forEnd: isEnd,
+    );
+    var index = other;
+    var found = -1;
+    bool? forward;
+    SelectionResult? result;
+    while (index >= 0 && index < selectables.length && result == null) {
+      switch (dispatchSelectionEventToChild(selectables[index], event)) {
+        case SelectionResult.next when forward == false:
+          result = SelectionResult.end;
+        case SelectionResult.next:
+          forward = true;
+          found = index;
+        case SelectionResult.none:
+          found = index;
+        case SelectionResult.end:
+          found = index;
+          result = SelectionResult.end;
+        case SelectionResult.previous when index == 0:
+          found = 0;
+          result = SelectionResult.previous;
+        case SelectionResult.previous when forward ?? false:
+          result = SelectionResult.end;
+        case SelectionResult.previous:
+          forward = false;
+          found = index;
+        case SelectionResult.pending:
+          found = index;
+          result = SelectionResult.pending;
+      }
+      index += (forward ?? true) ? 1 : -1;
+    }
+    if (found == -1) return SelectionResult.none;
+    if (isEnd) {
+      currentSelectionEndIndex = found;
+    } else {
+      currentSelectionStartIndex = found;
+    }
+    _clearOutside();
+    return result ?? SelectionResult.next;
+  }
+
+  /// Clears what each part outside the selection holds of it.
+  void _clearOutside() {
+    final first = math.min(
+      currentSelectionStartIndex,
+      currentSelectionEndIndex,
+    );
+    final last = math.max(currentSelectionStartIndex, currentSelectionEndIndex);
+    for (final (index, part) in selectables.indexed) {
+      if (index < first || index > last) {
+        dispatchSelectionEventToChild(part, const ClearSelectionEvent());
+      }
+    }
+  }
+
+  /// Gives [selectable] the edge [event] moves, and, if it lacks either
+  /// edge, both, as [_takeBoth] does.
+  @override
+  SelectionResult dispatchSelectionEventToChild(
+    Selectable selectable,
+    SelectionEvent event,
+  ) {
+    if (event is SelectionEdgeUpdateEvent &&
+        _start != null &&
+        _end != null &&
+        !_holdsBoth(selectable)) {
+      return _takeBoth(selectable, event);
+    }
+    return super.dispatchSelectionEventToChild(selectable, event);
+  }
+
+  /// Gives a part that joins the selection between its edges both of them,
+  /// as [_takeBoth] does.
+  @override
+  void ensureChildUpdated(Selectable selectable) {
+    if (_start != null && _end != null && !_holdsBoth(selectable)) {
+      _takeBoth(selectable, null);
+      return;
+    }
+    super.ensureChildUpdated(selectable);
+  }
+
+  bool _holdsBoth(Selectable part) =>
+      _holdingStart.contains(part) && _holdingEnd.contains(part);
+
+  /// Gives [part] both edges afresh, the one that comes first first, with
+  /// [moved] in place of the edge it moves; and returns what [part] says of
+  /// [moved]. A part may look for the second edge it takes from its own
+  /// first part, as Flutter 3.44's text does with a code span in it, and the
+  /// parts between take that edge only when it's the later one.
+  SelectionResult _takeBoth(Selectable part, SelectionEdgeUpdateEvent? moved) {
+    final start = moved?.type == SelectionEventType.startEdgeUpdate
+        ? moved!
+        : SelectionEdgeUpdateEvent.forStart(globalPosition: _start!);
+    final end = moved?.type == SelectionEventType.endEdgeUpdate
+        ? moved!
+        : SelectionEdgeUpdateEvent.forEnd(globalPosition: _end!);
+    _clear(part);
+    var atStart = part.dispatchSelectionEvent(start);
+    var atEnd = part.dispatchSelectionEvent(end);
+    if (_runsBack(part)) {
+      _clear(part);
+      atEnd = part.dispatchSelectionEvent(end);
+      atStart = part.dispatchSelectionEvent(start);
+    }
+    didReceiveSelectionEventFor(selectable: part);
+    return identical(moved, start) ? atStart : atEnd;
+  }
+
+  void _clear(Selectable part) {
+    part.dispatchSelectionEvent(const ClearSelectionEvent());
+    clearInternalSelectionStateForSelectable(part);
+  }
+
+  /// Whether [part]'s selection runs from its end back to its start.
+  static bool _runsBack(Selectable part) {
+    final range = part.getSelection();
+    return range != null && range.endOffset < range.startOffset;
+  }
+
+  @override
+  void updateLastSelectionEdgeLocation({
+    required Offset globalSelectionEdgeLocation,
+    required bool forEnd,
+  }) {
+    super.updateLastSelectionEdgeLocation(
+      globalSelectionEdgeLocation: globalSelectionEdgeLocation,
+      forEnd: forEnd,
+    );
+    if (forEnd) {
+      _end = globalSelectionEdgeLocation;
+    } else {
+      _start = globalSelectionEdgeLocation;
+    }
+  }
+
+  @override
+  void didReceiveSelectionEventFor({
+    required Selectable selectable,
+    bool? forEnd,
+  }) {
+    super.didReceiveSelectionEventFor(selectable: selectable, forEnd: forEnd);
+    if (forEnd != false) _holdingEnd.add(selectable);
+    if (forEnd != true) _holdingStart.add(selectable);
+  }
+
+  @override
+  void clearInternalSelectionStateForSelectable(Selectable selectable) {
+    super.clearInternalSelectionStateForSelectable(selectable);
+    _holdingStart.remove(selectable);
+    _holdingEnd.remove(selectable);
+  }
+
+  @override
+  void clearInternalSelectionState() {
+    super.clearInternalSelectionState();
+    _start = null;
+    _end = null;
+  }
 
   @override
   SelectedContent? getSelectedContent() {

@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/inline_selection.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
@@ -573,13 +574,14 @@ class _CodeSpan extends MarkdownElementBuilder {
         child: GestureDetector(onTap: () => open(Uri.parse(link)), child: box),
       );
     }
+    // Its box is shorter than its line, and selected as the line is.
     return Text.rich(
       TextSpan(
         children: [
           WidgetSpan(
             alignment: PlaceholderAlignment.baseline,
             baseline: TextBaseline.alphabetic,
-            child: box,
+            child: InlineSelection(child: box),
           ),
         ],
       ),

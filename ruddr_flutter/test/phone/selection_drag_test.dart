@@ -1,0 +1,110 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+
+import '../shell/copy_test.dart' show pressCopy;
+import '../shell/selection_drag_test.dart' show sixAnswers, startOf;
+import '../shell/team_lines_test.dart' show clipboardOf;
+import '../support/app.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+
+/// Opens Search on [thread], at its end, on the phone.
+Future<void> openOnPhone(WidgetTester tester, List<ThreadItem> thread) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: FakeBackend(
+      chats: ChatState.atRest,
+      threads: {ChatState.search.id: thread},
+    ),
+  );
+  await showChat(tester, ChatState.search.id);
+}
+
+/// A touch held on [at] until it selects the word there, with frames drawn
+/// while it's held, as a screen draws them.
+Future<TestGesture> longPressAt(WidgetTester tester, Offset at) async {
+  final touch = await tester.startGesture(at);
+  await tester.pump(kPressTimeout);
+  await tester.pump(kLongPressTimeout);
+  return touch;
+}
+
+/// Where the selection's start handle takes a touch: the handle further
+/// left, of the two a touch can drag.
+Offset startHandleOf(WidgetTester tester) {
+  final handles = find.byWidgetPredicate(
+    (widget) =>
+        widget is RawGestureDetector &&
+        widget.gestures.containsKey(PanGestureRecognizer),
+  );
+  return [
+    for (final handle in handles.evaluate())
+      tester.getRect(find.byWidget(handle.widget)),
+  ].reduce((one, other) => one.left <= other.left ? one : other).center;
+}
+
+void main() {
+  group('Given Search open at the end of six answers on the phone,', () {
+    testWidgets(
+      'when you long-press the sixth\'s first word, drag on to the start of the fourth\'s words in one move before lifting, and copy, '
+      'then the clipboard holds the fourth\'s words, the fifth under its time and the sixth\'s time and first word.',
+      (tester) async {
+        await openOnPhone(tester, sixAnswers);
+        final copied = clipboardOf(tester);
+
+        final touch = await longPressAt(
+          tester,
+          startOf(tester, 'Committed on') + const Offset(8, 0),
+        );
+        await touch.moveTo(startOf(tester, 'The last search'));
+        await tester.pump();
+        await touch.up();
+        await tester.pump();
+        await pressCopy(tester);
+
+        expect(copied, [
+          'The last search stays until you clear it.\n'
+              '12:05\n'
+              'Rows are 8 px apart now, as the chat list rows are.\n'
+              '12:06\n'
+              'Committed',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when you long-press the sixth\'s first word, drag its start handle to the start of the fourth\'s words in one move, and copy, '
+      'then the clipboard holds the fourth\'s words, the fifth under its time and the sixth\'s time and first word.',
+      (tester) async {
+        await openOnPhone(tester, sixAnswers);
+        final copied = clipboardOf(tester);
+
+        final press = await longPressAt(
+          tester,
+          startOf(tester, 'Committed on') + const Offset(8, 0),
+        );
+        await press.up();
+        await settle(tester);
+        final touch = await tester.startGesture(startHandleOf(tester));
+        await touch.moveTo(startOf(tester, 'The last search'));
+        await tester.pump();
+        await touch.up();
+        await tester.pump();
+        await pressCopy(tester);
+
+        expect(copied, [
+          'The last search stays until you clear it.\n'
+              '12:05\n'
+              'Rows are 8 px apart now, as the chat list rows are.\n'
+              '12:06\n'
+              'Committed',
+        ]);
+      },
+    );
+  });
+}
