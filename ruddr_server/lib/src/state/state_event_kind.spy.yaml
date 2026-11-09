@@ -1,0 +1,10 @@
+### What a state event tells.
+enum: StateEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - gone
+  - seen
+  - unknown

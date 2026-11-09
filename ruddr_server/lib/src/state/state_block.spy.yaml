@@ -1,0 +1,31 @@
+### A block of a chat's state, its pointer row (quiet.md, The state; SPEC
+### §6). The block is its folder in the server's data directory, which holds
+### its versions; this row points at it, and follows it, never ahead of it.
+### A dropped block's row goes, then its folder, the next morning.
+class: StateBlock
+table: state_block
+fields:
+  ### The chat whose agent writes it.
+  chatId: int
+  ### Its id in its chat: `now`, the headline, or lowercase letters, digits
+  ### and -, as `s24`.
+  block: String
+  ### Its title, set on its first write and by a later one's --title; null
+  ### for `now`.
+  title: String?
+  ### The members on it, as its latest version names them: none for `now`.
+  members: List<StateMember>
+  ### Its latest version's number: `v<N>.md` in its folder, 1 as first
+  ### written, one more each write.
+  latestVersion: int
+  ### When its latest version was written, in UTC.
+  changedAt: DateTime
+  ### When it was dropped, in UTC: its drop is its latest version. Null
+  ### while it's open.
+  droppedAt: DateTime?
+  ### Its folder, from the data directory: `state/<project>/<chat>/<block>`.
+  folder: String
+indexes:
+  state_block_idx:
+    fields: chatId, block
+    unique: true

@@ -22,6 +22,15 @@
 //   ruddr decision watch
 //   ruddr decision reply <id> <note> <<'MD'
 //
+// It also takes the state's calls (quiet.md, The CLI), which the usage and
+// the agents' skill teach once the app shows the state, with the quiet
+// skill, in one launch (SPEC §8.6):
+//
+//   ruddr state set now <<'MD'
+//   ruddr state set <id> [--title <title>] [--who <name>…] <<'MD'
+//   ruddr state drop <id> '<last line>'
+//   ruddr state show
+//
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
 // each agent it starts. The server is RUDDR_SERVER, else
 // http://localhost:8740/.
@@ -210,6 +219,20 @@ Future<int> ruddr(
         stdout.writeln(
           await client.decisions.reply(token, id, note, await _piped(input)),
         );
+      case _SetState(:final block, :final title, :final who):
+        stdout.writeln(
+          await client.state.setBlock(
+            token,
+            block,
+            title,
+            who,
+            await _piped(input),
+          ),
+        );
+      case _DropState(:final block, :final line):
+        stdout.writeln(await client.state.drop(token, block, line));
+      case _ShowState():
+        stdout.writeln(await client.state.show(token));
     }
     return 0;
   } on AgentException catch (error) {
@@ -263,6 +286,13 @@ sealed class _Call {
       _Link(id, commits),
     ['decision', 'watch'] => const _WatchNotes(),
     ['decision', 'reply', final id, final note] => _Reply(id, note),
+    ['state', 'set', final block, ...final flags] => _SetState.parse(
+      block,
+      flags,
+    ),
+    ['state', 'drop', final block, ...final words] when words.isNotEmpty =>
+      _DropState(block, words.join(' ')),
+    ['state', 'show'] => const _ShowState(),
     _ => null,
   };
 }
@@ -428,4 +458,46 @@ final class _Reply extends _Call {
 
   final String id;
   final String note;
+}
+
+final class _SetState extends _Call {
+  const _SetState(this.block, {this.title, this.who});
+
+  final String block;
+  final String? title;
+
+  /// The names of --who, none to clear them; null without it.
+  final List<String>? who;
+
+  /// The call of [flags], or null for a flag that's unknown, given twice
+  /// or missing its value. --who takes the names up to the next flag.
+  static _SetState? parse(String block, List<String> flags) {
+    String? title;
+    List<String>? who;
+    for (var i = 0; i < flags.length; i++) {
+      switch (flags[i]) {
+        case '--title' when title == null && i + 1 < flags.length:
+          title = flags[++i];
+        case '--who' when who == null:
+          who = [];
+          while (i + 1 < flags.length && !flags[i + 1].startsWith('--')) {
+            who.add(flags[++i]);
+          }
+        default:
+          return null;
+      }
+    }
+    return _SetState(block, title: title, who: who);
+  }
+}
+
+final class _DropState extends _Call {
+  const _DropState(this.block, this.line);
+
+  final String block;
+  final String line;
+}
+
+final class _ShowState extends _Call {
+  const _ShowState();
 }

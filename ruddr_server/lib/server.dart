@@ -23,6 +23,7 @@ import 'src/hc/socket_path.dart';
 import 'src/loopback.dart';
 import 'src/roles/roles.dart';
 import 'src/services.dart';
+import 'src/state/state_service.dart';
 import 'src/team/team_service.dart';
 import 'src/transcripts/transcript_service.dart';
 
@@ -94,6 +95,13 @@ Future<Serverpod> run(List<String> args) async {
     team: team,
     agents: agents,
     log: (message) => stderr.writeln('decisions: $message'),
+  );
+  // Beside the decisions.
+  final state = RuddrServices.state = StateService(
+    directory: pod.serverDirectory.path,
+    withSession: withSession,
+    team: team,
+    log: (message) => stderr.writeln('state: $message'),
   );
   final compactions = CompactionLog(withSession: withSession);
   final transcripts = RuddrServices.transcripts = TranscriptService(
@@ -171,6 +179,7 @@ Future<Serverpod> run(List<String> args) async {
   // Before the chats load: one from before projects gets its own then.
   await projects.start();
   await decisions.start();
+  await state.start();
   await agents.start();
   chatList.start();
   compactor.start();

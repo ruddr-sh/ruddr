@@ -1,0 +1,7 @@
+### A member on a block of the state (quiet.md, One under the header at a
+### time): its name in the writer's team, as `--who` named it, and the chat
+### that name was when the block was written, whose avatar it shows.
+class: StateMember
+fields:
+  name: String
+  chatId: int

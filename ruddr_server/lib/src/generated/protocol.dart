@@ -72,6 +72,13 @@ import 'projects/project.dart' as _il77500d;
 import 'projects/project_palette.dart' as _iwd98cku;
 import 'projects/project_view.dart' as _i9095ikn;
 import 'roles/agent_role.dart' as _i06nx1t9;
+import 'state/state_block.dart' as _inzkjam3;
+import 'state/state_block_view.dart' as _ifyec8zy;
+import 'state/state_event.dart' as _i9qqlyrr;
+import 'state/state_event_kind.dart' as _iupfs36u;
+import 'state/state_line.dart' as _ia1gwqkw;
+import 'state/state_member.dart' as _ikcg568c;
+import 'state/state_seen.dart' as _irrpryll;
 import 'team/team_member.dart' as _i6x84fa7;
 import 'team/team_member_view.dart' as _iz3ib3zs;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
@@ -129,6 +136,13 @@ export 'projects/project.dart';
 export 'projects/project_palette.dart';
 export 'projects/project_view.dart';
 export 'roles/agent_role.dart';
+export 'state/state_block.dart';
+export 'state/state_block_view.dart';
+export 'state/state_event.dart';
+export 'state/state_event_kind.dart';
+export 'state/state_line.dart';
+export 'state/state_member.dart';
+export 'state/state_seen.dart';
 export 'team/team_member.dart';
 export 'team/team_member_view.dart';
 export 'transcripts/chat_item.dart';
@@ -200,6 +214,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iwd98cku.ProjectPalette>,
           _is.getType<_i9095ikn.ProjectView>,
           _is.getType<_i06nx1t9.AgentRole>,
+          _is.getType<_inzkjam3.StateBlock>,
+          _is.getType<_ifyec8zy.StateBlockView>,
+          _is.getType<_i9qqlyrr.StateEvent>,
+          _is.getType<_iupfs36u.StateEventKind>,
+          _is.getType<_ia1gwqkw.StateLine>,
+          _is.getType<_ikcg568c.StateMember>,
+          _is.getType<_irrpryll.StateSeen>,
           _is.getType<_i6x84fa7.TeamMember>,
           _is.getType<_iz3ib3zs.TeamMemberView>,
           _is.getType<_i9o1x8ky.ChatItem>,
@@ -257,6 +278,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iwd98cku.ProjectPalette?>,
           _is.getType<_i9095ikn.ProjectView?>,
           _is.getType<_i06nx1t9.AgentRole?>,
+          _is.getType<_inzkjam3.StateBlock?>,
+          _is.getType<_ifyec8zy.StateBlockView?>,
+          _is.getType<_i9qqlyrr.StateEvent?>,
+          _is.getType<_iupfs36u.StateEventKind?>,
+          _is.getType<_ia1gwqkw.StateLine?>,
+          _is.getType<_ikcg568c.StateMember?>,
+          _is.getType<_irrpryll.StateSeen?>,
           _is.getType<_i6x84fa7.TeamMember?>,
           _is.getType<_iz3ib3zs.TeamMemberView?>,
           _is.getType<_i9o1x8ky.ChatItem?>,
@@ -287,11 +315,16 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i2g96knl.DecisionCommit>?>,
           _is.getType<List<_iir6lv4h.DecisionEntry>>,
           _is.getType<List<_iir6lv4h.DecisionEntry>?>,
+          _is.getType<List<_ikcg568c.StateMember>>,
+          _is.getType<List<_ia1gwqkw.StateLine>>,
+          _is.getType<List<_ifyec8zy.StateBlockView>>,
+          _is.getType<List<_ifyec8zy.StateBlockView>?>,
           _is.getType<List<_ik125d1d.AgentSession>>,
           _is.getType<List<String>>,
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
           _is.getType<List<_inchexlm.AgentRole>>,
+          _is.getType<List<String>?>,
           _is.getType<List<_iraysovv.TeamMemberView>>,
         ],
         modules: const [_isp.Protocol.new],
@@ -346,6 +379,13 @@ class Protocol extends _is.DatabaseSerializationManager
           'ProjectPalette',
           'ProjectView',
           'AgentRole',
+          'StateBlock',
+          'StateBlockView',
+          'StateEvent',
+          'StateEventKind',
+          'StateLine',
+          'StateMember',
+          'StateSeen',
           'TeamMember',
           'TeamMemberView',
           'ChatItem',
@@ -1146,6 +1186,134 @@ class Protocol extends _is.DatabaseSerializationManager
       ],
       managed: true,
     ),
+    _isp.TableDefinition(
+      name: 'state_block',
+      dartName: 'StateBlock',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'block',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'title',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'members',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<protocol:StateMember>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'latestVersion',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'changedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'droppedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'folder',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'state_block_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'block',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'state_seen',
+      dartName: 'StateSeen',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'seenAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'state_seen_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
     ..._isp.Protocol.targetTableDefinitions,
   ];
 
@@ -1322,6 +1490,27 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _i06nx1t9.AgentRole) {
       return _i06nx1t9.AgentRole.fromJson(data) as T;
+    }
+    if (t == _inzkjam3.StateBlock) {
+      return _inzkjam3.StateBlock.fromJson(data) as T;
+    }
+    if (t == _ifyec8zy.StateBlockView) {
+      return _ifyec8zy.StateBlockView.fromJson(data) as T;
+    }
+    if (t == _i9qqlyrr.StateEvent) {
+      return _i9qqlyrr.StateEvent.fromJson(data) as T;
+    }
+    if (t == _iupfs36u.StateEventKind) {
+      return _iupfs36u.StateEventKind.fromJson(data) as T;
+    }
+    if (t == _ia1gwqkw.StateLine) {
+      return _ia1gwqkw.StateLine.fromJson(data) as T;
+    }
+    if (t == _ikcg568c.StateMember) {
+      return _ikcg568c.StateMember.fromJson(data) as T;
+    }
+    if (t == _irrpryll.StateSeen) {
+      return _irrpryll.StateSeen.fromJson(data) as T;
     }
     if (t == _i6x84fa7.TeamMember) {
       return _i6x84fa7.TeamMember.fromJson(data) as T;
@@ -1520,6 +1709,29 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i06nx1t9.AgentRole?>()) {
       return (data != null ? _i06nx1t9.AgentRole.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_inzkjam3.StateBlock?>()) {
+      return (data != null ? _inzkjam3.StateBlock.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ifyec8zy.StateBlockView?>()) {
+      return (data != null ? _ifyec8zy.StateBlockView.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i9qqlyrr.StateEvent?>()) {
+      return (data != null ? _i9qqlyrr.StateEvent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iupfs36u.StateEventKind?>()) {
+      return (data != null ? _iupfs36u.StateEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ia1gwqkw.StateLine?>()) {
+      return (data != null ? _ia1gwqkw.StateLine.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ikcg568c.StateMember?>()) {
+      return (data != null ? _ikcg568c.StateMember.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_irrpryll.StateSeen?>()) {
+      return (data != null ? _irrpryll.StateSeen.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i6x84fa7.TeamMember?>()) {
       return (data != null ? _i6x84fa7.TeamMember.fromJson(data) : null) as T;
     }
@@ -1699,6 +1911,32 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_ikcg568c.StateMember>) {
+      return (data as List)
+              .map((e) => deserialize<_ikcg568c.StateMember>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ia1gwqkw.StateLine>) {
+      return (data as List)
+              .map((e) => deserialize<_ia1gwqkw.StateLine>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ifyec8zy.StateBlockView>) {
+      return (data as List)
+              .map((e) => deserialize<_ifyec8zy.StateBlockView>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_ifyec8zy.StateBlockView>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ifyec8zy.StateBlockView>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ik125d1d.AgentSession>) {
       return (data as List)
               .map((e) => deserialize<_ik125d1d.AgentSession>(e))
@@ -1724,6 +1962,12 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data as List)
               .map((e) => deserialize<_inchexlm.AgentRole>(e))
               .toList()
+          as T;
+    }
+    if (t == _is.getType<List<String>?>()) {
+      return (data != null
+              ? (data as List).map((e) => deserialize<String>(e)).toList()
+              : null)
           as T;
     }
     if (t == List<_iraysovv.TeamMemberView>) {
@@ -1797,6 +2041,13 @@ class Protocol extends _is.DatabaseSerializationManager
       _iwd98cku.ProjectPalette => 'ProjectPalette',
       _i9095ikn.ProjectView => 'ProjectView',
       _i06nx1t9.AgentRole => 'AgentRole',
+      _inzkjam3.StateBlock => 'StateBlock',
+      _ifyec8zy.StateBlockView => 'StateBlockView',
+      _i9qqlyrr.StateEvent => 'StateEvent',
+      _iupfs36u.StateEventKind => 'StateEventKind',
+      _ia1gwqkw.StateLine => 'StateLine',
+      _ikcg568c.StateMember => 'StateMember',
+      _irrpryll.StateSeen => 'StateSeen',
       _i6x84fa7.TeamMember => 'TeamMember',
       _iz3ib3zs.TeamMemberView => 'TeamMemberView',
       _i9o1x8ky.ChatItem => 'ChatItem',
@@ -1918,6 +2169,20 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ProjectView';
       case _i06nx1t9.AgentRole():
         return 'AgentRole';
+      case _inzkjam3.StateBlock():
+        return 'StateBlock';
+      case _ifyec8zy.StateBlockView():
+        return 'StateBlockView';
+      case _i9qqlyrr.StateEvent():
+        return 'StateEvent';
+      case _iupfs36u.StateEventKind():
+        return 'StateEventKind';
+      case _ia1gwqkw.StateLine():
+        return 'StateLine';
+      case _ikcg568c.StateMember():
+        return 'StateMember';
+      case _irrpryll.StateSeen():
+        return 'StateSeen';
       case _i6x84fa7.TeamMember():
         return 'TeamMember';
       case _iz3ib3zs.TeamMemberView():
@@ -2096,6 +2361,27 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'AgentRole') {
       return deserialize<_i06nx1t9.AgentRole>(data['data']);
     }
+    if (dataClassName == 'StateBlock') {
+      return deserialize<_inzkjam3.StateBlock>(data['data']);
+    }
+    if (dataClassName == 'StateBlockView') {
+      return deserialize<_ifyec8zy.StateBlockView>(data['data']);
+    }
+    if (dataClassName == 'StateEvent') {
+      return deserialize<_i9qqlyrr.StateEvent>(data['data']);
+    }
+    if (dataClassName == 'StateEventKind') {
+      return deserialize<_iupfs36u.StateEventKind>(data['data']);
+    }
+    if (dataClassName == 'StateLine') {
+      return deserialize<_ia1gwqkw.StateLine>(data['data']);
+    }
+    if (dataClassName == 'StateMember') {
+      return deserialize<_ikcg568c.StateMember>(data['data']);
+    }
+    if (dataClassName == 'StateSeen') {
+      return deserialize<_irrpryll.StateSeen>(data['data']);
+    }
     if (dataClassName == 'TeamMember') {
       return deserialize<_i6x84fa7.TeamMember>(data['data']);
     }
@@ -2149,6 +2435,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iiahb00e.Note.t;
       case _il77500d.Project:
         return _il77500d.Project.t;
+      case _inzkjam3.StateBlock:
+        return _inzkjam3.StateBlock.t;
+      case _irrpryll.StateSeen:
+        return _irrpryll.StateSeen.t;
       case _i6c78sgh.ChatTranscript:
         return _i6c78sgh.ChatTranscript.t;
     }

@@ -49,6 +49,12 @@ projects:
   - list:
 roles:
   - list:
+state:
+  - setBlock:
+  - drop:
+  - show:
+  - watch:
+  - seen:
 team:
   - start:
   - send:

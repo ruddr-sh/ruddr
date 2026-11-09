@@ -1,0 +1,12 @@
+### When you last looked at a chat's state (quiet.md, Since you looked): the
+### time of the newest version the app showed you, as its stream gave it,
+### one row per chat for every device. It never moves back.
+class: StateSeen
+table: state_seen
+fields:
+  chatId: int
+  seenAt: DateTime
+indexes:
+  state_seen_chat_idx:
+    fields: chatId
+    unique: true

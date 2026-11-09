@@ -1,0 +1,9 @@
+### A line on a block's timeline (quiet.md, A block is its title over a
+### timeline): the first line of one of its versions.
+class: StateLine
+fields:
+  ### The version it's the first line of.
+  version: int
+  text: String
+  ### When that version was written, in UTC.
+  at: DateTime

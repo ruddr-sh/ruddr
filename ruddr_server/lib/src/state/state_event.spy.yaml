@@ -1,0 +1,15 @@
+### A chat's state's stream's one envelope (SPEC §12.1; state.watch): a
+### snapshot of its blocks and of when you last looked, then each change.
+class: StateEvent
+fields:
+  kind: StateEventKind
+  ### snapshot: the chat's blocks, in the order each was first written.
+  blocks: List<StateBlockView>?
+  ### changed: the block as it is now, a new one included.
+  block: StateBlockView?
+  ### gone: the id of the block that went, the morning after its drop.
+  gone: String?
+  ### snapshot and seen: the time of the newest version you were shown
+  ### (state.seen), in UTC; null for none, when every block counts as
+  ### changed.
+  seenAt: DateTime?

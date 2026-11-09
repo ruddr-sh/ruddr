@@ -255,6 +255,12 @@ final class TeamService {
     return (chat: chat, agent: agent);
   }
 
+  /// The chat of [caller]'s team named [name], as `agent send` finds it,
+  /// for another verb of the agents' CLI, such as `ruddr state set --who`.
+  /// Throws [AgentException] `notFound` for a name no one in the team has,
+  /// `invalid` for the caller's own.
+  Chat chatNamed(Chat caller, String name) => _resolve(caller, name);
+
   /// The chat of [caller]'s team named [name]: its coordinator for
   /// `coordinator`, else its member or sibling, the newest of that name.
   Chat _resolve(Chat caller, String name) {

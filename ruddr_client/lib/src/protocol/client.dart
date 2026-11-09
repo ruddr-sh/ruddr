@@ -41,6 +41,7 @@ import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
+import 'package:ruddr_client/src/protocol/state/state_event.dart' as _ieslcmdk;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
 import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
@@ -706,6 +707,93 @@ class EndpointRoles extends _isc.EndpointRef {
       );
 }
 
+/// The chats' state (quiet.md, The state; SPEC §20): the agents' CLI sets
+/// and drops its blocks and reads it back, each call carrying the calling
+/// agent's token, from its RUDDR_TOKEN, and acting in that chat; the app
+/// follows a chat's state and marks what it showed you. Errors are
+/// [AgentException]s; a token of no live chat is `unauthorized`.
+/// {@category Endpoint}
+class EndpointState extends _isc.EndpointRef {
+  EndpointState(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'state';
+
+  /// `ruddr state set`: a new version of the caller's block [block] from
+  /// [markdown], its first line the block's new line; a first write names
+  /// its [title], and [who] replaces the members on it. Returns the CLI's
+  /// line, as `s24 · v5`.
+  _ida.Future<String> setBlock(
+    String token,
+    String block,
+    String? title,
+    List<String>? who,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'state',
+    'setBlock',
+    {
+      'token': token,
+      'block': block,
+      'title': title,
+      'who': who,
+      'markdown': markdown,
+    },
+  );
+
+  /// `ruddr state drop`: drops the caller's block [block] with its last
+  /// [line], under Done today until the next morning. Returns the CLI's
+  /// line, as `s24 · dropped`.
+  _ida.Future<String> drop(
+    String token,
+    String block,
+    String line,
+  ) => caller.callServerEndpoint<String>(
+    'state',
+    'drop',
+    {
+      'token': token,
+      'block': block,
+      'line': line,
+    },
+  );
+
+  /// `ruddr state show`: the caller's chat's state, printed back.
+  _ida.Future<String> show(String token) => caller.callServerEndpoint<String>(
+    'state',
+    'show',
+    {'token': token},
+  );
+
+  /// Chat [chatId]'s state: a snapshot of its blocks and of when you last
+  /// looked, then each block changed, each one gone and each move of the
+  /// mark.
+  _ida.Stream<_ieslcmdk.StateEvent> watch(int chatId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ieslcmdk.StateEvent>,
+        _ieslcmdk.StateEvent
+      >(
+        'state',
+        'watch',
+        {'chatId': chatId},
+        {},
+      );
+
+  /// Marks chat [chatId]'s state seen up to [at], the time of the newest
+  /// version the app showed you, as [watch] gave it; never moved back.
+  _ida.Future<void> seen(
+    int chatId,
+    DateTime at,
+  ) => caller.callServerEndpoint<void>(
+    'state',
+    'seen',
+    {
+      'chatId': chatId,
+      'at': at,
+    },
+  );
+}
+
 /// The agents' CLI, `ruddr agent` and `ruddr worktree` (SPEC §20): each
 /// call carries the calling agent's token, from its RUDDR_TOKEN, and acts
 /// in that chat's team. Errors are [AgentException]s; a token of no live
@@ -825,6 +913,7 @@ class Client extends _isc.ServerpodClientShared {
     notes = EndpointNotes(this);
     projects = EndpointProjects(this);
     roles = EndpointRoles(this);
+    state = EndpointState(this);
     team = EndpointTeam(this);
   }
 
@@ -844,6 +933,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointRoles roles;
 
+  late final EndpointState state;
+
   late final EndpointTeam team;
 
   @override
@@ -856,6 +947,7 @@ class Client extends _isc.ServerpodClientShared {
     'notes': notes,
     'projects': projects,
     'roles': roles,
+    'state': state,
     'team': team,
   };
 

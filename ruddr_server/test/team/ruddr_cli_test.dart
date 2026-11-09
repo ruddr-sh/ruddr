@@ -735,6 +735,149 @@ void main() {
     },
   );
 
+  group('Given a chat the server launched, and the token its agent got,', () {
+    late String token;
+
+    setUpAll(() async {
+      token = await launchedToken();
+    });
+
+    test(
+      'when its agent sets s24 titled "S24 · Pause one agent" from "Through the gate, in review", '
+      'then it prints "s24 · v1", and exits 0.',
+      () async {
+        final set = await ruddr(
+          ['state', 'set', 's24', '--title', 'S24 · Pause one agent'],
+          token: token,
+          input: 'Through the gate, in review\n',
+        );
+
+        expect((set.stdout, set.exitCode), ('s24 · v1\n', 0));
+      },
+    );
+
+    test(
+      'when its agent sets s25 with --who parser, a name none in its team has, before its --title, '
+      'then it prints the refusal, and exits 1.',
+      () async {
+        final set = await ruddr(
+          [
+            'state',
+            'set',
+            's25',
+            '--who',
+            'parser',
+            '--title',
+            'S25 · Projects and notes',
+          ],
+          token: token,
+          input: 'Approved · lands after S24\n',
+        );
+
+        expect(
+          (set.stdout, set.exitCode),
+          ('refused: no parser in your team\n', 1),
+        );
+      },
+    );
+
+    test(
+      'when its agent sets s24 with --title and no title after it, '
+      'then it prints its usage, and exits 2.',
+      () async {
+        final set = await ruddr(
+          ['state', 'set', 's24', '--title'],
+          token: token,
+          input: 'Through the gate, in review\n',
+        );
+
+        expect(
+          (set.exitCode, (set.stderr as String).startsWith('Usage:')),
+          (2, true),
+        );
+      },
+    );
+  });
+
+  group(
+    'Given a chat the server launched whose agent set s24, "S24 · Pause one agent", with a detail, then its headline,',
+    () {
+      late String token;
+
+      setUpAll(() async {
+        token = await launchedToken();
+        await ruddr(
+          ['state', 'set', 's24', '--title', 'S24 · Pause one agent'],
+          token: token,
+          input: 'Through the gate, in review\nThe server-reviewer has it.\n',
+        );
+        await ruddr(
+          ['state', 'set', 'now'],
+          token: token,
+          input: 'Landing round 2\n',
+        );
+      });
+
+      test(
+        'when its agent shows its state, '
+        'then it prints the headline, then s24 with its line and detail, and exits 0.',
+        () async {
+          final shown = await ruddr(['state', 'show'], token: token);
+
+          expect(
+            (shown.stdout, shown.exitCode),
+            (
+              'now · Landing round 2\n'
+                  's24 · S24 · Pause one agent · Through the gate, in review\n'
+                  'The server-reviewer has it.\n',
+              0,
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat the server launched whose agent set s23, "S23 and A23",',
+    () {
+      late String token;
+
+      setUpAll(() async {
+        token = await launchedToken();
+        await ruddr(
+          ['state', 'set', 's23', '--title', 'S23 and A23'],
+          token: token,
+          input: 'Through the gate, in review\n',
+        );
+      });
+
+      test(
+        'when its agent drops s23 with "S23 and A23 · landed as a7e19eb", unquoted, '
+        'then it prints "s23 · dropped", and exits 0.',
+        () async {
+          final dropped = await ruddr([
+            'state',
+            'drop',
+            's23',
+            'S23',
+            'and',
+            'A23',
+            '·',
+            'landed',
+            'as',
+            'a7e19eb',
+          ], token: token);
+
+          expect(
+            (dropped.stdout, dropped.exitCode),
+            ('s23 · dropped\n', 0),
+          );
+        },
+      );
+    },
+  );
+
   test(
     'Given a command line the CLI has no verb for, '
     'when it is called, '

@@ -1,0 +1,17 @@
+### A block of a chat's state as the app shows it (quiet.md, The state):
+### its title over its lines, the members on it, and when it last changed
+### or was dropped.
+class: StateBlockView
+fields:
+  ### Its id in its chat: `now`, the headline, or as `s24`.
+  block: String
+  ### Null for `now`.
+  title: String?
+  members: List<StateMember>
+  ### Its lines, the newest first, up to the version its row points at.
+  lines: List<StateLine>
+  ### When its latest version was written, in UTC.
+  changedAt: DateTime
+  ### When it was dropped, in UTC, under Done today until it goes; null
+  ### while it's open.
+  droppedAt: DateTime?
