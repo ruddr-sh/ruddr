@@ -21,6 +21,7 @@ sealed class GlyphMark {
     this.cap = StrokeCap.butt,
     this.join = StrokeJoin.miter,
     this.ground = false,
+    this.accent = false,
   });
 
   /// The stroke's width, or null to fill.
@@ -28,16 +29,26 @@ sealed class GlyphMark {
   final StrokeCap cap;
   final StrokeJoin join;
 
-  /// Whether it is painted in the ground's colour, as the dots of the app's
-  /// mark are, rather than in the glyph's.
+  /// Whether it is painted in the ground's colour, as the r of the app's mark
+  /// is, rather than in the glyph's.
   final bool ground;
+
+  /// Whether it is painted in the accent's colour, as the dot of the app's
+  /// mark is: the colour [Glyph.accent] gives, or the ground's.
+  final bool accent;
 
   Path get path;
 }
 
 /// An SVG path, from its `d` attribute.
 final class PathMark extends GlyphMark {
-  const PathMark(this.data, {super.stroke, super.cap, super.join});
+  const PathMark(
+    this.data, {
+    super.stroke,
+    super.cap,
+    super.join,
+    super.ground,
+  });
 
   final String data;
 
@@ -75,7 +86,14 @@ final class RectMark extends GlyphMark {
 
 /// An SVG `<circle>`.
 final class CircleMark extends GlyphMark {
-  const CircleMark(this.cx, this.cy, this.r, {super.stroke, super.ground});
+  const CircleMark(
+    this.cx,
+    this.cy,
+    this.r, {
+    super.stroke,
+    super.ground,
+    super.accent,
+  });
 
   final double cx, cy, r;
 
@@ -86,12 +104,19 @@ final class CircleMark extends GlyphMark {
 
 /// The shell page's icons, as its `<symbol>`s draw them.
 abstract final class Glyphs {
-  /// The app's mark (`#i-mark`): three dots in a rounded square.
+  /// The app's mark (`#i-mark`): Ruddr's r in a rounded square, its arm
+  /// ending in a dot. The dot takes the colour of the r, and the accent while
+  /// something waits on you (brand.md). Drawn for 16 px: the stem stands on
+  /// whole pixels.
   static const mark = GlyphData([
     RectMark(1, 1, 14, 14, radius: 4),
-    CircleMark(5.3, 10.3, 1.7, ground: true),
-    CircleMark(10.7, 10.3, 1.7, ground: true),
-    CircleMark(8, 5.5, 1.7, ground: true),
+    PathMark(
+      'M5 12V8.4C5 6.3 6.3 5 8.4 5H9',
+      stroke: 2,
+      cap: StrokeCap.round,
+      ground: true,
+    ),
+    CircleMark(10.6, 5, 1.85, accent: true),
   ]);
 
   /// `#i-min`.
@@ -284,7 +309,14 @@ abstract final class Glyphs {
 /// Draws [data] at [size], in [color] or, as CSS's `currentColor`, in the
 /// colour of the text around it.
 class Glyph extends StatelessWidget {
-  const Glyph(this.data, {super.key, this.size = 16, this.color, this.ground});
+  const Glyph(
+    this.data, {
+    super.key,
+    this.size = 16,
+    this.color,
+    this.ground,
+    this.accent,
+  });
 
   final GlyphData data;
   final double size;
@@ -293,25 +325,33 @@ class Glyph extends StatelessWidget {
   /// The colour of the marks painted in the ground's colour.
   final Color? ground;
 
+  /// The colour of the marks painted in the accent's colour, or the ground's
+  /// when none is given.
+  final Color? accent;
+
   @override
   Widget build(BuildContext context) {
     final color =
         this.color ??
         DefaultTextStyle.of(context).style.color ??
         Palette.of(context).ink;
+    final ground = this.ground ?? color;
     return SizedBox.square(
       dimension: size,
-      child: CustomPaint(painter: _GlyphPainter(data, color, ground ?? color)),
+      child: CustomPaint(
+        painter: _GlyphPainter(data, color, ground, accent ?? ground),
+      ),
     );
   }
 }
 
 class _GlyphPainter extends CustomPainter {
-  _GlyphPainter(this.data, this.color, this.ground);
+  _GlyphPainter(this.data, this.color, this.ground, this.accent);
 
   final GlyphData data;
   final Color color;
   final Color ground;
+  final Color accent;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -319,7 +359,11 @@ class _GlyphPainter extends CustomPainter {
     for (final mark in data.marks) {
       final stroke = mark.stroke;
       final paint = Paint()
-        ..color = mark.ground ? ground : color
+        ..color = switch (mark) {
+          GlyphMark(accent: true) => accent,
+          GlyphMark(ground: true) => ground,
+          _ => color,
+        }
         ..style = stroke == null ? PaintingStyle.fill : PaintingStyle.stroke
         ..strokeWidth = stroke ?? 0
         ..strokeCap = mark.cap
@@ -330,7 +374,10 @@ class _GlyphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GlyphPainter old) =>
-      old.data != data || old.color != color || old.ground != ground;
+      old.data != data ||
+      old.color != color ||
+      old.ground != ground ||
+      old.accent != accent;
 }
 
 class _PathBuilder implements PathProxy {
