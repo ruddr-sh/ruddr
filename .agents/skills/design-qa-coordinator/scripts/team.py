@@ -163,6 +163,35 @@ def terminal(address):
     return json.loads(result.stdout)
 
 
+def chat_of(address):
+    """The app's chat whose agent runs in the terminal at [address], from its
+    labels, or None: the coordinator's mail follows its chat when the app
+    relaunches it in a new terminal (SPEC §8.6)."""
+    labels = (terminal(address) or {}).get('labels') or {}
+    return labels.get('ruddr.chat') or labels.get('command.chat')
+
+
+def coordinator_now(roster):
+    """The coordinator's terminal: the roster's while it lives, else the live
+    one of its chat, which the roster then keeps."""
+    coordinator = roster.get('coordinator')
+    if coordinator and terminal(coordinator):
+        return coordinator
+    chat = roster.get('coordinator_chat')
+    if not chat:
+        return coordinator
+    found = hc('ls', '--json', '--label', f'ruddr.chat={chat}', check=False)
+    try:
+        live = json.loads(found.stdout or '{}').get('terminals') or []
+    except ValueError:
+        live = []
+    if not live:
+        return coordinator
+    roster['coordinator'] = live[0]['address']
+    save(roster)
+    return roster['coordinator']
+
+
 def status_of(record):
     status = (record or {}).get('status') or {}
     return status.get('state'), status.get('msg')
@@ -233,6 +262,7 @@ def start(role, agent, message):
 
     name_tab(launched['address'], role)
     roster['coordinator'] = coordinator
+    roster['coordinator_chat'] = chat_of(coordinator)
     roster['members'][role] = {
         'address': launched['address'],
         'agent': agent,
@@ -314,7 +344,7 @@ def mail(role):
     if len(lines) > MAIL_MAX_LINES:
         fail(f'keep the mail to {MAIL_MAX_LINES - 1} lines after the first')
     roster = load()
-    coordinator = roster.get('coordinator')
+    coordinator = coordinator_now(roster)
     if not coordinator:
         print('no coordinator on the roster; your mail stays in the file')
         return
@@ -389,10 +419,13 @@ def await_mail(minutes):
     deadline = time.time() + minutes * 60
     here = os.environ.get('HC_TERMINAL_ID')
     roster = load()
-    if here and roster.get('coordinator') != here:
+    if here and (roster.get('coordinator') != here
+                 or roster.get('coordinator_chat') != chat_of(here)):
         # The coordinator moved to another terminal, such as a chat of the
-        # app's: the members' mail lines reach it there from now on.
+        # app's: the members' mail lines reach it there from now on, and
+        # follow its chat when the app relaunches it.
         roster['coordinator'] = here
+        roster['coordinator_chat'] = chat_of(here)
         save(roster)
     while True:
         roster = load()
