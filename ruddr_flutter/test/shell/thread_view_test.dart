@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
@@ -13,6 +14,7 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/thread_pages.dart';
 
@@ -415,6 +417,53 @@ void main() {
       final bubble = bubbleRect(tester, ChatState.searchReply);
       expect(bubble.left, column.left);
     });
+
+    testWidgets('when the chat opens, '
+        'then its column and Send start on whole pixels.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      final edges = [
+        tester.getRect(find.byType(BubbleView).first).left,
+        tester.getRect(find.byType(SendButton)).left,
+      ];
+      expect(edges, [for (final edge in edges) edge.roundToDouble()]);
+    });
+  });
+
+  // One of the two widths leaves the chat an odd number of pixels wider than
+  // its column, which halving puts on half a pixel.
+  group('Given Search\'s thread a pixel wider than the drawing\'s size,', () {
+    testWidgets('when the chat opens, '
+        'then its column and Send start on whole pixels.', (tester) async {
+      setWindowSize(
+        tester,
+        Size(desktopDrawing.width + 1, desktopDrawing.height),
+      );
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      final edges = [
+        tester.getRect(find.byType(BubbleView).first).left,
+        tester.getRect(find.byType(SendButton)).left,
+      ];
+      expect(edges, [for (final edge in edges) edge.roundToDouble()]);
+    });
   });
 
   testWidgets('Given Search\'s thread, '
@@ -436,6 +485,30 @@ void main() {
     final bubble = bubbleRect(tester, ChatState.searchReply);
     expect(label.bottom, lessThanOrEqualTo(bubble.top));
     expect(label.left, greaterThan(bubble.left));
+  });
+
+  testWidgets('Given Search\'s thread, '
+      'when the chat opens, '
+      'then the time your message went stands over its bubble.', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: ChatState.atRest,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      ),
+    );
+
+    await showChat(tester, ChatState.search.id);
+
+    final label = tester.getRect(inThread('14:10'));
+    final bubble = bubbleRect(
+      tester,
+      'Next: the empty state for Search. This is how it looks today.',
+    );
+    expect(label.bottom, lessThanOrEqualTo(bubble.top));
+    expect(label.right, lessThan(bubble.right));
   });
 
   testWidgets('Given the agent\'s reply written in two blocks, '
@@ -588,10 +661,18 @@ void main() {
 
       final thread = tester.getRect(find.byType(ThreadView));
       final yours = bubbleRect(tester, 'B it is.');
+      // Its piece, its time over its bubble, a gap under the reply as
+      // wide as the room under it.
+      final piece = tester.getRect(
+        find.ancestor(
+          of: inThread('B it is.'),
+          matching: find.byType(BubbleView),
+        ),
+      );
       expect(moved, lessThanOrEqualTo(motionLimit));
       expectAtThreadEnd(tester, 'B it is.');
       expect(
-        yours.top,
+        piece.top,
         bubbleRect(tester, ChatState.searchReply).bottom +
             (thread.bottom - yours.bottom),
       );
@@ -1467,7 +1548,7 @@ void main() {
     );
     await pumpApp(tester, backend: backend);
     await showChat(tester, ChatState.search.id);
-    await tester.drag(find.byType(ThreadView), const Offset(0, 900));
+    await tester.drag(find.byType(ThreadView), const Offset(0, 1300));
     await settle(tester);
     final before = bubbleRect(tester, 'Message 20');
 
@@ -1561,7 +1642,16 @@ void main() {
 
     await tester.pump(const Duration(hours: 9, minutes: 30));
 
-    expect(inThread('Yesterday'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: inThread(ChatState.searchReply),
+          matching: find.byType(BubbleView),
+        ),
+        matching: find.text('Yesterday'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

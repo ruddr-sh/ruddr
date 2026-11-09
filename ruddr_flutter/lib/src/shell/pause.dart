@@ -275,11 +275,7 @@ class HeldLine extends ConsumerWidget {
                   onTap: cancel,
                   child: Text(
                     'Cancel',
-                    style: who.copyWith(
-                      color: palette.ink,
-                      decoration: TextDecoration.underline,
-                      decorationColor: palette.accent,
-                    ),
+                    style: who.copyWith(color: palette.ink),
                   ),
                 ),
               ),

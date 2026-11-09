@@ -674,7 +674,7 @@ void main() {
         now: DateTime(2026, 11, 6, 15, 13),
         chat: ChatState.search.id,
       );
-      await tester.drag(find.byType(ThreadView), const Offset(0, 900));
+      await tester.drag(find.byType(ThreadView), const Offset(0, 1300));
       await settle(tester);
       backend.write(ChatState.search.id, [
         YourMessage(

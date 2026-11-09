@@ -18,6 +18,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
+import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart';
 import 'composer.dart';
@@ -321,7 +322,8 @@ class ChatBody extends ConsumerWidget {
         ? ThreadView(chat: chat)
         : Padding(
             padding: Sizes.of(context).threadPadding,
-            child: Align(
+            // Centred on whole pixels, as the thread's column is.
+            child: WholePixelAlign(
               alignment: Alignment.bottomCenter,
               // It names the role the message starts, as the page names the
               // coordinator, and fades to another's as it is chosen.

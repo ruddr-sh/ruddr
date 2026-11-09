@@ -337,9 +337,9 @@ class ListDisc extends StatelessWidget {
   }
 }
 
-/// A code span: its words in the mono type, in a box of the page's ground
-/// with a line around it (app.css's `.bubble code`). Opens its link when a
-/// link holds it.
+/// A code span: its words in the mono type and a colour of their own, with
+/// no ground and no line around them (the chat page's `.bubble code`), where
+/// a code block keeps its ground. Opens its link when a link holds it.
 class _CodeSpan extends MarkdownElementBuilder {
   _CodeSpan(this.palette, this.open);
 
@@ -367,28 +367,18 @@ class _CodeSpan extends MarkdownElementBuilder {
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
   ) {
-    const corners = BorderRadius.all(Radius.circular(4));
-    // The type's own height, as CSS draws an inline box's ground; its
-    // weight and slant its own too, as `font` resets them.
-    Widget box = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-      decoration: BoxDecoration(color: palette.page, borderRadius: corners),
-      // A line inside its edge, drawn over it as an inset shadow is.
-      foregroundDecoration: BoxDecoration(
-        borderRadius: corners,
-        border: Border.all(color: palette.line),
-      ),
-      child: Text(
-        element.textContent,
-        style: TextStyle(
-          inherit: false,
-          fontFamily: Fonts.mono,
-          fontFamilyFallback: Fonts.fallback,
-          fontSize: _size,
-          color: parentStyle?.color ?? palette.ink,
-          decoration: parentStyle?.decoration,
-          decorationColor: parentStyle?.decorationColor,
-        ),
+    // The type's own height, as CSS draws an inline box; its weight and
+    // slant its own too, as `font` resets them.
+    Widget box = Text(
+      element.textContent,
+      style: TextStyle(
+        inherit: false,
+        fontFamily: Fonts.mono,
+        fontFamilyFallback: Fonts.fallback,
+        fontSize: _size,
+        color: palette.code,
+        decoration: parentStyle?.decoration,
+        decorationColor: parentStyle?.decorationColor,
       ),
     );
     if (element.attributes['href'] case final link?) {

@@ -83,7 +83,7 @@ void main() {
       );
       await pumpApp(tester, backend: backend);
       await queue.showChat(tester, ChatState.search.id);
-      await tester.drag(find.byType(ThreadView), const Offset(0, 900));
+      await tester.drag(find.byType(ThreadView), const Offset(0, 1300));
       await settle(tester);
       backend.write(ChatState.search.id, [queue.queued('live:q:1', words)]);
       await deliver(tester);

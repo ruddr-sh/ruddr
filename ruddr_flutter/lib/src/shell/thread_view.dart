@@ -17,6 +17,7 @@ import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'context_donut.dart';
 import 'info_run.dart';
@@ -238,17 +239,28 @@ class ThreadView extends HookConsumerWidget {
               SliverLayoutBuilder(
                 builder: (context, constraints) {
                   final padding = sizes.threadPadding;
+                  final width = constraints.crossAxisExtent;
                   // One column, as wide as the window lets it be (app.css's
-                  // `.thread`).
-                  final side = switch (sizes.threadColumn) {
+                  // `.thread`), centred on whole pixels.
+                  final left = switch (sizes.threadColumn) {
                     final column? => math.max(
                       padding.left,
-                      (constraints.crossAxisExtent - column) / 2,
+                      onWholePixels(
+                        (width - column) / 2,
+                        MediaQuery.devicePixelRatioOf(context),
+                      ),
                     ),
                     null => padding.left,
                   };
+                  final right = switch (sizes.threadColumn) {
+                    final column? => math.max(
+                      padding.right,
+                      width - column - left,
+                    ),
+                    null => padding.right,
+                  };
                   return SliverPadding(
-                    padding: padding.copyWith(left: side, right: side),
+                    padding: padding.copyWith(left: left, right: right),
                     sliver: SliverMainAxisGroup(
                       slivers: [
                         // Under everything, what you queued and the cards too,
@@ -554,13 +566,13 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   }
 }
 
-/// A message's bubble: yours at the right, the agent's at the left under the
-/// time it came (app.css's `.msg`). A block that arrives for it opens in
-/// under the others; one from an older page is just there. A message you
-/// queued is dimmed, its ground and words alike, until the agent takes it,
-/// when it comes up to full; Queued and Interrupt and send are under it, at
-/// its right edge (the shell page, team), or, for one the server keeps
-/// until an agent is up, [heldLine].
+/// A message's bubble: yours at the right, the agent's at the left, each
+/// under the time it came (the chat page's `.msg`). A block that arrives for
+/// it opens in under the others; one from an older page is just there. A
+/// message you queued is dimmed, its ground and words alike, until the agent
+/// takes it, when it comes up to full; Queued and Interrupt and send are
+/// under it, at its right edge (the shell page, team), or, for one the
+/// server keeps until an agent is up, [heldLine].
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
@@ -638,20 +650,22 @@ class _BubbleViewState extends State<BubbleView> {
             ? CrossAxisAlignment.end
             : CrossAxisAlignment.start,
         children: [
-          if (!yours) ...[
-            // Its role comes with step 2; until then, its time alone.
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: LineBox(
-                fontSize: FontSizes.xs,
-                child: Text(
-                  stampLabel(bubble.blocks.first.at, widget.now),
-                  style: who,
-                ),
+          // The time it came over it, yours as the agent's, at its edge. The
+          // agent's role comes with step 2; until then, its time alone.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: LineBox(
+              fontSize: FontSizes.xs,
+              alignment: yours
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
+              child: Text(
+                stampLabel(bubble.blocks.first.at, widget.now),
+                style: who,
               ),
             ),
-            const SizedBox(height: 3),
-          ],
+          ),
+          const SizedBox(height: 3),
           ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: constraints.maxWidth * sizes.bubbleWidth,
@@ -677,10 +691,8 @@ class _BubbleViewState extends State<BubbleView> {
                     borderRadius: shape,
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
+                    // More room under its last line than over its first.
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
                     child: DefaultTextStyle.merge(
                       style: text,
                       // As wide as what it holds is, which a code block or a
@@ -706,9 +718,9 @@ class _BubbleViewState extends State<BubbleView> {
     );
   }
 
-  /// What a queued message says under it: Queued, and Interrupt and send. It
-  /// ends where the bubble ends, at its right edge (app.css's `.msg.me`
-  /// lines its `.who` up with the bubble), and folds away there.
+  /// What a queued message says under it: Queued, and Interrupt and send in
+  /// plain ink. It ends where the bubble ends, at its right edge (app.css's
+  /// `.msg.me` lines its `.who` up with the bubble), and folds away there.
   Widget _queuedLine(Palette palette, TextStyle who) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 3, 4, 0),
@@ -731,11 +743,7 @@ class _BubbleViewState extends State<BubbleView> {
                       onTap: widget.onInterrupt,
                       child: Text(
                         'Interrupt and send',
-                        style: who.copyWith(
-                          color: palette.ink,
-                          decoration: TextDecoration.underline,
-                          decorationColor: palette.accent,
-                        ),
+                        style: who.copyWith(color: palette.ink),
                       ),
                     ),
                   ),

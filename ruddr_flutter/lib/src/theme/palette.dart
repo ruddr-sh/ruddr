@@ -35,6 +35,7 @@ class Palette extends ThemeExtension<Palette> {
     required this.kind3,
     required this.kind4,
     required this.me,
+    required this.code,
     required this.scrim,
     required this.shadow1,
     required this.shadow2,
@@ -74,6 +75,7 @@ class Palette extends ThemeExtension<Palette> {
     kind3: const Color(0xFFC2549B),
     kind4: const Color(0xFF8A9A2B),
     me: const Color(0xFFE8E8EB),
+    code: const Color(0xFF1F64C8),
     scrim: const Color.fromRGBO(25, 26, 30, .32),
     shadow1: [_cssShadow(0, 1, 2, const Color.fromRGBO(25, 26, 30, .08))],
     shadow2: [
@@ -116,6 +118,7 @@ class Palette extends ThemeExtension<Palette> {
     kind3: const Color(0xFFDE7BBA),
     kind4: const Color(0xFFB3C24A),
     me: const Color(0xFF222328),
+    code: const Color(0xFF82B4F2),
     scrim: const Color.fromRGBO(0, 0, 0, .6),
     shadow1: [_cssShadow(0, 1, 2, const Color.fromRGBO(0, 0, 0, .4))],
     shadow2: [
@@ -202,6 +205,10 @@ class Palette extends ThemeExtension<Palette> {
   /// Your bubbles.
   final Color me;
 
+  /// Code in a sentence, with no ground of its own (the chat page's
+  /// `--code`).
+  final Color code;
+
   /// What lies under a sheet.
   final Color scrim;
 
@@ -255,6 +262,7 @@ class Palette extends ThemeExtension<Palette> {
     Color? kind3,
     Color? kind4,
     Color? me,
+    Color? code,
     Color? scrim,
     List<BoxShadow>? shadow1,
     List<BoxShadow>? shadow2,
@@ -293,6 +301,7 @@ class Palette extends ThemeExtension<Palette> {
       kind3: kind3 ?? this.kind3,
       kind4: kind4 ?? this.kind4,
       me: me ?? this.me,
+      code: code ?? this.code,
       scrim: scrim ?? this.scrim,
       shadow1: shadow1 ?? this.shadow1,
       shadow2: shadow2 ?? this.shadow2,
@@ -338,6 +347,7 @@ class Palette extends ThemeExtension<Palette> {
       kind3: mix(kind3, other.kind3),
       kind4: mix(kind4, other.kind4),
       me: mix(me, other.me),
+      code: mix(code, other.code),
       scrim: mix(scrim, other.scrim),
       shadow1: BoxShadow.lerpList(shadow1, other.shadow1, t)!,
       shadow2: BoxShadow.lerpList(shadow2, other.shadow2, t)!,

@@ -110,11 +110,11 @@ abstract final class Glyphs {
     PathMark('M8 3.5v9M3.5 8h9', stroke: 1.5, cap: StrokeCap.round),
   ]);
 
-  /// `#i-send`: Send.
+  /// `#i-send`: Send, a paper plane (the chat page's).
   static const send = GlyphData([
     PathMark(
-      'M8 12.5V3.8M4.3 7.4L8 3.7l3.7 3.7',
-      stroke: 1.7,
+      'M14.3 1.7L9.7 14.3 7.2 8.8 1.7 6.3zM14.3 1.7L7.2 8.8',
+      stroke: 1.5,
       cap: StrokeCap.round,
       join: StrokeJoin.round,
     ),

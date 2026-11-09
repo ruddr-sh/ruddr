@@ -14,6 +14,7 @@ import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'composer_text.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
@@ -153,7 +154,8 @@ class Composer extends HookConsumerWidget {
 
     return Padding(
       padding: Sizes.of(context).composerMargin,
-      child: Center(
+      // Centred under the thread's column, on whole pixels as it is.
+      child: WholePixelAlign(
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
@@ -348,7 +350,8 @@ class _StatusLine extends StatelessWidget {
   }
 }
 
-/// Send: the icon alone, on the accent (app.css's `.btn.primary.send`).
+/// Send: the icon alone, drawn in ink, the page's ground under it (the chat
+/// page's `.btn.primary.send`), so gold stays for the other actions.
 class SendButton extends HookWidget {
   const SendButton({super.key, required this.onPressed, this.size = 28});
 
@@ -380,8 +383,8 @@ class SendButton extends HookWidget {
                 height: size,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  // app.css mixes in 12% of the ink on hover.
-                  color: Color.lerp(palette.accent, palette.ink, .12 * t),
+                  // The page mixes in 14% of the page's ground on hover.
+                  color: Color.lerp(palette.ink, palette.page, .14 * t),
                   shape: BoxShape.circle,
                 ),
                 child: glyph,
@@ -389,7 +392,7 @@ class SendButton extends HookWidget {
               child: Glyph(
                 Glyphs.send,
                 size: size > 28 ? 16 : 14,
-                color: palette.onAccent,
+                color: palette.page,
               ),
             ),
           ),

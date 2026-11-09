@@ -210,7 +210,7 @@ void main() {
       'then what\'s in view stays where it is.', (tester) async {
     final api = FakeApi()..pages[(1, null)] = messages(40);
     await openRetryFix(tester, api);
-    await tester.drag(find.byType(ThreadView), const Offset(0, 900));
+    await tester.drag(find.byType(ThreadView), const Offset(0, 1300));
     await settle(tester);
     final before = tester.getRect(inThread('Message 20'));
 
