@@ -115,9 +115,17 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  /// The theme's colours at the last build, which tell a theme turning.
+  Palette? _palette;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    // Its ring fades as its ground changes, a row's hover or choice; while
+    // the theme turns, it follows the theme at once, as StateFade's colours
+    // do, instead of chasing it.
+    final turning = _palette != null && !identical(palette, _palette);
+    _palette = palette;
     final moves = _moves;
     final mark = switch (widget.mark) {
       AvatarMark.need => palette.accent,
@@ -126,7 +134,7 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
     };
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: widget.ring ?? palette.surface),
-      duration: Motion.of(context).short,
+      duration: turning ? Duration.zero : Motion.of(context).short,
       curve: Motion.curve,
       builder: (context, ground, _) => _marked(ground!, mark, moves),
     );

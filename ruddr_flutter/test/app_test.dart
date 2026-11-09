@@ -1,9 +1,11 @@
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app.dart';
+import 'support/fixtures.dart';
 import 'support/motion.dart';
 import 'support/system.dart';
 
@@ -72,6 +74,23 @@ void main() {
       expect(groundOf(tester), Palette.dark.page);
     });
   });
+
+  testWidgets(
+    'Given the app open in the light theme, its rail listing chats at rest with their avatars, '
+    'when the system turns dark, '
+    "then the dark theme holds within motion.md's limit, the avatars' rings too.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+
+      setSystemBrightness(tester, Brightness.dark);
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
 
   testWidgets('Given reduced motion and the app open in the light theme, '
       'when the system turns dark, '
