@@ -33,6 +33,7 @@ class CopyButton extends StatefulWidget {
     this.group,
     this.onHover,
     this.ground,
+    this.groundPast = 0,
   });
 
   /// What it copies.
@@ -59,6 +60,11 @@ class CopyButton extends StatefulWidget {
   /// would run through its glyph, such as a code block's long line; none
   /// unless given.
   final Color? ground;
+
+  /// How far its [ground] reaches past its right side, square there: out to
+  /// the edge of what it floats over, so that nothing of that shows between
+  /// them.
+  final double groundPast;
 
   @override
   State<CopyButton> createState() => _CopyButtonState();
@@ -96,12 +102,6 @@ class _CopyButtonState extends State<CopyButton>
     _back?.cancel();
     _back = Timer(copiedFor, () => unawaited(_check.reverse()));
   }
-
-  /// [tint] over its ground, if it has one.
-  Color _over(Color tint) => switch (widget.ground) {
-    final ground? => Color.alphaBlend(tint, ground),
-    null => tint,
-  };
 
   void _hover(bool over) {
     setState(() => _hovered = over);
@@ -168,10 +168,8 @@ class _CopyButtonState extends State<CopyButton>
                   height: 24,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: _over(
-                      palette.hoverRaised.withValues(
-                        alpha: palette.hoverRaised.a * t,
-                      ),
+                    color: palette.hoverRaised.withValues(
+                      alpha: palette.hoverRaised.a * t,
                     ),
                     borderRadius: corners,
                   ),
@@ -180,6 +178,22 @@ class _CopyButtonState extends State<CopyButton>
         ),
       ),
     );
+    // Its ground, under its hover's tint, reaching past it to the edge.
+    if (widget.ground case final ground? when !widget.chip) {
+      final past = widget.groundPast;
+      button = DecoratedBox(
+        decoration: BoxDecoration(
+          color: ground,
+          borderRadius: past > 0
+              ? BorderRadius.horizontal(left: corners.topLeft)
+              : corners,
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(right: past),
+          child: button,
+        ),
+      );
+    }
     if (widget.group case final group?) {
       button = TapRegion(groupId: group, child: button);
     }

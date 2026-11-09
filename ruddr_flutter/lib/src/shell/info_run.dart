@@ -227,13 +227,17 @@ class _Rest extends StatelessWidget {
               fontSize: FontSizes.xs,
               child: Row(
                 children: [
-                  Glyph(Glyphs.chevronDown, size: 12, color: palette.ink4),
+                  _withWords(
+                    Glyph(Glyphs.chevronDown, size: 12, color: palette.ink4),
+                  ),
                   const SizedBox(width: 6),
                   // The page's ⋯ at 15 px, drawn: the app's fonts have no
                   // such character.
-                  CustomPaint(
-                    size: const Size(16, 15),
-                    painter: _Dots(palette.ink3),
+                  _withWords(
+                    CustomPaint(
+                      size: const Size(16, 15),
+                      painter: _Dots(palette.ink3),
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -251,9 +255,19 @@ class _Rest extends StatelessWidget {
       ),
     );
   }
+
+  /// [mark] moved down with the count's words, which the app sets lower in
+  /// their line than the page's browser does, so that each mark sits against
+  /// the words where the page draws it (`.info-fold`).
+  static Widget _withWords(Widget mark) =>
+      Transform.translate(offset: const Offset(0, _wordsLower), child: mark);
+
+  /// How much lower the app sets the count's words in their line than the
+  /// page's browser, the same Geist in the same line.
+  static const _wordsLower = 1.4;
 }
 
-/// Three dots across the middle of a 15 px line, as the page's ⋯ draws.
+/// Three dots down a 15 px line, where the page's ⋯ draws them.
 class _Dots extends CustomPainter {
   _Dots(this.color);
 
@@ -263,7 +277,7 @@ class _Dots extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = color;
     for (final x in const [3.0, 8.0, 13.0]) {
-      canvas.drawCircle(Offset(x, 8.5), 1, paint);
+      canvas.drawCircle(Offset(x, 7.7), 1, paint);
     }
   }
 

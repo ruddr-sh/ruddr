@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -82,9 +83,10 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// What opens each link drawn, which goes with the blocks.
   final _links = <GestureRecognizer>[];
 
-  /// The blocks drawn, and what they were drawn from.
+  /// The blocks drawn, and what they were drawn from: the screen's pixels a
+  /// point last.
   List<Widget>? _blocks;
-  (String, bool, TextStyle, Palette)? _drawnFrom;
+  (String, bool, TextStyle, Palette, double)? _drawnFrom;
 
   @override
   void dispose() {
@@ -96,10 +98,11 @@ class _MessageTextState extends ConsumerState<MessageText>
   Widget build(BuildContext context) {
     final text = DefaultTextStyle.of(context).style;
     final palette = Palette.of(context);
-    final from = (widget.text, widget.onPage, text, palette);
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final from = (widget.text, widget.onPage, text, palette, ratio);
     if (_blocks == null || _drawnFrom != from) {
       _forgetLinks();
-      _blocks = _draw(text, palette);
+      _blocks = _draw(text, palette, ratio);
       _drawnFrom = from;
     }
     // CSS sets a line's extra height evenly above and below its glyphs, and
@@ -118,12 +121,14 @@ class _MessageTextState extends ConsumerState<MessageText>
     );
   }
 
-  List<Widget> _draw(TextStyle text, Palette palette) {
+  /// The blocks of the message, in [text]'s type on a screen that draws
+  /// [ratio] pixels a point.
+  List<Widget> _draw(TextStyle text, Palette palette, double ratio) {
     final onPage = widget.onPage;
     final builder = MarkdownBuilder(
       delegate: this,
       selectable: false,
-      styleSheet: _sheet(text, palette),
+      styleSheet: _sheet(text, palette, ratio),
       // On the page, a block inside a list or a quote is as wide as what it
       // holds too.
       fitContent: onPage,
@@ -151,7 +156,15 @@ class _MessageTextState extends ConsumerState<MessageText>
           // room it has.
           'table' => _onPageWhole(
             _onSurface(
-              _SideScroll(child: SelectionLines(child: block)),
+              _SideScroll(
+                child: CustomPaint(
+                  foregroundPainter: _LastFoot(
+                    BorderSide(color: palette.line),
+                    ratio: ratio,
+                  ),
+                  child: SelectionLines(child: block),
+                ),
+              ),
               palette,
             ),
           ),
@@ -175,12 +188,15 @@ class _MessageTextState extends ConsumerState<MessageText>
       fit: StackFit.passthrough,
       children: [
         block,
+        // Its ground out to the block's line, so that a long line shows
+        // nothing of itself past it.
         Positioned(
           top: _copyInset,
-          right: _copyInset,
+          right: _codeLine,
           child: _CodeCopy(
             code.replaceFirst(RegExp(r'\n$'), ''),
             ground: _codeGround(palette),
+            groundPast: _copyInset - _codeLine,
           ),
         ),
       ],
@@ -190,6 +206,9 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// How far a code block's Copy sits inside its corner (the chat page's
   /// `.bubble pre > .cpy`).
   static const _copyInset = 4.0;
+
+  /// How wide the line around a code block is.
+  static const _codeLine = 1.0;
 
   /// A code block's ground: the surface on the page, and the page in your
   /// bubble.
@@ -211,8 +230,8 @@ class _MessageTextState extends ConsumerState<MessageText>
         );
 
   /// app.css's `.bubble` rules for what Markdown draws, on [text], the
-  /// bubble's type.
-  MarkdownStyleSheet _sheet(TextStyle text, Palette palette) {
+  /// bubble's type, on a screen that draws [ratio] pixels a point.
+  MarkdownStyleSheet _sheet(TextStyle text, Palette palette, double ratio) {
     final strong = text.copyWith(fontWeight: FontWeight.w600);
     // A table's type is smaller, and its line the type's own, as the page
     // draws it (Chrome rounds its ascent and descent, to 17 px).
@@ -258,9 +277,9 @@ class _MessageTextState extends ConsumerState<MessageText>
       tableBody: table,
       tableHeadAlign: TextAlign.left,
       tablePadding: EdgeInsets.zero,
-      // Each row's line under it, which the cell's room under it makes
-      // room for.
-      tableBorder: TableBorder(horizontalInside: line, bottom: line),
+      // Each row's line along its foot, which the cell's room under it makes
+      // room for: the last row's is the table's own (_LastFoot).
+      tableBorder: _RowLines(line, ratio: ratio),
       // Each column as wide as what it holds, as IntrinsicColumnWidth is,
       // which the package would scroll itself; the table's own scroll
       // (_SideScroll) keeps a selection across its cells apart.
@@ -280,7 +299,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       codeblockDecoration: BoxDecoration(
         color: _codeGround(palette),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: palette.line),
+        border: Border.all(color: palette.line, width: _codeLine),
       ),
       horizontalRuleDecoration: BoxDecoration(border: Border(top: line)),
     );
@@ -425,6 +444,83 @@ class ListDisc extends StatelessWidget {
   }
 }
 
+/// Draws [line] along the foot of [row], inside it, as the page draws a
+/// cell's `border-bottom` (app.css's `.bubble td`): on whole pixels of a
+/// screen that draws [ratio] pixels a point, in the line's full colour.
+void _drawFoot(Canvas canvas, Rect row, BorderSide line, double ratio) {
+  // As thick as the whole pixels of the screen it covers, one at least.
+  final thick = math.max(1, (line.width * ratio).floorToDouble()) / ratio;
+  // Not smoothed, so the rasterizer fills whole pixels of the screen in the
+  // line's full colour wherever the table sits, as the compaction marker
+  // draws its lines: the table's place moves with the scroll.
+  canvas.drawRect(
+    Rect.fromLTRB(row.left, row.bottom - thick, row.right, row.bottom),
+    Paint()
+      ..color = line.color
+      ..isAntiAlias = false,
+  );
+}
+
+/// A table's lines between its rows, each along the foot of the row above
+/// it ([_drawFoot]), where [TableBorder] centres them on the boundary, so
+/// that each draws across two rows of pixels, paler. The last row's line is
+/// [_LastFoot]'s.
+@immutable
+class _RowLines extends TableBorder {
+  const _RowLines(this.line, {required this.ratio})
+    : super(horizontalInside: line);
+
+  final BorderSide line;
+
+  /// The screen's pixels a point.
+  final double ratio;
+
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    required Iterable<double> rows,
+    required Iterable<double> columns,
+  }) {
+    for (final foot in rows) {
+      _drawFoot(
+        canvas,
+        Rect.fromLTRB(rect.left, rect.top, rect.right, rect.top + foot),
+        line,
+        ratio,
+      );
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RowLines && other.line == line && other.ratio == ratio;
+
+  @override
+  int get hashCode => Object.hash(line, ratio);
+}
+
+/// A table's last row's line, along the foot of the table ([_drawFoot]),
+/// drawn over it: the package clips a table with lines, smoothly, which
+/// would pale a line inside its foot wherever the table ends between two
+/// rows of pixels.
+class _LastFoot extends CustomPainter {
+  _LastFoot(this.line, {required this.ratio});
+
+  final BorderSide line;
+
+  /// The screen's pixels a point.
+  final double ratio;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      _drawFoot(canvas, Offset.zero & size, line, ratio);
+
+  @override
+  bool shouldRepaint(_LastFoot oldDelegate) =>
+      oldDelegate.line != line || oldDelegate.ratio != ratio;
+}
+
 /// A code span: its words in code's type and a colour of their own, with no
 /// ground and no line around them (the chat page's `.bubble code`), where a
 /// code block keeps its ground. Opens its link when a link holds it.
@@ -494,10 +590,13 @@ class _CodeSpan extends MarkdownElementBuilder {
 /// A code block's Copy, which shows with its message's, on the block's
 /// [ground].
 class _CodeCopy extends StatelessWidget {
-  const _CodeCopy(this.code, {required this.ground});
+  const _CodeCopy(this.code, {required this.ground, required this.groundPast});
 
   final String code;
   final Color ground;
+
+  /// How far its ground reaches past it.
+  final double groundPast;
 
   @override
   Widget build(BuildContext context) => CopyButton(
@@ -505,6 +604,7 @@ class _CodeCopy extends StatelessWidget {
     label: 'Copy the code',
     shown: CopyShown.of(context),
     ground: ground,
+    groundPast: groundPast,
   );
 }
 
