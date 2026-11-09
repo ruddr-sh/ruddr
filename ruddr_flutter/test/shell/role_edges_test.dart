@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'new_chat_test.dart' as fresh;
@@ -214,7 +213,7 @@ void main() {
       final closed = find.byType(MenuPanel).evaluate().isEmpty;
       await tester.enterText(fresh.field, 'Review the change.');
       await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await deliver(tester);
 
       expect(closed, isTrue);

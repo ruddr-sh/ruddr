@@ -67,43 +67,74 @@ void main() {
   });
 
   group('Given Search open,', () {
-    testWidgets('when you write a message and press Enter, '
+    testWidgets('when you write a message and press Ctrl+Enter, '
         'then it goes to Search\'s agent.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
 
       await tester.enterText(field, 'B it is.');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.pump();
 
       expect(backend.sent, [(ChatState.search.id, 'B it is.')]);
     });
 
-    testWidgets('when you write a message and press Enter, '
+    testWidgets('when you write a message and press Ctrl+Enter, '
         'then the field empties at once.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
 
       await tester.enterText(field, 'B it is.');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
 
       expect(written(tester), isEmpty);
     });
 
-    testWidgets('when you write a message and press the keypad\'s Enter, '
-        'then it goes to Search\'s agent.', (tester) async {
-      final backend = FakeBackend(chats: ChatState.atRest);
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.search.id);
+    testWidgets(
+      'when you write a message and press Ctrl with the keypad\'s Enter, '
+      'then it goes to Search\'s agent.',
+      (tester) async {
+        final backend = FakeBackend(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.search.id);
 
-      await tester.enterText(field, 'B it is.');
-      await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
-      await tester.pump();
+        await tester.enterText(field, 'B it is.');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
 
-      expect(backend.sent, [(ChatState.search.id, 'B it is.')]);
-    });
+        expect(backend.sent, [(ChatState.search.id, 'B it is.')]);
+      },
+    );
+
+    testWidgets(
+      'when you write a message and press Enter, and the platform adds its new line, '
+      'then nothing is sent and the field keeps the new line.',
+      (tester) async {
+        final backend = FakeBackend(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.search.id);
+        await tester.enterText(field, 'B it is.');
+
+        final handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        // The platform's text entry comes as a message of its own, after the
+        // key's, and only for a key the app left to it.
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'B it is.\n',
+            selection: TextSelection.collapsed(offset: 9),
+          ),
+        );
+        await tester.pump();
+
+        expect(handled, isFalse);
+        expect(backend.sent, isEmpty);
+        expect(written(tester), 'B it is.\n');
+      },
+    );
 
     testWidgets('when you write a message and tap Send, '
         'then it goes to Search\'s agent.', (tester) async {
@@ -125,7 +156,7 @@ void main() {
       await showChat(tester, ChatState.search.id);
 
       await tester.enterText(field, '  B it is.\n');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.pump();
 
       expect(backend.sent, [(ChatState.search.id, '  B it is.\n')]);
@@ -145,38 +176,41 @@ void main() {
       expect(written(tester), 'B it is.');
     });
 
-    testWidgets('when you press Enter with only spaces written, '
+    testWidgets('when you press Ctrl+Enter with only spaces written, '
         'then nothing is sent.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
 
       await tester.enterText(field, '   ');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.pump();
 
       expect(backend.sent, isEmpty);
     });
 
-    testWidgets('when you press Enter while an input method composes a word, '
-        'then nothing is sent.', (tester) async {
-      final backend = FakeBackend(chats: ChatState.atRest);
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.search.id);
-      await tester.showKeyboard(field);
+    testWidgets(
+      'when you press Ctrl+Enter while an input method composes a word, '
+      'then nothing is sent.',
+      (tester) async {
+        final backend = FakeBackend(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.search.id);
+        await tester.showKeyboard(field);
 
-      tester.testTextInput.updateEditingValue(
-        const TextEditingValue(
-          text: 'にほ',
-          composing: TextRange(start: 0, end: 2),
-        ),
-      );
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pump();
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'にほ',
+            composing: TextRange(start: 0, end: 2),
+          ),
+        );
+        await tester.pump();
+        await ctrlEnter(tester);
+        await tester.pump();
 
-      expect(backend.sent, isEmpty);
-    });
+        expect(backend.sent, isEmpty);
+      },
+    );
 
     testWidgets('when you tap the field, '
         'then its edge starts showing.', (tester) async {
@@ -217,10 +251,11 @@ void main() {
       await showChat(tester, ChatState.search.id);
 
       await tester.enterText(field, 'B it is.');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.pump();
-      tester.takeException();
+      final reported = tester.takeException();
 
+      expect(reported, isA<StateError>());
       expect(written(tester), 'B it is.');
     });
 
@@ -230,10 +265,11 @@ void main() {
       await showChat(tester, ChatState.search.id);
 
       await tester.enterText(field, 'B it is.');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.pump();
+      final reported = tester.takeException();
 
-      expect(tester.takeException(), isA<StateError>());
+      expect(reported, isA<StateError>());
     });
   });
 

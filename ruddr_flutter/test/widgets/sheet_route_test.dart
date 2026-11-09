@@ -10,7 +10,6 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -493,7 +492,7 @@ void main() {
 
   testWidgets(
     'Given a new chat on the phone with text entered and its role sheet open, '
-    'when hardware Enter submits that text and starts the agent, '
+    'when hardware Ctrl+Enter submits that text and starts the agent, '
     'then the sheet leaves and the same chat screen carries on with the message.',
     (tester) async {
       setPhoneDrawingSize(tester);
@@ -513,7 +512,7 @@ void main() {
       await tester.tap(chip('Coordinator'));
       await settle(tester);
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       // The backend stream, the chat rebuild, and the route leaving each need a frame.
       await tester.pump();
       await tester.pump();

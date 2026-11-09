@@ -1,7 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,7 +24,7 @@ bool hasKeyboard(WidgetTester tester, Finder field) =>
 
 void main() {
   testWidgets('Given you are writing in Search\'s composer, '
-      'when you open Retry fix and press Enter as Search fades out, '
+      'when you open Retry fix and press Ctrl+Enter as Search fades out, '
       'then nothing goes to Search.', (tester) async {
     final backend = FakeBackend(
       chats: ChatState.atRest,
@@ -40,7 +39,7 @@ void main() {
     await tester.pump();
     await tester.pump(midMotion);
     final fading = composerOf('Message Search…').evaluate().length;
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
     await tester.pump();
     final sent = [...backend.sent];
     await tester.pump(motionLimit);
@@ -50,7 +49,7 @@ void main() {
   });
 
   testWidgets('Given you are writing in Search\'s composer, '
-      'when Enter follows your tap on Retry fix\'s row before the next frame, '
+      'when Ctrl+Enter follows your tap on Retry fix\'s row before the next frame, '
       'then nothing goes to Search.', (tester) async {
     final backend = FakeBackend(
       chats: ChatState.atRest,
@@ -62,7 +61,7 @@ void main() {
     await tester.pump();
 
     await tester.tap(rail.rowOf('Retry fix · pebble_sync'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
     await tester.pump();
     final sent = [...backend.sent];
     await tester.pump(motionLimit);
@@ -71,7 +70,7 @@ void main() {
   });
 
   testWidgets('Given you are writing in Search\'s composer, '
-      'when you start a new chat with + and press Enter as Search fades out, '
+      'when you start a new chat with + and press Ctrl+Enter as Search fades out, '
       'then nothing goes to Search.', (tester) async {
     final backend = FakeBackend(
       chats: ChatState.atRest,
@@ -86,7 +85,7 @@ void main() {
     await tester.pump();
     await tester.pump(midMotion);
     final fading = composerOf('Message Search…').evaluate().length;
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
     await tester.pump();
     final sent = [...backend.sent];
     await tester.pump(motionLimit);
@@ -118,7 +117,7 @@ void main() {
   });
 
   testWidgets('Given you are writing in Retry fix\'s composer, '
-      'when you open its agent\'s screen and press Enter as the chat fades out, '
+      'when you open its agent\'s screen and press Ctrl+Enter as the chat fades out, '
       'then nothing goes to Retry fix.', (tester) async {
     final backend = FakeBackend(
       chats: [FailedState.blocked],
@@ -133,7 +132,7 @@ void main() {
     await tester.pump();
     await tester.pump(midMotion);
     final fading = composerOf('Message Retry fix…').evaluate().length;
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
     await tester.pump();
     final sent = [...backend.sent];
     await tester.pump(motionLimit);
@@ -143,7 +142,7 @@ void main() {
   });
 
   testWidgets('Given you are writing in Search\'s composer, '
-      'when Search goes from the list and you press Enter as it fades out, '
+      'when Search goes from the list and you press Ctrl+Enter as it fades out, '
       'then nothing goes to Search.', (tester) async {
     final backend = FakeBackend(
       chats: ChatState.atRest,
@@ -161,7 +160,7 @@ void main() {
     await deliver(tester);
     await tester.pump(midMotion);
     final fading = composerOf('Message Search…').evaluate().length;
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
     await tester.pump();
     final sent = [...backend.sent];
     await tester.pump(motionLimit);
@@ -172,7 +171,7 @@ void main() {
 
   testWidgets(
     'Given what you wrote in Search\'s composer, and Search fading out as it goes from the list, '
-    'when you click its composer and press Enter, '
+    'when you click its composer and press Ctrl+Enter, '
     'then nothing goes to Search.',
     (tester) async {
       final backend = FakeBackend(
@@ -191,7 +190,7 @@ void main() {
       await deliver(tester);
 
       await tester.tap(composerOf('Message Search…'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.pump();
       final sent = [...backend.sent];
       await tester.pump(motionLimit);
@@ -244,7 +243,7 @@ void main() {
       composerOf('What should this chat work on?'),
       'Draw the Projects view.',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
 
     await deliver(tester);
     await tester.pump(motionLimit);

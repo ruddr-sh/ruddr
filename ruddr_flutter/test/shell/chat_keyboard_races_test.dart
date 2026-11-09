@@ -51,7 +51,7 @@ class LaunchReplyLater extends FakeBackend {
 
 void main() {
   testWidgets('Given text in Search, '
-      'when Retry fix opens and Search is clicked and Enter is pressed before the switch frame, '
+      'when Retry fix opens and Search is clicked and Ctrl+Enter is pressed before the switch frame, '
       'then nothing is sent to Search.', (tester) async {
     final backend = FakeBackend(
       chats: ChatState.atRest,
@@ -65,7 +65,7 @@ void main() {
 
     openChat(tester, ChatState.retryFix.id);
     await tester.tap(field);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
     await tester.pump();
     await tester.pump(motionLimit);
 
@@ -73,7 +73,7 @@ void main() {
   });
 
   testWidgets('Given text in Search, '
-      'when its chat key changes and the old field is clicked and Enter is pressed before the switch frame, '
+      'when its chat key changes and the old field is clicked and Ctrl+Enter is pressed before the switch frame, '
       'then that field cannot send the text.', (tester) async {
     final backend = FakeBackend(
       chats: ChatState.atRest,
@@ -89,7 +89,7 @@ void main() {
       tester,
     ).read(chatKeysProvider.notifier).keep(ChatState.search.id, Object());
     await tester.tap(field);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
     await tester.pump();
     await tester.pump(motionLimit);
 
@@ -98,7 +98,7 @@ void main() {
 
   testWidgets(
     'Given a new chat starting while its next message is already typed, '
-    'when launch settles and Enter precedes the handoff frame, '
+    'when launch settles and Ctrl+Enter precedes the handoff frame, '
     'then the next message goes to the started chat.',
     (tester) async {
       final backend = launching.SlowStarts(chats: ChatState.atRest);
@@ -106,7 +106,7 @@ void main() {
       await tapPlus(tester);
       final field = leaving.composerOf('What should this chat work on?');
       await tester.enterText(field, 'Draw the Projects view.');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.enterText(field, 'Check its empty state too.');
       await tester.pump();
 
@@ -116,7 +116,7 @@ void main() {
       final settled = container.read(newChatProvider) == null;
       final started = container.read(openChatIdProvider);
       final focused = leaving.hasKeyboard(tester, field);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.pump();
       await tester.pump(motionLimit);
       final remaining = tester
@@ -134,7 +134,7 @@ void main() {
 
   testWidgets(
     'Given a new chat starting while its next message is already typed, '
-    'when launch settles and Enter follows the handoff frame, '
+    'when launch settles and Ctrl+Enter follows the handoff frame, '
     'then the next message goes to the started chat.',
     (tester) async {
       final backend = launching.SlowStarts(chats: ChatState.atRest);
@@ -142,7 +142,7 @@ void main() {
       await tapPlus(tester);
       final field = leaving.composerOf('What should this chat work on?');
       await tester.enterText(field, 'Draw the Projects view.');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.enterText(field, 'Check its empty state too.');
       await tester.pump();
 
@@ -150,7 +150,7 @@ void main() {
       await tester.idle();
       await tester.pump();
       final started = containerOf(tester).read(openChatIdProvider);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.pump();
       await tester.pump(motionLimit);
 
@@ -171,7 +171,7 @@ void main() {
         leaving.composerOf('What should this chat work on?'),
         'Draw the Projects view.',
       );
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await deliver(tester);
       final container = containerOf(tester);
       final chats = container.read(chatsProvider).requireValue;

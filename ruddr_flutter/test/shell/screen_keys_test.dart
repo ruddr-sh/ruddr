@@ -338,7 +338,7 @@ void main() {
       leaving.composerOf('What should this chat work on?'),
       'Draw the Projects view.',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
     await deliver(tester);
     final chats = races.containerOf(tester).read(chatsProvider).requireValue;
     final started = chats.last;

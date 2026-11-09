@@ -705,8 +705,8 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 
 /// Presses the stop key of [chat]'s agent, as Esc does in the TUI (SPEC
 /// §9.6): Claude sends what you queued as the next turn. Interrupt and send
-/// presses it each time it's tapped, and Ctrl+Enter in the composer too. One
-/// the server refuses is reported.
+/// presses it each time it's tapped, and Ctrl+Enter in an empty composer
+/// too. One the server refuses is reported.
 Future<void> pressStopKey(WidgetRef ref, ChatId chat) async {
   try {
     await ref.read(backendProvider).interrupt(chat);

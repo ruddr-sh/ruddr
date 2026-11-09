@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,7 +74,7 @@ void main() {
     );
 
     testWidgets(
-      'when Search leaves the list and Enter is pressed before the next frame, '
+      'when Search leaves the list and Ctrl+Enter is pressed before the next frame, '
       'then nothing is sent to Search.',
       (tester) async {
         setPhoneDrawingSize(tester);
@@ -94,7 +93,7 @@ void main() {
             if (chat.id != ChatState.search.id) chat,
         ];
         await tester.idle();
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await ctrlEnter(tester);
         await tester.pump();
         await tester.pump(motionLimit);
 

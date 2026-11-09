@@ -33,7 +33,7 @@ void main() {
   });
 
   testWidgets('Given Search open while an input method composes a word, '
-      'when the keypad Enter is pressed, '
+      'when Ctrl and the keypad Enter are pressed, '
       'then nothing is sent.', (tester) async {
     final backend = FakeBackend(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend);
@@ -48,7 +48,9 @@ void main() {
     );
     await tester.pump();
 
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
 
     expect(backend.sent, isEmpty);

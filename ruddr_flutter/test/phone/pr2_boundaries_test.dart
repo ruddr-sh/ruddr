@@ -8,7 +8,6 @@ import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,7 +24,7 @@ ProviderContainer storeOf(WidgetTester tester) =>
 
 void main() {
   testWidgets('Given Hello typed in Retry fix on the phone, '
-      'when its screen opens and Enter is pressed before the next frame, '
+      'when its screen opens and Ctrl+Enter is pressed before the next frame, '
       'then nothing is sent by its leaving composer.', (tester) async {
     setPhoneDrawingSize(tester);
     final backend = FakeBackend(
@@ -40,7 +39,7 @@ void main() {
 
     await tester.tap(find.text('Open screen'));
     await tester.idle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await ctrlEnter(tester);
     await emergency.pumpThrough(tester);
 
     expect(backend.sent, isEmpty);

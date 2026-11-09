@@ -6,7 +6,6 @@ import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -857,7 +856,7 @@ void main() {
 
       backend.letThrough();
       await deliver(tester);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await tester.pump();
 
       expect(failure, isA<StateError>());
@@ -890,7 +889,7 @@ void main() {
       backend.letStartsThrough();
       await deliver(tester);
       final failure = tester.takeException();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await deliver(tester);
 
       expect(failure, isA<StateError>());

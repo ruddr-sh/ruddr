@@ -87,10 +87,10 @@ Future<void> showChat(WidgetTester tester, ChatId chat) async {
   await tester.pump();
 }
 
-/// Writes [text] in the composer and presses Enter.
+/// Writes [text] in the composer and sends it with Ctrl+Enter.
 Future<void> sendFromComposer(WidgetTester tester, String text) async {
   await tester.enterText(field, text);
-  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await ctrlEnter(tester);
 }
 
 /// The folder chip's field for a folder's path.
@@ -1103,11 +1103,13 @@ void main() {
 
         await sendFromComposer(tester, 'Next: the empty state for Search.');
         await tester.pump();
-        tester.takeException();
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        final first = tester.takeException();
+        await ctrlEnter(tester);
         await tester.pump();
-        tester.takeException();
+        final second = tester.takeException();
 
+        expect(first, isA<StateError>());
+        expect(second, isA<StateError>());
         expect(backend.tried, 2);
       });
     },

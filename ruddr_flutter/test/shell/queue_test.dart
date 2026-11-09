@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -96,7 +95,7 @@ Future<void> showChat(WidgetTester tester, ChatId chat) async {
   await tester.pump();
 }
 
-/// Writes [text] in the composer and presses Enter.
+/// Writes [text] in the composer and sends it with Ctrl+Enter.
 Future<void> sendFromComposer(WidgetTester tester, String text) async {
   await tester.enterText(
     find.descendant(
@@ -105,7 +104,7 @@ Future<void> sendFromComposer(WidgetTester tester, String text) async {
     ),
     text,
   );
-  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await ctrlEnter(tester);
 }
 
 /// Your message to Design pages' agent, waiting in its queue.

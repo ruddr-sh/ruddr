@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -78,7 +77,7 @@ void main() {
       backend.firstStart.completeError(StateError('The server went away.'));
       await deliver(tester);
       final failure = tester.takeException();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await ctrlEnter(tester);
       await deliver(tester);
 
       expect(failure, isA<StateError>());

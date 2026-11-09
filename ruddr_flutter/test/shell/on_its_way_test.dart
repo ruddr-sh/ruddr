@@ -13,7 +13,6 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'composer_test.dart' show written;
-import 'ctrl_enter_test.dart' show ctrlEnter;
 import 'queue_test.dart' as queue;
 import 'thread_leave_test.dart' show pieceShown;
 

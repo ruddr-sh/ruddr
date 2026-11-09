@@ -39,9 +39,10 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
 }
 
 /// The composer under a chat's thread (app.css's `.composer`): what you
-/// write, and Send as an icon (shell.md, *The composer*). Enter sends,
-/// Shift+Enter starts a new line, and Ctrl+Enter interrupts and sends
-/// (chat.md, *Ctrl+Enter interrupts and sends*).
+/// write, and Send as an icon (shell.md, *The composer*). Enter starts a new
+/// line, as Shift+Enter does, and Ctrl+Enter sends, or, with nothing
+/// written, interrupts and sends what you queued (chat.md, *Enter writes,
+/// Ctrl+Enter sends*).
 class Composer extends HookConsumerWidget {
   const Composer({
     super.key,
@@ -71,8 +72,9 @@ class Composer extends HookConsumerWidget {
   final bool Function()? ready;
 
   /// Presses the stop key of the agent it writes to, as Interrupt and send
-  /// does, so that what you queued goes in as its next turn: null while the
-  /// agent isn't working, or is pausing, when Ctrl+Enter sends as Enter does.
+  /// does, so that what you queued goes in as its next turn, for Ctrl+Enter
+  /// with nothing written: null while the agent isn't working, or is
+  /// pausing.
   final Future<void> Function()? interrupt;
 
   /// Whether anything you sent waits in the agent's queue, which Ctrl+Enter
@@ -159,18 +161,14 @@ class Composer extends HookConsumerWidget {
       }
     }
 
-    // Ctrl+Enter: what you wrote goes as Enter sends it, and once it is
-    // through, the stop key, so that the agent takes it as its next turn;
-    // with nothing written, the stop key alone, if anything you sent waits
-    // in its queue. To an agent not at work, it sends as Enter does.
-    Future<void> interruptAndSend() async {
-      final interrupt = this.interrupt;
-      if (interrupt == null) {
+    // Ctrl+Enter: what you wrote goes, to wait for the agent's next step
+    // while it works; with nothing written, the stop key, if anything you
+    // sent waits in its queue, so that the agent takes it as its next turn.
+    Future<void> ctrlEnter() async {
+      if (controller.text.trim().isNotEmpty) {
         await send();
-      } else if (controller.text.trim().isNotEmpty) {
-        if (await send()) await interrupt();
       } else if (queued?.call() ?? false) {
-        await interrupt();
+        await interrupt?.call();
       }
     }
 
@@ -238,19 +236,18 @@ class Composer extends HookConsumerWidget {
                 final enter =
                     event.logicalKey == LogicalKeyboardKey.enter ||
                     event.logicalKey == LogicalKeyboardKey.numpadEnter;
+                // Enter alone, or with Shift, goes on to the field, which
+                // starts a new line with it.
                 if (event is KeyUpEvent ||
                     !enter ||
+                    !HardwareKeyboard.instance.isControlPressed ||
                     HardwareKeyboard.instance.isShiftPressed ||
                     // Enter that ends a word an input method is
                     // composing isn't a send.
                     controller.value.composing.isValid) {
                   return KeyEventResult.ignored;
                 }
-                unawaited(
-                  HardwareKeyboard.instance.isControlPressed
-                      ? interruptAndSend()
-                      : send(),
-                );
+                unawaited(ctrlEnter());
                 return KeyEventResult.handled;
               },
               // Material's field asks for a Material over it; the

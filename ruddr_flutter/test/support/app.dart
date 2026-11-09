@@ -103,10 +103,18 @@ Finder messageOf(String text) => find
 Future<void> writeInComposer(WidgetTester tester, String text) =>
     tester.enterText(composerField, text);
 
-/// Writes [text] in the open chat's composer, and sends it with Enter.
+/// Presses Enter with Ctrl held, which sends from the composer that has the
+/// keys (chat.md, *Enter writes, Ctrl+Enter sends*).
+Future<void> ctrlEnter(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+}
+
+/// Writes [text] in the open chat's composer, and sends it with Ctrl+Enter.
 Future<void> sendFromComposer(WidgetTester tester, String text) async {
   await writeInComposer(tester, text);
-  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await ctrlEnter(tester);
 }
 
 /// Taps + above the list, and lets the frame after it come, in which the
