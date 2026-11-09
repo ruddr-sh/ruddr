@@ -20,6 +20,13 @@ enum DecisionState implements _is.SerializableModel {
 
   /// Its agent goes on meanwhile: it sits under Not blocking.
   notBlocking,
+
+  /// Its agent settled it on your answer: it takes only notes, replies and
+  /// links to commits from now on.
+  settled,
+
+  /// Settled, and one of the commits linked to it is on main.
+  built,
   unknown;
 
   static DecisionState fromJson(String name) {
@@ -28,6 +35,10 @@ enum DecisionState implements _is.SerializableModel {
         return DecisionState.waiting;
       case 'notBlocking':
         return DecisionState.notBlocking;
+      case 'settled':
+        return DecisionState.settled;
+      case 'built':
+        return DecisionState.built;
       case 'unknown':
         return DecisionState.unknown;
       default:

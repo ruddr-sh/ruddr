@@ -41,11 +41,13 @@ void main() {
     await until(() => core.connections > 0);
   });
 
-  /// Runs the CLI with [args] and [token], piping in [input].
+  /// Runs the CLI with [args] and [token], piping in [input], in
+  /// [workingDirectory] if given.
   Future<ProcessResult> ruddr(
     List<String> args, {
     String? token,
     String input = '',
+    String? workingDirectory,
   }) async {
     final process = await Process.start(
       Platform.resolvedExecutable,
@@ -59,6 +61,7 @@ void main() {
         'RUDDR_TOKEN': ?token,
       },
       includeParentEnvironment: false,
+      workingDirectory: workingDirectory,
     );
     process.stdin.write(input);
     await process.stdin.close();
@@ -341,6 +344,154 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a chat the server launched, with shell/p1 "Where does the live app\'s window go?" open, waiting,',
+    () {
+      late String token;
+
+      setUp(() async {
+        token = await launchedToken();
+        final opened = await ruddr(
+          ['decision', 'open', '--topic', 'shell', '--waits'],
+          token: token,
+          input: '$window\n',
+        );
+        if (opened.exitCode != 0) throw StateError('${opened.stdout}');
+      });
+
+      test(
+        'when its agent patches block A, its Markdown piped in, '
+        'then it prints "shell/p1 · v2 · block A", and exits 0.',
+        () async {
+          final patched = await ruddr(
+            ['decision', 'patch', 'shell/p1', 'A'],
+            token: token,
+            input: '## A. Docked, with Expand {rec}\n',
+          );
+
+          expect(
+            (patched.stdout, patched.exitCode),
+            (
+              'shell/p1 · v2 · block A\n',
+              0,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its agent captures out/a.desktop.2560.light.png, a path from its folder, '
+        'then it prints "1 capture: a × desktop × 2560 × light", and exits 0.',
+        () async {
+          final folder = await Directory.systemTemp.createTemp('work.');
+          addTearDown(() => folder.delete(recursive: true));
+          await Directory('${folder.path}/out').create();
+          await File(
+            '${folder.path}/out/a.desktop.2560.light.png',
+          ).writeAsBytes(
+            [137, 80, 78, 71, 13, 10, 26, 10],
+          );
+
+          final captured = await ruddr(
+            ['decision', 'capture', 'shell/p1', 'out/a.desktop.2560.light.png'],
+            token: token,
+            workingDirectory: folder.path,
+          );
+
+          expect(
+            (captured.stdout, captured.exitCode),
+            (
+              '1 capture: a × desktop × 2560 × light\n',
+              0,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its agent settles it on A, '
+        'then it prints "shell/p1 · settled on A · 0 captures kept, 0 deleted", and exits 0.',
+        () async {
+          final settled = await ruddr([
+            'decision',
+            'settle',
+            'shell/p1',
+            'A',
+          ], token: token);
+
+          expect(
+            (settled.stdout, settled.exitCode),
+            (
+              'shell/p1 · settled on A · 0 captures kept, 0 deleted\n',
+              0,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its agent waits for it, '
+        'then it prints "shell/p1 · waiting · in Needs you", and exits 0.',
+        () async {
+          final waited = await ruddr([
+            'decision',
+            'wait',
+            'shell/p1',
+          ], token: token);
+
+          expect(
+            (waited.stdout, waited.exitCode),
+            (
+              'shell/p1 · waiting · in Needs you\n',
+              0,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its agent links "main", '
+        'then it prints the refusal, and exits 1.',
+        () async {
+          final linked = await ruddr([
+            'decision',
+            'link',
+            'shell/p1',
+            'main',
+          ], token: token);
+
+          expect(
+            (linked.stdout, linked.exitCode),
+            (
+              'refused: "main" is no commit: one is 7 to 40 hex digits\n',
+              1,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its agent captures nothing, '
+        'then it prints its usage, and exits 2.',
+        () async {
+          final captured = await ruddr([
+            'decision',
+            'capture',
+            'shell/p1',
+          ], token: token);
+
+          expect(
+            (
+              captured.exitCode,
+              (captured.stderr as String).startsWith('Usage:'),
+            ),
+            (2, true),
+          );
+        },
+      );
+    },
+  );
 
   test(
     'Given no RUDDR_TOKEN, '

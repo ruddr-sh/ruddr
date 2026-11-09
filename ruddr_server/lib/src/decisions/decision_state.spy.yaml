@@ -8,4 +8,9 @@ values:
   - waiting
   ### Its agent goes on meanwhile: it sits under Not blocking.
   - notBlocking
+  ### Its agent settled it on your answer: it takes only notes, replies and
+  ### links to commits from now on.
+  - settled
+  ### Settled, and one of the commits linked to it is on main.
+  - built
   - unknown

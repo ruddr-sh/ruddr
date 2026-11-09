@@ -255,6 +255,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ismbzuvx.Decision>?>,
           _isc.getType<List<_idadqy53.DecisionBlock>>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
+          _isc.getType<List<String>>,
           _isc.getType<List<_i0459iad.NoteView>>,
           _isc.getType<List<_ijf67sg8.ProjectView>>,
           _isc.getType<List<_ikkvequ9.AgentRole>>,
@@ -772,6 +773,9 @@ class Protocol extends _isc.SerializationManager
               .map((e) => deserialize<_ij3nmn02.AgentSession>(e))
               .toList()
           as T;
+    }
+    if (t == List<String>) {
+      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
     if (t == List<_i0459iad.NoteView>) {
       return (data as List)

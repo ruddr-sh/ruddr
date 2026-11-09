@@ -16,8 +16,9 @@ import '../decisions/decision_state.dart' as _i61yvdf6;
 
 /// A decision's pointer row (SPEC §6, §25; decisions.md, The decision's
 /// format and where it lives). The decision is its folder in the server's
-/// data directory, which holds its versions; this row points at it, and
-/// follows it, never ahead of it. Rows stay: a code is never given twice.
+/// data directory, which holds its versions, captures and thread; this row
+/// points at it, and follows it, never ahead of it. Rows stay: a code is
+/// never given twice.
 abstract class Decision
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   Decision._({
@@ -87,11 +88,12 @@ abstract class Decision
 
   _ie8t60ou.DecisionKind kind;
 
-  /// Its latest version's number: `v<N>.md` in its folder.
+  /// Its latest version's number: `v<N>.md` in its folder, 1 as opened,
+  /// one more each patch.
   int latestVersion;
 
   /// Not blocking: the option its agent goes on with meanwhile; null for
-  /// a check and for a decision its agent waits for.
+  /// a check, for a decision its agent waits for, and once settled.
   String? goesOnWith;
 
   /// Its folder, from the data directory:

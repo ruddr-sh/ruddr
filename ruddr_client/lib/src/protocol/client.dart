@@ -11,6 +11,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'dart:typed_data' as _idt;
 import 'package:http/http.dart' as _i85jenna;
 import 'package:ruddr_client/src/protocol/agents/agent_kind.dart' as _ik4xnqtv;
 import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
@@ -351,11 +352,12 @@ class EndpointChats extends _isc.EndpointRef {
   );
 }
 
-/// The decisions (SPEC §25; decisions.md): the agents' CLI opens and reads
-/// them back, each call carrying the calling agent's token, from its
-/// RUDDR_TOKEN, and acting in that chat's project; the app follows them and
-/// reads their versions. Errors are [AgentException]s; a token of no live
-/// chat is `unauthorized`.
+/// The decisions (SPEC §25; decisions.md): the agents' CLI opens, patches,
+/// captures, settles and links them, and reads them back, each call
+/// carrying the calling agent's token, from its RUDDR_TOKEN, and acting in
+/// that chat's project; the app follows them and reads their versions and
+/// captures. Errors are [AgentException]s; a token of no live chat is
+/// `unauthorized`.
 /// {@category Endpoint}
 class EndpointDecisions extends _isc.EndpointRef {
   EndpointDecisions(_isc.EndpointCaller caller) : super(caller);
@@ -399,6 +401,90 @@ class EndpointDecisions extends _isc.EndpointRef {
       'token': token,
       'id': id,
       'version': version,
+    },
+  );
+
+  /// `ruddr decision patch`: replaces the caller's decision [id]'s block
+  /// [block] with [markdown], or appends it as the next option, in a new
+  /// version. Returns the CLI's line, as `shell/p8 · v2 · block A`.
+  _ida.Future<String> patch(
+    String token,
+    String id,
+    String block,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'patch',
+    {
+      'token': token,
+      'id': id,
+      'block': block,
+      'markdown': markdown,
+    },
+  );
+
+  /// `ruddr decision capture`: copies the PNGs at [paths], absolute, into
+  /// the caller's decision [id]'s captures, each replacing one of its name.
+  /// Returns the CLI's line, as `8 captures replaced on a`.
+  _ida.Future<String> addCaptures(
+    String token,
+    String id,
+    List<String> paths,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'addCaptures',
+    {
+      'token': token,
+      'id': id,
+      'paths': paths,
+    },
+  );
+
+  /// `ruddr decision wait`: puts the caller's decision [id], not blocking,
+  /// in Needs you. Returns the CLI's line.
+  _ida.Future<String> wait(
+    String token,
+    String id,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'wait',
+    {
+      'token': token,
+      'id': id,
+    },
+  );
+
+  /// `ruddr decision settle`: settles the caller's decision [id] on
+  /// [options], keeping their captures and deleting the rest. Returns the
+  /// CLI's line, as `shell/p8 · settled on A · 8 captures kept, 8 deleted`.
+  _ida.Future<String> settle(
+    String token,
+    String id,
+    List<String> options,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'settle',
+    {
+      'token': token,
+      'id': id,
+      'options': options,
+    },
+  );
+
+  /// `ruddr decision link`: links [commits] of the project's repository to
+  /// the caller's decision [id]. Returns the CLI's line, as
+  /// `search/p2 · built · 3 commits`.
+  _ida.Future<String> link(
+    String token,
+    String id,
+    List<String> commits,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'link',
+    {
+      'token': token,
+      'id': id,
+      'commits': commits,
     },
   );
 
@@ -448,6 +534,20 @@ class EndpointDecisions extends _isc.EndpointRef {
     {
       'decisionId': decisionId,
       'version': version,
+    },
+  );
+
+  /// The bytes of decision [decisionId]'s capture [name], one of the names
+  /// [get] gives.
+  _ida.Future<_idt.ByteData> capture(
+    int decisionId,
+    String name,
+  ) => caller.callServerEndpoint<_idt.ByteData>(
+    'decisions',
+    'capture',
+    {
+      'decisionId': decisionId,
+      'name': name,
     },
   );
 }

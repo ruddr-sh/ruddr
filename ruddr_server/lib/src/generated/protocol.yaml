@@ -26,10 +26,16 @@ chats:
 decisions:
   - open:
   - show:
+  - patch:
+  - addCaptures:
+  - wait:
+  - settle:
+  - link:
   - listOpen:
   - find:
   - watch:
   - get:
+  - capture:
 notes:
   - list:
   - save:

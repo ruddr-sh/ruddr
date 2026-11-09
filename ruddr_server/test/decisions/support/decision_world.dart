@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
@@ -15,14 +16,15 @@ import '../../team/support/team_support.dart';
 /// projects, with a data directory of their own. Stopped after the test or
 /// group that started it.
 final class DecisionWorld {
-  DecisionWorld._(this.chats, this.directory, this._sessionBuilder);
+  DecisionWorld._(this.chats, this.directory, this._sessionBuilder, this._now);
 
   /// Starts the services; the decisions write their rows through
   /// [decisionSessions] when given, as a test that stops the server
-  /// mid-write does.
+  /// mid-write does, and read the time from [now].
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
+    DateTime Function()? now,
   }) async {
     final chats = await ChatWorld.start(
       sessionBuilder,
@@ -33,7 +35,7 @@ final class DecisionWorld {
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
-    final world = DecisionWorld._(chats, directory.path, sessionBuilder);
+    final world = DecisionWorld._(chats, directory.path, sessionBuilder, now);
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -49,12 +51,15 @@ final class DecisionWorld {
   late DecisionService decisions;
 
   final TestSessionBuilder _sessionBuilder;
+  final DateTime Function()? _now;
 
   Future<DecisionService> _decisionsOn(WithSession withSession) async {
     final decisions = DecisionService(
       directory: directory,
       withSession: withSession,
       team: chats.team,
+      environment: scratchGit,
+      now: _now,
     );
     await decisions.start();
     addTearDown(decisions.close);
@@ -75,6 +80,11 @@ final class DecisionWorld {
   Future<Teammate> coordinatorOf(String name) async =>
       coordinatorIn(chats, cwd: await scratchFolder(name));
 
+  /// A coordinator in the git repository [repository], so its chat is in
+  /// that repository's project.
+  Future<Teammate> coordinatorInRepository(String repository) =>
+      coordinatorIn(chats, cwd: repository);
+
   /// [caller]'s project.
   int projectOf(Teammate caller) =>
       chats.agents.chat(caller.chatId)!.projectId!;
@@ -83,10 +93,93 @@ final class DecisionWorld {
   String folderOf(Teammate caller, String topic, String code) =>
       '$directory/decisions/${projectOf(caller)}/$topic/$code';
 
+  /// The names in the captures folder of [caller]'s project's decision
+  /// [topic]/[code], in name order.
+  List<String> capturesIn(Teammate caller, String topic, String code) {
+    final folder = Directory('${folderOf(caller, topic, code)}/captures');
+    if (!folder.existsSync()) return [];
+    return [
+      for (final entry in folder.listSync())
+        entry.path.substring(entry.path.lastIndexOf('/') + 1),
+    ]..sort();
+  }
+
+  /// The lines of the thread of [caller]'s project's decision
+  /// [topic]/[code], each decoded.
+  List<Object?> threadOf(Teammate caller, String topic, String code) {
+    final file = File('${folderOf(caller, topic, code)}/thread.jsonl');
+    if (!file.existsSync()) return [];
+    return [for (final line in file.readAsLinesSync()) jsonDecode(line)];
+  }
+
   /// [caller]'s project's decision rows, in the order they were opened.
   Future<List<Decision>> rowsOf(Teammate caller) => Decision.db.find(
     _sessionBuilder.build(),
     where: (t) => t.projectId.equals(projectOf(caller)),
     orderBy: (t) => t.id,
   );
+}
+
+/// Writes a PNG, its signature then [body], at [name] in a scratch folder
+/// of its own, and returns its path.
+Future<String> pngNamed(String name, {String body = 'drawn'}) async {
+  final folder = await Directory.systemTemp.createTemp('captures.');
+  addTearDown(() => folder.delete(recursive: true));
+  final path = '${folder.path}/$name';
+  await File(path).writeAsBytes([
+    137, 80, 78, 71, 13, 10, 26, 10, //
+    ...utf8.encode(body),
+  ]);
+  return path;
+}
+
+/// The bytes a PNG [pngNamed] wrote with [body] holds.
+List<int> pngBytes(String body) => [
+  137, 80, 78, 71, 13, 10, 26, 10, //
+  ...utf8.encode(body),
+];
+
+/// Commits [message] in [repository], on [branch], made from the commit
+/// checked out when it is new, and returns the commit's hash.
+Future<String> commitIn(
+  String repository,
+  String message, {
+  required String branch,
+}) async {
+  Future<String> git(List<String> args) async {
+    final result = await Process.run('git', [
+      '-C',
+      repository,
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      ...args,
+    ], environment: scratchGit);
+    if (result.exitCode != 0) {
+      throw StateError('git ${args.first}: ${result.stderr}');
+    }
+    return (result.stdout as String).trim();
+  }
+
+  await git(['checkout', '-q', '-B', branch]);
+  await git(['commit', '-q', '--allow-empty', '-m', message]);
+  return git(['rev-parse', 'HEAD']);
+}
+
+/// Merges [branch] into main in [repository], as landing it does.
+Future<void> landIn(String repository, String branch) async {
+  for (final args in [
+    ['checkout', '-q', 'main'],
+    ['merge', '-q', '--ff-only', branch],
+  ]) {
+    final result = await Process.run('git', [
+      '-C',
+      repository,
+      ...args,
+    ], environment: scratchGit);
+    if (result.exitCode != 0) {
+      throw StateError('git ${args.first}: ${result.stderr}');
+    }
+  }
 }

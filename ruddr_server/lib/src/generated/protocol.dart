@@ -258,6 +258,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ismbzuvx.Decision>?>,
           _is.getType<List<_idadqy53.DecisionBlock>>,
           _is.getType<List<_ik125d1d.AgentSession>>,
+          _is.getType<List<String>>,
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
           _is.getType<List<_inchexlm.AgentRole>>,
@@ -1530,6 +1531,9 @@ class Protocol extends _is.DatabaseSerializationManager
               .map((e) => deserialize<_ik125d1d.AgentSession>(e))
               .toList()
           as T;
+    }
+    if (t == List<String>) {
+      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
     if (t == List<_i0g739lz.NoteView>) {
       return (data as List)

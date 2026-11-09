@@ -658,6 +658,161 @@ class Endpoints extends _is.EndpointDispatch {
                     params['version'],
                   ),
         ),
+        'patch': _is.MethodConnector(
+          name: 'patch',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['decisions'] as _inug42qn.DecisionsEndpoint).patch(
+                    session,
+                    params['token'],
+                    params['id'],
+                    params['block'],
+                    params['markdown'],
+                  ),
+        ),
+        'addCaptures': _is.MethodConnector(
+          name: 'addCaptures',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'paths': _is.ParameterDescription(
+              name: 'paths',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['decisions'] as _inug42qn.DecisionsEndpoint)
+                  .addCaptures(
+                    session,
+                    params['token'],
+                    params['id'],
+                    params['paths'],
+                  ),
+        ),
+        'wait': _is.MethodConnector(
+          name: 'wait',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['decisions'] as _inug42qn.DecisionsEndpoint).wait(
+                    session,
+                    params['token'],
+                    params['id'],
+                  ),
+        ),
+        'settle': _is.MethodConnector(
+          name: 'settle',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'options': _is.ParameterDescription(
+              name: 'options',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['decisions'] as _inug42qn.DecisionsEndpoint)
+                  .settle(
+                    session,
+                    params['token'],
+                    params['id'],
+                    params['options'],
+                  ),
+        ),
+        'link': _is.MethodConnector(
+          name: 'link',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'commits': _is.ParameterDescription(
+              name: 'commits',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['decisions'] as _inug42qn.DecisionsEndpoint).link(
+                    session,
+                    params['token'],
+                    params['id'],
+                    params['commits'],
+                  ),
+        ),
         'listOpen': _is.MethodConnector(
           name: 'listOpen',
           params: {
@@ -725,6 +880,31 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['decisionId'],
                     params['version'],
+                  ),
+        ),
+        'capture': _is.MethodConnector(
+          name: 'capture',
+          params: {
+            'decisionId': _is.ParameterDescription(
+              name: 'decisionId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['decisions'] as _inug42qn.DecisionsEndpoint)
+                  .capture(
+                    session,
+                    params['decisionId'],
+                    params['name'],
                   ),
         ),
         'watch': _is.MethodStreamConnector(

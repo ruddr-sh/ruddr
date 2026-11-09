@@ -13,6 +13,11 @@
 //   ruddr decision show <id> [--version <n>]
 //   ruddr decision list --open
 //   ruddr decision find <text>
+//   ruddr decision patch <id> <block> <<'MD'
+//   ruddr decision capture <id> <png…>
+//   ruddr decision wait <id>
+//   ruddr decision settle <id> [<option>…]
+//   ruddr decision link <id> <sha…>
 //
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
 // each agent it starts. The server is RUDDR_SERVER, else
@@ -68,6 +73,25 @@ Usage:
   $cliName decision find <text>
       Prints the ids of your project's decisions whose latest version
       holds the text, the newest first.
+  $cliName decision patch <id> <block> <<'MD'
+      Replaces one block of the decision whole with the Markdown you pipe
+      in, in a new version: q, its `# ` line; ctx, its context; or an
+      option, its heading `## A. <title>` and its text. The next letter or
+      number appends an option. Prints `<id> · v<n> · block <block>`.
+  $cliName decision capture <id> <png…>
+      Copies captures into the decision, each named
+      <option>.<state>.<width>.<theme>.png, one of a name it has replacing
+      it. Prints how many it added, and across what, or replaced.
+  $cliName decision wait <id>
+      Puts a decision that goes on without your answer in Needs you: you
+      wait for it now.
+  $cliName decision settle <id> [<option>…]
+      Settles the decision on the answer: one option, any of several, or
+      none for a check's Done. It keeps the chosen options' captures and
+      deletes the rest; from then on it takes only notes, replies and links.
+  $cliName decision link <id> <sha…>
+      Links commits of your project's repository to a settled decision; it
+      is built once one of them is on main.
 Only an agent the app started can call: it carries RUDDR_TOKEN. The server
 is RUDDR_SERVER, else http://localhost:8740/.''';
 
@@ -145,6 +169,22 @@ Future<int> ruddr(
         stdout.writeln(await client.decisions.listOpen(token));
       case _Find(:final text):
         stdout.writeln(await client.decisions.find(token, text));
+      case _Patch(:final id, :final block):
+        stdout.writeln(
+          await client.decisions.patch(token, id, block, await _piped(input)),
+        );
+      case _Capture(:final id, :final paths):
+        stdout.writeln(
+          await client.decisions.addCaptures(token, id, [
+            for (final path in paths) File(path).absolute.path,
+          ]),
+        );
+      case _Wait(:final id):
+        stdout.writeln(await client.decisions.wait(token, id));
+      case _Settle(:final id, :final options):
+        stdout.writeln(await client.decisions.settle(token, id, options));
+      case _Link(:final id, :final commits):
+        stdout.writeln(await client.decisions.link(token, id, commits));
     }
     return 0;
   } on AgentException catch (error) {
@@ -189,6 +229,13 @@ sealed class _Call {
     ['decision', 'find', ...final words] when words.isNotEmpty => _Find(
       words.join(' '),
     ),
+    ['decision', 'patch', final id, final block] => _Patch(id, block),
+    ['decision', 'capture', final id, ...final paths] when paths.isNotEmpty =>
+      _Capture(id, paths),
+    ['decision', 'wait', final id] => _Wait(id),
+    ['decision', 'settle', final id, ...final options] => _Settle(id, options),
+    ['decision', 'link', final id, ...final commits] when commits.isNotEmpty =>
+      _Link(id, commits),
     _ => null,
   };
 }
@@ -309,4 +356,38 @@ final class _Find extends _Call {
   const _Find(this.text);
 
   final String text;
+}
+
+final class _Patch extends _Call {
+  const _Patch(this.id, this.block);
+
+  final String id;
+  final String block;
+}
+
+final class _Capture extends _Call {
+  const _Capture(this.id, this.paths);
+
+  final String id;
+  final List<String> paths;
+}
+
+final class _Wait extends _Call {
+  const _Wait(this.id);
+
+  final String id;
+}
+
+final class _Settle extends _Call {
+  const _Settle(this.id, this.options);
+
+  final String id;
+  final List<String> options;
+}
+
+final class _Link extends _Call {
+  const _Link(this.id, this.commits);
+
+  final String id;
+  final List<String> commits;
 }

@@ -1,7 +1,8 @@
 ### A decision's pointer row (SPEC §6, §25; decisions.md, The decision's
 ### format and where it lives). The decision is its folder in the server's
-### data directory, which holds its versions; this row points at it, and
-### follows it, never ahead of it. Rows stay: a code is never given twice.
+### data directory, which holds its versions, captures and thread; this row
+### points at it, and follows it, never ahead of it. Rows stay: a code is
+### never given twice.
 class: Decision
 table: decision
 fields:
@@ -16,10 +17,11 @@ fields:
   chatId: int
   state: DecisionState
   kind: DecisionKind
-  ### Its latest version's number: `v<N>.md` in its folder.
+  ### Its latest version's number: `v<N>.md` in its folder, 1 as opened,
+  ### one more each patch.
   latestVersion: int
   ### Not blocking: the option its agent goes on with meanwhile; null for
-  ### a check and for a decision its agent waits for.
+  ### a check, for a decision its agent waits for, and once settled.
   goesOnWith: String?
   ### Its folder, from the data directory:
   ### `decisions/<project>/<topic>/<code>`.
