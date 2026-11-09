@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Written by design/brand/icons.py: the ink tile behind the r. -->
+<!-- Written by design/brand/icons.py: the dark tile behind the r. -->
 <resources>
-    <color name="ic_launcher_background">#191A1E</color>
+    <color name="ic_launcher_background">#0C0D0F</color>
 </resources>
