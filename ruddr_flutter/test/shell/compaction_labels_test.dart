@@ -86,6 +86,60 @@ void main() {
     expect(compactionFigures(compaction()), isNull);
   });
 
+  test(
+    'Given a compaction the idle rule ran at 15:20 from 212,000 tokens to 31,200, and the clock at 16:00 that day, '
+    'when its marker says it, '
+    'then it reads 15:20 · Compacted after 50 min idle · 212k → 31k.',
+    () {
+      final idle = Compaction(
+        id: 'compaction-1',
+        at: DateTime(2026, 11, 6, 15, 20),
+        cause: CompactionCause.idle,
+        before: 212000,
+        after: 31200,
+      );
+
+      final words = compactionWords(idle, DateTime(2026, 11, 6, 16));
+
+      expect(words, '15:20 · Compacted after 50 min idle · 212k → 31k');
+    },
+  );
+
+  test(
+    'Given a compaction of unknown cause the day before the clock, from 212,000 tokens to 31,200, '
+    'when its marker says it, '
+    'then it reads Yesterday · Compacted · 212k → 31k.',
+    () {
+      final unknown = Compaction(
+        id: 'compaction-1',
+        at: DateTime(2026, 11, 5, 15, 20),
+        before: 212000,
+        after: 31200,
+      );
+
+      final words = compactionWords(unknown, DateTime(2026, 11, 6, 16));
+
+      expect(words, 'Yesterday · Compacted · 212k → 31k');
+    },
+  );
+
+  test(
+    'Given a compaction you asked for at 15:20, with no context known before or after, and the clock at 16:00 that day, '
+    'when its marker says it, '
+    'then it reads 15:20 · Compacted by you, with nothing after.',
+    () {
+      final yours = Compaction(
+        id: 'compaction-1',
+        at: DateTime(2026, 11, 6, 15, 20),
+        cause: CompactionCause.you,
+      );
+
+      final words = compactionWords(yours, DateTime(2026, 11, 6, 16));
+
+      expect(words, '15:20 · Compacted by you');
+    },
+  );
+
   group(
     'Given a row at 212k of a 600k window, its idle rule on, its last turn ended at 15:29, and the clock at 15:30,',
     () {

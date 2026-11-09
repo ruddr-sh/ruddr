@@ -24,15 +24,15 @@ import 'time.dart';
 
 // A chat's context and its compaction (SPEC §22; the shell page's
 // compaction state): the donut beside Send, its popover, and the words of
-// the line a compaction leaves.
+// the marker a compaction leaves.
 
-/// [tokens] as the donut and the compaction line say them: in thousands,
+/// [tokens] as the donut and the compaction marker say them: in thousands,
 /// rounded down, so that the figure passes 150k only as the context does;
 /// under a thousand, as they are.
 String tokensLabel(int tokens) =>
     tokens < 1000 ? '$tokens' : '${tokens ~/ 1000}k';
 
-/// Why a compaction with [cause] ran, as its line says it.
+/// Why a compaction with [cause] ran, as its marker says it.
 String compactionLabel(CompactionCause? cause) => switch (cause) {
   CompactionCause.idle =>
     'Compacted after ${AgentContext.idle.inMinutes} min idle',
@@ -42,7 +42,7 @@ String compactionLabel(CompactionCause? cause) => switch (cause) {
   null => 'Compacted',
 };
 
-/// The context [compaction] freed, as its line gives it after why it ran:
+/// The context [compaction] freed, as its marker gives it after why it ran:
 /// before and after, from before alone when Codex gives no after, and
 /// nothing when the transcript tells neither.
 String? compactionFigures(Compaction compaction) =>
@@ -52,6 +52,16 @@ String? compactionFigures(Compaction compaction) =>
       (final before?, null) => 'from ${tokensLabel(before)}',
       _ => null,
     };
+
+/// What [compaction]'s marker says, in one shape whatever its day and cause:
+/// when it ran, as a message's time says it, why, and the context it freed
+/// when that is known (chat.md, *Build notes*, Compaction), such as
+/// `16:20 · Compacted after 50 min idle · 212k → 31k`.
+String compactionWords(Compaction compaction, DateTime now) => [
+  stampLabel(compaction.at, now),
+  compactionLabel(compaction.cause),
+  ?compactionFigures(compaction),
+].join(' · ');
 
 /// How many minutes [left] is, rounded up.
 int _minutesIn(Duration left) {

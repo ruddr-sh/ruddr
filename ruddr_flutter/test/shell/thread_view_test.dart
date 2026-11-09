@@ -1364,7 +1364,9 @@ void main() {
 
   testWidgets('Given a compaction you asked for between two messages, '
       'when the chat opens, '
-      'then a line between their bubbles says you compacted.', (tester) async {
+      'then a marker between their bubbles says you compacted at 13:00.', (
+    tester,
+  ) async {
     await pumpApp(
       tester,
       backend: FakeBackend(
@@ -1385,14 +1387,14 @@ void main() {
 
     await showChat(tester, ChatState.search.id);
 
-    final line = tester.getRect(inThread('Compacted by you'));
+    final line = tester.getRect(inThread('13:00 · Compacted by you'));
     expect(line.top, greaterThan(bubbleRect(tester, 'Message 1').bottom));
     expect(line.bottom, lessThan(bubbleRect(tester, 'Message 2').top));
   });
 
   testWidgets('Given a compaction at the full window, '
       'when the chat opens, '
-      'then its line says the window filled.', (tester) async {
+      'then its marker says the window filled at 13:00.', (tester) async {
     await pumpApp(
       tester,
       backend: FakeBackend(
@@ -1411,12 +1413,12 @@ void main() {
 
     await showChat(tester, ChatState.search.id);
 
-    expect(inThread('Compacted as the window filled'), findsOneWidget);
+    expect(inThread('13:00 · Compacted as the window filled'), findsOneWidget);
   });
 
   testWidgets('Given calls, a compaction and more calls the agent finished, '
       'when the chat opens, '
-      'then the compaction line shows between the two resting runs.', (
+      'then the compaction marker shows between the two resting runs.', (
     tester,
   ) async {
     await pumpApp(
@@ -1437,7 +1439,7 @@ void main() {
 
     await showChat(tester, ChatState.search.id);
 
-    final line = tester.getRect(inThread('Compacted'));
+    final line = tester.getRect(inThread('14:13 · Compacted'));
     expect(
       line.top,
       greaterThan(
