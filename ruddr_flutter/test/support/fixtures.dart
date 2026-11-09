@@ -305,6 +305,89 @@ abstract final class FormattedState {
       'Go with **B**, and keep `SearchBar.bottom` where it is.';
 }
 
+/// The chat page's file lines (`design/chat/index.html#files`, B) in their
+/// own words: Design pages' agent read, edited and wrote five files, in its
+/// chat's folder, under your home and in its scratchpad, whose session is
+/// made up.
+abstract final class FileState {
+  /// Design pages' folder, as the server sends a chat's.
+  static const folder = '/home/you/code/herdr';
+
+  /// Its agent's scratchpad.
+  static const scratchpad =
+      '/tmp/claude-1000/-home-you-code-herdr/'
+      '5e2b9c7a-3d41-4f86-b0a9-c8e1d7f42a63/scratchpad';
+
+  /// Design pages, done, in [folder].
+  static final designPages = Chat(
+    id: ChatState.designPages.id,
+    name: ChatState.designPages.name,
+    project: ChatState.designPages.project,
+    folder: folder,
+    running: ChatState.designPages.running,
+    latest: ChatState.designPages.latest,
+    latestAt: ChatState.designPages.latestAt,
+    seed: ChatState.designPages.seed,
+  );
+
+  /// Every chat at rest, Design pages in [folder].
+  static final chats = [
+    for (final chat in ChatState.atRest)
+      chat.id == designPages.id ? designPages : chat,
+  ];
+
+  /// The five calls the page's B draws, the third an Edit, since Artifact's
+  /// path waits for the server to mark it.
+  static final calls = <ToolCall>[
+    ToolCall(
+      id: 'files-2',
+      at: DateTime(2026, 11, 6, 14, 12),
+      name: 'Read',
+      summary: '$folder/ruddr_flutter/lib/src/shell/thread_view.dart',
+    ),
+    ToolCall(
+      id: 'files-3',
+      at: DateTime(2026, 11, 6, 14, 13),
+      name: 'Edit',
+      summary: '$folder/docs/features/chat.md',
+    ),
+    ToolCall(
+      id: 'files-4',
+      at: DateTime(2026, 11, 6, 14, 14),
+      name: 'Edit',
+      summary: '$folder/design/chat/index.html',
+    ),
+    ToolCall(
+      id: 'files-5',
+      at: DateTime(2026, 11, 6, 14, 15),
+      name: 'Read',
+      summary: '/home/you/Downloads/brief.pdf',
+    ),
+    ToolCall(
+      id: 'files-6',
+      at: DateTime(2026, 11, 6, 14, 16),
+      name: 'Write',
+      summary: '$scratchpad/chat_p4.py',
+    ),
+  ];
+
+  /// Design pages' thread: what you asked, the calls, and the reply.
+  static final thread = <ThreadItem>[
+    YourMessage(
+      id: 'files-1',
+      at: DateTime(2026, 11, 6, 14, 11),
+      text: "Draw a file's line three ways, at the phone's width.",
+    ),
+    ...calls,
+    AgentMessage(
+      id: 'files-7',
+      at: DateTime(2026, 11, 6, 14, 18),
+      messageId: 'files-reply',
+      text: 'A, B and C are drawn, the same five calls in each.',
+    ),
+  ];
+}
+
 /// The shell page's failed and emergency states
 /// (`design/shell/index.html#d-failed`, `#d-emergency`) in their own words,
 /// as far as this round backs them: Retry fix's agent asked to push at 14:30,

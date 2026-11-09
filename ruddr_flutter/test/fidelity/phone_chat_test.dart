@@ -15,6 +15,7 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_screen.dart';
 import '../support/system.dart';
+import '../shell/queue_test.dart' show inThread;
 
 /// Finds the row whose first line reads [line]: a chat's name and project.
 Finder rowOf(String line) =>
@@ -513,4 +514,56 @@ void main() {
       expect(size, phoneScreen);
     },
   );
+
+  testWidgets("Given Design pages' file calls open, pushed on the phone in "
+      'the light theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's screen.", (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    setWindowSize(tester, phoneScreen);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: FileState.chats,
+        threads: {FileState.designPages.id: FileState.thread},
+      ),
+    );
+    await tester.tap(rowOf('Design pages · herdr'));
+    await settle(tester);
+    // The page's B draws the run's five lines.
+    await tester.tap(inThread('Write'));
+    await settle(tester);
+    await tester.tap(inThread('1 more'));
+    await settle(tester);
+
+    final size = await captureWindow(tester, 'files.light');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets("Given Design pages' file calls open, pushed on the phone in "
+      'the dark theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's screen.", (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    setWindowSize(tester, phoneScreen);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: FileState.chats,
+        threads: {FileState.designPages.id: FileState.thread},
+      ),
+    );
+    await tester.tap(rowOf('Design pages · herdr'));
+    await settle(tester);
+    // The page's B draws the run's five lines.
+    await tester.tap(inThread('Write'));
+    await settle(tester);
+    await tester.tap(inThread('1 more'));
+    await settle(tester);
+
+    final size = await captureWindow(tester, 'files.dark');
+
+    expect(size, phoneScreen);
+  });
 }

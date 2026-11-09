@@ -18,7 +18,9 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/middle_cut.dart';
 import '../widgets/touch_target.dart';
+import 'file_place.dart';
 import 'open_chat.dart';
 
 /// How many lines a run shows while open, or while its lines arrive.
@@ -280,7 +282,9 @@ class _Dots extends CustomPainter {
 /// with the way out, opening the whole message; or Made worktree and its
 /// branch, which copies the worktree's path, with Copy the path as its tip
 /// on the desktop. A call the agents' CLI refused says Not and why, and
-/// opens the whole message it carried.
+/// opens the whole message it carried. A call on a file says the file's name,
+/// then its folder, and copies its whole path, which its tip shows on the
+/// desktop (chat.md, *A file's line leads with its name*).
 class InfoLine extends ConsumerStatefulWidget {
   const InfoLine({
     super.key,
@@ -341,7 +345,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       _ => InfoLineRow(
         glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(item),
         what: _whatOf(item),
-        detail: _detailOf(item),
+        detail: _detailOf(item, widget.chat.folder),
       ),
     };
     // A member's start opens its chat in place, once the server tells which.
@@ -367,11 +371,14 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       );
     }
     // A worktree's line copies its path, which you open where you like, as
-    // Copy hc attach copies its command (the owner, 2026-11-08).
+    // Copy hc attach copies its command (the owner, 2026-11-08), and a
+    // file's line copies the file's, which its tip shows whole (chat.md, *A
+    // file's line leads with its name*).
+    final file = _fileOf(item);
     final path = switch (item) {
       TeamCall(kind: TeamCallKind.worktree, refusal: null, :final path?) =>
         path,
-      _ => null,
+      _ => file,
     };
     if (path != null) {
       final copies = !widget.resting && !widget.passing;
@@ -388,9 +395,12 @@ class _InfoLineState extends ConsumerState<InfoLine> {
           ),
         ),
       );
-      return copies && FormFactor.of(context) != FormFactor.phone
+      if (!copies || FormFactor.of(context) == FormFactor.phone) {
+        return copying;
+      }
+      return file == null
           ? Tooltip(message: 'Copy the path', child: copying)
-          : copying;
+          : _PathTip(path: file, child: copying);
     }
     if (words == null) return line;
     // A resting line's tap opens its run, and a passing line's does nothing.
@@ -535,13 +545,31 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
   };
 
-  static InfoDetail? _detailOf(ThreadItem item) => switch (item) {
-    ToolCall(summary: final summary?) => InfoDetail.code(summary),
-    Thinking(:final text) when text.trim().isNotEmpty => InfoDetail.quote(
-      text.trim().split('\n').first,
-    ),
+  /// The path of the file [item] names, when it is a call of a tool that
+  /// names one.
+  static String? _fileOf(ThreadItem item) => switch (item) {
+    ToolCall(:final name, summary: final path?)
+        when fileTools.contains(name) && path.isNotEmpty =>
+      path,
     _ => null,
   };
+
+  /// What [item]'s line says after what happened: a file's name and its
+  /// folder, from the chat's [folder], or the call's code, or the start of
+  /// a thinking's words.
+  static InfoDetail? _detailOf(ThreadItem item, String? folder) {
+    if (_fileOf(item) case final path?) {
+      final (:name, folder: shown) = filePlaceOf(path, chatFolder: folder);
+      return InfoDetail.file(name, folder: shown);
+    }
+    return switch (item) {
+      ToolCall(summary: final summary?) => InfoDetail.code(summary),
+      Thinking(:final text) when text.trim().isNotEmpty => InfoDetail.quote(
+        text.trim().split('\n').first,
+      ),
+      _ => null,
+    };
+  }
 }
 
 /// The other agent's face a message's line leads with, 14 px, and the
@@ -594,19 +622,125 @@ class _Face extends StatelessWidget {
   }
 }
 
-/// What an information line says after what happened: code, a quote, or
-/// plain words (app.css's `.info code`, `q` and `span`).
+/// What an information line says after what happened: code, a quote, plain
+/// words, or a file's name and its folder (app.css's `.info code`, `q` and
+/// `span`, and the chat page's `.info.file`).
 @immutable
 class InfoDetail {
-  const InfoDetail.code(this.text) : _kind = _Detail.code;
-  const InfoDetail.quote(this.text) : _kind = _Detail.quote;
-  const InfoDetail.plain(this.text) : _kind = _Detail.plain;
+  const InfoDetail.code(this.text) : _kind = _Detail.code, folder = null;
+  const InfoDetail.quote(this.text) : _kind = _Detail.quote, folder = null;
+  const InfoDetail.plain(this.text) : _kind = _Detail.plain, folder = null;
+
+  /// A file's name, [text], and the [folder] after it, if it shows one.
+  const InfoDetail.file(this.text, {this.folder}) : _kind = _Detail.file;
 
   final String text;
+
+  /// The folder a file's line shows after its name.
+  final String? folder;
+
   final _Detail _kind;
 }
 
-enum _Detail { code, quote, plain }
+enum _Detail { code, quote, plain, file }
+
+/// The type of a line's code, a path or a command (app.css's `.info code`).
+const _code = TextStyle(fontFamily: Fonts.code, fontSize: 11.5);
+
+/// A file's name, which keeps its width, then its folder 8 px after it, in
+/// the faintest ink, which gives way first, cut in its middle (the chat
+/// page's `.info.file code` and `.fd`).
+class _File extends StatelessWidget {
+  const _File(this.detail);
+
+  final InfoDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final folder = detail.folder;
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: Text(
+              detail.text,
+              style: _code.copyWith(color: palette.ink2),
+            ),
+          ),
+          if (folder != null)
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: MiddleCut(
+                  folder,
+                  style: _code.copyWith(color: palette.ink4),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A file's whole path as its line's tip on the desktop, and Click to copy
+/// under it, as the chat page's tip draws it: in the page's colour on its
+/// ink, at most as wide as the page's.
+class _PathTip extends StatelessWidget {
+  const _PathTip({required this.path, required this.child});
+
+  final String path;
+  final Widget child;
+
+  /// The page's tip's width.
+  static const _width = 258.0;
+
+  /// The type of the path, and of Click to copy, 4 px under it.
+  static const _size = 11.0;
+  static const _hint = 1.2;
+  static const _gap = 4.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final pathStyle = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: _size,
+      height: Fonts.height,
+      color: palette.page,
+    );
+    return Tooltip(
+      richMessage: TextSpan(
+        children: [
+          TextSpan(text: '$path\n'),
+          // Its line holds the gap above it, and as much under it, which
+          // the tip's foot gives back.
+          TextSpan(
+            text: 'Click to copy',
+            style: TextStyle(
+              fontFamily: Fonts.ui,
+              fontWeight: FontWeight.w500,
+              height: (_size * _hint + 2 * _gap) / _size,
+              color: palette.page.withValues(alpha: .72),
+            ),
+          ),
+        ],
+      ),
+      textStyle: pathStyle,
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 7 - _gap),
+      constraints: const BoxConstraints(maxWidth: _width),
+      decoration: BoxDecoration(
+        color: palette.ink,
+        borderRadius: BorderRadius.circular(7),
+        boxShadow: palette.shadow2,
+      ),
+      child: child,
+    );
+  }
+}
 
 /// An information line's parts, laid out as app.css's `.info`: a 14 px icon,
 /// the other agent's face on a message's line, what happened in medium
@@ -698,17 +832,15 @@ class InfoLineRow extends StatelessWidget {
                 Flexible(
                   child: Padding(
                     padding: const EdgeInsets.only(left: 8),
-                    child: Text(
-                      detail.text,
-                      style: switch (detail._kind) {
-                        _Detail.code => const TextStyle(
-                          fontFamily: Fonts.code,
-                          fontSize: 11.5,
-                        ),
-                        _Detail.quote => quoted(context),
-                        _Detail.plain => null,
-                      },
-                    ),
+                    child: switch (detail._kind) {
+                      _Detail.file => _File(detail),
+                      _Detail.code => Text(detail.text, style: _code),
+                      _Detail.quote => Text(
+                        detail.text,
+                        style: quoted(context),
+                      ),
+                      _Detail.plain => Text(detail.text),
+                    },
                   ),
                 ),
               if (when case final time?)
