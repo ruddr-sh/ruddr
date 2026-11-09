@@ -680,7 +680,7 @@ class InfoLineRow extends StatelessWidget {
                       detail.text,
                       style: switch (detail._kind) {
                         _Detail.code => const TextStyle(
-                          fontFamily: Fonts.mono,
+                          fontFamily: Fonts.code,
                           fontSize: 11.5,
                         ),
                         _Detail.quote => quoted(context),

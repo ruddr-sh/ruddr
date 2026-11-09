@@ -5,13 +5,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-/// The families: Geist for the interface, Geist Mono for code and figures, and
+/// The families: Geist for the interface, Geist Mono for figures and screens,
 /// Literata, italic, for quoted words (`--font-ui`, `--font-mono` and
-/// `--font-read`).
+/// `--font-read`), and JetBrains Mono for the chat's code.
 abstract final class Fonts {
   static const ui = 'Geist';
   static const mono = 'Geist Mono';
   static const read = 'Literata';
+
+  /// The chat's code: in a sentence, in a block, a line's path or command,
+  /// and the composer's (chat.md, *JetBrains Mono for code*).
+  static const code = 'JetBrains Mono';
 
   /// Where each family finds the glyphs it lacks that the agents' terminals
   /// draw, such as Claude's ❯ ⏺ ⎿ ⏵ and its spinner's ✻ ✽ ✶ ✳ ✢: in

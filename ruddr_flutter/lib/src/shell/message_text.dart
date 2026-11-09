@@ -376,9 +376,9 @@ class ListDisc extends StatelessWidget {
   }
 }
 
-/// A code span: its words in the mono type and a colour of their own, with
-/// no ground and no line around them (the chat page's `.bubble code`), where
-/// a code block keeps its ground. Opens its link when a link holds it.
+/// A code span: its words in code's type and a colour of their own, with no
+/// ground and no line around them (the chat page's `.bubble code`), where a
+/// code block keeps its ground. Opens its link when a link holds it.
 class _CodeSpan extends MarkdownElementBuilder {
   _CodeSpan(this.palette, this.open);
 
@@ -390,7 +390,7 @@ class _CodeSpan extends MarkdownElementBuilder {
 
   /// A code block's lines (`.bubble pre code`), on [text], the bubble's type.
   static TextStyle block(TextStyle text) => text.copyWith(
-    fontFamily: Fonts.mono,
+    fontFamily: Fonts.code,
     fontSize: _size,
     fontWeight: FontWeight.w400,
     fontStyle: FontStyle.normal,
@@ -412,7 +412,7 @@ class _CodeSpan extends MarkdownElementBuilder {
       element.textContent,
       style: TextStyle(
         inherit: false,
-        fontFamily: Fonts.mono,
+        fontFamily: Fonts.code,
         fontFamilyFallback: Fonts.fallback,
         fontSize: _size,
         color: palette.code,

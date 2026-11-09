@@ -218,24 +218,24 @@ void main() {
 
   testWidgets('Given the formatted state\'s answer ending Search\'s thread, '
       'when the chat opens, '
-      'then its code span is drawn in the mono type.', (tester) async {
+      'then its code span is drawn in code\'s type.', (tester) async {
     await pumpApp(tester, backend: searchWith([FormattedState.answer]));
 
     await showChat(tester, ChatState.search.id);
 
-    expect(styleOf(tester, 'SearchBar.bottom').fontFamily, Fonts.mono);
+    expect(styleOf(tester, 'SearchBar.bottom').fontFamily, Fonts.code);
   });
 
   testWidgets(
     'Given the formatted state\'s question of yours in Search\'s thread, '
     'when the chat opens, '
-    'then your bubble draws its code span in the mono type too.',
+    'then your bubble draws its code span in code\'s type too.',
     (tester) async {
       await pumpApp(tester, backend: searchWith([FormattedState.question]));
 
       await showChat(tester, ChatState.search.id);
 
-      expect(styleOf(tester, 'no-history').fontFamily, Fonts.mono);
+      expect(styleOf(tester, 'no-history').fontFamily, Fonts.code);
     },
   );
 

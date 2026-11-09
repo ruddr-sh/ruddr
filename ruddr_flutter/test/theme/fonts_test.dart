@@ -65,6 +65,17 @@ void main() {
       expect(narrow, lessThan(4 * FontSizes.s));
     });
 
+    test('when narrow and wide letters are set in JetBrains Mono, '
+        'then both take the same room, less than an em a letter.', () {
+      const code = TextStyle(fontFamily: Fonts.code, fontSize: FontSizes.s);
+
+      final narrow = widthOf('iiii', code);
+      final wide = widthOf('MMMM', code);
+
+      expect(wide, narrow);
+      expect(narrow, lessThan(4 * FontSizes.s));
+    });
+
     test('when narrow and wide letters are set in Literata italic, '
         'then the narrow ones take less room.', () {
       const read = TextStyle(

@@ -235,8 +235,8 @@ ComposerText useComposerText({String? text}) {
 }
 
 /// The styles textf gives what [child]'s composer holds: app.css's
-/// `.cmp-field` strong and code, and a bubble's italics, strikethrough and
-/// links.
+/// `.cmp-field` strong and code, its code in a bubble's type and colour, and a
+/// bubble's italics, strikethrough and links.
 class ComposerMarks extends StatelessWidget {
   const ComposerMarks({super.key, required this.child});
 
@@ -256,11 +256,12 @@ class ComposerMarks extends StatelessWidget {
         decoration: TextDecoration.lineThrough,
       ),
       // Its own weight and slant, as CSS's `font` resets them.
-      codeStyle: const TextStyle(
-        fontFamily: Fonts.mono,
+      codeStyle: TextStyle(
+        fontFamily: Fonts.code,
         fontSize: 13,
         fontWeight: FontWeight.w400,
         fontStyle: FontStyle.normal,
+        color: palette.code,
       ),
       linkStyle: TextStyle(
         decoration: TextDecoration.underline,

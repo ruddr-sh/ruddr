@@ -22,7 +22,7 @@ Map<Look, List<(int, String)>> looksOf(List<Drawn> chars, {Color? muted}) {
   bool drawsIn(Look look, Drawn char) {
     final style = char.$2;
     final mark = muted != null && style?.color == muted;
-    final code = !mark && style?.fontFamily == Fonts.mono;
+    final code = !mark && style?.fontFamily == Fonts.code;
     final decoration = style?.decoration ?? TextDecoration.none;
     return switch (look) {
       Look.marks => mark,

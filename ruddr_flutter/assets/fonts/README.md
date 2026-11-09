@@ -1,14 +1,15 @@
 # Fonts
 
-The three families of `design/shell/app.css`, and the fallback for the glyphs
-the agents' terminals draw that those lack, each under the SIL Open Font
-License 1.1 (its `OFL.txt` beside it, bundled with the app).
+The three families of `design/shell/app.css`, the chat's code, and the fallback
+for the glyphs the agents' terminals draw that those lack, each under the SIL
+Open Font License 1.1 (its `OFL.txt` beside it, bundled with the app).
 
 | Family | Source | Files |
 |---|---|---|
 | Geist | `ofl/geist/Geist[wght].ttf` in google/fonts, version 1.800 | 400, 500 and 600 |
 | Geist Mono | `ofl/geistmono/GeistMono[wght].ttf` in google/fonts, version 1.701 | 400, 500 and 600 |
 | Literata | `ofl/literata/Literata-Italic[opsz,wght].ttf` in google/fonts, version 3.103 | italic 400 at optical size 12.5 |
+| JetBrains Mono | `JetBrainsMono-2.304.zip` of JetBrains/JetBrainsMono's release v2.304 | `fonts/ttf/JetBrainsMono-Regular.ttf`, as released |
 | JuliaMono | `JuliaMono-ttf.tar.gz` of cormullion/juliamono's release v0.63.2 | `JuliaMono-Regular.ttf`, as released |
 
 The first three are the files Google Fonts serves to the design pages, and none
@@ -23,6 +24,12 @@ fonttools varLib.instancer 'Literata-Italic[opsz,wght].ttf' opsz=12.5 wght=400 -
 
 Literata is app.css's quoted words alone, `italic 400 12.5px`, where the browser
 sets the optical size to the font size.
+
+JetBrains Mono sets the chat's code (`Fonts.code`; `docs/features/chat.md`):
+code in a sentence, a code block's lines, a line's path or command, and the
+composer's code. Code is set at 400 alone, its `font` resetting the weight and
+slant around it, so the release's regular face is the one file. Geist Mono stays
+for figures elsewhere.
 
 JuliaMono is every style's fallback (`Fonts.fallback`). Claude's and Codex's
 screens draw glyphs Geist Mono lacks, such as ❯ ⏺ ⎿ ⏵ and the spinner's ✻ ✽ ✶
