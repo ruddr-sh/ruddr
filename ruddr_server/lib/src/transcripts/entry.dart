@@ -80,8 +80,9 @@ final class TitleEntry extends TranscriptEntry {
 
 /// A message sent while the agent works, queued (Claude's
 /// `queue-operation` `enqueue`, D11): yours, one another agent sent through
-/// hc, or Claude Code's own notice of a background task's end. Only yours
-/// shows queued; the others hold their place in the queue (SPEC §9.4).
+/// hc, or a notice: Claude Code's own of a background task's end, or hc's
+/// own. Only yours shows queued; the others hold their place in the queue
+/// (SPEC §9.4).
 final class Enqueued extends TranscriptEntry {
   const Enqueued({
     required this.text,
@@ -96,7 +97,8 @@ final class Enqueued extends TranscriptEntry {
   /// Whether another agent sent it.
   final bool fromAgent;
 
-  /// Whether it is Claude Code's notice of a background task's end.
+  /// Whether it is a notice: Claude Code's of a background task's end, or
+  /// hc's own.
   final bool notice;
 
   /// Whether it is yours, so it shows queued.

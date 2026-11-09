@@ -93,7 +93,7 @@ final class ChatTail {
   final _events = StreamController<TailEvent>(sync: true);
 
   /// The queue, oldest first: each message you sent, or null for one
-  /// another agent sent or a background task's notice.
+  /// another agent sent or a notice, a background task's or hc's.
   final _queued = <ChatItem?>[];
   final _sameMillisecond = <int, int>{};
   FileTail? _file;

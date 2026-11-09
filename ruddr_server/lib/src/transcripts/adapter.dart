@@ -124,6 +124,16 @@ HcMessage? hcMessageIn(String text) {
   return (terminal: match[1]!, name: match[2], text: match[4]!);
 }
 
+/// hc's own notice, which it types into a terminal with no sender (SPEC
+/// §9.4), the whole message: `<hc>t4 reviewer hit an error: …</hc>`, with
+/// no hc tag inside it. One that goes on after `</hc>`, or holds a second
+/// tag, such as two notices with words between them, stays yours.
+final _hcNotice = RegExp(r'^<hc>((?:(?!</?hc[\s>])[\s\S])*)</hc>$');
+
+/// The text inside hc's own notice, when [text] is one whole notice; else
+/// null.
+String? hcNoticeIn(String text) => _hcNotice.firstMatch(text)?[1];
+
 /// One paste in a Claude message, as Claude Code 2.1.319 records a long
 /// one (SPEC §9.4), as hc's every send is: what was pasted on lines of its
 /// own between `<pasted_content id="…">` and its closing tag, which name
@@ -151,12 +161,16 @@ String sentText(String text) =>
 
 /// The item of a message that went into the agent, [text] as it was sent:
 /// one from another agent ([ChatItemKind.fromAgent], SPEC §9.4), its text
-/// inside hc's wrapper, else yours, as written.
+/// inside hc's wrapper; hc's own notice, an information line
+/// ([ChatItemKind.notice]) with the text inside; else yours, as written.
 ChatItem messageItem({
   required String id,
   required DateTime at,
   required String text,
 }) {
+  if (hcNoticeIn(text) case final notice?) {
+    return chatItem(id: id, kind: ChatItemKind.notice, at: at, text: notice);
+  }
   final from = hcMessageIn(text);
   if (from == null) {
     return chatItem(id: id, kind: ChatItemKind.userText, at: at, text: text);

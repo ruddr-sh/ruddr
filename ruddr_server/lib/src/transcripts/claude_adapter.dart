@@ -269,7 +269,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
           at: at,
           fromAgent: hcMessageIn(text) != null,
           // Its enqueue names no origin: only its text tells it.
-          notice: _wholeNotification.hasMatch(text),
+          notice: _wholeNotification.hasMatch(text) || hcNoticeIn(text) != null,
         );
       case 'dequeue' || 'remove':
         return const Dequeued();
