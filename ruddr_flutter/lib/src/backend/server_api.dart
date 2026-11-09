@@ -50,6 +50,9 @@ abstract interface class ServerApi {
 
   /// `chats.setAutoCompact(chatId, on)`.
   Future<void> setAutoCompact(int chatId, bool on);
+
+  /// `chat.setDraft(chatId, text)`: the draft stored, with its number.
+  Future<wire.ChatDraft> setDraft(int chatId, String text);
 }
 
 /// The server's endpoints through its generated client.
@@ -119,4 +122,8 @@ class ClientApi implements ServerApi {
   @override
   Future<void> setAutoCompact(int chatId, bool on) =>
       client.chats.setAutoCompact(chatId, on);
+
+  @override
+  Future<wire.ChatDraft> setDraft(int chatId, String text) =>
+      client.chat.setDraft(chatId, text);
 }

@@ -312,6 +312,10 @@ ThreadPage pageOf(wire.ChatPage page) {
   );
 }
 
+/// [draft] as the composer takes it: its text and its number.
+ChatDraft draftOf(wire.ChatDraft draft) =>
+    ChatDraft(text: draft.text, version: draft.version);
+
 /// What the thread's last line says of [error], the server's answer that
 /// ended a chat's stream: what the server said, in the window's words where
 /// it has them.

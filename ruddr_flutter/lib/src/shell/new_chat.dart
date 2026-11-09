@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/role.dart';
+import 'draft_sync.dart';
 import 'open_chat.dart';
 import 'time.dart';
 
@@ -270,12 +271,12 @@ class NewChatNotifier extends Notifier<NewChat?> {
           .where((kept) => kept.value == key)
           .firstOrNull;
       if (started == null) return;
-      return ref.read(backendProvider).send(started.key, text);
+      return ref.read(draftSyncProvider).send(started.key, text);
     }
     final starting = _starting;
     if (starting != null) {
       final chat = await starting;
-      return ref.read(backendProvider).send(chat, text);
+      return ref.read(draftSyncProvider).send(chat, text);
     }
     final folder = draft.folder;
     if (folder == null) return;

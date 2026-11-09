@@ -144,9 +144,18 @@ final class ServerBackend implements Backend {
           resync: again,
           reread: again,
           expiry: HistoryExpiry(event.historyExpiresAt),
+          draft: switch (event.draft) {
+            final draft? => draftOf(draft),
+            null => null,
+          },
         );
       case wire.ChatEventKind.historyExpiry:
         return ThreadChange(expiry: HistoryExpiry(event.historyExpiresAt));
+      case wire.ChatEventKind.draft:
+        return switch (event.draft) {
+          final draft? => ThreadChange(draft: draftOf(draft)),
+          null => null,
+        };
       case wire.ChatEventKind.items:
         final drawn = _heardOf(event.items, answers);
         return ThreadChange(
@@ -280,6 +289,10 @@ final class ServerBackend implements Backend {
   @override
   Future<void> cancel(ChatId chat, String message) =>
       _api.cancel(chat.value, message);
+
+  @override
+  Future<ChatDraft> setDraft(ChatId chat, String text) async =>
+      draftOf(await _api.setDraft(chat.value, text));
 
   @override
   Future<List<Role>> roles() async => [

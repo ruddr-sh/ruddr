@@ -362,6 +362,7 @@ class ThreadChange {
     this.reread = false,
     this.ended,
     this.expiry,
+    this.draft,
   });
 
   /// Each new item, and each item that changed, oldest first.
@@ -392,6 +393,11 @@ class ThreadChange {
   /// says it, and again each time it moves; null when this change doesn't
   /// say.
   final HistoryExpiry? expiry;
+
+  /// What you're writing in the chat, as the server keeps it: in the
+  /// stream's start, and again each time a device writes it or a send of
+  /// yours clears it; null when this change doesn't say.
+  final ChatDraft? draft;
 }
 
 /// When Claude starts deleting a chat's history (SPEC §9.1): the soonest day

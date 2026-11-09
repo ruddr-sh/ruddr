@@ -21,12 +21,14 @@ class FakeBackend implements Backend {
     Map<ChatId, DateTime> expiries = const {},
     this.roleFiles = shippedRoles,
     this.titles = const {},
+    Map<ChatId, ChatDraft> drafts = const {},
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
        _expiries = {...expiries},
+       _drafts = {...drafts},
        _clock = clock ?? const Clock();
 
   /// A copy of what was set, as the server sends a list of its own each time:
@@ -41,6 +43,13 @@ class FakeBackend implements Backend {
   /// When Claude starts deleting each chat's history, which its stream
   /// starts with; a chat with none says nothing of it.
   final Map<ChatId, DateTime?> _expiries;
+
+  /// What you're writing in each chat, as the server keeps it (SPEC §6),
+  /// which its stream starts with; a chat never written to has none here.
+  final Map<ChatId, ChatDraft> _drafts;
+
+  /// Each draft this device wrote, in order: its chat and its text.
+  final draftsWritten = <(ChatId, String)>[];
 
   /// How many items a page holds.
   final int pageSize;
@@ -135,8 +144,9 @@ class FakeBackend implements Backend {
       final expiry = _expiries.containsKey(chat)
           ? HistoryExpiry(_expiries[chat])
           : null;
-      if (queued.isNotEmpty || expiry != null) {
-        listener.add(ThreadChange(items: queued, expiry: expiry));
+      final draft = _drafts[chat];
+      if (queued.isNotEmpty || expiry != null || draft != null) {
+        listener.add(ThreadChange(items: queued, expiry: expiry, draft: draft));
       }
       final writes = _writes.stream
           .where((write) => write.$1 == chat)
@@ -179,15 +189,42 @@ class FakeBackend implements Backend {
     _writes.add((chat, ThreadChange(expiry: HistoryExpiry(at))));
   }
 
+  /// Writes [text] as [chat]'s draft and answers with the draft it stored,
+  /// as the server does (SPEC §6): numbered one more than the last, and
+  /// given to whoever watches the chat's thread.
+  @override
+  Future<ChatDraft> setDraft(ChatId chat, String text) async {
+    draftsWritten.add((chat, text));
+    return _storeDraft(chat, text);
+  }
+
+  /// Writes [text] as [chat]'s draft from another device, as the server
+  /// takes it from there.
+  void writeDraftElsewhere(ChatId chat, String text) => _storeDraft(chat, text);
+
+  /// What [chat]'s draft is now, as the server keeps it.
+  ChatDraft? draftOf(ChatId chat) => _drafts[chat];
+
+  ChatDraft _storeDraft(ChatId chat, String text) {
+    final draft = ChatDraft(
+      text: text,
+      version: (_drafts[chat]?.version ?? 0) + 1,
+    );
+    _drafts[chat] = draft;
+    _writes.add((chat, ThreadChange(draft: draft)));
+    return draft;
+  }
+
   /// Takes [text] as Claude does: queued while its agent works, else a new
   /// turn. As the server does, it keeps what is for an agent that isn't up
   /// (SPEC §21): one paused or pausing, which it resumes, one still
   /// starting, until [ready], or one an @ in it names among a coordinator's
   /// paused members; and what comes after a message it keeps waits behind
-  /// it.
+  /// it. Either way, it clears the chat's draft (SPEC §6).
   @override
   Future<void> send(ChatId chat, String text) async {
     sent.add((chat, text));
+    _storeDraft(chat, '');
     final to = _chats.where((each) => each.id == chat).firstOrNull;
     final named = to == null ? null : _pausedNamedIn(to, text);
     final waiting =
@@ -326,7 +363,7 @@ class FakeBackend implements Backend {
   /// Starts a chat as the server does: its row says New chat until the agent
   /// names it, and your task is its first message, which the server keeps
   /// until the agent is ready, at its first idle, which [ready] brings (SPEC
-  /// §8.3, §21).
+  /// §8.3, §21). Its stream starts with its draft, empty (SPEC §6).
   @override
   Future<ChatId> launch({
     required AgentKind kind,
@@ -361,6 +398,8 @@ class FakeBackend implements Backend {
       ),
     ];
     _starting.add(id);
+    // Its draft, never written to: empty, numbered 0.
+    _drafts[id] = const ChatDraft(text: '', version: 0);
     write(id, [
       YourMessage(
         id: 'held:${_made++}',

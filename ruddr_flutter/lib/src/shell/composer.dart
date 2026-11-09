@@ -14,6 +14,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_text.dart';
+import 'draft_sync.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
 /// chat keeps its own, while it is closed too.
@@ -24,10 +25,26 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
   @override
   Map<Object?, String> build() => const {};
 
-  /// Keeps [text] as what [chat]'s composer holds.
+  /// Keeps [text] as what [chat]'s composer holds, as you typed it, which
+  /// goes to the server once you pause (chat.md, *Your draft follows you*).
   void write(Object? chat, String text) {
     if ((state[chat] ?? '') == text) return;
     state = {...state, chat: text};
+    ref.read(draftSyncProvider).typed(chat);
+  }
+
+  /// Puts [text], what the server keeps as [chat]'s draft, in its composer,
+  /// which doesn't write it back.
+  void take(Object? chat, String text) {
+    if ((state[chat] ?? '') == text) return;
+    state = {...state, chat: text};
+  }
+
+  /// Empties [chat]'s composer, whose text went as a message, which the
+  /// server clears its draft for.
+  void sent(Object? chat) {
+    ref.read(draftSyncProvider).sent(chat);
+    take(chat, '');
   }
 
   /// Puts [failed], a message that didn't go, back into [chat]'s composer,
@@ -143,6 +160,7 @@ class Composer extends HookConsumerWidget {
       if (text.trim().isEmpty || !(ready?.call() ?? true)) return false;
       // The chat the message is from, whichever is open when it fails.
       final from = draft;
+      drafts.sent(from);
       controller.clear();
       try {
         await onSend(text);

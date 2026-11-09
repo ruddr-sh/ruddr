@@ -88,6 +88,12 @@ abstract interface class Backend {
   /// Takes back [message], a message of [chat]'s the server keeps until an
   /// agent is up (SPEC §21), before it goes in.
   Future<void> cancel(ChatId chat, String message);
+
+  /// Writes [text] as what you're writing in [chat], for every device, empty
+  /// text clearing it, and answers with the draft the server stored, with
+  /// its number. Each device watching the chat's thread gets it too (SPEC
+  /// §6).
+  Future<ChatDraft> setDraft(ChatId chat, String text);
 }
 
 /// The keys that aren't characters, by the name [Backend.keys] takes.

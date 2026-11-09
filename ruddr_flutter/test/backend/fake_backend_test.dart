@@ -174,4 +174,73 @@ void main() {
       isA<Chat>().having((chat) => chat.autoCompact, 'its idle rule', isFalse),
     );
   });
+
+  test("Given Search's draft, numbered 4, "
+      'when you write it, '
+      'then the answer is what you wrote, numbered 5.', () async {
+    final backend = FakeBackend(
+      chats: [ChatState.search],
+      drafts: {ChatState.search.id: const ChatDraft(text: 'Both', version: 4)},
+    );
+
+    final stored = await backend.setDraft(ChatState.search.id, 'Both widths');
+
+    expect((stored.text, stored.version), ('Both widths', 5));
+  });
+
+  test("Given Search's draft, written on another device, "
+      'when its thread is watched, '
+      'then its stream starts with that draft.', () async {
+    final backend = FakeBackend(
+      chats: [ChatState.search],
+      drafts: {
+        ChatState.search.id: const ChatDraft(
+          text: 'From the phone.',
+          version: 4,
+        ),
+      },
+    );
+
+    final first = await backend.watchThread(ChatState.search.id).first;
+
+    expect((first.draft?.text, first.draft?.version), ('From the phone.', 4));
+  });
+
+  test("Given Search's thread watched, "
+      'when you write its draft, '
+      'then its stream brings the draft stored.', () async {
+    final backend = FakeBackend(chats: [ChatState.search]);
+    final brought = backend
+        .watchThread(ChatState.search.id)
+        .firstWhere((change) => change.draft != null);
+
+    await backend.setDraft(ChatState.search.id, 'Both widths');
+    final change = await brought;
+
+    expect((change.draft?.text, change.draft?.version), ('Both widths', 1));
+  });
+
+  test("Given Search's draft, numbered 4, "
+      'when you send to Search, '
+      'then its draft is empty, numbered 5.', () async {
+    final backend = FakeBackend(
+      chats: [ChatState.search],
+      drafts: {
+        ChatState.search.id: const ChatDraft(
+          text: 'Both widths, please.',
+          version: 4,
+        ),
+      },
+    );
+
+    await backend.send(ChatState.search.id, 'Both widths, please.');
+
+    expect(
+      (
+        backend.draftOf(ChatState.search.id)?.text,
+        backend.draftOf(ChatState.search.id)?.version,
+      ),
+      ('', 5),
+    );
+  });
 }

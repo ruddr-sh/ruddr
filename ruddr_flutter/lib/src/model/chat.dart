@@ -83,6 +83,19 @@ enum AgentStop {
   ownDialog,
 }
 
+/// What you're writing in a chat, as the server keeps it for every device
+/// (SPEC §6): the last one written wins.
+@immutable
+class ChatDraft {
+  const ChatDraft({required this.text, required this.version});
+
+  /// Its text, empty when there's none.
+  final String text;
+
+  /// Its number, one more each write or clear, from any device.
+  final int version;
+}
+
 /// An agent's terminal as text, as the screen view shows it (SPEC §12.3).
 @immutable
 class ScreenText {

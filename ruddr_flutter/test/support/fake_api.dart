@@ -135,6 +135,21 @@ class FakeApi implements ServerApi {
   Future<void> setAutoCompact(int chatId, bool on) async =>
       calls.add(['setAutoCompact', chatId, on]);
 
+  /// The number of each chat's last draft, by chat, which [setDraft]
+  /// numbers the next one after.
+  final draftVersions = <int, int>{};
+
+  @override
+  Future<wire.ChatDraft> setDraft(int chatId, String text) async {
+    calls.add(['setDraft', chatId, text]);
+    final version = draftVersions[chatId] = (draftVersions[chatId] ?? 0) + 1;
+    return wire.ChatDraft(
+      text: text,
+      at: DateTime.utc(2026, 11, 9, 14, 2),
+      version: version,
+    );
+  }
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     lists.last.add(event);

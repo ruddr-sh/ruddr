@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
+import 'draft_sync.dart';
 import 'open_chat.dart';
 import 'time.dart';
 
@@ -283,6 +284,10 @@ class ThreadNotifier extends Notifier<Thread> {
       {for (final item in items) item.id: item}.values;
 
   void _arrive(ThreadChange change) {
+    // What you're writing in the chat, which its composer may take.
+    if (change.draft case final draft?) {
+      ref.read(draftSyncProvider).heard(chat, draft);
+    }
     if (change.expiry case final expiry?) {
       state = state.copyWith(expiry: expiry);
     }
@@ -536,6 +541,8 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// Takes [change] as the live tail brings it.
   void _take(ThreadChange change) {
+    // One that brings none, such as a draft's, leaves the thread as it is.
+    if (change.items.isEmpty && change.gone.isEmpty) return;
     // A page on its way holds an older take of each of them.
     final heard = [for (final item in change.items) item.id, ...change.gone];
     _newest?.heard.addAll(heard);
@@ -694,7 +701,7 @@ class ThreadNotifier extends Notifier<Thread> {
   /// transcript never brings it back as yours, so none of it shows.
   Future<void> send(String text) async {
     if (text.startsWith('/') || text.startsWith('!')) {
-      return ref.read(backendProvider).send(chat, text);
+      return ref.read(draftSyncProvider).send(chat, text);
     }
     final id = 'sending:${_sent++}';
     final working =
@@ -750,7 +757,7 @@ class ThreadNotifier extends Notifier<Thread> {
   /// thread, and what it threw goes on.
   Future<void> _sendOut(String id, String text) async {
     try {
-      await ref.read(backendProvider).send(chat, text);
+      await ref.read(draftSyncProvider).send(chat, text);
     } catch (_) {
       if (ref.mounted) {
         state = state.copyWith(

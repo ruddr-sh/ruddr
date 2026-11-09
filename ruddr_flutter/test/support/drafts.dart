@@ -1,0 +1,105 @@
+import 'dart:async';
+
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+
+/// A backend whose draft writes reach it once the test lets them through,
+/// as a slow connection's do, and which keeps what reached it, drafts and
+/// messages alike, in order.
+class HeldDrafts extends FakeBackend {
+  HeldDrafts({super.chats});
+
+  final _gate = Completer<void>();
+
+  /// What reached the server, in order: `draft` and the text written, or
+  /// `send` and the message.
+  final reached = <(String, String)>[];
+
+  @override
+  Future<ChatDraft> setDraft(ChatId chat, String text) async {
+    await _gate.future;
+    reached.add(('draft', text));
+    return super.setDraft(chat, text);
+  }
+
+  @override
+  Future<void> send(ChatId chat, String text) {
+    reached.add(('send', text));
+    return super.send(chat, text);
+  }
+
+  /// Lets the draft writes through.
+  void letThrough() => _gate.complete();
+}
+
+/// A backend whose draft writes fail while it is out of reach, as a
+/// server's do while it restarts, and go through again once it is back.
+class UnreachableDrafts extends FakeBackend {
+  UnreachableDrafts({super.chats, super.drafts});
+
+  /// Whether a draft write reaches it.
+  var reachable = false;
+
+  @override
+  Future<ChatDraft> setDraft(ChatId chat, String text) async {
+    if (!reachable) throw StateError('The server is out of reach.');
+    return super.setDraft(chat, text);
+  }
+}
+
+/// A backend whose messages reach it once the test lets them through, as a
+/// slow connection's do, and which keeps what reached it, drafts and
+/// messages alike, in order.
+class HeldSends extends FakeBackend {
+  HeldSends({super.chats});
+
+  final _gate = Completer<void>();
+
+  /// What reached the server, in order: `draft` and the text written, or
+  /// `send` and the message.
+  final reached = <(String, String)>[];
+
+  @override
+  Future<ChatDraft> setDraft(ChatId chat, String text) {
+    reached.add(('draft', text));
+    return super.setDraft(chat, text);
+  }
+
+  @override
+  Future<void> send(ChatId chat, String text) async {
+    await _gate.future;
+    reached.add(('send', text));
+    return super.send(chat, text);
+  }
+
+  /// Lets the messages through.
+  void letThrough() => _gate.complete();
+}
+
+/// A backend whose word of each draft it stores, to whoever watches the
+/// chat's thread, stays on its way until the test brings it, as a slow
+/// connection can hold it past the write's answer.
+class LateDrafts extends FakeBackend {
+  LateDrafts({super.chats});
+
+  final _late = StreamController<(ChatId, ChatDraft)>.broadcast();
+
+  @override
+  Stream<ThreadChange> watchThread(ChatId chat) => Stream.multi((listener) {
+    final early = super
+        .watchThread(chat)
+        .where((change) => change.draft == null)
+        .listen(listener.add, onError: listener.addError);
+    final late = _late.stream
+        .where((brought) => brought.$1 == chat)
+        .listen((brought) => listener.add(ThreadChange(draft: brought.$2)));
+    listener.onCancel = () async {
+      await early.cancel();
+      await late.cancel();
+    };
+  });
+
+  /// Brings [draft], word of a draft of [chat]'s that stayed on its way.
+  void bring(ChatId chat, ChatDraft draft) => _late.add((chat, draft));
+}
