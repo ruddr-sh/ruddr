@@ -24,6 +24,7 @@ final class YourMessage extends ThreadItem {
     this.queued = false,
     this.held = false,
     this.heldFor,
+    this.sending,
   });
 
   final String text;
@@ -42,6 +43,29 @@ final class YourMessage extends ThreadItem {
   /// one an @ in it names, which resumes for it (the shell page, pauseone,
   /// note 3).
   final ChatId? heldFor;
+
+  /// Where it stands while it is on its way from this window, before the
+  /// agent's transcript or the server has it: null for one they brought.
+  final Sending? sending;
+}
+
+/// A message of yours on its way from this window, which shows as you send
+/// it, dimmed as a queued one is, until the first of yours with its words
+/// comes after it: the transcript's message, its queued one, or the one the
+/// server keeps (chat.md, *Your message shows as you send it*). Only the
+/// window holds it, in memory.
+@immutable
+final class Sending {
+  const Sending({required this.behind, this.notSent = false});
+
+  /// Whether it waits under the line of what the agent does now, with what
+  /// you queued, as a message sent while the agent works lands; one sent
+  /// while it is idle lands at the thread's end, over that line.
+  final bool behind;
+
+  /// Whether none came in the 10 s after the send went through, so that its
+  /// line says so, and Send again sends it as it was.
+  final bool notSent;
 }
 
 /// A block of the agent's reply. The blocks of one message share
@@ -432,6 +456,18 @@ final class Bubble extends ThreadEntry {
     _ => null,
   };
 
+  /// Where it stands when it is a message of yours on its way from this
+  /// window.
+  Sending? get sending => switch (blocks.first) {
+    YourMessage(:final sending) => sending,
+    _ => null,
+  };
+
+  /// Whether it waits at the thread's foot, under the line of what the agent
+  /// does now: a message of yours the agent hasn't taken, or one on its way
+  /// behind them.
+  bool get waits => queued || (sending?.behind ?? false);
+
   @override
   List<ThreadItem> get items => blocks;
 }
@@ -500,7 +536,8 @@ final class NowLine extends ThreadEntry {
 /// lines between them runs, a message from another agent among them, and
 /// each compaction, pause, Allow? and stop a piece of its own. Your queued
 /// messages, and those the server keeps, wait at the end, as the agent's
-/// queue does. While the agent is [working], what it does now ends the rest,
+/// queue does, and so does one on its way behind them, where it will land.
+/// While the agent is [working], what it does now ends the rest,
 /// above them: a [NowLine]. A thinking is never a line of the history: it
 /// shows only on that line, while it is the agent's latest step (chat.md,
 /// *Thinking*).
@@ -510,7 +547,8 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items, {bool working = false}) {
   for (final item in items) {
     final last = entries.lastOrNull;
     switch (item) {
-      case YourMessage(queued: true):
+      case YourMessage(queued: true) ||
+          YourMessage(sending: Sending(behind: true)):
         queued.add(Bubble([item]));
       case YourMessage():
         entries.add(Bubble([item]));
@@ -549,11 +587,15 @@ List<ThreadEntry> entriesOf(List<ThreadItem> items, {bool working = false}) {
     ...entries,
     if (working)
       NowLine(
-        // Its latest step, with only your queued messages, and those the
-        // server keeps, after it.
+        // Its latest step, with only your queued messages, those the server
+        // keeps and those on their way, after it.
         thinking:
             items
-                    .where((item) => item is! YourMessage || !item.queued)
+                    .where(
+                      (item) =>
+                          item is! YourMessage ||
+                          (!item.queued && item.sending == null),
+                    )
                     .lastOrNull
                 is Thinking,
       ),

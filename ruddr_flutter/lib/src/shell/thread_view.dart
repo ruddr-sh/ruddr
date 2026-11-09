@@ -29,6 +29,7 @@ import 'jump_button.dart';
 import 'live_line.dart';
 import 'message_frame.dart';
 import 'message_text.dart';
+import 'not_sent_line.dart';
 import 'pause.dart';
 import 'queue_link.dart';
 import 'thread_state.dart';
@@ -444,8 +445,9 @@ class ThreadView extends HookConsumerWidget {
   }
 }
 
-/// Whether [entry] is a message you queued, which waits at the thread's foot.
-bool _waits(ThreadEntry entry) => entry is Bubble && entry.queued;
+/// Whether [entry] is a message you queued, or one on its way behind them,
+/// which waits at the thread's foot.
+bool _waits(ThreadEntry entry) => entry is Bubble && entry.waits;
 
 /// Whether [item] is what you'd stop to read when it comes in below: the
 /// agent's message, another agent's mail, or what asks you while it waits,
@@ -636,12 +638,17 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             now: widget.now,
             arrivals: widget.arrivals,
             onInterrupt: widget.onInterrupt,
-            heldLine: switch (bubble.held) {
-              final message? => HeldLine(
+            line: switch (bubble) {
+              Bubble(held: final message?) => HeldLine(
                 chat: widget.chat.id,
                 message: message,
               ),
-              null => null,
+              Bubble(
+                sending: Sending(notSent: true),
+                blocks: [final YourMessage message],
+              ) =>
+                NotSentLine(chat: widget.chat.id, message: message),
+              _ => null,
             },
           ),
           final Run run => InfoRun(
@@ -722,8 +729,10 @@ Future<void> pressStopKey(WidgetRef ref, ChatId chat) async {
 /// an older page is just there. A message you queued is dimmed, its ground
 /// and words alike, until the agent takes it, when it comes up to full;
 /// Queued and Interrupt and send are under it, at its right edge (the shell
-/// page, team), or, for one the server keeps until an agent is up,
-/// [heldLine].
+/// page, team), or, for one the server keeps until an agent is up, [line].
+/// One on its way from this window is dimmed as a queued one is, with
+/// nothing under it until [line] says it wasn't sent (chat.md, *Your message
+/// shows as you send it*).
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
@@ -731,7 +740,7 @@ class BubbleView extends StatefulWidget {
     required this.now,
     this.arrivals = const {},
     this.onInterrupt,
-    this.heldLine,
+    this.line,
   });
 
   final Bubble bubble;
@@ -743,9 +752,10 @@ class BubbleView extends StatefulWidget {
   /// Ends the agent's turn, so that a queued message goes in.
   final VoidCallback? onInterrupt;
 
-  /// What a message the server keeps says under it in place of Queued and
-  /// Interrupt and send, as [HeldLine] does.
-  final Widget? heldLine;
+  /// What a message says under it in place of Queued and Interrupt and
+  /// send: one the server keeps, as [HeldLine] does, or one on its way that
+  /// wasn't sent, as [NotSentLine] does.
+  final Widget? line;
 
   @override
   State<BubbleView> createState() => _BubbleViewState();
@@ -765,6 +775,7 @@ class _BubbleViewState extends State<BubbleView> {
     final bubble = widget.bubble;
     final yours = bubble.yours;
     final queued = bubble.queued;
+    final sending = bubble.sending;
     final sizes = Sizes.of(context);
     final text = TextStyle(
       fontSize: sizes.bubbleText,
@@ -826,12 +837,13 @@ class _BubbleViewState extends State<BubbleView> {
                 // stretches its `.msg.agent .bubble`.
                 : BoxConstraints.tightFor(width: constraints.maxWidth),
             // app.css's `.pending .bubble`: the whole bubble, its ground and
-            // its words, at the page's dim, which comes up to full once the
-            // agent takes it. An Opacity takes a layer of its own even at
+            // its words, at the page's dim while it is on its way or queued,
+            // which comes up to full once the agent takes it. An Opacity
+            // takes a layer of its own even at
             // full, so only a bubble under its dim has one, and the others
             // are drawn as they were.
             child: StateFade(
-              on: queued,
+              on: queued || sending != null,
               builder: (context, t, drawn) => t == 0
                   ? drawn!
                   : Opacity(
@@ -867,7 +879,12 @@ class _BubbleViewState extends State<BubbleView> {
             ),
           ),
           Fold(
-            child: queued ? widget.heldLine ?? _queuedLine(palette, who) : null,
+            child: switch (sending) {
+              Sending(notSent: true) => widget.line,
+              Sending() => null,
+              null when queued => widget.line ?? _queuedLine(palette, who),
+              null => null,
+            },
           ),
         ],
       ),

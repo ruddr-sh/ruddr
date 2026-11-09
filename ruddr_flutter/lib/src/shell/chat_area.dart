@@ -351,8 +351,11 @@ class ChatBody extends ConsumerWidget {
           ? 'Message ${chat.name}…'
           : 'What should this chat work on?',
       autofocus: draft != null,
+      // What you send shows in the thread at once, on its way (chat.md,
+      // *Your message shows as you send it*); a new chat's first message
+      // starts its agent, and shows once the server has it.
       onSend: draft == null
-          ? (text) => ref.read(backendProvider).send(chat.id, text)
+          ? (text) => ref.read(threadProvider(chat.id).notifier).send(text)
           : (text) => ref.read(newChatProvider.notifier).send(draft.key, text),
       ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
       // Ctrl+Enter's stop key goes only to an agent at work, and never cuts

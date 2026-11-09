@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -96,6 +97,18 @@ class Thread {
 /// once this passes, and a message that comes later is a new one.
 const _taking = Duration(seconds: 2);
 
+/// How long a message you sent waits for the first of yours with its words
+/// once the send went through, before its line says it wasn't sent (chat.md,
+/// *Your message shows as you send it*).
+const _landing = Duration(seconds: 10);
+
+/// Numbers the messages this window sends, so that each on its way is known
+/// apart, in every thread and as long as the window lasts.
+var _sent = 0;
+
+/// Whether [item] is a message of yours on its way from this window.
+bool _onItsWay(ThreadItem item) => item is YourMessage && item.sending != null;
+
 /// The thread of each open chat: its newest page, then what arrives live,
 /// and older pages as you scroll up to them (SPEC §12.4).
 final threadProvider = NotifierProvider.autoDispose
@@ -134,6 +147,15 @@ class ThreadNotifier extends Notifier<Thread> {
   /// the call can come after it.
   final _answers = <String, CliAnswer>{};
 
+  /// How long each message on its way, once its send went through, has left
+  /// to wait for its message, by id.
+  final _landings = <String, Timer>{};
+
+  /// Keeps the thread while a message of yours is on its way, so that it
+  /// hears its message come, or says it didn't, while you're away from the
+  /// chat, and keeps its words to send again.
+  KeepAliveLink? _kept;
+
   @override
   Thread build() {
     _before = null;
@@ -144,6 +166,13 @@ class ThreadNotifier extends Notifier<Thread> {
     final live = backend.watchThread(chat).listen(_arrive, onError: _failed);
     ref.onDispose(live.cancel);
     ref.onDispose(_stopWaiting);
+    ref.onDispose(() {
+      for (final landing in _landings.values) {
+        landing.cancel();
+      }
+      _landings.clear();
+      _kept = null;
+    });
     // The chat's Allow?s and its agent's stops are the window's own pieces
     // of the thread, kept as long as the window is.
     ref.listen(
@@ -152,13 +181,20 @@ class ThreadNotifier extends Notifier<Thread> {
     );
     // An Allow? of the chat's that goes takes the latest line the thread
     // holds as it goes for its own, which the chat's row can lag behind.
-    listenSelf((_, thread) => _hear(thread.items));
+    // Once nothing of yours is on its way, the thread goes with its chat.
+    listenSelf((_, thread) {
+      _hear(thread.items);
+      if (_kept != null && !thread.items.any(_onItsWay)) {
+        _kept!.close();
+        _kept = null;
+      }
+    });
     // A thread the server ended starts again as its chat opens again, even
     // while the view it left still holds it as it fades out.
     ref.listen(openChatIdProvider, (_, open) {
       if (open == chat && state.ended != null) ref.invalidateSelf();
     });
-    unawaited(_readNewest(backend, known: const []));
+    unawaited(_readNewest(backend, known: const [], sent: const {}));
     return Thread(
       items: _place(const [], ref.read(attentionsProvider)[chat] ?? const []),
     );
@@ -220,9 +256,11 @@ class ThreadNotifier extends Notifier<Thread> {
   }
 
   /// Whether no page holds [item], so that only the thread keeps it: a
-  /// message you queued, or the line of a key you pressed.
+  /// message you queued or that is on its way, or the line of a key you
+  /// pressed.
   static bool _liveOnly(ThreadItem item) =>
-      (item is YourMessage && item.queued) || (item is Notice && item.live);
+      (item is YourMessage && (item.queued || item.sending != null)) ||
+      (item is Notice && item.live);
 
   /// Takes the chat's pieces as they changed: each that came opens in, once
   /// the newest page is in.
@@ -264,6 +302,10 @@ class ThreadNotifier extends Notifier<Thread> {
         _readNewest(
           ref.read(backendProvider),
           known: [for (final item in state.items) item.id],
+          sent: {
+            for (final item in state.items)
+              if (_onItsWay(item)) item.id,
+          },
         ),
       );
     }
@@ -300,27 +342,84 @@ class ThreadNotifier extends Notifier<Thread> {
   /// Takes [queued], every message queued now, in place of those the thread
   /// had queued: one that isn't among them went while the window couldn't
   /// hear, and its message, if the agent took it, comes with the newest page.
+  /// One new to the thread takes the place of the first of yours on its way
+  /// with its words.
   void _requeue(List<ThreadItem> queued) {
     _stopWaiting();
     final now = {for (final item in queued) item.id: item};
     final known = {for (final item in state.items) item.id};
+    final items = [
+      for (final item in state.items)
+        if (item is! YourMessage || !item.queued)
+          item
+        else
+          ?now.remove(item.id),
+    ];
+    final fromQueue = {...state.fromQueue};
+    final came = <ThreadItem>[];
+    for (final item in now.values) {
+      final sent = known.contains(item.id) ? null : _sentAs(items, item);
+      if (sent == null) {
+        came.add(item);
+      } else {
+        _land(items, item, sent, fromQueue);
+      }
+    }
     state = state.copyWith(
-      items: [
-        for (final item in state.items)
-          if (item is! YourMessage || !item.queued)
-            item
-          else
-            ?now.remove(item.id),
-        ...now.values,
-      ],
+      items: [...items, ...came],
       arrived: {
         ...state.arrived,
         if (state.loaded)
-          for (final item in queued)
+          for (final item in came)
             if (!known.contains(item.id)) item.id,
       },
+      fromQueue: fromQueue,
       taken: const {},
     );
+  }
+
+  /// The message of yours on its way among [items] that [item] is, when it
+  /// is a message of yours that came after it (chat.md, *Your message shows
+  /// as you send it*): the first sent with its words, as [_words] reads them,
+  /// of those [among] when given. A message takes one's place once.
+  String? _sentAs(
+    List<ThreadItem> items,
+    ThreadItem item, {
+    Set<String>? among,
+  }) => switch (item) {
+    YourMessage(sending: null, :final id, :final text)
+        when !_paired.containsKey(id) =>
+      items
+          .where(
+            (each) =>
+                each is YourMessage &&
+                each.sending != null &&
+                _words(each.text) == _words(text) &&
+                (among?.contains(each.id) ?? true),
+          )
+          .firstOrNull
+          ?.id,
+    _ => null,
+  };
+
+  /// [text]'s words as the transcript can bring them back: with no space or
+  /// line break at its ends, such as one you sent after the last line, and
+  /// with each of Windows' line breaks as one.
+  static String _words(String text) => text.replaceAll('\r\n', '\n').trim();
+
+  /// Puts [item] in [sent]'s place among [items], the message of yours on
+  /// its way it is: it is drawn as that one was, and arrived when that one
+  /// did, so that it opens in only if no frame drew that one.
+  void _land(
+    List<ThreadItem> items,
+    ThreadItem item,
+    String sent,
+    Map<String, String> fromQueue,
+  ) {
+    items[items.indexWhere((each) => each.id == sent)] = item;
+    _paired[item.id] = sent;
+    fromQueue[item.id] = sent;
+    _landings.remove(sent)?.cancel();
   }
 
   /// Drops the older page on its way, if one is: its answer, and the cursor
@@ -345,9 +444,13 @@ class ThreadNotifier extends Notifier<Thread> {
   /// stream brought meanwhile. Each team line, the page's and the thread's,
   /// takes what the CLI answered it, as the page's results or those the
   /// thread took before say it, but a take the stream brought meanwhile.
+  /// Each message of yours new to the thread takes the place of the first
+  /// of yours on its way with its words, of those [sent] before the page was
+  /// asked for, which it can hold.
   Future<void> _readNewest(
     Backend backend, {
     required List<String> known,
+    required Set<String> sent,
   }) async {
     final read = _newest = _PageRead();
     final ThreadPage page;
@@ -376,6 +479,22 @@ class ThreadNotifier extends Notifier<Thread> {
         else
           ?had[item.id],
     ];
+    // The messages of yours on their way that the page's take their places,
+    // by the id of the page's.
+    final onItsWay = [
+      for (final item in state.items)
+        if (_onItsWay(item)) item,
+    ];
+    final landed = <String, String>{};
+    for (final item in fresh) {
+      if (had.containsKey(item.id)) continue;
+      final took = _sentAs(onItsWay, item, among: sent);
+      if (took == null) continue;
+      onItsWay.removeWhere((each) => each.id == took);
+      landed[item.id] = took;
+      _paired[item.id] = took;
+      _landings.remove(took)?.cancel();
+    }
     final loaded = state.loaded;
     final reaches = page.before == null || held.any(known.contains);
     final restarts = loaded && !reaches;
@@ -386,7 +505,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final older = <ThreadItem>[];
     final rest = <ThreadItem>[];
     for (final item in state.items) {
-      if (held.contains(item.id)) continue;
+      if (held.contains(item.id) || landed.containsValue(item.id)) continue;
       if (restarts && !_liveOnly(item) && !heard.contains(item.id)) continue;
       (before.contains(item.id) ? older : rest).add(
         heard.contains(item.id) ? item : answeredBy(item, _answers),
@@ -402,8 +521,10 @@ class ThreadNotifier extends Notifier<Thread> {
         ...state.arrived,
         if (loaded)
           for (final item in fresh)
-            if (!had.containsKey(item.id)) item.id,
+            if (!had.containsKey(item.id) && !landed.containsKey(item.id))
+              item.id,
       },
+      fromQueue: {...state.fromQueue, ...landed},
       loaded: true,
       atStart: loaded && reaches
           ? state.atStart || page.before == null
@@ -492,6 +613,14 @@ class ThreadNotifier extends Notifier<Thread> {
               ?.id,
         _ => null,
       };
+      // Else one new to the thread is the first of yours on its way from
+      // this window with its words, and takes its place.
+      final sent = took == null && at < 0 ? _sentAs(next, item) : null;
+      if (sent != null) {
+        next.removeLast();
+        _land(next, item, sent, fromQueue);
+        continue;
+      }
       if (took != null) {
         _paired[item.id] = took;
         taken.remove(took);
@@ -553,6 +682,109 @@ class ThreadNotifier extends Notifier<Thread> {
     if (!ref.mounted) return;
     _waits[id]?.cancel();
     _letGo(id);
+  }
+
+  /// Sends [text] to the chat's agent, and shows it at once, on its way,
+  /// where it will land: under the line of what the agent does now, with
+  /// what you queued, while the agent works or something of yours waits;
+  /// at the thread's end otherwise (chat.md, *Your message shows as you send
+  /// it*). The first of yours with its words that comes after it takes its
+  /// place. A send the server refuses leaves none of it, and throws. A
+  /// command, for the agent's screen (/) or its shell (!), goes alone: the
+  /// transcript never brings it back as yours, so none of it shows.
+  Future<void> send(String text) async {
+    if (text.startsWith('/') || text.startsWith('!')) {
+      return ref.read(backendProvider).send(chat, text);
+    }
+    final id = 'sending:${_sent++}';
+    final working =
+        ref
+            .read(chatsProvider)
+            .value
+            ?.any(
+              (each) => each.id == chat && each.state == AgentState.working,
+            ) ??
+        false;
+    final message = YourMessage(
+      id: id,
+      at: ref.read(clockProvider).now(),
+      text: text,
+      sending: Sending(
+        behind:
+            working ||
+            state.items.any(
+              (item) =>
+                  item is YourMessage &&
+                  (item.queued || (item.sending?.behind ?? false)),
+            ),
+      ),
+    );
+    _kept ??= ref.keepAlive();
+    state = state.copyWith(
+      items: _place([
+        ...state.items,
+        message,
+      ], ref.read(attentionsProvider)[chat] ?? const []),
+      arrived: {...state.arrived, if (state.loaded) id},
+    );
+    await _sendOut(id, text);
+  }
+
+  /// Sends [id], a message of yours on its way that wasn't sent, again as it
+  /// was, where it is: its line goes, and the first of yours with its words
+  /// has 10 s again once the send went through. A send the server refuses
+  /// leaves none of it, and throws.
+  Future<void> sendAgain(String id) async {
+    final message = state.items
+        .whereType<YourMessage>()
+        .where((item) => item.id == id && (item.sending?.notSent ?? false))
+        .firstOrNull;
+    if (message == null) return;
+    _restate(id, notSent: false);
+    await _sendOut(id, message.text);
+  }
+
+  /// Gives [text], the message [id] on its way, to the server: once the send
+  /// went through, the first of yours with its words has 10 s to come, and
+  /// then its line says it wasn't sent. One the server refuses leaves the
+  /// thread, and what it threw goes on.
+  Future<void> _sendOut(String id, String text) async {
+    try {
+      await ref.read(backendProvider).send(chat, text);
+    } catch (_) {
+      if (ref.mounted) {
+        state = state.copyWith(
+          items: [
+            for (final item in state.items)
+              if (item.id != id) item,
+          ],
+        );
+      }
+      rethrow;
+    }
+    if (!ref.mounted || !state.items.any((item) => item.id == id)) return;
+    _landings[id] = Timer(_landing, () {
+      _landings.remove(id);
+      _restate(id, notSent: true);
+    });
+  }
+
+  /// Says whether [id], a message of yours on its way, was [notSent].
+  void _restate(String id, {required bool notSent}) {
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          if (item case YourMessage(:final sending?) when item.id == id)
+            YourMessage(
+              id: item.id,
+              at: item.at,
+              text: item.text,
+              sending: Sending(behind: sending.behind, notSent: notSent),
+            )
+          else
+            item,
+      ],
+    );
   }
 
   /// Stops each queued message the agent took from waiting, as the thread
