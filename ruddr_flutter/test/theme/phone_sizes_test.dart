@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/app.dart' show messageOf;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -35,14 +36,6 @@ const asked = 'Next: the empty state for Search. This is how it looks today.';
 /// Finds [text] in the open chat's thread.
 Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
-
-/// The ground of the bubble that holds [text].
-Finder bubbleOf(String text) => find
-    .descendant(
-      of: find.ancestor(of: inThread(text), matching: find.byType(BubbleView)),
-      matching: find.byType(DecoratedBox),
-    )
-    .first;
 
 /// The ground of the card in the open chat's thread.
 final cardGround = find.descendant(
@@ -326,11 +319,11 @@ void main() {
         await pumpSearch(tester);
 
         expect(
-          tester.getRect(bubbleOf(asked)).right,
+          tester.getRect(messageOf(asked)).right,
           phoneDrawing.width - phone.threadPadding.right,
         );
         expect(
-          tester.getRect(bubbleOf(ChatState.searchReply)).left,
+          tester.getRect(messageOf(ChatState.searchReply)).left,
           phone.threadPadding.left,
         );
       },
@@ -344,8 +337,8 @@ void main() {
 
         expect(
           tester.getRect(find.byType(ThreadView)).bottom -
-              tester.getRect(bubbleOf(ChatState.searchReply)).bottom,
-          phone.threadPadding.bottom,
+              tester.getRect(messageOf(ChatState.searchReply)).bottom,
+          moreOrLessEquals(phone.threadPadding.bottom),
         );
       },
     );
@@ -361,18 +354,19 @@ void main() {
       expect(stamp.top - run.bottom, phone.threadGap);
     });
 
-    testWidgets('when it shows, '
-        'then a long bubble takes the phone\'s share of the thread\'s width.', (
-      tester,
-    ) async {
-      await pumpSearch(tester);
+    testWidgets(
+      'when it shows, '
+      'then a long bubble of yours takes the phone\'s share of the thread\'s width.',
+      (tester) async {
+        await pumpSearch(tester);
 
-      final thread = phoneDrawing.width - phone.threadPadding.horizontal;
-      expect(
-        tester.getSize(bubbleOf(ChatState.searchReply)).width,
-        moreOrLessEquals(thread * phone.bubbleWidth),
-      );
-    });
+        final thread = phoneDrawing.width - phone.threadPadding.horizontal;
+        expect(
+          tester.getSize(messageOf(asked)).width,
+          moreOrLessEquals(thread * phone.bubbleWidth),
+        );
+      },
+    );
 
     testWidgets('when it shows, '
         'then a bubble\'s words are set at the phone\'s bubble size.', (
@@ -447,8 +441,8 @@ void main() {
                   ),
                 )
                 .top -
-            tester.getRect(bubbleOf(ChatState.searchReply)).bottom,
-        phone.threadGap,
+            tester.getRect(messageOf(ChatState.searchReply)).bottom,
+        moreOrLessEquals(phone.threadGap),
       );
     },
   );
@@ -478,8 +472,8 @@ void main() {
                   ),
                 )
                 .top -
-            tester.getRect(bubbleOf(ChatState.searchReply)).bottom,
-        phone.threadGap,
+            tester.getRect(messageOf(ChatState.searchReply)).bottom,
+        moreOrLessEquals(phone.threadGap),
       );
     },
   );

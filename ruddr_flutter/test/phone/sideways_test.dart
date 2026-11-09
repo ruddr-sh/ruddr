@@ -46,16 +46,8 @@ void setKeyboard(WidgetTester tester, double height) {
   );
 }
 
-/// The bubble of Search's agent's reply, which ends its thread.
-final reply = find
-    .descendant(
-      of: find.ancestor(
-        of: find.text(ChatState.searchReply),
-        matching: find.byType(BubbleView),
-      ),
-      matching: find.byType(DecoratedBox),
-    )
-    .first;
+/// Search's agent's reply, which ends its thread.
+final reply = messageOf(ChatState.searchReply);
 
 void main() {
   testWidgets(

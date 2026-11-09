@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -69,5 +71,63 @@ class _RenderWholePixelAlign extends RenderPositionedBox {
       onWholePixels(placed.offset.dx, _ratio),
       onWholePixels(placed.offset.dy, _ratio),
     );
+  }
+}
+
+/// What it holds, widened to the next whole pixel of the screen within the
+/// room it has, so that a box as wide as what it holds, started on a whole
+/// pixel, ends on one too, as a browser snaps a box's edges: an edge between
+/// two pixels draws across both, paler.
+class WholePixelWidth extends SingleChildRenderObjectWidget {
+  const WholePixelWidth({super.key, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWholePixelWidth(ratio: MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderProxyBox renderObject) {
+    (renderObject as _RenderWholePixelWidth).ratio =
+        MediaQuery.devicePixelRatioOf(context);
+  }
+}
+
+class _RenderWholePixelWidth extends RenderProxyBox {
+  _RenderWholePixelWidth({required this._ratio});
+
+  double _ratio;
+
+  /// The screen's pixels a point.
+  set ratio(double value) {
+    if (value == _ratio) return;
+    _ratio = value;
+    markNeedsLayout();
+  }
+
+  /// [width] out to the next whole pixel, within [constraints].
+  double _whole(double width, BoxConstraints constraints) =>
+      math.min(constraints.maxWidth, (width * _ratio).ceilToDouble() / _ratio);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final child = this.child;
+    if (child == null) return constraints.smallest;
+    final width = _whole(child.getDryLayout(constraints).width, constraints);
+    return child.getDryLayout(constraints.tighten(width: width));
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    final width = _whole(child.size.width, constraints);
+    if (width != child.size.width) {
+      child.layout(constraints.tighten(width: width), parentUsesSize: true);
+    }
+    size = child.size;
   }
 }

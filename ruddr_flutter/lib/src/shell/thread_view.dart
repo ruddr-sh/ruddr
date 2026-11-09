@@ -560,13 +560,15 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   }
 }
 
-/// A message's bubble: yours at the right, the agent's at the left, each
-/// under the time it came (the chat page's `.msg`). A block that arrives for
-/// it opens in under the others; one from an older page is just there. A
-/// message you queued is dimmed, its ground and words alike, until the agent
-/// takes it, when it comes up to full; Queued and Interrupt and send are
-/// under it, at its right edge (the shell page, team), or, for one the
-/// server keeps until an agent is up, [heldLine].
+/// A message: yours in a bubble at the right, and the agent's words on the
+/// page at the left, across the column, with no bubble (chat.md, *The agent
+/// writes on the page*), each under the time it came (the chat page's
+/// `.msg`). A block that arrives for it opens in under the others; one from
+/// an older page is just there. A message you queued is dimmed, its ground
+/// and words alike, until the agent takes it, when it comes up to full;
+/// Queued and Interrupt and send are under it, at its right edge (the shell
+/// page, team), or, for one the server keeps until an agent is up,
+/// [heldLine].
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
@@ -609,18 +611,10 @@ class _BubbleViewState extends State<BubbleView> {
     final yours = bubble.yours;
     final queued = bubble.queued;
     final sizes = Sizes.of(context);
-    const round = Radius.circular(14);
-    const tail = Radius.circular(4);
     final text = TextStyle(
       fontSize: sizes.bubbleText,
       height: 1.5,
       color: palette.ink,
-    );
-    final shape = BorderRadius.only(
-      topLeft: round,
-      topRight: round,
-      bottomLeft: yours ? round : tail,
-      bottomRight: yours ? tail : round,
     );
     final paragraphs = [
       for (final (index, block) in bubble.blocks.indexed)
@@ -632,11 +626,20 @@ class _BubbleViewState extends State<BubbleView> {
           },
           // As far apart as a block's own paragraphs.
           gap: index == 0 ? 0 : MessageText.blockGap,
+          onPage: !yours,
           joins:
               widget.arrivals.contains(block.id) && !_shown.contains(block.id),
         ),
     ];
     _shown.addAll(bubble.blocks.map((block) => block.id));
+    final words = DefaultTextStyle.merge(
+      style: text,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: paragraphs,
+      ),
+    );
     final who = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return LayoutBuilder(
       builder: (context, constraints) => Column(
@@ -661,9 +664,13 @@ class _BubbleViewState extends State<BubbleView> {
           ),
           const SizedBox(height: 3),
           ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: constraints.maxWidth * sizes.bubbleWidth,
-            ),
+            constraints: yours
+                ? BoxConstraints(
+                    maxWidth: constraints.maxWidth * sizes.bubbleWidth,
+                  )
+                // The agent's across the whole column, as the chat page
+                // stretches its `.msg.agent .bubble`.
+                : BoxConstraints.tightFor(width: constraints.maxWidth),
             // app.css's `.pending .bubble`: the whole bubble, its ground and
             // its words, at the page's dim, which comes up to full once the
             // agent takes it. An Opacity takes a layer of its own even at
@@ -679,28 +686,27 @@ class _BubbleViewState extends State<BubbleView> {
                     ),
               child: KeyedSubtree(
                 key: _drawn,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: yours ? palette.me : palette.surface,
-                    borderRadius: shape,
-                  ),
-                  child: Padding(
-                    // More room under its last line than over its first.
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
-                    child: DefaultTextStyle.merge(
-                      style: text,
-                      // As wide as what it holds is, which a code block or a
-                      // rule then spans, as app.css's blocks do.
-                      child: IntrinsicWidth(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: paragraphs,
+                child: yours
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: palette.me,
+                          borderRadius: _yourCorners,
                         ),
+                        child: Padding(
+                          // More room under its last line than over its
+                          // first.
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
+                          // As wide as what it holds is, which a code block
+                          // or a rule then spans, as app.css's blocks do.
+                          child: IntrinsicWidth(child: words),
+                        ),
+                      )
+                    // On the page, with no ground: the chat page's
+                    // `.msg.agent .bubble`, its room at the sides alone.
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: words,
                       ),
-                    ),
-                  ),
-                ),
               ),
             ),
           ),
@@ -756,6 +762,15 @@ class _BubbleViewState extends State<BubbleView> {
 /// words alike: app.css's `.pending .bubble`.
 const _queuedDim = .45;
 
+/// Your bubble's corners, its tail at the foot of your side (app.css's
+/// `.msg.me .bubble`).
+const _yourCorners = BorderRadius.only(
+  topLeft: Radius.circular(14),
+  topRight: Radius.circular(14),
+  bottomLeft: Radius.circular(14),
+  bottomRight: Radius.circular(4),
+);
+
 /// A block of a message, which opens in when it [joins] a bubble already
 /// shown.
 class _Paragraph extends StatefulWidget {
@@ -763,6 +778,7 @@ class _Paragraph extends StatefulWidget {
     super.key,
     required this.text,
     required this.gap,
+    required this.onPage,
     required this.joins,
   });
 
@@ -770,6 +786,10 @@ class _Paragraph extends StatefulWidget {
 
   /// The room above it.
   final double gap;
+
+  /// Whether it is drawn on the page, as the agent's words are, rather than
+  /// in a bubble ([MessageText.onPage]).
+  final bool onPage;
 
   final bool joins;
 
@@ -815,7 +835,7 @@ class _ParagraphState extends State<_Paragraph>
       ),
       child: Padding(
         padding: EdgeInsets.only(top: widget.gap),
-        child: MessageText(widget.text),
+        child: MessageText(widget.text, onPage: widget.onPage),
       ),
     );
   }

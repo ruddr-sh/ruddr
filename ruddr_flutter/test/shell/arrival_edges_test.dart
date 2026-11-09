@@ -179,7 +179,8 @@ void main() {
 
     expect(after.height, greaterThan(before.height));
     expect(paragraph.top, greaterThan(after.top));
-    expect(paragraph.bottom, lessThan(after.bottom));
+    // On the page, the agent's words end where its message does.
+    expect(paragraph.bottom, lessThanOrEqualTo(after.bottom));
     expect(tester.hasRunningAnimations, isFalse);
   });
 }

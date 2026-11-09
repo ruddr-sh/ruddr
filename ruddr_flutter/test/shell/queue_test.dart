@@ -23,9 +23,10 @@ Finder groundOf(String text) => find.descendant(
   matching: find.byType(DecoratedBox),
 );
 
-/// Where the bubble that holds [text] is drawn.
+/// Where the message that holds [text] is drawn: your bubble, or the
+/// agent's words on the page.
 Rect bubbleRect(WidgetTester tester, String text) =>
-    tester.getRect(groundOf(text));
+    tester.getRect(messageOf(text));
 
 /// How much of a message waiting in the agent's queue shows, its ground and
 /// words alike: the shell page's `.pending .bubble`.

@@ -22,13 +22,10 @@ import '../support/thread_pages.dart';
 Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
 
-/// Where the bubble that holds [text] is drawn.
-Rect bubbleRect(WidgetTester tester, String text) => tester.getRect(
-  find.descendant(
-    of: find.ancestor(of: inThread(text), matching: find.byType(BubbleView)),
-    matching: find.byType(DecoratedBox),
-  ),
-);
+/// Where the message that holds [text] is drawn: your bubble, or the
+/// agent's words on the page.
+Rect bubbleRect(WidgetTester tester, String text) =>
+    tester.getRect(messageOf(text));
 
 /// How tall the piece of the thread nearest [text] shows as it opens or
 /// folds: a line in its run, or else the bubble or run it is in.
@@ -399,7 +396,7 @@ void main() {
     });
 
     testWidgets('when the chat opens, '
-        'then the agent\'s bubble starts at the column\'s left edge.', (
+        'then the agent\'s reply starts at the column\'s left edge.', (
       tester,
     ) async {
       setDesktopDrawingSize(tester);
@@ -416,6 +413,26 @@ void main() {
       final column = tester.getRect(find.byType(BubbleView).first);
       final bubble = bubbleRect(tester, ChatState.searchReply);
       expect(bubble.left, column.left);
+    });
+
+    testWidgets('when the chat opens, '
+        'then the agent\'s reply takes the column\'s whole width.', (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      final column = tester.getRect(find.byType(BubbleView).first);
+      final reply = bubbleRect(tester, ChatState.searchReply);
+      expect((reply.left, reply.right), (column.left, column.right));
     });
 
     testWidgets('when the chat opens, '

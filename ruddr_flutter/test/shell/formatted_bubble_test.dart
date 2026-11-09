@@ -85,6 +85,11 @@ Finder scrollerOf(String text) => find.ancestor(
   matching: find.byType(SingleChildScrollView),
 );
 
+/// The ground of the block of the open chat's thread whose words hold
+/// [text]: the nearest around them.
+Finder groundOf(String text) =>
+    find.ancestor(of: wordsOf(text), matching: find.byType(DecoratedBox)).first;
+
 /// Puts a mouse on [where] and lets the frame after it come.
 Future<void> restMouseOn(WidgetTester tester, Offset where) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -231,6 +236,55 @@ void main() {
       await showChat(tester, ChatState.search.id);
 
       expect(styleOf(tester, 'no-history').fontFamily, Fonts.mono);
+    },
+  );
+
+  testWidgets(
+    'Given the formatted state\'s answer ending Search\'s thread, '
+    'when the chat opens, '
+    'then the ground of its table, shorter than its code block\'s line, is narrower than the block\'s.',
+    (tester) async {
+      await pumpApp(tester, backend: searchWith([FormattedState.answer]));
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        tester.getSize(groundOf('Taps to search')).width,
+        lessThan(tester.getSize(groundOf(codeLine)).width),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given an answer with a short code block over a long one, ending Search\'s thread, '
+    'when the chat opens, '
+    'then the short block\'s ground is narrower than the long one\'s.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer(
+            'Check the branch:\n'
+            '\n'
+            '```\n'
+            'git status\n'
+            '```\n'
+            '\n'
+            'Then run the test:\n'
+            '\n'
+            '```\n'
+            "$codeLine --plain-name 'no history'\n"
+            '```',
+          ),
+        ]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        tester.getSize(groundOf('git status')).width,
+        lessThan(tester.getSize(groundOf(codeLine)).width),
+      );
     },
   );
 

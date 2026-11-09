@@ -6,9 +6,11 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/state_fade.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,6 +82,22 @@ Finder get composerField => find.descendant(
   of: find.byType(Composer),
   matching: find.byType(EditableText),
 );
+
+/// Where the open chat's thread draws the message that holds [text]: your
+/// bubble, or the agent's words on the page, with the room around them. Its
+/// dim, for a message you queued, holds just that.
+Finder messageOf(String text) => find
+    .descendant(
+      of: find.ancestor(
+        of: find.descendant(
+          of: find.byType(ThreadView),
+          matching: find.text(text),
+        ),
+        matching: find.byType(BubbleView),
+      ),
+      matching: find.byType(StateFade),
+    )
+    .first;
 
 /// Writes [text] in the open chat's composer.
 Future<void> writeInComposer(WidgetTester tester, String text) =>

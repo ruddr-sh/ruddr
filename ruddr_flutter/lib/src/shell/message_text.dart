@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/whole_pixels.dart';
 
 /// What a message's Markdown parses to, which a bubble draws (shell.md,
 /// *Formatted messages*): GitHub's flavour of Markdown, its HTML kept as
@@ -50,10 +51,19 @@ LaunchMode linkMode(TargetPlatform platform) => switch (platform) {
 /// or a table keeps its lines whole and scrolls sideways when it is wider
 /// than the bubble. A link to the web opens; an image shows its words,
 /// fetching nothing; a line break is one, as you typed it.
+///
+/// [onPage], as the agent's words are drawn, with no bubble (chat.md, *The
+/// agent writes on the page*): each block is as wide as what it holds, up to
+/// the room it has, and a code block or a table stands on the surface ground,
+/// the code block with room on its right for its Copy (the chat page's
+/// `.b-c` rules).
 class MessageText extends ConsumerStatefulWidget {
-  const MessageText(this.text, {super.key});
+  const MessageText(this.text, {super.key, this.onPage = false});
 
   final String text;
+
+  /// Whether it is drawn on the page rather than in a bubble.
+  final bool onPage;
 
   /// The room between blocks (app.css's `.bubble > * + *`).
   static const blockGap = 8.0;
@@ -69,7 +79,7 @@ class _MessageTextState extends ConsumerState<MessageText>
 
   /// The blocks drawn, and what they were drawn from.
   List<Widget>? _blocks;
-  (String, TextStyle, Palette)? _drawnFrom;
+  (String, bool, TextStyle, Palette)? _drawnFrom;
 
   @override
   void dispose() {
@@ -81,7 +91,7 @@ class _MessageTextState extends ConsumerState<MessageText>
   Widget build(BuildContext context) {
     final text = DefaultTextStyle.of(context).style;
     final palette = Palette.of(context);
-    final from = (widget.text, text, palette);
+    final from = (widget.text, widget.onPage, text, palette);
     if (_blocks == null || _drawnFrom != from) {
       _forgetLinks();
       _blocks = _draw(text, palette);
@@ -95,17 +105,23 @@ class _MessageTextState extends ConsumerState<MessageText>
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: widget.onPage
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.stretch,
         children: _blocks!,
       ),
     );
   }
 
   List<Widget> _draw(TextStyle text, Palette palette) {
+    final onPage = widget.onPage;
     final builder = MarkdownBuilder(
       delegate: this,
       selectable: false,
       styleSheet: _sheet(text, palette),
+      // On the page, a block inside a list or a quote is as wide as what it
+      // holds too.
+      fitContent: onPage,
       imageDirectory: null,
       imageBuilder: null,
       checkboxBuilder: null,
@@ -119,15 +135,35 @@ class _MessageTextState extends ConsumerState<MessageText>
     // items sit closer.
     final blocks = <Widget>[];
     for (final node in _shown(_parseMessage(widget.text))) {
+      final tag = node is md.Element ? node.tag : null;
       for (final block in builder.build([node])) {
         if (blocks.isNotEmpty) {
           blocks.add(const SizedBox(height: MessageText.blockGap));
         }
-        blocks.add(block);
+        blocks.add(switch (tag) {
+          // On the page, as wide as what it holds, out to a whole pixel, so
+          // its edge draws crisp.
+          'pre' when onPage => WholePixelWidth(child: block),
+          'table' when onPage => WholePixelWidth(
+            child: _onSurface(block, palette),
+          ),
+          _ => block,
+        });
       }
     }
     return blocks;
   }
+
+  /// A table on the page, on the surface ground with its corners rounded and
+  /// room inside it (the chat page's `.b-c .msg.agent .bubble table`).
+  Widget _onSurface(Widget table, Palette palette) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: table,
+  );
 
   /// app.css's `.bubble` rules for what Markdown draws, on [text], the
   /// bubble's type.
@@ -187,10 +223,13 @@ class _MessageTextState extends ConsumerState<MessageText>
       blockquoteDecoration: BoxDecoration(
         border: Border(left: BorderSide(color: palette.line2, width: 2)),
       ),
-      // Its room inside, past the line around it.
-      codeblockPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+      // Its room inside, past the line around it; on the page, with room on
+      // its right for its Copy.
+      codeblockPadding: widget.onPage
+          ? const EdgeInsets.fromLTRB(9, 7, 35, 7)
+          : const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
       codeblockDecoration: BoxDecoration(
-        color: palette.page,
+        color: widget.onPage ? palette.surface : palette.page,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: palette.line),
       ),
