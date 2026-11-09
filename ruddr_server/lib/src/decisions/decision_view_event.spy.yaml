@@ -16,3 +16,6 @@ fields:
   ### commits: the commits linked to the decision now, as the snapshot's
   ### version has them.
   commits: List<DecisionCommit>?
+  ### snapshot: the newest version the app has shown you, its row's
+  ### seenVersion then, 0 for none; null from a server that didn't keep it.
+  seenVersion: int?

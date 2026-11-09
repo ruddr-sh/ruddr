@@ -938,6 +938,7 @@ final class DecisionService {
               thread: [
                 for (final entry in await _threadOf(row)) _entryOf(entry),
               ],
+              seenVersion: row.seenVersion,
             );
             if (cancelled) return;
             controller.add(snapshot);
@@ -1037,13 +1038,26 @@ final class DecisionService {
   });
 
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, as
-  /// the app does once it shows you the decision.
+  /// the app does once it shows you the decision, and with [version], the
+  /// version it showed, keeps the newest version you've seen on the row,
+  /// for every device, never moved back. A call without [version], from an
+  /// app built before the row kept it, only clears the mark.
   ///
-  /// Throws [AgentException] `notFound` for no such decision.
-  Future<void> seen(int decisionId) => _write(() async {
+  /// Throws [AgentException] `notFound` for no such decision, or a
+  /// [version] it doesn't have.
+  Future<void> seen(int decisionId, {int? version}) => _write(() async {
     final row = await _decisionOf(decisionId);
-    if (row.replyUnseen) {
-      await _update(row.copyWith(replyUnseen: false), (t) => [t.replyUnseen]);
+    if (version != null && (version < 1 || version > row.latestVersion)) {
+      throw _notFound('${_idOf(row)} has no v$version');
+    }
+    final seenVersion = version != null && version > row.seenVersion
+        ? version
+        : row.seenVersion;
+    if (row.replyUnseen || seenVersion != row.seenVersion) {
+      await _update(
+        row.copyWith(replyUnseen: false, seenVersion: seenVersion),
+        (t) => [t.replyUnseen, t.seenVersion],
+      );
     }
   });
 

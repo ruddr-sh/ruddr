@@ -41,6 +41,28 @@ Future<void> main(List<String> args) async {
 }
 ''';
 
+/// The app's read of the newest decision `<topic>/<code>`'s row, as a
+/// script on ruddr_client: it prints the row's id, the version you saw and
+/// whether a reply is unseen. Its arguments: the server, the topic, the
+/// code.
+const appRow = r'''
+import 'package:ruddr_client/ruddr_client.dart';
+
+Future<void> main(List<String> args) async {
+  final [server, topic, code] = args;
+  final client = Client(server);
+  try {
+    final snapshot = await client.decisions.watch().first;
+    final row = snapshot.decisions!.lastWhere(
+      (row) => row.topic == topic && row.code == code,
+    );
+    print('${row.id} ${row.seenVersion} ${row.replyUnseen}');
+  } finally {
+    client.close();
+  }
+}
+''';
+
 /// `ruddr_client/bin/ruddr.dart`, the agents' CLI (SPEC §20), against the
 /// server on the port it bound, with a fake hc core: each call carries the
 /// agent's RUDDR_TOKEN, prints one line, and exits 0, or 1 when refused.
@@ -52,6 +74,7 @@ void main() {
   late FakeTerminals terminals;
   late StartedServer server;
   late String appNoteScript;
+  late String appRowScript;
 
   setUpAll(() async {
     core = await FakeHcCore.start();
@@ -69,6 +92,8 @@ void main() {
     addTearDown(() => folder.delete(recursive: true));
     appNoteScript = '${folder.path}/app_note.dart';
     await File(appNoteScript).writeAsString(appNote);
+    appRowScript = '${folder.path}/app_row.dart';
+    await File(appRowScript).writeAsString(appRow);
   });
 
   /// Runs the CLI with [args] and [token], piping in [input], in
@@ -150,6 +175,31 @@ void main() {
       throw StateError('The page answered ${response.statusCode}: $body');
     }
     return jsonDecode(body) as Map<String, Object?>;
+  }
+
+  /// The newest decision [topic]/[code]'s row as the app reads it, through
+  /// ruddr_client: its id, the version you saw and whether a reply is
+  /// unseen.
+  Future<({int id, int seenVersion, bool replyUnseen})> rowAsTheApp(
+    String topic,
+    String code,
+  ) async {
+    final result = await Process.run(Platform.resolvedExecutable, [
+      '--packages=$client/.dart_tool/package_config.json',
+      appRowScript,
+      'http://127.0.0.1:${server.port}/',
+      topic,
+      code,
+    ]);
+    if (result.exitCode != 0) {
+      throw StateError('The app\'s read failed: ${result.stderr}');
+    }
+    final [id, seen, unseen] = (result.stdout as String).trim().split(' ');
+    return (
+      id: int.parse(id),
+      seenVersion: int.parse(seen),
+      replyUnseen: unseen == 'true',
+    );
   }
 
   /// Notes [text] on [pin] of the newest decision [topic]/[code] at v1,
@@ -872,6 +922,64 @@ void main() {
           expect(
             (dropped.stdout, dropped.exitCode),
             ('s23 · dropped\n', 0),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat the server launched whose shell/p1 "Where does the live app\'s window go?" has a reply to your note that you haven\'t seen,',
+    () {
+      late int decisionId;
+
+      setUpAll(() async {
+        final token = await launchedToken();
+        await ruddr(
+          ['decision', 'open', '--topic', 'shell', '--waits'],
+          token: token,
+          input: '$window\n',
+        );
+        await noteAsTheApp('shell', 'p1', 'A', 'Too small');
+        await ruddr(
+          ['decision', 'reply', 'shell/p1', 'n1'],
+          token: token,
+          input: 'Made it bigger.\n',
+        );
+        decisionId = (await rowAsTheApp('shell', 'p1')).id;
+      });
+
+      group(
+        'when an app built before the version you saw marks it seen, its call holding the decision\'s id alone,',
+        () {
+          late int status;
+          late ({int id, int seenVersion, bool replyUnseen}) row;
+
+          setUpAll(() async {
+            final http = HttpClient();
+            addTearDown(() => http.close(force: true));
+            final request = await http.post(
+              '127.0.0.1',
+              server.port,
+              '/decisions/seen',
+            );
+            request.headers.contentType = ContentType.json;
+            request.write(jsonEncode({'decisionId': decisionId}));
+            final response = await request.close();
+            await response.drain<void>();
+            status = response.statusCode;
+            row = await rowAsTheApp('shell', 'p1');
+          });
+
+          test('then the server answers it.', () {
+            expect(status, HttpStatus.ok);
+          });
+
+          test(
+            'then its reply mark clears, its version seen staying 0.',
+            () {
+              expect([row.replyUnseen, row.seenVersion], [false, 0]);
+            },
           );
         },
       );

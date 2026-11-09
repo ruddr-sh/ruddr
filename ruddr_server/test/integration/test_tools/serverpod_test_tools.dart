@@ -1597,8 +1597,9 @@ class _DecisionsEndpoint {
 
   _ida.Future<void> seen(
     _ist.TestSessionBuilder sessionBuilder,
-    int decisionId,
-  ) async {
+    int decisionId, {
+    int? version,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -1610,7 +1611,10 @@ class _DecisionsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'decisions',
           methodName: 'seen',
-          parameters: _ist.testObjectToJson({'decisionId': decisionId}),
+          parameters: _ist.testObjectToJson({
+            'decisionId': decisionId,
+            'version': version,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

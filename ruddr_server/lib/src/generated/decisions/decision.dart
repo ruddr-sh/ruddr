@@ -36,8 +36,10 @@ abstract class Decision
     int? watchedUpTo,
     bool? replyUnseen,
     this.openedAt,
+    int? seenVersion,
   }) : watchedUpTo = watchedUpTo ?? 0,
-       replyUnseen = replyUnseen ?? false;
+       replyUnseen = replyUnseen ?? false,
+       seenVersion = seenVersion ?? 0;
 
   factory Decision({
     int? id,
@@ -53,6 +55,7 @@ abstract class Decision
     int? watchedUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
+    int? seenVersion,
   }) = _DecisionImpl;
 
   factory Decision.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -78,6 +81,7 @@ abstract class Decision
       openedAt: jsonSerialization['openedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['openedAt']),
+      seenVersion: jsonSerialization['seenVersion'] as int?,
     );
   }
 
@@ -131,6 +135,11 @@ abstract class Decision
   /// for one opened before the server kept it, which gets no card.
   DateTime? openedAt;
 
+  /// The newest of its versions the app has shown you (decisions.seen with
+  /// a version), on every device: 0 for none. It never moves back; what a
+  /// patch after it changed is marked as new (decisions.md, A37).
+  int seenVersion;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -151,6 +160,7 @@ abstract class Decision
     int? watchedUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _is.$UndefinedDateTime(),
+    int? seenVersion,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -169,6 +179,7 @@ abstract class Decision
       'watchedUpTo': watchedUpTo,
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
+      'seenVersion': seenVersion,
     };
   }
 
@@ -189,6 +200,7 @@ abstract class Decision
       'watchedUpTo': watchedUpTo,
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
+      'seenVersion': seenVersion,
     };
   }
 
@@ -237,6 +249,7 @@ class _DecisionImpl extends Decision {
     int? watchedUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
+    int? seenVersion,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -251,6 +264,7 @@ class _DecisionImpl extends Decision {
          watchedUpTo: watchedUpTo,
          replyUnseen: replyUnseen,
          openedAt: openedAt,
+         seenVersion: seenVersion,
        );
 
   /// Returns a shallow copy of this [Decision]
@@ -271,6 +285,7 @@ class _DecisionImpl extends Decision {
     int? watchedUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _is.$UndefinedDateTime(),
+    int? seenVersion,
   }) {
     return Decision(
       id: id is int? ? id : this.id,
@@ -286,6 +301,7 @@ class _DecisionImpl extends Decision {
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
       replyUnseen: replyUnseen ?? this.replyUnseen,
       openedAt: openedAt is _is.UndefinedSentinel ? this.openedAt : openedAt,
+      seenVersion: seenVersion ?? this.seenVersion,
     );
   }
 }
@@ -357,6 +373,11 @@ class DecisionUpdateTable extends _is.UpdateTable<DecisionTable> {
         table.openedAt,
         value,
       );
+
+  _is.ColumnValue<int, int> seenVersion(int value) => _is.ColumnValue(
+    table.seenVersion,
+    value,
+  );
 }
 
 class DecisionTable extends _is.Table<int?> {
@@ -414,6 +435,11 @@ class DecisionTable extends _is.Table<int?> {
       'openedAt',
       this,
     );
+    seenVersion = _is.ColumnInt(
+      'seenVersion',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final DecisionUpdateTable updateTable;
@@ -461,6 +487,11 @@ class DecisionTable extends _is.Table<int?> {
   /// for one opened before the server kept it, which gets no card.
   late final _is.ColumnDateTime openedAt;
 
+  /// The newest of its versions the app has shown you (decisions.seen with
+  /// a version), on every device: 0 for none. It never moves back; what a
+  /// patch after it changed is marked as new (decisions.md, A37).
+  late final _is.ColumnInt seenVersion;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -476,6 +507,7 @@ class DecisionTable extends _is.Table<int?> {
     watchedUpTo,
     replyUnseen,
     openedAt,
+    seenVersion,
   ];
 }
 

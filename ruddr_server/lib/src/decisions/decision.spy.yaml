@@ -37,6 +37,10 @@ fields:
   ### When its agent opened it, in UTC: its card's time in its chat. Null
   ### for one opened before the server kept it, which gets no card.
   openedAt: DateTime?
+  ### The newest of its versions the app has shown you (decisions.seen with
+  ### a version), on every device: 0 for none. It never moves back; what a
+  ### patch after it changed is marked as new (decisions.md, A37).
+  seenVersion: int, default=0
 indexes:
   decision_code_idx:
     fields: projectId, topic, code

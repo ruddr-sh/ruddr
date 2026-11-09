@@ -35,8 +35,10 @@ abstract class Decision
     int? watchedUpTo,
     bool? replyUnseen,
     this.openedAt,
+    int? seenVersion,
   }) : watchedUpTo = watchedUpTo ?? 0,
-       replyUnseen = replyUnseen ?? false;
+       replyUnseen = replyUnseen ?? false,
+       seenVersion = seenVersion ?? 0;
 
   factory Decision({
     int? id,
@@ -52,6 +54,7 @@ abstract class Decision
     int? watchedUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
+    int? seenVersion,
   }) = _DecisionImpl;
 
   factory Decision.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -77,6 +80,7 @@ abstract class Decision
       openedAt: jsonSerialization['openedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['openedAt']),
+      seenVersion: jsonSerialization['seenVersion'] as int?,
     );
   }
 
@@ -128,6 +132,11 @@ abstract class Decision
   /// for one opened before the server kept it, which gets no card.
   DateTime? openedAt;
 
+  /// The newest of its versions the app has shown you (decisions.seen with
+  /// a version), on every device: 0 for none. It never moves back; what a
+  /// patch after it changed is marked as new (decisions.md, A37).
+  int seenVersion;
+
   /// Returns a shallow copy of this [Decision]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -145,6 +154,7 @@ abstract class Decision
     int? watchedUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _isc.$UndefinedDateTime(),
+    int? seenVersion,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -163,6 +173,7 @@ abstract class Decision
       'watchedUpTo': watchedUpTo,
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
+      'seenVersion': seenVersion,
     };
   }
 
@@ -183,6 +194,7 @@ abstract class Decision
       'watchedUpTo': watchedUpTo,
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
+      'seenVersion': seenVersion,
     };
   }
 
@@ -209,6 +221,7 @@ class _DecisionImpl extends Decision {
     int? watchedUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
+    int? seenVersion,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -223,6 +236,7 @@ class _DecisionImpl extends Decision {
          watchedUpTo: watchedUpTo,
          replyUnseen: replyUnseen,
          openedAt: openedAt,
+         seenVersion: seenVersion,
        );
 
   /// Returns a shallow copy of this [Decision]
@@ -243,6 +257,7 @@ class _DecisionImpl extends Decision {
     int? watchedUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _isc.$UndefinedDateTime(),
+    int? seenVersion,
   }) {
     return Decision(
       id: id is int? ? id : this.id,
@@ -258,6 +273,7 @@ class _DecisionImpl extends Decision {
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
       replyUnseen: replyUnseen ?? this.replyUnseen,
       openedAt: openedAt is _isc.UndefinedSentinel ? this.openedAt : openedAt,
+      seenVersion: seenVersion ?? this.seenVersion,
     );
   }
 }

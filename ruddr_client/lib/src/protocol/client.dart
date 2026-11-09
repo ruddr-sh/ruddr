@@ -629,11 +629,20 @@ class EndpointDecisions extends _isc.EndpointRef {
     },
   );
 
-  /// Clears decision [decisionId]'s mark for a reply you haven't seen.
-  _ida.Future<void> seen(int decisionId) => caller.callServerEndpoint<void>(
+  /// Clears decision [decisionId]'s mark for a reply you haven't seen, and
+  /// with [version], the version the app showed you, keeps the newest you've
+  /// seen on its row, never moved back. An app built before [version] calls
+  /// without it.
+  _ida.Future<void> seen(
+    int decisionId, {
+    int? version,
+  }) => caller.callServerEndpoint<void>(
     'decisions',
     'seen',
-    {'decisionId': decisionId},
+    {
+      'decisionId': decisionId,
+      'version': version,
+    },
   );
 }
 

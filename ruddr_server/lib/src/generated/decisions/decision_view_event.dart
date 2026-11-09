@@ -30,6 +30,7 @@ abstract class DecisionViewEvent
     this.entry,
     this.captures,
     this.commits,
+    this.seenVersion,
   });
 
   factory DecisionViewEvent({
@@ -39,6 +40,7 @@ abstract class DecisionViewEvent
     _i4s7w8oo.DecisionEntry? entry,
     List<String>? captures,
     List<_ilhdgqcx.DecisionCommit>? commits,
+    int? seenVersion,
   }) = _DecisionViewEventImpl;
 
   factory DecisionViewEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -71,6 +73,7 @@ abstract class DecisionViewEvent
           : _i9eg9cwp.Protocol().deserialize<List<_ilhdgqcx.DecisionCommit>>(
               jsonSerialization['commits'],
             ),
+      seenVersion: jsonSerialization['seenVersion'] as int?,
     );
   }
 
@@ -92,6 +95,10 @@ abstract class DecisionViewEvent
   /// version has them.
   List<_ilhdgqcx.DecisionCommit>? commits;
 
+  /// snapshot: the newest version the app has shown you, its row's
+  /// seenVersion then, 0 for none; null from a server that didn't keep it.
+  int? seenVersion;
+
   /// Returns a shallow copy of this [DecisionViewEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -105,6 +112,7 @@ abstract class DecisionViewEvent
     List<String>? captures = const _is.$UndefinedList<String>(),
     List<_ilhdgqcx.DecisionCommit>? commits =
         const _is.$UndefinedList<_ilhdgqcx.DecisionCommit>(),
+    int? seenVersion,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -118,6 +126,7 @@ abstract class DecisionViewEvent
       if (captures != null) 'captures': captures?.toJson(),
       if (commits != null)
         'commits': commits?.toJson(valueToJson: (v) => v.toJson()),
+      if (seenVersion != null) 'seenVersion': seenVersion,
     };
   }
 
@@ -133,6 +142,7 @@ abstract class DecisionViewEvent
       if (captures != null) 'captures': captures?.toJson(),
       if (commits != null)
         'commits': commits?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (seenVersion != null) 'seenVersion': seenVersion,
     };
   }
 
@@ -141,6 +151,8 @@ abstract class DecisionViewEvent
     return _is.SerializationManager.encode(this);
   }
 }
+
+class _Undefined {}
 
 class _UndefinedDecisionViewEvent$version extends _is.UndefinedSentinel
     implements _irphz5lw.DecisionVersion {
@@ -160,6 +172,7 @@ class _DecisionViewEventImpl extends DecisionViewEvent {
     _i4s7w8oo.DecisionEntry? entry,
     List<String>? captures,
     List<_ilhdgqcx.DecisionCommit>? commits,
+    int? seenVersion,
   }) : super._(
          kind: kind,
          version: version,
@@ -167,6 +180,7 @@ class _DecisionViewEventImpl extends DecisionViewEvent {
          entry: entry,
          captures: captures,
          commits: commits,
+         seenVersion: seenVersion,
        );
 
   /// Returns a shallow copy of this [DecisionViewEvent]
@@ -183,6 +197,7 @@ class _DecisionViewEventImpl extends DecisionViewEvent {
     List<String>? captures = const _is.$UndefinedList<String>(),
     List<_ilhdgqcx.DecisionCommit>? commits =
         const _is.$UndefinedList<_ilhdgqcx.DecisionCommit>(),
+    Object? seenVersion = _Undefined,
   }) {
     return DecisionViewEvent(
       kind: kind ?? this.kind,
@@ -199,6 +214,7 @@ class _DecisionViewEventImpl extends DecisionViewEvent {
       commits: commits is _is.UndefinedSentinel
           ? this.commits?.map((e0) => e0.copyWith()).toList()
           : commits,
+      seenVersion: seenVersion is int? ? seenVersion : this.seenVersion,
     );
   }
 }

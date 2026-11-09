@@ -1027,6 +1027,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1036,6 +1041,7 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['decisions'] as _inug42qn.DecisionsEndpoint).seen(
                     session,
                     params['decisionId'],
+                    version: params['version'],
                   ),
         ),
         'watch': _is.MethodStreamConnector(

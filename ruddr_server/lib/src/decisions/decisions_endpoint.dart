@@ -166,7 +166,10 @@ class DecisionsEndpoint extends Endpoint {
     note: note,
   );
 
-  /// Clears decision [decisionId]'s mark for a reply you haven't seen.
-  Future<void> seen(Session session, int decisionId) =>
-      RuddrServices.decisions.seen(decisionId);
+  /// Clears decision [decisionId]'s mark for a reply you haven't seen, and
+  /// with [version], the version the app showed you, keeps the newest you've
+  /// seen on its row, never moved back. An app built before [version] calls
+  /// without it.
+  Future<void> seen(Session session, int decisionId, {int? version}) =>
+      RuddrServices.decisions.seen(decisionId, version: version);
 }
