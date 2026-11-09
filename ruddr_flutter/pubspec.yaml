@@ -27,6 +27,9 @@ dependencies:
   markdown: 7.3.1
   textf: 1.2.4
   url_launcher: 6.3.3
+  # The thread's list (chat.md, *Fixes you asked for*, 2): a steady scroll
+  # bar, and jumps to a message. Pinned, as it lays out what you read.
+  positioned_sliver_list: 0.2.5
 
 dev_dependencies:
   flutter_test:

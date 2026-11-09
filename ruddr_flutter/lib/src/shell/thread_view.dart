@@ -5,6 +5,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -316,34 +317,34 @@ class ThreadView extends HookConsumerWidget {
             readOlder();
             return false;
           },
-          child: CustomScrollView(
-            controller: scroll,
-            reverse: true,
-            slivers: [
-              SliverLayoutBuilder(
-                builder: (context, constraints) {
-                  final padding = sizes.threadPadding;
-                  final width = constraints.crossAxisExtent;
-                  // One column, as wide as the window lets it be (app.css's
-                  // `.thread`), centred on whole pixels.
-                  final left = switch (sizes.threadColumn) {
-                    final column? => math.max(
-                      padding.left,
-                      onWholePixels(
-                        (width - column) / 2,
-                        MediaQuery.devicePixelRatioOf(context),
-                      ),
-                    ),
-                    null => padding.left,
-                  };
-                  final right = switch (sizes.threadColumn) {
-                    final column? => math.max(
-                      padding.right,
-                      width - column - left,
-                    ),
-                    null => padding.right,
-                  };
-                  return SliverPadding(
+          // Laid out by the window's width, outside the scroll view, so that
+          // the list isn't built again in the middle of its own layout at
+          // each step of a scroll, which the package's list can't take.
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final padding = sizes.threadPadding;
+              final width = constraints.maxWidth;
+              // One column, as wide as the window lets it be (app.css's
+              // `.thread`), centred on whole pixels.
+              final left = switch (sizes.threadColumn) {
+                final column? => math.max(
+                  padding.left,
+                  onWholePixels(
+                    (width - column) / 2,
+                    MediaQuery.devicePixelRatioOf(context),
+                  ),
+                ),
+                null => padding.left,
+              };
+              final right = switch (sizes.threadColumn) {
+                final column? => math.max(padding.right, width - column - left),
+                null => padding.right,
+              };
+              return CustomScrollView(
+                controller: scroll,
+                reverse: true,
+                slivers: [
+                  SliverPadding(
                     padding: padding.copyWith(left: left, right: right),
                     sliver: SliverMainAxisGroup(
                       slivers: [
@@ -384,7 +385,11 @@ class ThreadView extends HookConsumerWidget {
                               },
                             ),
                           ),
-                        SliverList(
+                        // positioned_sliver_list's list, which keeps the
+                        // scroll bar steady as older pages come in, and can
+                        // jump to a piece, built or not (chat.md, *Fixes you
+                        // asked for*, 2).
+                        SuperSliverList(
                           delegate: SliverChildBuilderDelegate(
                             (context, place) {
                               final (key, entry) = keyed[last - place];
@@ -421,10 +426,10 @@ class ThreadView extends HookConsumerWidget {
                         ),
                       ],
                     ),
-                  );
-                },
-              ),
-            ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

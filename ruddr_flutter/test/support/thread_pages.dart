@@ -31,6 +31,20 @@ class CursorPages extends FakeBackend {
       pages[before]!;
 }
 
+/// The pages of a backend held in memory, counting the older ones read.
+class CountedPages extends FakeBackend {
+  CountedPages({super.chats, super.threads, super.pageSize});
+
+  /// How many pages before the newest were read.
+  var older = 0;
+
+  @override
+  Future<ThreadPage> page(ChatId chat, {String? before}) {
+    if (before != null) older++;
+    return super.page(chat, before: before);
+  }
+}
+
 /// An older page that fails once and succeeds when requested again.
 class RetryPages extends FakeBackend {
   RetryPages({required this.newest, required this.older});
