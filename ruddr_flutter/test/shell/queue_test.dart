@@ -80,7 +80,10 @@ Color wordsColour(WidgetTester tester, String text) {
 double shownOf(WidgetTester tester, String text) => tester
     .getSize(
       find
-          .ancestor(of: inThread(text), matching: find.byType(SizeTransition))
+          .ancestor(
+            of: inThread(text),
+            matching: find.bySubtype<SizeTransition>(),
+          )
           .first,
     )
     .height;
@@ -388,7 +391,7 @@ void main() {
             find
                 .ancestor(
                   of: find.text('Interrupt and send'),
-                  matching: find.byType(SizeTransition),
+                  matching: find.bySubtype<SizeTransition>(),
                 )
                 .first,
           )
@@ -407,7 +410,7 @@ void main() {
             find
                 .ancestor(
                   of: find.text('Interrupt and send'),
-                  matching: find.byType(SizeTransition),
+                  matching: find.bySubtype<SizeTransition>(),
                 )
                 .first,
           )
@@ -521,7 +524,7 @@ void main() {
           ? copies.first
           : copies.last;
       final entry = find
-          .ancestor(of: newer, matching: find.byType(SizeTransition))
+          .ancestor(of: newer, matching: find.bySubtype<SizeTransition>())
           .first;
       final shown = tester.getSize(entry).height;
       await tester.pump(motionLimit);

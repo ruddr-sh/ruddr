@@ -56,7 +56,10 @@ Finder threadButton(String label) => inThread(label);
 double shownOf(WidgetTester tester, String text) => tester
     .getSize(
       find
-          .ancestor(of: inThread(text), matching: find.byType(SizeTransition))
+          .ancestor(
+            of: inThread(text),
+            matching: find.bySubtype<SizeTransition>(),
+          )
           .first,
     )
     .height;

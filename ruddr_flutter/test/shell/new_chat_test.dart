@@ -37,7 +37,10 @@ Finder rowOf(String line) =>
 /// folds.
 double rowShown(WidgetTester tester, String line) => tester
     .getSize(
-      find.ancestor(of: rowOf(line), matching: find.byType(SizeTransition)),
+      find.ancestor(
+        of: rowOf(line),
+        matching: find.bySubtype<SizeTransition>(),
+      ),
     )
     .height;
 
@@ -98,7 +101,7 @@ final pathField = find.descendant(
 
 /// What the folder chip's field for a path opens in.
 final fieldFold = find
-    .ancestor(of: pathField, matching: find.byType(SizeTransition))
+    .ancestor(of: pathField, matching: find.bySubtype<SizeTransition>())
     .first;
 
 /// How far the folder chip's field for a path has opened, from 0 to 1.

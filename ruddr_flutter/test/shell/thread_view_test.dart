@@ -32,7 +32,10 @@ Rect bubbleRect(WidgetTester tester, String text) =>
 double shownOf(WidgetTester tester, String text) => tester
     .getSize(
       find
-          .ancestor(of: inThread(text), matching: find.byType(SizeTransition))
+          .ancestor(
+            of: inThread(text),
+            matching: find.bySubtype<SizeTransition>(),
+          )
           .first,
     )
     .height;
@@ -50,7 +53,7 @@ bool threadMoves(WidgetTester tester) => tester
     .widgetList<SizeTransition>(
       find.descendant(
         of: find.byType(ThreadView),
-        matching: find.byType(SizeTransition),
+        matching: find.bySubtype<SizeTransition>(),
       ),
     )
     .any((transition) => transition.sizeFactor.status.isAnimating);
@@ -1096,7 +1099,7 @@ void main() {
               find
                   .ancestor(
                     of: inThread('cmdr agent ls'),
-                    matching: find.byType(SizeTransition),
+                    matching: find.bySubtype<SizeTransition>(),
                   )
                   .first,
             )
@@ -1143,7 +1146,7 @@ void main() {
               find
                   .ancestor(
                     of: inThread('cmdr agent ls'),
-                    matching: find.byType(SizeTransition),
+                    matching: find.bySubtype<SizeTransition>(),
                   )
                   .first,
             )

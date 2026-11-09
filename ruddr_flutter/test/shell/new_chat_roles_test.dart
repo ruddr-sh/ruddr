@@ -92,7 +92,7 @@ double opened(WidgetTester tester, String label) => tester
       find
           .ancestor(
             of: fresh.item(label),
-            matching: find.byType(SizeTransition),
+            matching: find.bySubtype<SizeTransition>(),
           )
           .first,
     )

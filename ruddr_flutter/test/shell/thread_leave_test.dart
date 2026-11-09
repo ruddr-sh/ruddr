@@ -105,7 +105,7 @@ double pieceShown(WidgetTester tester, String text) => tester
             of: queue.inThread(text),
             matching: find.descendant(
               of: find.byType(ThreadView),
-              matching: find.byType(SizeTransition),
+              matching: find.bySubtype<SizeTransition>(),
             ),
           )
           .last,

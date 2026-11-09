@@ -222,7 +222,8 @@ class _GlideColumnState extends State<GlideColumn>
           _Slot(
             key: item.key,
             id: item.key,
-            child: SizeTransition(
+            // Open, its child may draw past it, as a line's ground does.
+            child: FoldTransition(
               sizeFactor: item.size,
               // It keeps its top as it opens or folds, or its foot under a
               // RestsOnFoot.

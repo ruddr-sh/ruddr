@@ -33,7 +33,10 @@ List<String> needsShown(WidgetTester tester) => [
 double shownOf(WidgetTester tester, String line) => tester
     .getSize(
       find
-          .ancestor(of: needOf(line), matching: find.byType(SizeTransition))
+          .ancestor(
+            of: needOf(line),
+            matching: find.bySubtype<SizeTransition>(),
+          )
           .first,
     )
     .height;

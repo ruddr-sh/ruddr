@@ -148,7 +148,7 @@ void main() {
         (widget) => widget is BubbleView && widget.bubble.id == 'm:1',
       );
       final fold = find
-          .ancestor(of: message, matching: find.byType(SizeTransition))
+          .ancestor(of: message, matching: find.bySubtype<SizeTransition>())
           .first;
       final opening = tester.getSize(fold).height;
       await tester.pump(motionLimit);

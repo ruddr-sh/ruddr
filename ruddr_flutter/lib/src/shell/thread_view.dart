@@ -618,10 +618,11 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final piece = SizeTransition(
+    final piece = FoldTransition(
       sizeFactor: _opening,
       // In the thread it keeps its foot as it opens or folds, so what it
-      // shows stays where it is while what's above glides (motion.md).
+      // shows stays where it is while what's above glides (motion.md). Open,
+      // what it shows may draw past the column, as a line's ground does.
       alignment: RestsOnFoot.alignmentOf(context),
       // Each piece is the column's width (app.css's `.thread > *`).
       child: Container(

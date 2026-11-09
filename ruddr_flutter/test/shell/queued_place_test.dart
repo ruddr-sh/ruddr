@@ -54,7 +54,7 @@ double queuedHeight(WidgetTester tester) => tester
       find
           .ancestor(
             of: find.textContaining('Queued · '),
-            matching: find.byType(SizeTransition),
+            matching: find.bySubtype<SizeTransition>(),
           )
           .first,
     )

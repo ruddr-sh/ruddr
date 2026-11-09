@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
@@ -84,6 +86,33 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
       sizeFactor: _size,
       alignment: RestsOnFoot.alignmentOf(context),
       child: shown,
+    );
+  }
+}
+
+/// A [SizeTransition] that cuts what it holds only while it opens or folds.
+/// Open, what it holds may draw past its edges, as a line's ground under the
+/// pointer does (the chat page's `.fl .info.hov`).
+class FoldTransition extends SizeTransition {
+  const FoldTransition({
+    super.key,
+    required super.sizeFactor,
+    super.alignment,
+    super.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = sizeFactor.value;
+    // The same ClipRect at rest, cutting nothing, so that what it holds keeps
+    // its place in the tree, and its state, as it comes to rest.
+    return ClipRect(
+      clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
+      child: Align(
+        alignment: alignment ?? AlignmentDirectional.centerStart,
+        heightFactor: math.max(shown, 0),
+        child: child,
+      ),
     );
   }
 }

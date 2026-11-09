@@ -57,7 +57,7 @@ double pieceOpened(WidgetTester tester, String text) => tester
               matching: find.text(text, skipOffstage: false),
               skipOffstage: false,
             ),
-            matching: find.byType(SizeTransition, skipOffstage: false),
+            matching: find.bySubtype<SizeTransition>(skipOffstage: false),
           )
           .last,
     )

@@ -19,6 +19,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/middle_cut.dart';
+import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'file_place.dart';
 import 'open_chat.dart';
@@ -330,6 +331,9 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   /// Whether what it opens shows.
   var _unfolded = false;
 
+  /// Whether the pointer is over it, on a line that copies.
+  var _hovered = false;
+
   @override
   void didUpdateWidget(InfoLine oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -396,22 +400,26 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     };
     if (path != null) {
       final copies = !widget.resting && !widget.passing;
+      final desktop = FormFactor.of(context) != FormFactor.phone;
       final copying = TouchTarget(
         active: copies,
         child: MouseRegion(
           cursor: copies ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: copies
                 ? () => unawaited(Clipboard.setData(ClipboardData(text: path)))
                 : null,
-            child: line,
+            // On the desktop, a ground under the pointer, as a click copies.
+            child: desktop
+                ? InfoLineGround(on: copies && _hovered, child: line)
+                : line,
           ),
         ),
       );
-      if (!copies || FormFactor.of(context) == FormFactor.phone) {
-        return copying;
-      }
+      if (!copies || !desktop) return copying;
       return file == null
           ? Tooltip(message: 'Copy the path', child: copying)
           : _PathTip(path: file, child: copying);
@@ -750,6 +758,51 @@ class _PathTip extends StatelessWidget {
         color: palette.ink,
         borderRadius: BorderRadius.circular(7),
         boxShadow: palette.shadow2,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// A ground under an information line that copies, while the pointer is on
+/// it, reaching past its sides (the chat page's `.fl .info.hov`), which fades
+/// in and out as a hover does (motion.md). Its piece of the thread cuts it
+/// only while it opens or folds ([FoldTransition]).
+class InfoLineGround extends StatelessWidget {
+  const InfoLineGround({super.key, required this.on, required this.child});
+
+  /// Whether the pointer is on the line.
+  final bool on;
+
+  /// The line.
+  final Widget child;
+
+  /// How far the ground reaches past the line's sides, and above and below
+  /// it.
+  static const _past = EdgeInsets.symmetric(horizontal: 6, vertical: 2);
+
+  @override
+  Widget build(BuildContext context) {
+    final hover = Palette.of(context).hover;
+    return StateFade(
+      on: on,
+      builder: (context, t, line) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            left: -_past.left,
+            top: -_past.top,
+            right: -_past.right,
+            bottom: -_past.bottom,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: hover.withValues(alpha: hover.a * t),
+                borderRadius: BorderRadius.circular(5),
+              ),
+            ),
+          ),
+          line!,
+        ],
       ),
       child: child,
     );

@@ -23,6 +23,22 @@ Future<Duration> settle(WidgetTester tester) async {
   return moved;
 }
 
+/// What the clips around what [finder] finds leave of it to draw, on the
+/// screen, as a fold cuts what it holds: everywhere when nothing cuts it.
+Rect uncutOf(WidgetTester tester, Finder finder) {
+  var uncut = Rect.largest;
+  RenderObject child = tester.renderObject(finder);
+  for (var parent = child.parent; parent != null; parent = parent.parent) {
+    if (parent.describeApproximatePaintClip(child) case final clip?) {
+      uncut = uncut.intersect(
+        MatrixUtils.transformRect(parent.getTransformTo(null), clip),
+      );
+    }
+    child = parent;
+  }
+  return uncut;
+}
+
 /// How opaque what [finder] finds is drawn, through every fade around it.
 double opacityOf(WidgetTester tester, Finder finder) {
   final element = tester.element(finder);

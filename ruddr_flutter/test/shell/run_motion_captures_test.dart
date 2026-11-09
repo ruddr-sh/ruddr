@@ -45,7 +45,7 @@ double lineOpened(WidgetTester tester, String command) => tester
               matching: find.text(command, skipOffstage: false),
               skipOffstage: false,
             ),
-            matching: find.byType(SizeTransition, skipOffstage: false),
+            matching: find.bySubtype<SizeTransition>(skipOffstage: false),
           )
           .first,
     )

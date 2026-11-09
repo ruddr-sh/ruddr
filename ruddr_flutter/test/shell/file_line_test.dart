@@ -1,6 +1,7 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/file_place.dart';
+import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +13,8 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import 'queue_test.dart' as queue;
-import 'team_lines_test.dart' show clipboardOf, openThread, wordsOf;
+import 'team_lines_test.dart'
+    show clipboardOf, groundOf, groundUnder, openThread, wordsOf;
 
 /// What you asked Design pages, before the call its thread ends in.
 final asked = YourMessage(
@@ -208,6 +210,97 @@ void main() {
       );
     });
 
+    testWidgets('when the chat opens on the desktop, '
+        'then its line has no ground.', (tester) async {
+      await openThread(tester, FileState.designPages.id, [
+        asked,
+        callOn('Read', path),
+      ], chats: FileState.chats);
+
+      expect(groundUnder(tester, 'thread_view.dart'), 0);
+    });
+
+    testWidgets('when the pointer rests on its line on the desktop, '
+        'then its ground starts fading in.', (tester) async {
+      await openThread(tester, FileState.designPages.id, [
+        asked,
+        callOn('Read', path),
+      ], chats: FileState.chats);
+
+      final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(pointer.removePointer);
+      await pointer.addPointer(location: Offset.zero);
+      await pointer.moveTo(
+        tester.getCenter(queue.inThread('thread_view.dart')),
+      );
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(groundUnder(tester, 'thread_view.dart'), inExclusiveRange(0, 1));
+    });
+
+    testWidgets('when the pointer rests on its line on the desktop, '
+        "then its ground is in full within motion.md's limit.", (tester) async {
+      await openThread(tester, FileState.designPages.id, [
+        asked,
+        callOn('Read', path),
+      ], chats: FileState.chats);
+
+      final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(pointer.removePointer);
+      await pointer.addPointer(location: Offset.zero);
+      await pointer.moveTo(
+        tester.getCenter(queue.inThread('thread_view.dart')),
+      );
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(groundUnder(tester, 'thread_view.dart'), 1);
+    });
+
+    testWidgets('when the pointer rests on its line on the desktop, '
+        'then nothing cuts its ground.', (tester) async {
+      await openThread(tester, FileState.designPages.id, [
+        asked,
+        callOn('Read', path),
+      ], chats: FileState.chats);
+
+      final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(pointer.removePointer);
+      await pointer.addPointer(location: Offset.zero);
+      await pointer.moveTo(
+        tester.getCenter(queue.inThread('thread_view.dart')),
+      );
+      await settle(tester);
+
+      final ground = tester.getRect(groundOf('thread_view.dart'));
+      expect(
+        uncutOf(tester, groundOf('thread_view.dart')).intersect(ground),
+        ground,
+      );
+    });
+
+    testWidgets('when a mouse rests on its line on the phone, '
+        'then its line has no ground.', (tester) async {
+      await pushOnPhone(tester, [asked, callOn('Read', path)]);
+
+      final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(pointer.removePointer);
+      await pointer.addPointer(location: Offset.zero);
+      await pointer.moveTo(
+        tester.getCenter(queue.inThread('thread_view.dart')),
+      );
+      await settle(tester);
+
+      expect(
+        find.ancestor(
+          of: queue.inThread('thread_view.dart'),
+          matching: find.byType(InfoLineGround),
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('when its line is tapped on the phone, '
         'then the whole path is copied.', (tester) async {
       await pushOnPhone(tester, [asked, callOn('Read', path)]);
@@ -262,6 +355,34 @@ void main() {
       expect(folder, endsWith(tail));
     },
   );
+
+  testWidgets("Given Design pages' thread ending in a run of its Bash call "
+      'and its Read of ruddr_flutter/lib/src/shell/thread_view.dart, '
+      "when the pointer rests on the run's line on the desktop, "
+      'then the line has no ground, as a click opens the run.', (tester) async {
+    await openThread(tester, FileState.designPages.id, [
+      asked,
+      ToolCall(
+        id: 'status',
+        at: DateTime(2026, 11, 6, 14, 12),
+        name: 'Bash',
+        summary: 'git -C /home/you/code/herdr status',
+      ),
+      callOn(
+        'Read',
+        '${FileState.folder}/ruddr_flutter/lib/src/shell/thread_view.dart',
+      ),
+    ], chats: FileState.chats);
+
+    final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(pointer.removePointer);
+    await pointer.addPointer(location: Offset.zero);
+    await pointer.moveTo(tester.getCenter(queue.inThread('thread_view.dart')));
+    await tester.pump();
+    await tester.pump(motionLimit);
+
+    expect(groundUnder(tester, 'thread_view.dart'), 0);
+  });
 
   testWidgets("Given Design pages' thread ending in its Bash call, "
       'when the chat opens, '

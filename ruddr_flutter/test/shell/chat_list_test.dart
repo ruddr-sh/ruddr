@@ -23,7 +23,10 @@ double topOf(WidgetTester tester, String line) =>
 /// folds.
 double shownOf(WidgetTester tester, String line) => tester
     .getSize(
-      find.ancestor(of: rowOf(line), matching: find.byType(SizeTransition)),
+      find.ancestor(
+        of: rowOf(line),
+        matching: find.bySubtype<SizeTransition>(),
+      ),
     )
     .height;
 

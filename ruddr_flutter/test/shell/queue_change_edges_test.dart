@@ -36,7 +36,7 @@ void main() {
       final line = find
           .ancestor(
             of: find.text('Interrupt and send'),
-            matching: find.byType(SizeTransition),
+            matching: find.bySubtype<SizeTransition>(),
           )
           .first;
       final before = tester.getSize(line).height;
@@ -238,7 +238,7 @@ void main() {
       final line = find
           .ancestor(
             of: find.text('Interrupt and send'),
-            matching: find.byType(SizeTransition),
+            matching: find.bySubtype<SizeTransition>(),
           )
           .first;
       final before = tester.getSize(line).height;

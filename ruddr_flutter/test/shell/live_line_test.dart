@@ -28,7 +28,7 @@ double openOf(WidgetTester tester) => tester
       find
           .ancestor(
             of: find.byType(LiveLine),
-            matching: find.byType(SizeTransition),
+            matching: find.bySubtype<SizeTransition>(),
           )
           .first,
     )

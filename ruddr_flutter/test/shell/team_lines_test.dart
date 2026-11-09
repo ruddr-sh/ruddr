@@ -1,6 +1,8 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/info_run.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/gestures.dart';
@@ -44,6 +46,26 @@ List<String?> wordsOf(WidgetTester tester, String what) => [
   ))
     text.data,
 ];
+
+/// The ground under the thread's line with [words], which a line that copies
+/// has on the desktop.
+Finder groundOf(String words) => find
+    .descendant(
+      of: find.ancestor(
+        of: queue.inThread(words),
+        matching: find.byType(InfoLineGround),
+      ),
+      matching: find.byType(DecoratedBox),
+    )
+    .first;
+
+/// How much the ground under the thread's line with [words] shows, from 0 to
+/// the theme's whole hover, 1.
+double groundUnder(WidgetTester tester, String words) {
+  final ground = groundOf(words);
+  final drawn = tester.widget<DecoratedBox>(ground).decoration as BoxDecoration;
+  return drawn.color!.a / Palette.of(tester.element(ground)).hover.a;
+}
 
 /// The clipboard's text, as the app sets it.
 List<String> clipboardOf(WidgetTester tester) {
@@ -300,6 +322,24 @@ void main() {
     await settle(tester);
 
     expect(find.text('Copy the path'), findsOneWidget);
+  });
+
+  testWidgets("Given Search's thread ending in its worktree on the desktop, "
+      'when the pointer rests on its line, '
+      "then its ground is in full within motion.md's limit.", (tester) async {
+    await openThread(tester, TeamState.search.id, [
+      asked,
+      worktree,
+    ], chats: TeamState.atRest);
+
+    final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(pointer.removePointer);
+    await pointer.addPointer(location: Offset.zero);
+    await pointer.moveTo(tester.getCenter(queue.inThread('Made worktree')));
+    await tester.pump();
+    await tester.pump(motionLimit);
+
+    expect(groundUnder(tester, 'Made worktree'), 1);
   });
 
   testWidgets("Given Search's thread ending in its worktree on the phone, "
