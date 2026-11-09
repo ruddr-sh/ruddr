@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -16,13 +17,13 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'compaction_marker.dart';
 import 'info_run.dart';
 import 'message_text.dart';
 import 'pause.dart';
+import 'queue_link.dart';
 import 'thread_state.dart';
 import 'time.dart';
 
@@ -202,24 +203,6 @@ class ThreadView extends HookConsumerWidget {
             (each) => !_waits(each.$2) && !leaving.contains(each.$1),
           )
         : -1;
-    // Interrupt and send presses the stop key each time it's tapped, as Esc
-    // does in the TUI (SPEC §9.6): Claude sends what you queued as the next
-    // turn.
-    Future<void> interrupt() async {
-      try {
-        await ref.read(backendProvider).interrupt(chat.id);
-      } catch (error, stack) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription('while pressing the stop key'),
-          ),
-        );
-      }
-    }
-
     // The thread rests on its newest line, so what opens or folds in it
     // keeps its foot, and stays where it is as what's above glides
     // (motion.md).
@@ -330,7 +313,7 @@ class ThreadView extends HookConsumerWidget {
                                 now: now,
                                 arrivals: thread.arrived,
                                 chat: chat,
-                                onInterrupt: interrupt,
+                                onInterrupt: () => pressStopKey(ref, chat.id),
                                 onLeft: () {
                                   folded.add(key);
                                   refold.value++;
@@ -568,6 +551,25 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Presses the stop key of [chat]'s agent, as Esc does in the TUI (SPEC
+/// §9.6): Claude sends what you queued as the next turn. Interrupt and send
+/// presses it each time it's tapped, and Ctrl+Enter in the composer too. One
+/// the server refuses is reported.
+Future<void> pressStopKey(WidgetRef ref, ChatId chat) async {
+  try {
+    await ref.read(backendProvider).interrupt(chat);
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription('while pressing the stop key'),
+      ),
+    );
+  }
+}
+
 /// A message: yours in a bubble at the right, and the agent's words on the
 /// page at the left, across the column, with no bubble (chat.md, *The agent
 /// writes on the page*), each under the time it came (the chat page's
@@ -726,9 +728,10 @@ class _BubbleViewState extends State<BubbleView> {
     );
   }
 
-  /// What a queued message says under it: Queued, and Interrupt and send in
-  /// plain ink. It ends where the bubble ends, at its right edge (app.css's
-  /// `.msg.me` lines its `.who` up with the bubble), and folds away there.
+  /// What a queued message says under it: Queued, and Interrupt and send as
+  /// a [QueueLink], with its key after it on the desktop. It ends where the
+  /// bubble ends, at its right edge (app.css's `.msg.me` lines its `.who` up
+  /// with the bubble), and folds away there.
   Widget _queuedLine(Palette palette, TextStyle who) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 3, 4, 0),
@@ -742,21 +745,19 @@ class _BubbleViewState extends State<BubbleView> {
               WidgetSpan(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
-                child: TouchTarget(
-                  child: MouseRegion(
-                    cursor: widget.onInterrupt == null
-                        ? MouseCursor.defer
-                        : SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: widget.onInterrupt,
-                      child: Text(
-                        'Interrupt and send',
-                        style: who.copyWith(color: palette.ink),
-                      ),
-                    ),
-                  ),
+                child: QueueLink(
+                  label: 'Interrupt and send',
+                  style: who,
+                  onTap: widget.onInterrupt,
                 ),
               ),
+              // Ctrl+Enter does it from the composer (chat.md), which only
+              // the desktop names.
+              if (FormFactor.of(context) != FormFactor.phone)
+                TextSpan(
+                  text: ' (Ctrl+Enter)',
+                  style: TextStyle(color: palette.ink4),
+                ),
             ],
           ),
           style: who,

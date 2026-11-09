@@ -13,7 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
-import '../widgets/touch_target.dart';
+import 'queue_link.dart';
 import 'team.dart';
 import 'thread_state.dart';
 import 'time.dart';
@@ -268,18 +268,7 @@ class HeldLine extends ConsumerWidget {
           WidgetSpan(
             alignment: PlaceholderAlignment.baseline,
             baseline: TextBaseline.alphabetic,
-            child: TouchTarget(
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  onTap: cancel,
-                  child: Text(
-                    'Cancel',
-                    style: who.copyWith(color: palette.ink),
-                  ),
-                ),
-              ),
-            ),
+            child: QueueLink(label: 'Cancel', style: who, onTap: cancel),
           ),
         ],
       ),
@@ -293,7 +282,12 @@ class HeldLine extends ConsumerWidget {
       // so that Cancel takes its tap on whichever line it ends.
       child: LayoutBuilder(
         builder: (context, constraints) =>
-            _fitsOneLine(context, '${label}Cancel', who, constraints.maxWidth)
+            _fitsOneLine(
+              context,
+              '${label}Cancel',
+              who,
+              constraints.maxWidth - QueueLink.room,
+            )
             ? LineBox(
                 fontSize: FontSizes.xs,
                 alignment: AlignmentDirectional.centerEnd,

@@ -98,7 +98,7 @@ void main() {
       final box = queuedBox(tester);
 
       expect(line.top, greaterThanOrEqualTo(bubble.bottom));
-      expect(bubble.right - line.right, lessThan(line.left - bubble.left));
+      expect(line.right, lessThan(bubble.right));
       expect(line.right, moreOrLessEquals(box.right));
     },
   );
@@ -136,7 +136,7 @@ void main() {
     await tester.pump();
     final filled = queue.groundColour(tester, words).a;
 
-    expect(bubble.right - line.right, lessThan(line.left - bubble.left));
+    expect(line.right, lessThan(bubble.right));
     expect(line.right, moreOrLessEquals(box.right));
     expect(foldingLine, inExclusiveRange(0, fullLine));
     expect(filling, inExclusiveRange(0, filled));

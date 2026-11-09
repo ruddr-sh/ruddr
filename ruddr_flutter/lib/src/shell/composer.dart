@@ -41,8 +41,9 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
 }
 
 /// The composer under a chat's thread (app.css's `.composer`): what you
-/// write, and Send as an icon (shell.md, *The composer*). Enter sends, and
-/// Shift+Enter starts a new line.
+/// write, and Send as an icon (shell.md, *The composer*). Enter sends,
+/// Shift+Enter starts a new line, and Ctrl+Enter interrupts and sends
+/// (chat.md, *Ctrl+Enter interrupts and sends*).
 class Composer extends HookConsumerWidget {
   const Composer({
     super.key,
@@ -50,6 +51,8 @@ class Composer extends HookConsumerWidget {
     required this.hint,
     required this.onSend,
     this.ready,
+    this.interrupt,
+    this.queued,
     this.status,
     this.beside,
     this.autofocus = false,
@@ -69,6 +72,16 @@ class Composer extends HookConsumerWidget {
   /// Whether what you wrote can go now. When it can't, it stays, as while a
   /// new chat asks for its folder.
   final bool Function()? ready;
+
+  /// Presses the stop key of the agent it writes to, as Interrupt and send
+  /// does, so that what you queued goes in as its next turn: null while the
+  /// agent isn't working, or is pausing, when Ctrl+Enter sends as Enter does.
+  final Future<void> Function()? interrupt;
+
+  /// Whether anything you sent waits in the agent's queue, which Ctrl+Enter
+  /// sends with nothing written. What the server keeps until an agent is up
+  /// isn't in it.
+  final bool Function()? queued;
 
   /// What the agent says it is doing while it works, where a spinner would
   /// be (SPEC §9.6, *Between blocks*). It changes in place, and the line
@@ -130,15 +143,16 @@ class Composer extends HookConsumerWidget {
 
     // What you typed goes as you typed it, since its spaces and line breaks
     // can be its Markdown (shell.md, *Formatted messages*); spaces alone
-    // don't go.
-    Future<void> send() async {
+    // don't go. Whether it went.
+    Future<bool> send() async {
       final text = controller.text;
-      if (text.trim().isEmpty || !(ready?.call() ?? true)) return;
+      if (text.trim().isEmpty || !(ready?.call() ?? true)) return false;
       // The chat the message is from, whichever is open when it fails.
       final from = draft;
       controller.clear();
       try {
         await onSend(text);
+        return true;
       } catch (error, stack) {
         drafts.restore(from, text);
         FlutterError.reportError(
@@ -149,6 +163,22 @@ class Composer extends HookConsumerWidget {
             context: ErrorDescription('while sending a message'),
           ),
         );
+        return false;
+      }
+    }
+
+    // Ctrl+Enter: what you wrote goes as Enter sends it, and once it is
+    // through, the stop key, so that the agent takes it as its next turn;
+    // with nothing written, the stop key alone, if anything you sent waits
+    // in its queue. To an agent not at work, it sends as Enter does.
+    Future<void> interruptAndSend() async {
+      final interrupt = this.interrupt;
+      if (interrupt == null) {
+        await send();
+      } else if (controller.text.trim().isNotEmpty) {
+        if (await send()) await interrupt();
+      } else if (queued?.call() ?? false) {
+        await interrupt();
       }
     }
 
@@ -203,7 +233,10 @@ class Composer extends HookConsumerWidget {
                             null => null,
                           },
                         ),
-                        SendButton(onPressed: send, size: _send),
+                        SendButton(
+                          onPressed: () => unawaited(send()),
+                          size: _send,
+                        ),
                       ],
                     ),
                   ],
@@ -232,7 +265,11 @@ class Composer extends HookConsumerWidget {
                           controller.value.composing.isValid) {
                         return KeyEventResult.ignored;
                       }
-                      unawaited(send());
+                      unawaited(
+                        HardwareKeyboard.instance.isControlPressed
+                            ? interruptAndSend()
+                            : send(),
+                      );
                       return KeyEventResult.handled;
                     },
                     // Material's field asks for a Material over it; the

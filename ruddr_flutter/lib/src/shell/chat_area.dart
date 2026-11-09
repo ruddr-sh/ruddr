@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/role.dart';
+import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -354,6 +355,18 @@ class ChatBody extends ConsumerWidget {
           ? (text) => ref.read(backendProvider).send(chat.id, text)
           : (text) => ref.read(newChatProvider.notifier).send(draft.key, text),
       ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
+      // Ctrl+Enter's stop key goes only to an agent at work, and never cuts
+      // the turn end a pause waits on.
+      interrupt: switch (chat) {
+        Chat(state: AgentState.working, pausing: false, paused: false)
+            when draft == null =>
+          () => pressStopKey(ref, chat.id),
+        _ => null,
+      },
+      queued: () => ref
+          .read(threadProvider(chat.id))
+          .items
+          .any((item) => item is YourMessage && item.queued && !item.held),
       status: switch (chat) {
         Chat(state: AgentState.working, :final status?) when draft == null =>
           '${chat.kind.label} is working: $status',
