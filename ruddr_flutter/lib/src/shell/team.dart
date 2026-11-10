@@ -5,7 +5,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -77,57 +76,28 @@ String sinceLabel(DateTime pausedAt, DateTime now) {
   return 'Since ${when == 'Yesterday' ? 'yesterday' : when}';
 }
 
-/// Whether [member] was just started: its row has no terminal yet, nor had
-/// one since the window opened ([hadTerminal]), and its transcript nothing,
-/// so that hc has no word for it. One paused or pausing, whose terminal has
-/// gone or goes, wasn't.
-bool isStarting(Chat member, {required bool hadTerminal}) =>
+/// Whether [member] was just started: its row has no terminal yet, nor says
+/// it had one ([Chat.hadTerminal]), and its transcript nothing, so that hc
+/// has no word for it. One paused or pausing, whose terminal has gone or
+/// goes, wasn't.
+bool isStarting(Chat member) =>
     member.agentId == null &&
     member.state != AgentState.stopped &&
     !member.paused &&
     !member.pausing &&
-    !hadTerminal &&
+    !member.hadTerminal &&
     member.latest == null;
 
 /// Whether [member]'s chat has ended: its agent left its terminal after it
-/// started, as the window saw it at one ([hadTerminal]) or its transcript
-/// says, and didn't stop. One paused, or pausing, never has: its session
-/// stays to resume (SPEC §21).
-bool hasEnded(Chat member, {required bool hadTerminal}) =>
+/// started, as its row says it had one ([Chat.hadTerminal]) or its
+/// transcript says, and didn't stop. One paused, or pausing, never has: its
+/// session stays to resume (SPEC §21).
+bool hasEnded(Chat member) =>
     member.agentId == null &&
     member.state != AgentState.stopped &&
     !member.paused &&
     !member.pausing &&
-    (hadTerminal || member.latest != null);
-
-/// The chats the window saw at a terminal since it opened, so that a member
-/// whose terminal went before its transcript had anything reads as ended,
-/// not as just started.
-final hadTerminalProvider = NotifierProvider<HadTerminal, Set<ChatId>>(
-  HadTerminal.new,
-);
-
-class HadTerminal extends Notifier<Set<ChatId>> {
-  @override
-  Set<ChatId> build() {
-    ref.listen(chatsProvider, (_, chats) {
-      if (chats.value case final chats?) state = _seen(state, chats);
-    });
-    return switch (ref.read(chatsProvider).value) {
-      final chats? => _seen(const {}, chats),
-      null => const {},
-    };
-  }
-
-  /// [seen] with each of [chats] at a terminal now.
-  static Set<ChatId> _seen(Set<ChatId> seen, List<Chat> chats) {
-    final now = {
-      for (final chat in chats)
-        if (chat.agentId != null) chat.id,
-    };
-    return seen.containsAll(now) ? seen : {...seen, ...now};
-  }
-}
+    (member.hadTerminal || member.latest != null);
 
 /// Which strips are open, by the chat of the coordinator they show.
 final teamStripsProvider = NotifierProvider<TeamStrips, Set<ChatId>>(
@@ -493,10 +463,7 @@ class StripRow extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    final hadTerminal = ref.watch(
-      hadTerminalProvider.select((seen) => seen.contains(member.id)),
-    );
-    final ended = hasEnded(member, hadTerminal: hadTerminal);
+    final ended = hasEnded(member);
     final pausedAt = member.pausedAt;
     // A paused member's step says since when, which changes at midnight.
     final now = useTime(
@@ -570,7 +537,7 @@ class StripRow extends HookConsumerWidget {
                         alignment: Alignment.centerLeft,
                         // One just started has no word until it has its
                         // terminal.
-                        child: isStarting(member, hadTerminal: hadTerminal)
+                        child: isStarting(member)
                             ? null
                             : StatusWord(member: member, ended: ended),
                       ),

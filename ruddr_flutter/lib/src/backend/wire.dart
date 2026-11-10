@@ -55,6 +55,9 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     seed: row.avatarSeed,
     kind: kindOf(row.agentKind),
     agentId: row.agentId,
+    // Whether its chat had a terminal, as the server keeps it (S32), so that
+    // a member gone before it wrote anything reads ended on any device.
+    hadTerminal: row.hadTerminal ?? false,
     // Blocked never counts as working: its avatar rests until you answer.
     state: switch (status?.state) {
       _ when stop != null => AgentState.stopped,

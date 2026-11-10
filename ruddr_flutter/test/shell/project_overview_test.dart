@@ -261,6 +261,40 @@ void main() {
   );
 
   testWidgets(
+    "Given field_notebook's three chats and their teams, Cadernos's implementer gone before it wrote anything, its row saying it had a terminal this window never saw, "
+    'when its Overview shows, '
+    "then the implementer's row reads ended.",
+    (tester) async {
+      final gone = TeamState.member(
+        id: 64,
+        name: 'implementer',
+        title: 'Reorder by drag',
+        of: ChatState.cadernos,
+        kind: AgentKind.codex,
+        seed: 'aauk',
+      ).copyWith(hadTerminal: true);
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [
+            for (final chat in ProjectState.chats)
+              chat.id == gone.id ? gone : chat,
+          ],
+        ),
+        clock: drawingClock(ProjectState.drawnAt),
+      );
+
+      await showProject(tester, Projects.fieldNotebook.id);
+
+      final row = find.byWidgetPredicate(
+        (widget) => widget is TreeRow && widget.chat.id == gone.id,
+      );
+      expect(inRow(row, 'ended'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     "Given field_notebook's three chats, listed by the server oldest first, and their teams, "
     'when its Overview shows, '
     'then its tree lists the chats by activity, each with its members under it, the oldest first.',

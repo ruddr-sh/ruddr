@@ -200,6 +200,7 @@ class Chat {
     this.folder,
     this.kind = AgentKind.claude,
     this.agentId,
+    this.hadTerminal = false,
     this.stop,
     this.word,
     this.status,
@@ -283,6 +284,12 @@ class Chat {
 
   /// Its agent's terminal in hc, such as t7, while it has one.
   final String? agentId;
+
+  /// Whether its chat has had a terminal, as its row says (S32): from hc's
+  /// answer to its launch, or its terminal joining, through its end, and
+  /// while it's paused. A member whose terminal went before its transcript
+  /// had anything has ended, on any device and after a restart.
+  final bool hadTerminal;
 
   /// Why its agent stopped, while it is [AgentState.stopped].
   final AgentStop? stop;
@@ -411,6 +418,7 @@ class Chat {
     bool? autoCompact,
     Object? compactsAt = _same,
     Object? agentId = _same,
+    bool? hadTerminal,
     Object? pausedAt = _same,
     bool? pausing,
     Object? compactingSince = _same,
@@ -433,6 +441,7 @@ class Chat {
     folder: folder,
     kind: kind,
     agentId: identical(agentId, _same) ? this.agentId : agentId as String?,
+    hadTerminal: hadTerminal ?? this.hadTerminal,
     stop: stop ?? this.stop,
     word: word ?? this.word,
     status: status ?? this.status,
@@ -478,6 +487,7 @@ class Chat {
     folder: folder,
     kind: kind,
     agentId: agentId,
+    hadTerminal: hadTerminal,
     word: 'working',
     coordinator: coordinator,
     memberName: memberName,

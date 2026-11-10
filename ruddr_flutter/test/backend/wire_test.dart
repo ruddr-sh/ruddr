@@ -174,6 +174,16 @@ void main() {
     expect(chat.autoCompact, isFalse);
   });
 
+  test('Given a row whose terminal went, as it says its chat had one, '
+      'when the app maps it, '
+      'then the chat had a terminal.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(agentId: null, hadTerminal: true),
+    );
+
+    expect(chat.hadTerminal, isTrue);
+  });
+
   group(
     'Given Retry fix\'s row, its agent blocked on the push\'s Allow? from its hook, '
     'when the app maps it,',

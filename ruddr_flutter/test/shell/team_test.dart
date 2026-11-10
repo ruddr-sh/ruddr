@@ -121,8 +121,8 @@ final endedReviewer = TeamState.member(
   status: 'Second opinion sent: B',
 );
 
-/// Search's reviewer with no terminal and nothing in its transcript: just
-/// started, or gone before it wrote anything.
+/// Search's reviewer just started: no terminal yet, as its row says, and
+/// nothing in its transcript.
 final bareReviewer = TeamState.member(
   id: 23,
   name: 'reviewer',
@@ -131,6 +131,10 @@ final bareReviewer = TeamState.member(
   kind: AgentKind.codex,
   seed: 'aakn',
 );
+
+/// Search's reviewer gone before it wrote anything: no terminal and nothing
+/// in its transcript, and its row says it had a terminal.
+final goneReviewer = bareReviewer.copyWith(hadTerminal: true);
 
 /// Search's reviewer at its terminal, idle, with nothing in its transcript
 /// yet.
@@ -620,9 +624,30 @@ void main() {
       );
       await openStrip(tester, TeamState.search.id, backend: backend);
 
-      backend.chats = withMember(TeamState.atRest, bareReviewer);
+      backend.chats = withMember(TeamState.atRest, goneReviewer);
       await deliver(tester);
       await settle(tester);
+
+      expect(
+        find.descendant(
+          of: stripRowOf('reviewer'),
+          matching: find.text('ended'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's reviewer gone before it wrote anything, its row saying it had a terminal this window never saw, "
+    'when its strip opens, '
+    "then the reviewer's row reads ended.",
+    (tester) async {
+      await openStrip(
+        tester,
+        TeamState.search.id,
+        backend: FakeBackend(chats: withMember(TeamState.atRest, goneReviewer)),
+      );
 
       expect(
         find.descendant(

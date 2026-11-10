@@ -375,10 +375,7 @@ class TreeRow extends HookConsumerWidget {
     final hovered = useState(false);
     final coordinator = this.coordinator;
     final member = coordinator != null;
-    final hadTerminal = ref.watch(
-      hadTerminalProvider.select((seen) => seen.contains(chat.id)),
-    );
-    final ended = hasEnded(chat, hadTerminal: hadTerminal);
+    final ended = hasEnded(chat);
     final pausedAt = chat.pausedAt;
     final now = useTime(ref.watch(clockProvider), (now) {
       final changes = [
@@ -389,9 +386,7 @@ class TreeRow extends HookConsumerWidget {
           ? null
           : changes.reduce((a, b) => a.isBefore(b) ? a : b);
     });
-    final word = isStarting(chat, hadTerminal: hadTerminal)
-        ? ''
-        : StatusWord.of(chat, ended: ended).$1;
+    final word = isStarting(chat) ? '' : StatusWord.of(chat, ended: ended).$1;
     final step = switch (chat) {
       Chat(state: AgentState.stopped, :final stop?, :final kind) => stopReason(
         stop,

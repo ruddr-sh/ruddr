@@ -231,25 +231,34 @@ void main() {
     ));
   });
 
-  test('Given a member paused after its transcript had its messages, '
-      'when whether its chat ended is read, '
-      'then it has not.', () {
-    expect(hasEnded(PauseOneState.reviewer, hadTerminal: true), isFalse);
-  });
-
   test(
-    'Given a member pausing, its terminal gone and its pause not yet marked, '
+    'Given a member paused after its transcript had its messages, its row saying it had a terminal, '
     'when whether its chat ended is read, '
     'then it has not.',
     () {
-      final pausing = TeamState.reviewer.copyWith(agentId: null, pausing: true);
+      final paused = PauseOneState.reviewer.copyWith(hadTerminal: true);
 
-      expect(hasEnded(pausing, hadTerminal: true), isFalse);
+      expect(hasEnded(paused), isFalse);
     },
   );
 
   test(
-    'Given a member paused before the window saw it at a terminal, with nothing in its transcript, '
+    'Given a member pausing, its terminal gone, as its row says it had one, and its pause not yet marked, '
+    'when whether its chat ended is read, '
+    'then it has not.',
+    () {
+      final pausing = TeamState.reviewer.copyWith(
+        agentId: null,
+        hadTerminal: true,
+        pausing: true,
+      );
+
+      expect(hasEnded(pausing), isFalse);
+    },
+  );
+
+  test(
+    'Given a member paused, its row not saying it had a terminal, with nothing in its transcript, '
     'when whether it just started is read, '
     'then it did not.',
     () {
@@ -262,7 +271,7 @@ void main() {
         seed: 'aakn',
       ).copyWith(pausedAt: DateTime(2026, 11, 6, 15, 10));
 
-      expect(isStarting(paused, hadTerminal: false), isFalse);
+      expect(isStarting(paused), isFalse);
     },
   );
 }

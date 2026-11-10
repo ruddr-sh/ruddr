@@ -8,7 +8,6 @@ import 'shell/context_donut.dart';
 import 'shell/pause.dart';
 import 'shell/side_panel.dart';
 import 'shell/status_bar.dart';
-import 'shell/team.dart';
 import 'shell/thread_state.dart';
 import 'widgets/system_bars.dart';
 
@@ -36,12 +35,9 @@ class Shell extends ConsumerWidget {
     // Each chat's Allow?s and stops are kept from the start, whether or not
     // its chat is open as they come and go.
     ref.listen(attentionsProvider, (_, _) {});
-    // So are the chats seen at a terminal, so that a member whose terminal
-    // went reads as ended wherever its row shows later.
-    ref.listen(hadTerminalProvider, (_, _) {});
-    // And the names kept from a chat's name field and the idle rules as you
-    // turned them, which hear each row as it comes until it brings them, and
-    // the pauses and resumes you asked for, until the server answers,
+    // So are the names kept from a chat's name field and the idle rules as
+    // you turned them, which hear each row as it comes until it brings them,
+    // and the pauses and resumes you asked for, until the server answers,
     // whether or not their chat or its popover is open.
     ref.listen(keptNamesProvider, (_, _) {});
     ref.listen(keptRulesProvider, (_, _) {});
