@@ -431,13 +431,17 @@ class WebPageWeb implements PageWeb {
             injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
           ),
         ]),
-        onWebViewCreated: (controller) =>
+        onWebViewCreated: (controller) {
+          final handlers = renderHandlers(() {
+            if (!ready.isCompleted) ready.complete();
+          });
+          for (final MapEntry(:key, :value) in handlers.entries) {
             (controller as PlatformInAppWebViewController).addJavaScriptHandler(
-              handlerName: 'ruddrReady',
-              callback: (_) {
-                if (!ready.isCompleted) ready.complete();
-              },
-            ),
+              handlerName: key,
+              callback: value,
+            );
+          }
+        },
       ),
     );
     try {
@@ -460,6 +464,20 @@ class WebPageWeb implements PageWeb {
     unawaited(_server?.then((server) => server.close(force: true)));
   }
 }
+
+/// The handlers a render off the window gives the page: [ready] on its
+/// script's `ruddrReady`, and one that does nothing for every other
+/// message the script sends, read from the script itself: a message that
+/// comes to a view with no handler for it brings the app down on Windows
+/// (L41's runs).
+Map<String, JavaScriptHandlerCallback> renderHandlers(void Function() ready) =>
+    {
+      for (final name in pageScriptSends) name: (_) => null,
+      'ruddrReady': (_) {
+        ready();
+        return null;
+      },
+    };
 
 /// The content type of a page's file at [path], by its extension.
 ContentType contentTypeOf(String path) {

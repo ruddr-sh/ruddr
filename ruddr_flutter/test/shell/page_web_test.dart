@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/page_script.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
 import '../support/page_fixtures.dart';
@@ -78,5 +79,21 @@ void main() {
 
       expect(url.host, '127.0.0.1');
     });
+  });
+
+  test('Given the page script, '
+      'when a render off the window gives the page its handlers, '
+      'then every message the script sends has one.', () {
+    final sent = {
+      for (final call in RegExp(
+        r'(?<![\w.])send\(\s*([^,)]+)',
+      ).allMatches(pageScript))
+        call[1]!.trim(),
+    };
+
+    final handled = {for (final name in renderHandlers(() {}).keys) "'$name'"};
+
+    expect(sent, contains("'ruddrReady'"));
+    expect(sent.difference(handled), isEmpty);
   });
 }

@@ -457,3 +457,10 @@ const pageScript = r'''
   };
 })();
 ''';
+
+/// The handlers the page script calls, by name, read from the script
+/// itself: each `send('<name>', …)` in it.
+final Set<String> pageScriptSends = {
+  for (final call in RegExp(r"(?<![\w.])send\('(\w+)'").allMatches(pageScript))
+    call[1]!,
+};
