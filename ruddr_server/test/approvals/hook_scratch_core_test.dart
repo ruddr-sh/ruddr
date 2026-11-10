@@ -167,6 +167,55 @@ void main() {
           });
 
           group(
+            'when it asks to run rm -rf dist and its coordinator denies it with "Stay inside build/.",',
+            () {
+              late ApprovalAnswer answer;
+              late String decision;
+              late Map<String, String> left;
+
+              setUp(() async {
+                final card = await ask('dist', 'rm -rf dist');
+                answer = await approvals.answer(
+                  card.id,
+                  allow: false,
+                  reason: 'Denied by your coordinator: Stay inside build/.',
+                );
+                decision = await outcome('dist');
+                await waitFor(() => approvalLabels().isEmpty);
+                left = {
+                  for (final MapEntry(:key, :value)
+                      in agents.gateway.terminals[agent.id]!.labels.entries)
+                    if (key.startsWith('ruddr.why.')) key: value,
+                };
+              });
+
+              test('then the answer is done, as Deny.', () {
+                expect(
+                  (answer.outcome, answer.allow),
+                  (ApprovalOutcome.done, false),
+                );
+              });
+
+              test('then the hook told Claude the coordinator\'s reason.', () {
+                expect(jsonDecode(decision), {
+                  'hookSpecificOutput': {
+                    'hookEventName': 'PermissionRequest',
+                    'decision': {
+                      'behavior': 'deny',
+                      'message':
+                          'Denied by your coordinator: Stay inside build/.',
+                    },
+                  },
+                });
+              });
+
+              test('then no reason label is left in hc.', () {
+                expect(left, isEmpty);
+              });
+            },
+          );
+
+          group(
             'when its hook gives up on cat notes.txt and you allow Claude\'s own dialog,',
             () {
               late ApprovalRequest card;

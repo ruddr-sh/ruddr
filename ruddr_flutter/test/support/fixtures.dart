@@ -924,6 +924,88 @@ abstract final class TeamState {
   ];
 }
 
+/// A member's asks going through its coordinator (shell.md, *Needs you is
+/// what blocks*): Search's prototyper waiting on an Allow? to capture B, and
+/// its reviewer stopped on an error, each before Search forwards it to you
+/// and after, with Search's note or the server's reason.
+abstract final class ForwardState {
+  /// When the prototyper asked, and when the reviewer stopped.
+  static final askedAt = DateTime(2026, 11, 6, 14, 28);
+  static final stoppedAt = DateTime(2026, 11, 6, 14, 29);
+
+  /// The prototyper's Allow?, to run its capture of B.
+  static final capture = Approval(
+    id: 'capture-b',
+    summary: 'flutter test integration_test/capture_b_test.dart',
+    requestedAt: askedAt,
+    tool: 'Bash',
+  );
+
+  /// Search's note as it forwards the capture to you.
+  static const note =
+      'It captures B with no search history, as you asked, and writes '
+      'under captures/ only.';
+
+  /// The server's reason a member's item reaches you while its coordinator
+  /// has no terminal (S55).
+  static const notRunning = "Its coordinator isn't running";
+
+  /// Search's prototyper, waiting on [capture], which Search hasn't
+  /// forwarded.
+  static final asking = TeamState.prototyper.copyWith(
+    state: AgentState.idle,
+    word: 'blocked',
+    approvals: [capture],
+  );
+
+  /// Search's prototyper, waiting on [capture] forwarded with [note].
+  static final forwarded = asking.copyWith(
+    approvals: [capture.forwarded(note)],
+  );
+
+  /// Search's reviewer, stopped on an error, which Search hasn't forwarded.
+  static final stopped = TeamState.reviewer.copyWith(
+    state: AgentState.stopped,
+    stop: AgentStop.error,
+    word: 'error',
+    since: stoppedAt,
+  );
+
+  /// Search's reviewer, stopped on an error, its stop forwarded with
+  /// [notRunning].
+  static final stopForwarded = stopped.copyWith(stopForward: notRunning);
+
+  /// The prototyper's thread before its Allow?: Search's word to it, then
+  /// its read of B's layout.
+  static final prototyperThread = <ThreadItem>[
+    FromAgent(
+      id: 'capture-task',
+      at: DateTime(2026, 11, 6, 14, 24),
+      text: 'Capture B with no search history, light and dark.',
+      terminal: 't8',
+      name: 'coordinator',
+    ),
+    ToolCall(
+      id: 'read-b',
+      at: DateTime(2026, 11, 6, 14, 26),
+      name: 'Read',
+      summary: 'lib/search/empty_state_b.dart',
+    ),
+  ];
+
+  /// The team state's chats at rest, with [member] in place of its own, and
+  /// nothing else waiting on you: Retry fix's push answered.
+  static List<Chat> chatsWith(Chat member) => [
+    for (final chat in TeamState.atRest)
+      if (chat.id == member.id)
+        member
+      else if (chat.id == ChatState.retryFix.id)
+        chat.copyWith(approvals: const [])
+      else
+        chat,
+  ];
+}
+
 /// The shell page's compaction state (`design/shell/index.html#d-compaction`)
 /// in its own words, as far as this round backs it: Search's coordinator at
 /// rest with its team, compacted after 50 minutes idle from 212k to 31k a

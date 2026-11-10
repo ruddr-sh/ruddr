@@ -374,6 +374,7 @@ final class Stopped extends ThreadItem {
     required super.at,
     required this.stop,
     this.screen,
+    this.forward,
     this.went = false,
   });
 
@@ -381,6 +382,9 @@ final class Stopped extends ThreadItem {
 
   /// What the agent's screen showed.
   final String? screen;
+
+  /// Why a member's stop reaches you, while it lasts ([Chat.stopForward]).
+  final String? forward;
 
   /// Whether the agent runs again, whoever restarted it.
   final bool went;

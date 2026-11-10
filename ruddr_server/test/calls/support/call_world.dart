@@ -23,13 +23,14 @@ final class CallWorld {
   /// Starts the services, the calls unless [calling] is false: then
   /// [restart] starts them. Their chats start in [roles]; an agent with no
   /// status [attentionAfter] after launch has stopped; a watch's call is
-  /// held for [hold].
+  /// held for [hold]. With [typesNotes], what no watch gives is typed in.
   static Future<CallWorld> start(
     TestSessionBuilder sessionBuilder, {
     bool calling = true,
     Roles? roles,
     Duration attentionAfter = const Duration(seconds: 20),
     Duration? hold,
+    bool typesNotes = false,
   }) async {
     final world = CallWorld._(
       await DecisionWorld.start(
@@ -37,6 +38,7 @@ final class CallWorld {
         roles: roles,
         attentionAfter: attentionAfter,
         hold: hold,
+        typesNotes: typesNotes,
       ),
       sessionBuilder,
       // The calls of the worlds before this one, on the same database.
@@ -75,6 +77,7 @@ final class CallWorld {
       decisions: decisions.decisions,
       transcripts: chats.transcripts,
       projects: decisions.projects,
+      asks: chats.asks,
       push: (data) async => pushes.add(data),
       now: () => DateTime.now().add(_ahead),
       log: logLines.add,

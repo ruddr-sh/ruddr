@@ -9,3 +9,8 @@ fields:
   tool: String
   summary: String
   requestedAt: DateTime
+  ### A member's Allow? as you have it (S55): its coordinator's note when it
+  ### forwarded it, or the server's reason when its coordinator isn't
+  ### running; null while it's its coordinator's, and for a chat that's no
+  ### member's.
+  forward: String?

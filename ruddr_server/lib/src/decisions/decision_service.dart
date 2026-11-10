@@ -7,6 +7,7 @@ import 'package:serverpod/serverpod.dart' show Column;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../generated/protocol.dart';
+import '../team/member_asks.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show typedNote;
 import 'code_lines.dart';
@@ -48,6 +49,7 @@ final class DecisionService {
     required this.withSession,
     required this.team,
     this.agents,
+    this.asks,
     this.git = 'git',
     this.environment,
     Duration? hold,
@@ -72,6 +74,10 @@ final class DecisionService {
   /// The agents your notes and answers are typed into when no watch waits
   /// for them; without it, none is typed, and each waits for a watch.
   final AgentService? agents;
+
+  /// The members' asks (S55), whose lines their coordinators are owed as
+  /// your notes are; none without it.
+  final MemberAsks? asks;
 
   /// The git executable that reads the projects' commits, and the
   /// environment it runs in.
@@ -144,6 +150,9 @@ final class DecisionService {
   /// The agents ready again, as [agents] tells them.
   StreamSubscription<int>? _ready;
 
+  /// The coordinators owed a member's ask, as [asks] tells them.
+  StreamSubscription<int>? _asksOwed;
+
   /// The writes, one at a time, in the order the server took them.
   Future<void> _writing = Future.value();
 
@@ -200,6 +209,8 @@ final class DecisionService {
       }
       await pages._start(pageRows);
       await _followMains();
+      // A member's ask is owed as a note is.
+      _asksOwed = asks?.owed.listen(_noteCame);
       // What a paused agent was owed goes in once it's ready.
       _ready = agents?.readyChats.listen((chatId) {
         if (_typing.contains(chatId)) {
@@ -224,6 +235,7 @@ final class DecisionService {
     }
     _mains.clear();
     await _ready?.cancel();
+    await _asksOwed?.cancel();
     for (final timer in _graces.values) {
       timer.cancel();
     }
@@ -273,6 +285,12 @@ final class DecisionService {
     String? fromNote,
   }) async {
     final caller = await _callerOf(token);
+    if (caller.member) {
+      throw _invalid(
+        'a member opens no decisions: ask your coordinator '
+        '(ruddr agent send coordinator)',
+      );
+    }
     if (!_topic.hasMatch(topic)) {
       throw _invalid(
         'topic "$topic": a topic is lowercase letters, digits and -',
@@ -854,7 +872,7 @@ final class DecisionService {
       }
       await _write(() async {
         try {
-          if (taken) await _given(owed.upTo, owed.pagesUpTo);
+          if (taken) await _given(owed.upTo, owed.pagesUpTo, owed.asked);
         } finally {
           _typing.remove(chatId);
           if (!_typingEnded.isClosed) _typingEnded.add(chatId);
@@ -884,7 +902,8 @@ final class DecisionService {
         (row) =>
             row.chatId == chatId && (_lastNoted[row.id] ?? 0) > row.watchedUpTo,
       ) ||
-      pages._owes(chatId);
+      pages._owes(chatId) ||
+      (asks?.owes(chatId) ?? false);
 
   /// One of your notes on chat [chatId]'s decisions or pages came: its
   /// watch gives it, else it's typed in.
@@ -1296,7 +1315,12 @@ final class DecisionService {
     await _read.future;
     final projectId = chat.projectId;
     if (projectId == null) throw _invalid('your chat belongs to no project');
-    return (chatId: chat.id!, projectId: projectId, folder: chat.cwd);
+    return (
+      chatId: chat.id!,
+      projectId: projectId,
+      folder: chat.cwd,
+      member: chat.coordinatorChatId != null,
+    );
   }
 
   /// [caller]'s project's decision [id].
@@ -1375,18 +1399,30 @@ final class DecisionService {
   /// latest it gave.
   Future<String> _giveNotes(int chatId) async {
     final owed = await _owedTo(chatId);
-    await _given(owed.upTo, owed.pagesUpTo);
+    await _given(owed.upTo, owed.pagesUpTo, owed.asked);
     return owed.lines.join('\n');
   }
 
   /// Your notes and answers on chat [chatId]'s decisions, and your notes
   /// and writes on the pages it holds, that no watch had, and none typed
-  /// in: their lines, as [nextNotes] prints them, oldest first, and by
-  /// decision and by page, the latest of them.
-  Future<({List<String> lines, Map<int, int> upTo, Map<int, int> pagesUpTo})>
+  /// in, with its members' asks it wasn't given (S55): their lines, as
+  /// [nextNotes] prints them, oldest first, by decision and by page the
+  /// latest of them, and the asks' rows.
+  Future<
+    ({
+      List<String> lines,
+      Map<int, int> upTo,
+      Map<int, int> pagesUpTo,
+      List<int> asked,
+    })
+  >
   _owedTo(int chatId) async {
     final onPages = await pages._owedTo(chatId);
-    final owed = <({DateTime at, String line})>[...onPages.lines];
+    final asked = asks?.owedTo(chatId) ?? const [];
+    final owed = <({DateTime at, String line})>[
+      ...onPages.lines,
+      for (final ask in asked) (at: ask.at, line: ask.line),
+    ];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (row.chatId != chatId) continue;
@@ -1412,13 +1448,19 @@ final class DecisionService {
       lines: [for (final (_, note) in ordered) note.line],
       upTo: upTo,
       pagesUpTo: onPages.upTo,
+      asked: [for (final ask in asked) ask.id],
     );
   }
 
   /// Keeps in each row [upTo] names the latest of your notes and answers
-  /// its agent had, by its id, and in each page's row [pagesUpTo] names,
-  /// the latest of your notes and writes.
-  Future<void> _given(Map<int, int> upTo, Map<int, int> pagesUpTo) async {
+  /// its agent had, by its id, in each page's row [pagesUpTo] names, the
+  /// latest of your notes and writes, and that the members' asks [asked]
+  /// went in.
+  Future<void> _given(
+    Map<int, int> upTo,
+    Map<int, int> pagesUpTo,
+    List<int> asked,
+  ) async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
       final row = _rows[id]!;
       if (last > row.watchedUpTo) {
@@ -1426,6 +1468,7 @@ final class DecisionService {
       }
     }
     await pages._given(pagesUpTo);
+    await asks?.given(asked);
   }
 
   /// The number of the latest of your notes and answers in [thread]; 0
@@ -2029,7 +2072,9 @@ final class DecisionService {
 
 /// Who calls the CLI: its chat, that chat's project, and the folder it
 /// runs in.
-typedef _Caller = ({int chatId, int projectId, String folder});
+/// A caller of the CLI: its chat, its project and folder, and whether
+/// it's a member, whose questions go to its coordinator (S55).
+typedef _Caller = ({int chatId, int projectId, String folder, bool member});
 
 /// How the decisions follow one project's main: a watch on its ref, or a
 /// timer that reads it, and whether a read waits to run.

@@ -111,6 +111,7 @@ import 'state/state_event_kind.dart' as _iupfs36u;
 import 'state/state_line.dart' as _ia1gwqkw;
 import 'state/state_member.dart' as _ikcg568c;
 import 'state/state_seen.dart' as _irrpryll;
+import 'team/member_ask.dart' as _iijholvw;
 import 'team/team_member.dart' as _i6x84fa7;
 import 'team/team_member_view.dart' as _iz3ib3zs;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
@@ -205,6 +206,7 @@ export 'state/state_event_kind.dart';
 export 'state/state_line.dart';
 export 'state/state_member.dart';
 export 'state/state_seen.dart';
+export 'team/member_ask.dart';
 export 'team/team_member.dart';
 export 'team/team_member_view.dart';
 export 'transcripts/chat_item.dart';
@@ -313,6 +315,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ia1gwqkw.StateLine>,
           _is.getType<_ikcg568c.StateMember>,
           _is.getType<_irrpryll.StateSeen>,
+          _is.getType<_iijholvw.MemberAsk>,
           _is.getType<_i6x84fa7.TeamMember>,
           _is.getType<_iz3ib3zs.TeamMemberView>,
           _is.getType<_i9o1x8ky.ChatItem>,
@@ -407,6 +410,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ia1gwqkw.StateLine?>,
           _is.getType<_ikcg568c.StateMember?>,
           _is.getType<_irrpryll.StateSeen?>,
+          _is.getType<_iijholvw.MemberAsk?>,
           _is.getType<_i6x84fa7.TeamMember?>,
           _is.getType<_iz3ib3zs.TeamMemberView?>,
           _is.getType<_i9o1x8ky.ChatItem?>,
@@ -548,6 +552,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'StateLine',
           'StateMember',
           'StateSeen',
+          'MemberAsk',
           'TeamMember',
           'TeamMemberView',
           'ChatItem',
@@ -1479,6 +1484,113 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'member_ask',
+      dartName: 'MemberAsk',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'coordinatorChatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'type',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:CallType',
+        ),
+        _isp.ColumnDefinition(
+          name: 'item',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'approvalId',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'what',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'toldAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'forward',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'forwardedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'member_ask_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'member_ask_item_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'type',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'item',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'note',
       dartName: 'Note',
       schema: 'public',
@@ -2160,6 +2272,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _irrpryll.StateSeen) {
       return _irrpryll.StateSeen.fromJson(data) as T;
     }
+    if (t == _iijholvw.MemberAsk) {
+      return _iijholvw.MemberAsk.fromJson(data) as T;
+    }
     if (t == _i6x84fa7.TeamMember) {
       return _i6x84fa7.TeamMember.fromJson(data) as T;
     }
@@ -2479,6 +2594,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_irrpryll.StateSeen?>()) {
       return (data != null ? _irrpryll.StateSeen.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iijholvw.MemberAsk?>()) {
+      return (data != null ? _iijholvw.MemberAsk.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i6x84fa7.TeamMember?>()) {
       return (data != null ? _i6x84fa7.TeamMember.fromJson(data) : null) as T;
@@ -2892,6 +3010,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ia1gwqkw.StateLine => 'StateLine',
       _ikcg568c.StateMember => 'StateMember',
       _irrpryll.StateSeen => 'StateSeen',
+      _iijholvw.MemberAsk => 'MemberAsk',
       _i6x84fa7.TeamMember => 'TeamMember',
       _iz3ib3zs.TeamMemberView => 'TeamMemberView',
       _i9o1x8ky.ChatItem => 'ChatItem',
@@ -3087,6 +3206,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StateMember';
       case _irrpryll.StateSeen():
         return 'StateSeen';
+      case _iijholvw.MemberAsk():
+        return 'MemberAsk';
       case _i6x84fa7.TeamMember():
         return 'TeamMember';
       case _iz3ib3zs.TeamMemberView():
@@ -3376,6 +3497,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'StateSeen') {
       return deserialize<_irrpryll.StateSeen>(data['data']);
     }
+    if (dataClassName == 'MemberAsk') {
+      return deserialize<_iijholvw.MemberAsk>(data['data']);
+    }
     if (dataClassName == 'TeamMember') {
       return deserialize<_i6x84fa7.TeamMember>(data['data']);
     }
@@ -3443,6 +3567,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _inzkjam3.StateBlock.t;
       case _irrpryll.StateSeen:
         return _irrpryll.StateSeen.t;
+      case _iijholvw.MemberAsk:
+        return _iijholvw.MemberAsk.t;
       case _i6c78sgh.ChatTranscript:
         return _i6c78sgh.ChatTranscript.t;
     }

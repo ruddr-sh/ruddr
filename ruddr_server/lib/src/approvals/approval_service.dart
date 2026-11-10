@@ -131,9 +131,14 @@ final class ApprovalService {
   /// reply may have gone in, and the next answer finds it. So it does until
   /// hc first told the server its terminals, as while the server starts:
   /// no request is gone before then.
+  ///
+  /// A deny's [reason] (S55) goes to a hook's ask with it, as what Claude
+  /// reads, under the same gate: only the answer that counts carries one.
+  /// Claude's own dialog takes no words.
   Future<ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,
+    String? reason,
   }) async {
     if (!agents.gateway.synced) {
       throw AgentException(
@@ -157,7 +162,7 @@ final class ApprovalService {
     _answering[approvalId] = allow;
     try {
       return dialog == null
-          ? await _answerHook(approvalId, open!, allow)
+          ? await _answerHook(approvalId, open!, allow, reason)
           : await _answerDialog(approvalId, dialog.address, dialog.turn, allow);
     } on HcUnavailableException catch (error) {
       throw AgentException(
@@ -217,14 +222,17 @@ final class ApprovalService {
     String id,
     HcTerminal terminal,
     bool allow,
+    String? reason,
   ) async {
     final waiter = _waiters[id] = _Waiter(id, terminal.address, allow);
     _replied[id] = (address: terminal.address, allow: allow);
     try {
       final HcTerminal after;
       try {
+        // With its reason in the same write: the hook reads both at once.
         after = await gateway.label(terminal.address, {
           replyLabel(terminal, id): allow ? 'allow' : 'deny',
+          if (!allow && reason != null) whyLabel(terminal, id): reason,
         });
       } on HcException catch (error) {
         // hc refused it: nothing was written.
@@ -458,7 +466,7 @@ final class ApprovalService {
                 before(id));
       }
       if (idOf(key, askPrefix) case final id?) return movedPast.contains(id);
-      if (idOf(key, replyPrefix) case final id?) {
+      if (idOf(key, replyPrefix) ?? idOf(key, whyPrefix) case final id?) {
         return !labels.containsKey('$askPrefix$id') || movedPast.contains(id);
       }
       if (idOf(key, dialogPrefix) case final turn?) {

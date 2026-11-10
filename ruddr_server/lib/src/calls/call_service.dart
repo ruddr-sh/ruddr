@@ -7,6 +7,7 @@ import '../chats/chat_list.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
+import '../team/member_asks.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/pager.dart';
@@ -39,6 +40,9 @@ typedef CallItem = ({
 ///
 /// - `approval`: an Allow? card is pending, Claude's own dialog's
 ///   included; its stop is the same item.
+/// - A member's Allow? or stop goes to its coordinator first (S55): it
+///   calls once forwarded, or at once while its coordinator isn't running,
+///   with the server's reason as its forward ([asks]).
 /// - `stopped`: a stop that Needs you shows on its own, each time one
 ///   starts: an error, no status, a block no Allow? answers (as the app's
 ///   rail derives it), or an exit the program made itself other than code
@@ -68,6 +72,7 @@ final class CallService {
     required this.decisions,
     required this.transcripts,
     this.projects,
+    this.asks,
     this.push,
     this.fresh = const Duration(seconds: 90),
     DateTime Function()? now,
@@ -88,6 +93,10 @@ final class CallService {
 
   /// The projects whose names the calls carry; none without it.
   final ProjectService? projects;
+
+  /// The members' asks (S55), which reach their coordinators first;
+  /// without it, a member's Allow? and stop call as anyone's do.
+  final MemberAsks? asks;
 
   /// Pushes a call to the phones ([FcmSender.push]); none without it.
   final Future<void> Function(PushData data)? push;
@@ -297,22 +306,103 @@ final class CallService {
   }
 
   /// Checks chat [chatId]'s Allow? cards, its stop, its decisions and its
-  /// turn's end.
+  /// turn's end; a coordinator's, its members' asks too, which its own
+  /// state sends to you while it isn't running.
   Future<void> _checkChat(int chatId) async {
     final row = list.rowOf(chatId);
     if (row == null) return;
-    for (final approval in row.pendingApprovals) {
-      await _call((
-        type: CallType.approval,
-        item: approval.id,
-        chatId: chatId,
-        decisionId: null,
-        approvalId: approval.id,
-        moment: approval.requestedAt,
-      ));
+    final items = <({CallItem item, String what})>[
+      for (final approval in row.pendingApprovals)
+        (
+          item: (
+            type: CallType.approval,
+            item: approval.id,
+            chatId: chatId,
+            decisionId: null,
+            approvalId: approval.id,
+            moment: approval.requestedAt,
+          ),
+          what: approval.summary.isEmpty
+              ? approval.tool
+              : '${approval.tool}: ${approval.summary}',
+        ),
+      if (_stopOf(row) case final stop?) (item: stop, what: _stopWords(row)),
+    ];
+    final coordinator = row.coordinatorChatId;
+    final asks = this.asks;
+    if (coordinator == null || asks == null) {
+      for (final (:item, what: _) in items) {
+        await _call(item);
+      }
+    } else {
+      await _checkAsks(asks, chatId, coordinator, items);
     }
-    if (_stopOf(row) case final stop?) await _call(stop);
     await _checkDecisionsOf(chatId);
+    for (final member in row.members ?? const <TeamMember>[]) {
+      _queue(() => _checkChat(member.chatId));
+    }
+  }
+
+  /// Member [chatId]'s items, [items], as S55 has them: each its
+  /// coordinator's, [coordinator]'s, until forwarded, and yours at once
+  /// with the server's reason while the coordinator isn't running, unless
+  /// its line went in. A forwarded one calls as anyone's does.
+  Future<void> _checkAsks(
+    MemberAsks asks,
+    int chatId,
+    int coordinator,
+    List<({CallItem item, String what})> items,
+  ) async {
+    await asks.see(chatId, coordinator, [
+      for (final (:item, :what) in items)
+        (
+          type: item.type,
+          item: item.item,
+          approvalId: item.approvalId,
+          what: what,
+        ),
+    ]);
+    final away = _awayReason(coordinator);
+    for (final (:item, what: _) in items) {
+      final ask = asks.of(item.type, item.item);
+      if (ask == null) continue;
+      if (ask.forward == null && ask.toldAt == null && away != null) {
+        await asks.forward(ask, away);
+      }
+      if (asks.of(item.type, item.item)?.forward != null) await _call(item);
+    }
+  }
+
+  /// Why coordinator [chatId] can't take its members' asks: paused or
+  /// pausing, or with no live terminal; null while it runs, and before hc
+  /// first told its terminals.
+  String? _awayReason(int chatId) {
+    if (!agents.gateway.synced) return null;
+    final row = list.rowOf(chatId);
+    if (row != null && (row.pausedAt != null || (row.pausing ?? false))) {
+      return 'Its coordinator is paused';
+    }
+    final agentId = row?.agentId;
+    final terminal = agentId == null ? null : agents.gateway.terminals[agentId];
+    if (terminal == null || !terminal.live) {
+      return 'Its coordinator isn\'t running';
+    }
+    return null;
+  }
+
+  /// Why [row]'s agent stopped, as a member's line says it.
+  static String _stopWords(ChatListRow row) {
+    final words = switch (row.stopped) {
+      AgentStop.error => 'an error',
+      AgentStop.exited => 'its program exited',
+      AgentStop.noStatus => 'no status after its launch',
+      _ => switch (row.status?.blockKind) {
+        final kind? => 'blocked on a $kind',
+        null => 'blocked',
+      },
+    };
+    final message = row.status?.message?.trim();
+    return message == null || message.isEmpty ? words : '$words: $message';
   }
 
   /// [row]'s stop as an item, when it's one that calls: each episode its

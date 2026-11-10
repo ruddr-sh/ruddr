@@ -1993,6 +1993,78 @@ class Endpoints extends _is.EndpointDispatch {
                 params['text'],
               ),
         ),
+        'deny': _is.MethodConnector(
+          name: 'deny',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'approvalId': _is.ParameterDescription(
+              name: 'approvalId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'reason': _is.ParameterDescription(
+              name: 'reason',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).deny(
+                session,
+                params['token'],
+                params['name'],
+                params['approvalId'],
+                params['reason'],
+              ),
+        ),
+        'forward': _is.MethodConnector(
+          name: 'forward',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'item': _is.ParameterDescription(
+              name: 'item',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).forward(
+                session,
+                params['token'],
+                params['name'],
+                params['item'],
+                params['note'],
+              ),
+        ),
         'list': _is.MethodConnector(
           name: 'list',
           params: {

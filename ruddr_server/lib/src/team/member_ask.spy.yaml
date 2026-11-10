@@ -1,0 +1,30 @@
+### A member's Allow? or stop (S55), which reaches its coordinator first:
+### one per item, keyed as its call is (S51), with what its line says, when
+### that line went into the coordinator's agent, and its forward to you.
+class: MemberAsk
+table: member_ask
+fields:
+  ### The member's chat.
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### Its coordinator's chat, which its line goes to.
+  coordinatorChatId: int
+  type: CallType
+  ### As its call's: the Allow?'s id, or the stop's episode.
+  item: String
+  approvalId: String?
+  ### What its line says it asks: the Allow?'s tool and its card's summary,
+  ### or why it stopped.
+  what: String
+  ### When the server first saw it.
+  at: DateTime
+  ### When its line went into the coordinator's agent: given by its watch,
+  ### or typed in and taken by hc. Null while it's owed.
+  toldAt: DateTime?
+  ### Why it's in Needs you: the coordinator's note, or the server's reason
+  ### when the coordinator wasn't running; null while it isn't.
+  forward: String?
+  forwardedAt: DateTime?
+indexes:
+  member_ask_item_idx:
+    fields: type, item
+    unique: true

@@ -7,13 +7,14 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 final createdAt = DateTime.utc(2026, 11, 6, 13);
 
 /// Retry fix's row as the server lists it, with what [status], [stopped],
-/// [kind] and [approvals] say, running [runningCommand] since [runningSince],
-/// or since the chat was made.
+/// [stopForward], [kind] and [approvals] say, running [runningCommand] since
+/// [runningSince], or since the chat was made.
 wire.ChatListRow retryFixRow({
   String? name = 'Retry fix',
   wire.AgentKind kind = wire.AgentKind.claude,
   wire.AgentStatusView? status,
   wire.AgentStop? stopped,
+  String? stopForward,
   List<wire.ApprovalRequest> approvals = const [],
   DateTime? latestLineAt,
   DateTime? latestMessageAt,
@@ -28,6 +29,7 @@ wire.ChatListRow retryFixRow({
   agentId: 't7',
   status: status,
   stopped: stopped,
+  stopForward: stopForward,
   pendingApprovals: approvals,
   latestMessage: 'The push needs your OK, since it goes to a PR branch.',
   latestMessageAt: latestMessageAt,
@@ -51,9 +53,11 @@ wire.AgentStatusView statusOf(
   since: DateTime.utc(2026, 11, 6, 15, 28),
 );
 
-/// The push's Allow?, from the hook or from Claude's own dialog.
+/// The push's Allow?, from the hook or from Claude's own dialog, with the
+/// [forward] it carries, if any.
 wire.ApprovalRequest pushRequest({
   wire.ApprovalKind kind = wire.ApprovalKind.hook,
+  String? forward,
 }) => wire.ApprovalRequest(
   id: 'push',
   agentId: 't7',
@@ -61,6 +65,7 @@ wire.ApprovalRequest pushRequest({
   tool: 'Bash',
   summary: 'git push origin fix/sync-retry',
   requestedAt: DateTime.utc(2026, 11, 6, 14, 30),
+  forward: forward,
 );
 
 /// The line of the push's Allow? once it went with [end], as the server

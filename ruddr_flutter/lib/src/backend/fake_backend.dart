@@ -150,6 +150,27 @@ class FakeBackend implements Backend {
     _changes.add(_chats);
   }
 
+  /// Forwards [chat]'s Allow? [item] to you with [note], or its stop when
+  /// [item] is `stop`, as the member's coordinator does with `ruddr agent
+  /// forward`, or the server with its reason while the coordinator isn't
+  /// running (S55): the chats list it so, and it reaches Needs you.
+  void forward(ChatId chat, String item, String note) {
+    chats = [
+      for (final each in _chats)
+        if (each.id != chat)
+          each
+        else if (item == 'stop')
+          each.copyWith(stopForward: note)
+        else
+          each.copyWith(
+            approvals: [
+              for (final approval in each.approvals)
+                approval.id == item ? approval.forwarded(note) : approval,
+            ],
+          ),
+    ];
+  }
+
   /// Replaces the chats, as the server lists them all again once it is
   /// reached again after a dropped connection; each Allow? that left its
   /// chat meanwhile gets its line, as [chats] gives it one.

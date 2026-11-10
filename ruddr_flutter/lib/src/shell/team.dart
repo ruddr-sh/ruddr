@@ -72,9 +72,17 @@ Set<String> teamNamesOf(Chat chat, [Chat? coordinator]) =>
       };
 
 /// The dot [chat]'s avatar carries for it and its [members]: the stop of any
-/// of them, else an Allow? any of them waits on.
+/// of them, else an Allow? any of them waits on. A member speaks for its
+/// team only once its stop or an Allow? of its reaches you, as Needs you
+/// lists it (shell.md, *Needs you is what blocks*); its own avatar, as the
+/// team strip draws it, shows it blocked either way.
 AvatarMark? teamMarkOf(Chat chat, List<Chat> members) {
-  final team = [chat, ...members];
+  final team = [
+    chat,
+    for (final member in members)
+      if (member.stopReachesYou || member.approvalsReachingYou.isNotEmpty)
+        member,
+  ];
   if (team.any((each) => each.state == AgentState.stopped)) {
     return AvatarMark.stop;
   }

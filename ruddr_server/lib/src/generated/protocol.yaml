@@ -80,6 +80,8 @@ team:
   - start:
   - bringIn:
   - send:
+  - deny:
+  - forward:
   - list:
   - stop:
   - addWorktree:

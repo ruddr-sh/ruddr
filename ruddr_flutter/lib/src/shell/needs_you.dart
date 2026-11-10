@@ -86,14 +86,24 @@ class Need {
           ),
     _ => approval?.requestedAt ?? chat.since,
   };
+
+  /// Why a member's Allow? or stop reaches you, which its row says under the
+  /// rest: its coordinator's note, or the server's reason ([Approval.forward],
+  /// [Chat.stopForward]). Null for anything else.
+  String? get forward => switch ((approval, decision, page)) {
+    (final approval?, _, _) => approval.forward,
+    (_, _?, _) || (_, _, _?) => null,
+    _ => chat.stopForward,
+  };
 }
 
 /// What Needs you lists (shell.md, *Needs you is what blocks*): each stopped
 /// agent, then each Allow?, then each decision its agent waits for, each
 /// kind oldest first. Claude's own dialog is an Allow?, which stands for the
-/// stop it caused. A decision is listed as [decisions] have it, once its
-/// question is read, and while [chats] have its chat. With [pages], as on
-/// the desktop, a page's questions are one row, the page's.
+/// stop it caused. A member's stop and Allow?s go to its coordinator first,
+/// and are listed once they reach you. A decision is listed as [decisions]
+/// have it, once its question is read, and while [chats] have its chat. With
+/// [pages], as on the desktop, a page's questions are one row, the page's.
 List<Need> needsOf(
   List<Chat> chats, [
   List<ListedDecision> decisions = const [],
@@ -101,11 +111,11 @@ List<Need> needsOf(
 ]) => [
   ..._sorted([
     for (final chat in chats)
-      if (chat.stopNeedsYou) Need(chat),
+      if (chat.stopReachesYou) Need(chat),
   ], _oldestFirst),
   ..._sorted([
     for (final chat in chats)
-      for (final approval in chat.approvals) Need(chat, approval),
+      for (final approval in chat.approvalsReachingYou) Need(chat, approval),
   ], _oldestFirst),
   ..._sorted(
     _decisionNeeds(chats, decisions, DecisionState.waiting, pages),
@@ -273,7 +283,9 @@ class _Heading extends StatelessWidget {
 /// agent's avatar, what it asks to run, why it stopped or the decision's
 /// question, how long it has waited, and what it is in which chat: a
 /// member's, its coordinator's, which the list shows, and the option its
-/// agent goes on with meanwhile. Tapping it opens the agent's chat, a
+/// agent goes on with meanwhile. Under them, a member's Allow? or stop says
+/// why it reaches you, as it came: its coordinator's note, or the server's
+/// reason ([Need.forward]). Tapping it opens the agent's chat, a
 /// member's in place, where its card answers it; a decision's opens the
 /// decision beside it too, in the side panel (decisions-app.md, A36's
 /// answer 8), and on the phone, the decision itself, not its chat, on its
@@ -433,6 +445,26 @@ class NeedRow extends HookConsumerWidget {
                           const SizedBox.shrink(),
                         ],
                       ),
+                      if (need.forward case final forward?)
+                        TableRow(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 1),
+                              child: LineBox(
+                                fontSize: sizes.rowText,
+                                child: Text(
+                                  forward,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: muted.copyWith(
+                                    fontSize: sizes.rowText,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox.shrink(),
+                          ],
+                        ),
                     ],
                   ),
                 ),

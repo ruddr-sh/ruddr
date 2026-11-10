@@ -115,6 +115,7 @@ final class DecisionWorld {
       withSession: withSession,
       team: chats.team,
       agents: _typesNotes ? chats.agents : null,
+      asks: chats.asks,
       environment: scratchGit,
       hold: _hold,
       mainEvery: _mainEvery,

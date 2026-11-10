@@ -11,6 +11,7 @@ import 'machine/machine_service.dart';
 import 'projects/project_service.dart';
 import 'roles/roles.dart';
 import 'state/state_service.dart';
+import 'team/member_answers.dart';
 import 'team/team_service.dart';
 import 'transcripts/transcript_service.dart';
 
@@ -66,6 +67,16 @@ abstract final class RuddrServices {
       _roles ?? (throw StateError('the roles are not set up'));
 
   static set roles(Roles? roles) => _roles = roles;
+
+  static MemberAnswers? _memberAnswers;
+
+  /// A coordinator's answers to its members' asks (S55). Throws
+  /// [StateError] before `run` set them up.
+  static MemberAnswers get memberAnswers =>
+      _memberAnswers ??
+      (throw StateError('the members\' answers are not set up'));
+
+  static set memberAnswers(MemberAnswers? answers) => _memberAnswers = answers;
 
   static TeamService? _team;
 

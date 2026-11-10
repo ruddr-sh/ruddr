@@ -170,7 +170,7 @@ void main() {
   });
 
   testWidgets(
-    "Given reduced motion and Search's implementer waiting on an Allow? on the phone, "
+    "Given reduced motion and Search's implementer waiting on an Allow? Search forwarded to you, on the phone, "
     'when its row in Needs you on Home is tapped, '
     "then the implementer's chat comes over Search's.",
     (tester) async {

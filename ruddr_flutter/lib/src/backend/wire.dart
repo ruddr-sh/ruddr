@@ -71,6 +71,10 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     since: status?.since,
     approvals: approvals,
     attention: stop == null ? null : screen,
+    // A member's stop reaches Needs you once it carries a forward: its
+    // coordinator's note, or the server's reason (shell.md, *Needs you is
+    // what blocks*).
+    stopForward: row.stopForward,
     // The newer of the last bubble and the chat's headline (quiet.md, The
     // row shows the headline).
     latest: switch ((row.headline, row.headlineAt, row.latestMessageAt)) {
@@ -117,7 +121,8 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
   );
 }
 
-/// [request] as an Allow? of its chat; Claude's own dialog shows [screen].
+/// [request] as an Allow? of its chat; Claude's own dialog shows [screen]. A
+/// member's reaches Needs you once it carries a forward.
 Approval approvalOf(wire.ApprovalRequest request, {String? screen}) {
   final kind = switch (request.kind) {
     wire.ApprovalKind.dialog => ApprovalKind.dialog,
@@ -130,6 +135,7 @@ Approval approvalOf(wire.ApprovalRequest request, {String? screen}) {
     kind: kind,
     tool: request.tool,
     screen: kind == ApprovalKind.dialog ? screen : null,
+    forward: request.forward,
   );
 }
 

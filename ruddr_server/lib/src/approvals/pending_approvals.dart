@@ -9,6 +9,10 @@ const askPrefix = 'ruddr.ask.';
 const replyPrefix = 'ruddr.reply.';
 const ackPrefix = 'ruddr.ack.';
 
+/// A deny's reason (S55), beside its reply: what Claude reads in place of
+/// the hook's own words.
+const whyPrefix = 'ruddr.why.';
+
 /// The label that answers the ask [id] on [terminal], beside the ask: a hook
 /// from before the rename to Ruddr that still runs waits on
 /// `command.reply.<id>`.
@@ -16,6 +20,13 @@ String replyLabel(HcTerminal terminal, String id) =>
     terminal.formerLabels.contains('$askPrefix$id')
     ? '${formerLabelPrefix}reply.$id'
     : '$replyPrefix$id';
+
+/// The label that carries a deny's reason for the ask [id] on [terminal],
+/// beside its reply ([replyLabel]).
+String whyLabel(HcTerminal terminal, String id) =>
+    terminal.formerLabels.contains('$askPrefix$id')
+    ? '${formerLabelPrefix}why.$id'
+    : '$whyPrefix$id';
 
 /// The server's answer to Claude's own dialog at a turn,
 /// `ruddr.dialog.<turn>=allow|deny`, set before its key is pressed (§10).

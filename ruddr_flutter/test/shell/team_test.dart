@@ -75,7 +75,8 @@ Future<void> openStrip(
   await settle(tester);
 }
 
-/// Search's implementer waiting on its Allow? to push.
+/// Search's implementer waiting on its Allow? to push, which Search
+/// forwarded to you with its note.
 final askingImplementer =
     TeamState.member(
       id: 22,
@@ -93,6 +94,7 @@ final askingImplementer =
           summary: 'git push origin search-empty-state',
           requestedAt: DateTime(2026, 11, 6, 14, 28),
           tool: 'Bash',
+          forward: 'The branch holds the empty state alone; its PR needs it.',
         ),
       ],
     );
@@ -265,36 +267,43 @@ void main() {
     },
   );
 
-  testWidgets('Given Search with its implementer waiting on an Allow?, '
-      'when the window opens, '
-      "then Search's row's avatar carries the dot of a chat that needs you.", (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      backend: FakeBackend(
-        chats: withMember(TeamState.atRest, askingImplementer),
-      ),
-    );
+  testWidgets(
+    'Given Search with its implementer waiting on an Allow? Search forwarded to you, '
+    'when the window opens, '
+    "then Search's row's avatar carries the dot of a chat that needs you.",
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: withMember(TeamState.atRest, askingImplementer),
+        ),
+      );
 
-    expect(rowAvatar(tester, TeamState.search).mark, AvatarMark.need);
-  });
-
-  testWidgets('Given Search with its reviewer stopped on an error, '
-      'when the window opens, '
-      "then Search's row's avatar carries the dot of a stop.", (tester) async {
-    await pumpApp(
-      tester,
-      backend: FakeBackend(
-        chats: withMember(TeamState.atRest, stoppedReviewer),
-      ),
-    );
-
-    expect(rowAvatar(tester, TeamState.search).mark, AvatarMark.stop);
-  });
+      expect(rowAvatar(tester, TeamState.search).mark, AvatarMark.need);
+    },
+  );
 
   testWidgets(
-    'Given Search with its implementer waiting on an Allow?, '
+    'Given Search with its reviewer stopped on an error, its stop forwarded to you, '
+    'when the window opens, '
+    "then Search's row's avatar carries the dot of a stop.",
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: withMember(
+            TeamState.atRest,
+            stoppedReviewer.copyWith(stopForward: ForwardState.notRunning),
+          ),
+        ),
+      );
+
+      expect(rowAvatar(tester, TeamState.search).mark, AvatarMark.stop);
+    },
+  );
+
+  testWidgets(
+    'Given Search with its implementer waiting on an Allow? Search forwarded to you, '
     'when the window opens, '
     "then Needs you has the Allow? as Search's, under the implementer's avatar.",
     (tester) async {
@@ -317,26 +326,27 @@ void main() {
     },
   );
 
-  testWidgets('Given Search with its implementer waiting on an Allow?, '
-      'when its row in Needs you is tapped, '
-      "then the implementer's chat opens, with Back to Search.", (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      backend: FakeBackend(
-        chats: withMember(TeamState.atRest, askingImplementer),
-      ),
-    );
+  testWidgets(
+    'Given Search with its implementer waiting on an Allow? Search forwarded to you, '
+    'when its row in Needs you is tapped, '
+    "then the implementer's chat opens, with Back to Search.",
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: withMember(TeamState.atRest, askingImplementer),
+        ),
+      );
 
-    await tester.tap(
-      find.widgetWithText(NeedRow, 'git push origin search-empty-state'),
-    );
-    await settle(tester);
+      await tester.tap(
+        find.widgetWithText(NeedRow, 'git push origin search-empty-state'),
+      );
+      await settle(tester);
 
-    expect(find.widgetWithText(Button, 'Search'), findsOneWidget);
-    expect(fresh.inChatArea('implementer'), findsOneWidget);
-  });
+      expect(find.widgetWithText(Button, 'Search'), findsOneWidget);
+      expect(fresh.inChatArea('implementer'), findsOneWidget);
+    },
+  );
 
   testWidgets("Given the implementer's chat open, "
       'when the window shows the list, '

@@ -14,8 +14,9 @@ import 'time.dart';
 /// nothing running, faded and still while it is paused (the shell page,
 /// pauseone, note 2), and, with [dot], marked when it needs you or stopped:
 /// an Allow? or a decision its agent waits for marks it as needing you. A
-/// coordinator's dot speaks for its team too: a member that stopped, or
-/// waits on an Allow? or a decision, marks it.
+/// coordinator's dot speaks for its team too: a member's stop or Allow? once
+/// it reaches you, as Needs you lists it, or a decision a member waits for,
+/// marks it.
 class ChatAvatar extends HookConsumerWidget {
   const ChatAvatar({
     super.key,

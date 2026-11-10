@@ -30,6 +30,8 @@ import 'src/machine/machine_service.dart';
 import 'src/roles/roles.dart';
 import 'src/services.dart';
 import 'src/state/state_service.dart';
+import 'src/team/member_answers.dart';
+import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
 import 'src/transcripts/transcript_service.dart';
 
@@ -105,6 +107,12 @@ Future<Serverpod> run(List<String> args) async {
     );
   }
   final team = RuddrServices.team = TeamService(agents: agents);
+  // A member's Allow?s and stops, which reach its coordinator first (S55).
+  final asks = MemberAsks(
+    withSession: withSession,
+    agents: agents,
+    log: (message) => stderr.writeln('asks: $message'),
+  );
   // In the data directory, beside the roles: the service's own folder, or
   // the checkout's for a development run (README).
   final decisions = RuddrServices.decisions = DecisionService(
@@ -112,6 +120,7 @@ Future<Serverpod> run(List<String> args) async {
     withSession: withSession,
     team: team,
     agents: agents,
+    asks: asks,
     log: (message) => stderr.writeln('decisions: $message'),
   );
   // Beside the decisions.
@@ -186,6 +195,7 @@ Future<Serverpod> run(List<String> args) async {
     ),
     // Each row's headline, from its chat's state.
     state: state,
+    asks: asks,
     log: (message) => stderr.writeln('chats: $message'),
   );
   RuddrServices.chats = ChatStreams(
@@ -212,6 +222,7 @@ Future<Serverpod> run(List<String> args) async {
     decisions: decisions,
     transcripts: transcripts,
     projects: projects,
+    asks: asks,
     push: home == null
         ? null
         : FcmSender(
@@ -220,6 +231,15 @@ Future<Serverpod> run(List<String> args) async {
             log: (message) => stderr.writeln('calls: $message'),
           ).push,
     log: (message) => stderr.writeln('calls: $message'),
+  );
+  RuddrServices.memberAnswers = MemberAnswers(
+    withSession: withSession,
+    team: team,
+    agents: agents,
+    approvals: approvals,
+    list: chatList,
+    asks: asks,
+    log: (message) => stderr.writeln('asks: $message'),
   );
   final pauses = RuddrServices.pauses = Pauses(
     agents: agents,
@@ -245,6 +265,7 @@ Future<Serverpod> run(List<String> args) async {
   await compactions.start();
   // Before the chats load: one from before projects gets its own then.
   await projects.start();
+  await asks.start();
   await decisions.start();
   await state.start();
   // Before the gateway starts, so its first snapshot's labels count.

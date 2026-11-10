@@ -33,6 +33,7 @@ abstract class ChatListRow
     this.status,
     this.stopped,
     required this.pendingApprovals,
+    this.stopForward,
     this.latestMessage,
     this.latestMessageAt,
     this.latestLineAt,
@@ -68,6 +69,7 @@ abstract class ChatListRow
     _ig4x8yqr.AgentStatusView? status,
     _idkavrtn.AgentStop? stopped,
     required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
+    String? stopForward,
     String? latestMessage,
     DateTime? latestMessageAt,
     DateTime? latestLineAt,
@@ -119,6 +121,7 @@ abstract class ChatListRow
           .deserialize<List<_icl7p5qt.ApprovalRequest>>(
             jsonSerialization['pendingApprovals'],
           ),
+      stopForward: jsonSerialization['stopForward'] as String?,
       latestMessage: jsonSerialization['latestMessage'] as String?,
       latestMessageAt: jsonSerialization['latestMessageAt'] == null
           ? null
@@ -220,6 +223,10 @@ abstract class ChatListRow
 
   List<_icl7p5qt.ApprovalRequest> pendingApprovals;
 
+  /// A member's stop as you have it (S55), as ApprovalRequest.forward is:
+  /// its coordinator's note, or the server's reason; null otherwise.
+  String? stopForward;
+
   /// Its latest message, yours or the agent's.
   String? latestMessage;
 
@@ -314,6 +321,7 @@ abstract class ChatListRow
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatListRow$status(),
     _idkavrtn.AgentStop? stopped,
     List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
+    String? stopForward,
     String? latestMessage,
     DateTime? latestMessageAt = const _isc.$UndefinedDateTime(),
     DateTime? latestLineAt = const _isc.$UndefinedDateTime(),
@@ -354,6 +362,7 @@ abstract class ChatListRow
       'pendingApprovals': pendingApprovals.toJson(
         valueToJson: (v) => v.toJson(),
       ),
+      if (stopForward != null) 'stopForward': stopForward,
       if (latestMessage != null) 'latestMessage': latestMessage,
       if (latestMessageAt != null) 'latestMessageAt': latestMessageAt?.toJson(),
       if (latestLineAt != null) 'latestLineAt': latestLineAt?.toJson(),
@@ -396,6 +405,7 @@ abstract class ChatListRow
       'pendingApprovals': pendingApprovals.toJson(
         valueToJson: (v) => v.toJsonForProtocol(),
       ),
+      if (stopForward != null) 'stopForward': stopForward,
       if (latestMessage != null) 'latestMessage': latestMessage,
       if (latestMessageAt != null) 'latestMessageAt': latestMessageAt?.toJson(),
       if (latestLineAt != null) 'latestLineAt': latestLineAt?.toJson(),
@@ -447,6 +457,7 @@ class _ChatListRowImpl extends ChatListRow {
     _ig4x8yqr.AgentStatusView? status,
     _idkavrtn.AgentStop? stopped,
     required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
+    String? stopForward,
     String? latestMessage,
     DateTime? latestMessageAt,
     DateTime? latestLineAt,
@@ -480,6 +491,7 @@ class _ChatListRowImpl extends ChatListRow {
          status: status,
          stopped: stopped,
          pendingApprovals: pendingApprovals,
+         stopForward: stopForward,
          latestMessage: latestMessage,
          latestMessageAt: latestMessageAt,
          latestLineAt: latestLineAt,
@@ -519,6 +531,7 @@ class _ChatListRowImpl extends ChatListRow {
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatListRow$status(),
     Object? stopped = _Undefined,
     List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
+    Object? stopForward = _Undefined,
     Object? latestMessage = _Undefined,
     DateTime? latestMessageAt = const _isc.$UndefinedDateTime(),
     DateTime? latestLineAt = const _isc.$UndefinedDateTime(),
@@ -558,6 +571,7 @@ class _ChatListRowImpl extends ChatListRow {
       pendingApprovals:
           pendingApprovals ??
           this.pendingApprovals.map((e0) => e0.copyWith()).toList(),
+      stopForward: stopForward is String? ? stopForward : this.stopForward,
       latestMessage: latestMessage is String?
           ? latestMessage
           : this.latestMessage,

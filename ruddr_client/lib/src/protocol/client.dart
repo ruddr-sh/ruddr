@@ -1228,6 +1228,44 @@ class EndpointTeam extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr agent deny`: denies the caller's member [name]'s Allow?
+  /// [approvalId] with [reason] (S55). Returns the CLI's line
+  /// ([MemberAnswers.deny]).
+  _ida.Future<String> deny(
+    String token,
+    String name,
+    String approvalId,
+    String reason,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'deny',
+    {
+      'token': token,
+      'name': name,
+      'approvalId': approvalId,
+      'reason': reason,
+    },
+  );
+
+  /// `ruddr agent forward`: puts the caller's member [name]'s Allow? or
+  /// stop [item] in Needs you with [note] (S55). Returns the CLI's line
+  /// ([MemberAnswers.forward]).
+  _ida.Future<String> forward(
+    String token,
+    String name,
+    String item,
+    String note,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'forward',
+    {
+      'token': token,
+      'name': name,
+      'item': item,
+      'note': note,
+    },
+  );
+
   /// The caller's team, and what each is doing.
   _ida.Future<List<_iliqunfn.TeamMemberView>> list(String token) =>
       caller.callServerEndpoint<List<_iliqunfn.TeamMemberView>>(

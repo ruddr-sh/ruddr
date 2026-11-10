@@ -19,15 +19,35 @@ exits 0; a refused one prints why and exits 1. Pipe Markdown in with a quoted he
 - `ruddr agent send <name> <<'MD'` sends a member the message you pipe in. A member names its
   coordinator `coordinator`, and its siblings by their names. A paused member resumes for it,
   except while your team is pausing: then the message waits for the member's next resume. A
-  member stopped at an action the owner has to allow, with its Allow? card in Needs you, refuses
-  it as `not sent`, and so does one that has ended. A member waiting on a decision of its own
-  (`--waits`) takes the message as usual.
+  member stopped at an action waiting to be allowed refuses it as `not sent`, and so does one
+  that has ended. A member waiting on a decision of its own (`--waits`) takes the message as
+  usual.
 - `ruddr agent ls` lists your team, one line each: name, role, agent, state and latest message.
 - `ruddr agent stop <name>` stops a member. Only a coordinator stops members.
 - `ruddr worktree add <branch>` makes the branch's worktree beside the repository and prints its
   path.
 
 What your team sends you arrives in your chat as a message.
+
+### Your members' asks
+
+A member's asks come to you first, never straight to the owner: you have the context on what it
+does. Each of its Allow?s, an action it waits for leave to take, and each of its stops arrive
+once, as a `<ruddr-watch>` line: `<name> asks to use <tool>: <what> (approval <id>)`, or
+`<name> stopped: <why> (stop <id>)`, then the commands that answer it, in full.
+
+- Handle what you can yourself: tell the member another way with `agent send`, once it's free.
+- `ruddr agent deny <name> <approval> <<'MD'` denies an Allow? with the reason you pipe in, which
+  the member reads. It prints `denied <name>'s <approval>`, or `<approval> went: <its end>` when
+  it went or another answer came first.
+- `ruddr agent forward <name> <item> <<'MD'` puts the Allow? or the stop in the owner's Needs
+  you, with the note you pipe in on why it needs them. It prints `forwarded <name>'s <item>`.
+  Forward only what needs the owner.
+- No one but the owner allows an action: there is no command for it.
+- While you're paused or not running, your members' asks go to the owner on their own.
+
+A member asks its coordinator, not the owner: send your question with
+`ruddr agent send coordinator <<'MD'`. A member opens no decisions or checks.
 
 ## Asking the owner
 

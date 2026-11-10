@@ -23,6 +23,7 @@ abstract class ApprovalRequest
     required this.tool,
     required this.summary,
     required this.requestedAt,
+    this.forward,
   });
 
   factory ApprovalRequest({
@@ -32,6 +33,7 @@ abstract class ApprovalRequest
     required String tool,
     required String summary,
     required DateTime requestedAt,
+    String? forward,
   }) = _ApprovalRequestImpl;
 
   factory ApprovalRequest.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -46,6 +48,7 @@ abstract class ApprovalRequest
       requestedAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['requestedAt'],
       ),
+      forward: jsonSerialization['forward'] as String?,
     );
   }
 
@@ -63,6 +66,12 @@ abstract class ApprovalRequest
 
   DateTime requestedAt;
 
+  /// A member's Allow? as you have it (S55): its coordinator's note when it
+  /// forwarded it, or the server's reason when its coordinator isn't
+  /// running; null while it's its coordinator's, and for a chat that's no
+  /// member's.
+  String? forward;
+
   /// Returns a shallow copy of this [ApprovalRequest]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -73,6 +82,7 @@ abstract class ApprovalRequest
     String? tool,
     String? summary,
     DateTime? requestedAt,
+    String? forward,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -84,6 +94,7 @@ abstract class ApprovalRequest
       'tool': tool,
       'summary': summary,
       'requestedAt': requestedAt.toJson(),
+      if (forward != null) 'forward': forward,
     };
   }
 
@@ -97,6 +108,7 @@ abstract class ApprovalRequest
       'tool': tool,
       'summary': summary,
       'requestedAt': requestedAt.toJson(),
+      if (forward != null) 'forward': forward,
     };
   }
 
@@ -106,6 +118,8 @@ abstract class ApprovalRequest
   }
 }
 
+class _Undefined {}
+
 class _ApprovalRequestImpl extends ApprovalRequest {
   _ApprovalRequestImpl({
     required String id,
@@ -114,6 +128,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
     required String tool,
     required String summary,
     required DateTime requestedAt,
+    String? forward,
   }) : super._(
          id: id,
          agentId: agentId,
@@ -121,6 +136,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
          tool: tool,
          summary: summary,
          requestedAt: requestedAt,
+         forward: forward,
        );
 
   /// Returns a shallow copy of this [ApprovalRequest]
@@ -134,6 +150,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
     String? tool,
     String? summary,
     DateTime? requestedAt,
+    Object? forward = _Undefined,
   }) {
     return ApprovalRequest(
       id: id ?? this.id,
@@ -142,6 +159,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
       tool: tool ?? this.tool,
       summary: summary ?? this.summary,
       requestedAt: requestedAt ?? this.requestedAt,
+      forward: forward is String? ? forward : this.forward,
     );
   }
 }

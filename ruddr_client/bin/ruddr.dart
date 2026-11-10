@@ -8,6 +8,8 @@
 //   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
 //   ruddr agent start <role> --name <name> --session <id> [--codex] [--stop]
 //   ruddr agent send <name> <<'MD'
+//   ruddr agent deny <name> <approval> <<'MD'
+//   ruddr agent forward <name> <item> <<'MD'
 //   ruddr agent ls
 //   ruddr agent stop <name>
 //   ruddr worktree add <branch>
@@ -66,6 +68,14 @@ Usage:
       Sends the member the message you pipe in, and prints
       `sent to <name>, chat <id>`. A member names its coordinator
       `coordinator`.
+  $cliName agent deny <name> <approval> <<'MD'
+      Denies your member's Allow? with the reason you pipe in, which it
+      reads: `denied <name>'s <approval>`. One another answer came to first,
+      or that went, prints `<approval> went: <its end>`.
+  $cliName agent forward <name> <item> <<'MD'
+      Puts your member's Allow?, by its id, or its stop, by the id its line
+      gave, in the owner's Needs you, with the note you pipe in, where it
+      calls: `forwarded <name>'s <item>`. Allowing is the owner's alone.
   $cliName agent ls
       Lists your team, one line each: name, role, agent, state, message.
   $cliName agent stop <name>
@@ -235,6 +245,14 @@ Future<int> ruddr(
         stdout.writeln(
           await client.team.send(token, name, await _piped(input)),
         );
+      case _Deny(:final name, :final approval):
+        stdout.writeln(
+          await client.team.deny(token, name, approval, await _piped(input)),
+        );
+      case _Forward(:final name, :final item):
+        stdout.writeln(
+          await client.team.forward(token, name, item, await _piped(input)),
+        );
       case _List():
         final team = await client.team.list(token);
         if (team.isEmpty) stdout.writeln('no members');
@@ -378,6 +396,8 @@ sealed class _Call {
       _BringIn.parse(role, flags),
     ['agent', 'start', final role, ...final flags] => _Start.parse(role, flags),
     ['agent', 'send', final name] => _Send(name),
+    ['agent', 'deny', final name, final approval] => _Deny(name, approval),
+    ['agent', 'forward', final name, final item] => _Forward(name, item),
     ['agent', 'ls'] => const _List(),
     ['agent', 'stop', final name] => _Stop(name),
     ['worktree', 'add', final branch] => _Worktree(branch),
@@ -496,6 +516,20 @@ final class _Send extends _Call {
   const _Send(this.name);
 
   final String name;
+}
+
+final class _Deny extends _Call {
+  const _Deny(this.name, this.approval);
+
+  final String name;
+  final String approval;
+}
+
+final class _Forward extends _Call {
+  const _Forward(this.name, this.item);
+
+  final String name;
+  final String item;
 }
 
 final class _List extends _Call {

@@ -85,6 +85,7 @@ class Approval {
     this.kind = ApprovalKind.hook,
     this.tool,
     this.screen,
+    this.forward,
   });
 
   final String id;
@@ -102,6 +103,23 @@ class Approval {
   /// What the agent's screen shows for Claude's own dialog, which its card
   /// shows.
   final String? screen;
+
+  /// Why a member's Allow? reaches you: its coordinator's note, once the
+  /// coordinator forwarded it, or the server's reason while the coordinator
+  /// isn't running (S55). Null while it waits on the coordinator, and for
+  /// an agent in no team (shell.md, *Needs you is what blocks*).
+  final String? forward;
+
+  /// This Allow? forwarded to you with [note].
+  Approval forwarded(String note) => Approval(
+    id: id,
+    summary: summary,
+    requestedAt: requestedAt,
+    kind: kind,
+    tool: tool,
+    screen: screen,
+    forward: note,
+  );
 }
 
 /// Why an agent stopped (the shell page, failed).
@@ -206,6 +224,7 @@ class Chat {
     this.status,
     this.since,
     this.attention,
+    this.stopForward,
     this.coordinator,
     this.memberName,
     this.members = const [],
@@ -308,6 +327,10 @@ class Chat {
   /// Allow? answers, such as a stop (SPEC §8.3).
   final String? attention;
 
+  /// Why a member's stop reaches you, as [Approval.forward] says for an
+  /// Allow?: its coordinator's note, or the server's reason, while it lasts.
+  final String? stopForward;
+
   /// The chat of its coordinator, when its agent is a member of a team
   /// (SPEC §19): its chat opens in place of the coordinator's, with Back.
   final ChatId? coordinator;
@@ -377,6 +400,20 @@ class Chat {
       !(stop == AgentStop.ownDialog &&
           approvals.any((approval) => approval.kind == ApprovalKind.dialog));
 
+  /// Its Allow?s that reach you, which Needs you lists: a member's goes to
+  /// its coordinator first, and reaches you once it carries a forward
+  /// (shell.md, *Needs you is what blocks*).
+  Iterable<Approval> get approvalsReachingYou =>
+      approvals.where((approval) => reachesYou(approval.forward));
+
+  /// Whether its agent's stop reaches you on its own ([stopNeedsYou]), as
+  /// Needs you lists it: a member's once it carries a forward.
+  bool get stopReachesYou => stopNeedsYou && reachesYou(stopForward);
+
+  /// Whether an Allow? or a stop of its agent's that carries [forward]
+  /// reaches you: any of a chat in no team, and a member's once forwarded.
+  bool reachesYou(String? forward) => coordinator == null || forward != null;
+
   /// When its agent shows quiet unless something new comes first: null while
   /// it isn't working, runs a command or has no activity yet.
   DateTime? get quietFrom => switch (latestAt) {
@@ -395,9 +432,10 @@ class Chat {
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
   /// [running], [command], [stop], [word], [status], [since], its context,
-  /// its compaction, its terminal or its pause says changed: [compactsAt],
-  /// [agentId], [pausedAt] and [compactingSince] take null, as an agent that
-  /// pauses, resumes or ends a compaction has them.
+  /// its compaction, its terminal, its pause or its stop's forward says
+  /// changed: [compactsAt], [agentId], [pausedAt], [compactingSince] and
+  /// [stopForward] take null, as an agent that pauses, resumes or ends a
+  /// compaction has them, and a stop that ends.
   Chat copyWith({
     String? name,
     bool? titled,
@@ -423,6 +461,7 @@ class Chat {
     bool? pausing,
     Object? compactingSince = _same,
     bool? resuming,
+    Object? stopForward = _same,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -447,6 +486,9 @@ class Chat {
     status: status ?? this.status,
     since: since ?? this.since,
     attention: attention,
+    stopForward: identical(stopForward, _same)
+        ? this.stopForward
+        : stopForward as String?,
     coordinator: coordinator,
     memberName: memberName,
     members: members,

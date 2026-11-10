@@ -1255,4 +1255,51 @@ void main() {
       );
     },
   );
+
+  group('Given a coordinator the server launched, with no members,', () {
+    late String token;
+
+    setUpAll(() async {
+      token = await launchedToken();
+    });
+
+    test(
+      'when its agent runs `agent deny implementer a1` with no reason, '
+      'then it prints that the reason is piped in, and exits 1.',
+      () async {
+        final denied = await ruddr([
+          'agent',
+          'deny',
+          'implementer',
+          'a1',
+        ], token: token);
+
+        expect(
+          (denied.stdout, denied.exitCode),
+          (
+            'refused: pipe in the reason: agent deny implementer a1 '
+                '<<\'MD\' … MD\n',
+            1,
+          ),
+        );
+      },
+    );
+
+    test(
+      'when its agent runs `agent forward implementer a1` with a note, '
+      'then it prints that it has no implementer, and exits 1.',
+      () async {
+        final forwarded = await ruddr(
+          ['agent', 'forward', 'implementer', 'a1'],
+          token: token,
+          input: 'Yours to allow.\n',
+        );
+
+        expect(
+          (forwarded.stdout, forwarded.exitCode),
+          ('refused: no implementer in your team\n', 1),
+        );
+      },
+    );
+  });
 }

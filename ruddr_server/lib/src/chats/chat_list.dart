@@ -5,6 +5,7 @@ import 'dart:io';
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../state/state_service.dart';
+import '../team/member_asks.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/pager.dart';
@@ -28,6 +29,7 @@ final class ChatList {
     required this.transcripts,
     this.windows,
     this.state,
+    this.asks,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -40,6 +42,10 @@ final class ChatList {
 
   /// Claude's auto-compact windows, from its settings (§22); none without.
   final ClaudeWindows? windows;
+
+  /// The members' asks (S55), whose forwards a member's Allow?s and stop
+  /// carry; none without it.
+  final MemberAsks? asks;
 
   /// How long Claude's cache stays warm after a turn's end (§22).
   static const cacheLife = Duration(hours: 1);
@@ -89,6 +95,7 @@ final class ChatList {
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<Chat>? _chatChanges;
   StreamSubscription<int>? _headlines;
+  StreamSubscription<int>? _asked;
   var _summarizing = false;
   var _summarizeAgain = false;
   var _closed = false;
@@ -108,6 +115,7 @@ final class ChatList {
     _fleet = agents.watchFleet().listen(_onFleet);
     _chatChanges = agents.chatChanges.listen(_onChat);
     _headlines = state?.headlineChanges.listen(_onHeadline);
+    _asked = asks?.changes.listen(_onAsk);
   }
 
   Future<void> close() async {
@@ -116,6 +124,7 @@ final class ChatList {
     await _fleet?.cancel();
     await _chatChanges?.cancel();
     await _headlines?.cancel();
+    await _asked?.cancel();
     for (final tail in _tails.values.toList()) {
       await tail.close();
     }
@@ -325,7 +334,8 @@ final class ChatList {
         agentId: agent?.id,
         status: agent?.status,
         stopped: agent == null ? _stopWithoutAgent(chat) : _stopOf(chat, agent),
-        pendingApprovals: agent?.pendingApprovals ?? [],
+        pendingApprovals: _forwarded(chatId, agent?.pendingApprovals ?? []),
+        stopForward: asks?.stopForwardOf(chatId),
         compactingSince: _compactingWith(chatId, row.compactingSince, agent),
       ),
       announce: announce,
@@ -337,6 +347,32 @@ final class ChatList {
       _running.remove(chatId);
       _setRunning(chatId, announce: announce);
     }
+  }
+
+  /// [approvals] of chat [chatId], each with its forward (S55).
+  List<ApprovalRequest> _forwarded(
+    int chatId,
+    List<ApprovalRequest> approvals,
+  ) {
+    final asks = this.asks;
+    if (asks == null) return approvals;
+    return [
+      for (final approval in approvals)
+        approval.copyWith(forward: asks.forwardOf(chatId, approval.id)),
+    ];
+  }
+
+  /// Member [chatId]'s forwards as they are now, on its row.
+  void _onAsk(int chatId) {
+    final row = _rows[chatId];
+    if (row == null) return;
+    _update(
+      chatId,
+      row.copyWith(
+        pendingApprovals: _forwarded(chatId, row.pendingApprovals),
+        stopForward: asks?.stopForwardOf(chatId),
+      ),
+    );
   }
 
   void _follow(int chatId) {

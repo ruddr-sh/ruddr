@@ -350,6 +350,45 @@ void main() {
     expect(chat.kind, AgentKind.claude);
   });
 
+  test(
+    "Given Retry fix's row, the push's Allow? carrying its coordinator's note as its forward, "
+    'when the app maps it, '
+    'then the Allow? carries the note.',
+    () {
+      final chat = chatOf(
+        retryFixRow(
+          approvals: [
+            pushRequest(forward: 'The PR is reviewed; the push opens it.'),
+          ],
+        ),
+      );
+
+      expect(
+        chat.approvals.single.forward,
+        'The PR is reviewed; the push opens it.',
+      );
+    },
+  );
+
+  test(
+    "Given Retry fix's row stopped on an error, its stop carrying the server's reason as its forward, "
+    'when the app maps it, '
+    "then the chat's stop carries the reason.",
+    () {
+      final chat = chatOf(
+        retryFixRow(
+          stopped: wire.AgentStop.error,
+          stopForward: "Its coordinator isn't running",
+        ),
+      );
+
+      expect(
+        (chat.stop, chat.stopForward),
+        (AgentStop.error, "Its coordinator isn't running"),
+      );
+    },
+  );
+
   test('Given an Allow? of a kind the app doesn\'t know, '
       'when the app maps it, '
       'then it is the hook\'s.', () {

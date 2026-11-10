@@ -7,6 +7,8 @@ import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/avatar.dart';
+import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
@@ -116,6 +118,7 @@ class AttentionPiece extends StatelessWidget {
                 },
                 chat: chat,
                 approval: approval,
+                forward: approval.forward,
                 at: approval.requestedAt,
                 now: now,
               ),
@@ -136,7 +139,13 @@ class AttentionPiece extends StatelessWidget {
         detail: InfoDetail.code(approval.summary),
         when: stampLabel(approval.requestedAt, now),
       ),
-      Stopped(:final stop, :final screen, :final went, :final at) =>
+      Stopped(
+        :final stop,
+        :final screen,
+        :final forward,
+        :final went,
+        :final at,
+      ) =>
         _CardOrLine(
           card: went
               ? null
@@ -147,6 +156,7 @@ class AttentionPiece extends StatelessWidget {
                     null => null,
                   },
                   chat: chat,
+                  forward: forward,
                   at: at,
                   now: now,
                 ),
@@ -218,7 +228,8 @@ class KindTag extends StatelessWidget {
 }
 
 /// An Allow? the agent's hook waits on (app.css's `.card`): its kind and
-/// tool, what it asks to run, and Allow and Deny.
+/// tool, what it asks to run, why a member's reaches you once forwarded, and
+/// Allow and Deny.
 class _AskCard extends StatelessWidget {
   const _AskCard({
     required this.chat,
@@ -287,9 +298,20 @@ class _AskCard extends StatelessWidget {
                   ),
                 ),
               ),
+              Fold(
+                child: switch (approval.forward) {
+                  final note? => _Forward(
+                    chat: chat,
+                    note: note,
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+                  ),
+                  null => null,
+                },
+              ),
               _CardFoot(
                 chat: chat,
                 approval: approval,
+                forward: approval.forward,
                 at: approval.requestedAt,
                 now: now,
               ),
@@ -302,8 +324,8 @@ class _AskCard extends StatelessWidget {
 }
 
 /// A card for what the agent's screen shows, edged in red (app.css's
-/// `.attn`): Claude's own dialog, with Allow and Deny, or a stop. Open screen
-/// shows the rest.
+/// `.attn`): Claude's own dialog, with Allow and Deny, or a stop, with why a
+/// member's reaches you once forwarded. Open screen shows the rest.
 class _ScreenCard extends StatelessWidget {
   const _ScreenCard({
     required this.title,
@@ -312,6 +334,7 @@ class _ScreenCard extends StatelessWidget {
     required this.at,
     required this.now,
     this.approval,
+    this.forward,
   });
 
   final String title;
@@ -320,6 +343,9 @@ class _ScreenCard extends StatelessWidget {
 
   /// The dialog's Allow?, which Allow and Deny answer.
   final Approval? approval;
+
+  /// Why a member's dialog or stop reaches you, once it does.
+  final String? forward;
 
   final DateTime at;
   final DateTime now;
@@ -397,9 +423,20 @@ class _ScreenCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              Fold(
+                child: switch (forward) {
+                  final note? => _Forward(
+                    chat: chat,
+                    note: note,
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                  ),
+                  null => null,
+                },
+              ),
               _CardFoot(
                 chat: chat,
                 approval: approval,
+                forward: forward,
                 at: at,
                 now: now,
                 screen: true,
@@ -413,13 +450,16 @@ class _ScreenCard extends StatelessWidget {
 }
 
 /// A card's foot (app.css's `.card-f`): Allow and Deny for an Allow?, Open
-/// screen for what the screen shows, and when it came, in Needs you.
+/// screen for what the screen shows, and when it came, and where it waits:
+/// in Needs you, or, for a member's not forwarded yet, with its coordinator
+/// (shell.md, *Needs you is what blocks*).
 class _CardFoot extends ConsumerWidget {
   const _CardFoot({
     required this.chat,
     required this.approval,
     required this.at,
     required this.now,
+    this.forward,
     this.screen = false,
   });
 
@@ -427,6 +467,9 @@ class _CardFoot extends ConsumerWidget {
   final Approval? approval;
   final DateTime at;
   final DateTime now;
+
+  /// Why a member's reaches you, once its coordinator forwarded it.
+  final String? forward;
 
   /// Whether it offers Open screen.
   final bool screen;
@@ -466,6 +509,10 @@ class _CardFoot extends ConsumerWidget {
     }
 
     final answerable = approval != null && !answered;
+    // A member's waits on its coordinator until the coordinator forwards it.
+    final waits = chat.reachesYou(forward)
+        ? 'in Needs you'
+        : 'with its coordinator';
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       child: Row(
@@ -500,8 +547,81 @@ class _CardFoot extends ConsumerWidget {
             ),
           const Spacer(),
           Text(
-            '${stampLabel(at, now)} · in Needs you',
+            '${stampLabel(at, now)} · $waits',
             style: TextStyle(fontSize: 11, height: 1, color: palette.ink3),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Why a member's Allow? or stop reaches you, on its card in the member's
+/// own chat: its coordinator's note, or the server's reason, in full, led by
+/// the coordinator's face, as its messages' lines lead (shell.md, *Needs you
+/// is what blocks*).
+class _Forward extends ConsumerWidget {
+  const _Forward({
+    required this.chat,
+    required this.note,
+    required this.padding,
+  });
+
+  /// The member's chat.
+  final Chat chat;
+
+  final String note;
+  final EdgeInsets padding;
+
+  /// Its words' size and line height: the card's, as what it asks to run.
+  static const _size = 13.0;
+  static const _height = 1.4;
+
+  /// The coordinator's face, as a message's line has it.
+  static const _face = 14.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final face = ref.watch(
+      chatsProvider.select(
+        (chats) => switch (chats.value
+            ?.where((each) => each.id == chat.coordinator)
+            .firstOrNull) {
+          final coordinator? => (coordinator.avatarSeed, coordinator.palette),
+          null => null,
+        },
+      ),
+    );
+    return Padding(
+      padding: padding,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (face case (final seed, final colours)) ...[
+            Padding(
+              // On its first line's middle.
+              padding: const EdgeInsets.only(
+                top: (_size * _height - _face) / 2,
+              ),
+              child: Avatar(
+                seed: seed,
+                colors: AvatarPalettes.of(colours),
+                size: _face,
+                ring: palette.surface,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              note,
+              style: TextStyle(
+                fontSize: _size,
+                height: _height,
+                color: palette.ink2,
+              ),
+            ),
           ),
         ],
       ),

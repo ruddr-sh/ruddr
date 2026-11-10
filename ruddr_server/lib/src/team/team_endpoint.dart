@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../services.dart';
 import '../transcripts/team_calls.dart';
+import 'member_answers.dart';
 
 /// The agents' CLI, `ruddr agent` and `ruddr worktree` (SPEC §20): each
 /// call carries the calling agent's token, from its RUDDR_TOKEN, and acts
@@ -69,6 +70,28 @@ class TeamEndpoint extends Endpoint {
     String name,
     String text,
   ) async => sentLine(name, await RuddrServices.team.send(token, name, text));
+
+  /// `ruddr agent deny`: denies the caller's member [name]'s Allow?
+  /// [approvalId] with [reason] (S55). Returns the CLI's line
+  /// ([MemberAnswers.deny]).
+  Future<String> deny(
+    Session session,
+    String token,
+    String name,
+    String approvalId,
+    String reason,
+  ) => RuddrServices.memberAnswers.deny(token, name, approvalId, reason);
+
+  /// `ruddr agent forward`: puts the caller's member [name]'s Allow? or
+  /// stop [item] in Needs you with [note] (S55). Returns the CLI's line
+  /// ([MemberAnswers.forward]).
+  Future<String> forward(
+    Session session,
+    String token,
+    String name,
+    String item,
+    String note,
+  ) => RuddrServices.memberAnswers.forward(token, name, item, note);
 
   /// The caller's team, and what each is doing.
   Future<List<TeamMemberView>> list(Session session, String token) =>

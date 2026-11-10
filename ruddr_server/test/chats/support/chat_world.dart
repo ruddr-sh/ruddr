@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/team/member_asks.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
@@ -33,7 +34,9 @@ final class ChatWorld {
     this.team,
     this._withSession,
   ) : streams = ChatStreams(agents: agents, transcripts: transcripts),
-      list = ChatList(agents: agents, transcripts: transcripts);
+      asks = MemberAsks(withSession: _withSession, agents: agents) {
+    list = ChatList(agents: agents, transcripts: transcripts, asks: asks);
+  }
 
   /// Starts the services on a new fake core; [home] is the server's home,
   /// which a leading `~` in a launch's folder names, [roles] the roles a
@@ -100,6 +103,7 @@ final class ChatWorld {
     transcripts.start();
     await projects?.start();
     await agents.start();
+    await world.asks.start();
     world.list.start();
     addTearDown(world.close);
     await until(() => gateway.connected);
@@ -114,7 +118,10 @@ final class ChatWorld {
   /// The agents' team, as the agents' CLI drives it (SPEC §20).
   final TeamService team;
   final ChatStreams streams;
-  final ChatList list;
+  late final ChatList list;
+
+  /// The members' asks (S55), which the rail's rows carry the forwards of.
+  final MemberAsks asks;
   final WithSession _withSession;
 
   var _closed = false;
@@ -133,6 +140,7 @@ final class ChatWorld {
     if (_closed) return;
     _closed = true;
     await list.close();
+    await asks.close();
     await transcripts.close();
     await agents.close();
   }

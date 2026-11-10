@@ -22,6 +22,9 @@ fields:
   status: AgentStatusView?
   stopped: AgentStop?
   pendingApprovals: List<ApprovalRequest>
+  ### A member's stop as you have it (S55), as ApprovalRequest.forward is:
+  ### its coordinator's note, or the server's reason; null otherwise.
+  stopForward: String?
   ### Its latest message, yours or the agent's.
   latestMessage: String?
   latestMessageAt: DateTime?

@@ -72,8 +72,9 @@ final shownChatProvider = Provider.family<ChatId?, DecisionShows>((ref, shows) {
 });
 
 /// The items that wait for you now, as Needs you and Not blocking list
-/// them: each Allow?, each stop, and each decision or check, with a reply on
-/// it, waiting or not blocking. Null until the chats and the decisions are
+/// them: each Allow? and each stop that reaches you, a member's once its
+/// coordinator forwarded it, and each decision or check, with a reply on it,
+/// waiting or not blocking. Null until the chats and the decisions are
 /// first read, so that nothing reads as answered before then.
 final waitingItemsProvider = Provider<Set<CallItem>?>((ref) {
   final chats = ref.watch(chatsProvider).value;
@@ -81,9 +82,9 @@ final waitingItemsProvider = Provider<Set<CallItem>?>((ref) {
   if (chats == null || decisions == null) return null;
   return {
     for (final chat in chats) ...[
-      for (final approval in chat.approvals)
+      for (final approval in chat.approvalsReachingYou)
         CallItem(CallType.approval, chat.id, approval: approval.id),
-      if (chat.stopNeedsYou) CallItem(CallType.stopped, chat.id),
+      if (chat.stopReachesYou) CallItem(CallType.stopped, chat.id),
     ],
     for (final decision in decisions)
       if (decision.open) ...[
