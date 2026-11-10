@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart';
@@ -10,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/motion.dart';
 import '../support/system.dart';
 
 /// The avatar on the row whose first line reads [line].
@@ -32,6 +36,70 @@ double beamTopOf(WidgetTester tester, String line) {
         find.descendant(of: avatar, matching: find.byType(CustomPaint)).first,
       )
       .dy;
+}
+
+/// The avatar on the row whose first line reads [line].
+Finder rowAvatar(String line) => find.descendant(
+  of: find.ancestor(of: find.text(line), matching: find.byType(ChatRow)),
+  matching: find.byType(Avatar),
+);
+
+/// How high the beam of [avatar] stands above where a still one rests.
+double riseOf(WidgetTester tester, Finder avatar) {
+  final rise = tester.widget<Transform>(
+    find.descendant(of: avatar, matching: find.byType(Transform)),
+  );
+  return -rise.transform.getTranslation().y;
+}
+
+/// A beam's face as its avatar draws it: how far it looks aside of its own
+/// place, in the beam's units, right above 0; how far it tilts past its own
+/// turn, in degrees, clockwise above 0; and how tall its eyes are drawn.
+typedef Face = ({double look, double tilt, double eyes});
+
+/// The face on [avatar], as its painter draws it now.
+Face faceOf(WidgetTester tester, Finder avatar) {
+  final widget = tester.widget<Avatar>(avatar);
+  final beam = Beam(widget.seed, widget.colors);
+  final painter = find
+      .descendant(of: avatar, matching: find.byType(CustomPaint))
+      .first;
+  final canvas = TestRecordingCanvas();
+  tester
+      .widget<CustomPaint>(painter)
+      .painter!
+      .paint(canvas, tester.getSize(painter));
+  // The face is drawn after the body: its place, then its turn, then its
+  // eyes.
+  final face = canvas.invocations
+      .map((call) => call.invocation)
+      .skipWhile((call) => call.memberName != #drawRRect);
+  List<Object?> first(Symbol call) =>
+      face.firstWhere((each) => each.memberName == call).positionalArguments;
+  final place = first(#translate).first! as double;
+  final turn = first(#rotate).single! as double;
+  final eye = first(#drawOval).first! as Rect;
+  return (
+    look: place - beam.fx,
+    tilt: (turn - beam.turn * math.pi / 180) * 180 / math.pi,
+    eyes: eye.height,
+  );
+}
+
+/// The faces [avatar] draws, frame by frame, from now until [time] has
+/// passed.
+Future<List<Face>> facesOver(
+  WidgetTester tester,
+  Finder avatar,
+  Duration time,
+) async {
+  const frame = Duration(milliseconds: 16);
+  final faces = [faceOf(tester, avatar)];
+  for (var passed = Duration.zero; passed < time; passed += frame) {
+    await tester.pump(frame);
+    faces.add(faceOf(tester, avatar));
+  }
+  return faces;
 }
 
 /// Design pages' agent at work with nothing running, [silent] after its
@@ -128,9 +196,11 @@ void main() {
     final avatarHeight = avatarOf(tester, 'Design pages · herdr').size;
 
     await tester.pump(const Duration(seconds: 10));
+    // Over more than a whole beat, as it starts at a point of it.
     final tops = <double>[];
-    for (var i = 0; i < 4; i++) {
+    for (var passed = Duration.zero; passed <= Motion.full.bob * 2;) {
       await tester.pump(const Duration(milliseconds: 500));
+      passed += const Duration(milliseconds: 500);
       tops.add(beamTopOf(tester, 'Design pages · herdr'));
     }
     final changes = [
@@ -143,6 +213,161 @@ void main() {
       tops,
       everyElement(inInclusiveRange(row.top, row.bottom - avatarHeight)),
     );
+  });
+
+  group('Given Design pages and Search at work,', () {
+    late List<Chat> chats;
+
+    setUp(() {
+      chats = [
+        ChatState.designPages,
+        ChatState.search.copyWith(state: AgentState.working),
+      ];
+    });
+
+    testWidgets('when the app starts, '
+        'then Design pages\' face looks left and Search\'s right, '
+        'as their seeds set.', (tester) async {
+      await pumpApp(tester, backend: FakeBackend(chats: chats));
+
+      expect(
+        faceOf(tester, rowAvatar('Design pages · herdr')).look,
+        lessThan(0),
+      );
+      expect(faceOf(tester, rowAvatar('Search · Larch')).look, greaterThan(0));
+    });
+
+    testWidgets('when the app starts, '
+        'then their avatars stand at different heights of their rise.', (
+      tester,
+    ) async {
+      await pumpApp(tester, backend: FakeBackend(chats: chats));
+
+      expect(
+        riseOf(tester, rowAvatar('Design pages · herdr')),
+        isNot(riseOf(tester, rowAvatar('Search · Larch'))),
+      );
+    });
+  });
+
+  group('Given Design pages at work,', () {
+    testWidgets('when its chat opens a while after the app started, '
+        'then its avatars in the chat stand where its row\'s does.', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+      );
+      await tester.pump(Motion.full.bob);
+
+      openChat(tester, ChatState.designPages.id);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      final row = rowAvatar('Design pages · herdr');
+      final inChat = find.descendant(
+        of: find.byType(ChatArea),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Avatar && widget.seed == ChatState.designPages.seed,
+        ),
+      );
+      final rowPoint = (face: faceOf(tester, row), rise: riseOf(tester, row));
+      final chatPoints = [
+        for (var i = 0; i < inChat.evaluate().length; i++)
+          (
+            face: faceOf(tester, inChat.at(i)),
+            rise: riseOf(tester, inChat.at(i)),
+          ),
+      ];
+
+      expect(chatPoints, isNotEmpty);
+      expect(chatPoints, everyElement(rowPoint));
+    });
+
+    testWidgets('when a round of its glance passes, '
+        'then its face looks both right and left.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+      );
+
+      final faces = await facesOver(
+        tester,
+        rowAvatar('Design pages · herdr'),
+        Motion.full.look,
+      );
+
+      expect(faces.any((face) => face.look > 0), isTrue);
+      expect(faces.any((face) => face.look < 0), isTrue);
+    });
+
+    testWidgets('when a round of its glance passes, '
+        'then its face tilts toward where it looks.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+      );
+
+      final faces = await facesOver(
+        tester,
+        rowAvatar('Design pages · herdr'),
+        Motion.full.look,
+      );
+      final right = faces.reduce((a, b) => b.look > a.look ? b : a);
+      final left = faces.reduce((a, b) => b.look < a.look ? b : a);
+
+      expect(right.tilt, greaterThan(0));
+      expect(left.tilt, lessThan(0));
+    });
+
+    testWidgets('when a round of its glance passes, '
+        'then it blinks once.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+      );
+
+      final faces = await facesOver(
+        tester,
+        rowAvatar('Design pages · herdr'),
+        Motion.full.look,
+      );
+      final open = faces.map((face) => face.eyes).reduce(math.max);
+      final closings = [
+        for (var i = 0; i < faces.length; i++)
+          if (faces[i].eyes < open && (i == 0 || faces[i - 1].eyes == open)) i,
+      ];
+
+      expect(closings, hasLength(1));
+    });
+
+    testWidgets('when a round of its glance passes, '
+        'then it blinks looking ahead, just before it looks right.', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+      );
+
+      final faces = await facesOver(
+        tester,
+        rowAvatar('Design pages · herdr'),
+        Motion.full.look,
+      );
+      final open = faces.map((face) => face.eyes).reduce(math.max);
+      final blink = faces.skipWhile((face) => face.eyes == open);
+      final shut = blink.takeWhile((face) => face.eyes < open);
+      final next = blink
+          .skipWhile((face) => face.eyes < open)
+          .where((face) => face.look != 0)
+          .firstOrNull;
+
+      expect(shut, isNotEmpty);
+      expect(shut.map((face) => face.look), everyElement(0));
+      expect(next?.look, greaterThan(0));
+    });
   });
 
   testWidgets('Given agents that don\'t work, '

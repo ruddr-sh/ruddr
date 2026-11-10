@@ -88,6 +88,7 @@ class Beam {
     if (ty < 5) ty += size / 9;
     final body = pick(n);
     return Beam._(
+      hash: n,
       ground: pick(n + 13),
       body: body,
       face: _faceOn(body),
@@ -106,6 +107,7 @@ class Beam {
   }
 
   const Beam._({
+    required int hash,
     required this.ground,
     required this.body,
     required this.face,
@@ -120,10 +122,13 @@ class Beam {
     required this.turn,
     required this.fx,
     required this.fy,
-  });
+  }) : _n = hash;
 
   /// The side of the box a beam is drawn in.
   static const size = 36;
+
+  /// Its seed's hash, which places its parts.
+  final int _n;
 
   final Color ground;
   final Color body;
@@ -145,9 +150,27 @@ class Beam {
   final double fx;
   final double fy;
 
+  /// How far its seed moves a working avatar's [loop] on from the clock every
+  /// avatar shares, from 0 to 1, so a list rarely moves in step and an agent
+  /// keeps its beat each time the app opens (avatars.md, *Its own time*): the
+  /// Avatar motion page's `phase`, from the beam's own hash, which is the
+  /// same on every run, as Dart's `String.hashCode` isn't. The page takes it
+  /// in the loops' common round, 42 s, which each loop's length divides.
+  double startOf(Duration loop) {
+    final length = loop.inMilliseconds;
+    return _n * 7919 % length / length;
+  }
+
   /// Paints this beam into its 36 by 36 box at the canvas' origin, its face
-  /// moved [look] to the side.
-  void paint(Canvas canvas, {double look = 0}) {
+  /// moved [look] to the side and tilted [tilt] degrees more than its own
+  /// turn, its eyes [shut] from 0, open, to 1, closed to 12% of their height
+  /// about their middle (avatars.md).
+  void paint(
+    Canvas canvas, {
+    double look = 0,
+    double tilt = 0,
+    double shut = 0,
+  }) {
     const box = Rect.fromLTWH(0, 0, 36, 36);
     canvas.drawRect(box, Paint()..color = ground);
 
@@ -163,7 +186,7 @@ class Beam {
 
     canvas.save();
     canvas.translate(look + fx, fy);
-    _rotateAboutCentre(canvas, turn);
+    _rotateAboutCentre(canvas, turn + tilt);
     final lips = 19 + mouth;
     if (open) {
       canvas.drawPath(
@@ -191,8 +214,10 @@ class Beam {
       );
     }
     final eyes = Paint()..color = face;
-    canvas.drawOval(Rect.fromLTWH(14 - eye, 14, 1.5, 2), eyes);
-    canvas.drawOval(Rect.fromLTWH(20 + eye, 14, 1.5, 2), eyes);
+    final height = 2 * (1 - .88 * shut);
+    final top = 15 - height / 2;
+    canvas.drawOval(Rect.fromLTWH(14 - eye, top, 1.5, height), eyes);
+    canvas.drawOval(Rect.fromLTWH(20 + eye, top, 1.5, height), eyes);
     canvas.restore();
   }
 

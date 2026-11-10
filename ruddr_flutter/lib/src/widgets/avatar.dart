@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
@@ -17,7 +18,8 @@ enum AvatarMark {
 }
 
 /// An agent's avatar: its beam in its project's colours. A working agent's
-/// rises and falls slowly and glances aside now and then, a quiet one fades
+/// rises and falls slowly, blinks, and glances aside now and then, tilting
+/// toward its look, each on its own time (avatars.md); a quiet one fades
 /// behind a dashed ring, and a dot marks one that needs you or stopped.
 class Avatar extends StatefulWidget {
   const Avatar({
@@ -96,12 +98,19 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
   bool get _moves =>
       widget.working && !widget.quiet && Motion.of(context).bob > Duration.zero;
 
-  /// Starts the loops while it moves, and stops them at rest otherwise.
+  /// Runs the loops while it moves, each where the clock every avatar shares
+  /// and its seed set it, and stops them at rest otherwise. The beat runs up
+  /// and back down in one round.
   void _move() {
     final motion = Motion.of(context);
     if (_moves) {
-      if (!_bob.isAnimating) _bob.repeat(reverse: true, period: motion.bob);
-      if (!_look.isAnimating) _look.repeat(period: motion.look);
+      if (!_bob.isAnimating) {
+        final beat = motion.bob * 2;
+        _bob.animateWith(_Loop(beat, _beam.startOf(beat)));
+      }
+      if (!_look.isAnimating) {
+        _look.animateWith(_Loop(motion.look, _beam.startOf(motion.look)));
+      }
     } else {
       _bob.value = 0;
       _look.value = 0;
@@ -143,6 +152,13 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
   /// Whether it is as small as a team's avatars, whose dot is smaller.
   bool get _small => widget.size <= 16;
 
+  /// How far it has risen now, from 0 to 1: up over its beat's first half and
+  /// back down over its second, on the loops' curve.
+  double _rise() {
+    final t = _bob.value;
+    return Motion.loopCurve.transform(t < .5 ? 2 * t : 2 - 2 * t);
+  }
+
   /// The avatar on [ground], with its [mark] and its loops.
   Widget _marked(Color ground, Color? mark, bool moves) {
     final palette = Palette.of(context);
@@ -169,16 +185,7 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
             animation: _bob,
             // It rises 2 px from half a pixel low, and comes back as slowly.
             builder: (context, beam) => Transform.translate(
-              offset: Offset(
-                0,
-                moves
-                    ? lerpDouble(
-                        .5,
-                        -1.5,
-                        Motion.loopCurve.transform(_bob.value),
-                      )!
-                    : 0,
-              ),
+              offset: Offset(0, moves ? lerpDouble(.5, -1.5, _rise())! : 0),
               child: beam,
             ),
             child: AnimatedOpacity(
@@ -197,6 +204,7 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
                   painter: _AvatarPainter(
                     beam: _beam,
                     look: _look,
+                    round: Motion.of(context).look,
                     moves: moves,
                     quiet: widget.quiet,
                     ink: palette.ink3,
@@ -229,17 +237,51 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
   }
 }
 
+/// A working avatar's loop of [period], from 0 to 1 and over again: where the
+/// frames' clock, which every avatar shares, stands in it, moved on by
+/// [start], its seed's point (avatars.md, *Its own time*). Two avatars of one
+/// seed stand at the same point whenever each was drawn, as the page runs
+/// them all on one clock, and the clock starts with the app.
+class _Loop extends Simulation {
+  _Loop(this.period, this.start);
+
+  final Duration period;
+  final double start;
+
+  @override
+  double x(double time) {
+    final scheduler = SchedulerBinding.instance;
+    // Between frames there is no frame's time, and the next frame's tick
+    // sets the loop before anything paints.
+    if (scheduler.schedulerPhase == SchedulerPhase.idle) return start;
+    final now = scheduler.currentFrameTimeStamp.inMicroseconds;
+    return (now / period.inMicroseconds + start) % 1;
+  }
+
+  @override
+  double dx(double time) =>
+      Duration.microsecondsPerSecond / period.inMicroseconds;
+
+  @override
+  bool isDone(double time) => false;
+}
+
 class _AvatarPainter extends CustomPainter {
   _AvatarPainter({
     required this.beam,
     required this.look,
+    required this.round,
     required this.moves,
     required this.quiet,
     required this.ink,
   }) : super(repaint: look);
 
   final Beam beam;
+
+  /// Where it is in its glance's [round], from 0 to 1, which its blink and
+  /// its tilt ride too.
   final Animation<double> look;
+  final Duration round;
   final bool moves;
   final bool quiet;
   final Color ink;
@@ -257,7 +299,13 @@ class _AvatarPainter extends CustomPainter {
     canvas.clipPath(Path()..addOval(circle));
     canvas.translate(circle.left, circle.top);
     canvas.scale(side / Beam.size);
-    beam.paint(canvas, look: moves ? _glance(look.value) : 0);
+    final glance = moves ? _glance(look.value) : 0.0;
+    beam.paint(
+      canvas,
+      look: glance * _reach,
+      tilt: glance * _tilt,
+      shut: moves ? _shut(look.value * round.inMilliseconds) : 0,
+    );
     canvas.restore();
     if (quiet) {
       canvas.restore();
@@ -265,18 +313,41 @@ class _AvatarPainter extends CustomPainter {
     }
   }
 
-  /// Where the face looks at [t] of a round: ahead, then right, then left,
-  /// and back, holding each (app.css's `av-look`), in the beam's units.
+  /// How far the face looks aside at the glance's height, in the beam's 36
+  /// units, so it scales with the avatar (avatars.md, P1).
+  static const _reach = 2.5;
+
+  /// How far the face tilts toward its look at the glance's height, in
+  /// degrees, clockwise as it looks right (avatars.md, P3).
+  static const _tilt = 6.0;
+
+  /// Where the face looks at [t] of a round, from −1, left, to 1, right:
+  /// ahead, then right, then left, and back, holding each (avatars.md, *How
+  /// it behaves*).
   static double _glance(double t) {
     double ease(double from, double to, double a, double b) =>
         lerpDouble(a, b, Motion.loopCurve.transform((t - from) / (to - from)))!;
     return switch (t) {
       < .22 => 0,
-      < .30 => ease(.22, .30, 0, 1.2),
-      < .52 => 1.2,
-      < .60 => ease(.52, .60, 1.2, -1.2),
-      < .82 => -1.2,
-      _ => ease(.82, 1, -1.2, 0),
+      < .30 => ease(.22, .30, 0, 1),
+      < .52 => 1,
+      < .60 => ease(.52, .60, 1, -1),
+      < .82 => -1,
+      _ => ease(.82, 1, -1, 0),
+    };
+  }
+
+  /// How far the eyes are shut [ms] into the round, from 0 to 1: once a
+  /// round, from 1.15 s, just before the glance right begins at 1.32 s, they
+  /// close over 60 ms, stay shut 20 ms and open over 70 ms (avatars.md, P2),
+  /// evenly, as the Avatar motion page's script has it.
+  static double _shut(double ms) {
+    final into = ms - 1150;
+    return switch (into) {
+      < 0 || >= 150 => 0,
+      < 60 => into / 60,
+      < 80 => 1,
+      _ => 1 - (into - 80) / 70,
     };
   }
 
@@ -305,6 +376,7 @@ class _AvatarPainter extends CustomPainter {
   @override
   bool shouldRepaint(_AvatarPainter old) =>
       old.beam != beam ||
+      old.round != round ||
       old.moves != moves ||
       old.quiet != quiet ||
       old.ink != ink;
