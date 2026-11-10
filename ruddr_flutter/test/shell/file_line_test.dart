@@ -366,7 +366,7 @@ void main() {
         id: 'status',
         at: DateTime(2026, 11, 6, 14, 12),
         name: 'Bash',
-        summary: 'git -C /home/you/code/herdr status',
+        summary: "Show herdr's working tree status",
       ),
       callOn(
         'Read',
@@ -389,12 +389,12 @@ void main() {
       'then the line keeps the call whole, as no file.', (tester) async {
     await openThread(tester, FileState.designPages.id, [
       asked,
-      callOn('Bash', 'git -C /home/you/code/herdr status'),
+      callOn('Bash', "Show herdr's working tree status"),
     ], chats: FileState.chats);
 
     expect(wordsOf(tester, 'Bash'), [
       'Bash',
-      'git -C /home/you/code/herdr status',
+      "Show herdr's working tree status",
     ]);
   });
 }

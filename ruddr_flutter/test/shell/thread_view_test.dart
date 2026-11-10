@@ -775,9 +775,9 @@ void main() {
 
       await showChat(tester, ChatState.search.id);
 
-      expect(inThread('cmdr agent send reviewer'), findsOneWidget);
-      expect(inThread('cmdr agent ls'), findsNothing);
-      expect(inThread('cmdr agent start reviewer'), findsNothing);
+      expect(inThread('Ask the reviewer to compare A and B'), findsOneWidget);
+      expect(inThread("List the team's agents"), findsNothing);
+      expect(inThread('Start a reviewer'), findsNothing);
     });
 
     testWidgets('when the chat opens, '
@@ -808,13 +808,13 @@ void main() {
       );
       await showChat(tester, ChatState.search.id);
 
-      await tester.tap(inThread('cmdr agent send reviewer'));
+      await tester.tap(inThread('Ask the reviewer to compare A and B'));
       await tester.pump();
       final moving = tester.hasRunningAnimations;
       await tester.pump(midMotion);
-      final shown = shownOf(tester, 'cmdr agent start reviewer');
+      final shown = shownOf(tester, 'Start a reviewer');
       await settle(tester);
-      final full = shownOf(tester, 'cmdr agent start reviewer');
+      final full = shownOf(tester, 'Start a reviewer');
 
       expect(moving, isTrue);
       expect(shown, inExclusiveRange(0, full));
@@ -832,19 +832,19 @@ void main() {
       );
       await showChat(tester, ChatState.search.id);
 
-      await tester.tap(inThread('cmdr agent send reviewer'));
+      await tester.tap(inThread('Ask the reviewer to compare A and B'));
       await tester.pump();
       final moved = await settle(tester);
 
       expect(moved, lessThanOrEqualTo(motionLimit));
-      expect(inThread('cmdr agent ls'), findsNothing);
-      for (final command in [
-        'cmdr agent start prototyper --worktree search-empty-state',
-        'cmdr agent send prototyper',
-        'cmdr agent start reviewer',
-        'cmdr agent send reviewer',
+      expect(inThread("List the team's agents"), findsNothing);
+      for (final call in [
+        'Start a prototyper in its own worktree',
+        'Brief the prototyper on the empty state',
+        'Start a reviewer',
+        'Ask the reviewer to compare A and B',
       ]) {
-        expect(inThread(command), findsOneWidget);
+        expect(inThread(call), findsOneWidget);
       }
       expect(find.byTooltip('Show the rest'), findsOneWidget);
     });
@@ -860,7 +860,7 @@ void main() {
       );
       await showChat(tester, ChatState.search.id);
 
-      await tester.tap(inThread('cmdr agent send reviewer'));
+      await tester.tap(inThread('Ask the reviewer to compare A and B'));
       await tester.pump();
       await settle(tester);
 
@@ -868,11 +868,7 @@ void main() {
         tester.getRect(find.byTooltip('Show the rest')).bottom,
         lessThan(
           tester
-              .getRect(
-                inThread(
-                  'cmdr agent start prototyper --worktree search-empty-state',
-                ),
-              )
+              .getRect(inThread('Start a prototyper in its own worktree'))
               .top,
         ),
       );
@@ -890,7 +886,7 @@ void main() {
         ),
       );
       await showChat(tester, ChatState.search.id);
-      await tester.tap(inThread('cmdr agent send reviewer'));
+      await tester.tap(inThread('Ask the reviewer to compare A and B'));
       await tester.pump();
       await settle(tester);
 
@@ -898,7 +894,7 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      expect(inThread('cmdr agent ls'), findsOneWidget);
+      expect(inThread("List the team's agents"), findsOneWidget);
       expect(find.byTooltip('Show the rest'), findsNothing);
     });
 
@@ -912,16 +908,16 @@ void main() {
         ),
       );
       await showChat(tester, ChatState.search.id);
-      await tester.tap(inThread('cmdr agent send reviewer'));
+      await tester.tap(inThread('Ask the reviewer to compare A and B'));
       await tester.pump();
       await settle(tester);
-      final full = shownOf(tester, 'cmdr agent start reviewer');
+      final full = shownOf(tester, 'Start a reviewer');
 
-      await tester.tap(inThread('cmdr agent send prototyper'));
+      await tester.tap(inThread('Brief the prototyper on the empty state'));
       await tester.pump();
       final moving = tester.hasRunningAnimations;
       await tester.pump(midMotion);
-      final shown = shownOf(tester, 'cmdr agent start reviewer');
+      final shown = shownOf(tester, 'Start a reviewer');
 
       expect(moving, isTrue);
       expect(shown, inExclusiveRange(0, full));
@@ -939,17 +935,17 @@ void main() {
         ),
       );
       await showChat(tester, ChatState.search.id);
-      await tester.tap(inThread('cmdr agent send reviewer'));
+      await tester.tap(inThread('Ask the reviewer to compare A and B'));
       await tester.pump();
       await settle(tester);
 
-      await tester.tap(inThread('cmdr agent send prototyper'));
+      await tester.tap(inThread('Brief the prototyper on the empty state'));
       await tester.pump();
       final moved = await settle(tester);
 
       expect(moved, lessThanOrEqualTo(motionLimit));
-      expect(inThread('cmdr agent send prototyper'), findsNothing);
-      expect(inThread('cmdr agent send reviewer'), findsOneWidget);
+      expect(inThread('Brief the prototyper on the empty state'), findsNothing);
+      expect(inThread('Ask the reviewer to compare A and B'), findsOneWidget);
       expect(findGlyph(Glyphs.chevronRight), findsOneWidget);
     });
   });
@@ -1933,11 +1929,11 @@ void main() {
       );
       await showChat(tester, ChatState.search.id);
 
-      await tester.tap(inThread('cmdr agent send reviewer'));
+      await tester.tap(inThread('Ask the reviewer to compare A and B'));
       await tester.pump();
 
       expect(tester.hasRunningAnimations, isFalse);
-      expect(inThread('cmdr agent start reviewer'), findsOneWidget);
+      expect(inThread('Start a reviewer'), findsOneWidget);
     });
   });
 

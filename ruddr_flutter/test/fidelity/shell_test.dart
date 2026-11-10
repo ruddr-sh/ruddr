@@ -108,7 +108,7 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
     // The page draws the run open.
-    await tester.tap(find.text('cmdr agent send reviewer'));
+    await tester.tap(find.text('Ask the reviewer to compare A and B'));
     await tester.pump();
     await tester.pump(motionLimit);
     await tester.pump();
@@ -144,7 +144,7 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
     // The page draws the run open.
-    await tester.tap(find.text('cmdr agent send reviewer'));
+    await tester.tap(find.text('Ask the reviewer to compare A and B'));
     await tester.pump();
     await tester.pump(motionLimit);
     await tester.pump();

@@ -68,7 +68,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(ThreadView),
-        matching: find.text('cmdr agent send reviewer'),
+        matching: find.text('Ask the reviewer to compare A and B'),
       ),
     );
     await tester.pump();
@@ -100,7 +100,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(ThreadView),
-        matching: find.text('cmdr agent send reviewer'),
+        matching: find.text('Ask the reviewer to compare A and B'),
       ),
     );
     await tester.pump();

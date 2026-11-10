@@ -596,16 +596,36 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     _ => null,
   };
 
+  /// The tools whose call's summary is a command, a path or a URL, which its
+  /// line sets as code (chat.md, *A line's words in Geist*): Claude's Glob,
+  /// a path's pattern, and WebFetch, a URL; and Codex's commands, while it
+  /// calls them and once they've run, and its patches. A file's tools draw
+  /// a file's line ([fileTools]). Every other tool's summary is words, set
+  /// in the line's own: Bash's, its description, which Claude gives it; a
+  /// search's query; a task's description; a to-do.
+  static const _codeTools = {
+    'Glob',
+    'WebFetch',
+    'command',
+    'exec',
+    'exec_command',
+    'shell',
+    'apply_patch',
+  };
+
   /// What [item]'s line says after what happened: a file's name and its
-  /// folder, from the chat's [folder], or the call's code, or the start of
-  /// a thinking's words.
+  /// folder, from the chat's [folder], or the call's code or words, or the
+  /// start of a thinking's words.
   static InfoDetail? _detailOf(ThreadItem item, String? folder) {
     if (_fileOf(item) case final path?) {
       final (:name, folder: shown) = filePlaceOf(path, chatFolder: folder);
       return InfoDetail.file(name, folder: shown);
     }
     return switch (item) {
-      ToolCall(summary: final summary?) => InfoDetail.code(summary),
+      ToolCall(:final name, summary: final summary?) =>
+        _codeTools.contains(name)
+            ? InfoDetail.code(summary)
+            : InfoDetail.plain(summary),
       Thinking(:final text) when text.trim().isNotEmpty => InfoDetail.quote(
         text.trim().split('\n').first,
       ),

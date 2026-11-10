@@ -417,7 +417,7 @@ void main() {
     final full = tester.getSize(foldOf(message)).height;
     final foot = tester.getRect(message).bottom;
 
-    await tester.tap(queue.inThread('cmdr agent send reviewer'));
+    await tester.tap(queue.inThread('Ask the reviewer to compare A and B'));
     await tester.pump();
     await tester.pump(midMotion);
     final during = message.evaluate().isEmpty ? null : tester.getRect(message);

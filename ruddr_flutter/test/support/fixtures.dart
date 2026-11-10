@@ -199,7 +199,8 @@ abstract final class ChatState {
 
   /// Search's thread as the page draws it, as far as this round backs it:
   /// the coordinator's members start and hear from it through the agents'
-  /// CLI (SPEC §20), whose calls stand where step 2 draws their lines.
+  /// CLI (SPEC §20), whose calls stand where step 2 draws their lines. Each
+  /// says what Claude's adapter sends of a Bash call: its description.
   static final searchThread = <ThreadItem>[
     YourMessage(
       id: 'search-1',
@@ -210,31 +211,31 @@ abstract final class ChatState {
       id: 'search-2',
       at: DateTime(2026, 11, 6, 14, 11),
       name: 'Bash',
-      summary: 'cmdr agent ls',
+      summary: "List the team's agents",
     ),
     ToolCall(
       id: 'search-3',
       at: DateTime(2026, 11, 6, 14, 12),
       name: 'Bash',
-      summary: 'cmdr agent start prototyper --worktree search-empty-state',
+      summary: 'Start a prototyper in its own worktree',
     ),
     ToolCall(
       id: 'search-4',
       at: DateTime(2026, 11, 6, 14, 12),
       name: 'Bash',
-      summary: 'cmdr agent send prototyper',
+      summary: 'Brief the prototyper on the empty state',
     ),
     ToolCall(
       id: 'search-5',
       at: DateTime(2026, 11, 6, 14, 13),
       name: 'Bash',
-      summary: 'cmdr agent start reviewer',
+      summary: 'Start a reviewer',
     ),
     ToolCall(
       id: 'search-6',
       at: DateTime(2026, 11, 6, 14, 13),
       name: 'Bash',
-      summary: 'cmdr agent send reviewer',
+      summary: 'Ask the reviewer to compare A and B',
     ),
     AgentMessage(
       id: 'search-7',

@@ -45,7 +45,7 @@ Future<void> pumpSearch(WidgetTester tester) async {
   );
   await tester.pump(motionLimit);
   await tester.pump();
-  await tester.tap(inThread('cmdr agent send reviewer'));
+  await tester.tap(inThread('Ask the reviewer to compare A and B'));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();

@@ -577,14 +577,14 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(inThread('cmdr agent start reviewer'), findsOneWidget);
+      expect(inThread('Start a reviewer'), findsOneWidget);
       expect(rest, findsOneWidget);
     });
 
     testWidgets('when you open its run and tap 8 px above its ⋯, '
         'then the run shows all its lines.', (tester) async {
       await pumpSearch(tester);
-      await tester.tap(inThread('cmdr agent send reviewer'));
+      await tester.tap(inThread('Ask the reviewer to compare A and B'));
       await tester.pump();
       await tester.pump(motionLimit);
 
@@ -592,7 +592,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(inThread('cmdr agent ls'), findsOneWidget);
+      expect(inThread("List the team's agents"), findsOneWidget);
     });
 
     testWidgets('when you open its run and tap the run 3 px under its ⋯, '
@@ -600,7 +600,7 @@ void main() {
       tester,
     ) async {
       await pumpSearch(tester);
-      await tester.tap(inThread('cmdr agent send reviewer'));
+      await tester.tap(inThread('Ask the reviewer to compare A and B'));
       await tester.pump();
       await tester.pump(motionLimit);
 
@@ -610,8 +610,8 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(inThread('cmdr agent ls'), findsOneWidget);
-      expect(inThread('cmdr agent start reviewer'), findsOneWidget);
+      expect(inThread("List the team's agents"), findsOneWidget);
+      expect(inThread('Start a reviewer'), findsOneWidget);
     });
   });
 
