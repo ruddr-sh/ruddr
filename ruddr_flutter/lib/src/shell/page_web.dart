@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -331,7 +331,7 @@ class WebPageWeb implements PageWeb {
   final Backend backend;
 
   Future<HttpServer>? _server;
-  Future<WebViewEnvironment?>? _environment;
+  Future<PlatformWebViewEnvironment?>? _environment;
 
   /// One render at a time, as each takes its own renderer.
   Future<void> _rendering = Future.value();
@@ -395,9 +395,9 @@ class WebPageWeb implements PageWeb {
 
   /// WebView2's environment, its data in the app's own folder; none away
   /// from Windows.
-  Future<WebViewEnvironment?> environment() =>
+  Future<PlatformWebViewEnvironment?> environment() =>
       _environment ??= Platform.isWindows
-      ? WebViewEnvironment.create(
+      ? PlatformWebViewEnvironment.static().create(
           settings: WebViewEnvironmentSettings(
             userDataFolder: [
               Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path,
@@ -420,21 +420,24 @@ class WebPageWeb implements PageWeb {
 
   Future<List<RenderedElement>> _render(Uri url) async {
     final ready = Completer<void>();
-    final headless = HeadlessInAppWebView(
-      webViewEnvironment: await environment(),
-      initialSize: const Size(1280, 800),
-      initialUrlRequest: URLRequest(url: WebUri.uri(url)),
-      initialUserScripts: UnmodifiableListView([
-        UserScript(
-          source: pageScript,
-          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-        ),
-      ]),
-      onWebViewCreated: (controller) => controller.addJavaScriptHandler(
-        handlerName: 'ruddrReady',
-        callback: (_) {
-          if (!ready.isCompleted) ready.complete();
-        },
+    final headless = PlatformHeadlessInAppWebView(
+      PlatformHeadlessInAppWebViewCreationParams(
+        webViewEnvironment: await environment(),
+        initialSize: const Size(1280, 800),
+        initialUrlRequest: URLRequest(url: WebUri.uri(url)),
+        initialUserScripts: UnmodifiableListView([
+          UserScript(
+            source: pageScript,
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+          ),
+        ]),
+        onWebViewCreated: (controller) =>
+            (controller as PlatformInAppWebViewController).addJavaScriptHandler(
+              handlerName: 'ruddrReady',
+              callback: (_) {
+                if (!ready.isCompleted) ready.complete();
+              },
+            ),
       ),
     );
     try {
@@ -486,39 +489,33 @@ ContentType contentTypeOf(String path) {
 class _WebSurface implements PageSurface {
   _WebSurface(this._environment);
 
-  final Future<WebViewEnvironment?> _environment;
+  final Future<PlatformWebViewEnvironment?> _environment;
   final _events = StreamController<PageEvent>.broadcast();
-  final _controller = Completer<InAppWebViewController>();
+  final _controller = Completer<PlatformInAppWebViewController>();
   Completer<void>? _ready;
 
   @override
   Stream<PageEvent> get events => _events.stream;
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<WebViewEnvironment?>(
-    future: _environment,
-    builder: (context, environment) {
-      if (environment.connectionState != ConnectionState.done) {
-        return const SizedBox.expand();
-      }
-      return InAppWebView(
-        webViewEnvironment: environment.data,
-        initialUserScripts: UnmodifiableListView([
-          UserScript(
-            source: pageScript,
-            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-          ),
-        ]),
-        initialSettings: InAppWebViewSettings(isInspectable: kDebugMode),
-        onWebViewCreated: (controller) {
-          _listen(controller);
-          if (!_controller.isCompleted) _controller.complete(controller);
+  Widget build(BuildContext context) =>
+      FutureBuilder<PlatformWebViewEnvironment?>(
+        future: _environment,
+        builder: (context, environment) {
+          if (environment.connectionState != ConnectionState.done) {
+            return const SizedBox.expand();
+          }
+          return _WebView(
+            environment: environment.data,
+            onCreated: (controller) {
+              _listen(controller);
+              if (!_controller.isCompleted) _controller.complete(controller);
+            },
+          );
         },
       );
-    },
-  );
 
-  void _listen(InAppWebViewController controller) {
+  void _listen(PlatformInAppWebViewController controller) {
     Map<String, dynamic> first(List<dynamic> args) =>
         args.isNotEmpty && args.first is Map
         ? Map<String, dynamic>.from(args.first as Map)
@@ -670,4 +667,42 @@ class _WebSurface implements PageSurface {
 
   @override
   void dispose() => unawaited(_events.close());
+}
+
+/// WebView2 in the window, its script in the page's world, made once for
+/// as long as it shows and disposed with it.
+class _WebView extends StatefulWidget {
+  const _WebView({required this.environment, required this.onCreated});
+
+  final PlatformWebViewEnvironment? environment;
+  final void Function(PlatformInAppWebViewController controller) onCreated;
+
+  @override
+  State<_WebView> createState() => _WebViewState();
+}
+
+class _WebViewState extends State<_WebView> {
+  late final PlatformInAppWebViewWidget _view = PlatformInAppWebViewWidget(
+    PlatformInAppWebViewWidgetCreationParams(
+      webViewEnvironment: widget.environment,
+      initialUserScripts: UnmodifiableListView([
+        UserScript(
+          source: pageScript,
+          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        ),
+      ]),
+      initialSettings: InAppWebViewSettings(isInspectable: kDebugMode),
+      onWebViewCreated: (controller) =>
+          widget.onCreated(controller as PlatformInAppWebViewController),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => _view.build(context);
+
+  @override
+  void dispose() {
+    _view.dispose();
+    super.dispose();
+  }
 }
