@@ -5,7 +5,7 @@
 // Usage: node page-shot.mjs <page.html> <out.png> [--hash d-chat] [--el '#dk'] [--size 1600x1000]
 //          [--dark] [--hide '.pin,.note'] [--scale 1] [--eval '<js run before the shot>']
 //
-// The page's folder is served over http on a free port, since snap Chromium can't read the
+// The folder above the page's is served over http on a free port, since snap Chromium can't read the
 // host's /tmp, with the `[hidden]` rule the artifact host would add. The profile lives under ~ and is removed in every case. --scale sets the CSS
 // variable --k on the element's parent, which the pages use to fit a drawing to the column.
 import { spawn } from 'node:child_process';
@@ -32,7 +32,8 @@ const scale = opt('--scale', '');
 const extra = opt('--eval', '');
 const hash = opt('--hash', '');
 
-const root = path.dirname(path.resolve(page));
+// The folder above the page's, so a page's styles from a sibling folder, such as ../shell/app.css, load.
+const root = path.dirname(path.dirname(path.resolve(page)));
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
   const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
@@ -44,7 +45,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const url = `http://127.0.0.1:${server.address().port}/${path.basename(page)}${hash ? '#' + hash : ''}`;
+const url = `http://127.0.0.1:${server.address().port}/${path.basename(path.dirname(path.resolve(page)))}/${path.basename(page)}${hash ? '#' + hash : ''}`;
 
 const profile = fs.mkdtempSync(path.join(os.homedir(), 'page-shot-'));
 const chrome = spawn(process.env.CHROME_PATH ?? 'chromium', [
