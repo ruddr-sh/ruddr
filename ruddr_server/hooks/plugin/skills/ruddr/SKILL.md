@@ -1,6 +1,6 @@
 ---
 name: ruddr
-description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to open, patch, settle or link a decision or a check; or when a `<ruddr-watch>` message arrives.
+description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to open, patch, settle or link a decision or a check; to keep your chat's state or answer a question on it; or when a `<ruddr-watch>` message arrives.
 ---
 
 # Work through Ruddr
@@ -105,5 +105,26 @@ On their answer, settle it:
 - `ruddr decision show <id> [--version <n>]` prints its state, then a version's Markdown, the
   latest without `--version`.
 - `ruddr decision list --open` lists your project's open decisions: id, state and question.
-- `ruddr decision find <text>` prints the ids of your project's decisions whose latest version
-  holds the text, the newest first.
+- `ruddr decision find <text>` prints the ids of your project's decisions that hold the text, the
+  newest first: in the latest version's question, context or options, or in the thread's notes,
+  answers and replies. A code, as `p8`, gives every topic's.
+
+## Your chat's state
+
+The owner follows your chat's state, under its header in Ruddr, rather than your turns: a
+headline and a few blocks, each a title over a timeline of lines. Keep it as your work moves.
+
+- `ruddr state set now <<'MD'` sets the headline, the first line you pipe in.
+- `ruddr state set <id> [--title '<title>'] [--who <name>…] <<'MD'` adds a line to block `<id>`:
+  the first line you pipe in is its new line, the rest that line's detail. An id is lowercase
+  letters, digits and `-`, such as `s24`; a block's first write names its title, and a later
+  `--title` renames it. `--who` names the members on it, replacing those before; with no names
+  it clears them. Prints `s24 · v5`.
+- `ruddr state drop <id> '<last line>'` drops a block with its last line: it shows under Done
+  today, and goes the next morning. Prints `s24 · dropped`.
+- `ruddr state show` prints your state back, each block with its latest line and its detail.
+
+The owner can ask about a block. Each question comes to you once, as a line of a `<ruddr-watch>`
+message: `s24 question q1 · “…”`. Answer it under its block, never in your chat:
+`ruddr state reply <id> <question> <<'MD'` answers it with the Markdown you pipe in, and prints
+`s24 · q2`. A dropped block takes answers until it goes.

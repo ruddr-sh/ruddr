@@ -1042,6 +1042,8 @@ final class AgentService {
       session: session,
       instructions: chat.roleBody,
       token: token,
+      // The quiet skill for the agent you talk to, never a member.
+      quiet: chat.coordinatorChatId == null,
     );
     // The first task goes in once the agent is ready, not in argv (§8.3),
     // kept on disk until then (§6).
@@ -1404,6 +1406,7 @@ final class AgentService {
       // Its role's body as it was first launched with it (§19).
       instructions: chat.roleBody,
       token: token,
+      quiet: chat.coordinatorChatId == null,
     );
     final HcTerminal terminal;
     try {
@@ -2444,6 +2447,7 @@ final class AgentService {
       session: session,
       instructions: chat.roleBody,
       token: token,
+      quiet: chat.coordinatorChatId == null,
     );
     _log('resuming chat $chatId\'s session $session');
     final HcTerminal terminal;

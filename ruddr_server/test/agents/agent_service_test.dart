@@ -75,6 +75,8 @@ void main() {
                 '$hooks/claude-settings.json',
                 '--plugin-dir',
                 '$hooks/plugin',
+                '--plugin-dir',
+                '$hooks/quiet',
                 '--model',
                 'haiku',
               ],

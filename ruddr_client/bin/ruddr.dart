@@ -1,8 +1,9 @@
-// The agents' CLI (SPEC §20): an agent the app started runs its team and
-// its decisions with it. Each call prints one short line, or one per member
-// for `agent ls`, one per decision for `decision list`, one per note or
-// answer for `decision watch`, and a version for `decision show`, and exits
-// 0; a refused one prints why and exits 1.
+// The agents' CLI (SPEC §20): an agent the app started runs its team, its
+// decisions and its chat's state with it. Each call prints one short line,
+// or one per member for `agent ls`, one per decision for `decision list`,
+// one per note or answer for `decision watch`, a version for
+// `decision show` and the state for `state show`, and exits 0; a refused
+// one prints why and exits 1.
 //
 //   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
 //   ruddr agent send <name> <<'MD'
@@ -21,11 +22,6 @@
 //   ruddr decision link <id> <sha…>
 //   ruddr decision watch
 //   ruddr decision reply <id> <note> <<'MD'
-//
-// It also takes the state's calls (quiet.md, The CLI), which the usage and
-// the agents' skill teach once the app shows the state, with the quiet
-// skill, in one launch (SPEC §8.6):
-//
 //   ruddr state set now <<'MD'
 //   ruddr state set <id> [--title <title>] [--who <name>…] <<'MD'
 //   ruddr state drop <id> '<last line>'
@@ -118,6 +114,24 @@ Usage:
   $cliName decision reply <id> <note> <<'MD'
       Answers your note or answer <note>, as n1, in the decision's thread
       with the Markdown you pipe in. Prints the reply's id.
+  $cliName state set now <<'MD'
+      Sets your chat's headline, the first line you pipe in.
+  $cliName state set <id> [--title <title>] [--who <name>…] <<'MD'
+      Adds a line to your chat's block <id>, lowercase letters, digits and
+      -: the first line you pipe in is its new line, the rest its detail. A
+      block's first write names its title; --who names the members on it,
+      replacing those before, none clearing them. Prints `<id> · v<n>`.
+  $cliName state drop <id> '<last line>'
+      Drops the block with its last line, under Done today until the next
+      morning. Prints `<id> · dropped`.
+  $cliName state show
+      Prints your chat's state back, each block's latest line with its
+      detail.
+  $cliName state reply <id> <question> <<'MD'
+      Answers the owner's question <question>, as q1, on block <id> with
+      the Markdown you pipe in, under the block. Prints `<id> · q<n>`. Each
+      question is typed into your chat once, as `<id> question q1 · “…”`,
+      a line of a `<ruddr-watch>` message.
 Only an agent the app started can call: it carries RUDDR_TOKEN. The server
 is RUDDR_SERVER, else http://localhost:8740/.''';
 

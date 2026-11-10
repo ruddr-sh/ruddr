@@ -11,7 +11,10 @@ final class LaunchRecipe {
 
   /// The recipe for [kind] in chat [chatId], with the hook scripts in
   /// [hooksDirectory] (an absolute path), and Claude's plugin, which
-  /// teaches the agents' CLI (§20), in its `plugin`; its [model], [effort] and
+  /// teaches the agents' CLI (§20), in its `plugin`, with, for the agent
+  /// you talk to in a chat, its own and never a member's ([quiet]), the
+  /// quiet skill's, in its `quiet` (quiet.md, Every chat's own agent runs
+  /// quiet); its [model], [effort] and
   /// [permissionMode] (Claude's `--permission-mode`, Codex's approval
   /// policy), and the [session] it resumes (§8.5): a Claude session id or a
   /// Codex thread id, the [instructions] it gets as its own (§19), a role's
@@ -33,6 +36,7 @@ final class LaunchRecipe {
     String? session,
     String? instructions,
     String? token,
+    bool quiet = false,
   }) {
     final program = switch (kind) {
       AgentKind.claude => [
@@ -41,6 +45,7 @@ final class LaunchRecipe {
         '$hooksDirectory/claude-settings.json',
         '--plugin-dir',
         '$hooksDirectory/plugin',
+        if (quiet) ...['--plugin-dir', '$hooksDirectory/quiet'],
         if (model != null) ...['--model', model],
         if (effort != null) ...['--effort', effort],
         if (permissionMode != null) ...['--permission-mode', permissionMode],
@@ -83,8 +88,10 @@ final class LaunchRecipe {
   /// an agent something its launch didn't, a variable, a flag, a settings
   /// file, a hook or a skill. A live agent launched under an older one is
   /// relaunched under this one at its next idle moment. 1 is the token's
-  /// (§20), 2 Claude's plugin with the CLI's skill.
-  static const version = 2;
+  /// (§20), 2 Claude's plugin with the CLI's skill, 3 the state's calls in
+  /// that skill with their allow rule, and the quiet skill for a chat's own
+  /// agent (quiet.md).
+  static const version = 3;
 
   /// The label that carries the version an agent was launched under.
   static const versionLabel = 'ruddr.launch';

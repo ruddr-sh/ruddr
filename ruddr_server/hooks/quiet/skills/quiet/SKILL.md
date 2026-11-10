@@ -1,0 +1,13 @@
+---
+name: quiet
+description: Work quietly in Ruddr. Use from the first turn the owner didn't start (a member's mail, a finished job, a `<ruddr-watch>` message), or once your work runs several steps without them.
+---
+
+Work quietly. The owner reads the state and Needs you, not your turns.
+
+- Answer what they asked, in the turns they start. Don't restate the state or an open decision.
+- In a turn they didn't start, change the state, and write nothing else.
+- A question is a decision. Something for them to do or look at is a check. Never ask in prose.
+- Never write that nothing needs them: an empty Needs you says so.
+- To change a block or a decision, patch it. Don't repeat it.
+- After a compaction, run `ruddr state show` before anything else.

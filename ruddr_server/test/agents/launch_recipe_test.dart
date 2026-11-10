@@ -61,9 +61,33 @@ void main() {
   });
 
   test(
-    'Given launch 2, '
+    'Given Claude for chat 12, the agent you talk to in it, with the hooks in /srv/ruddr/hooks, '
+    'when its recipe is built, '
+    'then argv loads the quiet skill\'s plugin right after the CLI\'s.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.claude,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        quiet: true,
+      );
+
+      expect(recipe.argv.skip(3), [
+        'claude',
+        '--settings',
+        '/srv/ruddr/hooks/claude-settings.json',
+        '--plugin-dir',
+        '/srv/ruddr/hooks/plugin',
+        '--plugin-dir',
+        '/srv/ruddr/hooks/quiet',
+      ]);
+    },
+  );
+
+  test(
+    'Given launch 3, '
     'when its recipes are built for Claude and Codex with all they take, '
-    'then their variables, flags, Claude\'s settings file and its plugin\'s files are launch 2\'s, '
+    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 3\'s, '
     'so a change to them bumps the version.',
     () {
       LaunchRecipe recipeOf(AgentKind kind) => LaunchRecipe.forAgent(
@@ -76,6 +100,7 @@ void main() {
         session: 's',
         instructions: 'i',
         token: 't',
+        quiet: true,
       );
       final claude = recipeOf(AgentKind.claude);
       final codex = recipeOf(AgentKind.codex);
@@ -98,12 +123,15 @@ void main() {
           hashOf('hooks/claude-settings.json'),
           hashOf('hooks/plugin/.claude-plugin/plugin.json'),
           hashOf('hooks/plugin/skills/ruddr/SKILL.md'),
+          hashOf('hooks/quiet/.claude-plugin/plugin.json'),
+          hashOf('hooks/quiet/skills/quiet/SKILL.md'),
         ],
         [
-          2,
+          3,
           ['RUDDR_AGENT', 'RUDDR_HOOKS', 'RUDDR_TOKEN'],
           [
             '--settings',
+            '--plugin-dir',
             '--plugin-dir',
             '--model',
             '--effort',
@@ -122,9 +150,11 @@ void main() {
             '-c',
             'developer_instructions',
           ],
-          '4fdc3c40b12955736f73c17d18678d3779df27b54c9c2716a071716aea7f1ce5',
-          'ab1f19326a3046f2ca2bacd29ba5e2cbe383fd04b1a93d740bf02151a61472a0',
-          'bbecb1a030252ed55fbb8498b83bbe9ad9738964d7205a55d18d13b55f0ec2f4',
+          'de305e092ad38400ea5178c67ccc4afab7e161b5096482ef232edd2341c52053',
+          'e4346694bfd641dd3482bb50994d72bc6cc05acecef3c4374655813897c6c1d7',
+          '38fe6745d38c117abb9b7b4b9525d1a6cd67c17688602d54d7e304cb9b55949c',
+          'd4e074bd37cd0a2f9a6fcdb00d3accb33722fe02150bf93ed97d4c02cebc0ba5',
+          'd0bda12551f8a17511ad5755c6a269b85cc3207f239f89414f7d746e11af4e87',
         ],
       );
     },

@@ -1,0 +1,4 @@
+{
+  "name": "ruddr-quiet",
+  "description": "Ruddr's quiet skill for the agent you talk to in each chat: the owner reads its state and Needs you, not its turns."
+}

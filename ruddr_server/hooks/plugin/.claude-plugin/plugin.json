@@ -1,4 +1,4 @@
 {
   "name": "ruddr",
-  "description": "Ruddr's skill for the agents it runs: their team and their decisions, through the ruddr command."
+  "description": "Ruddr's skill for the agents it runs: their team, their decisions and their chat's state, through the ruddr command."
 }

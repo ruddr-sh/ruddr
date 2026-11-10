@@ -77,6 +77,8 @@ void main() {
                 '${Directory.current.path}/hooks/claude-settings.json',
                 '--plugin-dir',
                 '${Directory.current.path}/hooks/plugin',
+                '--plugin-dir',
+                '${Directory.current.path}/hooks/quiet',
                 '--model',
                 'haiku',
               ]);

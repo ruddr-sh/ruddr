@@ -727,7 +727,7 @@ void main() {
           test(
             'then its agent comes back with --model opus --effort max on its session.',
             () {
-              expect(world.runsOf(stopped.id!).single.sublist(8), [
+              expect(world.runsOf(stopped.id!).single.sublist(10), [
                 '--model',
                 'opus',
                 '--effort',
