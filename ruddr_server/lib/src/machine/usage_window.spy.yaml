@@ -1,0 +1,14 @@
+### One of a vendor's usage windows (SPEC §23), as last read: Claude's from
+### its status line, Codex's from its rollouts. Past its reset it reads 0%
+### used, with no reset, until a newer reading.
+class: UsageWindow
+fields:
+  vendor: AgentKind?
+  kind: UsageWindowKind?
+  ### A model's own window's name, as Fable.
+  name: String?
+  ### How much of it is used, in percent.
+  usedPercent: double?
+  resetsAt: DateTime?
+  ### When it was read.
+  readAt: DateTime?

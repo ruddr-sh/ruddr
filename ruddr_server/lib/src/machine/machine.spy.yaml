@@ -1,0 +1,27 @@
+### The machine's figures and each vendor's remaining (SPEC §23; shell.md,
+### The status bar, RAM as really used, Only the main disk), as
+### `machine.watch` sends them. A figure no source gave is null: Windows'
+### without the PowerShell loop, WSL's without /proc/meminfo.
+class: Machine
+fields:
+  ### When Windows' figures were last read.
+  at: DateTime?
+  ### Windows' CPU in use, in percent, as Task Manager shows it.
+  cpu: double?
+  ### Windows' RAM, in bytes.
+  ramTotal: int?
+  ### RAM really used: Windows' figure less what WSL's VM holds beyond
+  ### WSL's own use, in bytes.
+  ramUsed: int?
+  ### Windows' own figure, in use with all of WSL's VM, in bytes.
+  windowsRamUsed: int?
+  ### What WSL's VM holds of Windows' RAM, in bytes.
+  wslHolds: int?
+  ### What WSL itself uses, its cache aside, in bytes.
+  wslUses: int?
+  ### C:'s size, in bytes.
+  diskTotal: int?
+  ### C:'s free space, in bytes.
+  diskFree: int?
+  ### Each vendor's windows, as last read.
+  remaining: List<UsageWindow>?

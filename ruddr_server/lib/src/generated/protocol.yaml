@@ -42,6 +42,8 @@ decisions:
   - note:
   - answer:
   - seen:
+machine:
+  - watch:
 notes:
   - list:
   - save:

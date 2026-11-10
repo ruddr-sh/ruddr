@@ -23,6 +23,10 @@
       }
     ]
   },
+  "statusLine": {
+    "type": "command",
+    "command": "\"${RUDDR_HOOKS:-$COMMAND_HOOKS}\"/statusline.sh"
+  },
   "permissions": {
     "allow": [
       "Bash(ruddr agent:*)",

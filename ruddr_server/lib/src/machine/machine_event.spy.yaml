@@ -1,0 +1,6 @@
+### The machine's stream's one envelope (SPEC §12.1; machine.watch): the
+### whole Machine as it is now, first, then at each change.
+class: MachineEvent
+fields:
+  kind: MachineEventKind
+  machine: Machine?

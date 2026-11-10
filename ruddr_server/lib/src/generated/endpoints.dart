@@ -23,6 +23,7 @@ import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
+import '../machine/machine_endpoint.dart' as _ir192hjv;
 import '../projects/notes_endpoint.dart' as _ihmy47b3;
 import '../projects/projects_endpoint.dart' as _ip2j6v1h;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
@@ -61,6 +62,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'decisions',
+          null,
+        ),
+      'machine': _ir192hjv.MachineEndpoint()
+        ..initialize(
+          server,
+          'machine',
           null,
         ),
       'notes': _ihmy47b3.NotesEndpoint()
@@ -1107,6 +1114,26 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['decisionId'],
                 params['version'],
+              ),
+        ),
+      },
+    );
+    connectors['machine'] = _is.EndpointConnector(
+      name: 'machine',
+      endpoint: endpoints['machine']!,
+      methodConnectors: {
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['machine'] as _ir192hjv.MachineEndpoint).watch(
+                session,
               ),
         ),
       },

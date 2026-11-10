@@ -42,6 +42,8 @@ import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
     as _i5ci4m4n;
 import 'package:ruddr_server/src/generated/decisions/decision_view_event.dart'
     as _iab9k7nl;
+import 'package:ruddr_server/src/generated/machine/machine_event.dart'
+    as _i5943jan;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/projects/project_view.dart'
@@ -198,6 +200,8 @@ class TestEndpoints {
 
   late final _DecisionsEndpoint decisions;
 
+  late final _MachineEndpoint machine;
+
   late final _NotesEndpoint notes;
 
   late final _ProjectsEndpoint projects;
@@ -233,6 +237,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     decisions = _DecisionsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    machine = _MachineEndpoint(
       endpoints,
       serializationManager,
     );
@@ -1666,6 +1674,49 @@ class _DecisionsEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+}
+
+class _MachineEndpoint {
+  _MachineEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Stream<_i5943jan.MachineEvent> watch(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i5943jan.MachineEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'machine',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'machine',
+              methodName: 'watch',
+              arguments: {},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 }
 

@@ -8,7 +8,8 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   the file holds no absolute paths and no global Claude setting changes. It
   also lets the agent call the agents' CLI, `ruddr agent …`,
   `ruddr worktree …`, `ruddr decision …` and `ruddr state …` (SPEC §20),
-  without asking you each time.
+  without asking you each time, and sets its status line,
+  `statusline.sh`.
 - `plugin/` is the agents' plugin, which every Claude launch loads with
   `--plugin-dir`, for that session only. Its one skill,
   `plugin/skills/ruddr/SKILL.md`, teaches the agents' CLI (SPEC §20): the team,
@@ -34,6 +35,14 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   server's `ruddr.reply.<id>`, then sets `ruddr.ack.<id>` to the answer it
   took and clears both. After 3500 s (`RUDDR_APPROVAL_TIMEOUT`) it acks
   `expired` and gives no decision, so Claude shows its own dialog.
+- `statusline.sh`, Claude's status line, which the settings set (SPEC §23):
+  in an agent the server launched, it labels its terminal `ruddr.limits`
+  with the input's usage windows, `{at, five_hour, seven_day,
+  model_scoped}`, at most once a minute (a stamp per terminal in
+  `XDG_RUNTIME_DIR`), and runs your own status line with the same input,
+  the one Claude would pick (the project's local settings', the
+  project's, then yours), so the TUI looks as before. The server takes the
+  newest label among its Claude terminals for the machine's Remaining.
 - Codex reads hooks from `~/.codex/hooks.json` only:
   `dart run bin/install_codex_hooks.dart` adds the `SessionStart` entry there.
   Run it only with the owner's OK. The entry runs `on-session-start.sh` from

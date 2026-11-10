@@ -1,0 +1,10 @@
+### Which window a vendor reports: the five hours, the week, or a model's
+### own weekly one.
+enum: UsageWindowKind
+serialized: byName
+default: unknown
+values:
+  - fiveHours
+  - week
+  - model
+  - unknown

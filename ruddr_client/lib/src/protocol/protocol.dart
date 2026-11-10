@@ -69,6 +69,11 @@ import 'decisions/decision_view_event.dart' as _i3fmutsc;
 import 'decisions/decision_view_event_kind.dart' as _iouhbuty;
 import 'decisions/matched_in.dart' as _iraho4mw;
 import 'decisions/titled_option.dart' as _iwvx0u37;
+import 'machine/machine.dart' as _ihja130y;
+import 'machine/machine_event.dart' as _ii4j2dhl;
+import 'machine/machine_event_kind.dart' as _icbqejlz;
+import 'machine/usage_window.dart' as _i8oxjd3o;
+import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_view.dart' as _ihroa95k;
 import 'projects/project.dart' as _il77500d;
@@ -138,6 +143,11 @@ export 'decisions/decision_view_event.dart';
 export 'decisions/decision_view_event_kind.dart';
 export 'decisions/matched_in.dart';
 export 'decisions/titled_option.dart';
+export 'machine/machine.dart';
+export 'machine/machine_event.dart';
+export 'machine/machine_event_kind.dart';
+export 'machine/usage_window.dart';
+export 'machine/usage_window_kind.dart';
 export 'projects/note.dart';
 export 'projects/note_view.dart';
 export 'projects/project.dart';
@@ -222,6 +232,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iouhbuty.DecisionViewEventKind>,
           _isc.getType<_iraho4mw.MatchedIn>,
           _isc.getType<_iwvx0u37.TitledOption>,
+          _isc.getType<_ihja130y.Machine>,
+          _isc.getType<_ii4j2dhl.MachineEvent>,
+          _isc.getType<_icbqejlz.MachineEventKind>,
+          _isc.getType<_i8oxjd3o.UsageWindow>,
+          _isc.getType<_ipmz32v8.UsageWindowKind>,
           _isc.getType<_iiahb00e.Note>,
           _isc.getType<_ihroa95k.NoteView>,
           _isc.getType<_il77500d.Project>,
@@ -291,6 +306,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iouhbuty.DecisionViewEventKind?>,
           _isc.getType<_iraho4mw.MatchedIn?>,
           _isc.getType<_iwvx0u37.TitledOption?>,
+          _isc.getType<_ihja130y.Machine?>,
+          _isc.getType<_ii4j2dhl.MachineEvent?>,
+          _isc.getType<_icbqejlz.MachineEventKind?>,
+          _isc.getType<_i8oxjd3o.UsageWindow?>,
+          _isc.getType<_ipmz32v8.UsageWindowKind?>,
           _isc.getType<_iiahb00e.Note?>,
           _isc.getType<_ihroa95k.NoteView?>,
           _isc.getType<_il77500d.Project?>,
@@ -336,6 +356,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i2g96knl.DecisionCommit>?>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>?>,
+          _isc.getType<List<_i8oxjd3o.UsageWindow>>,
+          _isc.getType<List<_i8oxjd3o.UsageWindow>?>,
           _isc.getType<List<_ikcg568c.StateMember>>,
           _isc.getType<List<_ia1gwqkw.StateLine>>,
           _isc.getType<List<_idev2tsj.StateEntry>>,
@@ -399,6 +421,11 @@ class Protocol extends _isc.SerializationManager
           'DecisionViewEventKind',
           'MatchedIn',
           'TitledOption',
+          'Machine',
+          'MachineEvent',
+          'MachineEventKind',
+          'UsageWindow',
+          'UsageWindowKind',
           'Note',
           'NoteView',
           'Project',
@@ -588,6 +615,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iwvx0u37.TitledOption) {
       return _iwvx0u37.TitledOption.fromJson(data) as T;
+    }
+    if (t == _ihja130y.Machine) {
+      return _ihja130y.Machine.fromJson(data) as T;
+    }
+    if (t == _ii4j2dhl.MachineEvent) {
+      return _ii4j2dhl.MachineEvent.fromJson(data) as T;
+    }
+    if (t == _icbqejlz.MachineEventKind) {
+      return _icbqejlz.MachineEventKind.fromJson(data) as T;
+    }
+    if (t == _i8oxjd3o.UsageWindow) {
+      return _i8oxjd3o.UsageWindow.fromJson(data) as T;
+    }
+    if (t == _ipmz32v8.UsageWindowKind) {
+      return _ipmz32v8.UsageWindowKind.fromJson(data) as T;
     }
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
@@ -822,6 +864,23 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iwvx0u37.TitledOption?>()) {
       return (data != null ? _iwvx0u37.TitledOption.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_ihja130y.Machine?>()) {
+      return (data != null ? _ihja130y.Machine.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ii4j2dhl.MachineEvent?>()) {
+      return (data != null ? _ii4j2dhl.MachineEvent.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_icbqejlz.MachineEventKind?>()) {
+      return (data != null ? _icbqejlz.MachineEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i8oxjd3o.UsageWindow?>()) {
+      return (data != null ? _i8oxjd3o.UsageWindow.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ipmz32v8.UsageWindowKind?>()) {
+      return (data != null ? _ipmz32v8.UsageWindowKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_iiahb00e.Note?>()) {
       return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
     }
@@ -1050,6 +1109,20 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i8oxjd3o.UsageWindow>) {
+      return (data as List)
+              .map((e) => deserialize<_i8oxjd3o.UsageWindow>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i8oxjd3o.UsageWindow>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i8oxjd3o.UsageWindow>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ikcg568c.StateMember>) {
       return (data as List)
               .map((e) => deserialize<_ikcg568c.StateMember>(e))
@@ -1179,6 +1252,11 @@ class Protocol extends _isc.SerializationManager
       _iouhbuty.DecisionViewEventKind => 'DecisionViewEventKind',
       _iraho4mw.MatchedIn => 'MatchedIn',
       _iwvx0u37.TitledOption => 'TitledOption',
+      _ihja130y.Machine => 'Machine',
+      _ii4j2dhl.MachineEvent => 'MachineEvent',
+      _icbqejlz.MachineEventKind => 'MachineEventKind',
+      _i8oxjd3o.UsageWindow => 'UsageWindow',
+      _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _iiahb00e.Note => 'Note',
       _ihroa95k.NoteView => 'NoteView',
       _il77500d.Project => 'Project',
@@ -1309,6 +1387,16 @@ class Protocol extends _isc.SerializationManager
         return 'MatchedIn';
       case _iwvx0u37.TitledOption():
         return 'TitledOption';
+      case _ihja130y.Machine():
+        return 'Machine';
+      case _ii4j2dhl.MachineEvent():
+        return 'MachineEvent';
+      case _icbqejlz.MachineEventKind():
+        return 'MachineEventKind';
+      case _i8oxjd3o.UsageWindow():
+        return 'UsageWindow';
+      case _ipmz32v8.UsageWindowKind():
+        return 'UsageWindowKind';
       case _iiahb00e.Note():
         return 'Note';
       case _ihroa95k.NoteView():
@@ -1503,6 +1591,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'TitledOption') {
       return deserialize<_iwvx0u37.TitledOption>(data['data']);
+    }
+    if (dataClassName == 'Machine') {
+      return deserialize<_ihja130y.Machine>(data['data']);
+    }
+    if (dataClassName == 'MachineEvent') {
+      return deserialize<_ii4j2dhl.MachineEvent>(data['data']);
+    }
+    if (dataClassName == 'MachineEventKind') {
+      return deserialize<_icbqejlz.MachineEventKind>(data['data']);
+    }
+    if (dataClassName == 'UsageWindow') {
+      return deserialize<_i8oxjd3o.UsageWindow>(data['data']);
+    }
+    if (dataClassName == 'UsageWindowKind') {
+      return deserialize<_ipmz32v8.UsageWindowKind>(data['data']);
     }
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);

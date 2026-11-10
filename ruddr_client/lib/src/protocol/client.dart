@@ -39,6 +39,8 @@ import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
     as _i3skqhub;
 import 'package:ruddr_client/src/protocol/decisions/decision_view_event.dart'
     as _i7bwk0gq;
+import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
+    as _i29enhan;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
@@ -667,6 +669,29 @@ class EndpointDecisions extends _isc.EndpointRef {
   );
 }
 
+/// The machine and each vendor's remaining (SPEC §23), for the status bar
+/// and the Machine panel.
+/// {@category Endpoint}
+class EndpointMachine extends _isc.EndpointRef {
+  EndpointMachine(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'machine';
+
+  /// The whole machine now, then at each change: Windows' CPU, RAM and C:,
+  /// WSL's use, and each vendor's windows.
+  _ida.Stream<_i29enhan.MachineEvent> watch() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i29enhan.MachineEvent>,
+        _i29enhan.MachineEvent
+      >(
+        'machine',
+        'watch',
+        {},
+        {},
+      );
+}
+
 /// Your notes on a project (SPEC §19; shell.md, Notes stay plain): a title
 /// and some text. Errors are [AgentException]s.
 /// {@category Endpoint}
@@ -976,6 +1001,7 @@ class Client extends _isc.ServerpodClientShared {
     chat = EndpointChat(this);
     chats = EndpointChats(this);
     decisions = EndpointDecisions(this);
+    machine = EndpointMachine(this);
     notes = EndpointNotes(this);
     projects = EndpointProjects(this);
     roles = EndpointRoles(this);
@@ -992,6 +1018,8 @@ class Client extends _isc.ServerpodClientShared {
   late final EndpointChats chats;
 
   late final EndpointDecisions decisions;
+
+  late final EndpointMachine machine;
 
   late final EndpointNotes notes;
 
@@ -1010,6 +1038,7 @@ class Client extends _isc.ServerpodClientShared {
     'chat': chat,
     'chats': chats,
     'decisions': decisions,
+    'machine': machine,
     'notes': notes,
     'projects': projects,
     'roles': roles,

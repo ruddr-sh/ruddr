@@ -1,0 +1,7 @@
+### What a machine event tells.
+enum: MachineEventKind
+serialized: byName
+default: unknown
+values:
+  - reading
+  - unknown

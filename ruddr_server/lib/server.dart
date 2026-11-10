@@ -22,6 +22,7 @@ import 'src/projects/project_service.dart';
 import 'src/hc/gateway.dart';
 import 'src/hc/socket_path.dart';
 import 'src/loopback.dart';
+import 'src/machine/machine_service.dart';
 import 'src/roles/roles.dart';
 import 'src/services.dart';
 import 'src/state/state_service.dart';
@@ -118,6 +119,17 @@ Future<Serverpod> run(List<String> args) async {
     agents: agents,
     log: (message) => stderr.writeln('state: $message'),
   );
+  // Windows' figures from its own PowerShell, WSL's, and each vendor's
+  // windows: Claude's from its status line's label, Codex's from its
+  // rollouts, read only (§23).
+  final machine = RuddrServices.machine = MachineService(
+    gateway: gateway,
+    loop: MachineService.defaultLoop(),
+    codexSessions: home == null
+        ? null
+        : '${environment['CODEX_HOME'] ?? '$home/.codex'}/sessions',
+    log: (message) => stderr.writeln('machine: $message'),
+  );
   final compactions = CompactionLog(withSession: withSession);
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
@@ -197,6 +209,8 @@ Future<Serverpod> run(List<String> args) async {
   await projects.start();
   await decisions.start();
   await state.start();
+  // Before the gateway starts, so its first snapshot's labels count.
+  await machine.start();
   await agents.start();
   chatList.start();
   compactor.start();

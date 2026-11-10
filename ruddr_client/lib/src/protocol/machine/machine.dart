@@ -1,0 +1,222 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../machine/usage_window.dart' as _iig8yivk;
+
+/// The machine's figures and each vendor's remaining (SPEC §23; shell.md,
+/// The status bar, RAM as really used, Only the main disk), as
+/// `machine.watch` sends them. A figure no source gave is null: Windows'
+/// without the PowerShell loop, WSL's without /proc/meminfo.
+abstract class Machine
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  Machine._({
+    this.at,
+    this.cpu,
+    this.ramTotal,
+    this.ramUsed,
+    this.windowsRamUsed,
+    this.wslHolds,
+    this.wslUses,
+    this.diskTotal,
+    this.diskFree,
+    this.remaining,
+  });
+
+  factory Machine({
+    DateTime? at,
+    double? cpu,
+    int? ramTotal,
+    int? ramUsed,
+    int? windowsRamUsed,
+    int? wslHolds,
+    int? wslUses,
+    int? diskTotal,
+    int? diskFree,
+    List<_iig8yivk.UsageWindow>? remaining,
+  }) = _MachineImpl;
+
+  factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
+    return Machine(
+      at: jsonSerialization['at'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      cpu: (jsonSerialization['cpu'] as num?)?.toDouble(),
+      ramTotal: jsonSerialization['ramTotal'] as int?,
+      ramUsed: jsonSerialization['ramUsed'] as int?,
+      windowsRamUsed: jsonSerialization['windowsRamUsed'] as int?,
+      wslHolds: jsonSerialization['wslHolds'] as int?,
+      wslUses: jsonSerialization['wslUses'] as int?,
+      diskTotal: jsonSerialization['diskTotal'] as int?,
+      diskFree: jsonSerialization['diskFree'] as int?,
+      remaining: jsonSerialization['remaining'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_iig8yivk.UsageWindow>>(
+              jsonSerialization['remaining'],
+            ),
+    );
+  }
+
+  /// When Windows' figures were last read.
+  DateTime? at;
+
+  /// Windows' CPU in use, in percent, as Task Manager shows it.
+  double? cpu;
+
+  /// Windows' RAM, in bytes.
+  int? ramTotal;
+
+  /// RAM really used: Windows' figure less what WSL's VM holds beyond
+  /// WSL's own use, in bytes.
+  int? ramUsed;
+
+  /// Windows' own figure, in use with all of WSL's VM, in bytes.
+  int? windowsRamUsed;
+
+  /// What WSL's VM holds of Windows' RAM, in bytes.
+  int? wslHolds;
+
+  /// What WSL itself uses, its cache aside, in bytes.
+  int? wslUses;
+
+  /// C:'s size, in bytes.
+  int? diskTotal;
+
+  /// C:'s free space, in bytes.
+  int? diskFree;
+
+  /// Each vendor's windows, as last read.
+  List<_iig8yivk.UsageWindow>? remaining;
+
+  /// Returns a shallow copy of this [Machine]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  Machine copyWith({
+    DateTime? at = const _isc.$UndefinedDateTime(),
+    double? cpu,
+    int? ramTotal,
+    int? ramUsed,
+    int? windowsRamUsed,
+    int? wslHolds,
+    int? wslUses,
+    int? diskTotal,
+    int? diskFree,
+    List<_iig8yivk.UsageWindow>? remaining =
+        const _isc.$UndefinedList<_iig8yivk.UsageWindow>(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'Machine',
+      if (at != null) 'at': at?.toJson(),
+      if (cpu != null) 'cpu': cpu,
+      if (ramTotal != null) 'ramTotal': ramTotal,
+      if (ramUsed != null) 'ramUsed': ramUsed,
+      if (windowsRamUsed != null) 'windowsRamUsed': windowsRamUsed,
+      if (wslHolds != null) 'wslHolds': wslHolds,
+      if (wslUses != null) 'wslUses': wslUses,
+      if (diskTotal != null) 'diskTotal': diskTotal,
+      if (diskFree != null) 'diskFree': diskFree,
+      if (remaining != null)
+        'remaining': remaining?.toJson(valueToJson: (v) => v.toJson()),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'Machine',
+      if (at != null) 'at': at?.toJson(),
+      if (cpu != null) 'cpu': cpu,
+      if (ramTotal != null) 'ramTotal': ramTotal,
+      if (ramUsed != null) 'ramUsed': ramUsed,
+      if (windowsRamUsed != null) 'windowsRamUsed': windowsRamUsed,
+      if (wslHolds != null) 'wslHolds': wslHolds,
+      if (wslUses != null) 'wslUses': wslUses,
+      if (diskTotal != null) 'diskTotal': diskTotal,
+      if (diskFree != null) 'diskFree': diskFree,
+      if (remaining != null)
+        'remaining': remaining?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _MachineImpl extends Machine {
+  _MachineImpl({
+    DateTime? at,
+    double? cpu,
+    int? ramTotal,
+    int? ramUsed,
+    int? windowsRamUsed,
+    int? wslHolds,
+    int? wslUses,
+    int? diskTotal,
+    int? diskFree,
+    List<_iig8yivk.UsageWindow>? remaining,
+  }) : super._(
+         at: at,
+         cpu: cpu,
+         ramTotal: ramTotal,
+         ramUsed: ramUsed,
+         windowsRamUsed: windowsRamUsed,
+         wslHolds: wslHolds,
+         wslUses: wslUses,
+         diskTotal: diskTotal,
+         diskFree: diskFree,
+         remaining: remaining,
+       );
+
+  /// Returns a shallow copy of this [Machine]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  Machine copyWith({
+    DateTime? at = const _isc.$UndefinedDateTime(),
+    Object? cpu = _Undefined,
+    Object? ramTotal = _Undefined,
+    Object? ramUsed = _Undefined,
+    Object? windowsRamUsed = _Undefined,
+    Object? wslHolds = _Undefined,
+    Object? wslUses = _Undefined,
+    Object? diskTotal = _Undefined,
+    Object? diskFree = _Undefined,
+    List<_iig8yivk.UsageWindow>? remaining =
+        const _isc.$UndefinedList<_iig8yivk.UsageWindow>(),
+  }) {
+    return Machine(
+      at: at is _isc.UndefinedSentinel ? this.at : at,
+      cpu: cpu is double? ? cpu : this.cpu,
+      ramTotal: ramTotal is int? ? ramTotal : this.ramTotal,
+      ramUsed: ramUsed is int? ? ramUsed : this.ramUsed,
+      windowsRamUsed: windowsRamUsed is int?
+          ? windowsRamUsed
+          : this.windowsRamUsed,
+      wslHolds: wslHolds is int? ? wslHolds : this.wslHolds,
+      wslUses: wslUses is int? ? wslUses : this.wslUses,
+      diskTotal: diskTotal is int? ? diskTotal : this.diskTotal,
+      diskFree: diskFree is int? ? diskFree : this.diskFree,
+      remaining: remaining is _isc.UndefinedSentinel
+          ? this.remaining?.map((e0) => e0.copyWith()).toList()
+          : remaining,
+    );
+  }
+}

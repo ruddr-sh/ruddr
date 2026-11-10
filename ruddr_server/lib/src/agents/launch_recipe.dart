@@ -93,8 +93,9 @@ final class LaunchRecipe {
   /// file, a hook or a skill. A live agent launched under an older one is
   /// relaunched under this one at its next idle moment. 1 is the token's
   /// (§20), 2 Claude's plugin with the CLI's skill, 3 the state's calls in
-  /// that skill with their allow rule, and the quiet skill for a chat's own
-  /// agent (quiet.md).
+  /// that skill with their allow rule, the quiet skill for a chat's own
+  /// agent (quiet.md), and the status line that records Claude's windows
+  /// (§23).
   static const version = 3;
 
   /// The label that carries the version an agent was launched under.

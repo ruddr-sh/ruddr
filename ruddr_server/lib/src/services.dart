@@ -5,6 +5,7 @@ import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
 import 'chats/pauses.dart';
 import 'decisions/decision_service.dart';
+import 'machine/machine_service.dart';
 import 'projects/project_service.dart';
 import 'roles/roles.dart';
 import 'state/state_service.dart';
@@ -114,4 +115,13 @@ abstract final class RuddrServices {
       _state ?? (throw StateError('the state is not set up'));
 
   static set state(StateService? state) => _state = state;
+
+  static MachineService? _machine;
+
+  /// The machine and each vendor's remaining (§23). Throws [StateError]
+  /// before `run` set it up.
+  static MachineService get machine =>
+      _machine ?? (throw StateError('the machine is not watched'));
+
+  static set machine(MachineService? machine) => _machine = machine;
 }
