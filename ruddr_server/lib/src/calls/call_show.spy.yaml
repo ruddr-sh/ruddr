@@ -1,0 +1,9 @@
+### How an app shows a call (SPEC §24; shell.md, A quiet toast): its quiet
+### toast while it's in front, a system notification while it's behind.
+enum: CallShow
+serialized: byName
+default: unknown
+values:
+  - toast
+  - notification
+  - unknown

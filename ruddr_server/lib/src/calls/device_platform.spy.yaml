@@ -1,0 +1,8 @@
+### What an app runs on: the desktop's Windows, or the phone's Android.
+enum: DevicePlatform
+serialized: byName
+default: unknown
+values:
+  - windows
+  - android
+  - unknown

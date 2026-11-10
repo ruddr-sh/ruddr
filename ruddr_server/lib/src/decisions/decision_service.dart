@@ -115,6 +115,9 @@ final class DecisionService {
   /// Each chat's watch calls held now.
   final _watchCalls = <int, int>{};
 
+  /// Each chat as one of its watch calls comes ([watchCalled]).
+  final _watchCalled = StreamController<int>.broadcast(sync: true);
+
   /// The chats whose last watch call answered with none, until [grace]
   /// runs out.
   final _graces = <int, Timer>{};
@@ -215,6 +218,7 @@ final class DecisionService {
     await _views.close();
     await _noted.close();
     await _chatLines.close();
+    await _watchCalled.close();
   }
 
   /// Opens a decision in [topic] of the caller's project, its version 1
@@ -693,6 +697,7 @@ final class DecisionService {
     final chatId = caller.chatId;
     _graces.remove(chatId)?.cancel();
     _watchCalls[chatId] = (_watchCalls[chatId] ?? 0) + 1;
+    if (!_watchCalled.isClosed) _watchCalled.add(chatId);
     var given = '';
     try {
       given = await _watchFor(chatId);
@@ -833,6 +838,29 @@ final class DecisionService {
   /// Each chat's cards and lines ([chatLinesOf]), as each comes: a card as
   /// its decision opens, a line as its entry is added.
   Stream<({int chatId, ChatItem line})> get chatLines => _chatLines.stream;
+
+  /// Whether one of chat [chatId]'s `ruddr decision watch` calls waits now
+  /// (S51's calls).
+  bool watches(int chatId) => _watchCalls.containsKey(chatId);
+
+  /// Each chat as one of its `ruddr decision watch` calls comes (S51's
+  /// calls).
+  Stream<int> get watchCalled => _watchCalled.stream;
+
+  /// Each new entry of every decision's thread, as it is taken (S51's
+  /// calls).
+  Stream<({int decisionId, DecisionEntry entry})> get entries => _views.stream
+      .where((told) => told.event.kind == DecisionViewEventKind.entry)
+      .map((told) => (decisionId: told.decisionId, entry: told.event.entry!));
+
+  /// Decision [decisionId]'s thread, its entries in order; none for no
+  /// such decision (S51's calls).
+  Future<List<DecisionEntry>> entriesOf(int decisionId) async {
+    await _read.future;
+    final row = _rows[decisionId];
+    if (row == null) return const [];
+    return [for (final line in await _threadOf(row)) _entryOf(line)];
+  }
 
   /// The caller's project's open decisions, waited for or not blocking,
   /// in the order they were opened, as `ruddr decision list --open` prints

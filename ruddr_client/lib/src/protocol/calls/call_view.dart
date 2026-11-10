@@ -1,0 +1,236 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../calls/call_show.dart' as _ikcosy4h;
+import '../calls/call_type.dart' as _i4n6rnb7;
+import '../decisions/decision_kind.dart' as _ie8t60ou;
+
+/// A call as an app shows it (S51; SPEC §24): its item, and how this app
+/// shows it. Its words are read when it's sent, never stored.
+abstract class CallView
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  CallView._({
+    required this.id,
+    required this.type,
+    required this.chatId,
+    this.decisionId,
+    this.approvalId,
+    required this.at,
+    this.showAs,
+    this.chatName,
+    required this.avatarSeed,
+    this.projectName,
+    this.decisionKind,
+    this.title,
+  });
+
+  factory CallView({
+    required int id,
+    required _i4n6rnb7.CallType type,
+    required int chatId,
+    int? decisionId,
+    String? approvalId,
+    required DateTime at,
+    _ikcosy4h.CallShow? showAs,
+    String? chatName,
+    required String avatarSeed,
+    String? projectName,
+    _ie8t60ou.DecisionKind? decisionKind,
+    String? title,
+  }) = _CallViewImpl;
+
+  factory CallView.fromJson(Map<String, dynamic> jsonSerialization) {
+    return CallView(
+      id: jsonSerialization['id'] as int,
+      type: _i4n6rnb7.CallType.fromJson((jsonSerialization['type'] as String)),
+      chatId: jsonSerialization['chatId'] as int,
+      decisionId: jsonSerialization['decisionId'] as int?,
+      approvalId: jsonSerialization['approvalId'] as String?,
+      at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      showAs: jsonSerialization['showAs'] == null
+          ? null
+          : _ikcosy4h.CallShow.fromJson(
+              (jsonSerialization['showAs'] as String),
+            ),
+      chatName: jsonSerialization['chatName'] as String?,
+      avatarSeed: jsonSerialization['avatarSeed'] as String,
+      projectName: jsonSerialization['projectName'] as String?,
+      decisionKind: jsonSerialization['decisionKind'] == null
+          ? null
+          : _ie8t60ou.DecisionKind.fromJson(
+              (jsonSerialization['decisionKind'] as String),
+            ),
+      title: jsonSerialization['title'] as String?,
+    );
+  }
+
+  /// Its call's row, one per item.
+  int id;
+
+  _i4n6rnb7.CallType type;
+
+  int chatId;
+
+  int? decisionId;
+
+  String? approvalId;
+
+  /// When the call was made.
+  DateTime at;
+
+  /// How this app shows it; null from calls.read.
+  _ikcosy4h.CallShow? showAs;
+
+  /// Its chat's name, as the rail names it, and its avatar's seed.
+  String? chatName;
+
+  String avatarSeed;
+
+  /// Its chat's project's name.
+  String? projectName;
+
+  /// A decision's kind, a check's words differing from a decision's.
+  _ie8t60ou.DecisionKind? decisionKind;
+
+  /// Its item's title: the decision's question, the Allow?'s summary, the
+  /// stop, or the reply's or the turn's first line.
+  String? title;
+
+  /// Returns a shallow copy of this [CallView]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  CallView copyWith({
+    int? id,
+    _i4n6rnb7.CallType? type,
+    int? chatId,
+    int? decisionId,
+    String? approvalId,
+    DateTime? at,
+    _ikcosy4h.CallShow? showAs,
+    String? chatName,
+    String? avatarSeed,
+    String? projectName,
+    _ie8t60ou.DecisionKind? decisionKind,
+    String? title,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'CallView',
+      'id': id,
+      'type': type.toJson(),
+      'chatId': chatId,
+      if (decisionId != null) 'decisionId': decisionId,
+      if (approvalId != null) 'approvalId': approvalId,
+      'at': at.toJson(),
+      if (showAs != null) 'showAs': showAs?.toJson(),
+      if (chatName != null) 'chatName': chatName,
+      'avatarSeed': avatarSeed,
+      if (projectName != null) 'projectName': projectName,
+      if (decisionKind != null) 'decisionKind': decisionKind?.toJson(),
+      if (title != null) 'title': title,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'CallView',
+      'id': id,
+      'type': type.toJson(),
+      'chatId': chatId,
+      if (decisionId != null) 'decisionId': decisionId,
+      if (approvalId != null) 'approvalId': approvalId,
+      'at': at.toJson(),
+      if (showAs != null) 'showAs': showAs?.toJson(),
+      if (chatName != null) 'chatName': chatName,
+      'avatarSeed': avatarSeed,
+      if (projectName != null) 'projectName': projectName,
+      if (decisionKind != null) 'decisionKind': decisionKind?.toJson(),
+      if (title != null) 'title': title,
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _CallViewImpl extends CallView {
+  _CallViewImpl({
+    required int id,
+    required _i4n6rnb7.CallType type,
+    required int chatId,
+    int? decisionId,
+    String? approvalId,
+    required DateTime at,
+    _ikcosy4h.CallShow? showAs,
+    String? chatName,
+    required String avatarSeed,
+    String? projectName,
+    _ie8t60ou.DecisionKind? decisionKind,
+    String? title,
+  }) : super._(
+         id: id,
+         type: type,
+         chatId: chatId,
+         decisionId: decisionId,
+         approvalId: approvalId,
+         at: at,
+         showAs: showAs,
+         chatName: chatName,
+         avatarSeed: avatarSeed,
+         projectName: projectName,
+         decisionKind: decisionKind,
+         title: title,
+       );
+
+  /// Returns a shallow copy of this [CallView]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  CallView copyWith({
+    int? id,
+    _i4n6rnb7.CallType? type,
+    int? chatId,
+    Object? decisionId = _Undefined,
+    Object? approvalId = _Undefined,
+    DateTime? at,
+    Object? showAs = _Undefined,
+    Object? chatName = _Undefined,
+    String? avatarSeed,
+    Object? projectName = _Undefined,
+    Object? decisionKind = _Undefined,
+    Object? title = _Undefined,
+  }) {
+    return CallView(
+      id: id ?? this.id,
+      type: type ?? this.type,
+      chatId: chatId ?? this.chatId,
+      decisionId: decisionId is int? ? decisionId : this.decisionId,
+      approvalId: approvalId is String? ? approvalId : this.approvalId,
+      at: at ?? this.at,
+      showAs: showAs is _ikcosy4h.CallShow? ? showAs : this.showAs,
+      chatName: chatName is String? ? chatName : this.chatName,
+      avatarSeed: avatarSeed ?? this.avatarSeed,
+      projectName: projectName is String? ? projectName : this.projectName,
+      decisionKind: decisionKind is _ie8t60ou.DecisionKind?
+          ? decisionKind
+          : this.decisionKind,
+      title: title is String? ? title : this.title,
+    );
+  }
+}

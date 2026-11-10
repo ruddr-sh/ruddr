@@ -1,0 +1,6 @@
+### The calls' stream's one envelope (SPEC §12.1; calls.watch): each call
+### made while the app watches, with no snapshot.
+class: CallEvent
+fields:
+  kind: CallEventKind
+  call: CallView?

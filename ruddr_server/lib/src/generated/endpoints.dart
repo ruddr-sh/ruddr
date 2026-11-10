@@ -13,6 +13,10 @@
 import 'package:ruddr_server/src/generated/agents/agent_kind.dart' as _iz9qp2ye;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
+import 'package:ruddr_server/src/generated/calls/app_place.dart' as _it3ac9iu;
+import 'package:ruddr_server/src/generated/calls/call_type.dart' as _i88kr0rk;
+import 'package:ruddr_server/src/generated/calls/device_platform.dart'
+    as _i1330vsi;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -20,6 +24,8 @@ import 'package:ruddr_server/src/generated/projects/note_view.dart'
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
 import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
+import '../calls/calls_endpoint.dart' as _iqvni65q;
+import '../calls/devices_endpoint.dart' as _inkksyx2;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
@@ -44,6 +50,18 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'approvals',
+          null,
+        ),
+      'calls': _iqvni65q.CallsEndpoint()
+        ..initialize(
+          server,
+          'calls',
+          null,
+        ),
+      'devices': _inkksyx2.DevicesEndpoint()
+        ..initialize(
+          server,
+          'devices',
           null,
         ),
       'chat': _islzekqx.ChatEndpoint()
@@ -421,6 +439,99 @@ class Endpoints extends _is.EndpointDispatch {
                     params['approvalId'],
                     params['allow'],
                     message: params['message'],
+                  ),
+        ),
+      },
+    );
+    connectors['calls'] = _is.EndpointConnector(
+      name: 'calls',
+      endpoint: endpoints['calls']!,
+      methodConnectors: {
+        'read': _is.MethodConnector(
+          name: 'read',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'type': _is.ParameterDescription(
+              name: 'type',
+              type: _is.getType<_i88kr0rk.CallType>(),
+              nullable: false,
+            ),
+            'decisionId': _is.ParameterDescription(
+              name: 'decisionId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'approvalId': _is.ParameterDescription(
+              name: 'approvalId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['calls'] as _iqvni65q.CallsEndpoint).read(
+                session,
+                params['chatId'],
+                params['type'],
+                params['decisionId'],
+                params['approvalId'],
+              ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {},
+          streamParams: {
+            'place': _is.StreamParameterDescription<_it3ac9iu.AppPlace>(
+              name: 'place',
+              nullable: false,
+            ),
+          },
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['calls'] as _iqvni65q.CallsEndpoint).watch(
+                session,
+                streamParams['place']!.cast<_it3ac9iu.AppPlace>(),
+              ),
+        ),
+      },
+    );
+    connectors['devices'] = _is.EndpointConnector(
+      name: 'devices',
+      endpoint: endpoints['devices']!,
+      methodConnectors: {
+        'register': _is.MethodConnector(
+          name: 'register',
+          params: {
+            'platform': _is.ParameterDescription(
+              name: 'platform',
+              type: _is.getType<_i1330vsi.DevicePlatform>(),
+              nullable: false,
+            ),
+            'fcmToken': _is.ParameterDescription(
+              name: 'fcmToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['devices'] as _inkksyx2.DevicesEndpoint).register(
+                    session,
+                    params['platform'],
+                    params['fcmToken'],
                   ),
         ),
       },

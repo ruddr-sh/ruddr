@@ -39,6 +39,7 @@ final class ChatWorld {
   /// answer, [projects] the projects its chats join, started first, and
   /// [recordedLines] the lines its pages take from the server's records.
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
+  /// An agent with no status [attentionAfter] after its launch has stopped.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -48,6 +49,7 @@ final class ChatWorld {
     Duration runTimeout = const Duration(seconds: 60),
     ProjectService? projects,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
+    Duration attentionAfter = const Duration(seconds: 20),
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -68,6 +70,7 @@ final class ChatWorld {
       roles: roles,
       runTimeout: runTimeout,
       projectOf: projects?.projectFor,
+      attentionAfter: attentionAfter,
     );
     final team = TeamService(
       agents: agents,

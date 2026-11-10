@@ -1,0 +1,259 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/calls/call_service.dart';
+import 'package:ruddr_server/src/calls/fcm_sender.dart' show PushData;
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:test/test.dart';
+
+import '../../chats/support/chat_world.dart';
+import '../../chats/support/compaction_world.dart' show claudeTurnEnd;
+import '../../decisions/support/decision_world.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+
+/// The calls as `run` wires them, on a decision world: what they push kept
+/// in [pushes] in place of FCM, their clock movable by [advance]. Stopped
+/// after the test or group that started it.
+final class CallWorld {
+  CallWorld._(this.decisions, this._sessionBuilder, this._before);
+
+  /// Starts the services, the calls unless [calling] is false: then
+  /// [restart] starts them. Their chats start in [roles]; an agent with no
+  /// status [attentionAfter] after launch has stopped; a watch's call is
+  /// held for [hold].
+  static Future<CallWorld> start(
+    TestSessionBuilder sessionBuilder, {
+    bool calling = true,
+    Roles? roles,
+    Duration attentionAfter = const Duration(seconds: 20),
+    Duration? hold,
+  }) async {
+    final world = CallWorld._(
+      await DecisionWorld.start(
+        sessionBuilder,
+        roles: roles,
+        attentionAfter: attentionAfter,
+        hold: hold,
+      ),
+      sessionBuilder,
+      // The calls of the worlds before this one, on the same database.
+      (await Call.db.find(sessionBuilder.build())).length,
+    );
+    if (calling) await world.restart();
+    return world;
+  }
+
+  final DecisionWorld decisions;
+  ChatWorld get chats => decisions.chats;
+
+  /// What the calls pushed, in order.
+  final pushes = <PushData>[];
+
+  /// What the calls logged, across restarts.
+  final logLines = <String>[];
+
+  /// The calls now: the latest [restart]'s.
+  late CallService calls;
+  var _calling = false;
+
+  final TestSessionBuilder _sessionBuilder;
+  final int _before;
+  var _ahead = Duration.zero;
+  final _transcripts = <String, File>{};
+
+  /// Moves the calls' clock [by] ahead of the machine's.
+  void advance(Duration by) => _ahead += by;
+
+  Future<CallService> _callsOn() async {
+    final calls = CallService(
+      withSession: <T>(action) => action(_sessionBuilder.build()),
+      agents: chats.agents,
+      list: chats.list,
+      decisions: decisions.decisions,
+      transcripts: chats.transcripts,
+      projects: decisions.projects,
+      push: (data) async => pushes.add(data),
+      now: () => DateTime.now().add(_ahead),
+      log: logLines.add,
+    );
+    await calls.start();
+    addTearDown(calls.close);
+    return calls;
+  }
+
+  /// Stops the calls and starts them again on the same rows, as a restart
+  /// of the server does; the chats and the decisions go on.
+  Future<void> restart() async {
+    if (_calling) await calls.close();
+    calls = await _callsOn();
+    _calling = true;
+  }
+
+  /// Stops the calls, as a server that is down; [restart] starts them.
+  Future<void> stop() => calls.close();
+
+  /// The calls made in this world, oldest first, once the checks of what
+  /// was read so far are done.
+  Future<List<Call>> made() async {
+    await calls.settled;
+    return (await Call.db.find(
+      _sessionBuilder.build(),
+      orderBy: (t) => t.id,
+    )).skip(_before).toList();
+  }
+
+  /// Launches a Claude chat and reports it [status], as hc does, waiting
+  /// for its row to say so.
+  Future<AgentView> launch({String status = 'working'}) async {
+    final agent = await chats.launch();
+    await statusOf(agent, status);
+    return agent;
+  }
+
+  /// Reports [agent]'s status [state], with its [kind] and [msg], as hc
+  /// does, and waits for its row to say so.
+  Future<void> statusOf(
+    AgentView agent,
+    String state, {
+    String? kind,
+    String? msg,
+  }) async {
+    chats.terminals.status(agent.id, state, kind: kind, msg: msg);
+    await until(
+      () =>
+          chats.list.rowOf(agent.chatId)?.status?.word == state &&
+          chats.list.rowOf(agent.chatId)?.status?.blockKind == kind,
+    );
+  }
+
+  /// Puts an Allow? for [what] on [agent], as its PermissionRequest hook
+  /// does, its agent blocked on it, and waits for its row to show it.
+  /// Returns the Allow?'s id.
+  Future<String> ask(AgentView agent, String what) async {
+    await statusOf(agent, 'blocked', kind: 'permission');
+    final id = 'a${DateTime.now().microsecondsSinceEpoch * 1000}';
+    chats.terminals.label(agent.id, {
+      'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': what}),
+    });
+    await until(
+      () =>
+          chats.list
+              .rowOf(agent.chatId)
+              ?.pendingApprovals
+              .any((approval) => approval.id == id) ??
+          false,
+    );
+    return id;
+  }
+
+  /// Ends [agent]'s program on its own with [exitCode], as hc reports it,
+  /// and waits for its row to show the end.
+  Future<void> exit(AgentView agent, int exitCode) async {
+    final finishedMs = DateTime.now().millisecondsSinceEpoch;
+    chats.terminals.records[agent.id]!
+      ..['state'] = 'finished'
+      ..['reason'] = 'exited'
+      ..['exit_code'] = exitCode
+      ..['finished_ms'] = finishedMs;
+    chats.terminals.push(agent.id, 'finished', {
+      'exit_code': exitCode,
+      'finished_ms': finishedMs,
+      'reason': 'exited',
+      'signal': null,
+    });
+    await until(() => chats.list.rowOf(agent.chatId)?.stopped != null);
+  }
+
+  /// Ends [agent]'s program as `hc kill` does, and waits for its row to
+  /// show the end.
+  Future<void> kill(AgentView agent) async {
+    await chats.agents.gateway.kill(agent.id);
+    await until(() => chats.list.rowOf(agent.chatId)?.stopped != null);
+  }
+
+  /// A transcript for [agent], labelled as its session's: lines go in with
+  /// [write].
+  Future<File> transcriptOf(AgentView agent) async {
+    if (_transcripts[agent.id] case final known?) return known;
+    final folder = await Directory.systemTemp.createTemp('transcript.');
+    addTearDown(() => folder.delete(recursive: true));
+    final file = File('${folder.path}/s1.jsonl');
+    await file.writeAsString('');
+    await chats.labelSession(
+      agent.id,
+      sessionId: 'session-${agent.chatId}',
+      path: file.path,
+    );
+    _transcripts[agent.id] = file;
+    return file;
+  }
+
+  /// Reports the end of a Claude turn in both sources: hc's status, then
+  /// its transcript's end marker (SPEC §9.6).
+  Future<void> endTurnOf(AgentView agent) async {
+    final transcript = await transcriptOf(agent);
+    await statusOf(agent, 'idle');
+    final end = DateTime.now().toUtc();
+    await write(agent, transcript, [
+      claudeTurnEnd('end-${end.microsecondsSinceEpoch}', end),
+    ], end: end);
+  }
+
+  /// Writes [lines] at the end of [transcript], and waits for [agent]'s
+  /// row to have read a turn's end at [end].
+  Future<void> write(
+    AgentView agent,
+    File transcript,
+    List<String> lines, {
+    required DateTime end,
+  }) async {
+    await transcript.writeAsString(
+      '${lines.join('\n')}\n',
+      mode: FileMode.append,
+    );
+    await until(
+      () => chats.list.rowOf(agent.chatId)?.lastTurnEndedAt == end.toUtc(),
+    );
+  }
+}
+
+/// An app watching the calls: the calls it got, and where it says it is.
+final class Watching {
+  Watching._(this._places, this.calls);
+
+  final StreamController<AppPlace> _places;
+
+  /// The calls it got, in order.
+  final List<CallView> calls;
+
+  /// Says it's at [place] now.
+  void at(AppPlace place) => _places.add(place);
+
+  /// Ends its places' stream, its watch going on.
+  Future<void> endPlaces() => _places.close();
+}
+
+/// Watches [world]'s calls as an app at [place], from now until the test or
+/// group ends.
+Watching watchAs(CallWorld world, AppPlace place) {
+  // Sync: the place stands as soon as it's sent.
+  final places = StreamController<AppPlace>(sync: true);
+  final calls = <CallView>[];
+  final subscription = world.calls
+      .watch(places.stream)
+      .listen((event) => calls.add(event.call!));
+  addTearDown(subscription.cancel);
+  places.add(place);
+  return Watching._(places, calls);
+}
+
+/// The desktop app at [chatId], or at none, [front] or behind.
+AppPlace desktopAt({required bool front, int? chatId}) =>
+    AppPlace(platform: DevicePlatform.windows, front: front, chatId: chatId);
+
+/// The phone at [chatId], or at none, [front] or behind.
+AppPlace phoneAt({required bool front, int? chatId}) =>
+    AppPlace(platform: DevicePlatform.android, front: front, chatId: chatId);

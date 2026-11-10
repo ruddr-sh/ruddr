@@ -79,6 +79,10 @@ final class ChatList {
 
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
 
+  /// What each chat's live tail tells, as it tells it ([tailEvents]).
+  final _tailEvents =
+      StreamController<({int chatId, TailEvent event})>.broadcast(sync: true);
+
   /// The changes still to tell while one is being told (_emit).
   final _untold = <ChatListEvent>[];
   var _telling = false;
@@ -117,6 +121,7 @@ final class ChatList {
     }
     _tails.clear();
     await _changes.close();
+    await _tailEvents.close();
   }
 
   /// The rows now, the most recently active first, then each change. While
@@ -160,6 +165,10 @@ final class ChatList {
 
   /// Each row's change, as [watchList] tells it.
   Stream<ChatListEvent> get changes => _changes.stream;
+
+  /// What each live chat's tail tells, as it tells it, before its row
+  /// takes it (S51's calls): a turn's lines come before its end.
+  Stream<({int chatId, TailEvent event})> get tailEvents => _tailEvents.stream;
 
   /// Every row, the most recently active first.
   List<ChatListRow> get rows =>
@@ -355,6 +364,9 @@ final class ChatList {
   void _onTail(int chatId, TailEvent event) {
     final row = _rows[chatId];
     if (row == null) return;
+    if (!_tailEvents.isClosed) {
+      _tailEvents.add((chatId: chatId, event: event));
+    }
     final running = _running[chatId] ??= {};
     switch (event) {
       case TailItems(:final items, :final removedIds):

@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
@@ -21,6 +22,7 @@ import '../../team/support/team_support.dart';
 final class DecisionWorld {
   DecisionWorld._(
     this.chats,
+    this.projects,
     this.directory,
     this._sessionBuilder,
     this._now,
@@ -35,7 +37,8 @@ final class DecisionWorld {
   /// [hold] and read a main they can't watch every [mainEvery] when given,
   /// else as the server does. With [typesNotes],
   /// they type your notes into the agents no watch of whose waits, as the
-  /// server does; else each waits for a watch.
+  /// server does; else each waits for a watch. Its chats start in [roles],
+  /// and an agent with no status [attentionAfter] after launch has stopped.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -43,14 +46,19 @@ final class DecisionWorld {
     Duration? hold,
     bool typesNotes = false,
     Duration? mainEvery,
+    Roles? roles,
+    Duration attentionAfter = const Duration(seconds: 20),
   }) async {
     late final DecisionWorld world;
+    final projects = ProjectService(
+      withSession: <T>(action) => action(sessionBuilder.build()),
+      environment: scratchGit,
+    );
     final chats = await ChatWorld.start(
       sessionBuilder,
-      projects: ProjectService(
-        withSession: <T>(action) => action(sessionBuilder.build()),
-        environment: scratchGit,
-      ),
+      projects: projects,
+      roles: roles,
+      attentionAfter: attentionAfter,
       recordedLines: (chatId) async => [
         ...world.chats.agents.pauseLinesOf(chatId),
         ...await world.decisions.chatLinesOf(chatId),
@@ -60,6 +68,7 @@ final class DecisionWorld {
     addTearDown(() => directory.delete(recursive: true));
     world = DecisionWorld._(
       chats,
+      projects,
       directory.path,
       sessionBuilder,
       now,
@@ -74,6 +83,9 @@ final class DecisionWorld {
   }
 
   final ChatWorld chats;
+
+  /// The projects the chats join.
+  final ProjectService projects;
 
   /// The server's data directory.
   final String directory;

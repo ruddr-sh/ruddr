@@ -1,0 +1,12 @@
+### Where an app is (S51; calls.watch): what it runs on, whether it's in
+### front, and the chat it reads, if any. It sends one at once, at each
+### change and every 60 s; the last one stands for 90 s, while its stream
+### does, and after that the app counts as behind.
+class: AppPlace
+fields:
+  platform: DevicePlatform
+  ### In front: on Windows, its window has focus and the PC had input in
+  ### the last 5 minutes, unlocked; on the phone, the app shows.
+  front: bool
+  ### The chat it shows, in front or behind; null for none.
+  chatId: int?

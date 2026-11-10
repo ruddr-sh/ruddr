@@ -1,0 +1,19 @@
+### A call the server made (S51; SPEC §24): one per item, written before
+### anything goes out, so a restart never makes it again. Ids only: its
+### words are read when it's sent.
+class: Call
+table: call
+fields:
+  type: CallType
+  ### What calls, within its type: an Allow?'s id, a stop's episode, a
+  ### decision's id, a reply's decision and entry, or a turn's chat and end.
+  item: String
+  chatId: int
+  decisionId: int?
+  approvalId: String?
+  ### When it was made.
+  at: DateTime
+indexes:
+  call_item_idx:
+    fields: type, item
+    unique: true

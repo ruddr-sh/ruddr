@@ -45,6 +45,16 @@ import 'agents/session_state.dart' as _id82vc12;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
 import 'approvals/approval_kind.dart' as _i3i9x6ws;
 import 'approvals/approval_outcome.dart' as _idbe0abd;
+import 'calls/app_place.dart' as _i6b87oad;
+import 'calls/call.dart' as _ik0dxo2n;
+import 'calls/call_event.dart' as _inflqq9d;
+import 'calls/call_event_kind.dart' as _ijwqrzzu;
+import 'calls/call_show.dart' as _iskhtoa7;
+import 'calls/call_since.dart' as _iltlxgot;
+import 'calls/call_type.dart' as _ihlx01hx;
+import 'calls/call_view.dart' as _ir29q5nd;
+import 'calls/device.dart' as _iecu561z;
+import 'calls/device_platform.dart' as _ibbp572x;
 import 'chats/chat.dart' as _i9taiusw;
 import 'chats/chat_draft.dart' as _iuegxogr;
 import 'chats/chat_event.dart' as _ixhji1eo;
@@ -119,6 +129,16 @@ export 'agents/session_state.dart';
 export 'approvals/approval_answer.dart';
 export 'approvals/approval_kind.dart';
 export 'approvals/approval_outcome.dart';
+export 'calls/app_place.dart';
+export 'calls/call.dart';
+export 'calls/call_event.dart';
+export 'calls/call_event_kind.dart';
+export 'calls/call_show.dart';
+export 'calls/call_since.dart';
+export 'calls/call_type.dart';
+export 'calls/call_view.dart';
+export 'calls/device.dart';
+export 'calls/device_platform.dart';
 export 'chats/chat.dart';
 export 'chats/chat_draft.dart';
 export 'chats/chat_event.dart';
@@ -208,6 +228,16 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ie44jpe2.ApprovalAnswer>,
           _isc.getType<_i3i9x6ws.ApprovalKind>,
           _isc.getType<_idbe0abd.ApprovalOutcome>,
+          _isc.getType<_i6b87oad.AppPlace>,
+          _isc.getType<_ik0dxo2n.Call>,
+          _isc.getType<_inflqq9d.CallEvent>,
+          _isc.getType<_ijwqrzzu.CallEventKind>,
+          _isc.getType<_iskhtoa7.CallShow>,
+          _isc.getType<_iltlxgot.CallSince>,
+          _isc.getType<_ihlx01hx.CallType>,
+          _isc.getType<_ir29q5nd.CallView>,
+          _isc.getType<_iecu561z.Device>,
+          _isc.getType<_ibbp572x.DevicePlatform>,
           _isc.getType<_i9taiusw.Chat>,
           _isc.getType<_iuegxogr.ChatDraft>,
           _isc.getType<_ixhji1eo.ChatEvent>,
@@ -282,6 +312,16 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ie44jpe2.ApprovalAnswer?>,
           _isc.getType<_i3i9x6ws.ApprovalKind?>,
           _isc.getType<_idbe0abd.ApprovalOutcome?>,
+          _isc.getType<_i6b87oad.AppPlace?>,
+          _isc.getType<_ik0dxo2n.Call?>,
+          _isc.getType<_inflqq9d.CallEvent?>,
+          _isc.getType<_ijwqrzzu.CallEventKind?>,
+          _isc.getType<_iskhtoa7.CallShow?>,
+          _isc.getType<_iltlxgot.CallSince?>,
+          _isc.getType<_ihlx01hx.CallType?>,
+          _isc.getType<_ir29q5nd.CallView?>,
+          _isc.getType<_iecu561z.Device?>,
+          _isc.getType<_ibbp572x.DevicePlatform?>,
           _isc.getType<_i9taiusw.Chat?>,
           _isc.getType<_iuegxogr.ChatDraft?>,
           _isc.getType<_ixhji1eo.ChatEvent?>,
@@ -397,6 +437,16 @@ class Protocol extends _isc.SerializationManager
           'ApprovalAnswer',
           'ApprovalKind',
           'ApprovalOutcome',
+          'AppPlace',
+          'Call',
+          'CallEvent',
+          'CallEventKind',
+          'CallShow',
+          'CallSince',
+          'CallType',
+          'CallView',
+          'Device',
+          'DevicePlatform',
           'Chat',
           'ChatDraft',
           'ChatEvent',
@@ -543,6 +593,36 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _idbe0abd.ApprovalOutcome) {
       return _idbe0abd.ApprovalOutcome.fromJson(data) as T;
+    }
+    if (t == _i6b87oad.AppPlace) {
+      return _i6b87oad.AppPlace.fromJson(data) as T;
+    }
+    if (t == _ik0dxo2n.Call) {
+      return _ik0dxo2n.Call.fromJson(data) as T;
+    }
+    if (t == _inflqq9d.CallEvent) {
+      return _inflqq9d.CallEvent.fromJson(data) as T;
+    }
+    if (t == _ijwqrzzu.CallEventKind) {
+      return _ijwqrzzu.CallEventKind.fromJson(data) as T;
+    }
+    if (t == _iskhtoa7.CallShow) {
+      return _iskhtoa7.CallShow.fromJson(data) as T;
+    }
+    if (t == _iltlxgot.CallSince) {
+      return _iltlxgot.CallSince.fromJson(data) as T;
+    }
+    if (t == _ihlx01hx.CallType) {
+      return _ihlx01hx.CallType.fromJson(data) as T;
+    }
+    if (t == _ir29q5nd.CallView) {
+      return _ir29q5nd.CallView.fromJson(data) as T;
+    }
+    if (t == _iecu561z.Device) {
+      return _iecu561z.Device.fromJson(data) as T;
+    }
+    if (t == _ibbp572x.DevicePlatform) {
+      return _ibbp572x.DevicePlatform.fromJson(data) as T;
     }
     if (t == _i9taiusw.Chat) {
       return _i9taiusw.Chat.fromJson(data) as T;
@@ -774,6 +854,38 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_idbe0abd.ApprovalOutcome?>()) {
       return (data != null ? _idbe0abd.ApprovalOutcome.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i6b87oad.AppPlace?>()) {
+      return (data != null ? _i6b87oad.AppPlace.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ik0dxo2n.Call?>()) {
+      return (data != null ? _ik0dxo2n.Call.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_inflqq9d.CallEvent?>()) {
+      return (data != null ? _inflqq9d.CallEvent.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ijwqrzzu.CallEventKind?>()) {
+      return (data != null ? _ijwqrzzu.CallEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iskhtoa7.CallShow?>()) {
+      return (data != null ? _iskhtoa7.CallShow.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iltlxgot.CallSince?>()) {
+      return (data != null ? _iltlxgot.CallSince.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ihlx01hx.CallType?>()) {
+      return (data != null ? _ihlx01hx.CallType.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ir29q5nd.CallView?>()) {
+      return (data != null ? _ir29q5nd.CallView.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iecu561z.Device?>()) {
+      return (data != null ? _iecu561z.Device.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ibbp572x.DevicePlatform?>()) {
+      return (data != null ? _ibbp572x.DevicePlatform.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i9taiusw.Chat?>()) {
@@ -1228,6 +1340,16 @@ class Protocol extends _isc.SerializationManager
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
       _i3i9x6ws.ApprovalKind => 'ApprovalKind',
       _idbe0abd.ApprovalOutcome => 'ApprovalOutcome',
+      _i6b87oad.AppPlace => 'AppPlace',
+      _ik0dxo2n.Call => 'Call',
+      _inflqq9d.CallEvent => 'CallEvent',
+      _ijwqrzzu.CallEventKind => 'CallEventKind',
+      _iskhtoa7.CallShow => 'CallShow',
+      _iltlxgot.CallSince => 'CallSince',
+      _ihlx01hx.CallType => 'CallType',
+      _ir29q5nd.CallView => 'CallView',
+      _iecu561z.Device => 'Device',
+      _ibbp572x.DevicePlatform => 'DevicePlatform',
       _i9taiusw.Chat => 'Chat',
       _iuegxogr.ChatDraft => 'ChatDraft',
       _ixhji1eo.ChatEvent => 'ChatEvent',
@@ -1339,6 +1461,26 @@ class Protocol extends _isc.SerializationManager
         return 'ApprovalKind';
       case _idbe0abd.ApprovalOutcome():
         return 'ApprovalOutcome';
+      case _i6b87oad.AppPlace():
+        return 'AppPlace';
+      case _ik0dxo2n.Call():
+        return 'Call';
+      case _inflqq9d.CallEvent():
+        return 'CallEvent';
+      case _ijwqrzzu.CallEventKind():
+        return 'CallEventKind';
+      case _iskhtoa7.CallShow():
+        return 'CallShow';
+      case _iltlxgot.CallSince():
+        return 'CallSince';
+      case _ihlx01hx.CallType():
+        return 'CallType';
+      case _ir29q5nd.CallView():
+        return 'CallView';
+      case _iecu561z.Device():
+        return 'Device';
+      case _ibbp572x.DevicePlatform():
+        return 'DevicePlatform';
       case _i9taiusw.Chat():
         return 'Chat';
       case _iuegxogr.ChatDraft():
@@ -1519,6 +1661,36 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ApprovalOutcome') {
       return deserialize<_idbe0abd.ApprovalOutcome>(data['data']);
+    }
+    if (dataClassName == 'AppPlace') {
+      return deserialize<_i6b87oad.AppPlace>(data['data']);
+    }
+    if (dataClassName == 'Call') {
+      return deserialize<_ik0dxo2n.Call>(data['data']);
+    }
+    if (dataClassName == 'CallEvent') {
+      return deserialize<_inflqq9d.CallEvent>(data['data']);
+    }
+    if (dataClassName == 'CallEventKind') {
+      return deserialize<_ijwqrzzu.CallEventKind>(data['data']);
+    }
+    if (dataClassName == 'CallShow') {
+      return deserialize<_iskhtoa7.CallShow>(data['data']);
+    }
+    if (dataClassName == 'CallSince') {
+      return deserialize<_iltlxgot.CallSince>(data['data']);
+    }
+    if (dataClassName == 'CallType') {
+      return deserialize<_ihlx01hx.CallType>(data['data']);
+    }
+    if (dataClassName == 'CallView') {
+      return deserialize<_ir29q5nd.CallView>(data['data']);
+    }
+    if (dataClassName == 'Device') {
+      return deserialize<_iecu561z.Device>(data['data']);
+    }
+    if (dataClassName == 'DevicePlatform') {
+      return deserialize<_ibbp572x.DevicePlatform>(data['data']);
     }
     if (dataClassName == 'Chat') {
       return deserialize<_i9taiusw.Chat>(data['data']);

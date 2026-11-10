@@ -1,0 +1,7 @@
+### What a call event tells.
+enum: CallEventKind
+serialized: byName
+default: unknown
+values:
+  - call
+  - unknown

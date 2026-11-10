@@ -25,6 +25,12 @@ import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
 import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
 import 'package:ruddr_client/src/protocol/approvals/approval_answer.dart'
     as _i949cpe1;
+import 'package:ruddr_client/src/protocol/calls/app_place.dart' as _i0vjymfy;
+import 'package:ruddr_client/src/protocol/calls/call_event.dart' as _iv4ld0mc;
+import 'package:ruddr_client/src/protocol/calls/call_type.dart' as _iwqtp2m2;
+import 'package:ruddr_client/src/protocol/calls/call_view.dart' as _iud8c6yx;
+import 'package:ruddr_client/src/protocol/calls/device_platform.dart'
+    as _iqu4gab7;
 import 'package:ruddr_client/src/protocol/chats/chat_draft.dart' as _igtg7tjd;
 import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
@@ -245,6 +251,74 @@ class EndpointApprovals extends _isc.EndpointRef {
       'approvalId': approvalId,
       'allow': allow,
       'message': message,
+    },
+  );
+}
+
+/// The calls (SPEC §12.3, §24; S51): each call made while an app watches,
+/// shown as where it is says.
+/// {@category Endpoint}
+class EndpointCalls extends _isc.EndpointRef {
+  EndpointCalls(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'calls';
+
+  /// Each call while the app watches, from [place], where it is: it sends
+  /// one at once, at each change and every 60 s. No snapshot.
+  _ida.Stream<_iv4ld0mc.CallEvent> watch(
+    _ida.Stream<_i0vjymfy.AppPlace> place,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iv4ld0mc.CallEvent>,
+        _iv4ld0mc.CallEvent
+      >(
+        'calls',
+        'watch',
+        {},
+        {'place': place},
+      );
+
+  /// The newest call of [type] on chat [chatId], of [decisionId] or
+  /// [approvalId] when its push named one, as the phone's notification
+  /// shows it; null for none.
+  _ida.Future<_iud8c6yx.CallView?> read(
+    int chatId,
+    _iwqtp2m2.CallType type,
+    int? decisionId,
+    String? approvalId,
+  ) => caller.callServerEndpoint<_iud8c6yx.CallView?>(
+    'calls',
+    'read',
+    {
+      'chatId': chatId,
+      'type': type,
+      'decisionId': decisionId,
+      'approvalId': approvalId,
+    },
+  );
+}
+
+/// The phones calls are pushed to (SPEC §12.3, §24). Errors are
+/// [AgentException]s.
+/// {@category Endpoint}
+class EndpointDevices extends _isc.EndpointRef {
+  EndpointDevices(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'devices';
+
+  /// Registers a push target: [fcmToken], the phone app's FCM token, on
+  /// [platform]. Registering a token again keeps one row for it.
+  _ida.Future<void> register(
+    _iqu4gab7.DevicePlatform platform,
+    String fcmToken,
+  ) => caller.callServerEndpoint<void>(
+    'devices',
+    'register',
+    {
+      'platform': platform,
+      'fcmToken': fcmToken,
     },
   );
 }
@@ -998,6 +1072,8 @@ class Client extends _isc.ServerpodClientShared {
        ) {
     agents = EndpointAgents(this);
     approvals = EndpointApprovals(this);
+    calls = EndpointCalls(this);
+    devices = EndpointDevices(this);
     chat = EndpointChat(this);
     chats = EndpointChats(this);
     decisions = EndpointDecisions(this);
@@ -1012,6 +1088,10 @@ class Client extends _isc.ServerpodClientShared {
   late final EndpointAgents agents;
 
   late final EndpointApprovals approvals;
+
+  late final EndpointCalls calls;
+
+  late final EndpointDevices devices;
 
   late final EndpointChat chat;
 
@@ -1035,6 +1115,8 @@ class Client extends _isc.ServerpodClientShared {
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'agents': agents,
     'approvals': approvals,
+    'calls': calls,
+    'devices': devices,
     'chat': chat,
     'chats': chats,
     'decisions': decisions,

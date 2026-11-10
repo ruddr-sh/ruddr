@@ -1,5 +1,7 @@
 import 'agents/agent_service.dart';
 import 'approvals/approval_service.dart';
+import 'calls/call_service.dart';
+import 'calls/devices.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
@@ -124,4 +126,21 @@ abstract final class RuddrServices {
       _machine ?? (throw StateError('the machine is not watched'));
 
   static set machine(MachineService? machine) => _machine = machine;
+
+  static Devices? _devices;
+
+  /// The phones calls are pushed to (§24). Throws [StateError] before `run`
+  /// set it up.
+  static Devices get devices =>
+      _devices ?? (throw StateError('the devices are not set up'));
+
+  static set devices(Devices? devices) => _devices = devices;
+
+  static CallService? _calls;
+
+  /// The calls (§24). Throws [StateError] before `run` set them up.
+  static CallService get calls =>
+      _calls ?? (throw StateError('the calls are not set up'));
+
+  static set calls(CallService? calls) => _calls = calls;
 }

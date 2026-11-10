@@ -7,6 +7,9 @@ import 'src/agents/agent_service.dart';
 import 'src/agents/codex_skills.dart';
 import 'src/agents/outside_sessions.dart';
 import 'src/approvals/approval_service.dart';
+import 'src/calls/call_service.dart';
+import 'src/calls/devices.dart';
+import 'src/calls/fcm_sender.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_streams.dart';
 import 'src/chats/claude_windows.dart';
@@ -130,6 +133,8 @@ Future<Serverpod> run(List<String> args) async {
         : '${environment['CODEX_HOME'] ?? '$home/.codex'}/sessions',
     log: (message) => stderr.writeln('machine: $message'),
   );
+  // The phones calls are pushed to (§24).
+  final devices = RuddrServices.devices = Devices(withSession: withSession);
   final compactions = CompactionLog(withSession: withSession);
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
@@ -187,6 +192,24 @@ Future<Serverpod> run(List<String> args) async {
     log: compactions,
     logLine: (message) => stderr.writeln('compaction: $message'),
   );
+  // What needs you, told once per item where you are (§24): pushed as the
+  // owner's Firebase service account, once its file is there (calls/c1).
+  final calls = RuddrServices.calls = CallService(
+    withSession: withSession,
+    agents: agents,
+    list: chatList,
+    decisions: decisions,
+    transcripts: transcripts,
+    projects: projects,
+    push: home == null
+        ? null
+        : FcmSender(
+            devices: devices,
+            accountPath: FcmSender.defaultAccountPath(home),
+            log: (message) => stderr.writeln('calls: $message'),
+          ).push,
+    log: (message) => stderr.writeln('calls: $message'),
+  );
   final pauses = RuddrServices.pauses = Pauses(
     agents: agents,
     list: chatList,
@@ -215,6 +238,8 @@ Future<Serverpod> run(List<String> args) async {
   await agents.start();
   chatList.start();
   compactor.start();
+  // After the chats and the decisions, whose changes it follows.
+  await calls.start();
   unawaited(pauses.start());
   unawaited(relaunches.start());
   await history.start();

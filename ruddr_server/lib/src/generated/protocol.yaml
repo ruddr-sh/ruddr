@@ -14,6 +14,11 @@ agents:
   - cancel:
 approvals:
   - answer:
+calls:
+  - watch:
+  - read:
+devices:
+  - register:
 chat:
   - page:
   - watch:

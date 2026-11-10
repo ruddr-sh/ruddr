@@ -207,6 +207,9 @@ final class AgentService {
   final _lanesAnswered = StreamController<String>.broadcast(sync: true);
   final _readyChats = StreamController<int>.broadcast(sync: true);
 
+  /// Each chat as a message of yours goes in ([yoursIn]).
+  final _yoursIn = StreamController<int>.broadcast(sync: true);
+
   /// Counts the live lines, so each line's id is its own even when the
   /// clock steps back.
   var _liveSequence = 0;
@@ -434,6 +437,7 @@ final class AgentService {
     await _heldGone.close();
     await _lanesAnswered.close();
     await _readyChats.close();
+    await _yoursIn.close();
     await _chatChanges.close();
     await _draftChanges.close();
   }
@@ -773,6 +777,16 @@ final class AgentService {
       }),
     );
     return written;
+  }
+
+  /// Each chat as a message of yours goes in, typed or held (S51's
+  /// calls): what you write in it, never a launch's task.
+  Stream<int> get yoursIn => _yoursIn.stream;
+
+  /// Clears [chatId]'s draft, and tells [yoursIn], as it took yours.
+  void _tookYours(int chatId) {
+    _clearDraftFor(chatId);
+    if (!_yoursIn.isClosed) _yoursIn.add(chatId);
   }
 
   /// Clears [chatId]'s draft once the server took your message for it,
@@ -1959,7 +1973,7 @@ final class AgentService {
       interrupt: interrupt,
       caller: caller,
     );
-    if (caller == null) _clearDraftFor(chatId);
+    if (caller == null) _tookYours(chatId);
     return waits;
   }
 
@@ -2804,7 +2818,7 @@ final class AgentService {
       caller: caller,
       wakes: caller == null || !_teamsPausing.contains(team),
     );
-    if (caller == null) _clearDraftFor(chatId);
+    if (caller == null) _tookYours(chatId);
     return true;
   }
 

@@ -1,0 +1,659 @@
+import 'dart:async';
+
+import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
+
+import '../agents/agent_service.dart';
+import '../chats/chat_list.dart';
+import '../decisions/decision_service.dart';
+import '../generated/protocol.dart';
+import '../projects/project_service.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/chat_tail.dart';
+import '../transcripts/pager.dart';
+import '../transcripts/transcript_service.dart';
+import 'fcm_sender.dart';
+import 'your_turn.dart';
+
+/// What calls once (S51's rule): an item of its [type] in chat [chatId],
+/// named by [item] within the type, and its [moment], when it began. What
+/// began before the server first made calls never calls.
+typedef CallItem = ({
+  CallType type,
+  String item,
+  int chatId,
+  int? decisionId,
+  String? approvalId,
+  DateTime moment,
+});
+
+/// The calls (S51; SPEC §24): what needs you, told once per item, to the
+/// apps where you are.
+///
+/// Each kind is a condition, checked whenever what the server reads
+/// changes, and at each start: the rail's rows, the decisions and their
+/// threads, and a `ruddr decision watch`. An item that meets its
+/// condition and has no `call` row calls then, its row written before
+/// anything goes out, so a restart catches up on what came while the
+/// server was down and never calls twice; what came before the first
+/// start (`call_since`) never calls.
+///
+/// - `approval`: an Allow? card is pending, Claude's own dialog's
+///   included; its stop is the same item.
+/// - `stopped`: a stop that Needs you shows on its own, each time one
+///   starts: an error, no status, a block no Allow? answers (as the app's
+///   rail derives it), or an exit the program made itself other than code
+///   0. An end hc reports `killed` is someone's stop and never calls.
+/// - `decision`: a decision that waits, or any check, once its agent waits
+///   on it: its transcript marked a turn's end since it opened, the agent
+///   working no more, or it runs `ruddr decision watch`.
+/// - `reply`: a reply to your note on a decision that waits (its entry
+///   marked `calls`).
+/// - `finished`: a turn you started or wrote into, ended while none of its
+///   chat's members works, judged when the server reads its end; only a
+///   chat's newest end counts. Your words are kept as they come in: what
+///   you send through the server, and, outside a team's members, your
+///   lines as the chat's tail reads them; a member's first task is its
+///   coordinator's.
+///
+/// Where it goes is decided once for all the apps, from the places they
+/// report ([watch]): nowhere when one in front reads its chat; else, with
+/// any in front, a toast on each of those alone; else a push to each phone
+/// and a notification on each desktop. A place counts as in front only
+/// while it's [fresh] and its stream is open.
+final class CallService {
+  CallService({
+    required this.withSession,
+    required this.agents,
+    required this.list,
+    required this.decisions,
+    required this.transcripts,
+    this.projects,
+    this.push,
+    this.fresh = const Duration(seconds: 90),
+    DateTime Function()? now,
+    void Function(String message)? log,
+  }) : _now = now ?? DateTime.now,
+       _log = log ?? ((_) {});
+
+  final WithSession withSession;
+  final AgentService agents;
+
+  /// The rail's rows: each chat's agent, its stop, its Allow? cards, its
+  /// turn's end and its members.
+  final ChatList list;
+  final DecisionService decisions;
+
+  /// The chats' transcripts, which tell whose turn ended.
+  final TranscriptService transcripts;
+
+  /// The projects whose names the calls carry; none without it.
+  final ProjectService? projects;
+
+  /// Pushes a call to the phones ([FcmSender.push]); none without it.
+  final Future<void> Function(PushData data)? push;
+
+  /// How long an app's place stands after it sent it.
+  final Duration fresh;
+
+  final DateTime Function() _now;
+  final void Function(String message) _log;
+
+  /// When the server first made calls.
+  late DateTime _since;
+
+  /// The items called, by [_key]: what the `call` rows hold.
+  final _made = <String>{};
+
+  /// The decisions' rows, by id, as their stream tells them.
+  final _decisions = <int, Decision>{};
+
+  /// Each chat's turn end seen last, as its row has it.
+  final _seenEnd = <int, DateTime>{};
+
+  /// The chats your words came into since the turn end seen last: what you
+  /// sent through the server, and, outside a team's members, your lines as
+  /// their tail reads them. A member's first task, the launch's, is none.
+  final _yours = <int>{};
+  final _watchers = <_Watcher>{};
+  final _subscriptions = <StreamSubscription<Object?>>[];
+  var _checking = Future<void>.value();
+  var _closed = false;
+
+  /// Whether the rows' and the decisions' first snapshots came, and their
+  /// checks were queued.
+  final _listed = Completer<void>();
+  final _decided = Completer<void>();
+
+  /// Reads the calls made, keeps the first start's time, and follows what
+  /// the conditions read: each is checked as its snapshot comes.
+  Future<void> start() async {
+    _since = await withSession((session) async {
+      final kept = await CallSince.db.findFirstRow(session);
+      if (kept != null) return kept.at;
+      final first = CallSince(at: _now().toUtc());
+      return (await CallSince.db.insertRow(session, first)).at;
+    });
+    final made = await withSession((session) => Call.db.find(session));
+    _made.addAll([for (final call in made) _key(call.type, call.item)]);
+    _subscriptions
+      ..add(decisions.watch().listen(_onDecisions))
+      ..add(decisions.entries.listen(_onEntry))
+      ..add(
+        decisions.watchCalled.listen(
+          (chatId) => _queue(() => _checkDecisionsOf(chatId)),
+        ),
+      )
+      // Each change as it's made, then the rows as hc's first snapshot
+      // has them.
+      ..add(list.changes.listen(_onRows))
+      ..add(list.tailEvents.listen(_onTail))
+      ..add(agents.yoursIn.listen(_yours.add));
+    unawaited(
+      list.watchList().first.then(_onRows, onError: (Object _) {}).whenComplete(
+        () {
+          if (!_listed.isCompleted) _listed.complete();
+        },
+      ),
+    );
+  }
+
+  /// Done once the first snapshots came, and the checks of what was read
+  /// so far, and the calls they made, are.
+  Future<void> get settled async {
+    await Future.wait([_listed.future, _decided.future]);
+    await _checking;
+  }
+
+  /// Stops following, and ends every app's stream.
+  Future<void> close() async {
+    _closed = true;
+    if (!_listed.isCompleted) _listed.complete();
+    if (!_decided.isCompleted) _decided.complete();
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    _subscriptions.clear();
+    await _checking;
+    for (final watcher in _watchers.toList()) {
+      await watcher.close();
+    }
+    _watchers.clear();
+  }
+
+  /// Where the apps watching now said they are, the latest of each; none
+  /// for one that hasn't said.
+  List<AppPlace> get places => [
+    for (final watcher in _watchers) ?watcher.place,
+  ];
+
+  /// The calls an app gets while it watches (calls.watch), from [places],
+  /// where it is: none before it sends one, which counts as behind, as one
+  /// older than [fresh] or whose stream has closed does. No snapshot.
+  Stream<CallEvent> watch(Stream<AppPlace> places) {
+    final controller = StreamController<CallEvent>();
+    final watcher = _Watcher(controller);
+    controller
+      ..onListen = () {
+        if (_closed) {
+          unawaited(controller.close());
+          return;
+        }
+        _watchers.add(watcher);
+        watcher.following = places.listen(
+          (place) => watcher
+            ..place = place
+            ..placedAt = _now(),
+          onError: (Object _) => watcher.ended = true,
+          onDone: () => watcher.ended = true,
+        );
+      }
+      ..onCancel = () async {
+        _watchers.remove(watcher);
+        await watcher.following?.cancel();
+      };
+    return controller.stream;
+  }
+
+  /// The newest call of [type] on chat [chatId], of [decisionId] or
+  /// [approvalId] when its push named one, as the phone shows it in its
+  /// notification (calls.read); null for none.
+  Future<CallView?> read(
+    int chatId,
+    CallType type, {
+    int? decisionId,
+    String? approvalId,
+  }) async {
+    final row = await withSession(
+      (session) => Call.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.chatId.equals(chatId) &
+            t.type.equals(type) &
+            t.decisionId.equals(decisionId) &
+            t.approvalId.equals(approvalId),
+        orderBy: (t) => t.id.desc(),
+      ),
+    );
+    return row == null ? null : _viewOf(row, null);
+  }
+
+  void _onRows(ChatListEvent event) {
+    for (final row in [...?event.rows, ?event.row]) {
+      final chatId = row.chatId;
+      _queue(() => _checkChat(chatId));
+      // A turn's end takes the words that came before it, as it's read.
+      final end = row.lastTurnEndedAt;
+      if (end == null || _seenEnd[chatId] == end) continue;
+      final first = !_seenEnd.containsKey(chatId);
+      _seenEnd[chatId] = end;
+      final yours = _yours.remove(chatId);
+      _queue(() => _judgeTurn(chatId, end, yours: yours, first: first));
+    }
+  }
+
+  /// Keeps that your words came into chat [chatId], from its tail's
+  /// [event]; a member's are known from what you send it alone.
+  void _onTail(({int chatId, TailEvent event}) told) {
+    if (told.event case TailItems(:final items)
+        when agents.chat(told.chatId)?.coordinatorChatId == null &&
+            items.any((item) => item.kind == ChatItemKind.userText)) {
+      _yours.add(told.chatId);
+    }
+  }
+
+  void _onDecisions(DecisionEvent event) {
+    final rows = [...?event.decisions, ?event.decision];
+    for (final row in rows) {
+      _decisions[row.id!] = row;
+    }
+    for (final row in rows) {
+      _queue(() => _checkDecision(row.id!));
+    }
+    // At each start, what a reply left that may not have called.
+    if (event.kind == DecisionEventKind.snapshot) {
+      for (final row in rows) {
+        _queue(() async {
+          for (final entry in await decisions.entriesOf(row.id!)) {
+            await _checkReply(row.id!, entry);
+          }
+        });
+      }
+      if (!_decided.isCompleted) _decided.complete();
+    }
+  }
+
+  void _onEntry(({int decisionId, DecisionEntry entry}) told) =>
+      _queue(() => _checkReply(told.decisionId, told.entry));
+
+  /// Runs [check] after the checks before it, one at a time.
+  void _queue(Future<void> Function() check) {
+    _checking = _checking.then((_) async {
+      if (_closed) return;
+      try {
+        await check();
+      } on Object catch (error) {
+        _log('could not check the calls: $error');
+      }
+    });
+  }
+
+  /// Checks chat [chatId]'s Allow? cards, its stop, its decisions and its
+  /// turn's end.
+  Future<void> _checkChat(int chatId) async {
+    final row = list.rowOf(chatId);
+    if (row == null) return;
+    for (final approval in row.pendingApprovals) {
+      await _call((
+        type: CallType.approval,
+        item: approval.id,
+        chatId: chatId,
+        decisionId: null,
+        approvalId: approval.id,
+        moment: approval.requestedAt,
+      ));
+    }
+    if (_stopOf(row) case final stop?) await _call(stop);
+    await _checkDecisionsOf(chatId);
+  }
+
+  /// [row]'s stop as an item, when it's one that calls: each episode its
+  /// own, an error's or a block's by when its status began.
+  CallItem? _stopOf(ChatListRow row) {
+    final chatId = row.chatId;
+    final agentId = row.agentId;
+    final status = row.status;
+    final terminal = agentId == null ? null : agents.gateway.terminals[agentId];
+    CallItem stop(String item, DateTime? moment) => (
+      type: CallType.stopped,
+      item: '$chatId:$item',
+      chatId: chatId,
+      decisionId: null,
+      approvalId: null,
+      moment: moment ?? _now().toUtc(),
+    );
+    switch (row.stopped) {
+      case AgentStop.error:
+        return stop(
+          'error:$agentId:${status?.since?.millisecondsSinceEpoch}',
+          status?.since,
+        );
+      case AgentStop.noStatus when terminal == null:
+        // A launch whose answer hc lost, and whose terminal never came.
+        return stop('noStatus', agents.chat(chatId)?.endedAt);
+      case AgentStop.noStatus:
+        return stop('noStatus:$agentId', _at(terminal!.createdMs));
+      case AgentStop.exited:
+        // Someone's stop, or a clean end.
+        if (terminal == null ||
+            terminal.reason == 'killed' ||
+            terminal.exitCode == 0) {
+          return null;
+        }
+        return stop('exited:$agentId', _at(terminal.finishedMs));
+      case null when _blockedOnItsOwn(row):
+        return stop(
+          'blocked:$agentId:${status?.since?.millisecondsSinceEpoch}',
+          status?.since,
+        );
+      default:
+        return null;
+    }
+  }
+
+  /// Whether [row]'s agent is blocked on what no Allow? answers, as the
+  /// app's rail has it: a question, a sign-in, or Codex's permission.
+  /// Claude's permission is its Allow?, or its own dialog's.
+  static bool _blockedOnItsOwn(ChatListRow row) => switch (row.status) {
+    AgentStatusView(state: AgentState.blocked, :final blockKind) =>
+      blockKind != 'permission' || row.agentKind != AgentKind.claude,
+    _ => false,
+  };
+
+  Future<void> _checkDecisionsOf(int chatId) async {
+    for (final row in _decisions.values.toList()) {
+      if (row.chatId == chatId) await _checkDecision(row.id!);
+    }
+  }
+
+  /// Calls decision [decisionId] once its agent waits on it, when it waits
+  /// for you or is a check.
+  Future<void> _checkDecision(int decisionId) async {
+    final row = _decisions[decisionId];
+    final opened = row?.openedAt;
+    if (row == null || opened == null) return;
+    final open =
+        row.state == DecisionState.waiting ||
+        (row.kind == DecisionKind.check &&
+            row.state == DecisionState.notBlocking);
+    if (!open) return;
+    if (!decisions.watches(row.chatId) && !_endedSince(row.chatId, opened)) {
+      return;
+    }
+    await _call((
+      type: CallType.decision,
+      item: '$decisionId',
+      chatId: row.chatId,
+      decisionId: decisionId,
+      approvalId: null,
+      moment: opened,
+    ));
+  }
+
+  /// Whether chat [chatId]'s agent isn't working now, its transcript
+  /// marking a turn's end at [at] or after.
+  bool _endedSince(int chatId, DateTime at) {
+    final row = list.rowOf(chatId);
+    if (row == null) return false;
+    // A turn under way goes on, as one that ran `ruddr decision wait`.
+    final live = agents.agents[row.agentId]?.live ?? false;
+    if (live && !AgentService.turnEnded(row.status?.state)) return false;
+    // Its transcript's end marker, never hc's done or idle alone (§9.6).
+    final ended = row.lastTurnEndedAt;
+    return ended != null && !ended.isBefore(at);
+  }
+
+  /// Calls [entry] of decision [decisionId]'s thread when it's a reply
+  /// that calls.
+  Future<void> _checkReply(int decisionId, DecisionEntry entry) async {
+    final row = _decisions[decisionId];
+    if (row == null ||
+        entry.kind != DecisionEntryKind.reply ||
+        entry.calls != true) {
+      return;
+    }
+    await _call((
+      type: CallType.reply,
+      item: '$decisionId:${entry.id}',
+      chatId: row.chatId,
+      decisionId: decisionId,
+      approvalId: null,
+      moment: entry.at,
+    ));
+  }
+
+  /// Judges chat [chatId]'s newest turn end, [end], once each: it calls
+  /// when it was [yours], your words having come in since the end before,
+  /// and none of the chat's members works now. The [first] end a start
+  /// sees is read back for them too.
+  Future<void> _judgeTurn(
+    int chatId,
+    DateTime end, {
+    required bool yours,
+    required bool first,
+  }) async {
+    final row = list.rowOf(chatId);
+    final item = '$chatId:${end.microsecondsSinceEpoch}';
+    if (row == null ||
+        _made.contains(_key(CallType.finished, item)) ||
+        end.isBefore(_since)) {
+      return;
+    }
+    final working = [
+      for (final member in row.members ?? const <TeamMember>[])
+        if (list.rowOf(member.chatId)?.status?.state == AgentState.working)
+          member,
+    ];
+    if (working.isNotEmpty) return;
+    if (!yours && !(first && await _readYoursBack(row, end))) return;
+    await _call((
+      type: CallType.finished,
+      item: item,
+      chatId: chatId,
+      decisionId: null,
+      approvalId: null,
+      moment: end,
+    ));
+  }
+
+  /// Whether the turn that ended at [end] in [row]'s chat was yours, read
+  /// back from its transcript's end: for the first end a start sees, whose
+  /// words came before it. Never a member's, whose launch's task reads as
+  /// yours.
+  Future<bool> _readYoursBack(ChatListRow row, DateTime end) async {
+    if (row.coordinatorChatId != null) return false;
+    final files = [
+      for (final transcript in await transcripts.transcriptsOf(row.chatId))
+        TranscriptFile(key: transcript.sessionId, path: transcript.path),
+    ];
+    return yourTurnEndingAt(files, adapterFor(row.agentKind), end);
+  }
+
+  /// Makes [item]'s call unless it was made, or came before the first
+  /// start: its row first, then where it goes.
+  Future<void> _call(CallItem item) async {
+    final key = _key(item.type, item.item);
+    if (_made.contains(key) || item.moment.isBefore(_since)) return;
+    _made.add(key);
+    final Call row;
+    try {
+      row = await withSession(
+        (session) => Call.db.insertRow(
+          session,
+          Call(
+            type: item.type,
+            item: item.item,
+            chatId: item.chatId,
+            decisionId: item.decisionId,
+            approvalId: item.approvalId,
+            at: _now().toUtc(),
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      _log(
+        'could not keep chat ${item.chatId}\'s ${item.type.name} call: $error',
+      );
+      return;
+    }
+    await _send(row);
+  }
+
+  /// Sends [row]'s call where it goes, decided once for all the apps.
+  Future<void> _send(Call row) async {
+    final now = _now();
+    final front = [
+      for (final watcher in _watchers)
+        if (watcher.inFront(now, fresh)) watcher,
+    ];
+    if (front.any((watcher) => watcher.place!.chatId == row.chatId)) return;
+    if (front.isNotEmpty) {
+      final event = CallEvent(
+        kind: CallEventKind.call,
+        call: await _viewOf(row, CallShow.toast),
+      );
+      for (final watcher in front) {
+        watcher.add(event);
+      }
+      return;
+    }
+    final event = CallEvent(
+      kind: CallEventKind.call,
+      call: await _viewOf(row, CallShow.notification),
+    );
+    for (final watcher in _watchers) {
+      // A phone's push stands for it.
+      if (watcher.place?.platform == DevicePlatform.windows) watcher.add(event);
+    }
+    final push = this.push;
+    if (push != null) {
+      unawaited(
+        push((
+          type: row.type,
+          chatId: row.chatId,
+          decisionId: row.decisionId,
+          approvalId: row.approvalId,
+        )).catchError((Object error) => _log('could not push: $error')),
+      );
+    }
+  }
+
+  /// [row] as an app shows it, [showAs], its words read now.
+  Future<CallView> _viewOf(Call row, CallShow? showAs) async {
+    final listed = list.rowOf(row.chatId);
+    final chat = agents.chat(row.chatId);
+    final decision = switch (row.decisionId) {
+      final id? => _decisions[id],
+      null => null,
+    };
+    return CallView(
+      id: row.id!,
+      type: row.type,
+      chatId: row.chatId,
+      decisionId: row.decisionId,
+      approvalId: row.approvalId,
+      at: row.at,
+      showAs: showAs,
+      chatName: listed?.name ?? chat?.name,
+      avatarSeed: listed?.avatarSeed ?? chat?.avatarSeed ?? 'chat',
+      projectName: await _projectNameOf(listed?.projectId ?? chat?.projectId),
+      decisionKind: decision?.kind,
+      title: _lineOf(switch (row.type) {
+        CallType.decision || CallType.reply => decision?.question,
+        CallType.approval => switch (listed?.pendingApprovals
+            .where((approval) => approval.id == row.approvalId)
+            .firstOrNull) {
+          final approval? when approval.summary.isNotEmpty => approval.summary,
+          final approval? => approval.tool,
+          null => null,
+        },
+        CallType.stopped => listed?.status?.message,
+        // The newer of its last message and its headline, as the rail
+        // shows it.
+        CallType.finished => switch (listed) {
+          ChatListRow(
+            :final headline?,
+            :final headlineAt?,
+            :final latestMessageAt,
+          )
+              when latestMessageAt == null ||
+                  headlineAt.isAfter(latestMessageAt) =>
+            headline,
+          _ => listed?.latestMessage,
+        },
+        _ => null,
+      }),
+    );
+  }
+
+  Future<String?> _projectNameOf(int? projectId) async {
+    final projects = this.projects;
+    if (projectId == null || projects == null) return null;
+    try {
+      return (await projects.list())
+          .where((project) => project.id == projectId)
+          .firstOrNull
+          ?.name;
+    } on Object catch (error) {
+      _log('could not read project $projectId\'s name: $error');
+      return null;
+    }
+  }
+
+  /// [text]'s first line that has any, at most 200 characters.
+  static String? _lineOf(String? text) {
+    final line = text
+        ?.split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .firstOrNull;
+    if (line == null) return null;
+    return line.length <= 200 ? line : '${line.substring(0, 199)}…';
+  }
+
+  static String _key(CallType type, String item) => '${type.name} $item';
+
+  static DateTime? _at(int? ms) =>
+      ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+}
+
+/// An app watching the calls, and where it said it is.
+final class _Watcher {
+  _Watcher(this._controller);
+
+  final StreamController<CallEvent> _controller;
+  StreamSubscription<AppPlace>? following;
+  AppPlace? place;
+  DateTime? placedAt;
+
+  /// Whether its places' stream has ended.
+  var ended = false;
+
+  /// Whether it's in front at [now]: its place says so, sent within
+  /// [fresh], its stream still open.
+  bool inFront(DateTime now, Duration fresh) {
+    final at = placedAt;
+    return (place?.front ?? false) &&
+        !ended &&
+        at != null &&
+        now.difference(at) <= fresh;
+  }
+
+  void add(CallEvent event) {
+    if (!_controller.isClosed) _controller.add(event);
+  }
+
+  Future<void> close() async {
+    await following?.cancel();
+    await _controller.close();
+  }
+}

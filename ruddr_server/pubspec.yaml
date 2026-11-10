@@ -8,6 +8,10 @@ environment:
 dependencies:
   # SHA-256, for the team's tokens, which the database keeps as a hash only.
   crypto: ^3.0.8
+  # The calls' pushes (S51): FCM's token from the service account, and the
+  # send through FCM's HTTP v1 API.
+  googleapis_auth: ^2.3.7
+  http: ^1.6.0
   # @visibleForTesting, for what only a test reads.
   meta: ^1.19.0
   serverpod: 4.1.1

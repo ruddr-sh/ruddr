@@ -1,0 +1,14 @@
+### A phone a call is pushed to (SPEC §11, §24): its FCM token, registered
+### through devices.register, until FCM says it's unregistered. No user yet:
+### one comes with sign-in (D18).
+class: Device
+table: device
+fields:
+  platform: DevicePlatform
+  fcmToken: String
+  ### When it last registered.
+  registeredAt: DateTime
+indexes:
+  device_token_idx:
+    fields: fcmToken
+    unique: true

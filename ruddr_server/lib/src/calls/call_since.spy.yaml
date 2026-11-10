@@ -1,0 +1,6 @@
+### When the server first made calls (S51), its one row written at that
+### start: what came before it never calls.
+class: CallSince
+table: call_since
+fields:
+  at: DateTime

@@ -1,0 +1,24 @@
+### A call as an app shows it (S51; SPEC §24): its item, and how this app
+### shows it. Its words are read when it's sent, never stored.
+class: CallView
+fields:
+  ### Its call's row, one per item.
+  id: int
+  type: CallType
+  chatId: int
+  decisionId: int?
+  approvalId: String?
+  ### When the call was made.
+  at: DateTime
+  ### How this app shows it; null from calls.read.
+  showAs: CallShow?
+  ### Its chat's name, as the rail names it, and its avatar's seed.
+  chatName: String?
+  avatarSeed: String
+  ### Its chat's project's name.
+  projectName: String?
+  ### A decision's kind, a check's words differing from a decision's.
+  decisionKind: DecisionKind?
+  ### Its item's title: the decision's question, the Allow?'s summary, the
+  ### stop, or the reply's or the turn's first line.
+  title: String?

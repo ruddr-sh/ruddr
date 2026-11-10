@@ -28,6 +28,12 @@ import 'package:ruddr_server/src/generated/agents/screen_view.dart'
     as _ie7uk50v;
 import 'package:ruddr_server/src/generated/approvals/approval_answer.dart'
     as _ia09ldd1;
+import 'package:ruddr_server/src/generated/calls/app_place.dart' as _it3ac9iu;
+import 'package:ruddr_server/src/generated/calls/call_event.dart' as _ire1tavd;
+import 'package:ruddr_server/src/generated/calls/call_type.dart' as _i88kr0rk;
+import 'package:ruddr_server/src/generated/calls/call_view.dart' as _ittba2hv;
+import 'package:ruddr_server/src/generated/calls/device_platform.dart'
+    as _i1330vsi;
 import 'package:ruddr_server/src/generated/chats/chat_draft.dart' as _izce5nij;
 import 'package:ruddr_server/src/generated/chats/chat_event.dart' as _ifz8elbn;
 import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
@@ -194,6 +200,10 @@ class TestEndpoints {
 
   late final _ApprovalsEndpoint approvals;
 
+  late final _CallsEndpoint calls;
+
+  late final _DevicesEndpoint devices;
+
   late final _ChatEndpoint chat;
 
   late final _ChatsEndpoint chats;
@@ -225,6 +235,14 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     approvals = _ApprovalsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    calls = _CallsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    devices = _DevicesEndpoint(
       endpoints,
       serializationManager,
     );
@@ -748,6 +766,134 @@ class _ApprovalsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_ia09ldd1.ApprovalAnswer>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _CallsEndpoint {
+  _CallsEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Stream<_ire1tavd.CallEvent> watch(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ida.Stream<_it3ac9iu.AppPlace> place,
+  ) {
+    var _localTestStreamManager = _ist.TestStreamManager<_ire1tavd.CallEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'calls',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'calls',
+              methodName: 'watch',
+              arguments: {},
+              requestedInputStreams: ['place'],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {'place': place},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<_ittba2hv.CallView?> read(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    _i88kr0rk.CallType type,
+    int? decisionId,
+    String? approvalId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'calls',
+            method: 'read',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'calls',
+          methodName: 'read',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'type': type,
+            'decisionId': decisionId,
+            'approvalId': approvalId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ittba2hv.CallView?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _DevicesEndpoint {
+  _DevicesEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<void> register(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i1330vsi.DevicePlatform platform,
+    String fcmToken,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'devices',
+            method: 'register',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'devices',
+          methodName: 'register',
+          parameters: _ist.testObjectToJson({
+            'platform': platform,
+            'fcmToken': fcmToken,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

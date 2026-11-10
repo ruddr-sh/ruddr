@@ -1,0 +1,21 @@
+### What a call is about (SPEC §24): its item's kind, as its push's `type`
+### names it.
+enum: CallType
+serialized: byName
+default: unknown
+values:
+  ### A decision or a check that waits for you.
+  - decision
+  ### A turn you started that ended, an output for you.
+  - finished
+  ### An Allow? card.
+  - approval
+  ### An agent stopped by a failure.
+  - stopped
+  ### A reply to your note on a decision that waits.
+  - reply
+  ### A review's notes that wait for you.
+  - review
+  ### The inbox's badge growing.
+  - github
+  - unknown
