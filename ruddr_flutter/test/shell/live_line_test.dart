@@ -588,4 +588,283 @@ void main() {
 
     expect(tester.getRect(messageOf('Message 20')), before);
   });
+
+  group('Given Design pages open, its agent drawing the Projects view since '
+      '14:30:54, at 212k of its window,', () {
+    final drawing = ChatState.designPages.copyWith(
+      status: 'Drawing the Projects view',
+      since: DateTime(2026, 11, 6, 14, 30, 54),
+      context: const AgentContext(tokens: 212000, window: 600000),
+    );
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(chats: chatsWith(drawing));
+    });
+
+    testWidgets('when its row says pausing, its turn still running, '
+        'then the line says Ending its turn, then pausing.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      backend.chats = chatsWith(drawing.copyWith(pausing: true));
+      await deliver(tester);
+
+      expect(onLine('Ending its turn, then pausing'), findsOneWidget);
+    });
+
+    group('its call of dart test since 14:30:30 with no result yet,', () {
+      final dartTest = ToolCall(
+        id: 'dart-test',
+        at: DateTime(2026, 11, 6, 14, 30, 30),
+        name: 'Bash',
+        summary: 'dart test',
+        callId: 'toolu-dart-test',
+        running: true,
+      );
+      final runningIt = drawing.copyWith(
+        command: 'dart test',
+        commandSince: DateTime(2026, 11, 6, 14, 30, 30),
+      );
+
+      setUp(() {
+        backend = FakeBackend(
+          chats: chatsWith(runningIt),
+          threads: {
+            ChatState.designPages.id: [dartTest],
+          },
+        );
+      });
+
+      testWidgets('when its row says pausing, '
+          'then the call is a line of its run.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(runningIt.copyWith(pausing: true));
+        await deliver(tester);
+
+        expect(inRun('dart test'), findsOneWidget);
+      });
+
+      testWidgets('when its row says pausing, '
+          'then the line says Ending its turn, then pausing, in place of the '
+          'call.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(runningIt.copyWith(pausing: true));
+        await deliver(tester);
+
+        expect(
+          (
+            onLine('Ending its turn, then pausing').evaluate().length,
+            onLine('dart test').evaluate().length,
+          ),
+          (1, 0),
+        );
+      });
+    });
+
+    group('its latest step a thinking,', () {
+      setUp(() {
+        backend = FakeBackend(
+          chats: chatsWith(drawing),
+          threads: {
+            ChatState.designPages.id: [
+              Thinking(id: 'thinking', at: DateTime(2026, 11, 6, 14, 30, 58)),
+            ],
+          },
+        );
+      });
+
+      testWidgets('when its row says pausing, '
+          'then the line says Ending its turn, then pausing, in place of '
+          'Thinking.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(drawing.copyWith(pausing: true));
+        await deliver(tester);
+
+        expect(
+          (
+            onLine('Ending its turn, then pausing').evaluate().length,
+            onLine('Thinking').evaluate().length,
+          ),
+          (1, 0),
+        );
+      });
+    });
+
+    testWidgets('when its row says its pause compacts it, since 14:30:30, '
+        'then the line says Compacting 212k, then pausing.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      backend.chats = chatsWith(
+        drawing.copyWith(
+          pausing: true,
+          compactingSince: DateTime(2026, 11, 6, 14, 30, 30),
+        ),
+      );
+      await deliver(tester);
+
+      expect(onLine('Compacting 212k, then pausing'), findsOneWidget);
+    });
+
+    testWidgets('when its row says its pause compacts it, since 14:30:30, '
+        'then the line counts from the compaction\'s start, 30 s.', (
+      tester,
+    ) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      backend.chats = chatsWith(
+        drawing.copyWith(
+          pausing: true,
+          compactingSince: DateTime(2026, 11, 6, 14, 30, 30),
+        ),
+      );
+      await deliver(tester);
+
+      expect(onLine('30 s'), findsOneWidget);
+    });
+
+    testWidgets('when its turn ends with its row saying pausing, '
+        'then the line stays whole, saying Pausing.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      backend.chats = chatsWith(
+        drawing.copyWith(state: AgentState.idle, pausing: true),
+      );
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      expect((openOf(tester), onLine('Pausing').evaluate().length), (1.0, 1));
+    });
+  });
+
+  testWidgets('Given Design pages open, its agent at rest as it pauses, its '
+      'terminal on its way out, '
+      'when it pauses, '
+      'then within motion.md\'s limit the line is gone.', (tester) async {
+    final stopping = ChatState.designPages.copyWith(
+      state: AgentState.idle,
+      running: false,
+      pausing: true,
+    );
+    final backend = FakeBackend(chats: chatsWith(stopping));
+    await pumpApp(tester, backend: backend);
+    await showChat(tester, ChatState.designPages.id);
+
+    backend.chats = chatsWith(
+      stopping.copyWith(
+        agentId: null,
+        pausing: false,
+        pausedAt: DateTime(2026, 11, 6, 14, 31),
+      ),
+    );
+    await deliver(tester);
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    expect(find.byType(LiveLine), findsNothing);
+  });
+
+  group(
+    'Given Design pages open, its agent at rest at 212k of its window,',
+    () {
+      final resting = ChatState.designPages.copyWith(
+        state: AgentState.idle,
+        running: false,
+        context: const AgentContext(tokens: 212000, window: 600000),
+      );
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(chats: chatsWith(resting));
+      });
+
+      testWidgets('when a compaction you asked for goes in at 14:30:30, before '
+          'hc tells it at work, '
+          'then the line says Compacting 212k.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(
+          resting.copyWith(compactingSince: DateTime(2026, 11, 6, 14, 30, 30)),
+        );
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(onLine('Compacting 212k'), findsOneWidget);
+      });
+
+      testWidgets(
+        'when it works on a compaction you asked for, since 14:30:30, '
+        'then the line counts from the compaction\'s start, 30 s.',
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+
+          backend.chats = chatsWith(
+            resting.copyWith(
+              state: AgentState.working,
+              since: DateTime(2026, 11, 6, 14, 30, 54),
+              compactingSince: DateTime(2026, 11, 6, 14, 30, 30),
+            ),
+          );
+          await deliver(tester);
+          await tester.pump(motionLimit);
+
+          expect(onLine('30 s'), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  testWidgets('Given Design pages open, its agent at rest with no context '
+      'known, '
+      'when a compaction you asked for goes in, '
+      'then the line says Compacting.', (tester) async {
+    final resting = ChatState.designPages.copyWith(
+      state: AgentState.idle,
+      running: false,
+    );
+    final backend = FakeBackend(chats: chatsWith(resting));
+    await pumpApp(tester, backend: backend);
+    await showChat(tester, ChatState.designPages.id);
+
+    backend.chats = chatsWith(
+      resting.copyWith(compactingSince: DateTime(2026, 11, 6, 14, 30, 30)),
+    );
+    await deliver(tester);
+    await tester.pump(motionLimit);
+
+    expect(onLine('Compacting'), findsOneWidget);
+  });
+
+  testWidgets('Given Design pages open, its agent stopped at its own dialog '
+      'as it pauses, '
+      'when its chat opens, '
+      'then nothing in its thread says what the agent does.', (tester) async {
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: chatsWith(
+          ChatState.designPages.copyWith(
+            state: AgentState.stopped,
+            stop: AgentStop.ownDialog,
+            pausing: true,
+          ),
+        ),
+      ),
+    );
+
+    await showChat(tester, ChatState.designPages.id);
+
+    expect(find.byType(LiveLine), findsNothing);
+  });
 }

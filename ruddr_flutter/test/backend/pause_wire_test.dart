@@ -36,6 +36,20 @@ void main() {
     expect((chat.pausing, chat.paused), (true, false));
   });
 
+  test("Given Retry fix's row pausing, the compaction its pause typed gone "
+      'in at 15:10, '
+      'when the app maps it, '
+      'then the chat is compacting since 15:10.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(
+        pausing: true,
+        compactingSince: DateTime.utc(2026, 11, 6, 15, 10),
+      ),
+    );
+
+    expect(chat.compactingSince, DateTime.utc(2026, 11, 6, 15, 10));
+  });
+
   test("Given Retry fix's row paused at 15:10 and resuming, "
       'when the app maps it, '
       'then the chat is resuming, and still paused.', () {

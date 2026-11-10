@@ -7,14 +7,33 @@ import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import 'chat_avatar.dart';
+import 'context_donut.dart';
 import 'time.dart';
+
+/// What the line says while an agent's pause or compaction is at [step], in
+/// the Pause all sheet's words (the shell page, pausing; S50): the
+/// compaction's size its [context]'s, when known.
+String underwayLabel(Underway step, AgentContext? context) {
+  final size = switch (context) {
+    final context? => ' ${tokensLabel(context.tokens)}',
+    null => '',
+  };
+  return switch (step) {
+    Underway.turnEnding => 'Ending its turn, then pausing',
+    Underway.pauseCompacting => 'Compacting$size, then pausing',
+    Underway.pausing => 'Pausing',
+    Underway.compacting => 'Compacting$size',
+  };
+}
 
 /// What the agent does now, the thread's last line while it works, above
 /// what you queued (chat.md, *Thinking*; the chat page's `.live`): its
 /// avatar moving, what it does, and how long it has been at it. A call it
 /// runs leads with the terminal's glyph and is named as its card names it,
 /// timed from its start (*Its next step*); a thinking says Thinking; and
-/// otherwise it says what hc says the agent does, or Working.
+/// otherwise it says what hc says the agent does, or Working. While a pause
+/// or a compaction goes on, it says what that is at over all of them
+/// ([underwayLabel]), a compaction timed from its start.
 class LiveLine extends HookConsumerWidget {
   const LiveLine({
     super.key,
@@ -38,8 +57,14 @@ class LiveLine extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final command = thinking ? null : this.command;
-    final since = command == null ? chat.since : commandSince;
+    final underway = chat.underway;
+    final thinking = underway == null && this.thinking;
+    final command = thinking || underway != null ? null : this.command;
+    final since = switch (underway) {
+      Underway.pauseCompacting || Underway.compacting => chat.compactingSince,
+      _ when command != null => commandSince,
+      _ => chat.since,
+    };
     final now = useTime(
       ref.watch(clockProvider),
       (now) => since == null ? null : elapsedLabelChanges(since, now),
@@ -56,9 +81,10 @@ class LiveLine extends HookConsumerWidget {
           ],
           Flexible(
             child: Text(
-              switch ((thinking, command)) {
-                (true, _) => 'Thinking',
-                (_, final command?) => command,
+              switch ((underway, thinking, command)) {
+                (final step?, _, _) => underwayLabel(step, chat.context),
+                (_, true, _) => 'Thinking',
+                (_, _, final command?) => command,
                 _ => chat.status ?? 'Working',
               },
               maxLines: 1,

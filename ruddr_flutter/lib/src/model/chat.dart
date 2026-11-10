@@ -18,6 +18,22 @@ enum AgentState {
   stopped,
 }
 
+/// What a pause or a compaction of a chat's agent is at, as its row tells
+/// it (SPEC §21, §22; S50).
+enum Underway {
+  /// Pausing, its turn still running.
+  turnEnding,
+
+  /// Pausing, compacting first.
+  pauseCompacting,
+
+  /// Pausing, its terminal on its way out.
+  pausing,
+
+  /// Compacting, on a `/compact` the server typed for you or the idle rule.
+  compacting,
+}
+
 /// The program a chat's agent runs (SPEC §8).
 enum AgentKind {
   claude('Claude'),
@@ -181,6 +197,7 @@ class Chat {
     this.compactsAt,
     this.pausedAt,
     this.pausing = false,
+    this.compactingSince,
     this.resuming = false,
   });
 
@@ -304,6 +321,23 @@ class Chat {
   /// turn ending, its compaction, then its terminal's end.
   final bool pausing;
 
+  /// When a `/compact` the server typed went in, whatever asked for it (you,
+  /// the idle rule or its pause), until its compaction is done (S50); null
+  /// otherwise, as for one typed in its terminal.
+  final DateTime? compactingSince;
+
+  /// What its agent's pause or compaction is at: its turn ending, then a
+  /// compaction, then its terminal's end, for a pause, and a compaction for
+  /// you or the idle rule; null while neither goes on, and once it paused.
+  Underway? get underway => switch (this) {
+    Chat(paused: true) => null,
+    Chat(pausing: true, compactingSince: _?) => Underway.pauseCompacting,
+    Chat(pausing: true, state: AgentState.working) => Underway.turnEnding,
+    Chat(pausing: true) => Underway.pausing,
+    Chat(compactingSince: _?) => Underway.compacting,
+    _ => null,
+  };
+
   /// Whether its paused agent is resuming, from Resume's mark until a
   /// terminal joins its chat, when it is paused no more.
   final bool resuming;
@@ -337,8 +371,8 @@ class Chat {
   /// This chat with what [state], [approvals], [latest], [latestAt],
   /// [running], [command], [stop], [word], [status], [since], its context,
   /// its compaction, its terminal or its pause says changed: [compactsAt],
-  /// [agentId] and [pausedAt] take null, as an agent that pauses or resumes
-  /// has them.
+  /// [agentId], [pausedAt] and [compactingSince] take null, as an agent that
+  /// pauses, resumes or ends a compaction has them.
   Chat copyWith({
     String? name,
     bool? titled,
@@ -361,6 +395,7 @@ class Chat {
     Object? agentId = _same,
     Object? pausedAt = _same,
     bool? pausing,
+    Object? compactingSince = _same,
     bool? resuming,
   }) => Chat(
     id: id,
@@ -399,6 +434,9 @@ class Chat {
         ? this.pausedAt
         : pausedAt as DateTime?,
     pausing: pausing ?? this.pausing,
+    compactingSince: identical(compactingSince, _same)
+        ? this.compactingSince
+        : compactingSince as DateTime?,
     resuming: resuming ?? this.resuming,
   );
 

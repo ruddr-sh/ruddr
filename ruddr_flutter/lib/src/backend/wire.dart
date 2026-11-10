@@ -96,6 +96,9 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     // resume, from its mark until a terminal joins (SPEC §21).
     pausedAt: row.pausedAt,
     pausing: row.pausing ?? false,
+    // A compaction the server typed, from when it went in until it's done,
+    // which with pausing tells a pause's steps apart (S50).
+    compactingSince: row.compactingSince,
     resuming: row.resuming ?? false,
   );
 }

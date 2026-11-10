@@ -127,6 +127,14 @@ class ThreadView extends HookConsumerWidget {
     // comes and goes as what arrives does, once you're back at the end.
     final working = useRef(chat.state == AgentState.working);
     if (atEnd()) working.value = chat.state == AgentState.working;
+    // A pause or a compaction says what it's at there over all else, and
+    // stays while its agent rests, as it stops or before hc tells it at work
+    // on the compaction (S50); never while it waits at its own dialog, whose
+    // card says it waits on you.
+    bool underwayOf(Chat chat) =>
+        chat.underway != null && chat.state != AgentState.stopped;
+    final underway = useRef(underwayOf(chat));
+    if (atEnd()) underway.value = underwayOf(chat);
     // A turn whose start is on a page not read yet waits for it, undrawn,
     // while the thread reads on (K2); and the call the agent runs shows on
     // that line alone until it ends, whether the thread or the agent's state
@@ -134,6 +142,7 @@ class ThreadView extends HookConsumerWidget {
     final entries = entriesOf(
       drawnItems,
       working: working.value,
+      underway: underway.value,
       fromStart: thread.atStart,
       waitsForStart: thread.waitsForStart,
       command: chat.command,
