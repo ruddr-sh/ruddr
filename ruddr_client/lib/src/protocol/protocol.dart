@@ -43,7 +43,9 @@ import 'agents/launch_request.dart' as _i6r409nh;
 import 'agents/screen_view.dart' as _igpmwh8l;
 import 'agents/session_state.dart' as _id82vc12;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
+import 'approvals/approval_end.dart' as _ip0cqfke;
 import 'approvals/approval_kind.dart' as _i3i9x6ws;
+import 'approvals/approval_line.dart' as _i8sno6ia;
 import 'approvals/approval_outcome.dart' as _idbe0abd;
 import 'calls/app_place.dart' as _i6b87oad;
 import 'calls/call.dart' as _ik0dxo2n;
@@ -127,7 +129,9 @@ export 'agents/launch_request.dart';
 export 'agents/screen_view.dart';
 export 'agents/session_state.dart';
 export 'approvals/approval_answer.dart';
+export 'approvals/approval_end.dart';
 export 'approvals/approval_kind.dart';
+export 'approvals/approval_line.dart';
 export 'approvals/approval_outcome.dart';
 export 'calls/app_place.dart';
 export 'calls/call.dart';
@@ -226,7 +230,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_igpmwh8l.ScreenView>,
           _isc.getType<_id82vc12.SessionState>,
           _isc.getType<_ie44jpe2.ApprovalAnswer>,
+          _isc.getType<_ip0cqfke.ApprovalEnd>,
           _isc.getType<_i3i9x6ws.ApprovalKind>,
+          _isc.getType<_i8sno6ia.ApprovalLine>,
           _isc.getType<_idbe0abd.ApprovalOutcome>,
           _isc.getType<_i6b87oad.AppPlace>,
           _isc.getType<_ik0dxo2n.Call>,
@@ -310,7 +316,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_igpmwh8l.ScreenView?>,
           _isc.getType<_id82vc12.SessionState?>,
           _isc.getType<_ie44jpe2.ApprovalAnswer?>,
+          _isc.getType<_ip0cqfke.ApprovalEnd?>,
           _isc.getType<_i3i9x6ws.ApprovalKind?>,
+          _isc.getType<_i8sno6ia.ApprovalLine?>,
           _isc.getType<_idbe0abd.ApprovalOutcome?>,
           _isc.getType<_i6b87oad.AppPlace?>,
           _isc.getType<_ik0dxo2n.Call?>,
@@ -435,7 +443,9 @@ class Protocol extends _isc.SerializationManager
           'ScreenView',
           'SessionState',
           'ApprovalAnswer',
+          'ApprovalEnd',
           'ApprovalKind',
+          'ApprovalLine',
           'ApprovalOutcome',
           'AppPlace',
           'Call',
@@ -588,8 +598,14 @@ class Protocol extends _isc.SerializationManager
     if (t == _ie44jpe2.ApprovalAnswer) {
       return _ie44jpe2.ApprovalAnswer.fromJson(data) as T;
     }
+    if (t == _ip0cqfke.ApprovalEnd) {
+      return _ip0cqfke.ApprovalEnd.fromJson(data) as T;
+    }
     if (t == _i3i9x6ws.ApprovalKind) {
       return _i3i9x6ws.ApprovalKind.fromJson(data) as T;
+    }
+    if (t == _i8sno6ia.ApprovalLine) {
+      return _i8sno6ia.ApprovalLine.fromJson(data) as T;
     }
     if (t == _idbe0abd.ApprovalOutcome) {
       return _idbe0abd.ApprovalOutcome.fromJson(data) as T;
@@ -849,8 +865,14 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _ie44jpe2.ApprovalAnswer.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_ip0cqfke.ApprovalEnd?>()) {
+      return (data != null ? _ip0cqfke.ApprovalEnd.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i3i9x6ws.ApprovalKind?>()) {
       return (data != null ? _i3i9x6ws.ApprovalKind.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i8sno6ia.ApprovalLine?>()) {
+      return (data != null ? _i8sno6ia.ApprovalLine.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_idbe0abd.ApprovalOutcome?>()) {
       return (data != null ? _idbe0abd.ApprovalOutcome.fromJson(data) : null)
@@ -1338,7 +1360,9 @@ class Protocol extends _isc.SerializationManager
       _igpmwh8l.ScreenView => 'ScreenView',
       _id82vc12.SessionState => 'SessionState',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
+      _ip0cqfke.ApprovalEnd => 'ApprovalEnd',
       _i3i9x6ws.ApprovalKind => 'ApprovalKind',
+      _i8sno6ia.ApprovalLine => 'ApprovalLine',
       _idbe0abd.ApprovalOutcome => 'ApprovalOutcome',
       _i6b87oad.AppPlace => 'AppPlace',
       _ik0dxo2n.Call => 'Call',
@@ -1457,8 +1481,12 @@ class Protocol extends _isc.SerializationManager
         return 'SessionState';
       case _ie44jpe2.ApprovalAnswer():
         return 'ApprovalAnswer';
+      case _ip0cqfke.ApprovalEnd():
+        return 'ApprovalEnd';
       case _i3i9x6ws.ApprovalKind():
         return 'ApprovalKind';
+      case _i8sno6ia.ApprovalLine():
+        return 'ApprovalLine';
       case _idbe0abd.ApprovalOutcome():
         return 'ApprovalOutcome';
       case _i6b87oad.AppPlace():
@@ -1656,8 +1684,14 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ApprovalAnswer') {
       return deserialize<_ie44jpe2.ApprovalAnswer>(data['data']);
     }
+    if (dataClassName == 'ApprovalEnd') {
+      return deserialize<_ip0cqfke.ApprovalEnd>(data['data']);
+    }
     if (dataClassName == 'ApprovalKind') {
       return deserialize<_i3i9x6ws.ApprovalKind>(data['data']);
+    }
+    if (dataClassName == 'ApprovalLine') {
+      return deserialize<_i8sno6ia.ApprovalLine>(data['data']);
     }
     if (dataClassName == 'ApprovalOutcome') {
       return deserialize<_idbe0abd.ApprovalOutcome>(data['data']);

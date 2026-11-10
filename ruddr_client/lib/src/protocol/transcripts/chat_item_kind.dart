@@ -72,6 +72,14 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// A drop ("Dropped S24"): the block in stateBlock, its last line in
   /// text.
   stateDropped,
+
+  /// An Allow? that went (S31), from the server's records, never the
+  /// transcript: at `at`, when the server first listed it pending, so it
+  /// stands where its card was, under the call it asked about. Its request
+  /// in approval, what became of it in approvalEnd, and when it went in
+  /// wentAt; with id `approval:<id>`. One still pending is its card, never
+  /// a line.
+  approval,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -114,6 +122,8 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.stateUpdated;
       case 'stateDropped':
         return ChatItemKind.stateDropped;
+      case 'approval':
+        return ChatItemKind.approval;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

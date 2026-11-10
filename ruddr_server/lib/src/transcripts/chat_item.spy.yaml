@@ -64,4 +64,9 @@ fields:
   ### A line of the chat's state ([ChatItemKind.stateUpdated],
   ### [ChatItemKind.stateDropped]): its block's id, as `s24` or `now`.
   stateBlock: String?
+  ### An Allow? that went ([ChatItemKind.approval], S31): the request as
+  ### its card showed it, what became of it, and when it went.
+  approval: ApprovalRequest?
+  approvalEnd: ApprovalEnd?
+  wentAt: DateTime?
   at: DateTime

@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart';
 import 'src/agents/agent_service.dart';
 import 'src/agents/codex_skills.dart';
 import 'src/agents/outside_sessions.dart';
+import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
@@ -136,6 +137,12 @@ Future<Serverpod> run(List<String> args) async {
   // The phones calls are pushed to (§24).
   final devices = RuddrServices.devices = Devices(withSession: withSession);
   final compactions = CompactionLog(withSession: withSession);
+  // The lines of the Allow?s that went (S31).
+  final approvalLines = ApprovalLines(
+    agents: agents,
+    withSession: withSession,
+    log: (message) => stderr.writeln('approvals: $message'),
+  );
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
     withSession: withSession,
@@ -143,10 +150,12 @@ Future<Serverpod> run(List<String> args) async {
     senderChat: agents.chatAt,
     teamTarget: team.lineTarget,
     compactionCause: compactions.causeAt,
-    // Its pauses' lines, and its decisions' cards and lines (§21, §25).
+    // Its pauses' lines, its decisions' cards and lines, and its Allow?s
+    // that went (§21, §25, S31).
     recordedLines: (chatId) async => [
       ...agents.pauseLinesOf(chatId),
       ...await decisions.chatLinesOf(chatId),
+      ...await approvalLines.linesOf(chatId),
     ],
     log: (message) => stderr.writeln('transcripts: $message'),
   );
@@ -157,6 +166,7 @@ Future<Serverpod> run(List<String> args) async {
   agents.launchInTranscript = transcripts.launchIn;
   final approvals = RuddrServices.approvals = ApprovalService(
     agents: agents,
+    lines: approvalLines,
     log: (message) => stderr.writeln('approvals: $message'),
   );
   // Claude's own settings, read only: when it deletes a chat's history.
@@ -184,6 +194,7 @@ Future<Serverpod> run(List<String> args) async {
     history: history,
     list: chatList,
     decisions: decisions,
+    approvalLines: approvalLines,
   );
   final compactor = RuddrServices.compactor = Compactor(
     agents: agents,
@@ -228,6 +239,9 @@ Future<Serverpod> run(List<String> args) async {
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
   transcripts.start();
   approvals.start();
+  // Before the gateway starts, so its first snapshot settles the Allow?s
+  // that went while the server was down.
+  await approvalLines.start();
   await compactions.start();
   // Before the chats load: one from before projects gets its own then.
   await projects.start();

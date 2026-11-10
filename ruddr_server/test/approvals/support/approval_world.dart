@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/approvals/approval_lines.dart';
 import 'package:ruddr_server/src/approvals/approval_service.dart';
 import 'package:ruddr_server/src/approvals/pending_approvals.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
@@ -18,9 +19,9 @@ import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 
 /// A server's approval services on a fake core, as `run` wires them: the
-/// agents, their transcripts, the approvals and the chat streams. Stopped
-/// after the test or group that started it; [restart] starts another
-/// server on the same core.
+/// agents, their transcripts, the approvals, the lines of those that went
+/// and the chat streams. Stopped after the test or group that started it;
+/// [restart] starts another server on the same core.
 final class ApprovalWorld {
   ApprovalWorld._(
     this.sessionBuilder,
@@ -29,10 +30,16 @@ final class ApprovalWorld {
     this.agents,
     this.transcripts,
     this.approvals,
+    this.lines,
     this.ackWait,
     this.movedPastAfter,
     this.now,
-  ) : streams = ChatStreams(agents: agents, transcripts: transcripts);
+    this._lineWrites,
+  ) : streams = ChatStreams(
+        agents: agents,
+        transcripts: transcripts,
+        approvalLines: lines,
+      );
 
   /// Starts a server on a new fake core. Claude's own dialog shows
   /// [dialogAfter] after hc reports it, an answer waits [ackWait] for the
@@ -53,6 +60,7 @@ final class ApprovalWorld {
       ackWait,
       movedPastAfter,
       now ?? DateTime.now,
+      _LineWrites(),
     );
   }
 
@@ -63,6 +71,7 @@ final class ApprovalWorld {
     Duration ackWait,
     Duration movedPastAfter,
     DateTime Function() now,
+    _LineWrites lineWrites,
   ) async {
     final gateway = HcGateway(
       socketPath: core.socketPath,
@@ -79,13 +88,24 @@ final class ApprovalWorld {
       movedPastAfter: movedPastAfter,
       now: now,
     );
+    final lines = ApprovalLines(
+      agents: agents,
+      // Its writes wait while a test holds them.
+      withSession: <T>(action) async {
+        await lineWrites.held?.future;
+        return withSession(action);
+      },
+      now: now,
+    );
     final transcripts = TranscriptService(
       gateway: gateway,
       withSession: withSession,
       chatOf: agents.chat,
+      recordedLines: lines.linesOf,
     );
     final approvals = ApprovalService(
       agents: agents,
+      lines: lines,
       ackWait: ackWait,
       now: now,
     );
@@ -96,12 +116,15 @@ final class ApprovalWorld {
       agents,
       transcripts,
       approvals,
+      lines,
       ackWait,
       movedPastAfter,
       now,
+      lineWrites,
     );
     transcripts.start();
     approvals.start();
+    await lines.start();
     await agents.start();
     addTearDown(world.stop);
     await until(() => gateway.connected);
@@ -117,10 +140,12 @@ final class ApprovalWorld {
   final AgentService agents;
   final TranscriptService transcripts;
   final ApprovalService approvals;
+  final ApprovalLines lines;
   final ChatStreams streams;
   final Duration ackWait;
   final Duration movedPastAfter;
   final DateTime Function() now;
+  final _LineWrites _lineWrites;
   var _stopped = false;
 
   /// Stops this server's services; the core and its terminals stay.
@@ -128,6 +153,9 @@ final class ApprovalWorld {
     if (_stopped) return;
     _stopped = true;
     await approvals.close();
+    _lineWrites.held?.complete();
+    _lineWrites.held = null;
+    await lines.close();
     await transcripts.close();
     await agents.close();
   }
@@ -143,6 +171,7 @@ final class ApprovalWorld {
       ackWait,
       movedPastAfter,
       now,
+      _LineWrites(),
     );
     await until(
       () => terminals.records.keys.every(
@@ -162,6 +191,66 @@ final class ApprovalWorld {
     await until(() => agents.agents.containsKey(agent.id));
     return agent;
   }
+
+  /// Holds the writes of the Allow?s' lines until [releaseLineWrites].
+  void holdLineWrites() => _lineWrites.held ??= Completer<void>();
+
+  /// Lets the held writes of the Allow?s' lines go.
+  void releaseLineWrites() {
+    _lineWrites.held?.complete();
+    _lineWrites.held = null;
+  }
+
+  /// The lines of the Allow?s that went in chat [chatId]'s newest page.
+  Future<List<ChatItem>> approvalLinesOf(int chatId) async => [
+    for (final item in (await streams.page(chatId)).items)
+      if (item.kind == ChatItemKind.approval) item,
+  ];
+
+  /// Waits until chat [chatId]'s page shows the line of the approval [id].
+  Future<ChatItem> lineOnce(int chatId, String id) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (true) {
+      final line = (await approvalLinesOf(
+        chatId,
+      )).where((item) => item.approval?.id == id).firstOrNull;
+      if (line != null) return line;
+      if (DateTime.now().isAfter(deadline)) {
+        throw TimeoutException('no line of $id in chat $chatId');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
+  /// A transcript for [agent], labelled as its session's, as its
+  /// SessionStart hook does: lines go in with [write].
+  Future<File> transcriptOf(AgentView agent) async {
+    final folder = await Directory.systemTemp.createTemp('transcript.');
+    addTearDown(() => folder.delete(recursive: true));
+    final file = File('${folder.path}/s1.jsonl');
+    await file.writeAsString('');
+    final session = 'session-${agent.chatId}';
+    terminals.label(agent.id, {
+      'ruddr.session': session,
+      'ruddr.transcript': file.path,
+      'ruddr.source': 'startup',
+      'ruddr.s.$session': jsonEncode({
+        'path': file.path,
+        'source': 'startup',
+        'at': DateTime.now().millisecondsSinceEpoch,
+      }),
+    });
+    await until(
+      () =>
+          agents.gateway.terminals[agent.id]?.labels['ruddr.transcript'] ==
+          file.path,
+    );
+    return file;
+  }
+
+  /// Writes [lines] at the end of [transcript].
+  Future<void> write(File transcript, List<String> lines) =>
+      transcript.writeAsString('${lines.join('\n')}\n', mode: FileMode.append);
 
   /// The status word of [agentId] as this server's mirror holds it.
   String? stateOf(String agentId) =>
@@ -230,6 +319,15 @@ final class ApprovalWorld {
       if (key.endsWith('.$id')) key: value,
   };
 
+  /// The labels the server asked hc to remove from [agentId], in order.
+  List<String> labelsRemoved(String agentId) => [
+    for (final (method, params) in core.calls)
+      if (method == 'terminal.label' && params['terminal'] == agentId)
+        for (final MapEntry(:key, :value)
+            in (params['labels'] as Map).cast<String, String>().entries)
+          if (value.isEmpty) key,
+  ];
+
   /// The replies the server wrote to hc, in order, as (terminal, label,
   /// answer).
   List<(String, String, String)> get repliesWritten => [
@@ -241,3 +339,50 @@ final class ApprovalWorld {
             (params['terminal'] as String, key, value),
   ];
 }
+
+/// Whether a test holds the writes of the Allow?s' lines, and until when.
+final class _LineWrites {
+  Completer<void>? held;
+}
+
+/// Claude's call of Bash on [command], as it writes it while its Allow?
+/// waits, stamped with its message's time (S31's probe).
+String claudeBashCall(
+  String id,
+  String callId,
+  String command,
+  DateTime at,
+) => jsonEncode({
+  'type': 'assistant',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'id': 'msg_$id',
+    'content': [
+      {
+        'type': 'tool_use',
+        'id': callId,
+        'name': 'Bash',
+        'input': {'command': command},
+      },
+    ],
+  },
+});
+
+/// The result of Claude's call [callId], as it writes it after the
+/// answer, at the answer's time.
+String claudeCallResult(String id, String callId, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {
+        'type': 'tool_result',
+        'tool_use_id': callId,
+        'content': '(Bash completed with no output)',
+        'is_error': false,
+      },
+    ],
+  },
+});

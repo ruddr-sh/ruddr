@@ -12,6 +12,8 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/approval_request.dart' as _icl7p5qt;
+import '../approvals/approval_end.dart' as _igfy4vhk;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
@@ -45,6 +47,9 @@ abstract class ChatItem
     this.decisionId,
     this.entry,
     this.stateBlock,
+    this.approval,
+    this.approvalEnd,
+    this.wentAt,
     required this.at,
   }) : held = held ?? false;
 
@@ -74,6 +79,9 @@ abstract class ChatItem
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry,
     String? stateBlock,
+    _icl7p5qt.ApprovalRequest? approval,
+    _igfy4vhk.ApprovalEnd? approvalEnd,
+    DateTime? wentAt,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -116,6 +124,19 @@ abstract class ChatItem
               jsonSerialization['entry'],
             ),
       stateBlock: jsonSerialization['stateBlock'] as String?,
+      approval: jsonSerialization['approval'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_icl7p5qt.ApprovalRequest>(
+              jsonSerialization['approval'],
+            ),
+      approvalEnd: jsonSerialization['approvalEnd'] == null
+          ? null
+          : _igfy4vhk.ApprovalEnd.fromJson(
+              (jsonSerialization['approvalEnd'] as String),
+            ),
+      wentAt: jsonSerialization['wentAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wentAt']),
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -208,6 +229,14 @@ abstract class ChatItem
   /// [ChatItemKind.stateDropped]): its block's id, as `s24` or `now`.
   String? stateBlock;
 
+  /// An Allow? that went ([ChatItemKind.approval], S31): the request as
+  /// its card showed it, what became of it, and when it went.
+  _icl7p5qt.ApprovalRequest? approval;
+
+  _igfy4vhk.ApprovalEnd? approvalEnd;
+
+  DateTime? wentAt;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -239,6 +268,9 @@ abstract class ChatItem
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
     String? stateBlock,
+    _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatItem$approval(),
+    _igfy4vhk.ApprovalEnd? approvalEnd,
+    DateTime? wentAt = const _is.$UndefinedDateTime(),
     DateTime? at,
   });
   @override
@@ -270,6 +302,9 @@ abstract class ChatItem
       if (decisionId != null) 'decisionId': decisionId,
       if (entry != null) 'entry': entry?.toJson(),
       if (stateBlock != null) 'stateBlock': stateBlock,
+      if (approval != null) 'approval': approval?.toJson(),
+      if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
+      if (wentAt != null) 'wentAt': wentAt?.toJson(),
       'at': at.toJson(),
     };
   }
@@ -303,6 +338,9 @@ abstract class ChatItem
       if (decisionId != null) 'decisionId': decisionId,
       if (entry != null) 'entry': entry?.toJsonForProtocol(),
       if (stateBlock != null) 'stateBlock': stateBlock,
+      if (approval != null) 'approval': approval?.toJsonForProtocol(),
+      if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
+      if (wentAt != null) 'wentAt': wentAt?.toJson(),
       'at': at.toJson(),
     };
   }
@@ -318,6 +356,11 @@ class _Undefined {}
 class _UndefinedChatItem$entry extends _is.UndefinedSentinel
     implements _i4s7w8oo.DecisionEntry {
   const _UndefinedChatItem$entry();
+}
+
+class _UndefinedChatItem$approval extends _is.UndefinedSentinel
+    implements _icl7p5qt.ApprovalRequest {
+  const _UndefinedChatItem$approval();
 }
 
 class _ChatItemImpl extends ChatItem {
@@ -347,6 +390,9 @@ class _ChatItemImpl extends ChatItem {
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry,
     String? stateBlock,
+    _icl7p5qt.ApprovalRequest? approval,
+    _igfy4vhk.ApprovalEnd? approvalEnd,
+    DateTime? wentAt,
     required DateTime at,
   }) : super._(
          id: id,
@@ -374,6 +420,9 @@ class _ChatItemImpl extends ChatItem {
          decisionId: decisionId,
          entry: entry,
          stateBlock: stateBlock,
+         approval: approval,
+         approvalEnd: approvalEnd,
+         wentAt: wentAt,
          at: at,
        );
 
@@ -407,6 +456,9 @@ class _ChatItemImpl extends ChatItem {
     Object? decisionId = _Undefined,
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
     Object? stateBlock = _Undefined,
+    _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatItem$approval(),
+    Object? approvalEnd = _Undefined,
+    DateTime? wentAt = const _is.$UndefinedDateTime(),
     DateTime? at,
   }) {
     return ChatItem(
@@ -439,6 +491,13 @@ class _ChatItemImpl extends ChatItem {
       decisionId: decisionId is int? ? decisionId : this.decisionId,
       entry: entry is _is.UndefinedSentinel ? this.entry?.copyWith() : entry,
       stateBlock: stateBlock is String? ? stateBlock : this.stateBlock,
+      approval: approval is _is.UndefinedSentinel
+          ? this.approval?.copyWith()
+          : approval,
+      approvalEnd: approvalEnd is _igfy4vhk.ApprovalEnd?
+          ? approvalEnd
+          : this.approvalEnd,
+      wentAt: wentAt is _is.UndefinedSentinel ? this.wentAt : wentAt,
       at: at ?? this.at,
     );
   }

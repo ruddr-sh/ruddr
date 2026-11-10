@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../agents/agent_service.dart';
+import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../transcripts/chat_tail.dart';
@@ -20,6 +21,7 @@ final class ChatStreams {
     this.history,
     this.list,
     this.decisions,
+    this.approvalLines,
     this.screenWait = const Duration(seconds: 2),
   });
 
@@ -29,6 +31,10 @@ final class ChatStreams {
   /// The decisions, whose cards and lines a stream brings as each comes
   /// (§25); without it, a stream brings none.
   final DecisionService? decisions;
+
+  /// The lines of the Allow?s that went (S31): a resync brings a chat's
+  /// newest, and each approvalResolved its own; without it, none.
+  final ApprovalLines? approvalLines;
 
   /// The rail's rows, whose context a stream sends (§22); without it, a
   /// stream tells none.
@@ -65,7 +71,8 @@ final class ChatStreams {
   /// pending approvals and the messages in Claude's queue now, as its
   /// transcript records them (§9.4); items come as the
   /// agent writes them, and every id matches the pages'. Each approval
-  /// comes as `approval` and goes as `approvalResolved`; Claude's own
+  /// comes as `approval` and goes as `approvalResolved`, with its line
+  /// (S31), as the resync brings the newest of those that went; Claude's own
   /// dialog brings its screen's text, and so does `needsAttention`, sent
   /// when the agent blocks on anything but a permission, or when an agent
   /// other than Claude blocks on one (§10). The `resync` says when Claude
@@ -146,6 +153,7 @@ final class ChatStreams {
             kind: ChatEventKind.resync,
             status: lastStatus,
             approvals: shown.values.toList(),
+            approvalLines: await _recentLinesOf(chatId),
             items: queued,
             screenText:
                 attention != null ||
@@ -304,6 +312,10 @@ final class ChatStreams {
                     () => ChatEvent(
                       kind: ChatEventKind.approvalResolved,
                       approvalId: id,
+                      items: switch (approvalLines?.wentLine(chatId, id)) {
+                        final line? => [line],
+                        null => null,
+                      },
                     ),
                   );
                 }
@@ -465,6 +477,17 @@ final class ChatStreams {
         kind: AgentErrorKind.notFound,
         message: 'no chat $chatId',
       ));
+
+  /// Chat [chatId]'s newest lines of the Allow?s that went (S31), or null
+  /// when there's no record of them, or its read fails: the next resync
+  /// brings them.
+  Future<List<ChatItem>?> _recentLinesOf(int chatId) async {
+    try {
+      return await approvalLines?.recentOf(chatId);
+    } on Object {
+      return null;
+    }
+  }
 
   /// What [agentId]'s screen shows now, or null when hc can't say within
   /// [screenWait].

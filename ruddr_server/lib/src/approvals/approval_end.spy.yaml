@@ -1,0 +1,16 @@
+### What became of an Allow? that went (S31): the answer its agent took,
+### or none.
+enum: ApprovalEnd
+serialized: byName
+default: unknown
+values:
+  ### The agent took Allow: the hook's ack named it, or terminal.keys
+  ### returned for the Enter pressed on Claude's own dialog.
+  - allowed
+  ### The agent took Deny: the hook's ack, or the dialog's Esc.
+  - denied
+  ### It went with no answer the agent took: the hook gave up, the agent
+  ### moved on (an answer in its TUI, an interrupt), its terminal ended, or
+  ### the dialog went before its key had.
+  - noAnswer
+  - unknown

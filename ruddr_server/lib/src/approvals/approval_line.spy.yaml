@@ -1,0 +1,31 @@
+### An Allow? of a chat's agent (S31), kept from when its card came and,
+### once it went, with what became of it and when, so that its line stands
+### where its card was whenever the chat opens, after a restart too.
+### SPEC §6's exception: it keeps the tool and the one-line summary its card
+### showed, as a held message keeps its text, since nothing else keeps them
+### once the hook clears its ask.
+class: ApprovalLine
+table: approval_line
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### The hook's request id, or `dialog:<agent>:<turn>` for Claude's own
+  ### dialog.
+  approvalId: String
+  agentId: String
+  kind: ApprovalKind
+  tool: String
+  ### As the card showed it, cut at 160 characters.
+  summary: String
+  requestedAt: DateTime
+  ### When the server first listed it pending, or the start's time for one
+  ### first seen at a start: its line's place among the chat's items.
+  at: DateTime
+  ### What became of it, once it went; null while it waits.
+  end: ApprovalEnd?
+  ### When the server saw it go, or the start's time for one that went
+  ### while the server was down.
+  wentAt: DateTime?
+indexes:
+  approval_line_idx:
+    fields: chatId, approvalId
+    unique: true

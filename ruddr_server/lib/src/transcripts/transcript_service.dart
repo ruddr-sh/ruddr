@@ -94,9 +94,9 @@ final class TranscriptService {
   final CompactionCause? Function(int chatId, DateTime at)? compactionCause;
 
   /// The lines chat `chatId`'s pages take from the server's own records,
-  /// not its transcripts, in any order: its pauses and resumes (§21), and
-  /// its decisions' cards and lines (§25). A page takes them by time. None
-  /// without it.
+  /// not its transcripts, in any order: its pauses and resumes (§21), its
+  /// decisions' cards and lines (§25), and its Allow?s that went (S31). A
+  /// page takes them by time. None without it.
   final FutureOr<List<ChatItem>> Function(int chatId)? recordedLines;
 
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;

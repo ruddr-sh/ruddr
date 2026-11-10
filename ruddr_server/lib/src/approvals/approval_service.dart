@@ -9,6 +9,7 @@ import '../hc/errors.dart';
 import '../hc/gateway.dart';
 import '../hc/mirror.dart';
 import '../hc/terminal.dart';
+import 'approval_lines.dart';
 import 'pending_approvals.dart';
 
 /// Answers the chats' approvals (SPEC §10), each at most once.
@@ -33,10 +34,13 @@ import 'pending_approvals.dart';
 /// It tidies the labels of the fleet's terminals: an ack once recorded (an
 /// answer's only once Claude has moved on, since it holds the dialog card
 /// back until then), a reply whose ask is gone, an ask the agent moved past
-/// with any reply (§10), and a dialog's answer once the turn changed.
+/// with any reply (§10), and a dialog's answer once the turn changed. An ack
+/// or a dialog's answer whose Allow?'s line [lines] holds stays until its
+/// end is written (S31).
 final class ApprovalService {
   ApprovalService({
     required this.agents,
+    this.lines,
     this.ackWait = const Duration(seconds: 10),
     DateTime Function()? now,
     void Function(String message)? log,
@@ -44,6 +48,11 @@ final class ApprovalService {
        _log = log ?? ((_) {});
 
   final AgentService agents;
+
+  /// The lines of the Allow?s that went (S31), told of each key pressed on
+  /// Claude's dialog; their ends are written before the labels they read
+  /// are tidied. None without it.
+  final ApprovalLines? lines;
 
   /// How long an answer waits for the hook's ack before it says
   /// `answering`. The hook reads replies every 300 ms.
@@ -79,12 +88,17 @@ final class ApprovalService {
   /// When each terminal's next ask expires as one its agent moved past.
   final _expiries = <String, ({DateTime at, Timer timer})>{};
   StreamSubscription<HcChange>? _changes;
+  StreamSubscription<String>? _released;
 
   HcGateway get gateway => agents.gateway;
 
-  /// Follows hc's labels, from the mirror as it is now.
+  /// Follows hc's labels, from the mirror as it is now, and tidies a
+  /// terminal again once an Allow?'s line no longer holds its labels.
   void start() {
     _changes = gateway.changes.listen(_onChange);
+    _released = lines?.released.listen((address) {
+      if (gateway.terminals[address] case final terminal?) _tidy(terminal);
+    });
     _onChange(HcResync(gateway.terminals));
   }
 
@@ -92,6 +106,7 @@ final class ApprovalService {
   /// `answering`.
   Future<void> close() async {
     await _changes?.cancel();
+    await _released?.cancel();
     for (final expiry in _expiries.values) {
       expiry.timer.cancel();
     }
@@ -256,6 +271,8 @@ final class ApprovalService {
       return _later(_settle(id, answer == 'allow'));
     }
     if (!_showing(terminal, id)) return _expired;
+    // Its line counts the answer only once its key went (S31).
+    lines?.keying(id);
     try {
       // The answer goes in a label before its key: a second answer to this
       // turn finds it, after a restart or a lost reply too.
@@ -281,6 +298,7 @@ final class ApprovalService {
       }
       _settle(id, allow);
       final keys = await gateway.keys(address, [allow ? 'enter' : 'esc']);
+      lines?.keyed(id, allow: allow);
       if (keys.turn != turn) {
         _log(
           '$address: the dialog of turn $turn was answered at turn '
@@ -428,19 +446,25 @@ final class ApprovalService {
         if (idOf(key, askPrefix) case final id? when _movedPast(terminal, id))
           id,
     };
+    // What an Allow?'s line reads its end from stays until that end is
+    // written (S31).
+    bool holds(String id) => lines?.holds(id) ?? false;
     bool done(String key) {
       if (idOf(key, ackPrefix) case final id?) {
-        return labels[key] == 'expired' ||
-            !blocked ||
-            id != newest ||
-            before(id);
+        return !holds(id) &&
+            (labels[key] == 'expired' ||
+                !blocked ||
+                id != newest ||
+                before(id));
       }
       if (idOf(key, askPrefix) case final id?) return movedPast.contains(id);
       if (idOf(key, replyPrefix) case final id?) {
         return !labels.containsKey('$askPrefix$id') || movedPast.contains(id);
       }
       if (idOf(key, dialogPrefix) case final turn?) {
-        return turn != '${terminal.turn}';
+        final number = int.tryParse(turn);
+        return turn != '${terminal.turn}' &&
+            (number == null || !holds(dialogId(terminal.address, number)));
       }
       return false;
     }

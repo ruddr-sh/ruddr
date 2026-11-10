@@ -29,6 +29,7 @@ abstract class ChatEvent
     this.removedIds,
     this.status,
     this.approvals,
+    this.approvalLines,
     this.approval,
     this.approvalId,
     this.screenText,
@@ -47,6 +48,7 @@ abstract class ChatEvent
     List<String>? removedIds,
     _ig4x8yqr.AgentStatusView? status,
     List<_icl7p5qt.ApprovalRequest>? approvals,
+    List<_icynvqfu.ChatItem>? approvalLines,
     _icl7p5qt.ApprovalRequest? approval,
     String? approvalId,
     String? screenText,
@@ -83,6 +85,11 @@ abstract class ChatEvent
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_icl7p5qt.ApprovalRequest>>(
               jsonSerialization['approvals'],
+            ),
+      approvalLines: jsonSerialization['approvalLines'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_icynvqfu.ChatItem>>(
+              jsonSerialization['approvalLines'],
             ),
       approval: jsonSerialization['approval'] == null
           ? null
@@ -122,6 +129,7 @@ abstract class ChatEvent
   _il2tfifu.ChatEventKind kind;
 
   /// items: new items, oldest first. resync: the messages queued now.
+  /// approvalResolved: the line of the Allow? that went (S31).
   List<_icynvqfu.ChatItem>? items;
 
   /// items: the ids of items that went, such as a queued message the agent
@@ -134,6 +142,12 @@ abstract class ChatEvent
 
   /// resync: the approvals pending.
   List<_icl7p5qt.ApprovalRequest>? approvals;
+
+  /// resync: the lines of the chat's Allow?s that went (S31), its newest
+  /// 200, oldest first, for the app to place into the pages it holds by
+  /// their `at`: one that went while the app was away comes back where
+  /// its card was.
+  List<_icynvqfu.ChatItem>? approvalLines;
 
   /// approval: the new one.
   _icl7p5qt.ApprovalRequest? approval;
@@ -184,6 +198,8 @@ abstract class ChatEvent
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatEvent$status(),
     List<_icl7p5qt.ApprovalRequest>? approvals =
         const _isc.$UndefinedList<_icl7p5qt.ApprovalRequest>(),
+    List<_icynvqfu.ChatItem>? approvalLines =
+        const _isc.$UndefinedList<_icynvqfu.ChatItem>(),
     _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatEvent$approval(),
     String? approvalId,
     String? screenText,
@@ -205,6 +221,8 @@ abstract class ChatEvent
       if (status != null) 'status': status?.toJson(),
       if (approvals != null)
         'approvals': approvals?.toJson(valueToJson: (v) => v.toJson()),
+      if (approvalLines != null)
+        'approvalLines': approvalLines?.toJson(valueToJson: (v) => v.toJson()),
       if (approval != null) 'approval': approval?.toJson(),
       if (approvalId != null) 'approvalId': approvalId,
       if (screenText != null) 'screenText': screenText,
@@ -230,6 +248,10 @@ abstract class ChatEvent
       if (status != null) 'status': status?.toJsonForProtocol(),
       if (approvals != null)
         'approvals': approvals?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
+      if (approvalLines != null)
+        'approvalLines': approvalLines?.toJson(
           valueToJson: (v) => v.toJsonForProtocol(),
         ),
       if (approval != null) 'approval': approval?.toJsonForProtocol(),
@@ -276,6 +298,7 @@ class _ChatEventImpl extends ChatEvent {
     List<String>? removedIds,
     _ig4x8yqr.AgentStatusView? status,
     List<_icl7p5qt.ApprovalRequest>? approvals,
+    List<_icynvqfu.ChatItem>? approvalLines,
     _icl7p5qt.ApprovalRequest? approval,
     String? approvalId,
     String? screenText,
@@ -292,6 +315,7 @@ class _ChatEventImpl extends ChatEvent {
          removedIds: removedIds,
          status: status,
          approvals: approvals,
+         approvalLines: approvalLines,
          approval: approval,
          approvalId: approvalId,
          screenText: screenText,
@@ -316,6 +340,8 @@ class _ChatEventImpl extends ChatEvent {
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatEvent$status(),
     List<_icl7p5qt.ApprovalRequest>? approvals =
         const _isc.$UndefinedList<_icl7p5qt.ApprovalRequest>(),
+    List<_icynvqfu.ChatItem>? approvalLines =
+        const _isc.$UndefinedList<_icynvqfu.ChatItem>(),
     _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatEvent$approval(),
     Object? approvalId = _Undefined,
     Object? screenText = _Undefined,
@@ -341,6 +367,9 @@ class _ChatEventImpl extends ChatEvent {
       approvals: approvals is _isc.UndefinedSentinel
           ? this.approvals?.map((e0) => e0.copyWith()).toList()
           : approvals,
+      approvalLines: approvalLines is _isc.UndefinedSentinel
+          ? this.approvalLines?.map((e0) => e0.copyWith()).toList()
+          : approvalLines,
       approval: approval is _isc.UndefinedSentinel
           ? this.approval?.copyWith()
           : approval,

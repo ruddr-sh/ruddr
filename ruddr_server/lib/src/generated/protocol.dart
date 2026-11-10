@@ -45,7 +45,9 @@ import 'agents/launch_request.dart' as _i6r409nh;
 import 'agents/screen_view.dart' as _igpmwh8l;
 import 'agents/session_state.dart' as _id82vc12;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
+import 'approvals/approval_end.dart' as _ip0cqfke;
 import 'approvals/approval_kind.dart' as _i3i9x6ws;
+import 'approvals/approval_line.dart' as _i8sno6ia;
 import 'approvals/approval_outcome.dart' as _idbe0abd;
 import 'calls/app_place.dart' as _i6b87oad;
 import 'calls/call.dart' as _ik0dxo2n;
@@ -129,7 +131,9 @@ export 'agents/launch_request.dart';
 export 'agents/screen_view.dart';
 export 'agents/session_state.dart';
 export 'approvals/approval_answer.dart';
+export 'approvals/approval_end.dart';
 export 'approvals/approval_kind.dart';
+export 'approvals/approval_line.dart';
 export 'approvals/approval_outcome.dart';
 export 'calls/app_place.dart';
 export 'calls/call.dart';
@@ -227,7 +231,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_igpmwh8l.ScreenView>,
           _is.getType<_id82vc12.SessionState>,
           _is.getType<_ie44jpe2.ApprovalAnswer>,
+          _is.getType<_ip0cqfke.ApprovalEnd>,
           _is.getType<_i3i9x6ws.ApprovalKind>,
+          _is.getType<_i8sno6ia.ApprovalLine>,
           _is.getType<_idbe0abd.ApprovalOutcome>,
           _is.getType<_i6b87oad.AppPlace>,
           _is.getType<_ik0dxo2n.Call>,
@@ -311,7 +317,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_igpmwh8l.ScreenView?>,
           _is.getType<_id82vc12.SessionState?>,
           _is.getType<_ie44jpe2.ApprovalAnswer?>,
+          _is.getType<_ip0cqfke.ApprovalEnd?>,
           _is.getType<_i3i9x6ws.ApprovalKind?>,
+          _is.getType<_i8sno6ia.ApprovalLine?>,
           _is.getType<_idbe0abd.ApprovalOutcome?>,
           _is.getType<_i6b87oad.AppPlace?>,
           _is.getType<_ik0dxo2n.Call?>,
@@ -438,7 +446,9 @@ class Protocol extends _is.DatabaseSerializationManager
           'ScreenView',
           'SessionState',
           'ApprovalAnswer',
+          'ApprovalEnd',
           'ApprovalKind',
+          'ApprovalLine',
           'ApprovalOutcome',
           'AppPlace',
           'Call',
@@ -505,6 +515,113 @@ class Protocol extends _is.DatabaseSerializationManager
       );
 
   static List<_isp.TableDefinition> get targetTableDefinitions => [
+    _isp.TableDefinition(
+      name: 'approval_line',
+      dartName: 'ApprovalLine',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'approvalId',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agentId',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'kind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:ApprovalKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'tool',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'summary',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'requestedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'end',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:ApprovalEnd?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'wentAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'approval_line_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'approval_line_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'approvalId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
     _isp.TableDefinition(
       name: 'call',
       dartName: 'Call',
@@ -1678,8 +1795,14 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ie44jpe2.ApprovalAnswer) {
       return _ie44jpe2.ApprovalAnswer.fromJson(data) as T;
     }
+    if (t == _ip0cqfke.ApprovalEnd) {
+      return _ip0cqfke.ApprovalEnd.fromJson(data) as T;
+    }
     if (t == _i3i9x6ws.ApprovalKind) {
       return _i3i9x6ws.ApprovalKind.fromJson(data) as T;
+    }
+    if (t == _i8sno6ia.ApprovalLine) {
+      return _i8sno6ia.ApprovalLine.fromJson(data) as T;
     }
     if (t == _idbe0abd.ApprovalOutcome) {
       return _idbe0abd.ApprovalOutcome.fromJson(data) as T;
@@ -1939,8 +2062,14 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _ie44jpe2.ApprovalAnswer.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_ip0cqfke.ApprovalEnd?>()) {
+      return (data != null ? _ip0cqfke.ApprovalEnd.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i3i9x6ws.ApprovalKind?>()) {
       return (data != null ? _i3i9x6ws.ApprovalKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i8sno6ia.ApprovalLine?>()) {
+      return (data != null ? _i8sno6ia.ApprovalLine.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_idbe0abd.ApprovalOutcome?>()) {
       return (data != null ? _idbe0abd.ApprovalOutcome.fromJson(data) : null)
@@ -2452,7 +2581,9 @@ class Protocol extends _is.DatabaseSerializationManager
       _igpmwh8l.ScreenView => 'ScreenView',
       _id82vc12.SessionState => 'SessionState',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
+      _ip0cqfke.ApprovalEnd => 'ApprovalEnd',
       _i3i9x6ws.ApprovalKind => 'ApprovalKind',
+      _i8sno6ia.ApprovalLine => 'ApprovalLine',
       _idbe0abd.ApprovalOutcome => 'ApprovalOutcome',
       _i6b87oad.AppPlace => 'AppPlace',
       _ik0dxo2n.Call => 'Call',
@@ -2571,8 +2702,12 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'SessionState';
       case _ie44jpe2.ApprovalAnswer():
         return 'ApprovalAnswer';
+      case _ip0cqfke.ApprovalEnd():
+        return 'ApprovalEnd';
       case _i3i9x6ws.ApprovalKind():
         return 'ApprovalKind';
+      case _i8sno6ia.ApprovalLine():
+        return 'ApprovalLine';
       case _idbe0abd.ApprovalOutcome():
         return 'ApprovalOutcome';
       case _i6b87oad.AppPlace():
@@ -2774,8 +2909,14 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ApprovalAnswer') {
       return deserialize<_ie44jpe2.ApprovalAnswer>(data['data']);
     }
+    if (dataClassName == 'ApprovalEnd') {
+      return deserialize<_ip0cqfke.ApprovalEnd>(data['data']);
+    }
     if (dataClassName == 'ApprovalKind') {
       return deserialize<_i3i9x6ws.ApprovalKind>(data['data']);
+    }
+    if (dataClassName == 'ApprovalLine') {
+      return deserialize<_i8sno6ia.ApprovalLine>(data['data']);
     }
     if (dataClassName == 'ApprovalOutcome') {
       return deserialize<_idbe0abd.ApprovalOutcome>(data['data']);
@@ -2985,6 +3126,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iz0ttvim.ChatPause.t;
       case _izmubjjy.HeldMessage:
         return _izmubjjy.HeldMessage.t;
+      case _i8sno6ia.ApprovalLine:
+        return _i8sno6ia.ApprovalLine.t;
       case _ik0dxo2n.Call:
         return _ik0dxo2n.Call.t;
       case _iltlxgot.CallSince:

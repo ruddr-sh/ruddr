@@ -1,0 +1,332 @@
+import 'dart:async';
+
+import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
+
+import '../agents/agent_service.dart' show AgentService, WithSession;
+import '../agents/agent_views.dart' show chatIdOf;
+import '../generated/protocol.dart';
+import 'pending_approvals.dart';
+
+/// The lines of the Allow?s that went (S31): each approval a chat's agent
+/// had pending, kept from when its card came and, once it went, with what
+/// became of it and when, so that its line stands where its card was
+/// whenever the chat opens, after a restart too.
+///
+/// An approval is pending while the fleet lists it: a hook's ask, or
+/// Claude's own dialog once shown (§10). Its row is written as it comes,
+/// at the time the server first listed it, and its end as it goes:
+///
+/// - a hook's ask comes to what its ack names, Allow or Deny, and to No
+///   answer with none, or one of `expired`;
+/// - Claude's dialog comes to the key this server pressed on it, once
+///   terminal.keys returned for that key, and to No answer when it goes
+///   before that; one this server never keyed takes its `ruddr.dialog`
+///   label's answer, as one that was keyed before a restart.
+///
+/// Until its end is written, an approval [holds] its ack or its dialog's
+/// label, which the approvals' tidy leaves in hc meanwhile, and [released]
+/// tells when that ends: a restart then always finds what an end needs. At
+/// a start, each row left without an end whose approval the fleet's first
+/// snapshot no longer lists comes to what hc's labels tell, at the start's
+/// time; one first seen at a start takes the start's time as its place.
+final class ApprovalLines {
+  ApprovalLines({
+    required this.agents,
+    required this.withSession,
+    DateTime Function()? now,
+    void Function(String message)? log,
+  }) : _now = now ?? DateTime.now,
+       _log = log ?? ((_) {});
+
+  final AgentService agents;
+  final WithSession withSession;
+  final DateTime Function() _now;
+  final void Function(String message) _log;
+
+  /// How long a kept summary is at most: the hook's own cut.
+  static const summaryMax = 160;
+
+  /// How many of a chat's lines a stream's resync brings.
+  static const recentKept = 200;
+
+  /// The approvals whose line isn't written whole yet, by [_keyOf]: those
+  /// pending, and those that went whose end is on its way.
+  final _open = <String, _Open>{};
+
+  /// The keys this server pressed, or set out to, on Claude's dialogs, by
+  /// approval id: the answer once terminal.keys returned for it, null
+  /// until then, and for a key that never went.
+  final _keys = <String, bool?>{};
+  static const _keysKept = 64;
+
+  /// The newest lines that ended, by [_keyOf], until their rows are read
+  /// back: what a stream's approvalResolved brings.
+  final _ended = <String, ChatItem>{};
+  static const _endedKept = 256;
+
+  final _released = StreamController<String>.broadcast(sync: true);
+  StreamSubscription<FleetEvent>? _fleet;
+  var _closed = false;
+
+  /// Reads the rows left without an end, then follows the fleet. Before
+  /// the gateway starts, so its first snapshot settles them.
+  Future<void> start() async {
+    final rows = await withSession(
+      (session) =>
+          ApprovalLine.db.find(session, where: (t) => t.end.equals(null)),
+    );
+    for (final row in rows) {
+      _open[_keyOf(row.chatId, row.approvalId)] ??= _Open(row);
+    }
+    if (_closed) return;
+    _fleet = agents.watchFleet().listen(_onFleet);
+  }
+
+  /// Stops following the fleet, once the ends on their way are written.
+  Future<void> close() async {
+    _closed = true;
+    await _fleet?.cancel();
+    await Future.wait([for (final open in _open.values) open.written]);
+    await _released.close();
+  }
+
+  /// Whether the approval [approvalId]'s line waits for its end to be
+  /// written: its ack, or its dialog's label, stays in hc until then.
+  bool holds(String approvalId) =>
+      _open.values.any((open) => open.row.approvalId == approvalId);
+
+  /// The terminal of each approval whose end was written (or failed to
+  /// be), whose labels may be tidied now.
+  Stream<String> get released => _released.stream;
+
+  /// Tells that this server sets out to answer Claude's dialog
+  /// [approvalId] with its key: until [keyed], the dialog going is No
+  /// answer.
+  void keying(String approvalId) {
+    _keys.remove(approvalId);
+    _keys[approvalId] = null;
+    while (_keys.length > _keysKept) {
+      _keys.remove(_keys.keys.first);
+    }
+  }
+
+  /// Tells that terminal.keys returned for the key that answers Claude's
+  /// dialog [approvalId], Allow's or Deny's.
+  void keyed(String approvalId, {required bool allow}) {
+    if (_keys.containsKey(approvalId)) _keys[approvalId] = allow;
+  }
+
+  /// The ended lines of chat [chatId], for its pages, in any order.
+  Future<List<ChatItem>> linesOf(int chatId) async {
+    final rows = await withSession(
+      (session) => ApprovalLine.db.find(
+        session,
+        where: (t) => t.chatId.equals(chatId) & t.end.notEquals(null),
+      ),
+    );
+    return _withEnded(chatId, [for (final row in rows) lineOf(row)]);
+  }
+
+  /// Chat [chatId]'s newest [recentKept] ended lines, oldest first, for a
+  /// stream's resync.
+  Future<List<ChatItem>> recentOf(int chatId) async {
+    final rows = await withSession(
+      (session) => ApprovalLine.db.find(
+        session,
+        where: (t) => t.chatId.equals(chatId) & t.end.notEquals(null),
+        orderBy: (t) => t.at.desc(),
+        limit: recentKept,
+      ),
+    );
+    final lines = _withEnded(chatId, [for (final row in rows) lineOf(row)]);
+    return lines.length > recentKept
+        ? lines.sublist(lines.length - recentKept)
+        : lines;
+  }
+
+  /// The line of chat [chatId]'s approval [approvalId] once it went, as a
+  /// stream's approvalResolved brings it; null for one this server didn't
+  /// see go.
+  ChatItem? wentLine(int chatId, String approvalId) =>
+      _ended[_keyOf(chatId, approvalId)];
+
+  /// [row]'s line in its chat.
+  static ChatItem lineOf(ApprovalLine row) => ChatItem(
+    id: 'approval:${row.approvalId}',
+    kind: ChatItemKind.approval,
+    truncated: false,
+    running: false,
+    queued: false,
+    approval: ApprovalRequest(
+      id: row.approvalId,
+      agentId: row.agentId,
+      kind: row.kind,
+      tool: row.tool,
+      summary: row.summary,
+      requestedAt: row.requestedAt,
+    ),
+    approvalEnd: row.end,
+    wentAt: row.wentAt,
+    at: row.at,
+  );
+
+  /// [lines] of chat [chatId] with those that ended here and aren't read
+  /// back yet, oldest first.
+  List<ChatItem> _withEnded(int chatId, List<ChatItem> lines) {
+    final byId = {for (final line in lines) line.id: line};
+    for (final MapEntry(:key, :value) in _ended.entries) {
+      if (key.startsWith('$chatId ')) byId.putIfAbsent(value.id, () => value);
+    }
+    return byId.values.toList()..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  void _onFleet(FleetEvent event) {
+    switch (event.kind) {
+      case FleetEventKind.snapshot:
+        final views = event.agents ?? const <AgentView>[];
+        _follow(views, (_) => true);
+      case FleetEventKind.added || FleetEventKind.changed:
+        final view = event.agent;
+        if (view == null) return;
+        _follow([view], (open) => open.row.agentId == view.id);
+      case FleetEventKind.removed:
+        _follow(const [], (open) => open.row.agentId == event.agentId);
+      case FleetEventKind.unknown:
+        return;
+    }
+  }
+
+  /// Takes [views]' pending approvals as the fleet lists them now: each
+  /// new one came, and each [among] the open ones that isn't listed went.
+  void _follow(List<AgentView> views, bool Function(_Open open) among) {
+    final pending = {
+      for (final view in views)
+        for (final approval in view.pendingApprovals)
+          _keyOf(view.chatId, approval.id): (view.chatId, approval),
+    };
+    for (final MapEntry(:key, value: open) in _open.entries.toList()) {
+      if (!open.went && among(open) && !pending.containsKey(key)) {
+        _went(key, open);
+      }
+    }
+    for (final MapEntry(:key, value: (chatId, approval)) in pending.entries) {
+      if (!_open.containsKey(key)) _came(key, chatId, approval);
+    }
+  }
+
+  void _came(String key, int chatId, ApprovalRequest approval) {
+    final summary = approval.summary;
+    final open = _open[key] = _Open(
+      ApprovalLine(
+        chatId: chatId,
+        approvalId: approval.id,
+        agentId: approval.agentId,
+        kind: approval.kind,
+        tool: approval.tool,
+        summary: summary.length > summaryMax
+            ? summary.substring(0, summaryMax)
+            : summary,
+        requestedAt: approval.requestedAt,
+        at: _now().toUtc(),
+      ),
+    );
+    open.written =
+        withSession(
+          (session) => ApprovalLine.db.insertRow(session, open.row),
+        ).then<void>(
+          (row) => open.row = row,
+          onError: (Object error) {
+            // Its end writes it whole.
+            _log(
+              'could not keep chat $chatId\'s Allow? ${approval.id}: $error',
+            );
+          },
+        );
+  }
+
+  void _went(String key, _Open open) {
+    open.went = true;
+    final ended = open.row.copyWith(
+      end: _endOf(open.row),
+      wentAt: _now().toUtc(),
+    );
+    _ended.remove(key);
+    _ended[key] = lineOf(ended);
+    while (_ended.length > _endedKept) {
+      _ended.remove(_ended.keys.first);
+    }
+    if (ended.kind == ApprovalKind.dialog) _keys.remove(ended.approvalId);
+    open.written = open.written
+        .then((_) async {
+          final row = open.row;
+          final whole = ended.copyWith(id: row.id);
+          await withSession(
+            (session) => row.id == null
+                ? ApprovalLine.db.insertRow(session, whole)
+                : ApprovalLine.db.updateRow(
+                    session,
+                    whole,
+                    columns: (t) => [t.end, t.wentAt],
+                  ),
+          );
+        })
+        .catchError((Object error) {
+          _log(
+            'could not write the end of chat ${ended.chatId}\'s Allow? '
+            '${ended.approvalId}: $error',
+          );
+        })
+        .whenComplete(() {
+          if (identical(_open[key], open)) _open.remove(key);
+          if (!_released.isClosed) _released.add(ended.agentId);
+        });
+  }
+
+  /// What became of [row]'s approval as it goes, from hc's labels on its
+  /// terminal and the keys this server pressed.
+  ApprovalEnd _endOf(ApprovalLine row) {
+    final terminal = agents.gateway.terminals[row.agentId];
+    final labels = terminal != null && chatIdOf(terminal) == row.chatId
+        ? terminal.labels
+        : const <String, String>{};
+    if (row.kind == ApprovalKind.dialog) {
+      if (_keys.containsKey(row.approvalId)) {
+        return switch (_keys[row.approvalId]) {
+          true => ApprovalEnd.allowed,
+          false => ApprovalEnd.denied,
+          null => ApprovalEnd.noAnswer,
+        };
+      }
+      final dialog = dialogOf(row.approvalId);
+      return switch (dialog == null
+          ? null
+          : labels['$dialogPrefix${dialog.turn}']) {
+        'allow' => ApprovalEnd.allowed,
+        'deny' => ApprovalEnd.denied,
+        _ => ApprovalEnd.noAnswer,
+      };
+    }
+    // The hook denies anything but `allow`.
+    return switch (labels['$ackPrefix${row.approvalId}']) {
+      null || 'expired' => ApprovalEnd.noAnswer,
+      'allow' => ApprovalEnd.allowed,
+      _ => ApprovalEnd.denied,
+    };
+  }
+
+  static String _keyOf(int chatId, String approvalId) => '$chatId $approvalId';
+}
+
+/// An approval whose line isn't written whole yet.
+final class _Open {
+  _Open(this.row);
+
+  /// Its row, with its id once its insert landed.
+  ApprovalLine row;
+
+  /// Whether it went: its end is on its way.
+  var went = false;
+
+  /// Its writes so far, one after another.
+  Future<void> written = Future.value();
+}

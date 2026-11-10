@@ -5,6 +5,7 @@ class: ChatEvent
 fields:
   kind: ChatEventKind
   ### items: new items, oldest first. resync: the messages queued now.
+  ### approvalResolved: the line of the Allow? that went (S31).
   items: List<ChatItem>?
   ### items: the ids of items that went, such as a queued message the agent
   ### took, or a Codex call that ended.
@@ -14,6 +15,11 @@ fields:
   status: AgentStatusView?
   ### resync: the approvals pending.
   approvals: List<ApprovalRequest>?
+  ### resync: the lines of the chat's Allow?s that went (S31), its newest
+  ### 200, oldest first, for the app to place into the pages it holds by
+  ### their `at`: one that went while the app was away comes back where
+  ### its card was.
+  approvalLines: List<ChatItem>?
   ### approval: the new one.
   approval: ApprovalRequest?
   ### approvalResolved: the one that went: answered, expired, or no longer

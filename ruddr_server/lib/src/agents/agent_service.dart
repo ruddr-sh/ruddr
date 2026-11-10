@@ -3616,13 +3616,14 @@ final class AgentService {
     ChatItemKind.resumed,
     ChatItemKind.decisionCard,
     ChatItemKind.decisionLine,
+    ChatItemKind.approval,
   };
 
   /// [chatId]'s transcript, oldest first, as far back as its settle needs
   /// (§21): its newest page, then each older one until a page's own lines
   /// reach back past the oldest message typed or going, or the transcript's
   /// start; an empty page, or one of the server's own records only, pause
-  /// lines and decisions' cards and lines, reads on.
+  /// lines, decisions' cards and lines and Allow?s' lines, reads on.
   Future<List<ChatItem>> _readBack(
     Future<ChatPage> Function(int chatId, {String? before}) read,
     int chatId,
@@ -3642,8 +3643,8 @@ final class AgentService {
       if (oldest == null) break;
       // The page's earliest line of the transcript's own: an empty page,
       // as of progress lines it doesn't show, or one of the server's own
-      // records only, pause lines and decisions' cards and lines, whose
-      // dates are theirs, tells nothing of how far back it is.
+      // records only, pause lines, decisions' cards and lines and Allow?s'
+      // lines, whose dates are theirs, tells nothing of how far back it is.
       final first = page.items
           .where((item) => !_recordedKinds.contains(item.kind))
           .firstOrNull
