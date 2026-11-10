@@ -7,6 +7,37 @@ import 'package:flutter_test/flutter_test.dart';
 /// The channel window_manager drives the desktop window through.
 const windowChannel = MethodChannel('window_manager');
 
+/// The channel screen_retriever reads the screens through.
+const screenChannel = MethodChannel('dev.leanflutter.plugins/screen_retriever');
+
+/// One screen, its taskbar at the top, as screen_retriever reports it.
+const _screen = {
+  'id': '1',
+  'name': 'Screen',
+  'size': {'width': 1920.0, 'height': 1080.0},
+  'visiblePosition': {'dx': 0.0, 'dy': 48.0},
+  'visibleSize': {'width': 1920.0, 'height': 1032.0},
+  'scaleFactor': 1.0,
+};
+
+/// Answers screen_retriever with [_screen] alone until the test ends: a
+/// channel nobody answers in a test never answers, and the window waits
+/// for its screens before it opens.
+void answerScreens(WidgetTester tester) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+    screenChannel,
+    (call) async => switch (call.method) {
+      'getAllDisplays' => {
+        'displays': [_screen],
+      },
+      'getPrimaryDisplay' => _screen,
+      _ => null,
+    },
+  );
+  addTearDown(() => messenger.setMockMethodCallHandler(screenChannel, null));
+}
+
 void main() {
   testWidgets('Given a desktop window that answers slowly, '
       'when maximize is toggled twice before its first answer, '
@@ -29,6 +60,7 @@ void main() {
       return false;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(windowChannel, null));
+    answerScreens(tester);
     final frame = await DesktopFrame.start();
     answer = Completer<void>();
 
