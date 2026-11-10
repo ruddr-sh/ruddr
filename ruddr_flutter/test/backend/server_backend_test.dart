@@ -326,6 +326,28 @@ void main() {
     },
   );
 
+  test(
+    "Given Search's newest page on the server, holding the line of an Allow? that went, "
+    'when the app reads it, '
+    "then it has the page's other items, and nothing yet for the Allow?'s line.",
+    () async {
+      final api = FakeApi()
+        ..pages[(2, null)] = wire.ChatPage(
+          items: [
+            itemOfKind(wire.ChatItemKind.assistantText, text: 'Pushed.'),
+            itemOfKind(wire.ChatItemKind.approval),
+          ],
+          before: 'c-1',
+        );
+
+      final page = await backendOver(api).page(ChatState.search.id);
+
+      expect(page.items.map((item) => (item as AgentMessage).text), [
+        'Pushed.',
+      ]);
+    },
+  );
+
   group('Given Search\'s thread followed,', () {
     late FakeApi api;
     late List<ThreadChange> changes;
