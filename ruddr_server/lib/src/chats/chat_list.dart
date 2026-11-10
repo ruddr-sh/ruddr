@@ -253,6 +253,7 @@ final class ChatList {
       chatId,
       row.copyWith(
         name: _nameOf(chatId),
+        hadTerminal: _hadTerminal(chat),
         pausedAt: chat.pausedAt,
         pausing: _pausing(chat),
         resuming: chat.resuming,
@@ -672,6 +673,7 @@ final class ChatList {
     avatarSeed: chat.avatarSeed,
     cwd: chat.cwd,
     agentKind: chat.agentKind,
+    hadTerminal: _hadTerminal(chat),
     stopped: _stopWithoutAgent(chat),
     pendingApprovals: [],
     createdAt: chat.createdAt,
@@ -686,6 +688,12 @@ final class ChatList {
     headline: state?.headlineOf(chat.id!)?.text,
     headlineAt: state?.headlineOf(chat.id!)?.at,
   );
+
+  /// Whether [chat] has had a terminal (S32): hc answered its launch or its
+  /// terminal joined, which its address keeps through its end, or it's
+  /// paused, its address cleared until its resume.
+  static bool _hadTerminal(Chat chat) =>
+      chat.hcAddress != null || chat.pausedAt != null;
 
   /// Whether [chat]'s row says pausing (§21): its pause under way, from the
   /// request, or its mark, until its agent is paused.

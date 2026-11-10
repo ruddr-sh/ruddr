@@ -1183,6 +1183,9 @@ final class AgentService {
       hcAddress: terminal.address,
       launchUnanswered: false,
     );
+    // Its row now says it had a terminal (S32), also when the terminal's
+    // end was told before this.
+    _announce(_chats[chat.id!]!);
     _stopSeconds();
     return (
       outcome: BringInOutcome.broughtIn,

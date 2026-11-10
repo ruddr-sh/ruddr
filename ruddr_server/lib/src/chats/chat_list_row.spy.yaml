@@ -12,6 +12,13 @@ fields:
   agentKind: AgentKind
   ### Its agent's hc address while it has one.
   agentId: String?
+  ### Whether its chat has had a terminal (S32), from the chat's persisted
+  ### columns: true once hc answered its launch or its terminal joined
+  ### (Chat.hcAddress), through its end, and while it's paused; false while
+  ### its launch is unanswered and no terminal came. A member whose terminal
+  ### went before its transcript had anything reads ended, not just started,
+  ### on any device and after a restart.
+  hadTerminal: bool?
   status: AgentStatusView?
   stopped: AgentStop?
   pendingApprovals: List<ApprovalRequest>

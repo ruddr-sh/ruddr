@@ -29,6 +29,7 @@ abstract class ChatListRow
     required this.cwd,
     required this.agentKind,
     this.agentId,
+    this.hadTerminal,
     this.status,
     this.stopped,
     required this.pendingApprovals,
@@ -63,6 +64,7 @@ abstract class ChatListRow
     required String cwd,
     required _i36msw6e.AgentKind agentKind,
     String? agentId,
+    bool? hadTerminal,
     _ig4x8yqr.AgentStatusView? status,
     _idkavrtn.AgentStop? stopped,
     required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
@@ -100,6 +102,9 @@ abstract class ChatListRow
         (jsonSerialization['agentKind'] as String),
       ),
       agentId: jsonSerialization['agentId'] as String?,
+      hadTerminal: jsonSerialization['hadTerminal'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['hadTerminal']),
       status: jsonSerialization['status'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<_ig4x8yqr.AgentStatusView>(
@@ -201,6 +206,14 @@ abstract class ChatListRow
   /// Its agent's hc address while it has one.
   String? agentId;
 
+  /// Whether its chat has had a terminal (S32), from the chat's persisted
+  /// columns: true once hc answered its launch or its terminal joined
+  /// (Chat.hcAddress), through its end, and while it's paused; false while
+  /// its launch is unanswered and no terminal came. A member whose terminal
+  /// went before its transcript had anything reads ended, not just started,
+  /// on any device and after a restart.
+  bool? hadTerminal;
+
   _ig4x8yqr.AgentStatusView? status;
 
   _idkavrtn.AgentStop? stopped;
@@ -297,6 +310,7 @@ abstract class ChatListRow
     String? cwd,
     _i36msw6e.AgentKind? agentKind,
     String? agentId,
+    bool? hadTerminal,
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatListRow$status(),
     _idkavrtn.AgentStop? stopped,
     List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
@@ -334,6 +348,7 @@ abstract class ChatListRow
       'cwd': cwd,
       'agentKind': agentKind.toJson(),
       if (agentId != null) 'agentId': agentId,
+      if (hadTerminal != null) 'hadTerminal': hadTerminal,
       if (status != null) 'status': status?.toJson(),
       if (stopped != null) 'stopped': stopped?.toJson(),
       'pendingApprovals': pendingApprovals.toJson(
@@ -375,6 +390,7 @@ abstract class ChatListRow
       'cwd': cwd,
       'agentKind': agentKind.toJson(),
       if (agentId != null) 'agentId': agentId,
+      if (hadTerminal != null) 'hadTerminal': hadTerminal,
       if (status != null) 'status': status?.toJsonForProtocol(),
       if (stopped != null) 'stopped': stopped?.toJson(),
       'pendingApprovals': pendingApprovals.toJson(
@@ -427,6 +443,7 @@ class _ChatListRowImpl extends ChatListRow {
     required String cwd,
     required _i36msw6e.AgentKind agentKind,
     String? agentId,
+    bool? hadTerminal,
     _ig4x8yqr.AgentStatusView? status,
     _idkavrtn.AgentStop? stopped,
     required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
@@ -459,6 +476,7 @@ class _ChatListRowImpl extends ChatListRow {
          cwd: cwd,
          agentKind: agentKind,
          agentId: agentId,
+         hadTerminal: hadTerminal,
          status: status,
          stopped: stopped,
          pendingApprovals: pendingApprovals,
@@ -497,6 +515,7 @@ class _ChatListRowImpl extends ChatListRow {
     String? cwd,
     _i36msw6e.AgentKind? agentKind,
     Object? agentId = _Undefined,
+    Object? hadTerminal = _Undefined,
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatListRow$status(),
     Object? stopped = _Undefined,
     List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
@@ -531,6 +550,7 @@ class _ChatListRowImpl extends ChatListRow {
       cwd: cwd ?? this.cwd,
       agentKind: agentKind ?? this.agentKind,
       agentId: agentId is String? ? agentId : this.agentId,
+      hadTerminal: hadTerminal is bool? ? hadTerminal : this.hadTerminal,
       status: status is _isc.UndefinedSentinel
           ? this.status?.copyWith()
           : status,
