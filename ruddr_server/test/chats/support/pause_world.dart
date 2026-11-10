@@ -22,9 +22,10 @@ import '../../agents/support/fake_terminals.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/fixtures.dart';
 import 'chat_world.dart' show scratchGit;
-import 'compaction_world.dart' show claudeReply, claudeTurnEnd;
+import 'compaction_world.dart' show claudePrompt, claudeReply, claudeTurnEnd;
 
 /// The services pause and resume use, on a fake core, as `run` wires them
 /// (SPEC §21): agents, the team, transcripts, the chat list and streams,
@@ -303,6 +304,44 @@ final class PauseWorld {
     await status(agent.id, 'idle');
     await pauses.pause(agent.chatId);
     return (agent, path);
+  }
+
+  /// Starts [name], a member of [coordinator]'s team, reporting [session]
+  /// with a transcript of one turn, idle, and pauses it (SPEC §21).
+  /// Returns its chat as it was before the pause.
+  Future<Chat> pausedMember(
+    AgentView coordinator, {
+    required String name,
+    required String session,
+  }) async {
+    final started = await team.start(
+      tokenOf(core, coordinator.chatId),
+      role: 'implementer',
+      name: name,
+      task: 'Review the change',
+    );
+    final member = agents.chats.values.singleWhere(
+      (chat) =>
+          chat.coordinatorChatId == coordinator.chatId &&
+          chat.memberName == started,
+    );
+    await until(() => agentOf(member.id!) != null);
+    final agent = agentOf(member.id!)!;
+    await status(agent.id, 'idle');
+    await until(() => agents.waitingCount(member.id!) == 0);
+    final path = '${(await scratchFolder()).path}/$session.jsonl';
+    await writeLines(path, []);
+    await labelSession(agent.id, sessionId: session, path: path);
+    final ended = DateTime.now().toUtc();
+    await appendLines(path, [
+      claudePrompt('task', 'Review the change', ended),
+      claudeReply('reviewed', 'Reviewed.', ended, tokens: 40000),
+      claudeTurnEnd('reviewed-end', ended),
+    ]);
+    await until(() => list.rowOf(member.id!)?.lastTurnEndedAt == ended);
+    await until(() => agents.heldOf(member.id!).isEmpty);
+    await pauses.pause(member.id!);
+    return member;
   }
 
   /// Waits for the agent that came back for [paused]'s chat, reports it

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../agents/support/held_messages.dart';
@@ -37,6 +40,7 @@ void main() {
             await untilHeld(builder, paused.chatId, [
               ('First', HeldState.typed),
             ]);
+            await until(() => world.agents.waitingCount(paused.chatId) == 0);
             await world.agents.gateway.get(resumed.id);
             typed = world.typedInto(resumed.id);
           });
@@ -102,7 +106,12 @@ void main() {
           setUpAll(() async {
             await until(() => world.agentOf(reviewer.id!)?.live ?? false);
             await world.status(world.agentOf(reviewer.id!)!.id, 'done');
-            await until(() => world.typedInto(coordinator.id).isNotEmpty);
+            await untilHeld(builder, coordinator.chatId, [
+              ('Ask @reviewer for a second pass', HeldState.typed),
+            ]);
+            await until(
+              () => world.agents.waitingCount(coordinator.chatId) == 0,
+            );
             await world.agents.gateway.get(coordinator.id);
             typed = world.typedInto(coordinator.id);
           });
@@ -111,6 +120,82 @@ void main() {
             expect(typed, ['Ask @reviewer for a second pass']);
           });
         });
+      },
+    );
+
+    group(
+      'Given a coordinator, idle, its member "reviewer" paused to resume session "d-late", '
+      '"Ask @reviewer for a second pass" sent to the coordinator, '
+      'and the reviewer\'s resume waiting for its row to be written,',
+      () {
+        late PauseWorld world;
+        late AgentView coordinator;
+        late String resumed;
+        late Completer<void> release;
+
+        setUpAll(() async {
+          var armed = false;
+          final writing = Completer<void>();
+          release = Completer<void>();
+          addTearDown(() {
+            if (!release.isCompleted) release.complete();
+          });
+          world = await PauseWorld.start(
+            builder,
+            roles: await teamRoles(),
+            // The resume's row write, the first chat write after its run,
+            // waits for the test.
+            agentSessions: <T>(Future<T> Function(Session) action) async {
+              if (armed && T == Chat) {
+                armed = false;
+                writing.complete();
+                await release.future;
+              }
+              return action(builder.build());
+            },
+          );
+          coordinator = await world.launch();
+          await world.status(coordinator.id, 'idle');
+          await world.pausedMember(
+            coordinator,
+            name: 'reviewer',
+            session: 'd-late',
+          );
+          world.terminals.onRun = (address) {
+            resumed = address;
+            armed = true;
+          };
+          await world.agents.sendToChat(
+            coordinator.chatId,
+            'Ask @reviewer for a second pass',
+          );
+          await writing.future;
+          await until(() => world.agents.agents.containsKey(resumed));
+        });
+
+        group(
+          'when the reviewer\'s resumed agent says its turn is done before that row is written,',
+          () {
+            late List<String> typed;
+
+            setUpAll(() async {
+              await world.status(resumed, 'done');
+              release.complete();
+              await untilHeld(builder, coordinator.chatId, [
+                ('Ask @reviewer for a second pass', HeldState.typed),
+              ]);
+              await until(
+                () => world.agents.waitingCount(coordinator.chatId) == 0,
+              );
+              await world.agents.gateway.get(coordinator.id);
+              typed = world.typedInto(coordinator.id);
+            });
+
+            test('then the message goes into the coordinator, once.', () {
+              expect(typed, ['Ask @reviewer for a second pass']);
+            });
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

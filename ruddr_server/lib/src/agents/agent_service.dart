@@ -2331,9 +2331,12 @@ final class AgentService {
     unawaited(
       resumed.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
         if (identical(_resumes[chatId], resumed)) _resumes.remove(chatId);
-        // Ready already, as it reported before its resume ended.
+        // Ready already, as it reported before its resume ended: what
+        // waited for it in other chats goes in too, since that report
+        // found it still resuming (§21).
         if (turnEnded(_liveAgentOf(chatId)?.status?.state)) {
           _tellReady(chatId);
+          _typeWaitingOn(chatId);
         }
       }),
     );
