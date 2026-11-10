@@ -7,6 +7,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/zoom.dart';
 import 'empty_states.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -33,17 +34,20 @@ class TitleBar extends ConsumerWidget {
     final keys = ref.watch(chatKeysProvider);
     final chat =
         draft?.chat ?? (page == null ? ref.watch(openChatProvider) : null);
+    final line = PixelBorder.of(
+      context,
+      bottom: BorderSide(color: palette.line),
+    );
     return Container(
-      // Ending on a whole pixel of the screen, so that what's under it
-      // starts on one under the desktop's zoom.
-      height: onWholePixels(32, MediaQuery.devicePixelRatioOf(context)),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
-        ),
-      ),
+      // As tall as the window's buttons, its line under them, ending on a
+      // whole pixel of the screen, so that what's under it starts on one.
+      height:
+          onWholePixels(
+            WindowButtons.size.height / Zoom.factorOf(context),
+            MediaQuery.devicePixelRatioOf(context),
+          ) +
+          line.dimensions.vertical,
+      decoration: BoxDecoration(color: palette.surface, border: line),
       child: DefaultTextStyle.merge(
         style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
         maxLines: 1,
@@ -101,7 +105,12 @@ class TitleBar extends ConsumerWidget {
                 ),
               ),
             ),
-            WindowButtons(frame: frame),
+            // At the top of the bar, at their own size.
+            Align(
+              alignment: Alignment.topCenter,
+              widthFactor: 1,
+              child: WindowButtons(frame: frame),
+            ),
           ],
         ),
       ),

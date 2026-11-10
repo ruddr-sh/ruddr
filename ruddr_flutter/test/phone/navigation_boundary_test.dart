@@ -159,7 +159,7 @@ void main() {
         menu.top - titleBar.bottom,
         moreOrLessEquals(72 * PhoneShell.zoom),
       );
-      expect(menu.bottom, window.height);
+      expect(menu.bottom, moreOrLessEquals(window.height));
       expect(tester.getRect(chip).bottom, lessThanOrEqualTo(menu.top));
     },
   );

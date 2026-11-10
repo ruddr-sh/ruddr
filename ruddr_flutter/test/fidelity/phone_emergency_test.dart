@@ -43,7 +43,7 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
 
-    final size = await captureWindow(tester, 'emergency.light');
+    final size = await captureWindow(tester, 'emergency.phone.light');
 
     expect(size, phoneScreen);
   });
@@ -78,7 +78,7 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
 
-    final size = await captureWindow(tester, 'emergency.dark');
+    final size = await captureWindow(tester, 'emergency.phone.dark');
 
     expect(size, phoneScreen);
   });

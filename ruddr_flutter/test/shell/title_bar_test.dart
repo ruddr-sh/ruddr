@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/title_bar.dart';
+import 'package:ruddr_flutter/src/shell/window_bar.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:flutter/gestures.dart';
@@ -40,6 +41,24 @@ void main() {
   });
 
   group("Given a desktop window narrow enough for the phone's layout,", () {
+    testWidgets('when the app starts, '
+        "then the window's buttons stand at its top right, "
+        "at Windows' size in the window's pixels.", (tester) async {
+      setWindowSize(tester, narrowWindow);
+
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+      );
+
+      expect(
+        tester.getRect(find.byType(WindowButtons)),
+        Offset(narrowWindow.width - WindowButtons.size.width, 0) &
+            WindowButtons.size,
+      );
+    });
+
     testWidgets('when a chat opens, '
         'then the title bar names it and its project before the app.', (
       tester,

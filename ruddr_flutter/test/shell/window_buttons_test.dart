@@ -92,11 +92,91 @@ void main() {
       frame.maximized.value = true;
       await tester.pump();
 
-      expect(tipOf(Glyphs.maximize, 'Restore down'), findsOneWidget);
+      expect(tipOf(Glyphs.restore, 'Restore down'), findsOneWidget);
+    });
+
+    testWidgets('when the window maximizes, '
+        'then maximize starts cross-fading its square into Restore down.', (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      final frame = FakeFrame();
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: frame,
+      );
+
+      frame.maximized.value = true;
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(
+        opacityOf(tester, buttonOf(Glyphs.maximize)),
+        inExclusiveRange(0, 1),
+      );
+      expect(
+        opacityOf(tester, buttonOf(Glyphs.restore)),
+        inExclusiveRange(0, 1),
+      );
+    });
+
+    testWidgets('when the window maximizes, '
+        "then maximize draws Restore down alone within motion.md's limit.", (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      final frame = FakeFrame();
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: frame,
+      );
+
+      frame.maximized.value = true;
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(buttonOf(Glyphs.restore), findsOneWidget);
+      expect(buttonOf(Glyphs.maximize), findsNothing);
     });
   });
 
   group('Given a maximized desktop window,', () {
+    testWidgets('when the app starts, '
+        'then maximize draws Restore down.', (tester) async {
+      setDesktopDrawingSize(tester);
+
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(maximized: true),
+      );
+
+      expect(buttonOf(Glyphs.restore), findsOneWidget);
+      expect(buttonOf(Glyphs.maximize), findsNothing);
+    });
+
+    testWidgets('when the window restores, '
+        "then maximize draws its square alone within motion.md's limit.", (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      final frame = FakeFrame(maximized: true);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: frame,
+      );
+
+      frame.maximized.value = false;
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(buttonOf(Glyphs.maximize), findsOneWidget);
+      expect(buttonOf(Glyphs.restore), findsNothing);
+    });
+
     testWidgets('when the app starts, '
         "then maximize's tip says Restore down.", (tester) async {
       setDesktopDrawingSize(tester);
@@ -107,7 +187,7 @@ void main() {
         frame: FakeFrame(maximized: true),
       );
 
-      expect(tipOf(Glyphs.maximize, 'Restore down'), findsOneWidget);
+      expect(tipOf(Glyphs.restore, 'Restore down'), findsOneWidget);
     });
 
     testWidgets('when the window restores, '

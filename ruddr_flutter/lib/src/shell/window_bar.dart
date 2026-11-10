@@ -10,10 +10,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/whole_pixels.dart';
+import '../widgets/zoom.dart';
 import 'needs_you.dart';
 import 'window_frame.dart';
 
@@ -43,18 +44,25 @@ class LiveMark extends ConsumerWidget {
   }
 }
 
-/// The window's buttons, Minimize, Maximize and Close, each 46 px wide as
-/// on Windows and as tall as the row they end. They answer the pointer as
-/// Windows' own do: Minimize and Maximize on the page's hover ground for
-/// what they stand on, Close on Windows' red with its glyph in white, and
-/// each darker while pressed, with Windows' tips.
+/// The window's buttons, Minimize, Maximize and Close, at Windows' own
+/// size: each 46 by 32 of the window's pixels, as Windows draws its caption
+/// buttons, never grown by the desktop's zoom, at the top of the row they
+/// end. They answer the pointer as Windows' own do: Minimize and Maximize
+/// on the page's hover ground for what they stand on, Close on Windows' red
+/// with its glyph in white, and each darker while pressed, with Windows'
+/// tips. While the window is maximized, Maximize is Restore down, with
+/// Windows' glyph for it.
 class WindowButtons extends StatelessWidget {
   const WindowButtons({super.key, required this.frame});
 
   final WindowFrame frame;
 
-  /// How wide the three are.
-  static const width = 3 * _WindowButton.width;
+  /// How big the three are together, in the window's own pixels.
+  static const size = Size(3 * _WindowButton.width, _WindowButton.height);
+
+  /// How wide the three are in [context]'s points, under the desktop's zoom.
+  static double widthOf(BuildContext context) =>
+      size.width / Zoom.factorOf(context);
 
   /// Windows' own Close under the pointer.
   static const _closeGround = Color(0xFFC42B1C);
@@ -66,56 +74,52 @@ class WindowButtons extends StatelessWidget {
     // Over the window's body, they stand on the chat's header row, on the
     // page, until the side panel's head, on the surface, comes under them;
     // the title bar is on the surface.
-    final corner = WindowCorner._maybeOf(context);
-    final surface = corner?.open ?? kAlwaysCompleteAnimation;
-    // Over the body, the bottom line of the row they end is under them, and
-    // stays drawn under their ground, a whole pixel of the screen thick
-    // where it lands on them; the title bar's line is under its row already.
-    final ratio = lineRatioOf(context);
-    final line = switch ((corner, ratio)) {
-      (null, _) => 0.0,
-      (_, null) => 1.0,
-      (_, final ratio?) => math.max(1, ratio.floorToDouble()) / ratio,
-    };
-    return AnimatedBuilder(
-      animation: surface,
-      builder: (context, _) {
-        final hover = Color.lerp(
-          palette.hover,
-          palette.hoverRaised,
-          surface.value,
-        )!;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _WindowButton(
-              Glyphs.minimize,
-              tip: 'Minimize',
-              ground: hover,
-              line: line,
-              onTap: frame.minimize,
-            ),
-            ValueListenableBuilder(
-              valueListenable: frame.maximized,
-              builder: (context, maximized, _) => _WindowButton(
-                Glyphs.maximize,
-                tip: maximized ? 'Restore down' : 'Maximize',
-                ground: hover,
-                line: line,
-                onTap: frame.toggleMaximized,
-              ),
-            ),
-            _WindowButton(
-              Glyphs.close,
-              tip: 'Close',
-              ground: _closeGround,
-              glyph: _closeGlyph,
-              line: line,
-              onTap: frame.close,
-            ),
-          ],
-        );
-      },
+    final surface =
+        WindowCorner._maybeOf(context)?.open ?? kAlwaysCompleteAnimation;
+    // Undoing the desktop's zoom, what's under it is drawn in the window's
+    // own pixels.
+    return Zoom(
+      factor: 1 / Zoom.factorOf(context),
+      child: SizedBox.fromSize(
+        size: size,
+        child: AnimatedBuilder(
+          animation: surface,
+          builder: (context, _) {
+            final hover = Color.lerp(
+              palette.hover,
+              palette.hoverRaised,
+              surface.value,
+            )!;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _WindowButton(
+                  Glyphs.minimize,
+                  tip: 'Minimize',
+                  ground: hover,
+                  onTap: frame.minimize,
+                ),
+                ValueListenableBuilder(
+                  valueListenable: frame.maximized,
+                  builder: (context, maximized, _) => _WindowButton(
+                    maximized ? Glyphs.restore : Glyphs.maximize,
+                    tip: maximized ? 'Restore down' : 'Maximize',
+                    ground: hover,
+                    onTap: frame.toggleMaximized,
+                  ),
+                ),
+                _WindowButton(
+                  Glyphs.close,
+                  tip: 'Close',
+                  ground: _closeGround,
+                  glyph: _closeGlyph,
+                  onTap: frame.close,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -126,11 +130,12 @@ class _WindowButton extends StatefulWidget {
     required this.tip,
     required this.ground,
     this.glyph,
-    required this.line,
     required this.onTap,
   });
 
+  /// Windows' caption button's size, in the window's own pixels.
   static const width = 46.0;
+  static const height = 32.0;
 
   final GlyphData data;
 
@@ -142,9 +147,6 @@ class _WindowButton extends StatefulWidget {
 
   /// Its glyph's colour under the pointer, when it changes there.
   final Color? glyph;
-
-  /// How thick the line under its ground is.
-  final double line;
 
   final VoidCallback onTap;
 
@@ -192,16 +194,18 @@ class _WindowButtonState extends State<_WindowButton> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Padding(
-                        padding: EdgeInsets.only(bottom: widget.line),
-                        child: ColoredBox(
-                          color: under.withValues(alpha: under.a * lit),
-                        ),
-                      ),
+                      ColoredBox(color: under.withValues(alpha: under.a * lit)),
+                      // A glyph that changes cross-fades (motion.md).
                       Center(
-                        child: Glyph(
-                          widget.data,
-                          color: Color.lerp(rest, widget.glyph ?? rest, lit),
+                        child: AnimatedSwitcher(
+                          duration: Motion.of(context).short,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          child: Glyph(
+                            widget.data,
+                            key: ValueKey(widget.data),
+                            color: Color.lerp(rest, widget.glyph ?? rest, lit),
+                          ),
                         ),
                       ),
                     ],
@@ -377,14 +381,12 @@ class _ButtonsRoom extends StatelessWidget {
   Widget build(BuildContext context) {
     final corner = WindowCorner._maybeOf(context);
     if (corner == null) return const SizedBox.shrink();
-    if (!corner.beside) return const SizedBox(width: WindowButtons.width);
+    final buttons = WindowButtons.widthOf(context);
+    if (!corner.beside) return SizedBox(width: buttons);
     return AnimatedBuilder(
       animation: corner.open,
       builder: (context, _) => SizedBox(
-        width: math.max(
-          0,
-          WindowButtons.width - corner.panelWidth * corner.open.value,
-        ),
+        width: math.max(0, buttons - corner.panelWidth * corner.open.value),
       ),
     );
   }
@@ -410,7 +412,7 @@ class PanelRowEnd extends StatelessWidget {
         Expanded(
           child: ClipRect(clipper: _ClearOf(corner.overhang), child: child),
         ),
-        const SizedBox(width: WindowButtons.width),
+        SizedBox(width: WindowButtons.widthOf(context)),
       ],
     );
   }

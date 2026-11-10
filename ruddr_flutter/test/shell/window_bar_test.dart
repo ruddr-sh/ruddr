@@ -111,6 +111,20 @@ void main() {
       },
     );
 
+    testWidgets('when the app starts, '
+        "then the window's buttons take Windows' size in the window's pixels, "
+        "never grown by the desktop's zoom.", (tester) async {
+      setDesktopDrawingSize(tester);
+
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+      );
+
+      expect(buttonsOf(tester).size, WindowButtons.size);
+    });
+
     testWidgets('when the minimize button is pressed, '
         'then the window is asked to minimize.', (tester) async {
       setDesktopDrawingSize(tester);
@@ -194,7 +208,7 @@ void main() {
 
   group('Given Search open in a desktop window as wide as a drawing,', () {
     testWidgets('when it shows, '
-        "then its header row ends in the window's buttons, as tall as it, "
+        "then its header row ends in the window's buttons, at its top, "
         'and its Pause ends before them.', (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(
@@ -207,10 +221,7 @@ void main() {
 
       final header = headerRowOf(tester);
       final buttons = buttonsOf(tester);
-      expect(
-        (buttons.right, buttons.top, buttons.bottom),
-        (header.right, header.top, header.bottom),
-      );
+      expect(buttons.topRight, header.topRight);
       expect(
         tester.getRect(find.byType(PauseButton)).right,
         lessThan(buttons.left),
@@ -261,7 +272,7 @@ void main() {
 
   group('Given Design pages open in a desktop window as wide as a drawing,', () {
     testWidgets('when P8 opens in the side panel beside it, '
-        "then the panel's head ends in the window's buttons, as tall as it, "
+        "then the panel's head ends in the window's buttons, at its top, "
         'and its close button ends before them.', (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(
@@ -276,10 +287,7 @@ void main() {
 
       final head = panelHeadOf(tester);
       final buttons = buttonsOf(tester);
-      expect(
-        (buttons.right, buttons.top, buttons.bottom),
-        (panelOf(tester).right, head.top, head.bottom),
-      );
+      expect(buttons.topRight, Offset(panelOf(tester).right, head.top));
       expect(
         tester
             .getRect(
@@ -378,7 +386,7 @@ void main() {
   testWidgets(
     "Given field_notebook's Overview open in a desktop window as wide as a drawing, "
     'when it shows, '
-    "then its header row ends in the window's buttons, and its New chat ends before them.",
+    "then its header row ends in the window's buttons, at its top, and its New chat ends before them.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(
@@ -391,7 +399,7 @@ void main() {
       await showProject(tester, Projects.fieldNotebook.id);
 
       final buttons = buttonsOf(tester);
-      expect(buttons.bottom, headerRowOf(tester).bottom);
+      expect(buttons.topRight, headerRowOf(tester).topRight);
       expect(
         tester
             .getRect(

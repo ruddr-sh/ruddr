@@ -127,6 +127,18 @@ abstract final class Glyphs {
     RectMark(3.5, 3.5, 9, 9, radius: 1.2, stroke: 1.1),
   ]);
 
+  /// Windows' Restore down, which no page draws: two of [maximize]'s
+  /// squares, smaller, the one behind showing above and right of the one in
+  /// front, the two filling [maximize]'s square.
+  static const restore = GlyphData([
+    RectMark(3.5, 5.5, 7, 7, radius: 1.2, stroke: 1.1),
+    PathMark(
+      'M5.5 5.5V4.7A1.2 1.2 0 0 1 6.7 3.5H11.3A1.2 1.2 0 0 1 12.5 4.7'
+      'V9.3A1.2 1.2 0 0 1 11.3 10.5H10.5',
+      stroke: 1.1,
+    ),
+  ]);
+
   /// `#i-close`.
   static const close = GlyphData([PathMark('M4 4l8 8M12 4l-8 8', stroke: 1.1)]);
 

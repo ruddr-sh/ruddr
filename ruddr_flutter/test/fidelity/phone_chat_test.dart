@@ -75,7 +75,7 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
 
-    final size = await captureWindow(tester, 'chat.light');
+    final size = await captureWindow(tester, 'chat.phone.light');
 
     expect(size, phoneScreen);
   });
@@ -107,7 +107,7 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
 
-    final size = await captureWindow(tester, 'chat.dark');
+    final size = await captureWindow(tester, 'chat.phone.dark');
 
     expect(size, phoneScreen);
   });
@@ -266,7 +266,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      final size = await captureWindow(tester, 'formatted.light');
+      final size = await captureWindow(tester, 'formatted.phone.light');
 
       expect(size, phoneScreen);
     },
@@ -296,7 +296,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      final size = await captureWindow(tester, 'formatted.dark');
+      final size = await captureWindow(tester, 'formatted.phone.dark');
 
       expect(size, phoneScreen);
     },
@@ -431,7 +431,7 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
 
-    final size = await captureWindow(tester, 'new.light');
+    final size = await captureWindow(tester, 'new.phone.light');
 
     expect(size, phoneScreen);
   });
@@ -451,7 +451,7 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
 
-    final size = await captureWindow(tester, 'new.dark');
+    final size = await captureWindow(tester, 'new.phone.dark');
 
     expect(size, phoneScreen);
   });
@@ -633,7 +633,7 @@ void main() {
     await tester.tap(inThread('1 more'));
     await settle(tester);
 
-    final size = await captureWindow(tester, 'files.light');
+    final size = await captureWindow(tester, 'files.phone.light');
 
     expect(size, phoneScreen);
   });
@@ -659,7 +659,7 @@ void main() {
     await tester.tap(inThread('1 more'));
     await settle(tester);
 
-    final size = await captureWindow(tester, 'files.dark');
+    final size = await captureWindow(tester, 'files.phone.dark');
 
     expect(size, phoneScreen);
   });

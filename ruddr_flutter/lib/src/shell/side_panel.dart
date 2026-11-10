@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -196,8 +195,7 @@ enum _Part { rail, chat, panel, buttons }
 /// growing to the whole body, its end [overhang] past the body's as it
 /// slides. Docked beside the chat, it starts on a whole pixel of a screen
 /// that draws [ratio] pixels a point, as the chat does. The window's
-/// buttons stand at the top right, as tall as the chat's header row, and as
-/// the panel's once it is open.
+/// buttons stand at the top right, at their own size.
 class _BodyLayout extends MultiChildLayoutDelegate {
   _BodyLayout({
     required this.open,
@@ -235,13 +233,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     positionChild(_Part.rail, Offset.zero);
     positionChild(_Part.chat, Offset(rail, 0));
     if (hasChild(_Part.buttons)) {
-      final buttons = layoutChild(
-        _Part.buttons,
-        BoxConstraints.tightFor(
-          width: WindowButtons.width,
-          height: lerpDouble(ChatArea.header, WindowBody.panelHead, open.value),
-        ),
-      );
+      final buttons = layoutChild(_Part.buttons, BoxConstraints.loose(size));
       positionChild(_Part.buttons, Offset(size.width - buttons.width, 0));
     }
     if (!hasChild(_Part.panel)) {
