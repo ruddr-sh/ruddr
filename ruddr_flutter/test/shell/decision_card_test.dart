@@ -453,7 +453,9 @@ void main() {
 
   testWidgets("Given the phone, Design pages' thread with P8's card, "
       'when the chat shows, '
-      'then the card has no Open decision.', (tester) async {
+      'then the card ends in Open decision, as on the desktop.', (
+    tester,
+  ) async {
     await showPhoneChatOn(
       tester,
       DecisionsPage.backend(
@@ -476,13 +478,14 @@ void main() {
       'B',
       'Always its own window',
       '8 captures',
+      'Open decision',
     ]);
   });
 
   testWidgets(
     "Given the phone, Observações's thread with its list's check card, "
     'when the chat shows, '
-    'then the card offers Done alone.',
+    'then the card offers Done and Note, as on the desktop.',
     (tester) async {
       await showPhoneChatOn(
         tester,
@@ -501,6 +504,7 @@ void main() {
         'Observações list',
         'The list is ready to check in the live app.',
         'Done',
+        'Note',
       ]);
     },
   );

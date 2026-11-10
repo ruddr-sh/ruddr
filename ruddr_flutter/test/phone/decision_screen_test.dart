@@ -1,0 +1,1401 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/phone/decision_screen.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+
+import '../support/app.dart';
+import '../support/decision_fixtures.dart';
+import '../support/decision_panel.dart' show foldShownAcross, wordsIn;
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+import '../support/phone_decision.dart';
+import '../support/phone_decision_fixtures.dart';
+import '../support/system.dart';
+
+/// A's words, on its page.
+const aWords =
+    'Needs you, then chats, with GitHub, Notes and Machine at its foot. No '
+    'bottom tabs.';
+
+/// B's words, on its page.
+const bWords =
+    'Home, Needs you, GitHub and Machine, one tap apart from anywhere.';
+
+/// After P13 settled, as the page's Answered draws it.
+final afterTheSettle = DateTime(2026, 11, 6, 14, 35);
+
+void main() {
+  group('Given P13 waiting in Needs you on Home,', () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PhoneDecisionPage.backend());
+
+    testWidgets('when you tap its row, '
+        'then its own screen shows its question.', (tester) async {
+      await showHome(tester, backend);
+
+      await tapAndSettle(tester, find.text(PhoneDecisionPage.p13Question));
+
+      expect(
+        onDecision(find.text(PhoneDecisionPage.p13Question)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when you tap its row, '
+        'then its chat stays closed.', (tester) async {
+      await showHome(tester, backend);
+
+      await tapAndSettle(tester, find.text(PhoneDecisionPage.p13Question));
+
+      expect(find.byType(ChatScreen), findsNothing);
+    });
+
+    testWidgets('when you tap its row, '
+        'then midway its screen is sliding in from the right.', (tester) async {
+      await showHome(tester, backend);
+
+      await tester.tap(find.text(PhoneDecisionPage.p13Question));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(
+        tester.getTopLeft(find.byType(DecisionScreen)).dx,
+        inExclusiveRange(0, phoneDrawing.width),
+      );
+    });
+  });
+
+  testWidgets("Given Observações's sort order in Not blocking on Home, "
+      'when you tap its row, '
+      'then its own screen shows its question.', (tester) async {
+    await showHome(tester, PhoneDecisionPage.backend());
+
+    await tapAndSettle(tester, find.text('Observações: sort order'));
+
+    expect(onDecision(find.text('Observações: sort order')), findsOneWidget);
+  });
+
+  group("Given P13's screen over Home,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PhoneDecisionPage.backend());
+
+    testWidgets('when you tap ←, '
+        'then Home shows again, with no chat open.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
+
+      expect(find.byType(DecisionScreen), findsNothing);
+      expect(find.byType(ChatScreen), findsNothing);
+    });
+
+    testWidgets("when you go back with Android's Back, "
+        'then Home shows again.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await settle(tester);
+
+      expect(find.byType(DecisionScreen), findsNothing);
+    });
+
+    testWidgets('when you tap ←, '
+        'then midway its screen is sliding out to the right.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.tap(onDecision(findGlyph(Glyphs.back)));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(
+        tester.getTopLeft(find.byType(DecisionScreen)).dx,
+        inExclusiveRange(0, phoneDrawing.width),
+      );
+    });
+
+    testWidgets('when you tap ←, and its agent replies as it slides out, '
+        'then the reply is not marked seen.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.tap(onDecision(findGlyph(Glyphs.back)));
+      await tester.pump();
+      backend.decisions = PhoneDecisionPage.decisionsWith(
+        PhoneDecisionPage.p13.copyWith(replyUnseen: true),
+      );
+      await deliver(tester);
+      await settle(tester);
+
+      expect(backend.seen, isEmpty);
+    });
+  });
+
+  group("Given Design pages' chat on the phone, P13's card in it,", () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = PhoneDecisionPage.backend(
+        threads: {
+          DecisionsPage.designPages.id: PhoneDecisionPage.designPagesThread,
+        },
+      ),
+    );
+
+    testWidgets('when you tap Open decision, '
+        "then P13's screen shows over the chat.", (tester) async {
+      await showHome(tester, backend);
+      await showChat(tester, DecisionsPage.designPages.id);
+
+      await tapAndSettle(tester, find.text('Open decision'));
+
+      expect(
+        onDecision(find.text(PhoneDecisionPage.p13Question)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when you tap Open decision, and then ←, '
+        'then the chat shows again.', (tester) async {
+      await showHome(tester, backend);
+      await showChat(tester, DecisionsPage.designPages.id);
+
+      await tapAndSettle(tester, find.text('Open decision'));
+      await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
+
+      expect(find.byType(DecisionScreen), findsNothing);
+      expect(find.byType(ChatScreen), findsOneWidget);
+    });
+
+    testWidgets(
+      'when you write Hello in its composer, open P13 from its card and tap Send before the next frame, '
+      'then nothing is sent to the chat under P13.',
+      (tester) async {
+        await showHome(tester, backend);
+        await showChat(tester, DecisionsPage.designPages.id);
+        await tester.enterText(composerField, 'Hello');
+        await tester.pump();
+
+        await tester.tap(find.text('Open decision'));
+        await tester.tap(find.byType(SendButton));
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(backend.sent, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'when you tap Open decision with the keyboard up for its composer, '
+      'then the composer gives the keyboard up.',
+      (tester) async {
+        await showHome(tester, backend);
+        await showChat(tester, DecisionsPage.designPages.id);
+        await tester.showKeyboard(composerField);
+
+        await tapAndSettle(tester, find.text('Open decision'));
+
+        expect(tester.testTextInput.isVisible, isFalse);
+      },
+    );
+
+    testWidgets(
+      'when you tap Open decision with the keyboard up for its composer, and then ←, '
+      'then the composer has the keyboard again.',
+      (tester) async {
+        await showHome(tester, backend);
+        await showChat(tester, DecisionsPage.designPages.id);
+        await tester.showKeyboard(composerField);
+
+        await tapAndSettle(tester, find.text('Open decision'));
+        await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
+
+        expect(
+          tester.widget<EditableText>(composerField).focusNode.hasFocus,
+          isTrue,
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    "Given Observações's chat on the phone, its list's check card in it, "
+    'when you tap Note, '
+    "then the check's screen shows with the keyboard on its field.",
+    (tester) async {
+      final backend = PhoneDecisionPage.backend(
+        threads: {
+          ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+        },
+      );
+      await showHome(tester, backend);
+      await showChat(tester, ChatState.observacoes.id);
+
+      await tapAndSettle(tester, find.text('Note'));
+
+      expect(
+        tester
+            .widget<EditableText>(onDecision(find.byType(EditableText)))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+    },
+  );
+
+  group("Given P13's screen,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PhoneDecisionPage.backend());
+
+    testWidgets('when it shows, '
+        'then its app bar reads P13 · Shell over Design pages · waiting.', (
+      tester,
+    ) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      expect(onDecision(find.text('P13 · Shell')), findsOneWidget);
+      expect(onDecision(find.text('Design pages · waiting')), findsOneWidget);
+    });
+
+    testWidgets(
+      'when it shows, '
+      'then its question page holds the question, its context, its options in brief and the thread.',
+      (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+        expect(wordsIn(tester, onDecision(find.byType(PageView))), [
+          'How does the phone navigate?',
+          'The phone does everything but deep review, so it needs the same '
+              'areas as the desktop.',
+          'A',
+          'Home is the only root',
+          'Recommended · 8 captures',
+          'B',
+          'Bottom tabs',
+          '8 captures',
+          'THREAD',
+          'No notes yet.',
+        ]);
+      },
+    );
+
+    testWidgets('when it shows, '
+        "then the question's dot is the one marked.", (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('The question')),
+        isSemantics(isSelected: true),
+      );
+    });
+
+    testWidgets('when it shows, '
+        'then its foot holds the note field, with Send.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      expect(onDecision(find.text('Write a note')), findsOneWidget);
+      expect(onDecision(find.byType(SendButton)), findsOneWidget);
+    });
+
+    testWidgets(
+      'when you swipe left, '
+      "then A's page shows the capture bar, its letter, its title, Recommended and its words.",
+      (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+        await swipeLeft(tester);
+
+        expect(wordsIn(tester, onDecision(find.byType(PageView))), [
+          'Chat',
+          'Home',
+          '412',
+          '360',
+          'A',
+          'Home is the only root',
+          'RECOMMENDED',
+          aWords,
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when you swipe left, '
+      "then A's page shows its capture as the bar shows them: in a chat, at 412, light.",
+      (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+        await swipeLeft(tester);
+
+        expect(
+          onDecision(find.bySemanticsLabel('A, chat, 412, light')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'when you swipe left, '
+      "then A's capture is as tall as the page leaves it, its words ending at the page's foot.",
+      (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+        await swipeLeft(tester);
+
+        // The capture starts at the top of the room the page lays it out
+        // in, and the words end at its foot: the capture took what they
+        // left.
+        final room = tester.getRect(
+          find
+              .ancestor(
+                of: onDecision(find.byType(CaptureWell)),
+                matching: find.byType(CustomMultiChildLayout),
+              )
+              .first,
+        );
+        expect(
+          tester.getRect(onDecision(find.byType(CaptureWell))).top,
+          moreOrLessEquals(room.top, epsilon: 1),
+        );
+        expect(
+          tester.getRect(onDecision(find.byType(SingleChildScrollView))).bottom,
+          moreOrLessEquals(room.bottom, epsilon: 1),
+        );
+      },
+    );
+
+    testWidgets('when you swipe left, '
+        "then A's capture stands in the page's middle.", (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await swipeLeft(tester);
+
+      expect(
+        tester.getCenter(onDecision(find.byType(CaptureWell))).dx,
+        moreOrLessEquals(
+          tester.getCenter(onDecision(find.byType(PageView))).dx,
+          epsilon: 1,
+        ),
+      );
+    });
+
+    testWidgets("when you choose Home on A's bar and swipe on to B, "
+        "then B's page shows its capture on Home too.", (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await swipeLeft(tester);
+      await tapAndSettle(tester, onDecision(find.bySemanticsLabel('Home')));
+      await swipeLeft(tester);
+
+      expect(
+        onDecision(find.bySemanticsLabel('B, home, 412, light')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when you swipe left, '
+        "then A's dot is the one marked.", (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await swipeLeft(tester);
+
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Option A')),
+        isSemantics(isSelected: true),
+      );
+    });
+
+    testWidgets('when you swipe left, '
+        'then its foot holds Choose A, and no field.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await swipeLeft(tester);
+
+      expect(onDecision(find.text('Choose A')), findsOneWidget);
+      expect(onDecision(find.byType(SendButton)), findsNothing);
+    });
+
+    testWidgets('when you swipe left, '
+        "then within motion.md's limit A's page stands in its place.", (
+      tester,
+    ) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.drag(
+        onDecision(find.byType(PageView)),
+        const Offset(-300, 0),
+      );
+      await tester.pump();
+      await tester.pump(motionLimit);
+      final atTheLimit = tester.getTopLeft(wordsOnDecision(aWords)).dx;
+      await settle(tester);
+
+      expect(
+        atTheLimit,
+        moreOrLessEquals(
+          tester.getTopLeft(wordsOnDecision(aWords)).dx,
+          epsilon: .5,
+        ),
+      );
+    });
+
+    testWidgets('when you swipe left, '
+        "then midway A's page is still settling in from the right.", (
+      tester,
+    ) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.drag(
+        onDecision(find.byType(PageView)),
+        const Offset(-300, 0),
+      );
+      await tester.pump();
+      await tester.pump(midMotion);
+      final midway = tester.getTopLeft(wordsOnDecision(aWords)).dx;
+      await settle(tester);
+
+      expect(
+        midway,
+        inExclusiveRange(
+          tester.getTopLeft(wordsOnDecision(aWords)).dx,
+          phoneDrawing.width,
+        ),
+      );
+    });
+
+    testWidgets('when you swipe left, '
+        'then midway Choose A is fading in over the field.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.drag(
+        onDecision(find.byType(PageView)),
+        const Offset(-300, 0),
+      );
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(
+        opacityOf(tester, onDecision(find.text('Choose A'))),
+        inExclusiveRange(0, 1),
+      );
+    });
+
+    testWidgets("when you drag the question's page right, "
+        'then it stays where it is, the first page, but for the stretch.', (
+      tester,
+    ) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      final question = onDecision(find.text(PhoneDecisionPage.p13Question));
+      final before = tester.getTopLeft(question);
+
+      final finger = await tester.startGesture(
+        tester.getCenter(onDecision(find.byType(PageView))),
+      );
+      await finger.moveBy(const Offset(140, 0));
+      await tester.pump();
+      final held = tester.getTopLeft(question);
+      await finger.up();
+      await settle(tester);
+
+      expect(held.dx, moreOrLessEquals(before.dx, epsilon: 1));
+    });
+
+    testWidgets('when you drag its page left and hold it, '
+        'then the page follows your finger.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      final question = onDecision(find.text(PhoneDecisionPage.p13Question));
+
+      final finger = await tester.startGesture(
+        tester.getCenter(onDecision(find.byType(PageView))),
+      );
+      await finger.moveBy(const Offset(-40, 0));
+      await tester.pump();
+      final before = tester.getTopLeft(question).dx;
+      await finger.moveBy(const Offset(-100, 0));
+      await tester.pump();
+      final after = tester.getTopLeft(question).dx;
+      await finger.up();
+      await settle(tester);
+
+      expect(before - after, moreOrLessEquals(100, epsilon: .5));
+    });
+
+    testWidgets("when you tap B's brief, "
+        "then B's page shows.", (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tapAndSettle(tester, onDecision(find.text('Bottom tabs')));
+
+      expect(wordsOnDecision(bWords), findsOneWidget);
+    });
+
+    testWidgets("when you tap B's brief, "
+        "then midway B's page is gliding in from the right.", (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.tap(onDecision(find.text('Bottom tabs')));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final midway = tester.getTopLeft(wordsOnDecision(bWords)).dx;
+      await settle(tester);
+
+      expect(
+        midway,
+        inExclusiveRange(
+          tester.getTopLeft(wordsOnDecision(bWords)).dx,
+          phoneDrawing.width,
+        ),
+      );
+    });
+
+    testWidgets("when you tap B's dot, "
+        "then B's page shows.", (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
+
+      expect(wordsOnDecision(bWords), findsOneWidget);
+    });
+
+    testWidgets('when the keyboard comes up for its note field, '
+        'then Send stands above the keyboard.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.showKeyboard(onDecision(find.byType(EditableText)));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pump();
+
+      expect(
+        tester.getRect(onDecision(find.byType(SendButton))).bottom,
+        lessThanOrEqualTo(phoneDrawing.height - 300),
+      );
+    });
+
+    testWidgets('when you write Why not tabs? and tap Send, '
+        'then the server takes it as a note on the question.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.enterText(
+        onDecision(find.byType(EditableText)),
+        'Why not tabs?',
+      );
+      await tapAndSettle(tester, onDecision(find.byType(SendButton)));
+
+      final (id, note) = backend.decided.single;
+      expect(id, PhoneDecisionPage.p13.id);
+      expect(note.kind, DecisionEntryKind.note);
+      expect(note.pin, 'q');
+      expect(note.text, 'Why not tabs?');
+    });
+
+    testWidgets('when you tap Send with nothing written, '
+        'then nothing goes to the server.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tapAndSettle(tester, onDecision(find.byType(SendButton)));
+
+      expect(backend.decided, isEmpty);
+    });
+
+    testWidgets('when you write Why not tabs? and swipe to A to choose it, '
+        "then the answer sheet's field holds Why not tabs?.", (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.enterText(
+        onDecision(find.byType(EditableText)),
+        'Why not tabs?',
+      );
+      await chooseOn(tester, option: 'A', pages: 1);
+
+      expect(
+        tester
+            .widget<EditableText>(inSheet(find.byType(EditableText)))
+            .controller
+            .text,
+        'Why not tabs?',
+      );
+    });
+  });
+
+  group("Given Search's empty state, a decision with no captures,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PhoneDecisionPage.backend());
+
+    testWidgets('when its screen shows, '
+        'then its options in brief count no captures.', (tester) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.search.id);
+
+      expect(wordsIn(tester, onDecision(find.byType(PageView))), [
+        'Search: empty state',
+        'A',
+        'A blank page',
+        'B',
+        'Recent searches first',
+        'Recommended',
+        'THREAD',
+        'No notes yet.',
+      ]);
+    });
+
+    testWidgets('when you swipe to A, '
+        'then its page has no capture or bar, its title and words alone.', (
+      tester,
+    ) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.search.id);
+
+      await swipeLeft(tester);
+
+      expect(wordsIn(tester, onDecision(find.byType(PageView))), [
+        'A',
+        'A blank page',
+      ]);
+    });
+  });
+
+  group("Given P13's B rewritten to run longer than its page,", () {
+    late FakeBackend backend;
+
+    setUp(() {
+      final long = [
+        for (var line = 1; line <= 40; line++)
+          'Line $line of why bottom tabs keep every area one tap away.',
+      ].join(' ');
+      backend = PhoneDecisionPage.backend(
+        views: {
+          PhoneDecisionPage.p13.id: DecisionView(
+            version: 1,
+            blocks: [
+              for (final block in PhoneDecisionPage.p13View.blocks)
+                block.id == 'B'
+                    ? DecisionBlock(id: 'B', title: 'Bottom tabs', text: long)
+                    : block,
+            ],
+            captures: PhoneDecisionPage.p13Captures,
+          ),
+        },
+      );
+    });
+
+    testWidgets("when you swipe to B's page, "
+        'then its capture stays in sight at the top, over its bar.', (
+      tester,
+    ) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tapAndSettle(tester, onDecision(find.text('Bottom tabs')));
+
+      final room = tester.getRect(
+        find
+            .ancestor(
+              of: onDecision(find.byType(CaptureWell)),
+              matching: find.byType(CustomMultiChildLayout),
+            )
+            .first,
+      );
+      final capture = tester.getRect(onDecision(find.byType(CaptureWell)));
+      expect(capture.top, moreOrLessEquals(room.top, epsilon: 1));
+      expect(capture.height, greaterThan(0));
+      expect(
+        capture.bottom,
+        lessThanOrEqualTo(
+          tester.getRect(onDecision(find.byType(CaptureBar))).top,
+        ),
+      );
+    });
+
+    testWidgets(
+      "when you swipe to B's page, "
+      "then B's words scroll under its bar, down to the page's room's foot.",
+      (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+        await tapAndSettle(tester, onDecision(find.text('Bottom tabs')));
+
+        final room = tester.getRect(
+          find
+              .ancestor(
+                of: onDecision(find.byType(CaptureWell)),
+                matching: find.byType(CustomMultiChildLayout),
+              )
+              .first,
+        );
+        final words = onDecision(find.byType(SingleChildScrollView));
+        expect(
+          tester.getRect(words).top,
+          greaterThanOrEqualTo(
+            tester.getRect(onDecision(find.byType(CaptureBar))).bottom,
+          ),
+        );
+        expect(
+          tester.getRect(words).bottom,
+          moreOrLessEquals(room.bottom, epsilon: 1),
+        );
+        expect(
+          tester
+              .state<ScrollableState>(
+                find.descendant(of: words, matching: find.byType(Scrollable)),
+              )
+              .position
+              .maxScrollExtent,
+          greaterThan(0),
+        );
+      },
+    );
+  });
+
+  testWidgets("Given reduced motion, P13's screen, "
+      "when you tap B's brief, "
+      "then B's page shows at once.", (tester) async {
+    setReducedMotion(tester);
+    await showPhoneDecision(
+      tester,
+      PhoneDecisionPage.backend(),
+      PhoneDecisionPage.p13.id,
+    );
+
+    await tester.tap(onDecision(find.text('Bottom tabs')));
+    await tester.pump();
+
+    expect(wordsOnDecision(bWords), findsOneWidget);
+    expect(onDecision(find.text(PhoneDecisionPage.p13Question)), findsNothing);
+  });
+
+  group("Given P13's A page,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PhoneDecisionPage.backend());
+
+    testWidgets(
+      'when you tap Choose A, '
+      'then the answer sheet holds A, its field, Answer and Back to the options.',
+      (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+        await swipeLeft(tester);
+
+        await tapAndSettle(tester, onDecision(find.text('Choose A')));
+
+        expect(wordsIn(tester, find.byType(AnswerSheet)), [
+          'YOUR ANSWER',
+          'A',
+          'Home is the only root',
+          'Write a note',
+          'Answer',
+          'Back to the options',
+        ]);
+      },
+    );
+
+    testWidgets("when its agent rewrites A's words as v2, "
+        "then A's page shows them, with no mark of the patch.", (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      await swipeLeft(tester);
+
+      backend.patch(
+        PhoneDecisionPage.p13.id,
+        DecisionView(
+          version: 2,
+          blocks: [
+            for (final block in PhoneDecisionPage.p13View.blocks)
+              block.id == 'A'
+                  ? const DecisionBlock(
+                      id: 'A',
+                      title: 'Home is the only root',
+                      text: 'Needs you, then chats. No bottom tabs.',
+                      recommended: true,
+                    )
+                  : block,
+          ],
+          captures: PhoneDecisionPage.p13Captures,
+        ),
+      );
+      await deliver(tester);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(wordsIn(tester, onDecision(find.byType(PageView))), [
+        'Chat',
+        'Home',
+        '412',
+        '360',
+        'A',
+        'Home is the only root',
+        'RECOMMENDED',
+        'Needs you, then chats. No bottom tabs.',
+      ]);
+    });
+
+    testWidgets('when you tap Choose A, '
+        'then midway the answer sheet is rising from the foot.', (
+      tester,
+    ) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      await swipeLeft(tester);
+
+      await tester.tap(onDecision(find.text('Choose A')));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final midway = tester.getTopLeft(find.byType(AnswerSheet)).dy;
+      await settle(tester);
+
+      expect(
+        midway,
+        inExclusiveRange(
+          tester.getTopLeft(find.byType(AnswerSheet)).dy,
+          phoneDrawing.height,
+        ),
+      );
+    });
+  });
+
+  group("Given the answer sheet for P13's A, As drawn. written in it,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PhoneDecisionPage.backend());
+
+    Future<void> showSheet(WidgetTester tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      await chooseOn(tester, option: 'A', pages: 1);
+      await tester.enterText(inSheet(find.byType(EditableText)), 'As drawn.');
+      await tester.pump();
+    }
+
+    testWidgets('when you tap Answer, '
+        'then the server takes your answer of A, with As drawn.', (
+      tester,
+    ) async {
+      await showSheet(tester);
+
+      await tapAndSettle(tester, inSheet(find.text('Answer')));
+
+      final (id, answer) = backend.decided.single;
+      expect(id, PhoneDecisionPage.p13.id);
+      expect(answer.kind, DecisionEntryKind.answer);
+      expect(answer.options, ['A']);
+      expect(answer.text, 'As drawn.');
+    });
+
+    testWidgets('when you tap Answer, '
+        "then the sheet goes down, and A's page stays.", (tester) async {
+      await showSheet(tester);
+
+      await tapAndSettle(tester, inSheet(find.text('Answer')));
+
+      expect(find.byType(AnswerSheet), findsNothing);
+      expect(onDecision(find.text('Choose A')), findsOneWidget);
+    });
+
+    testWidgets("when you tap Answer, and swipe back to the question's page, "
+        'then its thread ends in your answer.', (tester) async {
+      await showSheet(tester);
+
+      await tapAndSettle(tester, inSheet(find.text('Answer')));
+      await swipeRight(tester);
+
+      expect(
+        wordsIn(tester, onDecision(find.byType(PageView))).reversed.take(2),
+        ['As drawn.', 'answered A'],
+      );
+    });
+
+    testWidgets('when you tap Back to the options, '
+        'then the sheet goes down.', (tester) async {
+      await showSheet(tester);
+
+      await tapAndSettle(tester, inSheet(find.text('Back to the options')));
+
+      expect(find.byType(AnswerSheet), findsNothing);
+    });
+
+    testWidgets(
+      "when you tap Back to the options, and Send on the question's page, "
+      'then the server takes As drawn. as a note, not as an answer of A.',
+      (tester) async {
+        await showSheet(tester);
+
+        await tapAndSettle(tester, inSheet(find.text('Back to the options')));
+        await swipeRight(tester);
+        await tapAndSettle(tester, onDecision(find.byType(SendButton)));
+
+        final (_, note) = backend.decided.single;
+        expect(note.kind, DecisionEntryKind.note);
+        expect(note.text, 'As drawn.');
+      },
+    );
+  });
+
+  testWidgets(
+    "Given the answer sheet for P13's A, and a server that refuses answers to P13 as settled already, "
+    'when you tap Answer, '
+    'then the sheet stays, saying why it was not sent.',
+    (tester) async {
+      final backend = PhoneDecisionPage.backend();
+      backend.refusals[PhoneDecisionPage.p13.id] = 'P13 is settled already';
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      await chooseOn(tester, option: 'A', pages: 1);
+
+      await tapAndSettle(tester, inSheet(find.text('Answer')));
+
+      expect(
+        inSheet(find.text('Not sent: P13 is settled already')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the answer sheet for P13's A, your answer of it with As drawn. refused as settled already, and the server taking notes, "
+    "when you tap Back to the options, and Send on the question's page, "
+    'then the server takes As drawn. as a note on the question.',
+    (tester) async {
+      final backend = PhoneDecisionPage.backend();
+      backend.refusals[PhoneDecisionPage.p13.id] = 'P13 is settled already';
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      await chooseOn(tester, option: 'A', pages: 1);
+      await tester.enterText(inSheet(find.byType(EditableText)), 'As drawn.');
+      await tapAndSettle(tester, inSheet(find.text('Answer')));
+      backend.refusals.remove(PhoneDecisionPage.p13.id);
+
+      await tapAndSettle(tester, inSheet(find.text('Back to the options')));
+      await swipeRight(tester);
+      await tapAndSettle(tester, onDecision(find.byType(SendButton)));
+
+      final (_, note) = backend.decided.single;
+      expect(note.kind, DecisionEntryKind.note);
+      expect(note.pin, 'q');
+      expect(note.text, 'As drawn.');
+    },
+  );
+
+  group("Given P3's option 1 page, of several choices,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PhoneDecisionPage.backend());
+
+    testWidgets('when you tap Tick 1, '
+        'then it reads Ticked.', (tester) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.p3.id);
+      await swipeLeft(tester);
+
+      await tapAndSettle(tester, onDecision(find.text('Tick 1')));
+
+      expect(onDecision(find.text('Ticked')), findsOneWidget);
+    });
+
+    testWidgets('when you tap Tick 1, '
+        'then Answer shows beside it.', (tester) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.p3.id);
+      await swipeLeft(tester);
+
+      await tapAndSettle(tester, onDecision(find.text('Tick 1')));
+
+      expect(onDecision(find.text('Answer')), findsOneWidget);
+    });
+
+    testWidgets('when you tap Tick 1, '
+        'then midway Answer is opening in beside it.', (tester) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.p3.id);
+      await swipeLeft(tester);
+
+      await tester.tap(onDecision(find.text('Tick 1')));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final answer = onDecision(find.text('Answer'));
+      final opening = foldShownAcross(tester, answer);
+      await settle(tester);
+
+      expect(opening, inExclusiveRange(0, foldShownAcross(tester, answer)));
+    });
+
+    testWidgets('when you tap Tick 1, and then Ticked, '
+        'then it reads Tick 1 again, and Answer goes.', (tester) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.p3.id);
+      await swipeLeft(tester);
+
+      await tapAndSettle(tester, onDecision(find.text('Tick 1')));
+      await tapAndSettle(tester, onDecision(find.text('Ticked')));
+
+      expect(onDecision(find.text('Tick 1')), findsOneWidget);
+      expect(onDecision(find.text('Answer')), findsNothing);
+    });
+  });
+
+  group('Given P3 with 1 and 3 ticked, of several choices,', () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PhoneDecisionPage.backend());
+
+    Future<void> tickOneAndThree(WidgetTester tester) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.p3.id);
+      await swipeLeft(tester);
+      await tapAndSettle(tester, onDecision(find.text('Tick 1')));
+      await swipeLeft(tester);
+      await swipeLeft(tester);
+      await tapAndSettle(tester, onDecision(find.text('Tick 3')));
+    }
+
+    testWidgets('when you tap Answer, '
+        'then the sheet lists 1 and 3, in their order.', (tester) async {
+      await tickOneAndThree(tester);
+
+      await tapAndSettle(tester, onDecision(find.text('Answer')));
+
+      expect(wordsIn(tester, find.byType(AnswerSheet)), [
+        'YOUR ANSWER',
+        '1',
+        'Captures and the live view in the app',
+        '3',
+        'A spike before C',
+        'Write a note',
+        'Answer',
+        'Back to the options',
+      ]);
+    });
+
+    testWidgets("when you tap Answer, and then the sheet's Answer, "
+        'then the server takes your answer of 1 and 3.', (tester) async {
+      await tickOneAndThree(tester);
+
+      await tapAndSettle(tester, onDecision(find.text('Answer')));
+      await tapAndSettle(tester, inSheet(find.text('Answer')));
+
+      final (id, answer) = backend.decided.single;
+      expect(id, DecisionsPage.p3.id);
+      expect(answer.options, ['1', '3']);
+    });
+
+    testWidgets(
+      "when you tap Answer, and then the sheet's Answer, "
+      "then neither 1 nor 3 stays ticked, 3's page offering Tick 3 and no Answer.",
+      (tester) async {
+        await tickOneAndThree(tester);
+
+        await tapAndSettle(tester, onDecision(find.text('Answer')));
+        await tapAndSettle(tester, inSheet(find.text('Answer')));
+
+        // An option's page offers Answer while any option is ticked.
+        expect(onDecision(find.text('Tick 3')), findsOneWidget);
+        expect(onDecision(find.text('Answer')), findsNothing);
+      },
+    );
+  });
+
+  group('Given P3 rewritten with six choices, all six ticked,', () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = PhoneDecisionPage.backend(
+        views: {
+          DecisionsPage.p3.id: const DecisionView(
+            version: 1,
+            blocks: [
+              DecisionBlock(id: 'q', text: 'What should this include?'),
+              DecisionBlock(id: '1', title: 'Captures', text: ''),
+              DecisionBlock(id: '2', title: 'Live view', text: ''),
+              DecisionBlock(id: '3', title: 'Spike', text: ''),
+              DecisionBlock(id: '4', title: 'Keyboard controls', text: ''),
+              DecisionBlock(id: '5', title: 'Both themes', text: ''),
+              DecisionBlock(id: '6', title: 'Smoke tests', text: ''),
+            ],
+          ),
+        },
+      ),
+    );
+
+    testWidgets(
+      'when you tap Answer and write a six-line note over a keyboard 360 tall, '
+      "then the sheet's Answer stands above the keyboard, to tap.",
+      (tester) async {
+        await showPhoneDecision(tester, backend, DecisionsPage.p3.id);
+        for (final option in ['1', '2', '3', '4', '5', '6']) {
+          await swipeLeft(tester);
+          await tapAndSettle(tester, onDecision(find.text('Tick $option')));
+        }
+
+        await tapAndSettle(tester, onDecision(find.text('Answer')));
+        await tester.showKeyboard(inSheet(find.byType(EditableText)));
+        tester.view.viewInsets = const FakeViewPadding(bottom: 360);
+        await tester.enterText(
+          inSheet(find.byType(EditableText)),
+          'Keep the captures.\nKeep the live view.\nRun the spike first.\n'
+          'Compare both.\nShow the result.\nThen build it.',
+        );
+        await tester.pump();
+
+        expect(
+          tester.getRect(inSheet(find.text('Answer'))).bottom,
+          lessThanOrEqualTo(phoneDrawing.height - 360),
+        );
+        expect(inSheet(find.text('Answer')).hitTestable(), findsOneWidget);
+      },
+    );
+  });
+
+  group("Given the screen of Observações's list, a check,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PhoneDecisionPage.backend());
+
+    testWidgets('when it shows, '
+        'then it has no dots, its one page the question.', (tester) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
+
+      expect(find.bySemanticsLabel('The question'), findsNothing);
+    });
+
+    testWidgets('when you tap Done, '
+        'then the server takes your answer as done.', (tester) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
+
+      await tapAndSettle(tester, onDecision(find.text('Done')));
+
+      final (id, answer) = backend.decided.single;
+      expect(id, DecisionsPage.listCheck.id);
+      expect(answer.kind, DecisionEntryKind.answer);
+      expect(answer.options, isEmpty);
+    });
+  });
+
+  group("Given P13 answered A, its screen on A's page,", () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = PhoneDecisionPage.backend(
+        views: {PhoneDecisionPage.p13.id: PhoneDecisionPage.p13Answered},
+      ),
+    );
+
+    testWidgets('when its agent settles it on A, '
+        'then it shows it settled on A · Home is the only root.', (
+      tester,
+    ) async {
+      await showPhoneDecision(
+        tester,
+        backend,
+        PhoneDecisionPage.p13.id,
+        at: afterTheSettle,
+      );
+      await swipeLeft(tester);
+
+      agentSettlesP13OnA(backend);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(
+        onDecision(find.text('Settled on A · Home is the only root')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when its agent settles it on A, '
+        'then the pages go, the dots and the foot with them.', (tester) async {
+      await showPhoneDecision(
+        tester,
+        backend,
+        PhoneDecisionPage.p13.id,
+        at: afterTheSettle,
+      );
+      await swipeLeft(tester);
+
+      agentSettlesP13OnA(backend);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(onDecision(find.byType(PageView)), findsNothing);
+      expect(onDecision(find.text('Choose A')), findsNothing);
+    });
+
+    testWidgets('when its agent settles it on A, '
+        'then midway it is fading in, settled, over the pages.', (
+      tester,
+    ) async {
+      await showPhoneDecision(
+        tester,
+        backend,
+        PhoneDecisionPage.p13.id,
+        at: afterTheSettle,
+      );
+      await swipeLeft(tester);
+
+      agentSettlesP13OnA(backend);
+      await deliver(tester);
+      await tester.pump(midMotion);
+
+      expect(
+        opacityOf(
+          tester,
+          onDecision(find.text('Settled on A · Home is the only root')),
+        ),
+        inExclusiveRange(0, 1),
+      );
+    });
+
+    testWidgets('when its agent settles it on A, '
+        "then its app bar's second line reads Design pages · settled.", (
+      tester,
+    ) async {
+      await showPhoneDecision(
+        tester,
+        backend,
+        PhoneDecisionPage.p13.id,
+        at: afterTheSettle,
+      );
+
+      agentSettlesP13OnA(backend);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(onDecision(find.text('Design pages · settled')), findsOneWidget);
+    });
+
+    testWidgets('when its agent settles it on A, '
+        "then midway its app bar's second line is fading to settled.", (
+      tester,
+    ) async {
+      await showPhoneDecision(
+        tester,
+        backend,
+        PhoneDecisionPage.p13.id,
+        at: afterTheSettle,
+      );
+
+      agentSettlesP13OnA(backend);
+      await deliver(tester);
+      await tester.pump(midMotion);
+
+      expect(
+        opacityOf(tester, onDecision(find.text('Design pages · settled'))),
+        inExclusiveRange(0, 1),
+      );
+    });
+  });
+
+  testWidgets('Given P13 settled on A, '
+      'when its screen opens, '
+      'then it shows how it was settled, its question and its thread.', (
+    tester,
+  ) async {
+    final backend = PhoneDecisionPage.backend(
+      decisions: PhoneDecisionPage.decisionsWith(
+        PhoneDecisionPage.p13.copyWith(state: DecisionState.settled),
+      ),
+      views: {PhoneDecisionPage.p13.id: PhoneDecisionPage.p13Settled},
+    );
+
+    await showPhoneDecision(
+      tester,
+      backend,
+      PhoneDecisionPage.p13.id,
+      at: afterTheSettle,
+    );
+
+    expect(wordsIn(tester, find.byType(DecisionScreen)), [
+      'P13 · Shell',
+      'Design pages · settled',
+      'Settled on A · Home is the only root',
+      'How does the phone navigate?',
+      'THREAD',
+      '· 2',
+      'you',
+      '14:33',
+      'answered A',
+      'As drawn.',
+      'Design pages',
+      '14:34',
+      PhoneDecisionPage.p13Reply.text!,
+      'Settled on A',
+    ]);
+  });
+
+  testWidgets('Given P13 built by 3 commits, '
+      'when its screen opens, '
+      'then it says it was settled on A, built by 3 commits.', (tester) async {
+    final backend = PhoneDecisionPage.backend(
+      decisions: PhoneDecisionPage.decisionsWith(
+        PhoneDecisionPage.p13.copyWith(state: DecisionState.built),
+      ),
+      views: {
+        PhoneDecisionPage.p13.id: PhoneDecisionPage.p13Settled.copyWith(
+          commits: DecisionsPage.rowsCommits,
+        ),
+      },
+    );
+
+    await showPhoneDecision(
+      tester,
+      backend,
+      PhoneDecisionPage.p13.id,
+      at: afterTheSettle,
+    );
+
+    expect(
+      onDecision(
+        find.text('Settled on A · Home is the only root, built by 3 commits'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Given P13 waiting, marked with a reply you have not seen, '
+      'when its screen shows, '
+      'then the window tells the server you saw it, with no version.', (
+    tester,
+  ) async {
+    final backend = PhoneDecisionPage.backend(
+      decisions: PhoneDecisionPage.decisionsWith(
+        PhoneDecisionPage.p13.copyWith(replyUnseen: true),
+      ),
+    );
+
+    await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+    expect(backend.seen, [(PhoneDecisionPage.p13.id, null)]);
+  });
+
+  testWidgets(
+    'Given P13 at v2, the newest you had seen v1, '
+    'when its screen shows, '
+    'then the window tells the server nothing, so the desktop still marks the patch.',
+    (tester) async {
+      final backend = PhoneDecisionPage.backend(
+        decisions: PhoneDecisionPage.decisionsWith(
+          PhoneDecisionPage.p13.copyWith(latestVersion: 2, seenVersion: 1),
+        ),
+        views: {
+          PhoneDecisionPage.p13.id: DecisionView(
+            version: 2,
+            blocks: PhoneDecisionPage.p13View.blocks,
+            captures: PhoneDecisionPage.p13Captures,
+          ),
+        },
+      );
+
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      expect(backend.seen, isEmpty);
+    },
+  );
+
+  testWidgets("Given P13's screen, its replies all seen, "
+      'when its agent replies, as the server marks it, '
+      'then the window tells the server you saw it, with no version.', (
+    tester,
+  ) async {
+    final backend = PhoneDecisionPage.backend();
+    await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+    backend.decisions = PhoneDecisionPage.decisionsWith(
+      PhoneDecisionPage.p13.copyWith(replyUnseen: true),
+    );
+    await deliver(tester);
+
+    expect(backend.seen, [(PhoneDecisionPage.p13.id, null)]);
+  });
+}

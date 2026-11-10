@@ -6,6 +6,7 @@ import '../backend/backend.dart';
 import '../widgets/pointer_gate.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'phone_decision.dart';
 import 'rail_state.dart';
 
 /// Whether the chat area shows the view of the chat known by [known], the
@@ -42,8 +43,8 @@ class InputWhileShown extends HookConsumerWidget {
   const InputWhileShown({super.key, required this.shows, required this.child});
 
   /// Whether the chat area shows the view, from the new chat, the open chat,
-  /// its screen, the chats' list and their keys, and the project's view
-  /// open.
+  /// its screen, the chats' list and their keys, the project's view open,
+  /// and the decision the phone shows over them.
   final bool Function(WidgetRef ref) shows;
 
   final Widget child;
@@ -71,7 +72,8 @@ class InputWhileShown extends HookConsumerWidget {
       ..listen(openScreenProvider, (_, _) => moved())
       ..listen(chatsProvider, (_, _) => moved())
       ..listen(chatKeysProvider, (_, _) => moved())
-      ..listen(openPageProvider, (_, _) => moved());
+      ..listen(openPageProvider, (_, _) => moved())
+      ..listen(phoneDecisionProvider, (_, _) => moved());
     return Focus.withExternalFocusNode(
       focusNode: keyboard,
       includeSemantics: false,

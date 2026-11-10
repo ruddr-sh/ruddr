@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
@@ -429,7 +430,7 @@ void main() {
 
   testWidgets('Given the card state on the phone, '
       "when P8's row is tapped, "
-      'then Design pages opens, and no decision does.', (tester) async {
+      "then P8's own screen opens, not Design pages' chat.", (tester) async {
     setWindowSize(tester, phoneScreen);
     await pumpApp(tester, backend: DecisionsPage.backend());
     await readDecisions(tester);
@@ -437,12 +438,7 @@ void main() {
     await tester.tap(rowOf("Where does the live app's window go?"));
     await settle(tester);
 
-    expect(
-      (
-        find.text('Message Design pages…').evaluate().length,
-        find.byType(DecisionPane).evaluate().length,
-      ),
-      (1, 0),
-    );
+    expect(find.byType(DecisionScreen), findsOneWidget);
+    expect(find.text('Message Design pages…'), findsNothing);
   });
 }

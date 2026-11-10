@@ -100,8 +100,8 @@ enum ButtonLook {
 }
 
 /// A button with its words, and an icon before them when it has one
-/// (app.css's `.btn`, small as `.btn.sm`). With nothing to do it is drawn
-/// faded (`.btn.off`).
+/// (app.css's `.btn`, small as `.btn.sm`, and as wide as its place as
+/// `.btn.wide`). With nothing to do it is drawn faded (`.btn.off`).
 class Button extends StatefulWidget {
   const Button({
     super.key,
@@ -109,6 +109,7 @@ class Button extends StatefulWidget {
     this.glyph,
     this.look = ButtonLook.plain,
     this.small = false,
+    this.wide = false,
     this.onPressed,
   });
 
@@ -118,6 +119,11 @@ class Button extends StatefulWidget {
 
   /// Whether it is `.btn.sm`: 24 px tall instead of 28.
   final bool small;
+
+  /// Whether it is `.btn.wide`, as the phone's decision's Choose: as wide
+  /// as its place, 42 px tall, its corners rounder and its words larger,
+  /// in its middle.
+  final bool wide;
 
   final VoidCallback? onPressed;
 
@@ -190,6 +196,7 @@ class _ButtonState extends State<Button> {
         palette.negative,
       ),
     };
+    final wide = widget.wide;
     return TouchTarget(
       child: Semantics(
         button: true,
@@ -205,13 +212,21 @@ class _ButtonState extends State<Button> {
               child: StateFade(
                 on: _hovered && enabled,
                 builder: (context, t, row) => Container(
-                  height: widget.small ? 24 : 28,
+                  width: wide ? double.infinity : null,
+                  height: wide
+                      ? 42
+                      : widget.small
+                      ? 24
+                      : 28,
                   padding: EdgeInsets.symmetric(
                     horizontal: Button._padding(widget.small),
                   ),
+                  alignment: wide ? Alignment.center : null,
                   decoration: BoxDecoration(
                     color: Color.lerp(ground, hover, t),
-                    borderRadius: BorderRadius.circular(Radii.control),
+                    borderRadius: BorderRadius.circular(
+                      wide ? Radii.card : Radii.control,
+                    ),
                   ),
                   child: row,
                 ),
@@ -227,9 +242,10 @@ class _ButtonState extends State<Button> {
                       ],
                       Text(
                         widget.label,
-                        style: Button._labelStyle(
-                          widget.small,
-                        ).copyWith(color: ink),
+                        style: Button._labelStyle(widget.small).copyWith(
+                          color: ink,
+                          fontSize: wide ? FontSizes.l : null,
+                        ),
                       ),
                     ],
                   ),

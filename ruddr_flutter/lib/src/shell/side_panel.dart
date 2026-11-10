@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -19,6 +18,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'chat_area.dart';
 import 'decision_history.dart';
+import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'rail.dart';
@@ -373,31 +373,14 @@ class SidePanelView extends HookConsumerWidget {
     final motion = Motion.of(context);
     final decision = shown.decision!;
     final SidePanel(:expanded, :page, :version) = shown;
-    final (unseen, seenVersion) = ref.watch(
-      decisionsProvider.select((decisions) {
-        final row = decisions.value
-            ?.where((each) => each.id == decision)
-            .firstOrNull;
-        return (row?.replyUnseen ?? false, row?.seenVersion);
-      }),
-    );
-    final latest = ref.watch(
-      decisionViewProvider(decision).select((view) => view.value?.version),
-    );
-    // The version it shows, once it is newer than the newest you had seen.
-    final newer = switch ((latest, seenVersion)) {
-      (final latest?, final seen?) when latest > seen => latest,
-      _ => null,
-    };
     // Only the decision itself shows its replies and its latest version,
     // and nothing is seen on its way out.
-    final showing = !leaving && page == PanelPage.decision;
-    useEffect(() {
-      if (showing && (unseen || newer != null)) {
-        unawaited(_see(ref, decision, version: newer));
-      }
-      return null;
-    }, [decision, showing, unseen, newer]);
+    useDecisionSeen(
+      ref,
+      decision,
+      versions: true,
+      showing: !leaving && page == PanelPage.decision,
+    );
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
@@ -512,23 +495,6 @@ class _PanelHead extends ConsumerWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Tells the server you saw decision [id]'s replies, and its [version] when
-/// given: a call it doesn't take leaves the mark, and is reported.
-Future<void> _see(WidgetRef ref, DecisionId id, {int? version}) async {
-  try {
-    await ref.read(backendProvider).seeDecision(id, version: version);
-  } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while marking a decision's replies seen"),
       ),
     );
   }

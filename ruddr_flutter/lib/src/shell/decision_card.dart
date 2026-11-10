@@ -22,6 +22,7 @@ import 'decision_thread.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
+import 'phone_decision.dart';
 import 'time.dart';
 
 /// A decision's card in the chat whose agent opened it (app.css's `.card`;
@@ -32,9 +33,9 @@ import 'time.dart';
 /// for a check, Done and Note. It is kept current from the decision, as its
 /// patches and its settle come: settled, its foot says on what, beside Open
 /// decision, and any height it gains or loses glides (motion.md, *Cards*).
-/// Try it waits for a project's harness, and on the phone nothing opens the
-/// decision until the phone has its own (decisions-app.md, A39). Until the
-/// window has read the decision, it draws nothing.
+/// Try it waits for a project's harness. On the phone, Open decision opens
+/// the decision on its own screen over the chat (decisions-app.md, A39's
+/// answers). Until the window has read the decision, it draws nothing.
 class DecisionCardView extends ConsumerWidget {
   const DecisionCardView({super.key, required this.card, required this.now});
 
@@ -66,7 +67,9 @@ class DecisionCardView extends ConsumerWidget {
       color: palette.ink3,
     );
 
-    void open() => ref.read(sidePanelProvider.notifier).open(id);
+    void open() => phone
+        ? ref.read(phoneDecisionProvider.notifier).open(id)
+        : ref.read(sidePanelProvider.notifier).open(id);
     void note() {
       open();
       ref.read(decisionFieldProvider(id).notifier).askForKeys();
@@ -94,7 +97,7 @@ class DecisionCardView extends ConsumerWidget {
           ),
     );
 
-    final Widget? foot = switch ((settled, check)) {
+    final Widget foot = switch ((settled, check)) {
       (true, _) => Row(
         key: const ValueKey('settled'),
         children: [
@@ -109,8 +112,7 @@ class DecisionCardView extends ConsumerWidget {
             look: DecisionStands.done,
           ),
           const Spacer(),
-          if (!phone)
-            Button(label: 'Open decision', small: true, onPressed: open),
+          Button(label: 'Open decision', small: true, onPressed: open),
         ],
       ),
       (false, true) => Row(
@@ -123,10 +125,9 @@ class DecisionCardView extends ConsumerWidget {
             small: true,
             onPressed: done,
           ),
-          if (!phone) Button(label: 'Note', small: true, onPressed: note),
+          Button(label: 'Note', small: true, onPressed: note),
         ],
       ),
-      (false, false) when phone => null,
       (false, false) => Row(
         key: const ValueKey('open'),
         children: [
@@ -252,14 +253,11 @@ class DecisionCardView extends ConsumerWidget {
                     alignment: Alignment.topLeft,
                     children: [...previous, ?current],
                   ),
-                  child: switch (foot) {
-                    final foot? => Padding(
-                      key: foot.key,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                      child: foot,
-                    ),
-                    null => const SizedBox(height: 6),
-                  },
+                  child: Padding(
+                    key: foot.key,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                    child: foot,
+                  ),
                 ),
               ],
             ),

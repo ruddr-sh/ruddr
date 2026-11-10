@@ -19,6 +19,7 @@ import 'chat_avatar.dart';
 import 'chat_list.dart';
 import 'decisions_state.dart';
 import 'open_chat.dart';
+import 'phone_decision.dart';
 import 'team.dart';
 import 'time.dart';
 
@@ -223,8 +224,9 @@ class _Heading extends StatelessWidget {
 /// member's, its coordinator's, which the list shows, and the option its
 /// agent goes on with meanwhile. Tapping it opens the agent's chat, a
 /// member's in place, where its card answers it; a decision's opens the
-/// decision beside it too, in the side panel, which the phone has yet to
-/// get (decisions-app.md, A36's answer 8).
+/// decision beside it too, in the side panel (decisions-app.md, A36's
+/// answer 8), and on the phone, the decision itself, not its chat, on its
+/// own screen (A39's answers).
 class NeedRow extends HookConsumerWidget {
   const NeedRow({super.key, required this.need});
 
@@ -285,8 +287,12 @@ class NeedRow extends HookConsumerWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
+            if (decision != null && phone) {
+              ref.read(phoneDecisionProvider.notifier).open(decision.id);
+              return;
+            }
             ref.read(openChatIdProvider.notifier).open(chat.id, fromRail: true);
-            if (decision != null && !phone) {
+            if (decision != null) {
               ref.read(sidePanelProvider.notifier).open(decision.id);
             }
           },

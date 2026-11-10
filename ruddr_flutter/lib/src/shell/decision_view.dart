@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -97,34 +98,14 @@ class DecisionPane extends HookConsumerWidget {
     );
     // An older version shows no captures: a capture replaces its name, so
     // the decision's are today's (decisions-app.md, A38's answers).
-    final captures = readOnly
-        ? const <Capture>[]
-        : [for (final name in view.captures) ?Capture.of(name)];
-    // Every capture, read as the panel opens, and again as the view says
-    // they changed.
-    final read = {
-      for (final capture in captures)
-        capture.name: ref
-            .watch(
-              captureBytesProvider((id, capture.name, view.capturesReading)),
-            )
-            .value,
-    };
-    final parts = CaptureParts.of(captures);
-    final choice = ref.watch(captureChoiceProvider(id));
-    final shown = parts.isEmpty
-        ? null
-        : parts.shownOf(choice, Theme.of(context).brightness);
+    final (:captures, :read, :parts, :shown, :shape) = watchCaptures(
+      context,
+      ref,
+      id,
+      view,
+      none: readOnly,
+    );
     final options = view.options;
-    // The shape of a capture the agent didn't make, or one not read yet: its
-    // siblings' at the bar's choice, or any other's.
-    final shape =
-        [
-          for (final option in options)
-            if (shown != null) read[shown.nameOf(option.id)],
-          ...read.values,
-        ].map(_pngSizeOf).nonNulls.firstOrNull ??
-        const Size(16, 10);
     final field = ref.read(decisionFieldProvider(id).notifier);
     final picked = ref.watch(
       decisionFieldProvider(id).select((field) => field.picked),
@@ -301,7 +282,7 @@ class DecisionPane extends HookConsumerWidget {
                                 if (_switches(parts))
                                   KeyedSubtree(
                                     key: const ValueKey('bar'),
-                                    child: _CaptureBar(
+                                    child: CaptureBar(
                                       id: id,
                                       parts: parts,
                                       shown: shown!,
@@ -480,7 +461,7 @@ class _Sides extends StatelessWidget {
         if (DecisionPane._switches(parts))
           Padding(
             padding: EdgeInsets.symmetric(horizontal: sides),
-            child: _CaptureBar(id: decision.id, parts: parts, shown: shown!),
+            child: CaptureBar(id: decision.id, parts: parts, shown: shown!),
           ),
         if (options.isNotEmpty)
           Padding(
@@ -985,9 +966,12 @@ class _Context extends StatelessWidget {
 
 /// The capture bar (the decisions page's `.capbar`): one switch for each
 /// part of the captures' names with more than one value, the states, the
-/// widths and the themes, which shows every option's capture at once.
-class _CaptureBar extends ConsumerWidget {
-  const _CaptureBar({
+/// widths and the themes, which shows every option's capture at once. On
+/// the phone (`.phone .capbar`), under each option's capture, it is
+/// centred, with no Captures before it, and its switches are larger.
+class CaptureBar extends ConsumerWidget {
+  const CaptureBar({
+    super.key,
     required this.id,
     required this.parts,
     required this.shown,
@@ -1001,22 +985,26 @@ class _CaptureBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final choose = ref.read(captureChoiceProvider(id).notifier);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     return Wrap(
       spacing: 6,
       runSpacing: 6,
+      alignment: phone ? WrapAlignment.center : WrapAlignment.start,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 2),
-          child: Text(
-            'Captures',
-            style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+        if (!phone)
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: Text(
+              'Captures',
+              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+            ),
           ),
-        ),
         if (parts.states.length > 1)
           _Switch<String>(
             values: parts.states,
             chosen: shown.state,
+            large: phone,
             label: (state) => '${state[0].toUpperCase()}${state.substring(1)}',
             onChosen: choose.chooseState,
           ),
@@ -1024,6 +1012,7 @@ class _CaptureBar extends ConsumerWidget {
           _Switch<int>(
             values: parts.widths,
             chosen: shown.width,
+            large: phone,
             label: (width) => '$width',
             onChosen: choose.chooseWidth,
           ),
@@ -1031,6 +1020,7 @@ class _CaptureBar extends ConsumerWidget {
           _Switch<String>(
             values: parts.themes,
             chosen: shown.theme,
+            large: phone,
             label: (theme) => '${theme[0].toUpperCase()}${theme.substring(1)}',
             glyph: (theme) => switch (theme) {
               'light' => Glyphs.sun,
@@ -1047,7 +1037,8 @@ class _CaptureBar extends ConsumerWidget {
 /// One switch of the capture bar (app.css's `.tabs`, small as the bar's):
 /// its values side by side, the chosen one raised on the page's ground, each
 /// its words, or its icon, as the themes' sun and moon, named for screen
-/// readers.
+/// readers. [large], as on the phone, each is taller and wider, its words
+/// larger.
 class _Switch<T> extends StatelessWidget {
   const _Switch({
     required this.values,
@@ -1055,6 +1046,7 @@ class _Switch<T> extends StatelessWidget {
     required this.label,
     required this.onChosen,
     this.glyph,
+    this.large = false,
   });
 
   final List<T> values;
@@ -1062,6 +1054,7 @@ class _Switch<T> extends StatelessWidget {
   final String Function(T value) label;
   final GlyphData? Function(T value)? glyph;
   final ValueChanged<T> onChosen;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
@@ -1092,10 +1085,10 @@ class _Switch<T> extends StatelessWidget {
                     builder: (context, t, _) {
                       final icon = glyph?.call(value);
                       return Container(
-                        height: 22,
-                        width: icon == null ? null : 24,
+                        height: large ? 26 : 22,
+                        width: icon == null ? null : (large ? 30 : 24),
                         padding: icon == null
-                            ? const EdgeInsets.symmetric(horizontal: 8)
+                            ? EdgeInsets.symmetric(horizontal: large ? 9 : 8)
                             : null,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
@@ -1121,7 +1114,7 @@ class _Switch<T> extends StatelessWidget {
                             : Text(
                                 label(value),
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: large ? 12.5 : 11.5,
                                   fontWeight: FontWeight.w500,
                                   height: 1,
                                   color: Color.lerp(
@@ -1261,7 +1254,7 @@ class _OptionState extends State<_Option> {
                   ),
                 ),
               ),
-              if (option.recommended) const _Recommended(),
+              if (option.recommended) const Recommended(),
               if (look.changed.contains(option.id)) _Changed(picked: picked),
             ],
           ),
@@ -1296,7 +1289,7 @@ class _OptionState extends State<_Option> {
           Padding(
             key: const ValueKey('capture'),
             padding: indent,
-            child: _CaptureWell(
+            child: CaptureWell(
               name: look.view.captures.contains(capture) ? capture : null,
               label:
                   '${option.id}, ${shown!.state}, ${shown.width}, '
@@ -1534,8 +1527,8 @@ class _PatchFlashState extends State<_PatchFlash>
 
 /// Recommended, as an option's tag (the decisions page's `.rtag`): never a
 /// choice made for you.
-class _Recommended extends StatelessWidget {
-  const _Recommended();
+class Recommended extends StatelessWidget {
+  const Recommended({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -1572,14 +1565,17 @@ class _Recommended extends StatelessWidget {
 /// make, [name] null, is an empty well of its siblings' shape that says so.
 /// Another choice, or the capture read again, cross-fades in, every
 /// option's at once (motion.md, *A decision*). Screen readers find it by
-/// its option and the bar's choice, [label].
-class _CaptureWell extends StatelessWidget {
-  const _CaptureWell({
+/// its option and the bar's choice, [label]. On the phone its corners are
+/// rounder, [radius] (`.pd-cap .cap`).
+class CaptureWell extends StatelessWidget {
+  const CaptureWell({
+    super.key,
     required this.name,
     required this.label,
     required this.bytes,
     required this.read,
     required this.shape,
+    this.radius = 6,
   });
 
   final String? name;
@@ -1589,13 +1585,14 @@ class _CaptureWell extends StatelessWidget {
   /// The reading of the captures its bytes are of.
   final (int, int) read;
   final Size shape;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
     final bytes = this.bytes;
-    final size = bytes == null ? shape : _pngSizeOf(bytes) ?? shape;
+    final size = bytes == null ? shape : pngSizeOf(bytes) ?? shape;
     final ratio = lineRatioOf(context);
     return Semantics(
       container: true,
@@ -1608,7 +1605,7 @@ class _CaptureWell extends StatelessWidget {
         clip: true,
         decoration: BoxDecoration(
           color: palette.well,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(radius),
           boxShadow: [
             BoxShadow(
               color: palette.line2,
@@ -1749,9 +1746,58 @@ class _CommitRow extends HookConsumerWidget {
   }
 }
 
+/// Decision [id]'s captures at [view], [none] for an older version's: each
+/// one read as the decision opens, and again as the view says they changed,
+/// so that the bar switches them all at once; the bar's parts and what it
+/// shows of them; and the shape of a capture the agent didn't make, or one
+/// not read yet: its siblings' at the bar's choice, or any other's.
+({
+  List<Capture> captures,
+  Map<String, Uint8List?> read,
+  CaptureParts parts,
+  CaptureShown? shown,
+  Size shape,
+})
+watchCaptures(
+  BuildContext context,
+  WidgetRef ref,
+  DecisionId id,
+  DecisionView view, {
+  bool none = false,
+}) {
+  final captures = none
+      ? const <Capture>[]
+      : [for (final name in view.captures) ?Capture.of(name)];
+  final read = {
+    for (final capture in captures)
+      capture.name: ref
+          .watch(captureBytesProvider((id, capture.name, view.capturesReading)))
+          .value,
+  };
+  final parts = CaptureParts.of(captures);
+  final choice = ref.watch(captureChoiceProvider(id));
+  final shown = parts.isEmpty
+      ? null
+      : parts.shownOf(choice, Theme.of(context).brightness);
+  final shape =
+      [
+        for (final option in view.options)
+          if (shown != null) read[shown.nameOf(option.id)],
+        ...read.values,
+      ].map(pngSizeOf).nonNulls.firstOrNull ??
+      const Size(16, 10);
+  return (
+    captures: captures,
+    read: read,
+    parts: parts,
+    shown: shown,
+    shape: shape,
+  );
+}
+
 /// The size [bytes], a PNG, says it is, from its header, or null for bytes
 /// that aren't a PNG's.
-Size? _pngSizeOf(Uint8List? bytes) {
+Size? pngSizeOf(Uint8List? bytes) {
   const signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
   if (bytes == null || bytes.length < 24) return null;
   for (var at = 0; at < signature.length; at++) {

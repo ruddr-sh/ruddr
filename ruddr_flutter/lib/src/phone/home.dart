@@ -68,8 +68,8 @@ class Home extends ConsumerWidget {
 
 /// Needs you and Not blocking over every chat, in one list that scrolls
 /// under the app bar and fades out at its foot (app.css's `.ph-list`), or
-/// the empty state without any chat. A decision's row opens its chat, until
-/// the phone has the decision's own screens (decisions-app.md, A39).
+/// the empty state without any chat. A decision's row opens the decision on
+/// its own screen (decisions-app.md, A39's answers).
 class _HomeList extends StatelessWidget {
   const _HomeList({required this.chats, required this.decisions});
 

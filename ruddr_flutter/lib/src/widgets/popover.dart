@@ -68,6 +68,12 @@ class Popover extends StatefulWidget {
   /// spans the screen and stands on its foot.
   static bool inSheet(BuildContext context) => _Sheet.of(context) != null;
 
+  /// The scroll for what scrolls in the phone's sheet [context] is in, which
+  /// hands the sheet a pull down past its top, as a menu's items take it;
+  /// null outside a sheet.
+  static ScrollController? scrollOf(BuildContext context) =>
+      _Sheet.of(context)?.scroll;
+
   @override
   State<Popover> createState() => _PopoverState();
 }

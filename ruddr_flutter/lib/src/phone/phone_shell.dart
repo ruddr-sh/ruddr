@@ -11,6 +11,7 @@ import '../shell/input_while_shown.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
 import '../shell/pause.dart';
+import '../shell/phone_decision.dart';
 import '../shell/team.dart';
 import '../shell/thread_state.dart';
 import '../shell/title_bar.dart';
@@ -21,6 +22,7 @@ import '../widgets/pointer_gate.dart';
 import '../widgets/system_bars.dart';
 import '../widgets/zoom.dart';
 import 'chat_screen.dart';
+import 'decision_screen.dart';
 import 'emergency_screen.dart';
 import 'home.dart';
 import 'phone_page.dart';
@@ -37,12 +39,15 @@ import 'phone_page.dart';
 /// What is open pushes its screen: a chat whose row you tap, or the new chat
 /// that + opens, and over a chat its agent's screen, from Open screen on its
 /// card. A member's chat comes over its coordinator's, which Back goes back
-/// to. Back, from the app bar's ← or Android's, takes the top one off and
-/// closes it. A screen takes the keyboard, clicks and taps only while what is
-/// open shows it, as the desktop's chat area does, so one on its way out
-/// takes none, its menus and sheets included, and a chat takes none while
-/// its agent's screen is asked for or over it. Back gives the chat its
-/// keyboard again, if it had it as the screen was asked for.
+/// to. A decision comes over all of them, from its row on Home or its card
+/// in its chat (decisions-app.md, A39's answers), and what's under it takes
+/// nothing while it shows. Back, from the app bar's ← or Android's, takes
+/// the top one off and closes it. A screen takes the keyboard, clicks and
+/// taps only while what is open shows it, as the desktop's chat area does,
+/// so one on its way out takes none, its menus and sheets included, and a
+/// chat takes none while its agent's screen is asked for or over it. Back
+/// gives the chat its keyboard again, if it had it as the screen was asked
+/// for.
 ///
 /// Every screen and sheet draws at [zoom] times its sizes, as the shell
 /// page's phone does (app.css's `.ph-screen`), while Android's bars, and a
@@ -66,6 +71,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// The agent's screen over its chat: one at most, as on the desktop.
   static const _screen = ValueKey(EmergencyScreen);
 
+  /// The decision over what opened it: one at most.
+  static const _decision = ValueKey(DecisionScreen);
+
   @override
   Widget build(BuildContext context) {
     final frame = ref.watch(windowFrameProvider);
@@ -86,7 +94,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final chat = ref.watch(openChatProvider);
     final keys = ref.watch(chatKeysProvider);
     final screen = ref.watch(openScreenProvider);
+    final decision = ref.watch(phoneDecisionProvider);
     final palette = Palette.of(context);
+    // What's under a decision takes nothing while it shows.
+    bool undecided(WidgetRef ref) => ref.read(phoneDecisionProvider) == null;
     // A new chat keeps its key once it starts, so its chat carries on in
     // the screen it opened in.
     final open = switch ((draft, chat)) {
@@ -139,10 +150,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             // over it, and as much as any chat once Back
                             // shows it.
                             child: InputWhileShown(
-                              shows: (ref) => chatAreaShows(
-                                ref,
-                                keys[under.id] ?? under.id,
-                              ),
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  chatAreaShows(
+                                    ref,
+                                    keys[under.id] ?? under.id,
+                                  ),
                               child: _KeyboardBack(
                                 child: ChatScreen(
                                   known: keys[under.id] ?? under.id,
@@ -162,7 +175,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             // one, for its agent's screen, as its chat goes
                             // from the list, or as it takes its new chat's key.
                             child: InputWhileShown(
-                              shows: (ref) => chatAreaShows(ref, open.known),
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  chatAreaShows(ref, open.known),
                               child: _KeyboardBack(child: open.screen),
                             ),
                           ),
@@ -183,12 +198,30 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             // with Back, for another chat or a new one, or as
                             // its chat goes from the list.
                             child: InputWhileShown(
-                              shows: (ref) => chatAreaShows(
-                                ref,
-                                keys[chat.id] ?? chat.id,
-                                screen: true,
-                              ),
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  chatAreaShows(
+                                    ref,
+                                    keys[chat.id] ?? chat.id,
+                                    screen: true,
+                                  ),
                               child: EmergencyScreen(chat: chat),
+                            ),
+                          ),
+                        ),
+                      if (decision != null)
+                        PhonePage(
+                          key: _decision,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  ref.read(phoneDecisionProvider) == decision,
+                              child: DecisionScreen(
+                                key: ValueKey(decision),
+                                id: decision,
+                              ),
                             ),
                           ),
                         ),
@@ -209,6 +242,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// chat so that Home holds none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
+    if (page.key == _decision) {
+      ref.read(phoneDecisionProvider.notifier).close();
+      return;
+    }
     final chat = ref.read(openChatProvider);
     final keys = ref.read(chatKeysProvider);
     final coordinator = chat?.coordinator;

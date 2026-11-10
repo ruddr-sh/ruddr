@@ -65,38 +65,9 @@ class DecisionFoot extends HookConsumerWidget {
     final id = decision.id;
     final field = ref.watch(decisionFieldProvider(id));
     final notifier = ref.read(decisionFieldProvider(id).notifier);
-    final controller = useComposerText(text: field.words);
+    final controller = useDecisionWords(ref, id);
     final focus = useFocusNode();
-
-    // What you write is the decision's, and what comes back to it, as words
-    // that didn't go, comes into the field.
-    useEffect(() {
-      void wrote() => notifier.write(controller.text);
-      controller.addListener(wrote);
-      return () => controller.removeListener(wrote);
-    }, [controller, notifier]);
-    ref.listen(decisionFieldProvider(id).select((field) => field.words), (
-      _,
-      words,
-    ) {
-      if (words == controller.text) return;
-      controller.value = TextEditingValue(
-        text: words,
-        selection: TextSelection.collapsed(offset: words.length),
-      );
-    });
-
-    // The keys, when a check's card's Note asked for them, as the field
-    // shows, or later while it does.
-    useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted && notifier.takeKeys()) focus.requestFocus();
-      });
-      return null;
-    }, const []);
-    ref.listen(decisionFieldProvider(id), (_, _) {
-      if (notifier.takeKeys()) focus.requestFocus();
-    });
+    useKeysWhenAsked(context, ref, id, focus);
 
     final check = decision.kind == DecisionKind.check;
     final giving = givingOf(field, decision, view);
@@ -165,7 +136,7 @@ class DecisionFoot extends HookConsumerWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 1),
-              child: _Words(
+              child: DecisionWords(
                 controller: controller,
                 focus: focus,
                 hint: switch (decision.kind) {
@@ -258,14 +229,63 @@ String whoWaitsFor(Decision decision, String chat) => switch (decision) {
   _ => 'Not blocking',
 };
 
+/// The words of decision [id]'s one field, in a controller that writes what
+/// you type into the field, as its own, and takes what comes back to it, as
+/// words that didn't go ([decisionFieldProvider]).
+TextEditingController useDecisionWords(WidgetRef ref, DecisionId id) {
+  final notifier = ref.read(decisionFieldProvider(id).notifier);
+  final controller = useComposerText(
+    text: ref.read(decisionFieldProvider(id)).words,
+  );
+  useEffect(() {
+    void wrote() => notifier.write(controller.text);
+    controller.addListener(wrote);
+    return () => controller.removeListener(wrote);
+  }, [controller, notifier]);
+  ref.listen(decisionFieldProvider(id).select((field) => field.words), (
+    _,
+    words,
+  ) {
+    if (words == controller.text) return;
+    controller.value = TextEditingValue(
+      text: words,
+      selection: TextSelection.collapsed(offset: words.length),
+    );
+  });
+  return controller;
+}
+
+/// Gives [focus] the keys when decision [id]'s field is asked for them, as a
+/// check's card's Note asks: as what calls it shows, or later while it does.
+void useKeysWhenAsked(
+  BuildContext context,
+  WidgetRef ref,
+  DecisionId id,
+  FocusNode focus,
+) {
+  final notifier = ref.read(decisionFieldProvider(id).notifier);
+  useEffect(() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted && notifier.takeKeys()) focus.requestFocus();
+    });
+    return null;
+  }, const []);
+  ref.listen(decisionFieldProvider(id), (_, _) {
+    if (notifier.takeKeys()) focus.requestFocus();
+  });
+}
+
 /// What you write, on as many lines as it takes, up to six, then scrolling
-/// (the decisions page's `.dinp`): styled as the composer styles it.
-class _Words extends StatelessWidget {
-  const _Words({
+/// (the decisions page's `.dinp`): styled as the composer styles it, at
+/// [fontSize], the phone's larger (`.phone input.dinp`).
+class DecisionWords extends StatelessWidget {
+  const DecisionWords({
+    super.key,
     required this.controller,
     required this.focus,
     required this.hint,
     required this.onEnter,
+    this.fontSize = FontSizes.m,
   });
 
   final TextEditingController controller;
@@ -274,6 +294,8 @@ class _Words extends StatelessWidget {
 
   /// What Enter does, and Ctrl+Enter, or null while they do nothing.
   final VoidCallback? onEnter;
+
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +341,7 @@ class _Words extends StatelessWidget {
               // Material's field starts from its own type, so the window's
               // is set again in full.
               style: TextStyle(
-                fontSize: FontSizes.m,
+                fontSize: fontSize,
                 fontWeight: FontWeight.w400,
                 letterSpacing: 0,
                 height: Fonts.height,
