@@ -442,10 +442,14 @@ final class TranscriptService {
   }
 
   /// Brings the chat's rows in line with [terminal]'s session labels, one
-  /// chat at a time.
+  /// chat at a time. A second agent on the chat, which the server stops,
+  /// records nothing (§8.5): its sessions never join the chat's, and it
+  /// never rewrites the row of one the chat has, as a late first launch
+  /// reporting the chat's own session with its own path and time would.
   void _reconcile(HcTerminal terminal) {
     final chatId = chatIdOf(terminal);
     if (chatId == null || chatOf(chatId) == null) return;
+    if (_secondOnChat(chatId, terminal)) return;
     final sessions = labelledSessions(terminal.labels);
     if (sessions.isEmpty) return;
     final previous = _pending[chatId] ?? Future<void>.value();

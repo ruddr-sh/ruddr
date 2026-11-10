@@ -30,6 +30,7 @@ final class ChatWorld {
     this.agents,
     this.transcripts,
     this.team,
+    this._withSession,
   ) : streams = ChatStreams(agents: agents, transcripts: transcripts),
       list = ChatList(agents: agents, transcripts: transcripts);
 
@@ -84,7 +85,14 @@ final class ChatWorld {
       teamTarget: team.lineTarget,
       recordedLines: recordedLines,
     );
-    final world = ChatWorld._(core, terminals, agents, transcripts, team);
+    final world = ChatWorld._(
+      core,
+      terminals,
+      agents,
+      transcripts,
+      team,
+      withSession,
+    );
     transcripts.start();
     await projects?.start();
     await agents.start();
@@ -103,8 +111,18 @@ final class ChatWorld {
   final TeamService team;
   final ChatStreams streams;
   final ChatList list;
+  final WithSession _withSession;
 
   var _closed = false;
+
+  /// Chat [chatId]'s transcripts from the database, oldest first, without
+  /// reusing this service's cached rows.
+  Future<List<ChatTranscript>> persistedTranscriptsOf(int chatId) =>
+      TranscriptService(
+        gateway: agents.gateway,
+        withSession: _withSession,
+        chatOf: agents.chat,
+      ).transcriptsOf(chatId);
 
   /// Stops this server's services; its persisted chat rows remain.
   Future<void> close() async {
