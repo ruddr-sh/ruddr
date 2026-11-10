@@ -240,6 +240,13 @@ bool isSkillsNote(String text) => _skillsNote.hasMatch(text);
 /// information line, never your bubble.
 const skillsLine = "Ruddr's skills, taught at its relaunch";
 
+/// The quiet skill's end of a turn the owner didn't start (quiet.md, The
+/// lone `·`): an agent's message whose whole text, trimmed, is `·`
+/// (U+00B7) alone. It is no chat item, so it draws no line or bubble and
+/// is no row's latest message. A `•`, a `.` or a `·` with other words
+/// stays a message.
+bool isQuietEnd(String text) => text.trim() == '\u00b7';
+
 /// The entry of a message that went into the agent, [text] as it was sent:
 /// none for the server's typed note, which draws no bubble of yours, since
 /// the decision's lines in the chat stand for it ([isTypedNote]); else its

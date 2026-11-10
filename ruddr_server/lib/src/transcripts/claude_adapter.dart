@@ -147,9 +147,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
         chatItem(id: id, kind: kind, at: at, messageId: messageId, text: text);
     final type = block['type'];
     return switch (type) {
-      'text' => ItemEntry(
-        item(ChatItemKind.assistantText, text: '${block['text'] ?? ''}'),
-      ),
+      'text' => switch ('${block['text'] ?? ''}') {
+        final text when isQuietEnd(text) => const Skipped(),
+        final text => ItemEntry(item(ChatItemKind.assistantText, text: text)),
+      },
       'thinking' => ItemEntry(
         item(ChatItemKind.thinking, text: '${block['thinking'] ?? ''}'),
       ),

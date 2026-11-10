@@ -2297,17 +2297,20 @@ final class AgentService {
   }
 
   /// Whether [chatId]'s live agent runs under an older launch than the
-  /// server's (§8.6): its terminal's version label says so, or, from
-  /// before the label, its launch gave it no token.
+  /// server's newest for its kind (§8.6, [LaunchRecipe.latestFor]): its
+  /// terminal's version label says so, or, from before the label, its
+  /// launch gave it no token.
   bool behind(int chatId) {
     final agent = _liveAgentOf(chatId);
     final terminal = agent == null ? null : gateway.terminals[agent.id];
     if (terminal == null) return false;
+    final chat = _chats[chatId];
     final version = LaunchRecipe.versionOf(
       terminal.labels,
-      hasToken: _chats[chatId]?.tokenHash != null,
+      hasToken: chat?.tokenHash != null,
     );
-    return version < LaunchRecipe.version;
+    return version <
+        LaunchRecipe.latestFor(chat?.agentKind ?? AgentKind.unknown);
   }
 
   /// Relaunches [chatId]'s live agent under the launch as it is now (§8.6),

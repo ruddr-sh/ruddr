@@ -84,13 +84,12 @@ final class CodexAdapter implements TranscriptAdapter {
         at: at,
         text: _texts(item['content']),
       ),
-      'AgentMessage' => ItemEntry(
-        drawn(
-          ChatItemKind.assistantText,
-          text: _texts(item['content']),
-          messageId: id,
+      'AgentMessage' => switch (_texts(item['content'])) {
+        final text when isQuietEnd(text) => const Skipped(),
+        final text => ItemEntry(
+          drawn(ChatItemKind.assistantText, text: text, messageId: id),
         ),
-      ),
+      },
       // Empty when encrypted, which was every case so far.
       'Reasoning' => ItemEntry(
         drawn(

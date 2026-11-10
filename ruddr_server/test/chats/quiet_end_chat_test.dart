@@ -1,0 +1,127 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../transcripts/support/fixtures.dart';
+import 'support/chat_world.dart';
+import 'support/compaction_world.dart'
+    show claudePrompt, claudeReply, claudeTurnEnd;
+
+/// A turn the owner didn't start ends with `·` alone, which Ruddr drops
+/// (quiet.md, The lone `·`; S53): the `·` is no item of the chat, on its
+/// stream, on its pages or in its row, so nothing of the agent's ends the
+/// turn's run of lines.
+void main() {
+  withServerpod('A turn ending with a lone dot', (sessionBuilder, _) {
+    group(
+      'Given a watched Claude chat whose agent answered your message with "Done.",',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late List<ChatEvent> events;
+
+        setUpAll(() async {
+          world = await ChatWorld.start(sessionBuilder);
+          agent = await world.launch();
+          path = '${(await scratchFolder()).path}/s53.jsonl';
+          final at = DateTime.utc(2026, 11, 10, 9);
+          await writeLines(path, [
+            claudePrompt('you-1', 'Run the tests.', at),
+            claudeReply(
+              'reply-1',
+              'Done.',
+              at.add(const Duration(seconds: 5)),
+              tokens: 40000,
+            ),
+            claudeTurnEnd('end-1', at.add(const Duration(seconds: 6))),
+          ]);
+          await world.labelSession(agent.id, sessionId: 's53', path: path);
+          events = [];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(
+            () => events.any((event) => event.kind == ChatEventKind.resync),
+          );
+          await until(
+            () =>
+                world.list.rowOf(agent.chatId)?.lastTurnEndedAt ==
+                at.add(const Duration(seconds: 6)),
+          );
+        });
+
+        group(
+          'when a member\'s mail comes in a turn you didn\'t start, and the agent ends it with `·` alone,',
+          () {
+            late List<ChatItem> streamed;
+            late List<ChatItem> paged;
+            late ChatListRow? row;
+
+            setUpAll(() async {
+              final at = DateTime.utc(2026, 11, 10, 9, 10);
+              final known = events.length;
+              await appendLines(path, [
+                claudePrompt(
+                  'mail-1',
+                  '<hc from="t7 review">Tests pass on main.</hc>',
+                  at,
+                ),
+                claudeReply(
+                  'dot-1',
+                  '·',
+                  at.add(const Duration(seconds: 5)),
+                  tokens: 41000,
+                ),
+                claudeTurnEnd('end-2', at.add(const Duration(seconds: 6))),
+              ]);
+              await until(
+                () => events
+                    .skip(known)
+                    .any((event) => event.kind == ChatEventKind.turnFinished),
+              );
+              await until(
+                () =>
+                    world.list.rowOf(agent.chatId)?.lastTurnEndedAt ==
+                    at.add(const Duration(seconds: 6)),
+              );
+              streamed = [
+                for (final event in events.skip(known)) ...?event.items,
+              ];
+              paged = (await world.streams.page(agent.chatId)).items;
+              row = world.list.rowOf(agent.chatId);
+            });
+
+            test(
+              'then its stream carries the member\'s mail alone, nothing of the agent\'s.',
+              () {
+                expect(
+                  [for (final item in streamed) (item.kind, item.text)],
+                  [(ChatItemKind.fromAgent, 'Tests pass on main.')],
+                );
+              },
+            );
+
+            test(
+              'then its page ends with the member\'s mail, after the agent\'s "Done.".',
+              () {
+                expect(
+                  [for (final item in paged) (item.kind, item.text)],
+                  [
+                    (ChatItemKind.userText, 'Run the tests.'),
+                    (ChatItemKind.assistantText, 'Done.'),
+                    (ChatItemKind.fromAgent, 'Tests pass on main.'),
+                  ],
+                );
+              },
+            );
+
+            test('then its row\'s latest message is still "Done.".', () {
+              expect(row?.latestMessage, 'Done.');
+            });
+          },
+        );
+      },
+    );
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}
