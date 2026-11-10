@@ -277,6 +277,74 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given Search's thread ending in its message to Design pages' session, "
+    'which the server names herdr-k3, '
+    'when the chat opens, '
+    'then the line reads To Design pages, as the rail names that chat.',
+    (tester) async {
+      await openThread(tester, TeamState.search.id, [
+        asked,
+        TeamCall(
+          id: 'to-design-pages',
+          at: DateTime(2026, 11, 6, 14, 14),
+          kind: TeamCallKind.sent,
+          text: 'Is the Projects view drawn yet?',
+          toName: 'herdr-k3',
+          toChat: ChatState.designPages.id,
+        ),
+      ], chats: TeamState.atRest);
+
+      expect(wordsOf(tester, 'To Design pages'), [
+        'To Design pages',
+        'Is the Projects view drawn yet?',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given Search's thread ending in its message to a session no chat of the app's runs, "
+    'which the server names herdr-k3, '
+    'when the chat opens, '
+    'then the line reads To herdr-k3 and draws its face from that name.',
+    (tester) async {
+      await openThread(tester, TeamState.search.id, [
+        asked,
+        TeamCall(
+          id: 'to-session',
+          at: DateTime(2026, 11, 6, 14, 14),
+          kind: TeamCallKind.sent,
+          text: 'Is the Projects view drawn yet?',
+          toName: 'herdr-k3',
+        ),
+      ], chats: TeamState.atRest);
+
+      expect(queue.inThread('To herdr-k3'), findsOneWidget);
+      expect(faceOf(tester, 'To herdr-k3').seed, 'herdr-k3');
+    },
+  );
+
+  testWidgets(
+    "Given the reviewer's thread ending in its message to Search's coordinator, "
+    'when its chat opens, '
+    'then the line reads To coordinator.',
+    (tester) async {
+      await openThread(tester, TeamState.reviewer.id, [
+        asked,
+        TeamCall(
+          id: 'to-coordinator',
+          at: DateTime(2026, 11, 6, 14, 14),
+          kind: TeamCallKind.sent,
+          text: 'B: recent searches sit under the thumb.',
+          toName: 'coordinator',
+          toChat: TeamState.search.id,
+        ),
+      ], chats: TeamState.atRest);
+
+      expect(queue.inThread('To coordinator'), findsOneWidget);
+    },
+  );
+
   testWidgets("Given Search's thread ending in its worktree, "
       'when the chat opens, '
       'then the line reads Made worktree and its branch.', (tester) async {

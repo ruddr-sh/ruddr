@@ -511,15 +511,26 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     detail: InfoDetail.quote(firstLineOf(item.text)),
   );
 
-  /// [item]'s line, led by the face of the member it names, as the rail's
-  /// rows have it, or one drawn from its name: Started and the member, its
-  /// vendor and the task's first line; To and the member, with the message's
-  /// way out, and its first words; Made worktree and the branch, under the
-  /// branch's icon. A refused call says Not, what it would have done and
-  /// why. A resting line keeps its face after its chevron.
+  /// [item]'s line, led by the face of the member or chat it reaches, as the
+  /// rail's rows have it, or one drawn from its name: Started and the
+  /// member, its vendor and the task's first line; To and the member, with
+  /// the message's way out, and its first words; Made worktree and the
+  /// branch, under the branch's icon. A refused call says Not, what it would
+  /// have done and why. A resting line keeps its face after its chevron.
   Widget _teamLine(TeamCall item) {
     final member = _chatOf(item.toChat);
-    final name = item.toName ?? member?.memberName ?? '';
+    // A member, and this one's coordinator, by the name the call gave it,
+    // else their name in the team; another chat of the app's, which another
+    // Claude session's message reaches (S49), as the rail names it; and a
+    // session no chat of the app's runs by the name the server gives it
+    // (shell.md, *Messages from other agents*).
+    final name = switch (member) {
+      Chat(:final id) when id == widget.chat.coordinator =>
+        item.toName ?? 'coordinator',
+      Chat(memberName: final team?) => item.toName ?? team,
+      final chat? => chat.name,
+      null => item.toName ?? '',
+    };
     final first = item.text.trim().split('\n').first;
     final reason = item.reason;
     final face = item.kind == TeamCallKind.worktree
