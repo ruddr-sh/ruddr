@@ -110,7 +110,9 @@ void main() {
 
           group('when its turn ends, and it follows the launch,', () {
             setUpAll(() async {
-              await after.status(old.id, 'done');
+              // Its turn's end, which the relaunch acts on at once: its
+              // terminal may go before the fleet is seen to show it.
+              after.terminals.status(old.id, 'done');
               // Back in a terminal of its own: the last the rail is told.
               await until(
                 () =>
