@@ -1,0 +1,21 @@
+### Where a find matched a decision first (S46; the decisions page's find
+### state, How it behaves 2).
+enum: MatchedIn
+serialized: byName
+default: unknown
+values:
+  ### Its code, or its id, is what was looked for.
+  - code
+  ### Its question, its latest version's `#` line.
+  - question
+  ### Its context, the Markdown up to the first option.
+  - context
+  ### One of its options, its title or its text.
+  - option
+  ### One of your notes.
+  - note
+  ### One of your answers, its note.
+  - answer
+  ### One of its agent's replies.
+  - reply
+  - unknown

@@ -37,6 +37,7 @@ decisions:
   - reply:
   - watch:
   - get:
+  - search:
   - capture:
   - note:
   - answer:

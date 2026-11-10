@@ -145,15 +145,22 @@ Matcher agentError(AgentErrorKind kind, String message) => isA<AgentException>()
     .having((error) => error.message, 'message', message);
 
 /// A git repository named [name], with one commit on main, in a scratch
-/// folder of its own, so the worktrees made beside it go with it.
-Future<String> gitRepository({String name = 'app'}) async {
+/// folder of its own, so the worktrees made beside it go with it; its refs
+/// in [refFormat] when given, as `reftable`, else git's files.
+Future<String> gitRepository({String name = 'app', String? refFormat}) async {
   // Outside every other repository, as a test run's folder may not be.
   final parent = await Directory('/dev/shm').createTemp('repos.');
   addTearDown(() => parent.delete(recursive: true));
   final repository = '${parent.path}/$name';
   await Directory(repository).create();
   for (final args in [
-    ['init', '-q', '-b', 'main'],
+    [
+      'init',
+      '-q',
+      '-b',
+      'main',
+      if (refFormat != null) '--ref-format=$refFormat',
+    ],
     [
       '-c',
       'user.name=Test',

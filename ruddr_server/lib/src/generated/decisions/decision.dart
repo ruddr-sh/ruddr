@@ -11,9 +11,11 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../decisions/decision_kind.dart' as _ie8t60ou;
 import '../decisions/decision_state.dart' as _i61yvdf6;
+import '../decisions/titled_option.dart' as _icqj2dl3;
 
 /// A decision's pointer row (SPEC §6, §25; decisions.md, The decision's
 /// format and where it lives). The decision is its folder in the server's
@@ -37,6 +39,13 @@ abstract class Decision
     bool? replyUnseen,
     this.openedAt,
     int? seenVersion,
+    this.question,
+    this.recommended,
+    this.goesOnTitle,
+    this.chosen,
+    this.commits,
+    this.settledAt,
+    this.linkedAt,
   }) : watchedUpTo = watchedUpTo ?? 0,
        replyUnseen = replyUnseen ?? false,
        seenVersion = seenVersion ?? 0;
@@ -56,6 +65,13 @@ abstract class Decision
     bool? replyUnseen,
     DateTime? openedAt,
     int? seenVersion,
+    String? question,
+    List<_icqj2dl3.TitledOption>? recommended,
+    String? goesOnTitle,
+    List<_icqj2dl3.TitledOption>? chosen,
+    int? commits,
+    DateTime? settledAt,
+    DateTime? linkedAt,
   }) = _DecisionImpl;
 
   factory Decision.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -82,6 +98,25 @@ abstract class Decision
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['openedAt']),
       seenVersion: jsonSerialization['seenVersion'] as int?,
+      question: jsonSerialization['question'] as String?,
+      recommended: jsonSerialization['recommended'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_icqj2dl3.TitledOption>>(
+              jsonSerialization['recommended'],
+            ),
+      goesOnTitle: jsonSerialization['goesOnTitle'] as String?,
+      chosen: jsonSerialization['chosen'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_icqj2dl3.TitledOption>>(
+              jsonSerialization['chosen'],
+            ),
+      commits: jsonSerialization['commits'] as int?,
+      settledAt: jsonSerialization['settledAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['settledAt']),
+      linkedAt: jsonSerialization['linkedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['linkedAt']),
     );
   }
 
@@ -140,6 +175,31 @@ abstract class Decision
   /// patch after it changed is marked as new (decisions.md, A37).
   int seenVersion;
 
+  /// Its question: its latest version's `#` line.
+  String? question;
+
+  /// The options its latest version recommends, `{rec}`, in its order:
+  /// with several choices, more than one can be.
+  List<_icqj2dl3.TitledOption>? recommended;
+
+  /// Not blocking: the title of the option it goes on with, [goesOnWith].
+  String? goesOnTitle;
+
+  /// Settled or built: the options it was settled on, in the settle's
+  /// order; none while it is open, for a check's Done, or for several
+  /// choices answered with none.
+  List<_icqj2dl3.TitledOption>? chosen;
+
+  /// How many commits are linked to it, each once.
+  int? commits;
+
+  /// When its agent settled it, in UTC; null while it is open.
+  DateTime? settledAt;
+
+  /// When its agent last linked commits to it, in UTC; null while none
+  /// are.
+  DateTime? linkedAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -161,6 +221,15 @@ abstract class Decision
     bool? replyUnseen,
     DateTime? openedAt = const _is.$UndefinedDateTime(),
     int? seenVersion,
+    String? question,
+    List<_icqj2dl3.TitledOption>? recommended =
+        const _is.$UndefinedList<_icqj2dl3.TitledOption>(),
+    String? goesOnTitle,
+    List<_icqj2dl3.TitledOption>? chosen =
+        const _is.$UndefinedList<_icqj2dl3.TitledOption>(),
+    int? commits,
+    DateTime? settledAt = const _is.$UndefinedDateTime(),
+    DateTime? linkedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -180,6 +249,15 @@ abstract class Decision
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
       'seenVersion': seenVersion,
+      if (question != null) 'question': question,
+      if (recommended != null)
+        'recommended': recommended?.toJson(valueToJson: (v) => v.toJson()),
+      if (goesOnTitle != null) 'goesOnTitle': goesOnTitle,
+      if (chosen != null)
+        'chosen': chosen?.toJson(valueToJson: (v) => v.toJson()),
+      if (commits != null) 'commits': commits,
+      if (settledAt != null) 'settledAt': settledAt?.toJson(),
+      if (linkedAt != null) 'linkedAt': linkedAt?.toJson(),
     };
   }
 
@@ -201,6 +279,17 @@ abstract class Decision
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
       'seenVersion': seenVersion,
+      if (question != null) 'question': question,
+      if (recommended != null)
+        'recommended': recommended?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
+      if (goesOnTitle != null) 'goesOnTitle': goesOnTitle,
+      if (chosen != null)
+        'chosen': chosen?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (commits != null) 'commits': commits,
+      if (settledAt != null) 'settledAt': settledAt?.toJson(),
+      if (linkedAt != null) 'linkedAt': linkedAt?.toJson(),
     };
   }
 
@@ -250,6 +339,13 @@ class _DecisionImpl extends Decision {
     bool? replyUnseen,
     DateTime? openedAt,
     int? seenVersion,
+    String? question,
+    List<_icqj2dl3.TitledOption>? recommended,
+    String? goesOnTitle,
+    List<_icqj2dl3.TitledOption>? chosen,
+    int? commits,
+    DateTime? settledAt,
+    DateTime? linkedAt,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -265,6 +361,13 @@ class _DecisionImpl extends Decision {
          replyUnseen: replyUnseen,
          openedAt: openedAt,
          seenVersion: seenVersion,
+         question: question,
+         recommended: recommended,
+         goesOnTitle: goesOnTitle,
+         chosen: chosen,
+         commits: commits,
+         settledAt: settledAt,
+         linkedAt: linkedAt,
        );
 
   /// Returns a shallow copy of this [Decision]
@@ -286,6 +389,15 @@ class _DecisionImpl extends Decision {
     bool? replyUnseen,
     DateTime? openedAt = const _is.$UndefinedDateTime(),
     int? seenVersion,
+    Object? question = _Undefined,
+    List<_icqj2dl3.TitledOption>? recommended =
+        const _is.$UndefinedList<_icqj2dl3.TitledOption>(),
+    Object? goesOnTitle = _Undefined,
+    List<_icqj2dl3.TitledOption>? chosen =
+        const _is.$UndefinedList<_icqj2dl3.TitledOption>(),
+    Object? commits = _Undefined,
+    DateTime? settledAt = const _is.$UndefinedDateTime(),
+    DateTime? linkedAt = const _is.$UndefinedDateTime(),
   }) {
     return Decision(
       id: id is int? ? id : this.id,
@@ -302,6 +414,19 @@ class _DecisionImpl extends Decision {
       replyUnseen: replyUnseen ?? this.replyUnseen,
       openedAt: openedAt is _is.UndefinedSentinel ? this.openedAt : openedAt,
       seenVersion: seenVersion ?? this.seenVersion,
+      question: question is String? ? question : this.question,
+      recommended: recommended is _is.UndefinedSentinel
+          ? this.recommended?.map((e0) => e0.copyWith()).toList()
+          : recommended,
+      goesOnTitle: goesOnTitle is String? ? goesOnTitle : this.goesOnTitle,
+      chosen: chosen is _is.UndefinedSentinel
+          ? this.chosen?.map((e0) => e0.copyWith()).toList()
+          : chosen,
+      commits: commits is int? ? commits : this.commits,
+      settledAt: settledAt is _is.UndefinedSentinel
+          ? this.settledAt
+          : settledAt,
+      linkedAt: linkedAt is _is.UndefinedSentinel ? this.linkedAt : linkedAt,
     );
   }
 }

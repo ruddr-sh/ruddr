@@ -50,10 +50,12 @@ final class DecisionService {
     this.environment,
     Duration? hold,
     Duration? grace,
+    Duration? mainEvery,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : hold = hold ?? const Duration(seconds: 10),
        grace = grace ?? const Duration(seconds: 5),
+       mainEvery = mainEvery ?? const Duration(minutes: 1),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
@@ -81,6 +83,11 @@ final class DecisionService {
   /// How long a chat still watches after one of its watch calls answered
   /// with none: the CLI calls again well within it.
   final Duration grace;
+
+  /// How often a project's main is read when its ref can't be watched, as
+  /// in a repository that keeps its refs in a reftable, while one of its
+  /// settled decisions has commits linked, none on main yet.
+  final Duration mainEvery;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -132,8 +139,18 @@ final class DecisionService {
   final _read = Completer<void>();
   var _isRead = false;
 
+  /// Whether [close] ran: nothing follows a main after it.
+  var _closed = false;
+
+  /// The projects whose main the decisions follow, by id, while one of
+  /// their settled decisions has commits linked, none on main yet.
+  final _mains = <int, _MainFollow>{};
+
   /// A topic: lowercase letters, digits and `-`.
   static final _topic = RegExp(r'^[a-z0-9-]+$');
+
+  /// A decision's code, as find takes it: `p8`, or `c1` for a check.
+  static final _code = RegExp(r'^[pc][1-9][0-9]*$');
 
   /// A decision's id in its project: its topic, then its code.
   static final _id = RegExp(r'^([a-z0-9-]+)/([pc][1-9][0-9]*)$');
@@ -149,20 +166,23 @@ final class DecisionService {
   /// A note's, an answer's or a reply's id: `n` and its number.
   static final _entryId = RegExp(r'^n([1-9][0-9]*)$');
 
-  /// Reads the rows kept, and builds each settled decision one of whose
-  /// linked commits reached main meanwhile.
+  /// Reads the rows kept, builds each settled decision one of whose linked
+  /// commits reached main meanwhile, and follows the main of each project
+  /// with one still waiting for that.
   Future<void> start() async {
     try {
       final rows = await withSession(
         (session) => Decision.db.find(session, orderBy: (t) => t.id),
       );
-      _rows
-        ..clear()
-        ..addEntries([for (final row in rows) MapEntry(row.id!, row)]);
+      _rows.clear();
       for (final row in rows) {
+        _rows[row.id!] = await _summed(row);
+      }
+      for (final row in _rows.values.toList()) {
         await _followMain(row);
         _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
       }
+      await _followMains();
       // What a paused agent was owed goes in once it's ready.
       _ready = agents?.readyChats.listen((chatId) {
         if (_typing.contains(chatId)) {
@@ -179,8 +199,13 @@ final class DecisionService {
     }
   }
 
-  /// Ends the decisions' streams.
+  /// Ends the decisions' streams, and stops following the projects' mains.
   Future<void> close() async {
+    _closed = true;
+    for (final follow in _mains.values) {
+      await follow.stop();
+    }
+    _mains.clear();
     await _ready?.cancel();
     for (final timer in _graces.values) {
       timer.cancel();
@@ -289,19 +314,14 @@ final class DecisionService {
     await Directory('$directory/$folder').create(recursive: true);
     await _writeCode('$directory/$folder', 1, lines);
     await _writeOnce('$directory/$folder/v1.md', markdown);
-    final row = await withSession(
+    final inserted = await withSession(
       (session) => Decision.db.insertRow(
         session,
         draft.copyWith(code: code, folder: folder),
       ),
     );
-    _rows[row.id!] = row;
-    _lastNoted[row.id!] = 0;
-    if (!_changes.isClosed) {
-      _changes.add(
-        DecisionEvent(kind: DecisionEventKind.changed, decision: row),
-      );
-    }
+    _lastNoted[inserted.id!] = 0;
+    final row = await _told(inserted);
     if (_cardOf(row) case final card?) _tellChat(row, card);
     return row;
   }
@@ -593,7 +613,9 @@ final class DecisionService {
         ),
       );
       final linked = await _commitsOf(row);
-      row = await _followMain(row);
+      final followed = await _followMain(row);
+      // Its commits: on its row as it is built, else told on their own.
+      row = followed.state == row.state ? await _told(row) : followed;
       final count = _count(linked.length, 'commit');
       return switch (row.state) {
         DecisionState.built => '${_idOf(row)} · built · $count',
@@ -832,39 +854,111 @@ final class DecisionService {
     return lines.isEmpty ? 'no open decisions' : lines.join('\n');
   }
 
-  /// The ids of the caller's project's decisions that [text] names or that
-  /// hold it, its case aside, the newest first, as `ruddr decision find`
-  /// prints them: on one line, or `none found`. [text] names a decision by
-  /// its code in any topic, as `p1` or `c1`, or by its id, as `shell/p1`;
-  /// it is held by one whose latest version has it in a block.
+  /// The ids of the caller's project's decisions that [text] finds, as
+  /// [search] finds them, the newest first, as `ruddr decision find` prints
+  /// them: on one line, or `none found`.
   ///
   /// Throws [AgentException]: `unauthorized` as [open]; `invalid` for
   /// blank [text].
   Future<String> find(String token, String text) async {
     final caller = await _callerOf(token);
+    final found = await _matching(text, projectId: caller.projectId);
+    if (found.isEmpty) return 'none found';
+    return [for (final match in found) _idOf(_rows[match.decisionId]!)].join(
+      ' · ',
+    );
+  }
+
+  /// The decisions [text] finds, its case aside, in project [projectId],
+  /// or in every project when it is null, the newest opened first, as the
+  /// app's Find shows them (S46; the decisions page's find state). A code
+  /// jumps: [text] that is a code, as `p8`, finds that code's decisions in
+  /// every topic, and an id, as `shell/p8`, its decision, each by its code
+  /// with no line, and nothing else. Any other text finds each decision by
+  /// the first line that holds it, in reading order: its latest version's
+  /// question, its context, each option's title then its text, then the
+  /// notes, answers and replies of its thread, in the order they came.
+  ///
+  /// Throws [AgentException] `invalid` for blank [text].
+  Future<List<DecisionMatch>> search(String text, {int? projectId}) async {
+    await _read.future;
+    return _matching(text, projectId: projectId);
+  }
+
+  /// The decisions [text] finds in project [projectId], or in every
+  /// project when it is null, as [search] finds them.
+  Future<List<DecisionMatch>> _matching(
+    String text, {
+    required int? projectId,
+  }) async {
     final wanted = text.trim().toLowerCase();
     if (wanted.isEmpty) throw _invalid('find needs the text to look for');
-    final found = <String>[];
+    final byCode = _code.hasMatch(wanted) || _id.hasMatch(wanted);
+    final found = <DecisionMatch>[];
     for (final row in _rows.values.toList().reversed) {
-      if (row.projectId != caller.projectId) continue;
-      if (row.code == wanted || _idOf(row) == wanted) {
-        found.add(_idOf(row));
-        continue;
-      }
-      final blocks = await _blocksOf(row, row.latestVersion);
-      if (blocks.any(
-        (block) =>
-            block.text.toLowerCase().contains(wanted) ||
-            (block.title?.toLowerCase().contains(wanted) ?? false),
-      )) {
-        found.add(_idOf(row));
+      if (projectId != null && row.projectId != projectId) continue;
+      if (byCode) {
+        if (row.code == wanted || _idOf(row) == wanted) {
+          found.add(DecisionMatch(decisionId: row.id!, where: MatchedIn.code));
+        }
+      } else if (await _matchIn(row, wanted) case final match?) {
+        found.add(match);
       }
     }
-    return found.isEmpty ? 'none found' : found.join(' · ');
+    return found;
+  }
+
+  /// Where [row] holds [wanted], in lower case, first, as [search] finds
+  /// text that is no code; null for nowhere.
+  Future<DecisionMatch?> _matchIn(Decision row, String wanted) async {
+    DecisionMatch matched(
+      MatchedIn where, {
+      String? option,
+      required String line,
+    }) => DecisionMatch(
+      decisionId: row.id!,
+      where: where,
+      option: option,
+      line: line,
+    );
+    for (final block in await _blocksOf(row, row.latestVersion)) {
+      final line =
+          _lineHolding(block.title, wanted) ?? _lineHolding(block.text, wanted);
+      if (line == null) continue;
+      return switch (block.id) {
+        'q' => matched(MatchedIn.question, line: line),
+        'ctx' => matched(MatchedIn.context, line: line),
+        final option => matched(MatchedIn.option, option: option, line: line),
+      };
+    }
+    for (final entry in await _threadOf(row)) {
+      final where = switch (entry['kind']) {
+        'note' => MatchedIn.note,
+        'answer' => MatchedIn.answer,
+        'reply' => MatchedIn.reply,
+        _ => null,
+      };
+      if (where == null) continue;
+      if (_lineHolding(entry['text'] as String?, wanted) case final line?) {
+        return matched(where, line: line);
+      }
+    }
+    return null;
+  }
+
+  /// The first line of [text] that holds [wanted], in lower case, its case
+  /// aside, with its ends trimmed; null for none.
+  static String? _lineHolding(String? text, String wanted) {
+    for (final line in (text ?? '').split('\n')) {
+      if (line.toLowerCase().contains(wanted)) return line.trim();
+    }
+    return null;
   }
 
   /// Every decision's row, then each change, as `decisions.watch` streams
-  /// them.
+  /// them: each row with what a row of the Decisions view shows of it, as
+  /// its folder has it then (S46), and told again as it opens, as its
+  /// pointer changes, and as commits are linked to it.
   Stream<DecisionEvent> watch() {
     StreamSubscription<DecisionEvent>? changes;
     var cancelled = false;
@@ -1291,17 +1385,78 @@ final class DecisionService {
   Future<Decision> _update(
     Decision row,
     List<Column> Function(DecisionTable t) columns,
-  ) async {
-    final updated = await withSession(
+  ) async => _told(
+    await withSession(
       (session) => Decision.db.updateRow(session, row, columns: columns),
-    );
-    _rows[updated.id!] = updated;
+    ),
+  );
+
+  /// Keeps [row] with what its folder holds now ([_summed]), and tells the
+  /// watchers of it.
+  Future<Decision> _told(Decision row) async {
+    final summed = await _summed(row);
+    _rows[summed.id!] = summed;
     if (!_changes.isClosed) {
       _changes.add(
-        DecisionEvent(kind: DecisionEventKind.changed, decision: updated),
+        DecisionEvent(kind: DecisionEventKind.changed, decision: summed),
       );
     }
-    return updated;
+    await _followMains();
+    return summed;
+  }
+
+  /// [row] with what a row of the Decisions view shows of it (S46), read
+  /// from its folder: its latest version's question, the options it
+  /// recommends, and the title of the one it goes on with; and from its
+  /// thread, the options it was settled on and when, and how many commits
+  /// are linked to it and when it last got some. A row whose latest
+  /// version can't be read, its folder gone from under it, goes without
+  /// them, as a server before S46 sent it.
+  Future<Decision> _summed(Decision row) async {
+    final List<DecisionBlock> blocks;
+    try {
+      blocks = await _blocksOf(row, row.latestVersion);
+    } on FileSystemException catch (error) {
+      _log(
+        'decision ${_idOf(row)}: its latest version can\'t be read: '
+        '${error.message}',
+      );
+      return row;
+    }
+    final titles = {
+      for (final block in blocks.skip(2)) block.id: block.title ?? '',
+    };
+    final thread = await _threadOf(row);
+    final settle = thread
+        .where((entry) => entry['kind'] == 'settle')
+        .lastOrNull;
+    final link = thread.where((entry) => entry['kind'] == 'link').lastOrNull;
+    return row.copyWith(
+      question: blocks.first.text,
+      recommended: [
+        for (final block in blocks.skip(2))
+          if (block.recommended)
+            TitledOption(id: block.id, title: titles[block.id]!),
+      ],
+      goesOnTitle: switch (row.goesOnWith) {
+        final option? => titles[option],
+        null => null,
+      },
+      chosen: [
+        for (final id
+            in (settle?['options'] as List? ?? const []).cast<String>())
+          TitledOption(id: id, title: titles[id] ?? ''),
+      ],
+      commits: _commitsIn(thread).length,
+      settledAt: switch (settle?['at']) {
+        final String at => DateTime.parse(at),
+        _ => null,
+      },
+      linkedAt: switch (link?['at']) {
+        final String at => DateTime.parse(at),
+        _ => null,
+      },
+    );
   }
 
   /// The number [row]'s next version takes: one more than the last its
@@ -1434,9 +1589,14 @@ final class DecisionService {
   }
 
   /// The commits linked to [row], each once, in the order they were.
-  Future<List<String>> _commitsOf(Decision row) async {
+  Future<List<String>> _commitsOf(Decision row) async =>
+      _commitsIn(await _threadOf(row));
+
+  /// The commits [thread]'s links linked, each once, in the order they
+  /// were.
+  static List<String> _commitsIn(List<Map<String, Object?>> thread) {
     final commits = <String>[];
-    for (final entry in await _threadOf(row)) {
+    for (final entry in thread) {
       if (entry['kind'] != 'link') continue;
       for (final commit in (entry['commits'] as List).cast<String>()) {
         if (!commits.contains(commit)) commits.add(commit);
@@ -1510,6 +1670,85 @@ final class DecisionService {
       }
     }
     return row;
+  }
+
+  /// Follows the main of each project one of whose settled decisions has
+  /// commits linked, none on main yet, so it is built as one gets there,
+  /// told to the app with no read of it; and stops following the others'.
+  /// A project's main is followed by a watch on its `refs/heads`, else, as
+  /// in a repository whose refs are in a reftable, read every [mainEvery].
+  /// It is read once as the following starts, too: it may have moved since
+  /// it was last read.
+  Future<void> _followMains() async {
+    try {
+      final waiting = {
+        for (final row in _rows.values)
+          if (row.state == DecisionState.settled && (row.commits ?? 0) > 0)
+            row.projectId,
+      };
+      for (final projectId in _mains.keys.toList()) {
+        if (!waiting.contains(projectId)) {
+          await _mains.remove(projectId)?.stop();
+        }
+      }
+      for (final projectId in waiting) {
+        if (_closed || _mains.containsKey(projectId)) continue;
+        final follow = _mains[projectId] = _MainFollow();
+        final gitDir = await _gitDirOrNull(projectId);
+        if (gitDir == null || _mains[projectId] != follow) continue;
+        void moved() => unawaited(_mainMoved(projectId));
+        void poll() {
+          if (_mains[projectId] == follow) {
+            follow.timer ??= Timer.periodic(mainEvery, (_) => moved());
+          }
+        }
+
+        final heads = Directory('$gitDir/refs/heads');
+        if (await heads.exists() && _mains[projectId] == follow) {
+          follow.watch = heads
+              .watch()
+              .where(_namesMain)
+              .listen(
+                (_) => moved(),
+                onError: (Object error) {
+                  _log('could not watch project $projectId\'s main: $error');
+                  poll();
+                },
+              );
+        } else {
+          poll();
+        }
+        moved();
+      }
+    } on Object catch (error) {
+      _log('could not follow the projects\' mains: $error');
+    }
+  }
+
+  /// Whether [event], in a repository's `refs/heads`, is of its main.
+  static bool _namesMain(FileSystemEvent event) =>
+      _nameOfPath(event.path) == 'main' ||
+      (event is FileSystemMoveEvent &&
+          _nameOfPath(event.destination ?? '') == 'main');
+
+  /// Builds each of project [projectId]'s settled decisions one of whose
+  /// linked commits is on its main now, as its main may have moved: one
+  /// read at a time, and one more for all that came during it.
+  Future<void> _mainMoved(int projectId) async {
+    final follow = _mains[projectId];
+    if (follow == null || follow.queued) return;
+    follow.queued = true;
+    try {
+      await _write(() async {
+        follow.queued = false;
+        if (_closed) return;
+        for (final row in _rows.values.toList()) {
+          if (row.projectId == projectId) await _followMain(row);
+        }
+      });
+    } on Object catch (error) {
+      _log('could not read project $projectId\'s main: $error');
+    }
   }
 
   /// The git directory of project [projectId]'s repository.
@@ -1615,8 +1854,10 @@ final class DecisionService {
     return names..sort();
   }
 
-  static String _nameOf(FileSystemEntity entry) =>
-      entry.path.substring(entry.path.lastIndexOf('/') + 1);
+  static String _nameOf(FileSystemEntity entry) => _nameOfPath(entry.path);
+
+  static String _nameOfPath(String path) =>
+      path.substring(path.lastIndexOf('/') + 1);
 
   static String _idOf(Decision row) => '${row.topic}/${row.code}';
 
@@ -1658,3 +1899,16 @@ final class DecisionService {
 /// Who calls the CLI: its chat, that chat's project, and the folder it
 /// runs in.
 typedef _Caller = ({int chatId, int projectId, String folder});
+
+/// How the decisions follow one project's main: a watch on its ref, or a
+/// timer that reads it, and whether a read waits to run.
+final class _MainFollow {
+  StreamSubscription<FileSystemEvent>? watch;
+  Timer? timer;
+  var queued = false;
+
+  Future<void> stop() async {
+    timer?.cancel();
+    await watch?.cancel();
+  }
+}

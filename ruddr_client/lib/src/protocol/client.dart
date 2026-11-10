@@ -35,6 +35,8 @@ import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
     as _izx306qe;
 import 'package:ruddr_client/src/protocol/decisions/decision_kind.dart'
     as _i5mpaurx;
+import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
+    as _i3skqhub;
 import 'package:ruddr_client/src/protocol/decisions/decision_view_event.dart'
     as _i7bwk0gq;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
@@ -503,7 +505,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       );
 
   /// `ruddr decision find`: the ids of the caller's project's decisions
-  /// whose latest version holds [text].
+  /// that [text] finds, as [search] finds them.
   _ida.Future<String> find(
     String token,
     String text,
@@ -546,7 +548,8 @@ class EndpointDecisions extends _isc.EndpointRef {
     },
   );
 
-  /// Every decision's pointer row, then each change.
+  /// Every decision's pointer row, with what a row of the Decisions view
+  /// shows of it, then each change.
   _ida.Stream<_izx306qe.DecisionEvent> watch() =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_izx306qe.DecisionEvent>,
@@ -578,6 +581,23 @@ class EndpointDecisions extends _isc.EndpointRef {
         },
         {},
       );
+
+  /// The app's Find: the decisions [text] finds, its case aside, in project
+  /// [projectId], or in every project without it, the newest opened first:
+  /// one whose code or id [text] is, by its code; any other by the first
+  /// line that holds it, in its latest version's question, context and
+  /// options, then in its thread's notes, answers and replies.
+  _ida.Future<List<_i3skqhub.DecisionMatch>> search(
+    String text, {
+    int? projectId,
+  }) => caller.callServerEndpoint<List<_i3skqhub.DecisionMatch>>(
+    'decisions',
+    'search',
+    {
+      'text': text,
+      'projectId': projectId,
+    },
+  );
 
   /// The bytes of decision [decisionId]'s capture [name], one of the names
   /// [get] gives.

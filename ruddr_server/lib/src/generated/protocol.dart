@@ -13,6 +13,8 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/agents/agent_session.dart'
     as _ik125d1d;
+import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
+    as _i5ci4m4n;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/projects/project_view.dart'
@@ -62,10 +64,13 @@ import 'decisions/decision_entry_kind.dart' as _i26xl887;
 import 'decisions/decision_event.dart' as _ivrwypui;
 import 'decisions/decision_event_kind.dart' as _ibfjdagy;
 import 'decisions/decision_kind.dart' as _i5b3eafs;
+import 'decisions/decision_match.dart' as _ilqih05k;
 import 'decisions/decision_state.dart' as _i5pq6poa;
 import 'decisions/decision_version.dart' as _iirggyxv;
 import 'decisions/decision_view_event.dart' as _i3fmutsc;
 import 'decisions/decision_view_event_kind.dart' as _iouhbuty;
+import 'decisions/matched_in.dart' as _iraho4mw;
+import 'decisions/titled_option.dart' as _iwvx0u37;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_view.dart' as _ihroa95k;
 import 'projects/project.dart' as _il77500d;
@@ -128,10 +133,13 @@ export 'decisions/decision_entry_kind.dart';
 export 'decisions/decision_event.dart';
 export 'decisions/decision_event_kind.dart';
 export 'decisions/decision_kind.dart';
+export 'decisions/decision_match.dart';
 export 'decisions/decision_state.dart';
 export 'decisions/decision_version.dart';
 export 'decisions/decision_view_event.dart';
 export 'decisions/decision_view_event_kind.dart';
+export 'decisions/matched_in.dart';
+export 'decisions/titled_option.dart';
 export 'projects/note.dart';
 export 'projects/note_view.dart';
 export 'projects/project.dart';
@@ -208,10 +216,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivrwypui.DecisionEvent>,
           _is.getType<_ibfjdagy.DecisionEventKind>,
           _is.getType<_i5b3eafs.DecisionKind>,
+          _is.getType<_ilqih05k.DecisionMatch>,
           _is.getType<_i5pq6poa.DecisionState>,
           _is.getType<_iirggyxv.DecisionVersion>,
           _is.getType<_i3fmutsc.DecisionViewEvent>,
           _is.getType<_iouhbuty.DecisionViewEventKind>,
+          _is.getType<_iraho4mw.MatchedIn>,
+          _is.getType<_iwvx0u37.TitledOption>,
           _is.getType<_iiahb00e.Note>,
           _is.getType<_ihroa95k.NoteView>,
           _is.getType<_il77500d.Project>,
@@ -274,10 +285,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivrwypui.DecisionEvent?>,
           _is.getType<_ibfjdagy.DecisionEventKind?>,
           _is.getType<_i5b3eafs.DecisionKind?>,
+          _is.getType<_ilqih05k.DecisionMatch?>,
           _is.getType<_i5pq6poa.DecisionState?>,
           _is.getType<_iirggyxv.DecisionVersion?>,
           _is.getType<_i3fmutsc.DecisionViewEvent?>,
           _is.getType<_iouhbuty.DecisionViewEventKind?>,
+          _is.getType<_iraho4mw.MatchedIn?>,
+          _is.getType<_iwvx0u37.TitledOption?>,
           _is.getType<_iiahb00e.Note?>,
           _is.getType<_ihroa95k.NoteView?>,
           _is.getType<_il77500d.Project?>,
@@ -314,6 +328,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_id8excqf.ChatListRow>?>,
           _is.getType<List<_i6x84fa7.TeamMember>>,
           _is.getType<List<_i6x84fa7.TeamMember>?>,
+          _is.getType<List<_iwvx0u37.TitledOption>>,
+          _is.getType<List<_iwvx0u37.TitledOption>?>,
           _is.getType<List<_ismbzuvx.Decision>>,
           _is.getType<List<_ismbzuvx.Decision>?>,
           _is.getType<List<_idadqy53.DecisionBlock>>,
@@ -330,6 +346,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ifyec8zy.StateBlockView>?>,
           _is.getType<List<_ik125d1d.AgentSession>>,
           _is.getType<List<String>>,
+          _is.getType<List<_i5ci4m4n.DecisionMatch>>,
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
           _is.getType<List<_inchexlm.AgentRole>>,
@@ -378,10 +395,13 @@ class Protocol extends _is.DatabaseSerializationManager
           'DecisionEvent',
           'DecisionEventKind',
           'DecisionKind',
+          'DecisionMatch',
           'DecisionState',
           'DecisionVersion',
           'DecisionViewEvent',
           'DecisionViewEventKind',
+          'MatchedIn',
+          'TitledOption',
           'Note',
           'NoteView',
           'Project',
@@ -1486,6 +1506,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i5b3eafs.DecisionKind) {
       return _i5b3eafs.DecisionKind.fromJson(data) as T;
     }
+    if (t == _ilqih05k.DecisionMatch) {
+      return _ilqih05k.DecisionMatch.fromJson(data) as T;
+    }
     if (t == _i5pq6poa.DecisionState) {
       return _i5pq6poa.DecisionState.fromJson(data) as T;
     }
@@ -1497,6 +1520,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _iouhbuty.DecisionViewEventKind) {
       return _iouhbuty.DecisionViewEventKind.fromJson(data) as T;
+    }
+    if (t == _iraho4mw.MatchedIn) {
+      return _iraho4mw.MatchedIn.fromJson(data) as T;
+    }
+    if (t == _iwvx0u37.TitledOption) {
+      return _iwvx0u37.TitledOption.fromJson(data) as T;
     }
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
@@ -1703,6 +1732,10 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i5b3eafs.DecisionKind?>()) {
       return (data != null ? _i5b3eafs.DecisionKind.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_ilqih05k.DecisionMatch?>()) {
+      return (data != null ? _ilqih05k.DecisionMatch.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i5pq6poa.DecisionState?>()) {
       return (data != null ? _i5pq6poa.DecisionState.fromJson(data) : null)
           as T;
@@ -1720,6 +1753,12 @@ class Protocol extends _is.DatabaseSerializationManager
               ? _iouhbuty.DecisionViewEventKind.fromJson(data)
               : null)
           as T;
+    }
+    if (t == _is.getType<_iraho4mw.MatchedIn?>()) {
+      return (data != null ? _iraho4mw.MatchedIn.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iwvx0u37.TitledOption?>()) {
+      return (data != null ? _iwvx0u37.TitledOption.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iiahb00e.Note?>()) {
       return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
@@ -1887,6 +1926,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_iwvx0u37.TitledOption>) {
+      return (data as List)
+              .map((e) => deserialize<_iwvx0u37.TitledOption>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_iwvx0u37.TitledOption>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iwvx0u37.TitledOption>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ismbzuvx.Decision>) {
       return (data as List)
               .map((e) => deserialize<_ismbzuvx.Decision>(e))
@@ -1990,6 +2043,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
+    if (t == List<_i5ci4m4n.DecisionMatch>) {
+      return (data as List)
+              .map((e) => deserialize<_i5ci4m4n.DecisionMatch>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i0g739lz.NoteView>) {
       return (data as List)
               .map((e) => deserialize<_i0g739lz.NoteView>(e))
@@ -2075,10 +2134,13 @@ class Protocol extends _is.DatabaseSerializationManager
       _ivrwypui.DecisionEvent => 'DecisionEvent',
       _ibfjdagy.DecisionEventKind => 'DecisionEventKind',
       _i5b3eafs.DecisionKind => 'DecisionKind',
+      _ilqih05k.DecisionMatch => 'DecisionMatch',
       _i5pq6poa.DecisionState => 'DecisionState',
       _iirggyxv.DecisionVersion => 'DecisionVersion',
       _i3fmutsc.DecisionViewEvent => 'DecisionViewEvent',
       _iouhbuty.DecisionViewEventKind => 'DecisionViewEventKind',
+      _iraho4mw.MatchedIn => 'MatchedIn',
+      _iwvx0u37.TitledOption => 'TitledOption',
       _iiahb00e.Note => 'Note',
       _ihroa95k.NoteView => 'NoteView',
       _il77500d.Project => 'Project',
@@ -2195,6 +2257,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'DecisionEventKind';
       case _i5b3eafs.DecisionKind():
         return 'DecisionKind';
+      case _ilqih05k.DecisionMatch():
+        return 'DecisionMatch';
       case _i5pq6poa.DecisionState():
         return 'DecisionState';
       case _iirggyxv.DecisionVersion():
@@ -2203,6 +2267,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'DecisionViewEvent';
       case _iouhbuty.DecisionViewEventKind():
         return 'DecisionViewEventKind';
+      case _iraho4mw.MatchedIn():
+        return 'MatchedIn';
+      case _iwvx0u37.TitledOption():
+        return 'TitledOption';
       case _iiahb00e.Note():
         return 'Note';
       case _ihroa95k.NoteView():
@@ -2381,6 +2449,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'DecisionKind') {
       return deserialize<_i5b3eafs.DecisionKind>(data['data']);
     }
+    if (dataClassName == 'DecisionMatch') {
+      return deserialize<_ilqih05k.DecisionMatch>(data['data']);
+    }
     if (dataClassName == 'DecisionState') {
       return deserialize<_i5pq6poa.DecisionState>(data['data']);
     }
@@ -2392,6 +2463,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'DecisionViewEventKind') {
       return deserialize<_iouhbuty.DecisionViewEventKind>(data['data']);
+    }
+    if (dataClassName == 'MatchedIn') {
+      return deserialize<_iraho4mw.MatchedIn>(data['data']);
+    }
+    if (dataClassName == 'TitledOption') {
+      return deserialize<_iwvx0u37.TitledOption>(data['data']);
     }
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);

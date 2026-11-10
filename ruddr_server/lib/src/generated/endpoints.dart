@@ -920,6 +920,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['markdown'],
                   ),
         ),
+        'search': _is.MethodConnector(
+          name: 'search',
+          params: {
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['decisions'] as _inug42qn.DecisionsEndpoint)
+                  .search(
+                    session,
+                    params['text'],
+                    projectId: params['projectId'],
+                  ),
+        ),
         'capture': _is.MethodConnector(
           name: 'capture',
           params: {

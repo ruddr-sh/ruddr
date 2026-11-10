@@ -1,0 +1,12 @@
+### A decision a find found (S46; the decisions page's find state): where
+### it matched first, and the line it matched on.
+class: DecisionMatch
+fields:
+  ### The decision's row (Decision.id).
+  decisionId: int
+  where: MatchedIn
+  ### The option it matched in, by its id, where it matched in an option.
+  option: String?
+  ### The line it matched on, as written, its ends trimmed; none for its
+  ### code.
+  line: String?

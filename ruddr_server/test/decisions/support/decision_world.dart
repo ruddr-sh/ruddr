@@ -26,12 +26,14 @@ final class DecisionWorld {
     this._now,
     this._hold,
     this._typesNotes,
+    this._mainEvery,
   );
 
   /// Starts the services; the decisions write their rows through
   /// [decisionSessions] when given, as a test that stops the server
-  /// mid-write does, read the time from [now], and hold a watch's call
-  /// for [hold] when given, else as the server does. With [typesNotes],
+  /// mid-write does, read the time from [now], hold a watch's call for
+  /// [hold] and read a main they can't watch every [mainEvery] when given,
+  /// else as the server does. With [typesNotes],
   /// they type your notes into the agents no watch of whose waits, as the
   /// server does; else each waits for a watch.
   static Future<DecisionWorld> start(
@@ -40,6 +42,7 @@ final class DecisionWorld {
     DateTime Function()? now,
     Duration? hold,
     bool typesNotes = false,
+    Duration? mainEvery,
   }) async {
     late final DecisionWorld world;
     final chats = await ChatWorld.start(
@@ -62,6 +65,7 @@ final class DecisionWorld {
       now,
       hold,
       typesNotes,
+      mainEvery,
     );
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
@@ -84,6 +88,7 @@ final class DecisionWorld {
   final DateTime Function()? _now;
   final Duration? _hold;
   final bool _typesNotes;
+  final Duration? _mainEvery;
 
   /// The chats' streams, as `run` wires them, with the decisions now.
   ChatStreams get streams => ChatStreams(
@@ -100,6 +105,7 @@ final class DecisionWorld {
       agents: _typesNotes ? chats.agents : null,
       environment: scratchGit,
       hold: _hold,
+      mainEvery: _mainEvery,
       now: _now,
       log: logLines.add,
     );

@@ -38,6 +38,8 @@ import 'package:ruddr_server/src/generated/decisions/decision_event.dart'
     as _idp4q7fc;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
+import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
+    as _i5ci4m4n;
 import 'package:ruddr_server/src/generated/decisions/decision_view_event.dart'
     as _iab9k7nl;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -1481,6 +1483,41 @@ class _DecisionsEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<List<_i5ci4m4n.DecisionMatch>> search(
+    _ist.TestSessionBuilder sessionBuilder,
+    String text, {
+    int? projectId,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'decisions',
+            method: 'search',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'decisions',
+          methodName: 'search',
+          parameters: _ist.testObjectToJson({
+            'text': text,
+            'projectId': projectId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i5ci4m4n.DecisionMatch>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
   }
 
   _ida.Future<_idt.ByteData> capture(

@@ -1,0 +1,8 @@
+### An option as a decision's row names it (S46): its letter or number and
+### its title.
+class: TitledOption
+fields:
+  ### Its letter, as `A`, or with several choices its number, as `1`.
+  id: String
+  ### Its title, its heading after the letter or number.
+  title: String

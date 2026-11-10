@@ -86,8 +86,9 @@ Usage:
       Lists your project's open decisions, one line each: id, state and
       question.
   $cliName decision find <text>
-      Prints the ids of your project's decisions whose latest version
-      holds the text, the newest first.
+      Prints the ids of your project's decisions that hold the text, the
+      newest first: in its question, context or options, or in its thread;
+      a code, as p8, gives every topic's.
   $cliName decision patch <id> <block> <<'MD'
       Replaces one block of the decision whole with the Markdown you pipe
       in, in a new version: q, its `# ` line; ctx, its context; or an

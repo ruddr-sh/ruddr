@@ -94,7 +94,7 @@ class DecisionsEndpoint extends Endpoint {
       RuddrServices.decisions.listOpen(token);
 
   /// `ruddr decision find`: the ids of the caller's project's decisions
-  /// whose latest version holds [text].
+  /// that [text] finds, as [search] finds them.
   Future<String> find(Session session, String token, String text) =>
       RuddrServices.decisions.find(token, text);
 
@@ -116,7 +116,8 @@ class DecisionsEndpoint extends Endpoint {
     String markdown,
   ) => RuddrServices.decisions.reply(token, id, note, markdown);
 
-  /// Every decision's pointer row, then each change.
+  /// Every decision's pointer row, with what a row of the Decisions view
+  /// shows of it, then each change.
   Stream<DecisionEvent> watch(Session session) =>
       RuddrServices.decisions.watch();
 
@@ -129,6 +130,17 @@ class DecisionsEndpoint extends Endpoint {
     int decisionId,
     int? version,
   ) => RuddrServices.decisions.get(decisionId, version: version);
+
+  /// The app's Find: the decisions [text] finds, its case aside, in project
+  /// [projectId], or in every project without it, the newest opened first:
+  /// one whose code or id [text] is, by its code; any other by the first
+  /// line that holds it, in its latest version's question, context and
+  /// options, then in its thread's notes, answers and replies.
+  Future<List<DecisionMatch>> search(
+    Session session,
+    String text, {
+    int? projectId,
+  }) => RuddrServices.decisions.search(text, projectId: projectId);
 
   /// The bytes of decision [decisionId]'s capture [name], one of the names
   /// [get] gives.

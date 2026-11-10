@@ -41,6 +41,27 @@ fields:
   ### a version), on every device: 0 for none. It never moves back; what a
   ### patch after it changed is marked as new (decisions.md, A37).
   seenVersion: int, default=0
+  # What a row of the Decisions view shows of it (S46), read from its
+  # folder each time the row is sent, never kept in its table: null from a
+  # server that didn't send them.
+  ### Its question: its latest version's `#` line.
+  question: String?, !persist
+  ### The options its latest version recommends, `{rec}`, in its order:
+  ### with several choices, more than one can be.
+  recommended: List<TitledOption>?, !persist
+  ### Not blocking: the title of the option it goes on with, [goesOnWith].
+  goesOnTitle: String?, !persist
+  ### Settled or built: the options it was settled on, in the settle's
+  ### order; none while it is open, for a check's Done, or for several
+  ### choices answered with none.
+  chosen: List<TitledOption>?, !persist
+  ### How many commits are linked to it, each once.
+  commits: int?, !persist
+  ### When its agent settled it, in UTC; null while it is open.
+  settledAt: DateTime?, !persist
+  ### When its agent last linked commits to it, in UTC; null while none
+  ### are.
+  linkedAt: DateTime?, !persist
 indexes:
   decision_code_idx:
     fields: projectId, topic, code
