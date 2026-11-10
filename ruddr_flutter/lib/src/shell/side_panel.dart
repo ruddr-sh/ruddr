@@ -18,6 +18,7 @@ import '../widgets/least_height.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'chat_area.dart';
+import 'decision_history.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'rail.dart';
@@ -72,16 +73,19 @@ class WindowBody extends HookConsumerWidget {
     final frame = ref.watch(windowFrameProvider);
     final motion = Motion.of(context);
     final shows = panel.decision;
-    // The decision it shows as it slides out: the last one it showed.
-    final last = useRef(shows);
-    if (shows != null) last.value = shows;
+    // What it shows, kept whole as it slides out once closed: the last of
+    // it that showed, its decision, page, version, layout and thread, and
+    // what you had seen of it, so that nothing of it changes on its way.
+    final last = useRef(panel);
+    if (shows != null) last.value = panel;
+    final shown = last.value;
     final opening = useAnimationController(
       duration: motion.long,
       initialValue: shows == null ? 0 : 1,
     );
     final expanding = useAnimationController(
       duration: motion.long,
-      initialValue: panel.expanded ? 1 : 0,
+      initialValue: shown.expanded ? 1 : 0,
     );
     opening.duration = motion.long;
     expanding.duration = motion.long;
@@ -89,10 +93,21 @@ class WindowBody extends HookConsumerWidget {
       shows == null ? opening.reverse() : opening.forward();
       return null;
     }, [shows == null]);
+    // Closed, it keeps its layout as it slides out.
     useEffect(() {
-      panel.expanded ? expanding.forward() : expanding.reverse();
+      if (shows == null) return null;
+      shown.expanded ? expanding.forward() : expanding.reverse();
       return null;
-    }, [panel.expanded]);
+    }, [shown.expanded, shows == null]);
+    // Once it is out, it is docked again for the next one it shows.
+    useEffect(() {
+      void out(AnimationStatus status) {
+        if (status.isDismissed) expanding.value = 0;
+      }
+
+      opening.addStatusListener(out);
+      return () => opening.removeStatusListener(out);
+    }, [opening, expanding]);
     final open = _useCurved(opening);
     final expanded = _useCurved(expanding);
     final opened = _useStatus(opening);
@@ -102,8 +117,7 @@ class WindowBody extends HookConsumerWidget {
         MediaQuery.sizeOf(context).width -
         MediaQuery.paddingOf(context).horizontal;
     final beside = room * Zoom.factorOf(context) >= besideFrom;
-    final decision = last.value;
-    final panelShows = decision != null && !opened.isDismissed;
+    final panelShows = shown.decision != null && !opened.isDismissed;
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final overhang = useValueNotifier(0.0);
     // Reopen opens in before the window's buttons once another build is
@@ -156,8 +170,8 @@ class WindowBody extends HookConsumerWidget {
             LayoutId(
               id: _Part.panel,
               child: SidePanelView(
-                decision: decision,
-                expanded: panel.expanded,
+                shown: shown,
+                leaving: shows == null,
                 edge: !whole,
               ),
             ),
@@ -282,7 +296,9 @@ class _BodyLayout extends MultiChildLayoutDelegate {
             math.max(0, chat),
             size.height,
           );
-    final at = Rect.lerp(docked, Offset.zero & size, expanded.value)!;
+    // Over the whole window, it slides in and out whole.
+    final whole = Offset(size.width * (1 - open.value), 0) & size;
+    final at = Rect.lerp(docked, whole, expanded.value)!;
     // Only what the panel's head draws hears it, as it paints.
     overhang.value = math.max(0, at.right - size.width);
     layoutChild(_Part.panel, BoxConstraints.tight(at.size));
@@ -320,24 +336,33 @@ class _Covered extends StatelessWidget {
 }
 
 /// The side panel (app.css's `.side`): its head, with its tabs, where what
-/// it shows comes from, Expand or Collapse, and ✕, over a decision. On the
-/// surface, set off by a line on its left while it is docked. Another
-/// decision, or the other layout, cross-fades in (motion.md, *Side panel*).
+/// it shows comes from, Expand or Collapse, and ✕, over a decision, its
+/// history, or one of its versions. On the surface, set off by a line on
+/// its left while it is docked. Another decision, the other layout, the
+/// history, a version and back each cross-fade in (motion.md, *Side panel*;
+/// decisions-app.md, A38's answer 9).
 /// While it shows a decision, a reply you hadn't seen there is seen, as it
 /// comes too, and so is each version it shows you newer than the newest you
-/// had seen (decisions-app.md, A37's answers).
+/// had seen (decisions-app.md, A37's answers): not while its history or an
+/// older version shows in its place, which leave what a patch changed
+/// marked for when the decision shows again, nor as it slides out once
+/// closed, showing what it showed.
 class SidePanelView extends HookConsumerWidget {
   const SidePanelView({
     super.key,
-    required this.decision,
-    required this.expanded,
+    required this.shown,
+    this.leaving = false,
     this.edge = true,
   });
 
-  final DecisionId decision;
+  /// What it shows, whole: its decision, which it has, what of it shows,
+  /// whether it has the whole window, with the options side by side, and
+  /// its thread's column there, and the newest version you had seen as it
+  /// opened.
+  final SidePanel shown;
 
-  /// Whether it has the whole window, with the options side by side.
-  final bool expanded;
+  /// Whether it is sliding out, closed, as it was.
+  final bool leaving;
 
   /// Whether the line on its left shows: not once it has the whole window.
   final bool edge;
@@ -346,6 +371,8 @@ class SidePanelView extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
+    final decision = shown.decision!;
+    final SidePanel(:expanded, :page, :version) = shown;
     final (unseen, seenVersion) = ref.watch(
       decisionsProvider.select((decisions) {
         final row = decisions.value
@@ -354,20 +381,23 @@ class SidePanelView extends HookConsumerWidget {
         return (row?.replyUnseen ?? false, row?.seenVersion);
       }),
     );
-    final shown = ref.watch(
+    final latest = ref.watch(
       decisionViewProvider(decision).select((view) => view.value?.version),
     );
     // The version it shows, once it is newer than the newest you had seen.
-    final newer = switch ((shown, seenVersion)) {
-      (final shown?, final seen?) when shown > seen => shown,
+    final newer = switch ((latest, seenVersion)) {
+      (final latest?, final seen?) when latest > seen => latest,
       _ => null,
     };
+    // Only the decision itself shows its replies and its latest version,
+    // and nothing is seen on its way out.
+    final showing = !leaving && page == PanelPage.decision;
     useEffect(() {
-      if (unseen || newer != null) {
+      if (showing && (unseen || newer != null)) {
         unawaited(_see(ref, decision, version: newer));
       }
       return null;
-    }, [decision, unseen, newer]);
+    }, [decision, showing, unseen, newer]);
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
@@ -391,11 +421,21 @@ class SidePanelView extends HookConsumerWidget {
                   fit: StackFit.expand,
                   children: [...previous, ?current],
                 ),
-                child: DecisionPane(
-                  key: ValueKey((decision, expanded)),
-                  id: decision,
-                  expanded: expanded,
-                ),
+                child: switch (page) {
+                  PanelPage.history => DecisionHistory(
+                    key: ValueKey((decision, expanded, page)),
+                    id: decision,
+                    expanded: expanded,
+                  ),
+                  PanelPage.decision || PanelPage.version => DecisionPane(
+                    key: ValueKey((decision, expanded, page, version)),
+                    id: decision,
+                    expanded: expanded,
+                    version: page == PanelPage.version ? version : null,
+                    threadOpen: shown.thread,
+                    seenAtOpen: shown.seenAtOpen,
+                  ),
+                },
               ),
             ),
           ],

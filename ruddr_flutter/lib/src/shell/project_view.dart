@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/decision.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -24,13 +25,15 @@ import 'input_while_shown.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
 import 'open_chat.dart';
+import 'project_decisions.dart';
 import 'rail_state.dart';
 import 'team.dart';
 import 'time.dart';
 import 'window_bar.dart';
 
-// A project's views in the chat area (the shell page, project and notes):
-// its Overview, the tree of its chats, and its Notes.
+// A project's views in the chat area (the shell page, project and notes;
+// the decisions page, view): its Overview, the tree of its chats, its
+// Decisions, and its Notes.
 
 /// [folder] as the page writes a folder: your home as ~.
 String homeShortened(String folder) =>
@@ -48,9 +51,9 @@ String overviewSummary({
   homeShortened(folder),
 ].join(' · ');
 
-/// One of [project]'s views, [page], with its header: its Overview or its
-/// Notes. It takes the keyboard, clicks and taps only while the chat area
-/// shows it.
+/// One of [project]'s views, [page], with its header: its Overview, its
+/// Decisions or its Notes. It takes the keyboard, clicks and taps only while
+/// the chat area shows it.
 class ProjectPageView extends ConsumerWidget {
   const ProjectPageView({super.key, required this.project, required this.page});
 
@@ -91,6 +94,9 @@ class ProjectPageView extends ConsumerWidget {
                         ProjectPage.overview => _OverviewHeader(
                           project: project,
                         ),
+                        ProjectPage.decisions => _DecisionsHeader(
+                          project: project,
+                        ),
                         ProjectPage.notes => _Heading(
                           title: 'Notes',
                           detail: project.name,
@@ -104,6 +110,7 @@ class ProjectPageView extends ConsumerWidget {
             Expanded(
               child: switch (page) {
                 ProjectPage.overview => ProjectOverview(project: project),
+                ProjectPage.decisions => ProjectDecisions(project: project),
                 ProjectPage.notes => ProjectNotes(project: project),
               },
             ),
@@ -148,6 +155,36 @@ class _Heading extends StatelessWidget {
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// The Decisions view's header (the decisions page's view state): Decisions,
+/// and muted after it the project with how many of its decisions are open,
+/// settled and built, and Find at its right.
+class _DecisionsHeader extends ConsumerWidget {
+  const _DecisionsHeader({required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final summary = ref.watch(
+      decisionsProvider.select(
+        (decisions) => decisionsSummary(project.name, [
+          for (final decision in decisions.value ?? const <Decision>[])
+            if (decision.project == project.id) decision,
+        ]),
+      ),
+    );
+    return Row(
+      children: [
+        Expanded(
+          child: _Heading(title: 'Decisions', detail: summary),
+        ),
+        const SizedBox(width: 10),
+        DecisionsFind(project: project),
       ],
     );
   }

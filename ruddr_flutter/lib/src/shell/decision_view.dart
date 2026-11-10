@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart' show Theme;
+import 'package:flutter/material.dart' show Theme, Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -17,6 +17,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
+import 'copy_button.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'decision_thread.dart';
@@ -34,12 +35,36 @@ import 'time.dart';
 /// side, a column each, the bar above them, and its thread as a column on
 /// its right that its header's Thread opens (the expanded state). Its
 /// captures are read as it opens, so that the bar switches them all at once.
+/// Its header's History shows its history in its place, and Copy copies its
+/// id. With a [version], it is that older version, which Show opens from the
+/// history, read-only (the history state, How it behaves 3): its words as
+/// they were, nothing to pick, no captures, thread or field, and Back to the
+/// history in its header. The panel gives it what it shows of the decision
+/// whole, so that it stays as it was as the panel slides out.
 class DecisionPane extends HookConsumerWidget {
-  const DecisionPane({super.key, required this.id, this.expanded = false});
+  const DecisionPane({
+    super.key,
+    required this.id,
+    this.expanded = false,
+    this.version,
+    this.threadOpen = false,
+    this.seenAtOpen,
+  });
 
   final DecisionId id;
 
   final bool expanded;
+
+  /// The older version it shows, read-only; null for the decision as it is.
+  final int? version;
+
+  /// Whether, [expanded], its thread's column is open.
+  final bool threadOpen;
+
+  /// The newest version of it you had seen as the panel opened it, as the
+  /// panel keeps it: what a patch after it changed stays marked. Null while
+  /// the window didn't know.
+  final int? seenAtOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,7 +75,16 @@ class DecisionPane extends HookConsumerWidget {
             decisions.value?.where((each) => each.id == id).firstOrNull,
       ),
     );
-    final view = ref.watch(decisionViewProvider(id)).value;
+    final version = this.version;
+    final seenAtOpen = this.seenAtOpen;
+    final readOnly = version != null;
+    final view = ref
+        .watch(
+          readOnly
+              ? decisionVersionProvider((id, version))
+              : decisionViewProvider(id),
+        )
+        .value;
     if (decision == null || view == null) {
       return ColoredBox(color: palette.page);
     }
@@ -61,7 +95,11 @@ class DecisionPane extends HookConsumerWidget {
         return chat == null ? '' : listedChatOf(chat, all).name;
       }),
     );
-    final captures = [for (final name in view.captures) ?Capture.of(name)];
+    // An older version shows no captures: a capture replaces its name, so
+    // the decision's are today's (decisions-app.md, A38's answers).
+    final captures = readOnly
+        ? const <Capture>[]
+        : [for (final name in view.captures) ?Capture.of(name)];
     // Every capture, read as the panel opens, and again as the view says
     // they changed.
     final read = {
@@ -92,25 +130,22 @@ class DecisionPane extends HookConsumerWidget {
       decisionFieldProvider(id).select((field) => field.picked),
     );
     // Its options take a pick while it is open, and a check has none.
-    final picks = decision.open && decision.kind != DecisionKind.check;
+    final picks =
+        !readOnly && decision.open && decision.kind != DecisionKind.check;
     // The version each block's newest patch made, once the blocks shown are
     // that version's: the server tells of a patch in the thread before the
     // version it made comes, read again (decisions.get). And the blocks a
     // patch changed since the newest version you had seen as it opened.
     final patched = {
-      for (final entry in view.thread)
-        if (entry case DecisionEntry(
-          kind: DecisionEntryKind.patch,
-          :final block?,
-          :final version?,
-        ) when version <= view.version)
-          block: version,
+      if (!readOnly)
+        for (final entry in view.thread)
+          if (entry case DecisionEntry(
+            kind: DecisionEntryKind.patch,
+            :final block?,
+            :final version?,
+          ) when version <= view.version)
+            block: version,
     };
-    final seenAtOpen = ref.watch(
-      sidePanelProvider.select(
-        (panel) => panel.decision == id ? panel.seenAtOpen : null,
-      ),
-    );
     final look = _Look(
       decision: decision,
       view: view,
@@ -132,13 +167,14 @@ class DecisionPane extends HookConsumerWidget {
           for (final MapEntry(key: block, value: version) in patched.entries)
             if (version > seenAtOpen) block,
       },
+      readOnly: readOnly,
     );
     final sides = expanded ? 28.0 : 16.0;
-    final band = _Band.of(look);
+    final band = readOnly ? null : _Band.of(look);
     // The field goes as the decision settles: a settled one takes no answer
     // (the decisions page's settled state).
     final foot = Fold(
-      child: decision.open
+      child: !readOnly && decision.open
           ? DecisionFoot(
               decision: decision,
               view: view,
@@ -154,28 +190,38 @@ class DecisionPane extends HookConsumerWidget {
       write: decision.open,
       ruled: !expanded,
     );
-    final threadShown = ref.watch(
-      sidePanelProvider.select((panel) => panel.thread),
-    );
     return ColoredBox(
       color: palette.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DecisionHeader(
-            decision: decision,
-            expanded: expanded,
-            thread: expanded
-                ? Button(
+          if (readOnly)
+            DecisionHeader(
+              decision: decision,
+              expanded: expanded,
+              back: const BackButtonGhost(label: 'Back to the history'),
+              version: version,
+              stands: false,
+            )
+          else
+            DecisionHeader(
+              decision: decision,
+              expanded: expanded,
+              actions: [
+                if (expanded)
+                  Button(
                     label: 'Thread · ${view.talk}',
                     look: ButtonLook.ghost,
                     small: true,
                     onPressed: ref
                         .read(sidePanelProvider.notifier)
                         .toggleThread,
-                  )
-                : null,
-          ),
+                  ),
+                const HistoryButton(),
+                // The page's expanded header has no More.
+                if (!expanded) CopyIdButton(decision: decision),
+              ],
+            ),
           Expanded(
             child: expanded
                 ? LayoutBuilder(
@@ -206,7 +252,7 @@ class DecisionPane extends HookConsumerWidget {
                         // as the columns narrow, and back out (motion.md).
                         Fold(
                           axis: Axis.horizontal,
-                          child: threadShown
+                          child: threadOpen && !readOnly
                               ? _ThreadColumn(
                                   room: room.maxWidth,
                                   child: thread,
@@ -238,7 +284,7 @@ class DecisionPane extends HookConsumerWidget {
                                   key: const ValueKey('question'),
                                   child: _PatchFlash(
                                     patched: look.patched['q'],
-                                    child: _Question(view.question),
+                                    child: DecisionQuestion(view.question),
                                   ),
                                 ),
                                 if (view.context.isNotEmpty)
@@ -272,15 +318,16 @@ class DecisionPane extends HookConsumerWidget {
                                         _Option(look: look, option: option),
                                     ],
                                   ),
-                                if (_settled(decision))
+                                if (!readOnly && _settled(decision))
                                   KeyedSubtree(
                                     key: const ValueKey('commits'),
                                     child: _Commits(view.commits),
                                   ),
-                                KeyedSubtree(
-                                  key: const ValueKey('thread'),
-                                  child: thread,
-                                ),
+                                if (!readOnly)
+                                  KeyedSubtree(
+                                    key: const ValueKey('thread'),
+                                    child: thread,
+                                  ),
                               ],
                             ),
                           ),
@@ -411,7 +458,7 @@ class _Sides extends StatelessWidget {
                 alignment: AlignmentDirectional.topStart,
                 child: _PatchFlash(
                   patched: look.patched['q'],
-                  child: _Question(view.question),
+                  child: DecisionQuestion(view.question),
                 ),
               ),
               if (view.context.isNotEmpty)
@@ -451,7 +498,7 @@ class _Sides extends StatelessWidget {
           ),
         // The commits open in as the decision settles.
         Fold(
-          child: _settled(decision)
+          child: !look.readOnly && _settled(decision)
               ? Padding(
                   padding: EdgeInsets.fromLTRB(sides, 0, sides, 18),
                   child: _Commits(view.commits),
@@ -483,10 +530,15 @@ class _Look {
     this.onPick,
     this.patched = const {},
     this.changed = const {},
+    this.readOnly = false,
   });
 
   final Decision decision;
   final DecisionView view;
+
+  /// Whether it is an older version, which Show opens read-only: its words
+  /// alone, nothing picked, chosen or counted.
+  final bool readOnly;
 
   /// The version each patched block's newest patch made, by the block's id:
   /// a newer one flashes the block.
@@ -529,22 +581,40 @@ class _Look {
       false;
 }
 
-/// The decision's header (the decisions page's `.dec-h`): its code, its
-/// topic and its version, then where it stands, as a pill, and, expanded,
-/// Thread, with how much talk it holds, which opens its column.
+/// The decision's header (the decisions page's `.dec-h`): [back] first,
+/// when given; its code, its topic, or [title] in its place, and its
+/// version, or [version]; then where it stands, as a pill, unless it
+/// [stands] not; and its [actions], such as Thread, expanded, which opens
+/// its thread's column, History and Copy.
 class DecisionHeader extends StatelessWidget {
   const DecisionHeader({
     super.key,
     required this.decision,
     required this.expanded,
-    this.thread,
+    this.back,
+    this.title,
+    this.version,
+    this.stands = true,
+    this.actions = const [],
   });
 
   final Decision decision;
   final bool expanded;
 
-  /// What opens the thread's column, after the pill.
-  final Widget? thread;
+  /// What goes back to where it came from, before its code.
+  final Widget? back;
+
+  /// What it shows in place of its topic, as History.
+  final String? title;
+
+  /// The version it shows, in place of its latest.
+  final int? version;
+
+  /// Whether its pill shows where it stands.
+  final bool stands;
+
+  /// What follows its pill.
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -571,10 +641,14 @@ class DecisionHeader extends StatelessWidget {
       ),
       Decision(state: DecisionState.built) => ('Built', DecisionStands.done),
     };
+    // Back stands in the room before the code, as the page's `.dec-h`
+    // draws it.
+    final back = this.back;
+    final start = expanded ? 26.0 : 16.0;
     return Container(
       height: 40,
       padding: EdgeInsets.only(
-        left: expanded ? 26 : 16,
+        left: back == null ? start : start - 6,
         right: expanded ? 28 : 16,
       ),
       decoration: BoxDecoration(
@@ -590,6 +664,7 @@ class DecisionHeader extends StatelessWidget {
             child: Row(
               spacing: 8,
               children: [
+                ?back,
                 Text(
                   decision.codeLabel,
                   style: TextStyle(
@@ -602,7 +677,7 @@ class DecisionHeader extends StatelessWidget {
                 ),
                 Flexible(
                   child: Text(
-                    decision.topicLabel,
+                    title ?? decision.topicLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -612,7 +687,7 @@ class DecisionHeader extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'v${decision.latestVersion}',
+                  'v${version ?? decision.latestVersion}',
                   style: TextStyle(
                     fontFamily: Fonts.mono,
                     fontSize: 11,
@@ -624,12 +699,62 @@ class DecisionHeader extends StatelessWidget {
               ],
             ),
           ),
-          DecisionPill(words: words, look: look),
-          ?thread,
+          if (stands) DecisionPill(words: words, look: look),
+          ...actions,
         ],
       ),
     );
   }
+}
+
+/// The decision's History, in its header (the decisions page's `#i-hist`),
+/// which shows its history in the panel in its place.
+class HistoryButton extends ConsumerWidget {
+  const HistoryButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Tooltip(
+    message: 'History',
+    child: IconButtonGhost(
+      glyph: Glyphs.history,
+      label: 'History',
+      onPressed: ref.read(sidePanelProvider.notifier).history,
+    ),
+  );
+}
+
+/// Copy, in a docked decision's header, in place of the page's More (shell.md,
+/// *An item's actions are icons*; decisions-app.md, A38's answer 5): it
+/// copies the decision's id as its project knows it, as `shell/p8`.
+class CopyIdButton extends StatelessWidget {
+  const CopyIdButton({super.key, required this.decision});
+
+  final Decision decision;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Copy its id',
+    child: CopyButton(text: decision.path, label: 'Copy its id'),
+  );
+}
+
+/// Back, before a header's code: to the decision from its history, and to
+/// the history from one of its versions.
+class BackButtonGhost extends ConsumerWidget {
+  const BackButtonGhost({super.key, required this.label});
+
+  /// Where it goes back to, for screen readers and its tip.
+  final String label;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Tooltip(
+    message: label,
+    child: IconButtonGhost(
+      glyph: Glyphs.back,
+      label: label,
+      onPressed: ref.read(sidePanelProvider.notifier).back,
+    ),
+  );
 }
 
 /// How a decision's pill looks for where it stands.
@@ -801,9 +926,10 @@ class _Band extends HookConsumerWidget {
   }
 }
 
-/// The question (the decisions page's `.dq`).
-class _Question extends StatelessWidget {
-  const _Question(this.question);
+/// The question (the decisions page's `.dq`), over the decision and over
+/// its history.
+class DecisionQuestion extends StatelessWidget {
+  const DecisionQuestion(this.question, {super.key});
 
   final String question;
 
@@ -1052,9 +1178,11 @@ class _OptionState extends State<_Option> {
     final option = widget.option;
     final column = widget.column;
     final decision = look.decision;
+    final readOnly = look.readOnly;
     // It turns settled once the thread has the settle, which names the
-    // choice, however the decision's row and its thread come in.
-    final settled = _settled(decision) && look.view.settle != null;
+    // choice, however the decision's row and its thread come in. An older
+    // version, read-only, came before any settle.
+    final settled = !readOnly && _settled(decision) && look.view.settle != null;
     final chosen = settled && look.chose(option);
     // Once settled, every other option keeps its words, muted, and its
     // captures are deleted.
@@ -1062,11 +1190,12 @@ class _OptionState extends State<_Option> {
     final onPick = look.onPick;
     final picked = look.picked.contains(option.id);
     final had = look.capturesOf(option);
-    final notes = look.view.notesOn(option);
+    final notes = readOnly ? 0 : look.view.notesOn(option);
     final shown = look.shown;
     final capture = shown == null || gone ? null : shown.nameOf(option.id);
     final hasCaptures = look.captures.isNotEmpty;
     final goesOn =
+        !readOnly &&
         decision.state == DecisionState.notBlocking &&
         decision.goesOnWith?.toLowerCase() == option.id.toLowerCase();
     final what = [
@@ -1085,6 +1214,7 @@ class _OptionState extends State<_Option> {
         child: switch ((settled, chosen)) {
           (_, true) => Glyph(Glyphs.check, size: 14, color: palette.positive),
           (true, false) => null,
+          _ when readOnly => null,
           _ => _Choice(
             several: decision.kind == DecisionKind.several,
             picked: picked,

@@ -106,9 +106,11 @@ class ProjectsView extends ConsumerWidget {
   }
 }
 
-/// The open project's views (app.css's `.pmenu`): Overview, then Notes with
-/// how many it has, each with its icon. The one the chat area shows is
-/// selected, and the selection glides to the one you open.
+/// The open project's views (app.css's `.pmenu`): Overview, Decisions with
+/// how many of them wait on you (the decisions page's view state, How it
+/// behaves 1), then Notes with how many it has, each with its icon. The one
+/// the chat area shows is selected, and the selection glides to the one you
+/// open.
 class ProjectViews extends ConsumerWidget {
   const ProjectViews({super.key, required this.project, required this.page});
 
@@ -120,6 +122,16 @@ class ProjectViews extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final views = ref.read(railProvider.notifier);
+    final waiting = ref.watch(
+      decisionsProvider.select(
+        (decisions) => [
+          for (final decision in decisions.value ?? const <Decision>[])
+            if (decision.project == project.id &&
+                decision.state == DecisionState.waiting)
+              decision,
+        ].length,
+      ),
+    );
     return Semantics(
       container: true,
       label: "The project's views",
@@ -137,6 +149,14 @@ class ProjectViews extends ConsumerWidget {
             label: 'Overview',
             selected: page == ProjectPage.overview,
             onTap: () => views.openPage(ProjectPage.overview),
+          ),
+          ProjectViewRow(
+            key: const ValueKey(ProjectPage.decisions),
+            glyph: Glyphs.decide,
+            label: 'Decisions',
+            count: waiting,
+            selected: page == ProjectPage.decisions,
+            onTap: () => views.openPage(ProjectPage.decisions),
           ),
           ProjectViewRow(
             key: const ValueKey(ProjectPage.notes),

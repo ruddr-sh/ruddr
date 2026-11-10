@@ -1,0 +1,533 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/decision.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
+import 'decision_text.dart';
+import 'decision_thread.dart';
+import 'decision_view.dart';
+import 'decisions_state.dart';
+import 'time.dart';
+
+/// A decision's history, in the side panel in its place (the decisions
+/// page's history state, How it behaves 1 to 3; decisions-app.md, A38's
+/// answers 1 to 3): its header, with Back to the decision, its code,
+/// History, its version and where it stands; its question; then, newest
+/// first, each version its agent's patches made, with what each changed and
+/// after what, when, the blocks it left, and the changed block's old words
+/// struck through above the new; your notes, your answers and the settle
+/// among them; and last, as its agent opened it, v1. Replies and links
+/// aren't listed. Show opens a version as it was, read-only. What comes in
+/// the thread opens in at its place (motion.md).
+class DecisionHistory extends HookConsumerWidget {
+  const DecisionHistory({super.key, required this.id, this.expanded = false});
+
+  final DecisionId id;
+
+  /// Whether the panel has the whole window.
+  final bool expanded;
+
+  /// How wide its lines are at the most, expanded, as the expanded field.
+  static const widest = 760.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final decision = ref.watch(
+      decisionsProvider.select(
+        (decisions) =>
+            decisions.value?.where((each) => each.id == id).firstOrNull,
+      ),
+    );
+    final view = ref.watch(decisionViewProvider(id)).value;
+    // A line's time changes at midnight at the most.
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => DateTime(now.year, now.month, now.day + 1),
+    );
+    if (decision == null || view == null) {
+      return ColoredBox(color: palette.page);
+    }
+    // Each version's blocks: the latest's from the decision's view, and the
+    // older ones' as the history reads them, once read.
+    final versions = <int, DecisionView?>{view.version: view};
+    for (final number in _olderVersionsOf(view)) {
+      versions[number] = ref.watch(decisionVersionProvider((id, number))).value;
+    }
+    final thread = view.thread;
+    final lines = <Widget>[];
+    for (var at = thread.length - 1; at >= 0; at--) {
+      final entry = thread[at];
+      switch (entry) {
+        // A patch whose version hasn't come yet waits for it: the server
+        // tells of the patch in the thread first (decisions.get).
+        case DecisionEntry(
+              kind: DecisionEntryKind.patch,
+              version: final number?,
+              :final block?,
+            )
+            when number <= view.version:
+          lines.add(
+            _PatchLine(
+              key: ValueKey('v$number'),
+              entry: entry,
+              block: block,
+              before: versions[number - 1],
+              after: versions[number],
+              cause: _causeOf(thread, at),
+              now: now,
+            ),
+          );
+        case DecisionEntry(kind: DecisionEntryKind.note):
+          final words = entry.text?.trim() ?? '';
+          lines.add(
+            _Line(
+              key: ValueKey('note ${entry.id ?? at}'),
+              label: 'note',
+              what: 'Your note, ${pinnedLabel(entry.pin ?? 'q')}',
+              at: entry.at,
+              now: now,
+              under: [if (words.isNotEmpty) _Quoted(words)],
+            ),
+          );
+        case DecisionEntry(kind: DecisionEntryKind.answer):
+          final words = entry.text?.trim() ?? '';
+          final answered = answeredLabel(decision, entry.options);
+          lines.add(
+            _Line(
+              key: ValueKey('answer ${entry.id ?? at}'),
+              label: 'answer',
+              what: decision.kind == DecisionKind.check
+                  ? answered
+                  : 'You $answered',
+              at: entry.at,
+              now: now,
+              under: [if (words.isNotEmpty) _Quoted(words)],
+            ),
+          );
+        case DecisionEntry(kind: DecisionEntryKind.settle):
+          lines.add(
+            _Line(
+              key: ValueKey('settle $at'),
+              label: 'settle',
+              what: settledLabel(decision, entry.options),
+              at: entry.at,
+              now: now,
+            ),
+          );
+        case DecisionEntry():
+          continue;
+      }
+    }
+    final opened = versions[1];
+    lines.add(
+      _Line(
+        key: const ValueKey('v1'),
+        label: 'v1',
+        what: 'Opened',
+        at: decision.openedAt,
+        now: now,
+        under: [
+          if (opened != null)
+            _Muted('Blocks ${_listed([for (final b in opened.blocks) b.id])}'),
+          const _ShowLink(1),
+        ],
+      ),
+    );
+    final sides = expanded ? 28.0 : 16.0;
+    return ColoredBox(
+      color: palette.page,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DecisionHeader(
+            decision: decision,
+            expanded: expanded,
+            back: BackButtonGhost(label: 'Back to ${decision.codeLabel}'),
+            title: 'History',
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: expanded ? widest : double.infinity,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      DecisionQuestion(view.question),
+                      GlideColumn(children: lines),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The older versions [view]'s history reads: each patch's own and the
+  /// one before it, for its diff, and v1, for what it opened with.
+  static Set<int> _olderVersionsOf(DecisionView view) => {
+    1,
+    for (final entry in view.thread)
+      if (entry case DecisionEntry(
+        kind: DecisionEntryKind.patch,
+        version: final number?,
+      ) when number <= view.version) ...[
+        number,
+        number - 1,
+      ],
+  }..removeWhere((number) => number < 1 || number == view.version);
+
+  /// What brought about the patch at [at] in [thread]: your note or your
+  /// answer, the latest since the patch before it, if any.
+  static _Cause? _causeOf(List<DecisionEntry> thread, int at) {
+    for (var before = at - 1; before >= 0; before--) {
+      switch (thread[before].kind) {
+        case DecisionEntryKind.patch:
+          return null;
+        case DecisionEntryKind.note:
+          return _Cause.note;
+        case DecisionEntryKind.answer:
+          return _Cause.answer;
+        case DecisionEntryKind.reply ||
+            DecisionEntryKind.settle ||
+            DecisionEntryKind.link:
+          continue;
+      }
+    }
+    return null;
+  }
+}
+
+/// What brought about a patch: your note, or your answer.
+enum _Cause { note, answer }
+
+/// [ids] as a line of the history lists them: `q, ctx, A and B`.
+String _listed(List<String> ids) => switch (ids) {
+  [] => '',
+  [final one] => one,
+  [...final rest, final last] => '${rest.join(', ')} and $last',
+};
+
+/// A version a patch made, as its line in the history says it (the history
+/// state's `.hrow`, How it behaves 1 and 2): what it changed and after
+/// what, when, the blocks it left as they were, the block's old title and
+/// words struck through above its new ones, and Show.
+class _PatchLine extends StatelessWidget {
+  const _PatchLine({
+    super.key,
+    required this.entry,
+    required this.block,
+    required this.before,
+    required this.after,
+    required this.cause,
+    required this.now,
+  });
+
+  final DecisionEntry entry;
+
+  /// The block it changed, by its id.
+  final String block;
+
+  /// The version before it, and its own, once read.
+  final DecisionView? before;
+  final DecisionView? after;
+
+  final _Cause? cause;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final number = entry.version!;
+    final before = this.before;
+    final after = this.after;
+    final old = before?.blocks.where((each) => each.id == block).firstOrNull;
+    final made = after?.blocks.where((each) => each.id == block).firstOrNull;
+    // An option a patch appends is added; one it replaces, rewritten.
+    final added = before != null && old == null;
+    final what = switch (block) {
+      'q' => 'The question rewritten',
+      'ctx' => 'The context rewritten',
+      _ when added => 'Option $block added',
+      _ => 'Block $block rewritten',
+    };
+    final because = switch (cause) {
+      _Cause.note => ', after your note',
+      _Cause.answer => ', after your answer',
+      null => '',
+    };
+    final left = [
+      if (after != null)
+        for (final each in after.blocks)
+          if (each.id != block) each.id,
+    ];
+    return _Line(
+      label: 'v$number',
+      what: '$what$because',
+      at: entry.at,
+      now: now,
+      under: [
+        if (left.isNotEmpty) _Muted('${_listed(left)} unchanged'),
+        if (made != null && before != null)
+          _Diff(
+            block: block,
+            old: old,
+            made: made,
+            oldCode: before.codeIn(block),
+            madeCode: after!.codeIn(block),
+          ),
+        _ShowLink(number),
+      ],
+    );
+  }
+}
+
+/// A line of the history (the history state's `.hrow`): what it is, as
+/// `v2` or `note`, what happened, its time, and under them [under]. A line
+/// over it sets it off from the one before.
+class _Line extends StatelessWidget {
+  const _Line({
+    super.key,
+    required this.label,
+    required this.what,
+    required this.at,
+    required this.now,
+    this.under = const [],
+  });
+
+  final String label;
+  final String what;
+  final DateTime? at;
+  final DateTime now;
+  final List<Widget> under;
+
+  /// How far what's under it stands in: past its label's column.
+  static const _indent = 44.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final at = this.at;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+      decoration: BoxDecoration(
+        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              SizedBox(
+                width: 34,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                    color: palette.ink2,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  what,
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
+                ),
+              ),
+              if (at != null) ...[
+                const SizedBox(width: 10),
+                Text(
+                  stampLabel(at, now),
+                  style: TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: 11,
+                    height: 1.4,
+                    color: palette.ink3,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          for (final each in under)
+            Padding(
+              padding: const EdgeInsets.only(left: _indent),
+              child: each,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A line's muted words under what happened (the history state's `.hs`).
+class _Muted extends StatelessWidget {
+  const _Muted(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    words,
+    style: TextStyle(fontSize: FontSizes.s, color: Palette.of(context).ink3),
+  );
+}
+
+/// Your words, quoted under what you did, two lines at the most.
+class _Quoted extends StatelessWidget {
+  const _Quoted(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    '“$words”',
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(fontSize: FontSizes.s, color: Palette.of(context).ink3),
+  );
+}
+
+/// What a patch changed in a block (the history state's `.diff`): the
+/// block's id, then its title and its words, each old one struck through
+/// and muted above the new, a part that didn't change once; an option it
+/// added, as it came.
+class _Diff extends StatelessWidget {
+  const _Diff({
+    required this.block,
+    required this.old,
+    required this.made,
+    required this.oldCode,
+    required this.madeCode,
+  });
+
+  final String block;
+
+  /// The block as the version before had it; null for an option it added.
+  final DecisionBlock? old;
+
+  /// The block as the patch made it.
+  final DecisionBlock made;
+
+  /// The lines of each one's code references.
+  final List<DecisionCode> oldCode;
+  final List<DecisionCode> madeCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final old = this.old;
+    final type = TextStyle(fontSize: FontSizes.s, height: 1.45);
+    final struck = type.copyWith(
+      color: palette.ink3,
+      decoration: TextDecoration.lineThrough,
+      decorationColor: palette.ink4,
+    );
+    final kept = type.copyWith(color: palette.ink);
+    // The question is plain words; the context and an option's are
+    // Markdown, drawn as the panel draws them.
+    Widget words(String text, List<DecisionCode> code, TextStyle style) =>
+        block == 'q'
+        ? Text(text, style: style)
+        : DefaultTextStyle.merge(
+            style: style,
+            child: DecisionText(text, code: code),
+          );
+    final title = made.title;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          Text(
+            block,
+            style: TextStyle(
+              fontFamily: Fonts.mono,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              height: 1,
+              color: palette.ink3,
+            ),
+          ),
+          if (old?.title case final was? when was != title)
+            Text(was, style: struck),
+          if (title != null) Text(title, style: kept),
+          if (old != null && old.text != made.text && old.text.isNotEmpty)
+            words(old.text, oldCode, struck),
+          if (made.text.isNotEmpty) words(made.text, madeCode, kept),
+        ],
+      ),
+    );
+  }
+}
+
+/// Show, under a version's line (the history state's `.hshow`, How it
+/// behaves 3): it opens that version in the panel, read-only.
+class _ShowLink extends HookConsumerWidget {
+  const _ShowLink(this.version);
+
+  final int version;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    void show() => ref.read(sidePanelProvider.notifier).show(version);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TouchTarget(
+        child: Semantics(
+          button: true,
+          label: 'Show v$version',
+          onTap: show,
+          excludeSemantics: true,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => hovered.value = true,
+            onExit: (_) => hovered.value = false,
+            child: GestureDetector(
+              onTap: show,
+              child: StateFade(
+                on: hovered.value,
+                builder: (context, t, _) => Text(
+                  'Show v$version',
+                  style: TextStyle(
+                    fontSize: FontSizes.s,
+                    fontWeight: FontWeight.w500,
+                    color: Color.lerp(palette.ink2, palette.ink, t),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

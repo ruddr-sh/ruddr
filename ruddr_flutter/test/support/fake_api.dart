@@ -235,9 +235,14 @@ class FakeApi implements ServerApi {
   Future<void> get decisionsOpened => (_decisionsOpened ??= Completer()).future;
   Completer<void>? _decisionsOpened;
 
+  /// Each version asked of each decision's stream as it opened, by its
+  /// row's id, in order: null for its latest.
+  final decisionVersionsAsked = <(int, int?)>[];
+
   @override
-  Stream<wire.DecisionViewEvent> watchDecision(int decisionId) {
+  Stream<wire.DecisionViewEvent> watchDecision(int decisionId, {int? version}) {
     final stream = StreamController<wire.DecisionViewEvent>();
+    decisionVersionsAsked.add((decisionId, version));
     (decisionViews[decisionId] ??= []).add(stream);
     final opened = _viewOpened;
     _viewOpened = null;
@@ -249,6 +254,19 @@ class FakeApi implements ServerApi {
   /// after a drop.
   Future<void> get viewOpened => (_viewOpened ??= Completer()).future;
   Completer<void>? _viewOpened;
+
+  /// What [searchDecisions] finds for each text, by the project it looks
+  /// in, null for every project; nothing for any other.
+  final searchResults = <(String, int?), List<wire.DecisionMatch>>{};
+
+  @override
+  Future<List<wire.DecisionMatch>> searchDecisions(
+    String text, {
+    int? projectId,
+  }) async {
+    calls.add(['searchDecisions', text, projectId]);
+    return searchResults[(text, projectId)] ?? const [];
+  }
 
   @override
   Future<ByteData> capture(int decisionId, String name) async {

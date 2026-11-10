@@ -4,13 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
+import '../support/decision_panel.dart' show clickHistory, clickInHistory;
+import '../support/decisions_view.dart' show typeInFind;
+import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -145,6 +150,49 @@ Future<void> drawChat(
   await tester.pump(motionLimit);
   await tester.pump();
 }
+
+/// Draws [project]'s Decisions view in [brightness], as a desktop drawing
+/// at the view state's time, or [at], on the view state's backend.
+Future<void> drawView(
+  WidgetTester tester,
+  Brightness brightness, {
+  required ProjectId project,
+  DateTime? at,
+}) async {
+  setDesktopDrawingSize(tester);
+  setSystemBrightness(tester, brightness);
+  await pumpApp(
+    tester,
+    backend: DecisionsView.backend(
+      finds: {('thread', Projects.herdr.id): DecisionsView.threadFound},
+    ),
+    frame: FakeFrame(),
+    clock: drawingClock(at ?? DecisionsView.drawnAt),
+  );
+  await readDecisions(tester);
+  await showProject(tester, project, page: ProjectPage.decisions);
+}
+
+/// Types `thread` in the view's Find, as the find drawing has it, lets what
+/// it finds come back, and leaves the field, as the drawing's caret stands
+/// still.
+Future<void> findThread(WidgetTester tester) async {
+  await typeInFind(tester, 'thread');
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// A backend with P8 patched to v2 since the v1 you had seen, its thread as
+/// the thread state draws it, v1 kept, and Design pages' thread with its
+/// card and lines, as the history state has them.
+FakeBackend p8AtV2Backend() => DecisionsPage.backend(
+  decisions: DecisionsPage.decisionsWith(p8PatchedSinceV1),
+  views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+  versions: DecisionsPage.p8Versions,
+  threads: {DecisionsPage.designPages.id: DecisionsPage.designPagesThread},
+);
 
 /// P8 patched to v2, which you had seen, as the expanded state has it.
 final p8Patched = DecisionsPage.p8.copyWith(latestVersion: 2, seenVersion: 2);
@@ -594,15 +642,13 @@ void main() {
   testWidgets('Given the built drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawDecision(
+    await drawView(
       tester,
       Brightness.light,
-      backend: DecisionsPage.backend(
-        decisions: DecisionsPage.decisionsWith(DecisionsPage.rows),
-      ),
-      chat: ChatState.search.id,
-      decision: DecisionsPage.rows.id,
+      project: Projects.larch.id,
+      at: DecisionsPage.drawnAt,
     );
+    await showDecision(tester, DecisionsPage.rows.id);
 
     final size = await captureWindow(tester, 'built.light');
 
@@ -612,17 +658,127 @@ void main() {
   testWidgets('Given the built drawing in the dark theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawView(
+      tester,
+      Brightness.dark,
+      project: Projects.larch.id,
+      at: DecisionsPage.drawnAt,
+    );
+    await showDecision(tester, DecisionsPage.rows.id);
+
+    final size = await captureWindow(tester, 'built.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the history drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDecision(
+      tester,
+      Brightness.light,
+      backend: p8AtV2Backend(),
+      chat: DecisionsPage.designPages.id,
+      decision: DecisionsPage.p8.id,
+    );
+    await clickHistory(tester);
+
+    final size = await captureWindow(tester, 'history.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the history drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
     await drawDecision(
       tester,
       Brightness.dark,
-      backend: DecisionsPage.backend(
-        decisions: DecisionsPage.decisionsWith(DecisionsPage.rows),
-      ),
-      chat: ChatState.search.id,
-      decision: DecisionsPage.rows.id,
+      backend: p8AtV2Backend(),
+      chat: DecisionsPage.designPages.id,
+      decision: DecisionsPage.p8.id,
     );
+    await clickHistory(tester);
 
-    final size = await captureWindow(tester, 'built.dark');
+    final size = await captureWindow(tester, 'history.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given P8's v1 shown from its history in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDecision(
+      tester,
+      Brightness.light,
+      backend: p8AtV2Backend(),
+      chat: DecisionsPage.designPages.id,
+      decision: DecisionsPage.p8.id,
+    );
+    await clickHistory(tester);
+    await clickInHistory(tester, 'Show v1');
+
+    final size = await captureWindow(tester, 'show.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given P8's v1 shown from its history in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDecision(
+      tester,
+      Brightness.dark,
+      backend: p8AtV2Backend(),
+      chat: DecisionsPage.designPages.id,
+      decision: DecisionsPage.p8.id,
+    );
+    await clickHistory(tester);
+    await clickInHistory(tester, 'Show v1');
+
+    final size = await captureWindow(tester, 'show.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given herdr's Decisions view drawing in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawView(tester, Brightness.light, project: Projects.herdr.id);
+
+    final size = await captureWindow(tester, 'view.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given herdr's Decisions view drawing in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawView(tester, Brightness.dark, project: Projects.herdr.id);
+
+    final size = await captureWindow(tester, 'view.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the find drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawView(tester, Brightness.light, project: Projects.herdr.id);
+    await findThread(tester);
+
+    final size = await captureWindow(tester, 'find.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the find drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawView(tester, Brightness.dark, project: Projects.herdr.id);
+    await findThread(tester);
+
+    final size = await captureWindow(tester, 'find.dark');
 
     expect(size, desktopDrawing);
   });

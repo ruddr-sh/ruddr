@@ -30,11 +30,15 @@ class FakeBackend implements Backend {
     Map<ProjectId, List<Note>> notes = const {},
     List<Decision> decisions = const [],
     Map<DecisionId, DecisionView> decisionViews = const {},
+    Map<(DecisionId, int), DecisionView> decisionVersions = const {},
+    Map<(String, ProjectId?), List<DecisionMatch>> decisionFinds = const {},
     Map<(DecisionId, String), Uint8List> captures = const {},
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _decisions = List.unmodifiable(decisions),
        _views = {...decisionViews},
+       _versions = {...decisionVersions},
+       _finds = {...decisionFinds},
        _captures = {...captures},
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
@@ -810,24 +814,73 @@ class FakeBackend implements Backend {
   /// Each decision whose view was watched, in order, as often as it was.
   final watchedViews = <DecisionId>[];
 
+  /// Each decision's older versions, by its id and their numbers, as the
+  /// server keeps them: their blocks, with the thread and captures as they
+  /// were given.
+  final Map<(DecisionId, int), DecisionView> _versions;
+
+  /// Each watch of one of a decision's versions, by its id and the version
+  /// asked for, in order.
+  final watchedVersions = <(DecisionId, int)>[];
+
   /// A decision this backend has no view of ends its watch with an error,
-  /// as the server's answer does.
+  /// as the server's answer does, and so does a version it doesn't have.
+  /// An older version's watch gives it once.
   @override
-  Stream<DecisionView> watchDecision(DecisionId id) => Stream.multi((listener) {
-    watchedViews.add(id);
-    final view = _views[id];
-    if (view == null) {
-      listener
-        ..addError(StateError('no decision ${id.value}'))
-        ..close();
-      return;
-    }
-    listener.add(view);
-    final changes = _viewChanges.stream
-        .where((change) => change.$1 == id)
-        .listen((change) => listener.add(change.$2));
-    listener.onCancel = changes.cancel;
-  });
+  Stream<DecisionView> watchDecision(DecisionId id, {int? version}) =>
+      Stream.multi((listener) {
+        final latest = _views[id];
+        if (version != null) watchedVersions.add((id, version));
+        if (version != null && version != latest?.version) {
+          final older = _versions[(id, version)];
+          if (older == null) {
+            listener
+              ..addError(StateError('no v$version of decision ${id.value}'))
+              ..close();
+            return;
+          }
+          listener.add(older);
+          return;
+        }
+        watchedViews.add(id);
+        if (latest == null) {
+          listener
+            ..addError(StateError('no decision ${id.value}'))
+            ..close();
+          return;
+        }
+        listener.add(latest);
+        final changes = _viewChanges.stream
+            .where((change) => change.$1 == id)
+            .listen((change) => listener.add(change.$2));
+        listener.onCancel = changes.cancel;
+      });
+
+  /// What the server's find gives for each text and project, null for
+  /// every project's: none found unless set.
+  final Map<(String, ProjectId?), List<DecisionMatch>> _finds;
+
+  /// Each find asked, its text and its project, in order.
+  final finds = <(String, ProjectId?)>[];
+
+  /// What a find of a text waits for before it answers, when set, as over
+  /// a slow connection.
+  final findsAfter = <String, Future<void>>{};
+
+  @override
+  Future<List<DecisionMatch>> findDecisions(
+    String text, {
+    required ProjectId? project,
+  }) async {
+    finds.add((text, project));
+    await findsAfter[text];
+    return _finds[(text, project)] ?? const [];
+  }
+
+  /// Sets what a find of [text] in [project], or in every project when
+  /// null, gives from now on.
+  void setFind(String text, ProjectId? project, List<DecisionMatch> found) =>
+      _finds[(text, project)] = found;
 
   /// Tells each watch of decision [id] its [view], as the server tells a new
   /// entry of its thread or a change to its captures.

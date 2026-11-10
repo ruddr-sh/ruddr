@@ -3,17 +3,23 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 
-/// A decision of Design pages' agent, on [topic], coded [code].
-Decision decisionOn(String topic, {String code = 'p8'}) => Decision(
-  id: const DecisionId(8),
-  project: const ProjectId(3),
-  topic: topic,
-  code: code,
-  chat: const ChatId(3),
-  state: DecisionState.waiting,
-  kind: DecisionKind.one,
-  latestVersion: 1,
-);
+/// A decision of Design pages' agent, on [topic], coded [code], opened at
+/// [openedAt] when given.
+Decision decisionOn(String topic, {String code = 'p8', DateTime? openedAt}) =>
+    Decision(
+      id: const DecisionId(8),
+      project: const ProjectId(3),
+      topic: topic,
+      code: code,
+      chat: const ChatId(3),
+      state: DecisionState.waiting,
+      kind: DecisionKind.one,
+      latestVersion: 1,
+      openedAt: openedAt,
+    );
+
+/// When P8 opened, as the tests of where it stands have it: Nov 5, 15:02.
+final p8Opened = DateTime(2026, 11, 5, 15, 2);
 
 void main() {
   test('Given a decision on design-pages, '
@@ -26,6 +32,81 @@ void main() {
       'when its header gives its code, '
       'then it reads P17.', () {
     expect(decisionOn('shell', code: 'p17').codeLabel, 'P17');
+  });
+
+  test('Given a decision on shell coded p8, '
+      'when its id is copied, '
+      'then it reads shell/p8.', () {
+    expect(decisionOn('shell').path, 'shell/p8');
+  });
+
+  test(
+    'Given P8 built, settled at 16:12 and its commits last linked at 09:15 the next day, '
+    'when the Decisions view orders it, '
+    'then it stands since 09:15.',
+    () {
+      final built = decisionOn('shell', openedAt: p8Opened).copyWith(
+        state: DecisionState.built,
+        settledAt: DateTime(2026, 11, 5, 16, 12),
+        linkedAt: DateTime(2026, 11, 6, 9, 15),
+      );
+
+      expect(built.standsSince, DateTime(2026, 11, 6, 9, 15));
+    },
+  );
+
+  test(
+    'Given P8 built, settled at 16:12, from a server that gives no time for its commits, '
+    'when the Decisions view orders it, '
+    'then it stands since 16:12.',
+    () {
+      final built = decisionOn('shell', openedAt: p8Opened).copyWith(
+        state: DecisionState.built,
+        settledAt: DateTime(2026, 11, 5, 16, 12),
+      );
+
+      expect(built.standsSince, DateTime(2026, 11, 5, 16, 12));
+    },
+  );
+
+  test(
+    'Given P8 settled at 16:12, a commit linked at 09:15 the next day and not on main yet, '
+    'when the Decisions view orders it, '
+    'then it stands since 16:12.',
+    () {
+      final settled = decisionOn('shell', openedAt: p8Opened).copyWith(
+        state: DecisionState.settled,
+        settledAt: DateTime(2026, 11, 5, 16, 12),
+        linkedAt: DateTime(2026, 11, 6, 9, 15),
+      );
+
+      expect(settled.standsSince, DateTime(2026, 11, 5, 16, 12));
+    },
+  );
+
+  test(
+    'Given P8 settled, opened at 15:02, from a server that gives no time for its settle, '
+    'when the Decisions view orders it, '
+    'then it stands since 15:02.',
+    () {
+      final settled = decisionOn(
+        'shell',
+        openedAt: p8Opened,
+      ).copyWith(state: DecisionState.settled);
+
+      expect(settled.standsSince, p8Opened);
+    },
+  );
+
+  test('Given P8 not blocking since it opened at 15:02, '
+      'when the Decisions view orders it, '
+      'then it stands since 15:02.', () {
+    final open = decisionOn(
+      'shell',
+      openedAt: p8Opened,
+    ).copyWith(state: DecisionState.notBlocking, goesOnWith: 'A');
+
+    expect(open.standsSince, p8Opened);
   });
 
   test('Given a decision on no topic, '

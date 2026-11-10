@@ -6,6 +6,16 @@ import 'project.dart';
 /// A decision's id: its row's on the server.
 extension type const DecisionId(int value) {}
 
+/// [topic] as a decision's header, a topic's chip and its group say it:
+/// with spaces for its `-`, and capitalized, as `Design pages` for
+/// `design-pages`.
+String topicLabelOf(String topic) {
+  final words = topic.replaceAll('-', ' ');
+  return words.isEmpty
+      ? words
+      : '${words[0].toUpperCase()}${words.substring(1)}';
+}
+
 /// Where a decision stands (decisions.md): its agent waits for your answer,
 /// or goes on meanwhile; or it settled it on your answer, and it is built
 /// once one of the commits linked to it is on main.
@@ -17,9 +27,34 @@ enum DecisionState { waiting, notBlocking, settled, built }
 /// Done*).
 enum DecisionKind { one, several, check }
 
+/// An option as a decision's row names it: its letter or number and its
+/// title.
+@immutable
+class TitledOption {
+  const TitledOption(this.id, this.title);
+
+  /// Its letter, as `A`, or with several choices its number, as `1`.
+  final String id;
+
+  /// Its title, its heading after the letter or number.
+  final String title;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TitledOption && other.id == id && other.title == title;
+
+  @override
+  int get hashCode => Object.hash(id, title);
+
+  @override
+  String toString() => '$id · $title';
+}
+
 /// A decision as its row on the server points at it (decisions.md, *The
 /// decision's format and where it lives*): what it is, where it stands and
-/// its latest version. Its blocks, captures and thread are its view's.
+/// its latest version, and what a row of the Decisions view shows of it
+/// (decisions-app.md, A38's question on S46). Its blocks, captures and
+/// thread are its view's.
 @immutable
 class Decision {
   const Decision({
@@ -35,6 +70,13 @@ class Decision {
     this.openedAt,
     this.replyUnseen = false,
     this.seenVersion = 0,
+    this.question = '',
+    this.recommended = const [],
+    this.goesOnTitle,
+    this.chosen,
+    this.commits,
+    this.settledAt,
+    this.linkedAt,
   });
 
   final DecisionId id;
@@ -77,21 +119,54 @@ class Decision {
   /// as changed (decisions-app.md, A37's answer 1).
   final int seenVersion;
 
+  /// Its question, its latest version's `#` line.
+  final String question;
+
+  /// The options its agent recommends, in its order: with several choices,
+  /// more than one can be.
+  final List<TitledOption> recommended;
+
+  /// Not blocking: the title of the option its agent goes on with,
+  /// [goesOnWith].
+  final String? goesOnTitle;
+
+  /// Settled or built: the options the settle chose, in its order; none for
+  /// a check's Done, or for several choices answered with none. Null where
+  /// the server doesn't say, as one before S46.
+  final List<TitledOption>? chosen;
+
+  /// How many commits are linked to it; null where the server doesn't say,
+  /// as one before S46.
+  final int? commits;
+
+  /// When its agent settled it; null while it isn't settled.
+  final DateTime? settledAt;
+
+  /// When its agent last linked commits to it; null while none are.
+  final DateTime? linkedAt;
+
   /// Whether it is open: its agent waits for it, or goes on meanwhile.
   bool get open =>
       state == DecisionState.waiting || state == DecisionState.notBlocking;
 
+  /// When it came to stand where it does, as the Decisions view orders and
+  /// stamps it (decisions-app.md, A38's answer 6): when it last got commits
+  /// once built, when it settled once settled, and when it opened while it
+  /// is open, each the one before it where it isn't known.
+  DateTime? get standsSince => switch (state) {
+    DecisionState.built => linkedAt ?? settledAt ?? openedAt,
+    DecisionState.settled => settledAt ?? openedAt,
+    DecisionState.waiting || DecisionState.notBlocking => openedAt,
+  };
+
+  /// Its id as its project knows it, and the CLI writes it: `shell/p8`.
+  String get path => '$topic/$code';
+
   /// Its code as its header shows it: `P8`.
   String get codeLabel => code.toUpperCase();
 
-  /// Its topic as its header shows it: with spaces for its `-`, and
-  /// capitalized, as `Design pages`.
-  String get topicLabel {
-    final words = topic.replaceAll('-', ' ');
-    return words.isEmpty
-        ? words
-        : '${words[0].toUpperCase()}${words.substring(1)}';
-  }
+  /// Its topic as its header shows it, [topicLabelOf] it: `Design pages`.
+  String get topicLabel => topicLabelOf(topic);
 
   Decision copyWith({
     DecisionState? state,
@@ -99,6 +174,13 @@ class Decision {
     String? goesOnWith,
     bool? replyUnseen,
     int? seenVersion,
+    String? question,
+    List<TitledOption>? recommended,
+    String? goesOnTitle,
+    List<TitledOption>? chosen,
+    int? commits,
+    DateTime? settledAt,
+    DateTime? linkedAt,
   }) => Decision(
     id: id,
     project: project,
@@ -112,6 +194,13 @@ class Decision {
     openedAt: openedAt,
     replyUnseen: replyUnseen ?? this.replyUnseen,
     seenVersion: seenVersion ?? this.seenVersion,
+    question: question ?? this.question,
+    recommended: recommended ?? this.recommended,
+    goesOnTitle: goesOnTitle ?? this.goesOnTitle,
+    chosen: chosen ?? this.chosen,
+    commits: commits ?? this.commits,
+    settledAt: settledAt ?? this.settledAt,
+    linkedAt: linkedAt ?? this.linkedAt,
   );
 
   @override
@@ -128,7 +217,14 @@ class Decision {
       other.goesOnWith == goesOnWith &&
       other.openedAt == openedAt &&
       other.replyUnseen == replyUnseen &&
-      other.seenVersion == seenVersion;
+      other.seenVersion == seenVersion &&
+      other.question == question &&
+      listEquals(other.recommended, recommended) &&
+      other.goesOnTitle == goesOnTitle &&
+      listEquals(other.chosen, chosen) &&
+      other.commits == commits &&
+      other.settledAt == settledAt &&
+      other.linkedAt == linkedAt;
 
   @override
   int get hashCode => Object.hash(
@@ -144,6 +240,13 @@ class Decision {
     openedAt,
     replyUnseen,
     seenVersion,
+    question,
+    Object.hashAll(recommended),
+    goesOnTitle,
+    chosen == null ? null : Object.hashAll(chosen!),
+    commits,
+    settledAt,
+    linkedAt,
   );
 
   @override
@@ -159,6 +262,46 @@ bool waitsIn(Set<ChatId> chats, List<Decision>? decisions) =>
           chats.contains(decision.chat),
     ) ??
     false;
+
+/// Where Find found a decision (the decisions page's find state, How it
+/// behaves 2): by its code, or in its question, its context, one of its
+/// options, one of your notes or answers, or one of its agent's replies.
+enum MatchedIn { code, question, context, option, note, answer, reply }
+
+/// A decision Find found (decisions-app.md, A38's question on S46): where
+/// it matched first, and the line it matched on.
+@immutable
+class DecisionMatch {
+  const DecisionMatch({
+    required this.decision,
+    required this.where,
+    this.option,
+    this.line,
+  });
+
+  final DecisionId decision;
+
+  /// Where it matched first; none where a server newer than the app found
+  /// it somewhere the app doesn't know.
+  final MatchedIn? where;
+
+  /// The option it matched in, by its id, where it matched in an option.
+  final String? option;
+
+  /// The line it matched on, as written; none for its code.
+  final String? line;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DecisionMatch &&
+      other.decision == decision &&
+      other.where == where &&
+      other.option == option &&
+      other.line == line;
+
+  @override
+  int get hashCode => Object.hash(decision, where, option, line);
+}
 
 /// One block of a decision's version (decisions.md, *Blocks*): its question,
 /// `q`, its context, `ctx`, or one of its options, by its letter or number.

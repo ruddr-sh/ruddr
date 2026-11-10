@@ -636,13 +636,18 @@ abstract final class DecisionsPage {
     DecisionView view,
   ) => {for (final name in view.captures) (id, name): captureOf(name)};
 
+  /// P8's v1, as the server keeps it once its agent patched A in v2.
+  static final p8Versions = {(p8.id, 1): p8View};
+
   /// A backend with the card state's chats and [decisions], the card
   /// state's unless given, and each one's view, as [views] has it or else
-  /// as the card state does, every capture painted, and the chats'
-  /// [threads], telling the time of what it takes by [clock] when given.
+  /// as the card state does, with the older [versions] given, every capture
+  /// painted, and the chats' [threads], telling the time of what it takes by
+  /// [clock] when given.
   static FakeBackend backend({
     List<Decision>? decisions,
     Map<DecisionId, DecisionView> views = const {},
+    Map<(DecisionId, int), DecisionView> versions = const {},
     Map<ChatId, List<ThreadItem>> threads = const {},
     Clock? clock,
   }) => FakeBackend(
@@ -651,6 +656,7 @@ abstract final class DecisionsPage {
     threads: threads,
     decisions: decisions ?? DecisionsPage.decisions,
     decisionViews: {...DecisionsPage.views, ...views},
+    decisionVersions: versions,
     captures: {...capturesOf(p8.id, p8View), ...capturesOf(rows.id, rowsView)},
     clock: clock,
   );

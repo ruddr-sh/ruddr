@@ -93,6 +93,8 @@ class TitleBar extends ConsumerWidget {
                               key: ValueKey((project.id, page)),
                               title: switch (page) {
                                 ProjectPage.overview => project.name,
+                                ProjectPage.decisions =>
+                                  '${project.name} · Decisions',
                                 ProjectPage.notes => '${project.name} · Notes',
                               },
                             ),

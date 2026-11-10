@@ -71,9 +71,16 @@ abstract interface class ServerApi {
   /// `decisions.watch()`: every decision's row, then each change.
   Stream<wire.DecisionEvent> watchDecisions();
 
-  /// `decisions.get(decisionId, null)`: its latest version and its thread,
-  /// then each new entry and each change to its captures.
-  Stream<wire.DecisionViewEvent> watchDecision(int decisionId);
+  /// `decisions.get(decisionId, version)`: [version], else its latest, and
+  /// its thread, then each new entry and each change to its captures.
+  Stream<wire.DecisionViewEvent> watchDecision(int decisionId, {int? version});
+
+  /// `decisions.search(text, projectId:)`: the decisions [text] finds in
+  /// project [projectId], or in every project without it.
+  Future<List<wire.DecisionMatch>> searchDecisions(
+    String text, {
+    int? projectId,
+  });
 
   /// `decisions.capture(decisionId, name)`.
   Future<ByteData> capture(int decisionId, String name);
@@ -187,8 +194,16 @@ class ClientApi implements ServerApi {
   Stream<wire.DecisionEvent> watchDecisions() => client.decisions.watch();
 
   @override
-  Stream<wire.DecisionViewEvent> watchDecision(int decisionId) =>
-      client.decisions.get(decisionId, null);
+  Stream<wire.DecisionViewEvent> watchDecision(
+    int decisionId, {
+    int? version,
+  }) => client.decisions.get(decisionId, version);
+
+  @override
+  Future<List<wire.DecisionMatch>> searchDecisions(
+    String text, {
+    int? projectId,
+  }) => client.decisions.search(text, projectId: projectId);
 
   @override
   Future<ByteData> capture(int decisionId, String name) =>

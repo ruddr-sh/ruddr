@@ -477,12 +477,13 @@ final class ServerBackend implements Backend {
   /// The server's answer that ends it, such as that it has no such
   /// decision, comes as its error.
   @override
-  Stream<DecisionView> watchDecision(DecisionId id) {
+  Stream<DecisionView> watchDecision(DecisionId id, {int? version}) {
     DecisionView? view;
     var reads = 0;
-    return reconnecting(() => _api.watchDecision(id.value), wait: wait).expand((
-      event,
-    ) {
+    return reconnecting(
+      () => _api.watchDecision(id.value, version: version),
+      wait: wait,
+    ).expand((event) {
       final shown = view;
       switch (event.kind) {
         case wire.DecisionViewEventKind.snapshot:
@@ -518,6 +519,18 @@ final class ServerBackend implements Backend {
       return [view!];
     });
   }
+
+  @override
+  Future<List<DecisionMatch>> findDecisions(
+    String text, {
+    required ProjectId? project,
+  }) async => List.unmodifiable([
+    for (final match in await _api.searchDecisions(
+      text,
+      projectId: project?.value,
+    ))
+      decisionMatchOf(match),
+  ]);
 
   @override
   Future<Uint8List> capture(DecisionId id, String name) async {

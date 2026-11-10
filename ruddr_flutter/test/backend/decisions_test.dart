@@ -58,6 +58,25 @@ wire.Decision p17Row() => wire.Decision(
   openedAt: DateTime.utc(2026, 11, 6, 17, 40),
 );
 
+/// Shell P8's row as a server with S46 lists it once built: its question,
+/// recommending A, settled on A at 17:44 UTC, and two commits linked, the
+/// last at 17:52.
+wire.Decision p8BuiltRow() => p8Row(state: wire.DecisionState.built).copyWith(
+  question: "Where does the live app's window go?",
+  recommended: [wire.TitledOption(id: 'A', title: 'Docked, with Pop out')],
+  chosen: [wire.TitledOption(id: 'A', title: 'Docked, with Pop out')],
+  commits: 2,
+  settledAt: DateTime.utc(2026, 11, 6, 17, 44),
+  linkedAt: DateTime.utc(2026, 11, 6, 17, 52),
+);
+
+/// Shell P17's row as a server with S46 lists it: going on with A, by its
+/// title.
+wire.Decision p17TitledRow() => p17Row().copyWith(
+  question: 'Where do threads open?',
+  goesOnTitle: 'Inline',
+);
+
 /// The decisions' snapshot of [rows].
 wire.DecisionEvent decisionsOf(List<wire.Decision> rows) =>
     wire.DecisionEvent(kind: wire.DecisionEventKind.snapshot, decisions: rows);
@@ -415,6 +434,144 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given the server listing P8, built, and P17, not blocking, as a server with S46 lists them,',
+    () {
+      late FakeApi api;
+      late Heard<List<Decision>> lists;
+
+      setUp(() {
+        api = FakeApi();
+        lists = Heard(backendOver(api).watchDecisions());
+      });
+
+      test(
+        'when their snapshot comes, '
+        'then P8 has its question, its recommendation, the option it was settled on, its two commits, and when it settled and last got commits.',
+        () async {
+          api.decisionLists.last.add(
+            decisionsOf([p8BuiltRow(), p17TitledRow()]),
+          );
+          final listed = await lists.next;
+
+          expect(
+            [
+              listed.first.question,
+              listed.first.recommended,
+              listed.first.chosen,
+              listed.first.commits,
+              listed.first.settledAt,
+              listed.first.linkedAt,
+            ],
+            [
+              "Where does the live app's window go?",
+              const [TitledOption('A', 'Docked, with Pop out')],
+              const [TitledOption('A', 'Docked, with Pop out')],
+              2,
+              DateTime.utc(2026, 11, 6, 17, 44),
+              DateTime.utc(2026, 11, 6, 17, 52),
+            ],
+          );
+        },
+      );
+
+      test('when their snapshot comes, '
+          'then P17 goes on with A by its title.', () async {
+        api.decisionLists.last.add(decisionsOf([p8BuiltRow(), p17TitledRow()]));
+        final listed = await lists.next;
+
+        expect(
+          (listed.last.goesOnWith, listed.last.goesOnTitle),
+          ('A', 'Inline'),
+        );
+      });
+    },
+  );
+
+  test('Given P8 at v2 on the server, '
+      'when the app watches its v1, '
+      "then it asks the server's get for v1.", () {
+    final api = FakeApi();
+
+    backendOver(
+      api,
+    ).watchDecision(const DecisionId(8), version: 1).listen(null);
+
+    expect(api.decisionVersionsAsked, [(8, 1)]);
+  });
+
+  group(
+    "Given the server finding 'thread' in herdr: P9 in its question, P5 in a reply, and P2 somewhere the app doesn't know,",
+    () {
+      late FakeApi api;
+
+      setUp(() {
+        api = FakeApi()
+          ..searchResults[('thread', 3)] = [
+            wire.DecisionMatch(
+              decisionId: 9,
+              where: wire.MatchedIn.question,
+              line: 'Do notes get threads?',
+            ),
+            wire.DecisionMatch(
+              decisionId: 5,
+              where: wire.MatchedIn.reply,
+              line: 'Each note opens its own thread.',
+            ),
+            wire.DecisionMatch(
+              decisionId: 2,
+              where: wire.MatchedIn.unknown,
+              line: 'A thread per pin.',
+            ),
+          ];
+      });
+
+      test("when the app finds 'thread' in herdr, "
+          "then it asks the server's search for 'thread' in herdr.", () async {
+        await backendOver(
+          api,
+        ).findDecisions('thread', project: const ProjectId(3));
+
+        expect(api.calls.last, ['searchDecisions', 'thread', 3]);
+      });
+
+      test(
+        "when the app finds 'thread' in herdr, "
+        "then it has the three in the server's order, each where it matched and on what line, P2 with no place.",
+        () async {
+          final found = await backendOver(
+            api,
+          ).findDecisions('thread', project: const ProjectId(3));
+
+          expect(found, const [
+            DecisionMatch(
+              decision: DecisionId(9),
+              where: MatchedIn.question,
+              line: 'Do notes get threads?',
+            ),
+            DecisionMatch(
+              decision: DecisionId(5),
+              where: MatchedIn.reply,
+              line: 'Each note opens its own thread.',
+            ),
+            DecisionMatch(
+              decision: DecisionId(2),
+              where: null,
+              line: 'A thread per pin.',
+            ),
+          ]);
+        },
+      );
+
+      test("when the app finds 'thread' in every project, "
+          "then it asks the server's search with no project.", () async {
+        await backendOver(api).findDecisions('thread', project: null);
+
+        expect(api.calls.last, ['searchDecisions', 'thread', null]);
+      });
+    },
+  );
 
   test("Given P8's capture a.phone.2560.light.png on the server, "
       'when the app reads it, '

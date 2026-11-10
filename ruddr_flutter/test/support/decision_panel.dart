@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
+import 'package:ruddr_flutter/src/shell/decision_history.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -134,3 +135,28 @@ Future<void> clickFoot(WidgetTester tester, String label) async {
 /// What [finder] finds in the panel decision's thread.
 Finder inThread(Finder finder) =>
     find.descendant(of: inPanel(find.byType(DecisionThread)), matching: finder);
+
+/// What [finder] finds in the panel's history of its decision.
+Finder inHistory(Finder finder) =>
+    find.descendant(of: find.byType(DecisionHistory), matching: finder);
+
+/// Clicks the History of the panel's decision, in its header, and waits out
+/// what it moves.
+Future<void> clickHistory(WidgetTester tester) async {
+  await tester.tap(inPanel(find.byTooltip('History')));
+  await tester.pump();
+  await settle(tester);
+}
+
+/// Clicks what reads [words] in the panel's history, as `Show v1`, and
+/// waits out what it moves.
+Future<void> clickInHistory(WidgetTester tester, String words) async {
+  await tester.tap(inHistory(find.text(words)));
+  await tester.pump();
+  await settle(tester);
+}
+
+/// Where [words] stand from the top in the panel's history, as its lines
+/// are read in order.
+double topInHistory(WidgetTester tester, String words) =>
+    tester.getTopLeft(inHistory(find.text(words))).dy;

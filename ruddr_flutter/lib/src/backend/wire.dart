@@ -155,7 +155,9 @@ wire.NoteView viewOfNote(Note note) => wire.NoteView(
 
 /// [row] as the app lists the decision it points at, or null for one it
 /// can't: a row with no id, or in a state or of a kind the app doesn't know
-/// yet, as one the server adds later.
+/// yet, as one the server adds later. A server before S46 gives no
+/// question, recommendation or times beyond its opening, and leaves what it
+/// was settled on and its commits unknown.
 Decision? decisionOf(wire.Decision row) {
   final id = row.id;
   final state = switch (row.state) {
@@ -185,8 +187,43 @@ Decision? decisionOf(wire.Decision row) {
     openedAt: row.openedAt,
     replyUnseen: row.replyUnseen,
     seenVersion: row.seenVersion,
+    question: row.question ?? '',
+    recommended: _titledOf(row.recommended ?? const []),
+    goesOnTitle: row.goesOnTitle,
+    chosen: switch (row.chosen) {
+      final chosen? => _titledOf(chosen),
+      null => null,
+    },
+    commits: row.commits,
+    settledAt: row.settledAt,
+    linkedAt: row.linkedAt,
   );
 }
+
+/// [options], each by its id and title, in their order.
+List<TitledOption> _titledOf(List<wire.TitledOption> options) =>
+    List.unmodifiable([
+      for (final option in options) TitledOption(option.id, option.title),
+    ]);
+
+/// [match] as Find shows it: the decision it found, where, and on what
+/// line. A place the app doesn't know yet, as one the server adds later,
+/// is none.
+DecisionMatch decisionMatchOf(wire.DecisionMatch match) => DecisionMatch(
+  decision: DecisionId(match.decisionId),
+  where: switch (match.where) {
+    wire.MatchedIn.code => MatchedIn.code,
+    wire.MatchedIn.question => MatchedIn.question,
+    wire.MatchedIn.context => MatchedIn.context,
+    wire.MatchedIn.option => MatchedIn.option,
+    wire.MatchedIn.note => MatchedIn.note,
+    wire.MatchedIn.answer => MatchedIn.answer,
+    wire.MatchedIn.reply => MatchedIn.reply,
+    wire.MatchedIn.unknown => null,
+  },
+  option: match.option,
+  line: match.line,
+);
 
 /// [version] as the decision's panel shows it, with [thread], the
 /// decision's thread, of which it keeps the entries it knows.

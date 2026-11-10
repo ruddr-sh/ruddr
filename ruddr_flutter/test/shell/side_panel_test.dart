@@ -3,13 +3,17 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
+import '../support/decision_panel.dart'
+    show foldShownAcross, inOption, showDecision;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -291,6 +295,133 @@ void main() {
       inExclusiveRange(WindowBody.panelWidth, bodyOf(tester).width),
     );
   });
+
+  testWidgets('Given P8 expanded over the window, '
+      'when its ✕ is clicked, '
+      "then midway the panel is sliding out whole, as wide as the window.", (
+    tester,
+  ) async {
+    await openDesignPages(tester);
+    await showP8(tester, expanded: true);
+    final body = bodyOf(tester);
+
+    await tester.tap(find.bySemanticsLabel('Close the panel'));
+    await tester.pump();
+    await tester.pump(midMotion);
+
+    expect(panelOf(tester).width, body.width);
+    expect(panelOf(tester).left, inExclusiveRange(body.left, body.right));
+  });
+
+  testWidgets(
+    'Given P8 expanded over the window, '
+    'when its ✕ is clicked, '
+    "then within motion.md's limit the panel is gone and the chat has the window's width again.",
+    (tester) async {
+      await openDesignPages(tester);
+      await showP8(tester, expanded: true);
+
+      await tester.tap(find.bySemanticsLabel('Close the panel'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(find.byType(SidePanelView), findsNothing);
+      expect(tester.getRect(find.byType(ChatArea)).right, bodyOf(tester).right);
+    },
+  );
+
+  testWidgets('Given P8 expanded over the window, then closed, '
+      'when P3 opens in the side panel, '
+      "then it stands docked at the window's right, as wide as a panel.", (
+    tester,
+  ) async {
+    await openDesignPages(tester);
+    await showP8(tester, expanded: true);
+    await tester.tap(find.bySemanticsLabel('Close the panel'));
+    await tester.pump();
+    await settle(tester);
+
+    openDecision(tester, DecisionsPage.p3.id);
+    await tester.pump();
+    await settle(tester);
+
+    expect(
+      (panelOf(tester).right, panelOf(tester).width),
+      (bodyOf(tester).right, drawnPanelWidth),
+    );
+  });
+
+  testWidgets('Given P8 expanded over the window, then closed, '
+      'when P8 opens expanded again, '
+      'then the panel covers the whole window again.', (tester) async {
+    await openDesignPages(tester);
+    await showP8(tester, expanded: true);
+    await tester.tap(find.bySemanticsLabel('Close the panel'));
+    await tester.pump();
+    await settle(tester);
+
+    await showP8(tester, expanded: true);
+
+    expect(panelOf(tester), bodyOf(tester));
+  });
+
+  testWidgets("Given P8 expanded over the window, its thread's column open, "
+      'when its ✕ is clicked, '
+      "then midway the thread's column still shows whole.", (tester) async {
+    await showDecision(
+      tester,
+      DecisionsPage.backend(
+        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+      ),
+      DecisionsPage.p8.id,
+      expanded: true,
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DecisionPane),
+        matching: find.widgetWithText(Button, 'Thread · 2'),
+      ),
+    );
+    await settle(tester);
+    final thread = find.descendant(
+      of: find.byType(DecisionPane),
+      matching: find.byType(DecisionThread),
+    );
+    final whole = foldShownAcross(tester, thread);
+
+    await tester.tap(find.bySemanticsLabel('Close the panel'));
+    await tester.pump();
+    await tester.pump(midMotion);
+
+    expect(foldShownAcross(tester, thread), whole);
+  });
+
+  testWidgets(
+    'Given P8 at v2 in the side panel, A marked changed since the v1 you had seen, '
+    'when its ✕ is clicked, '
+    'then midway A is still marked changed.',
+    (tester) async {
+      await showDecision(
+        tester,
+        DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.p8.copyWith(latestVersion: 2, seenVersion: 1),
+          ),
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Patched},
+        ),
+        DecisionsPage.p8.id,
+      );
+
+      await tester.tap(find.bySemanticsLabel('Close the panel'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(
+        opacityOf(tester, inOption('A. Docked, with Expand', 'changed')),
+        1,
+      );
+    },
+  );
 
   testWidgets('Given P8 in the side panel, '
       'when P3 opens there, '

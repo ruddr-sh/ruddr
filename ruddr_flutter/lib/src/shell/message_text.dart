@@ -300,8 +300,13 @@ class _MessageTextState extends ConsumerState<MessageText>
     const cell = EdgeInsets.fromLTRB(0, 4, 14, 5);
     final line = BorderSide(color: palette.line);
     return MarkdownStyleSheet(
+      // A link keeps a line its words have from around them, as History's
+      // strike through an old block's, beside its underline.
       a: TextStyle(
-        decoration: TextDecoration.underline,
+        decoration: TextDecoration.combine([
+          ?text.decoration,
+          TextDecoration.underline,
+        ]),
         decorationColor: palette.accent,
       ),
       p: text,

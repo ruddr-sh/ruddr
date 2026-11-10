@@ -114,16 +114,28 @@ abstract interface class Backend {
   /// Deletes the note [id]; its id is never used again.
   Future<void> deleteNote(String id);
 
-  /// Every decision, in the order their agents opened them (decisions.md):
-  /// the list now, then the list again after each change, such as a new
-  /// version, a wait or a settle.
+  /// Every decision, in the order their agents opened them (decisions.md),
+  /// each row with what the Decisions view shows of it: the list now, then
+  /// the list again after each change, such as a new version, a wait or a
+  /// settle.
   Stream<List<Decision>> watchDecisions();
 
-  /// Decision [id] as its panel shows it: its latest version as it is now,
-  /// with its captures' names and its thread, then the view again after each
-  /// new entry of the thread and each change to the captures. A later
-  /// version comes on a later watch.
-  Stream<DecisionView> watchDecision(DecisionId id);
+  /// Decision [id] as its panel shows it: [version], or its latest when
+  /// none is given, as it is now, with its captures' names and its thread,
+  /// then the view again after each new entry of the thread and each change
+  /// to the captures. A later version comes on a later watch.
+  Stream<DecisionView> watchDecision(DecisionId id, {int? version});
+
+  /// The decisions [text] finds, its case aside, in [project], or in every
+  /// project when it is null (the decisions page's find state;
+  /// decisions-app.md, A38's question on S46): those a code names in every
+  /// topic, as `p8`; otherwise those that hold it in their question, their
+  /// options' titles and words, their context, your notes and answers, or
+  /// their agents' replies, each with where it matched first and that line.
+  Future<List<DecisionMatch>> findDecisions(
+    String text, {
+    required ProjectId? project,
+  });
 
   /// The bytes of decision [id]'s capture [name], a PNG, one of the names
   /// its view gives.

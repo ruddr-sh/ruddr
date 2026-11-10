@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
+import '../model/project.dart';
 
 // What the window keeps of the decisions (decisions.md): each one's view,
 // read as its panel or its row needs it, the side panel that shows one, and
@@ -78,11 +79,28 @@ final listedDecisionsProvider = Provider<List<ListedDecision>>((ref) {
   ];
 });
 
+/// Version [version] of decision [id], as its history and Show read it: its
+/// blocks then (decisions.get with a version). Its captures aren't the
+/// version's, since a capture replaces its name (decisions-app.md, A38's
+/// answers), so nothing shows them. A version the server refuses fails it.
+final decisionVersionProvider = StreamProvider.autoDispose
+    .family<DecisionView, (DecisionId, int)>(
+      (ref, key) =>
+          ref.watch(backendProvider).watchDecision(key.$1, version: key.$2),
+      retry: (_, _) => null,
+    );
+
+/// What the side panel shows of its decision (the decisions page's history
+/// state): the decision, its history, or one of its versions, which Show
+/// opens from the history, read-only.
+enum PanelPage { decision, history, version }
+
 /// What the side panel shows (shell.md, *One side panel*): a decision, in
 /// its Decisions tab, or nothing while it is closed; whether Expand gave it
 /// the whole window; whether, expanded, its thread shows as a column on its
-/// right (the decisions page's expanded state, How it behaves 5); and the
-/// newest version of it you had seen as it opened.
+/// right (the decisions page's expanded state, How it behaves 5); the
+/// newest version of it you had seen as it opened; and whether it shows the
+/// decision, its history or one of its versions.
 @immutable
 class SidePanel {
   const SidePanel({
@@ -90,6 +108,8 @@ class SidePanel {
     this.expanded = false,
     this.thread = false,
     this.seenAtOpen,
+    this.page = PanelPage.decision,
+    this.version,
   });
 
   /// The decision it shows, or null while it is closed.
@@ -107,16 +127,25 @@ class SidePanel {
   /// know.
   final int? seenAtOpen;
 
+  /// What it shows of [decision].
+  final PanelPage page;
+
+  /// The version Show opened, while [page] is [PanelPage.version].
+  final int? version;
+
   @override
   bool operator ==(Object other) =>
       other is SidePanel &&
       other.decision == decision &&
       other.expanded == expanded &&
       other.thread == thread &&
-      other.seenAtOpen == seenAtOpen;
+      other.seenAtOpen == seenAtOpen &&
+      other.page == page &&
+      other.version == version;
 
   @override
-  int get hashCode => Object.hash(decision, expanded, thread, seenAtOpen);
+  int get hashCode =>
+      Object.hash(decision, expanded, thread, seenAtOpen, page, version);
 }
 
 /// The side panel, closed at launch. It stays open as other chats open,
@@ -129,9 +158,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   @override
   SidePanel build() => const SidePanel();
 
-  /// Shows [decision], beside the chat or, expanded, still over the window,
-  /// its thread's column as it was. One it shows already keeps what you had
-  /// seen of it as it opened.
+  /// Shows [decision] itself, beside the chat or, expanded, still over the
+  /// window, its thread's column as it was. One it shows already keeps what
+  /// you had seen of it as it opened.
   void open(DecisionId decision) => state = SidePanel(
     decision: decision,
     expanded: state.expanded,
@@ -152,28 +181,64 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Gives the panel the whole window.
   void expand() {
     if (state.decision == null) return;
-    state = SidePanel(
-      decision: state.decision,
-      expanded: true,
-      thread: state.thread,
-      seenAtOpen: state.seenAtOpen,
-    );
+    state = _showing(expanded: true);
   }
 
   /// Docks the panel beside the chat again.
-  void collapse() => state = SidePanel(
-    decision: state.decision,
-    thread: state.thread,
-    seenAtOpen: state.seenAtOpen,
-  );
+  void collapse() => state = _showing(expanded: false);
 
   /// Opens the expanded decision's thread column, or closes it.
-  void toggleThread() => state = SidePanel(
-    decision: state.decision,
-    expanded: state.expanded,
-    thread: !state.thread,
-    seenAtOpen: state.seenAtOpen,
-  );
+  void toggleThread() => state = _showing(thread: !state.thread);
+
+  /// Shows the decision's history in its place (the decisions page's
+  /// history state).
+  void history() {
+    if (state.decision == null) return;
+    state = _showing(page: PanelPage.history);
+  }
+
+  /// Shows [version] of the decision, from its history, read-only (the
+  /// history state, How it behaves 3); its latest is the decision itself.
+  void show(int version) {
+    final decision = state.decision;
+    if (decision == null) return;
+    final latest = ref
+        .read(decisionsProvider)
+        .value
+        ?.where((each) => each.id == decision)
+        .firstOrNull
+        ?.latestVersion;
+    state = version == latest
+        ? _showing(page: PanelPage.decision)
+        : _showing(page: PanelPage.version, version: version);
+  }
+
+  /// Goes back from a version to the history, and from the history to the
+  /// decision.
+  void back() => state = switch (state.page) {
+    PanelPage.version => _showing(page: PanelPage.history),
+    PanelPage.history ||
+    PanelPage.decision => _showing(page: PanelPage.decision),
+  };
+
+  /// What the panel shows now, with what's given in its place: a page other
+  /// than a version forgets the version.
+  SidePanel _showing({
+    bool? expanded,
+    bool? thread,
+    PanelPage? page,
+    int? version,
+  }) {
+    final shown = page ?? state.page;
+    return SidePanel(
+      decision: state.decision,
+      expanded: expanded ?? state.expanded,
+      thread: thread ?? state.thread,
+      seenAtOpen: state.seenAtOpen,
+      page: shown,
+      version: shown == PanelPage.version ? version ?? state.version : null,
+    );
+  }
 }
 
 /// What you're about to give a decision from its field (the decisions
@@ -530,3 +595,130 @@ class CaptureChoiceNotifier extends Notifier<CaptureChoice> {
     theme: chosen,
   );
 }
+
+/// What the Decisions view lists of a project's decisions (the decisions
+/// page's view state, How it behaves 2): all of them, the open ones, the
+/// settled ones or the built ones.
+enum DecisionsTab { all, open, settled, built }
+
+/// What a project's Decisions view shows (the decisions page's view and
+/// find states; decisions-app.md, A38's answers 6 to 8): its tab, the topic
+/// its chips narrow it to, what Find looks for and where, and the topics of
+/// Settled you opened, closed or showed whole.
+@immutable
+class DecisionsShown {
+  const DecisionsShown({
+    this.tab = DecisionsTab.all,
+    this.topic,
+    this.find = '',
+    this.everywhere = false,
+    this.flipped = const {},
+    this.whole = const {},
+  });
+
+  final DecisionsTab tab;
+
+  /// The topic its chips narrow it to; null for every topic.
+  final String? topic;
+
+  /// What Find looks for, as you typed it; empty while it doesn't look.
+  final String find;
+
+  /// Whether Find looks in every project, not only the view's.
+  final bool everywhere;
+
+  /// The topics of Settled you opened or closed, against how they start:
+  /// the newest topic open, the others closed.
+  final Set<String> flipped;
+
+  /// The topics of Settled that show every row, not only their three
+  /// newest.
+  final Set<String> whole;
+
+  /// Whether Find looks for anything.
+  bool get finding => find.trim().isNotEmpty;
+
+  DecisionsShown copyWith({
+    DecisionsTab? tab,
+    String? Function()? topic,
+    String? find,
+    bool? everywhere,
+    Set<String>? flipped,
+    Set<String>? whole,
+  }) => DecisionsShown(
+    tab: tab ?? this.tab,
+    topic: topic == null ? this.topic : topic(),
+    find: find ?? this.find,
+    everywhere: everywhere ?? this.everywhere,
+    flipped: flipped ?? this.flipped,
+    whole: whole ?? this.whole,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is DecisionsShown &&
+      other.tab == tab &&
+      other.topic == topic &&
+      other.find == find &&
+      other.everywhere == everywhere &&
+      setEquals(other.flipped, flipped) &&
+      setEquals(other.whole, whole);
+
+  @override
+  int get hashCode => Object.hash(
+    tab,
+    topic,
+    find,
+    everywhere,
+    Object.hashAllUnordered(flipped),
+    Object.hashAllUnordered(whole),
+  );
+}
+
+/// What project [ProjectId]'s Decisions view shows, while it shows.
+final decisionsShownProvider = NotifierProvider.autoDispose
+    .family<DecisionsShownNotifier, DecisionsShown, ProjectId>(
+      DecisionsShownNotifier.new,
+    );
+
+class DecisionsShownNotifier extends Notifier<DecisionsShown> {
+  DecisionsShownNotifier(this.project);
+
+  final ProjectId project;
+
+  @override
+  DecisionsShown build() => const DecisionsShown();
+
+  void choose(DecisionsTab tab) => state = state.copyWith(tab: tab);
+
+  /// Narrows the list to [topic], or widens it to every topic with null.
+  void narrow(String? topic) => state = state.copyWith(topic: () => topic);
+
+  /// Looks for [text] as you type it.
+  void look(String text) => state = state.copyWith(find: text);
+
+  /// Looks in every project, or in the view's alone.
+  void lookEverywhere(bool everywhere) =>
+      state = state.copyWith(everywhere: everywhere);
+
+  /// Opens one of Settled's topics, or closes it.
+  void flip(String topic) => state = state.copyWith(
+    flipped: state.flipped.contains(topic)
+        ? {...state.flipped}.difference({topic})
+        : {...state.flipped, topic},
+  );
+
+  /// Shows every row of one of Settled's topics.
+  void showWhole(String topic) =>
+      state = state.copyWith(whole: {...state.whole, topic});
+}
+
+/// The decisions Find finds for a text in a project, or in every project
+/// with null (decisions-app.md, A38's question on S46). A find the server
+/// refuses fails it.
+final foundDecisionsProvider = FutureProvider.autoDispose
+    .family<List<DecisionMatch>, (String, ProjectId?)>(
+      (ref, key) =>
+          ref.watch(backendProvider).findDecisions(key.$1, project: key.$2),
+      retry: (_, _) => null,
+    );

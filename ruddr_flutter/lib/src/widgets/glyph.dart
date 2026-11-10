@@ -323,6 +323,22 @@ abstract final class Glyphs {
     RectMark(9.1, 9.1, 4.4, 4.4, radius: 1.2, stroke: 1.35),
   ]);
 
+  /// `#i-decide`: a project's Decisions.
+  static const decide = GlyphData([
+    PathMark(
+      'M8 2.3L13.7 8 8 13.7 2.3 8z',
+      stroke: 1.35,
+      join: StrokeJoin.round,
+    ),
+    CircleMark(8, 8, 1.3),
+  ]);
+
+  /// `#i-search`: Find.
+  static const search = GlyphData([
+    CircleMark(7, 7, 4.2, stroke: 1.5),
+    PathMark('M10.2 10.2l3.3 3.3', stroke: 1.5, cap: StrokeCap.round),
+  ]);
+
   /// `#i-note`.
   static const note = GlyphData([
     PathMark('M4 2.5h5.5L12 5v8.5H4z', stroke: 1.4, join: StrokeJoin.round),

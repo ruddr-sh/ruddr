@@ -14,8 +14,8 @@ import 'open_chat.dart';
 enum RailView { chats, projects }
 
 /// The views of a project this round backs (*Only what the app can do*),
-/// which the chat area shows in place of a chat.
-enum ProjectPage { overview, notes }
+/// which the chat area shows in place of a chat, in the rail's order.
+enum ProjectPage { overview, decisions, notes }
 
 /// Which view the rail shows, the project open in Projects, and the view of
 /// it the chat area shows.

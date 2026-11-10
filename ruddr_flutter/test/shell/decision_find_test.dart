@@ -1,0 +1,431 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/shell/project_decisions.dart';
+
+import '../support/app.dart';
+import '../support/decision_panel.dart' show wordsIn;
+import '../support/decisions_view.dart';
+import '../support/decisions_view_fixtures.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+
+/// The questions of what Find finds for `thread` in herdr, newest first.
+const threadQuestions = [
+  'Where do your notes go?',
+  'Do notes get threads?',
+  'How should the fork work?',
+  'What should a decision be?',
+];
+
+void main() {
+  group(
+    "Given the view state's decisions, Find finding four of herdr's for 'thread',",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsView.backend(
+          finds: {('thread', Projects.herdr.id): DecisionsView.threadFound},
+        ),
+      );
+
+      testWidgets("when you type 'thread' in herdr's Find, "
+          "then it looks for 'thread' among herdr's decisions.", (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await typeInFind(tester, 'thread');
+
+        expect(backend.finds, [('thread', Projects.herdr.id)]);
+      });
+
+      testWidgets("when you type 'thread' in herdr's Find, "
+          'then it says it found 4.', (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await typeInFind(tester, 'thread');
+
+        expect(inFind(find.text('4 found')), findsOneWidget);
+      });
+
+      testWidgets("when you type 'thread' in herdr's Find, "
+          'then the list holds the four under Settled, newest first.', (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await typeInFind(tester, 'thread');
+
+        expect(
+          [
+            for (final part in ['WAITING', 'NOT BLOCKING', 'SETTLED', 'BUILT'])
+              inView(find.text(part)).evaluate().length,
+          ],
+          [0, 0, 1, 0],
+        );
+        expect(
+          rowsShown(tester, [
+            for (final decision in DecisionsView.herdr) decision.question,
+          ]),
+          threadQuestions,
+        );
+      });
+
+      testWidgets("when you type 'thread' in herdr's Find, "
+          'then each row says where it matched, and on what line.', (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await typeInFind(tester, 'thread');
+
+        expect(
+          inRow(
+            'P2. Where do your notes go?',
+            find.text('in option A · One thread, each note pinned'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          inRow('P9. Do notes get threads?', find.text('in the question')),
+          findsOneWidget,
+        );
+        expect(
+          inRow(
+            'P17. How should the fork work?',
+            find.text(
+              'in your answer · …the main agent reads and answers the threads, '
+              'with its full power to change anything.',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          inRow(
+            'P5. What should a decision be?',
+            find.text(
+              'in your note · I pictured a simple thread that runs as a fork '
+              'and folds as an answer into the decision.',
+            ),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets("when you type 'thread' in herdr's Find, "
+          "then it marks each 'thread' to its word's end.", (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await typeInFind(tester, 'thread');
+
+        expect(marksIn(tester, find.byType(ProjectDecisions)), [
+          'thread',
+          'threads',
+          'threads',
+          'thread',
+        ]);
+      });
+
+      testWidgets(
+        "when you type 'thread' in herdr's Find, "
+        'then the tabs and the topics give way to where it looks, herdr or all projects.',
+        (tester) async {
+          await showDecisionsView(tester, backend, Projects.herdr.id);
+
+          await typeInFind(tester, 'thread');
+
+          expect(inView(find.text('herdr')), findsOneWidget);
+          expect(inView(find.text('All projects')), findsOneWidget);
+          expect(inView(find.text('Open')), findsNothing);
+          expect(topicChips, findsNothing);
+        },
+      );
+
+      testWidgets("when you type 'thread' in herdr's Find, "
+          'then midway the list is cross-fading to what it found.', (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await tester.enterText(findField, 'thread');
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          opacityOf(tester, inView(find.text('NOT BLOCKING'))),
+          inExclusiveRange(0, 1),
+        );
+        expect(
+          opacityOf(
+            tester,
+            inView(find.text('in option A · One thread, each note pinned')),
+          ),
+          inExclusiveRange(0, 1),
+        );
+      });
+
+      testWidgets("when you look for 'thread' in all projects, "
+          "then it looks for 'thread' among every project's decisions.", (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await typeInFind(tester, 'thread');
+        await clickInView(tester, 'All projects');
+
+        expect(backend.finds.last, ('thread', null));
+      });
+
+      testWidgets("when you press Escape after typing 'thread' in Find, "
+          'then Find is empty again.', (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await typeInFind(tester, 'thread');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+
+        expect(tester.widget<EditableText>(findField).controller.text, isEmpty);
+        expect(inFind(find.textContaining('found')), findsNothing);
+      });
+
+      testWidgets("when you press Escape after typing 'thread' in Find, "
+          "then the list is herdr's decisions again, by where they stand.", (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await typeInFind(tester, 'thread');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+
+        expect(
+          [
+            for (final part in ['WAITING', 'NOT BLOCKING', 'SETTLED', 'BUILT'])
+              inView(find.text(part)).evaluate().length,
+          ],
+          [1, 1, 1, 1],
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    "Given Find finding Larch's Search P3 for 'search' in every project, and nothing in herdr, "
+    "when you look for 'search' in all projects from herdr's view, "
+    'then its row names its topic and its project.',
+    (tester) async {
+      final backend = DecisionsView.backend(
+        finds: {
+          ('search', null): [
+            DecisionMatch(
+              decision: DecisionsView.search.id,
+              where: MatchedIn.question,
+              line: 'Search: empty state',
+            ),
+          ],
+        },
+      );
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      await typeInFind(tester, 'search');
+      await clickInView(tester, 'All projects');
+
+      expect(
+        inRow('P3. Search: empty state', find.text('Search · Larch')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets("Given Find finding nothing in herdr for 'xyz', "
+      "when you type 'xyz' in herdr's Find, "
+      'then the list says no decision holds it, and Find found none.', (
+    tester,
+  ) async {
+    await showDecisionsView(tester, DecisionsView.backend(), Projects.herdr.id);
+
+    await typeInFind(tester, 'xyz');
+
+    expect(inView(find.text('No decision holds “xyz”.')), findsOneWidget);
+    expect(inFind(find.text('0 found')), findsOneWidget);
+  });
+
+  testWidgets(
+    "Given Find's answer for 'th' held back, and four of herdr's found for 'thread', "
+    "when you type 'th', then 'thread', and the answer for 'th' comes last, "
+    "then the list holds what 'thread' found.",
+    (tester) async {
+      final th = Completer<void>();
+      final backend = DecisionsView.backend(
+        finds: {
+          ('th', Projects.herdr.id): [
+            DecisionMatch(
+              decision: DecisionsView.githubPage.first.id,
+              where: MatchedIn.question,
+              line: "The GitHub page's question 1",
+            ),
+          ],
+          ('thread', Projects.herdr.id): DecisionsView.threadFound,
+        },
+      )..findsAfter['th'] = th.future;
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      await typeInFind(tester, 'th');
+      await typeInFind(tester, 'thread');
+      th.complete();
+      await deliver(tester);
+      await settle(tester);
+
+      expect(inFind(find.text('4 found')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given four of herdr's found for 'thread', and Find's answer for 'threads', P9 alone, held back, "
+    "when you type 'thread', then 'threads', "
+    "then the list keeps what 'thread' found while Find waits.",
+    (tester) async {
+      final threads = Completer<void>();
+      final backend = DecisionsView.backend(
+        finds: {
+          ('thread', Projects.herdr.id): DecisionsView.threadFound,
+          ('threads', Projects.herdr.id): [DecisionsView.threadFound[1]],
+        },
+      )..findsAfter['threads'] = threads.future;
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      await typeInFind(tester, 'thread');
+      await typeInFind(tester, 'threads');
+
+      expect(inFind(find.text('4 found')), findsOneWidget);
+      expect(rowsShown(tester, threadQuestions), threadQuestions);
+    },
+  );
+
+  testWidgets(
+    "Given four of herdr's found for 'thread', and Find's answer for 'threads', P9 alone, held back, "
+    "when you type 'thread', then 'threads', and its answer comes, "
+    "then the list holds P9 alone, as 'threads' found.",
+    (tester) async {
+      final threads = Completer<void>();
+      final backend = DecisionsView.backend(
+        finds: {
+          ('thread', Projects.herdr.id): DecisionsView.threadFound,
+          ('threads', Projects.herdr.id): [DecisionsView.threadFound[1]],
+        },
+      )..findsAfter['threads'] = threads.future;
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      await typeInFind(tester, 'thread');
+      await typeInFind(tester, 'threads');
+      threads.complete();
+      await deliver(tester);
+      await settle(tester);
+
+      expect(rowsShown(tester, threadQuestions), ['Do notes get threads?']);
+    },
+  );
+
+  testWidgets(
+    "Given Find finding the Decisions page's P2 and the shell's P9 for 'notes', both settled at 01:31, P2 the later opened and first, as the server gives them, "
+    "when you type 'notes' in herdr's Find, "
+    'then P2 comes first, the one opened later.',
+    (tester) async {
+      final p9 = DecisionsView.shell[8].copyWith(
+        settledAt: DateTime(2026, 11, 7, 1, 31),
+      );
+      final backend = DecisionsView.backend(
+        decisions: [
+          for (final decision in DecisionsView.herdr)
+            decision.id == p9.id ? p9 : decision,
+        ],
+        finds: {
+          ('notes', Projects.herdr.id): [
+            DecisionMatch(
+              decision: DecisionsView.decisionsPage[1].id,
+              where: MatchedIn.question,
+              line: 'Where do your notes go?',
+            ),
+            DecisionMatch(
+              decision: p9.id,
+              where: MatchedIn.question,
+              line: 'Do notes get threads?',
+            ),
+          ],
+        },
+      );
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      await typeInFind(tester, 'notes');
+
+      expect(rowsShown(tester, threadQuestions), [
+        'Where do your notes go?',
+        'Do notes get threads?',
+      ]);
+    },
+  );
+
+  testWidgets("Given Find finding the shell's P9 by its code, "
+      "when you type 'p9' in herdr's Find, "
+      'then its row reads as the list has it, with no line under it.', (
+    tester,
+  ) async {
+    final backend = DecisionsView.backend(
+      finds: {
+        ('p9', Projects.herdr.id): [
+          DecisionMatch(
+            decision: DecisionsView.shell[8].id,
+            where: MatchedIn.code,
+          ),
+        ],
+      },
+    );
+    await showDecisionsView(tester, backend, Projects.herdr.id);
+
+    await typeInFind(tester, 'p9');
+
+    expect(wordsIn(tester, rowOf('P9. Do notes get threads?')), [
+      'P9',
+      'Do notes get threads?',
+      'B · Notes stay plain',
+      'Shell',
+      'Nov 6',
+    ]);
+  });
+
+  testWidgets(
+    "Given Find finding the Decisions page's P2 for 'pin' where the app doesn't know, as a newer server might, "
+    "when you type 'pin' in herdr's Find, "
+    'then its row reads as the list has it, with no line under it.',
+    (tester) async {
+      final backend = DecisionsView.backend(
+        finds: {
+          ('pin', Projects.herdr.id): [
+            DecisionMatch(
+              decision: DecisionsView.decisionsPage[1].id,
+              where: null,
+              line: 'A thread per pin.',
+            ),
+          ],
+        },
+      );
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      await typeInFind(tester, 'pin');
+
+      expect(wordsIn(tester, rowOf('P2. Where do your notes go?')), [
+        'P2',
+        'Where do your notes go?',
+        'A · One thread, each note pinned',
+        'Decisions page',
+        '01:31',
+      ]);
+    },
+  );
+}
