@@ -484,6 +484,56 @@ abstract final class Glyphs {
     CircleMark(8, 5.6, 2.8),
     PathMark('M2.8 14a5.2 5.2 0 0 1 10.4 0z'),
   ]);
+
+  /// `#i-cpu`: the machine's CPU, a chip and its pins.
+  static const cpu = GlyphData([
+    RectMark(4, 4, 8, 8, radius: 1.6, stroke: 1.35),
+    RectMark(6.6, 6.6, 2.8, 2.8, radius: .5),
+    PathMark(
+      'M6.4 1.8V4M9.6 1.8V4M6.4 12v2.2M9.6 12v2.2M1.8 6.4H4M1.8 9.6H4'
+      'M12 6.4h2.2M12 9.6h2.2',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
+  /// `#i-ram`: the machine's RAM, a memory stick.
+  static const ram = GlyphData([
+    RectMark(1.8, 4.4, 12.4, 6.6, radius: 1.2, stroke: 1.35),
+    PathMark(
+      'M4.6 6.8v2M7 6.8v2M9.4 6.8v2M11.6 6.8v2M4.2 11v1.8M8 11v1.8'
+      'M11.8 11v1.8',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
+  /// `#i-disk`: the machine's disk, a drive and its light.
+  static const disk = GlyphData([
+    RectMark(1.8, 3.6, 12.4, 8.8, radius: 2, stroke: 1.35),
+    PathMark('M1.8 8.8h12.4', stroke: 1.3),
+    CircleMark(11.4, 10.6, .9),
+  ]);
+
+  /// `#i-claude`: Claude's mark, as the status bar leads its remaining.
+  static const claude = GlyphData([
+    PathMark(
+      'M8 1.6v4M8 10.4v4M1.6 8h4M10.4 8h4M3.5 3.5l2.8 2.8M9.7 9.7l2.8 2.8'
+      'M12.5 3.5L9.7 6.3M6.3 9.7l-2.8 2.8',
+      stroke: 1.7,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
+  /// `#i-codex`: Codex's mark, as the status bar leads its remaining.
+  static const codex = GlyphData([
+    PathMark(
+      'M8 1.9l5.3 3.05v6.1L8 14.1l-5.3-3.05v-6.1z',
+      stroke: 1.4,
+      join: StrokeJoin.round,
+    ),
+    CircleMark(8, 8, 1.6),
+  ]);
 }
 
 /// Draws [data] at [size], in [color] or, as CSS's `currentColor`, in the

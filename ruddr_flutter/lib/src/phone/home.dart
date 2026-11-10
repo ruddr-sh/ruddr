@@ -16,13 +16,14 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import 'app_bar.dart';
+import 'machine_foot.dart';
 
 /// Home, the phone's only root (shell.md, *Home is the phone's only root*):
 /// its app bar, then Needs you and Not blocking, then every chat by
 /// activity, at touch size,
-/// scrolling under the app bar. Its app bar holds Chats and + for a new chat,
-/// as the desktop's rail does: Projects, the bell and the filter come with
-/// what backs them.
+/// scrolling under the app bar, and the machine at its foot. Its app bar
+/// holds Chats and + for a new chat, as the desktop's rail does: Projects,
+/// the bell and the filter come with what backs them.
 class Home extends ConsumerWidget {
   const Home({super.key});
 
@@ -61,6 +62,7 @@ class Home extends ConsumerWidget {
                   decisions: ref.watch(listedDecisionsProvider),
                 ),
         ),
+        const MachineFoot(),
       ],
     );
   }

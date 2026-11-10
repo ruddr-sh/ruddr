@@ -113,6 +113,9 @@ abstract interface class ServerApi {
 
   /// `state.ask(chatId, block, text)`: its entry.
   Future<wire.StateEntry> askState(int chatId, String block, String text);
+
+  /// `machine.watch()`: the whole machine now, then at each change.
+  Stream<wire.MachineEvent> watchMachine();
 }
 
 /// The server's endpoints through its generated client.
@@ -249,4 +252,7 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.StateEntry> askState(int chatId, String block, String text) =>
       client.state.ask(chatId, block, text);
+
+  @override
+  Stream<wire.MachineEvent> watchMachine() => client.machine.watch();
 }

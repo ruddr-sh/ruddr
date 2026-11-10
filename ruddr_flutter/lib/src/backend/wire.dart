@@ -2,6 +2,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/machine.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -334,6 +335,49 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
     question: entry.question,
     text: entry.text,
     at: entry.at,
+  );
+}
+
+/// [machine] as the status bar and the Machine panel show it (SPEC §23),
+/// each of its windows as [usageWindowOf] reads it.
+Machine machineOf(wire.Machine machine) => Machine(
+  cpu: machine.cpu,
+  ramTotal: machine.ramTotal,
+  ramUsed: machine.ramUsed,
+  windowsRamUsed: machine.windowsRamUsed,
+  wslHolds: machine.wslHolds,
+  wslUses: machine.wslUses,
+  diskTotal: machine.diskTotal,
+  diskFree: machine.diskFree,
+  remaining: List.unmodifiable([
+    for (final window in machine.remaining ?? const <wire.UsageWindow>[])
+      ?usageWindowOf(window),
+  ]),
+);
+
+/// [window] as the window shows it, or null for one it can't: a vendor or a
+/// kind it doesn't know, no share, or a model's window with no name.
+UsageWindow? usageWindowOf(wire.UsageWindow window) {
+  final vendor = switch (window.vendor) {
+    wire.AgentKind.claude => AgentKind.claude,
+    wire.AgentKind.codex => AgentKind.codex,
+    wire.AgentKind.unknown || null => null,
+  };
+  final kind = switch (window.kind) {
+    wire.UsageWindowKind.fiveHours => UsageWindowKind.fiveHours,
+    wire.UsageWindowKind.week => UsageWindowKind.week,
+    wire.UsageWindowKind.model when window.name != null =>
+      UsageWindowKind.model,
+    _ => null,
+  };
+  final used = window.usedPercent;
+  if (vendor == null || kind == null || used == null) return null;
+  return UsageWindow(
+    vendor: vendor,
+    kind: kind,
+    usedPercent: used,
+    name: window.name,
+    resetsAt: window.resetsAt,
   );
 }
 

@@ -367,6 +367,30 @@ class FakeApi implements ServerApi {
     );
   }
 
+  /// Each opening of the machine's stream, in order.
+  final machines = <StreamController<wire.MachineEvent>>[];
+
+  @override
+  Stream<wire.MachineEvent> watchMachine() {
+    final stream = StreamController<wire.MachineEvent>();
+    machines.add(stream);
+    final opened = _machineOpened;
+    _machineOpened = null;
+    opened?.complete();
+    return stream.stream;
+  }
+
+  /// The next opening of the machine's stream, as the backend opens it
+  /// again after a drop.
+  Future<void> get machineOpened => (_machineOpened ??= Completer()).future;
+  Completer<void>? _machineOpened;
+
+  /// Sends [event] on the machine's stream opened last, and lets it arrive.
+  Future<void> tellMachine(wire.MachineEvent event) async {
+    machines.last.add(event);
+    await pumpEventQueue();
+  }
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     send(event);
@@ -406,6 +430,7 @@ class FakeApi implements ServerApi {
       ...decisionLists,
       for (final each in decisionViews.values) ...each,
       for (final each in states.values) ...each,
+      ...machines,
     ]) {
       if (stream.isClosed) continue;
       stream.addError(const wire.WebSocketClosedException());

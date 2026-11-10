@@ -5,6 +5,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/machine.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -631,6 +632,22 @@ final class ServerBackend implements Backend {
     return stateEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));
   }
+
+  /// After a drop, the server's first reading gives the machine again,
+  /// whole, and the last one stands until it comes. A kind the server adds
+  /// later changes nothing.
+  @override
+  Stream<Machine> watchMachine() =>
+      reconnecting(_api.watchMachine, wait: wait).expand(
+        (event) => switch (event) {
+          wire.MachineEvent(
+            kind: wire.MachineEventKind.reading,
+            :final machine?,
+          ) =>
+            [machineOf(machine)],
+          _ => const <Machine>[],
+        },
+      );
 
   /// The entry [call] made, as the decision's thread keeps it; what the
   /// server refused, as [Refused].

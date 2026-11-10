@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/machine.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -187,6 +188,11 @@ abstract interface class Backend {
   /// block's thread gains too. One the server refuses, as on a block dropped
   /// meanwhile, is [Refused].
   Future<StateEntry> askState(ChatId chat, String block, String text);
+
+  /// The machine and each vendor's remaining (SPEC §23), as the server read
+  /// them last, then again at each change: Windows' CPU, RAM and C:, WSL's
+  /// use, and each vendor's windows.
+  Stream<Machine> watchMachine();
 }
 
 /// A call the server refused, and why, in its own words, which the window

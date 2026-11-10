@@ -6,14 +6,15 @@ import 'package:clock/clock.dart';
 
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/machine.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
 import 'backend.dart';
 
-/// A backend held in memory, whose chats, projects and decisions are
-/// whatever was last set and whose threads hold whatever was written to
+/// A backend held in memory, whose chats, projects, decisions and machine
+/// are whatever was last set and whose threads hold whatever was written to
 /// them. What you send,
 /// interrupt, start, answer, press and note goes in as the server and its
 /// agents would take it, and stays on record.
@@ -35,6 +36,7 @@ class FakeBackend implements Backend {
     Map<(String, ProjectId?), List<DecisionMatch>> decisionFinds = const {},
     Map<(DecisionId, String), Uint8List> captures = const {},
     Map<ChatId, StateView> states = const {},
+    this._machine = const Machine(),
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _states = {...states},
@@ -1119,6 +1121,28 @@ class FakeBackend implements Backend {
       ),
     );
     return entry;
+  }
+
+  /// The machine as the server read it last, which its stream starts with:
+  /// no figure until one is given, as before the server's first reading.
+  Machine _machine;
+  final _machineChanges = StreamController<Machine>.broadcast();
+
+  @override
+  Stream<Machine> watchMachine() => Stream.multi((listener) {
+    listener.add(_machine);
+    final changes = _machineChanges.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// The machine as the server read it last.
+  Machine get machine => _machine;
+
+  /// Tells each watch of the machine its new reading, as the server does at
+  /// each change.
+  set machine(Machine machine) {
+    _machine = machine;
+    _machineChanges.add(machine);
   }
 
   /// The paused member of [to]'s team an @ in [text] names, if any.

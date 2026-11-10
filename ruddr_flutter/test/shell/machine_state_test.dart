@@ -1,0 +1,349 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/machine.dart';
+import 'package:ruddr_flutter/src/shell/machine_state.dart';
+
+import '../support/machine_fixtures.dart';
+
+/// A GB, as Windows counts them.
+const gb = MachinePage.gb;
+
+/// A Claude week [used] percent used.
+UsageWindow week(double used) => UsageWindow(
+  vendor: AgentKind.claude,
+  kind: UsageWindowKind.week,
+  usedPercent: used,
+);
+
+/// What [figure] reads, and its level.
+(String, Level?) read(Figure figure) => (figure.label, figure.level);
+
+void main() {
+  test("Given Windows' CPU at 49.4%, "
+      'when its figure is read, '
+      'then it reads 49%, green.', () {
+    expect(read(cpuOf(const Machine(cpu: 49.4))), ('49%', Level.ok));
+  });
+
+  test("Given Windows' CPU at 49.5%, "
+      'when its figure is read, '
+      'then it reads 50%, orange by the whole percent it reads.', () {
+    expect(read(cpuOf(const Machine(cpu: 49.5))), ('50%', Level.warn));
+  });
+
+  test("Given Windows' CPU at 70.4%, "
+      'when its figure is read, '
+      'then it reads 70%, orange.', () {
+    expect(read(cpuOf(const Machine(cpu: 70.4))), ('70%', Level.warn));
+  });
+
+  test("Given Windows' CPU at 70.5%, "
+      'when its figure is read, '
+      'then it reads 71%, red.', () {
+    expect(read(cpuOf(const Machine(cpu: 70.5))), ('71%', Level.bad));
+  });
+
+  test('Given 89 GB of 100 really in use, '
+      "when RAM's figure is read, "
+      'then it reads 89%, green.', () {
+    expect(read(ramOf(const Machine(ramTotal: 100 * gb, ramUsed: 89 * gb))), (
+      '89%',
+      Level.ok,
+    ));
+  });
+
+  test('Given 90 GB of 100 really in use, '
+      "when RAM's figure is read, "
+      'then it reads 90%, orange.', () {
+    expect(read(ramOf(const Machine(ramTotal: 100 * gb, ramUsed: 90 * gb))), (
+      '90%',
+      Level.warn,
+    ));
+  });
+
+  test('Given 95 GB of 100 really in use, '
+      "when RAM's figure is read, "
+      'then it reads 95%, orange.', () {
+    expect(read(ramOf(const Machine(ramTotal: 100 * gb, ramUsed: 95 * gb))), (
+      '95%',
+      Level.warn,
+    ));
+  });
+
+  test('Given 96 GB of 100 really in use, '
+      "when RAM's figure is read, "
+      'then it reads 96%, red.', () {
+    expect(read(ramOf(const Machine(ramTotal: 100 * gb, ramUsed: 96 * gb))), (
+      '96%',
+      Level.bad,
+    ));
+  });
+
+  test("Given Windows' own figure at 97 GB of 100, "
+      'when its figure is read, '
+      'then it reads 97%, plain.', () {
+    expect(
+      read(
+        windowsRamOf(
+          const Machine(ramTotal: 100 * gb, windowsRamUsed: 97 * gb),
+        ),
+      ),
+      ('97%', null),
+    );
+  });
+
+  test('Given C: of 100 GB with 16 free, '
+      "when Disk's figure is read, "
+      'then it reads 84%, green.', () {
+    expect(
+      read(diskOf(const Machine(diskTotal: 100 * gb, diskFree: 16 * gb))),
+      ('84%', Level.ok),
+    );
+  });
+
+  test('Given C: of 100 GB with 15 free, '
+      "when Disk's figure is read, "
+      'then it reads 85%, orange.', () {
+    expect(
+      read(diskOf(const Machine(diskTotal: 100 * gb, diskFree: 15 * gb))),
+      ('85%', Level.warn),
+    );
+  });
+
+  test('Given C: of 100 GB with 10 free, '
+      "when Disk's figure is read, "
+      'then it reads 90%, orange.', () {
+    expect(
+      read(diskOf(const Machine(diskTotal: 100 * gb, diskFree: 10 * gb))),
+      ('90%', Level.warn),
+    );
+  });
+
+  test('Given C: of 100 GB with 9 free, '
+      "when Disk's figure is read, "
+      'then it reads 91%, red.', () {
+    expect(read(diskOf(const Machine(diskTotal: 100 * gb, diskFree: 9 * gb))), (
+      '91%',
+      Level.bad,
+    ));
+  });
+
+  test("Given Claude's week 50.4% used, "
+      'when its figure is read, '
+      'then it reads 50% left, green.', () {
+    expect(read(leftOf(week(50.4))), ('50%', Level.ok));
+  });
+
+  test("Given Claude's week 51% used, "
+      'when its figure is read, '
+      'then it reads 49% left, orange.', () {
+    expect(read(leftOf(week(51))), ('49%', Level.warn));
+  });
+
+  test("Given Claude's week 80% used, "
+      'when its figure is read, '
+      'then it reads 20% left, orange.', () {
+    expect(read(leftOf(week(80))), ('20%', Level.warn));
+  });
+
+  test("Given Claude's week 81% used, "
+      'when its figure is read, '
+      'then it reads 19% left, red.', () {
+    expect(read(leftOf(week(81))), ('19%', Level.bad));
+  });
+
+  test(
+    "Given Claude's week past its reset, as the server sends it, 0% used with no reset, "
+    'when its figure is read, '
+    'then it reads 100% left, green, with no time to its reset.',
+    () {
+      final past = week(0);
+
+      expect(read(leftOf(past)), ('100%', Level.ok));
+      expect(resetLabel(past.resetsAt, MachinePage.readAt), isNull);
+    },
+  );
+
+  test('Given no reading of Windows yet, '
+      'when its figures are read, '
+      "then CPU, RAM, Windows' own and Disk each read –, with no level.", () {
+    const machine = Machine();
+
+    expect(
+      [
+        read(cpuOf(machine)),
+        read(ramOf(machine)),
+        read(windowsRamOf(machine)),
+        read(diskOf(machine)),
+      ],
+      [('–', null), ('–', null), ('–', null), ('–', null)],
+    );
+  });
+
+  test("Given RAM's use read without Windows' RAM, "
+      "when RAM's figure is read, "
+      'then it reads –, rather than 0%.', () {
+    expect(read(ramOf(const Machine(ramUsed: 44 * gb))), ('–', null));
+  });
+
+  test("Given Claude's week read and none of Codex's, "
+      "when Codex's week is read, "
+      'then it reads –, with no level.', () {
+    final machine = Machine(remaining: [MachinePage.claudeWeek]);
+
+    expect(read(leftOf(weekOf(machine, AgentKind.codex))), ('–', null));
+  });
+
+  test('Given a window resetting in 2 days 18 hours, '
+      'when its reset is read, '
+      'then it reads 2d 18h.', () {
+    final now = MachinePage.readAt;
+
+    expect(
+      resetLabel(now.add(const Duration(days: 2, hours: 18)), now),
+      '2d 18h',
+    );
+  });
+
+  test('Given a window resetting in 2 hours 10 minutes, '
+      'when its reset is read, '
+      'then it reads 2h 10m.', () {
+    final now = MachinePage.readAt;
+
+    expect(
+      resetLabel(now.add(const Duration(hours: 2, minutes: 10)), now),
+      '2h 10m',
+    );
+  });
+
+  test('Given a window resetting in 45 minutes, '
+      'when its reset is read, '
+      'then it reads 45m.', () {
+    final now = MachinePage.readAt;
+
+    expect(resetLabel(now.add(const Duration(minutes: 45)), now), '45m');
+  });
+
+  test('Given a window resetting in 30 seconds, '
+      'when its reset is read, '
+      'then it reads 1m, its minutes rounded up.', () {
+    final now = MachinePage.readAt;
+
+    expect(resetLabel(now.add(const Duration(seconds: 30)), now), '1m');
+  });
+
+  test('Given a window whose reset has just come, '
+      'when its reset is read, '
+      'then it reads none.', () {
+    final now = MachinePage.readAt;
+
+    expect(resetLabel(now, now), isNull);
+  });
+
+  test('Given a window resetting in 1 day 1 hour, '
+      'when its reset is read in words, '
+      'then it reads 1 day 1 hour.', () {
+    final now = MachinePage.readAt;
+
+    expect(
+      resetWords(now.add(const Duration(days: 1, hours: 1)), now),
+      '1 day 1 hour',
+    );
+  });
+
+  test('Given a window resetting in 2 hours 10 minutes, '
+      'when its reset is read in words, '
+      'then it reads 2 hours 10 minutes.', () {
+    final now = MachinePage.readAt;
+
+    expect(
+      resetWords(now.add(const Duration(hours: 2, minutes: 10)), now),
+      '2 hours 10 minutes',
+    );
+  });
+
+  test(
+    "Given the page's machine, with Claude's five hours resetting in 2h 10m, "
+    'when its resets are read, '
+    'then the first to read differently does so a minute from now.',
+    () {
+      final now = MachinePage.readAt;
+
+      expect(
+        nextResetChange(MachinePage.drawn, now),
+        now.add(const Duration(minutes: 1)),
+      );
+    },
+  );
+
+  group("Given the page's machine,", () {
+    final now = MachinePage.readAt;
+
+    test("when CPU's tip is read, "
+        'then it reads CPU: Windows, 48% in use.', () {
+      expect(cpuTip(MachinePage.drawn), 'CPU: Windows, 48% in use');
+    });
+
+    test("when RAM's tip is read, "
+        'then it reads RAM: 44 of 80 GB really in use.', () {
+      expect(ramTip(MachinePage.drawn), 'RAM: 44 of 80 GB really in use');
+    });
+
+    test("when Disk's tip is read, "
+        'then it reads Disk: C:, 87% in use, 124 GB free of 930 GB.', () {
+      expect(
+        diskTip(MachinePage.drawn),
+        'Disk: C:, 87% in use, 124 GB free of 930 GB',
+      );
+    });
+
+    test(
+      "when Claude's tip is read, "
+      "then it reads Claude: 39% of the week left, resets in 2 days 18 hours; Fable's own limit has 71% left.",
+      () {
+        expect(
+          vendorTip(MachinePage.drawn, AgentKind.claude, now),
+          "Claude: 39% of the week left, resets in 2 days 18 hours; Fable's own limit has 71% left",
+        );
+      },
+    );
+
+    test(
+      "when Codex's tip is read, "
+      'then it reads Codex: 28% of the week left, resets in 2 days 16 hours.',
+      () {
+        expect(
+          vendorTip(MachinePage.drawn, AgentKind.codex, now),
+          'Codex: 28% of the week left, resets in 2 days 16 hours',
+        );
+      },
+    );
+  });
+
+  group('Given no reading yet,', () {
+    const machine = Machine();
+
+    test("when CPU's tip is read, "
+        'then it reads CPU: no reading yet.', () {
+      expect(cpuTip(machine), 'CPU: no reading yet');
+    });
+
+    test("when RAM's tip is read, "
+        'then it reads RAM: no reading yet.', () {
+      expect(ramTip(machine), 'RAM: no reading yet');
+    });
+
+    test("when Disk's tip is read, "
+        'then it reads Disk: no reading yet.', () {
+      expect(diskTip(machine), 'Disk: no reading yet');
+    });
+
+    test("when Claude's tip is read, "
+        'then it reads Claude: no reading yet.', () {
+      expect(
+        vendorTip(machine, AgentKind.claude, MachinePage.readAt),
+        'Claude: no reading yet',
+      );
+    });
+  });
+}
