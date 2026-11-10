@@ -33,8 +33,10 @@ abstract class HeldMessage
     this.sentAt,
     this.forChatId,
     bool? wakes,
+    bool? pulledBack,
   }) : state = state ?? _il0p7wqe.HeldState.waiting,
-       wakes = wakes ?? true;
+       wakes = wakes ?? true,
+       pulledBack = pulledBack ?? false;
 
   factory HeldMessage({
     int? id,
@@ -47,6 +49,7 @@ abstract class HeldMessage
     DateTime? sentAt,
     int? forChatId,
     bool? wakes,
+    bool? pulledBack,
   }) = _HeldMessageImpl;
 
   factory HeldMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -69,6 +72,9 @@ abstract class HeldMessage
       wakes: jsonSerialization['wakes'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['wakes']),
+      pulledBack: jsonSerialization['pulledBack'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['pulledBack']),
     );
   }
 
@@ -112,6 +118,12 @@ abstract class HeldMessage
   /// resume (§21).
   bool wakes;
 
+  /// Whether Up pulled it back out of Claude's queue with yours (S57):
+  /// another agent's message, the server's typed note or hc's notice, its
+  /// text whole, wrapper and all, typed back as it is. It never shows, as
+  /// in Claude's queue, and goes once hc takes it.
+  bool pulledBack;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -129,6 +141,7 @@ abstract class HeldMessage
     DateTime? sentAt = const _is.$UndefinedDateTime(),
     int? forChatId,
     bool? wakes,
+    bool? pulledBack,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -144,6 +157,7 @@ abstract class HeldMessage
       if (sentAt != null) 'sentAt': sentAt?.toJson(),
       if (forChatId != null) 'forChatId': forChatId,
       'wakes': wakes,
+      'pulledBack': pulledBack,
     };
   }
 
@@ -161,6 +175,7 @@ abstract class HeldMessage
       if (sentAt != null) 'sentAt': sentAt?.toJson(),
       if (forChatId != null) 'forChatId': forChatId,
       'wakes': wakes,
+      'pulledBack': pulledBack,
     };
   }
 
@@ -206,6 +221,7 @@ class _HeldMessageImpl extends HeldMessage {
     DateTime? sentAt,
     int? forChatId,
     bool? wakes,
+    bool? pulledBack,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -217,6 +233,7 @@ class _HeldMessageImpl extends HeldMessage {
          sentAt: sentAt,
          forChatId: forChatId,
          wakes: wakes,
+         pulledBack: pulledBack,
        );
 
   /// Returns a shallow copy of this [HeldMessage]
@@ -234,6 +251,7 @@ class _HeldMessageImpl extends HeldMessage {
     DateTime? sentAt = const _is.$UndefinedDateTime(),
     Object? forChatId = _Undefined,
     bool? wakes,
+    bool? pulledBack,
   }) {
     return HeldMessage(
       id: id is int? ? id : this.id,
@@ -246,6 +264,7 @@ class _HeldMessageImpl extends HeldMessage {
       sentAt: sentAt is _is.UndefinedSentinel ? this.sentAt : sentAt,
       forChatId: forChatId is int? ? forChatId : this.forChatId,
       wakes: wakes ?? this.wakes,
+      pulledBack: pulledBack ?? this.pulledBack,
     );
   }
 }
@@ -300,6 +319,11 @@ class HeldMessageUpdateTable extends _is.UpdateTable<HeldMessageTable> {
     table.wakes,
     value,
   );
+
+  _is.ColumnValue<bool, bool> pulledBack(bool value) => _is.ColumnValue(
+    table.pulledBack,
+    value,
+  );
 }
 
 class HeldMessageTable extends _is.Table<int?> {
@@ -344,6 +368,11 @@ class HeldMessageTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    pulledBack = _is.ColumnBool(
+      'pulledBack',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final HeldMessageUpdateTable updateTable;
@@ -381,6 +410,12 @@ class HeldMessageTable extends _is.Table<int?> {
   /// resume (§21).
   late final _is.ColumnBool wakes;
 
+  /// Whether Up pulled it back out of Claude's queue with yours (S57):
+  /// another agent's message, the server's typed note or hc's notice, its
+  /// text whole, wrapper and all, typed back as it is. It never shows, as
+  /// in Claude's queue, and goes once hc takes it.
+  late final _is.ColumnBool pulledBack;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -393,6 +428,7 @@ class HeldMessageTable extends _is.Table<int?> {
     sentAt,
     forChatId,
     wakes,
+    pulledBack,
   ];
 }
 

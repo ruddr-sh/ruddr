@@ -304,6 +304,7 @@ final class ServerBackend implements Backend {
           items: drawn.items,
           answers: drawn.answers,
           gone: event.removedIds ?? const [],
+          pulled: event.pulledIds ?? const [],
         );
       // An Allow? that went brings its line (S31), which takes its card's
       // place; its row lets it go apart.
@@ -364,6 +365,18 @@ final class ServerBackend implements Backend {
 
   @override
   Future<void> interrupt(ChatId chat) async => _api.interrupt(_agentOf(chat));
+
+  /// The server's refusal comes as [Refused], in its words: for a Codex
+  /// chat, with no live agent, while a dialog is open, or when Claude's box
+  /// holds text typed in its terminal (S57).
+  @override
+  Future<String?> pullQueue(ChatId chat) async {
+    try {
+      return await _api.pullQueue(chat.value);
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+  }
 
   /// The first answer counts, from any device: one that comes too late, or
   /// after another, leaves the Allow? as the server settled it.

@@ -110,6 +110,10 @@ class FakeBackend implements Backend {
   /// The chats whose agents' stop key was pressed, in order.
   final interrupted = <ChatId>[];
 
+  /// The chats whose queues were pulled back, in order, as [pullQueue] was
+  /// asked.
+  final pulledFrom = <ChatId>[];
+
   /// What started, in order: its kind, folder, task, seed and role.
   final launched = <(AgentKind, String, String, String, String?)>[];
 
@@ -267,11 +271,13 @@ class FakeBackend implements Backend {
 
   /// Writes [items] to [chat]'s thread, as its agent's transcript grows: each
   /// replaces the item with its id, or follows the rest. The items [gone]
-  /// names leave it first.
+  /// names leave it first, those [pulled] names among them pulled back into
+  /// the agent's input, as Up does in the TUI.
   void write(
     ChatId chat,
     List<ThreadItem> items, {
     List<String> gone = const [],
+    List<String> pulled = const [],
   }) {
     final thread = _threads.putIfAbsent(chat, () => [])
       ..removeWhere((item) => gone.contains(item.id));
@@ -288,6 +294,7 @@ class FakeBackend implements Backend {
       ThreadChange(
         items: List.unmodifiable(items),
         gone: List.unmodifiable(gone),
+        pulled: List.unmodifiable(pulled),
       ),
     ));
   }
@@ -411,6 +418,30 @@ class FakeBackend implements Backend {
       ],
       gone: [for (final item in queued) item.id],
     );
+  }
+
+  /// Pulls back what waits in Claude's queue, as Up does in its box, as the
+  /// server does (S57): the queued messages go, pulled back, and their text
+  /// comes the oldest first, a line apart, or null when nothing waits. What
+  /// the server keeps until an agent is up isn't in Claude's queue, and a
+  /// Codex agent's pull is refused.
+  @override
+  Future<String?> pullQueue(ChatId chat) async {
+    pulledFrom.add(chat);
+    if (_chats.where((each) => each.id == chat).firstOrNull?.kind ==
+        AgentKind.codex) {
+      throw const Refused(
+        "Codex's queue isn't verified: Up takes nothing back yet",
+      );
+    }
+    final queued = [
+      for (final item in _threads[chat] ?? const <ThreadItem>[])
+        if (item case YourMessage(queued: true, held: false)) item,
+    ];
+    if (queued.isEmpty) return null;
+    final ids = [for (final item in queued) item.id];
+    write(chat, const [], gone: ids, pulled: ids);
+    return [for (final item in queued) item.text].join('\n');
   }
 
   /// Takes your answer as the agent does: the Allow? leaves its chat, with

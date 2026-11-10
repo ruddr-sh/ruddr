@@ -32,8 +32,10 @@ abstract class HeldMessage
     this.sentAt,
     this.forChatId,
     bool? wakes,
+    bool? pulledBack,
   }) : state = state ?? _il0p7wqe.HeldState.waiting,
-       wakes = wakes ?? true;
+       wakes = wakes ?? true,
+       pulledBack = pulledBack ?? false;
 
   factory HeldMessage({
     int? id,
@@ -46,6 +48,7 @@ abstract class HeldMessage
     DateTime? sentAt,
     int? forChatId,
     bool? wakes,
+    bool? pulledBack,
   }) = _HeldMessageImpl;
 
   factory HeldMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -68,6 +71,9 @@ abstract class HeldMessage
       wakes: jsonSerialization['wakes'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['wakes']),
+      pulledBack: jsonSerialization['pulledBack'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['pulledBack']),
     );
   }
 
@@ -109,6 +115,12 @@ abstract class HeldMessage
   /// resume (§21).
   bool wakes;
 
+  /// Whether Up pulled it back out of Claude's queue with yours (S57):
+  /// another agent's message, the server's typed note or hc's notice, its
+  /// text whole, wrapper and all, typed back as it is. It never shows, as
+  /// in Claude's queue, and goes once hc takes it.
+  bool pulledBack;
+
   /// Returns a shallow copy of this [HeldMessage]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -123,6 +135,7 @@ abstract class HeldMessage
     DateTime? sentAt = const _isc.$UndefinedDateTime(),
     int? forChatId,
     bool? wakes,
+    bool? pulledBack,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -138,6 +151,7 @@ abstract class HeldMessage
       if (sentAt != null) 'sentAt': sentAt?.toJson(),
       if (forChatId != null) 'forChatId': forChatId,
       'wakes': wakes,
+      'pulledBack': pulledBack,
     };
   }
 
@@ -155,6 +169,7 @@ abstract class HeldMessage
       if (sentAt != null) 'sentAt': sentAt?.toJson(),
       if (forChatId != null) 'forChatId': forChatId,
       'wakes': wakes,
+      'pulledBack': pulledBack,
     };
   }
 
@@ -178,6 +193,7 @@ class _HeldMessageImpl extends HeldMessage {
     DateTime? sentAt,
     int? forChatId,
     bool? wakes,
+    bool? pulledBack,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -189,6 +205,7 @@ class _HeldMessageImpl extends HeldMessage {
          sentAt: sentAt,
          forChatId: forChatId,
          wakes: wakes,
+         pulledBack: pulledBack,
        );
 
   /// Returns a shallow copy of this [HeldMessage]
@@ -206,6 +223,7 @@ class _HeldMessageImpl extends HeldMessage {
     DateTime? sentAt = const _isc.$UndefinedDateTime(),
     Object? forChatId = _Undefined,
     bool? wakes,
+    bool? pulledBack,
   }) {
     return HeldMessage(
       id: id is int? ? id : this.id,
@@ -218,6 +236,7 @@ class _HeldMessageImpl extends HeldMessage {
       sentAt: sentAt is _isc.UndefinedSentinel ? this.sentAt : sentAt,
       forChatId: forChatId is int? ? forChatId : this.forChatId,
       wakes: wakes ?? this.wakes,
+      pulledBack: pulledBack ?? this.pulledBack,
     );
   }
 }

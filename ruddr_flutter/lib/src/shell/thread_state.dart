@@ -113,8 +113,8 @@ const _startPages = 3;
 
 /// How long a queued message the agent took waits for its message, which
 /// Claude writes some milliseconds after it took it (SPEC §9.4). One Claude
-/// never writes, such as one you take back into its input, leaves as removed
-/// once this passes, and a message that comes later is a new one.
+/// never writes leaves as removed once this passes, and a message that comes
+/// later is a new one; one pulled back into its input leaves at once (S57).
 const _taking = Duration(seconds: 2);
 
 /// How long a message you sent waits for the first of yours with its words
@@ -615,12 +615,16 @@ class ThreadNotifier extends Notifier<Thread> {
     _newest?.heard.addAll(heard);
     _older?.heard.addAll(heard);
     final gone = change.gone.toSet();
+    // Those of them pulled back into the agent's input, which no message of
+    // theirs comes to take the places of: they leave at once.
+    final pulled = change.pulled.toSet();
     // The queued messages whose messages took their places.
     final went = {..._paired.values};
-    // The queued messages that went, which come again where the agent took
-    // them, in this change or a later one: those the thread had, and those
-    // this change brings and takes at once, as Claude writes a message it
-    // queues and takes as its turn ends, such as a background task's.
+    // The queued messages that went, but not pulled back, which come again
+    // where the agent took them, in this change or a later one: those the
+    // thread had, and those this change brings and takes at once, as Claude
+    // writes a message it queues and takes as its turn ends, such as a
+    // background task's.
     final taken = <String, String>{
       ...state.taken,
       for (final item in [...state.items, ...change.items])
@@ -628,7 +632,7 @@ class ThreadNotifier extends Notifier<Thread> {
           queued: true,
           :final id,
           :final text,
-        ) when gone.contains(id) && !went.contains(id))
+        ) when gone.contains(id) && !went.contains(id) && !pulled.contains(id))
           id: text,
     };
     // A queued message the agent took stays queued until its message comes,
@@ -721,6 +725,9 @@ class ThreadNotifier extends Notifier<Thread> {
         arrived.add(item.id);
       }
     }
+    // What was pulled back leaves, whether the thread held it or this change
+    // brought it.
+    next.removeWhere((item) => pulled.contains(item.id));
     // Each the agent took now waits for its message, which a later change
     // can bring.
     for (final id in taken.keys) {

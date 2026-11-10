@@ -285,3 +285,25 @@ String claudeDequeue(DateTime at) => jsonEncode({
   'operation': 'dequeue',
   'timestamp': at.toUtc().toIso8601String(),
 });
+
+/// [text], queued, pulled back into Claude's input by Up (S57).
+String claudePopAll(String text, DateTime at) => jsonEncode({
+  'type': 'queue-operation',
+  'operation': 'popAll',
+  'timestamp': at.toUtc().toIso8601String(),
+  'content': text,
+});
+
+/// [text], queued, taken mid-turn (S56).
+String claudeRemove(String text, DateTime at) => jsonEncode({
+  'type': 'queue-operation',
+  'operation': 'remove',
+  'timestamp': at.toUtc().toIso8601String(),
+  'content': text,
+  'reason': 'absorbed_mid_turn',
+});
+
+/// [text] as Claude records a paste of it in a queued message, marked
+/// (SPEC §9.4): the queue trims the blank lines around its marks.
+String claudePasted(String text, {String id = 'a1b2'}) =>
+    '<pasted_content id="$id">\n$text\n</pasted_content id="$id">';

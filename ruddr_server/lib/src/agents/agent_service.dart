@@ -203,6 +203,13 @@ final class AgentService {
 
   /// The chats whose agent was ready again while their skills went in.
   final _readyWhileTaught = <int>{};
+
+  /// Each agent's newest pull of its queue (S57), by agent id: its end,
+  /// which what the server types into the agent after it waits for.
+  final _pulls = <String, Future<void>>{};
+
+  /// What went to hc for each agent, by agent id, until hc answers it.
+  final _sentUnanswered = <String, Set<Future<void>>>{};
   final _liveLines = StreamController<LiveLine>.broadcast(sync: true);
   final _lanesAnswered = StreamController<String>.broadcast(sync: true);
   final _readyChats = StreamController<int>.broadcast(sync: true);
@@ -537,16 +544,25 @@ final class AgentService {
   /// own answer comes. What [startsTurn] may start the agent's turn, so the
   /// server notes when it typed it, unless hc refuses it: then nothing went
   /// in.
+  ///
+  /// While a pull of the agent's queue runs (S57), it waits for the pull's
+  /// end, after what came before it, unless it is the pull's own
+  /// ([pulling]): Claude's box is empty again then.
   Future<T> _inLane<T>(
     String agentId,
     Future<T> Function() type, {
     bool startsTurn = true,
+    bool pulling = false,
   }) {
     _unanswered[agentId] = (_unanswered[agentId] ?? 0) + 1;
     final typing = _Typing(_now());
     if (startsTurn) (_typings[agentId] ??= []).add(typing);
-    // Up to its first wait now: the call is written to hc in this order.
-    final typed = Future.sync(type);
+    // Up to its first wait now: the call is written to hc in this order,
+    // after a pull that came first.
+    final pull = pulling ? null : _pulls[agentId];
+    final typed = pull == null
+        ? _sent(agentId, type)
+        : pull.then((_) => _sent(agentId, type));
     unawaited(
       typed
           .then<void>(
@@ -581,6 +597,83 @@ final class AgentService {
   /// says once it did: `idle`, or `done` until you look (§8.3).
   static bool turnEnded(AgentState? state) =>
       state == AgentState.idle || state == AgentState.done;
+
+  /// Makes [type]'s call to hc for [agentId] now, and keeps it among what
+  /// went to hc unanswered until its answer comes, for a pull to wait for.
+  Future<T> _sent<T>(String agentId, Future<T> Function() type) {
+    final call = Future.sync(type);
+    final answered = call.then<void>((_) {}, onError: (Object _) {});
+    final unanswered = _sentUnanswered[agentId] ??= {};
+    unanswered.add(answered);
+    unawaited(
+      answered.whenComplete(() {
+        unanswered.remove(answered);
+        if (unanswered.isEmpty &&
+            identical(_sentUnanswered[agentId], unanswered)) {
+          _sentUnanswered.remove(agentId);
+        }
+      }),
+    );
+    return call;
+  }
+
+  /// Runs [pull], a pull of [agentId]'s queue back into Claude's input
+  /// (S57), after the pulls asked before it, once hc has answered what the
+  /// server typed into the agent before it: typed, a message is in Claude's
+  /// queue, and Up takes it back too. What the server types into the agent
+  /// meanwhile waits for its end, in order, then goes into the empty box;
+  /// the pull's own typing goes in at once ([typeBack]).
+  Future<T> pulling<T>(String agentId, Future<T> Function() pull) async {
+    final before = _pulls[agentId];
+    final done = Completer<void>();
+    final mine = done.future;
+    _pulls[agentId] = mine;
+    try {
+      // What waited for the pull before it goes first.
+      if (before != null) await before;
+      await Future.wait([...?_sentUnanswered[agentId]]);
+      return await pull();
+    } finally {
+      if (identical(_pulls[agentId], mine)) _pulls.remove(agentId)?.ignore();
+      done.complete();
+    }
+  }
+
+  /// Types [texts] back into [chatId]'s agent [agentId] during a pull of
+  /// its queue (S57), each as it is, in order, through its lane, ahead of
+  /// what waits for the pull's end: the messages not yours that Up pulled
+  /// back with yours, another agent's, the server's typed note or hc's
+  /// notice, whose text reads as theirs whoever types it (§9.4). One hc
+  /// refuses, and each after it, waits as a paused agent's messages do
+  /// (§21), never shown: typed at the agent's next readiness, ahead of
+  /// anything newer. One whose answer was lost may be in, and stays so.
+  Future<void> typeBack(int chatId, String agentId, List<String> texts) async {
+    for (final (index, text) in texts.indexed) {
+      try {
+        await _inLane(
+          agentId,
+          pulling: true,
+          () => gateway.send(agentId, text),
+        );
+      } on Object catch (error) {
+        if (!_refused(error)) {
+          _log(
+            'lost hc\'s answer to a message typed back into $agentId: '
+            '$error',
+          );
+          continue;
+        }
+        _log('hc refused a message typed back into $agentId: $error');
+        for (final owed in texts.skip(index)) {
+          await _hold(chatId, owed, wakes: false, pulledBack: true);
+        }
+        if (gateway.terminals[agentId] case final terminal?) {
+          _typeHeld(terminal);
+        }
+        return;
+      }
+    }
+  }
 
   /// How many of what the server typed into [agentId] hc hasn't answered
   /// yet.
@@ -2243,6 +2336,17 @@ final class AgentService {
     _tell(agentId, agent.chatId, 'key', 'You pressed ${press.shown}');
   }
 
+  /// Presses [keys], by hc's names, in [agentId]'s terminal in one
+  /// `terminal.keys` call, nothing awaited between them: the server's own,
+  /// as a pull of its queue presses Up and empties the box (S57). No line
+  /// tells them.
+  ///
+  /// Throws [AgentException] as [keys] does.
+  Future<void> pressAll(String agentId, List<String> keys) async {
+    _agent(agentId);
+    await _hc(() => gateway.keys(agentId, keys));
+  }
+
   /// Tells [chatId]'s watchers [text] about [agentId], as an information
   /// line only the live tail brings (§12.3), its id `live:`, [what], and
   /// when. Returns the line.
@@ -3447,6 +3551,12 @@ final class AgentService {
             }
             return;
           }
+          // One Up pulled back goes once hc takes it: no line of yours
+          // holds it (S57).
+          if (message.pulledBack) {
+            await _unhold(message);
+            continue;
+          }
           await _setHeld(message, HeldState.typed);
         }
       } finally {
@@ -3788,6 +3898,7 @@ final class AgentService {
     String? caller,
     bool wakes = true,
     int? forChatId,
+    bool pulledBack = false,
   }) => _store(
     _takePlace(
       chatId,
@@ -3795,6 +3906,7 @@ final class AgentService {
       caller: caller,
       wakes: wakes,
       forChatId: forChatId,
+      pulledBack: pulledBack,
     ),
   );
 
@@ -3807,6 +3919,7 @@ final class AgentService {
     String? caller,
     bool wakes = true,
     int? forChatId,
+    bool pulledBack = false,
   }) {
     final place = HeldMessage(
       chatId: chatId,
@@ -3816,6 +3929,7 @@ final class AgentService {
       seq: _nextSeq++,
       wakes: wakes,
       forChatId: forChatId,
+      pulledBack: pulledBack,
     );
     (_held[chatId] ??= []).add(place);
     return place;
@@ -3872,7 +3986,7 @@ final class AgentService {
   void _gone(HeldMessage message) {
     _held[message.chatId]?.removeWhere((held) => held.id == message.id);
     if (_held[message.chatId]?.isEmpty ?? false) _held.remove(message.chatId);
-    if (!_heldGone.isClosed) {
+    if (!message.pulledBack && !_heldGone.isClosed) {
       _heldGone.add((chatId: message.chatId, id: heldId(message)));
     }
   }
@@ -3886,8 +4000,9 @@ final class AgentService {
       'went in',
     );
     for (final message in held) {
-      // One whose insert hasn't landed never showed.
-      if (message.id != null && !_heldGone.isClosed) {
+      // One whose insert hasn't landed never showed, nor one Up pulled
+      // back.
+      if (message.id != null && !message.pulledBack && !_heldGone.isClosed) {
         _heldGone.add((chatId: chatId, id: heldId(message)));
       }
     }
@@ -3914,8 +4029,9 @@ final class AgentService {
   /// among them; one an @ made wait names the member it waits for.
   List<ChatItem> heldOf(int chatId) => [
     for (final message in _held[chatId] ?? <HeldMessage>[])
-      // Shown once its insert lands.
-      if (message.id != null)
+      // Shown once its insert lands; one Up pulled back never shows, as in
+      // Claude's queue (S57).
+      if (message.id != null && !message.pulledBack)
         ChatItem(
           id: heldId(message),
           kind: message.caller == null

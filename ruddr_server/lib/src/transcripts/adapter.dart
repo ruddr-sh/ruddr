@@ -204,6 +204,20 @@ String? pastedContentOf(String text) => switch (_paste.matchAsPrefix(text)) {
 String sentText(String text) =>
     text.replaceAllMapped(_paste, (paste) => paste[2]!);
 
+/// The lines a Claude message as its transcript records it, [text], takes
+/// in Claude's input box once Up pulls it back (S57's probe): each paste
+/// one, as `[Pasted text #1 +5 lines]`, on a line of its own, and each of
+/// its other lines.
+int boxLines(String text) {
+  final shown = text.replaceAllMapped(
+    _paste,
+    (paste) =>
+        '${paste.start == 0 ? '' : '\n'}P'
+        '${paste.end == text.length ? '' : '\n'}',
+  );
+  return '\n'.allMatches(shown).length + 1;
+}
+
 /// The server's typed note (SPEC §25; decisions.md): your notes and answers
 /// on the chat's decisions that no watch of its agent waited for, typed in
 /// as one message, `<ruddr-watch>`, then each line as

@@ -29,6 +29,10 @@ abstract interface class ServerApi {
   /// `agents.interrupt(agentId)`.
   Future<void> interrupt(String agentId);
 
+  /// `agents.pullQueue(chatId)`: your queued messages that came back, a
+  /// line apart, or null when none did.
+  Future<String?> pullQueue(int chatId);
+
   /// `approvals.answer(approvalId, allow)`.
   Future<wire.ApprovalAnswer> answer(String approvalId, {required bool allow});
 
@@ -196,6 +200,9 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> interrupt(String agentId) => client.agents.interrupt(agentId);
+
+  @override
+  Future<String?> pullQueue(int chatId) => client.agents.pullQueue(chatId);
 
   @override
   Future<wire.ApprovalAnswer> answer(

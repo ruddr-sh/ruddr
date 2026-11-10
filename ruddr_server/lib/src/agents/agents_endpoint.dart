@@ -45,6 +45,15 @@ class AgentsEndpoint extends Endpoint {
   Future<void> interrupt(Session session, String agentId) =>
       RuddrServices.agents.interrupt(agentId);
 
+  /// Pulls chat [chatId]'s queued messages back, as Up does in Claude's box
+  /// (S57): answers your messages that came back, oldest first, joined with
+  /// a line break, and leaves Claude's box empty; null when none came back.
+  /// Refused for a Codex chat (`invalid`), with no live agent (`stopped`),
+  /// while a dialog is open (`blocked`), and when Claude's box holds text
+  /// typed in its terminal (`failed`).
+  Future<String?> pullQueue(Session session, int chatId) =>
+      RuddrServices.pulls.pull(chatId);
+
   /// The agent's screen as text and when it was read, for the screen view;
   /// the app asks every second while it's open.
   Future<ScreenView> screen(Session session, String agentId) =>

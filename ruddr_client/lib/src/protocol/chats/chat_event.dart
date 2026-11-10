@@ -27,6 +27,7 @@ abstract class ChatEvent
     required this.kind,
     this.items,
     this.removedIds,
+    this.pulledIds,
     this.status,
     this.approvals,
     this.approvalLines,
@@ -46,6 +47,7 @@ abstract class ChatEvent
     required _il2tfifu.ChatEventKind kind,
     List<_icynvqfu.ChatItem>? items,
     List<String>? removedIds,
+    List<String>? pulledIds,
     _ig4x8yqr.AgentStatusView? status,
     List<_icl7p5qt.ApprovalRequest>? approvals,
     List<_icynvqfu.ChatItem>? approvalLines,
@@ -75,6 +77,11 @@ abstract class ChatEvent
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
               jsonSerialization['removedIds'],
+            ),
+      pulledIds: jsonSerialization['pulledIds'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['pulledIds'],
             ),
       status: jsonSerialization['status'] == null
           ? null
@@ -136,6 +143,12 @@ abstract class ChatEvent
   /// took, or a Codex call that ended.
   List<String>? removedIds;
 
+  /// items: the ids of queued messages a `popAll` pulled back into
+  /// Claude's input to edit (S57), Up pressed in the app or in its TUI,
+  /// for the app to fold at once. removedIds holds them too, for an app
+  /// from before them, which folds each once its line is late.
+  List<String>? pulledIds;
+
   /// resync and status: the agent's status; null when it has none, or no
   /// live agent.
   _ig4x8yqr.AgentStatusView? status;
@@ -195,6 +208,7 @@ abstract class ChatEvent
     List<_icynvqfu.ChatItem>? items =
         const _isc.$UndefinedList<_icynvqfu.ChatItem>(),
     List<String>? removedIds = const _isc.$UndefinedList<String>(),
+    List<String>? pulledIds = const _isc.$UndefinedList<String>(),
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatEvent$status(),
     List<_icl7p5qt.ApprovalRequest>? approvals =
         const _isc.$UndefinedList<_icl7p5qt.ApprovalRequest>(),
@@ -218,6 +232,7 @@ abstract class ChatEvent
       'kind': kind.toJson(),
       if (items != null) 'items': items?.toJson(valueToJson: (v) => v.toJson()),
       if (removedIds != null) 'removedIds': removedIds?.toJson(),
+      if (pulledIds != null) 'pulledIds': pulledIds?.toJson(),
       if (status != null) 'status': status?.toJson(),
       if (approvals != null)
         'approvals': approvals?.toJson(valueToJson: (v) => v.toJson()),
@@ -245,6 +260,7 @@ abstract class ChatEvent
       if (items != null)
         'items': items?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (removedIds != null) 'removedIds': removedIds?.toJson(),
+      if (pulledIds != null) 'pulledIds': pulledIds?.toJson(),
       if (status != null) 'status': status?.toJsonForProtocol(),
       if (approvals != null)
         'approvals': approvals?.toJson(
@@ -296,6 +312,7 @@ class _ChatEventImpl extends ChatEvent {
     required _il2tfifu.ChatEventKind kind,
     List<_icynvqfu.ChatItem>? items,
     List<String>? removedIds,
+    List<String>? pulledIds,
     _ig4x8yqr.AgentStatusView? status,
     List<_icl7p5qt.ApprovalRequest>? approvals,
     List<_icynvqfu.ChatItem>? approvalLines,
@@ -313,6 +330,7 @@ class _ChatEventImpl extends ChatEvent {
          kind: kind,
          items: items,
          removedIds: removedIds,
+         pulledIds: pulledIds,
          status: status,
          approvals: approvals,
          approvalLines: approvalLines,
@@ -337,6 +355,7 @@ class _ChatEventImpl extends ChatEvent {
     List<_icynvqfu.ChatItem>? items =
         const _isc.$UndefinedList<_icynvqfu.ChatItem>(),
     List<String>? removedIds = const _isc.$UndefinedList<String>(),
+    List<String>? pulledIds = const _isc.$UndefinedList<String>(),
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatEvent$status(),
     List<_icl7p5qt.ApprovalRequest>? approvals =
         const _isc.$UndefinedList<_icl7p5qt.ApprovalRequest>(),
@@ -361,6 +380,9 @@ class _ChatEventImpl extends ChatEvent {
       removedIds: removedIds is _isc.UndefinedSentinel
           ? this.removedIds?.map((e0) => e0).toList()
           : removedIds,
+      pulledIds: pulledIds is _isc.UndefinedSentinel
+          ? this.pulledIds?.map((e0) => e0).toList()
+          : pulledIds,
       status: status is _isc.UndefinedSentinel
           ? this.status?.copyWith()
           : status,

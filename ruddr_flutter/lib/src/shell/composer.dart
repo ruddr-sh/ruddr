@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -48,11 +49,12 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
     take(chat, '');
   }
 
-  /// Puts [failed], a message that didn't go, back into [chat]'s composer,
-  /// ahead of what you wrote since, with a blank line between.
-  void restore(Object? chat, String failed) {
+  /// Puts [back], what you sent that comes back to you, into [chat]'s
+  /// composer, ahead of what you wrote since, with a blank line between: a
+  /// message that didn't go, or what Up pulled back from the agent's queue.
+  void restore(Object? chat, String back) {
     final since = state[chat] ?? '';
-    write(chat, since.isEmpty ? failed : '$failed\n\n$since');
+    write(chat, since.isEmpty ? back : '$back\n\n$since');
   }
 }
 
@@ -61,7 +63,9 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
 /// Enter sends and Shift+Enter starts a new line; on the phone, the
 /// keyboard's Enter starts a new line. Ctrl+Enter sends too, or, with
 /// nothing written, interrupts and sends what you queued (chat.md, *Enter
-/// sends on the desktop, Shift+Enter writes*).
+/// sends on the desktop, Shift+Enter writes*). On the desktop, Up with
+/// nothing written takes what you queued back to edit (shell.md, *Up takes
+/// the queue back*).
 class Composer extends HookConsumerWidget {
   const Composer({
     super.key,
@@ -71,6 +75,7 @@ class Composer extends HookConsumerWidget {
     this.ready,
     this.interrupt,
     this.queued,
+    this.pull,
     this.beside,
     this.autofocus = false,
     this.typeIn,
@@ -101,6 +106,12 @@ class Composer extends HookConsumerWidget {
   /// sends with nothing written. What the server keeps until an agent is up
   /// isn't in it.
   final bool Function()? queued;
+
+  /// Pulls what you sent back out of the agent's queue, as Up does in
+  /// Claude's own box, and answers with its text, or null when none came
+  /// back, for Up with nothing written while [queued] says something waits:
+  /// null where nothing can wait, as in a new chat.
+  final Future<String?> Function()? pull;
 
   /// What sits before Send, as the context donut does (the shell page's
   /// compaction state).
@@ -207,6 +218,43 @@ class Composer extends HookConsumerWidget {
       }
     }
 
+    // What Up pulls back comes into the field of the chat it was pulled
+    // from, ahead of anything written since, as a message that didn't go
+    // does. A pull refused, as for a Codex agent, or one that found
+    // nothing, leaves the field as it was.
+    Future<void> pullBack() async {
+      final from = draft;
+      try {
+        if (await pull!() case final text?) drafts.restore(from, text);
+      } on Refused {
+        // Nothing came back.
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'ruddr',
+            context: ErrorDescription('while pulling back the queue'),
+          ),
+        );
+      }
+    }
+
+    // Up on the desktop, with nothing written while something you sent
+    // waits in the agent's queue, pulls it back to edit (shell.md, *Up
+    // takes the queue back*); else it moves the caret, as it does.
+    KeyEventResult up(KeyEvent event) {
+      if (event is! KeyDownEvent ||
+          !desktop ||
+          pull == null ||
+          controller.text.isNotEmpty ||
+          !(queued?.call() ?? false)) {
+        return KeyEventResult.ignored;
+      }
+      unawaited(pullBack());
+      return KeyEventResult.handled;
+    }
+
     final margin = Sizes.of(context).composerMargin;
     return Padding(
       padding: EdgeInsets.only(top: margin.top, bottom: margin.bottom),
@@ -280,6 +328,9 @@ class Composer extends HookConsumerWidget {
               canRequestFocus: false,
               skipTraversal: true,
               onKeyEvent: (node, event) {
+                if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                  return up(event);
+                }
                 final enter =
                     event.logicalKey == LogicalKeyboardKey.enter ||
                     event.logicalKey == LogicalKeyboardKey.numpadEnter;

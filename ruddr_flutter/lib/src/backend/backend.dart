@@ -37,6 +37,14 @@ abstract interface class Backend {
   /// goes in as its next one (SPEC §9.4).
   Future<void> interrupt(ChatId chat);
 
+  /// Pulls [chat]'s queued messages back, as Up does in Claude's own box
+  /// (shell.md, *Up takes the queue back*), and answers with their text,
+  /// the oldest first, a line apart, or null when none came back: the
+  /// thread's change names them [ThreadChange.pulled]. One the server
+  /// refuses, as for a Codex agent, or while a dialog is open, is
+  /// [Refused].
+  Future<String?> pullQueue(ChatId chat);
+
   /// Answers [approval], an Allow? of [chat]'s agent: Allow or Deny. The
   /// first answer counts, from any device; the Allow? leaves the chat once the
   /// agent took it or it expired (SPEC §10).

@@ -5,6 +5,7 @@ agents:
   - sessions:
   - send:
   - interrupt:
+  - pullQueue:
   - screen:
   - keys:
   - stop:

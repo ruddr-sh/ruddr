@@ -1,4 +1,5 @@
 import 'agents/agent_service.dart';
+import 'agents/queue_pulls.dart';
 import 'approvals/approval_service.dart';
 import 'calls/call_service.dart';
 import 'calls/devices.dart';
@@ -77,6 +78,15 @@ abstract final class RuddrServices {
       (throw StateError('the members\' answers are not set up'));
 
   static set memberAnswers(MemberAnswers? answers) => _memberAnswers = answers;
+
+  static QueuePulls? _pulls;
+
+  /// Up taking a chat's queue back into the composer (S57). Throws
+  /// [StateError] before `run` set it up.
+  static QueuePulls get pulls =>
+      _pulls ?? (throw StateError('the queue\'s pulls are not set up'));
+
+  static set pulls(QueuePulls? pulls) => _pulls = pulls;
 
   static TeamService? _team;
 

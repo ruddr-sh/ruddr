@@ -103,7 +103,9 @@ final class Enqueued extends TranscriptEntry {
     required this.at,
     this.fromAgent = false,
     this.notice = false,
+    this.taskNotice = false,
     this.typedNote = false,
+    this.boxLines = 1,
   });
 
   final String text;
@@ -115,6 +117,15 @@ final class Enqueued extends TranscriptEntry {
   /// Whether it is a notice: Claude Code's of a background task's end, or
   /// hc's own.
   final bool notice;
+
+  /// Whether it is Claude Code's notice of a background task's end, which
+  /// Up never pulls back into the input (S57's probe).
+  final bool taskNotice;
+
+  /// The lines it takes in Claude's input box once Up pulls it back: each
+  /// of its lines, and each paste one, as `[Pasted text #1 +5 lines]`
+  /// (S57's probe).
+  final int boxLines;
 
   /// Whether it is the server's typed note of your notes and answers on a
   /// decision (isTypedNote): never your message.
@@ -130,9 +141,13 @@ final class Enqueued extends TranscriptEntry {
 /// the input to edit (`popAll`, one per message). The line that draws it, if
 /// any, comes on its own.
 final class Dequeued extends TranscriptEntry {
-  const Dequeued({this.text});
+  const Dequeued({this.text, this.pulled = false});
 
   /// The text of the message that leaves, as its [Enqueued.text] has it;
   /// null for the oldest.
   final String? text;
+
+  /// Whether Up pulled it back into the input (`popAll`, S57): no line
+  /// draws it, and it may come back as a new message.
+  final bool pulled;
 }

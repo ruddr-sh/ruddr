@@ -464,6 +464,8 @@ final class ChatList {
         _update(chatId, row.copyWith(name: _nameOf(chatId)));
       case TailWrote(:final at):
         _update(chatId, row.copyWith(latestLineAt: at));
+      // The queue's moves come as items.
+      case TailDequeued():
     }
   }
 

@@ -10,6 +10,11 @@ fields:
   ### items: the ids of items that went, such as a queued message the agent
   ### took, or a Codex call that ended.
   removedIds: List<String>?
+  ### items: the ids of queued messages a `popAll` pulled back into
+  ### Claude's input to edit (S57), Up pressed in the app or in its TUI,
+  ### for the app to fold at once. removedIds holds them too, for an app
+  ### from before them, which folds each once its line is late.
+  pulledIds: List<String>?
   ### resync and status: the agent's status; null when it has none, or no
   ### live agent.
   status: AgentStatusView?

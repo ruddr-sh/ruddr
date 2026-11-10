@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../hc/support/fake_core.dart';
 
 /// Terminals on a [FakeHcCore]: `terminal.run`, `send`, `interrupt`, `kill`,
@@ -27,6 +29,17 @@ final class FakeTerminals {
 
   /// Runs before `terminal.send` answers.
   void Function()? onSend;
+
+  /// Runs before `terminal.send` answers, after [onSend], with what it
+  /// typed; its answer waits for what this returns.
+  FutureOr<void> Function(String terminal, String text)? answeringSend;
+
+  /// Runs as `terminal.keys` presses its keys, before it answers, with
+  /// them; its answer waits for what this returns.
+  FutureOr<void> Function(String terminal, List<String> keys)? onKeys;
+
+  /// Runs as `terminal.read` reads a screen, before it answers.
+  void Function(String terminal)? onRead;
 
   /// Runs after `terminal.interrupt` answers.
   void Function(String terminal)? onInterrupt;
@@ -122,7 +135,12 @@ final class FakeTerminals {
           throw FakeHcError(refuseSend!, 'refused: $refuseSend');
         }
         onSend?.call();
-        return {'turn': records[terminal]!['turn'], 'status': 'idle'};
+        final sent = {'turn': records[terminal]!['turn'], 'status': 'idle'};
+        if (answeringSend?.call(terminal!, params['text'] as String)
+            case final Future<void> answering) {
+          return answering.then((_) => sent);
+        }
+        return sent;
       case 'terminal.interrupt':
         Future<void>.delayed(Duration.zero, () => onInterrupt?.call(terminal!));
         return {'key': 'esc', 'outcome': 'stopped'};
@@ -159,6 +177,7 @@ final class FakeTerminals {
         if (!records.containsKey(terminal)) {
           throw FakeHcError('not_found', 'no $terminal');
         }
+        onRead?.call(terminal!);
         return {
           'text': screens[terminal] ?? '',
           'complete': true,
@@ -167,13 +186,16 @@ final class FakeTerminals {
       case 'terminal.keys':
         final record = records[terminal];
         if (record == null) throw FakeHcError('not_found', 'no $terminal');
-        pressed.add(
-          [terminal!, ...(params['keys'] as List).cast<String>()].join(' '),
-        );
-        return {
+        final keys = (params['keys'] as List).cast<String>();
+        pressed.add([terminal!, ...keys].join(' '));
+        final answer = {
           'turn': record['turn'],
           'status': (record['status'] as Map?)?['state'],
         };
+        if (onKeys?.call(terminal, keys) case final Future<void> pressing) {
+          return pressing.then((_) => answer);
+        }
+        return answer;
     }
     throw FakeHcError('unknown_method', method);
   }

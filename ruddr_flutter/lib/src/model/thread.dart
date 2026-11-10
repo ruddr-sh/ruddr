@@ -506,6 +506,7 @@ class ThreadChange {
     this.items = const [],
     this.answers = const {},
     this.gone = const [],
+    this.pulled = const [],
     this.resync = false,
     this.reread = false,
     this.lines = const [],
@@ -530,6 +531,11 @@ class ThreadChange {
 
   /// The ids of the items that went: queued messages the agent took.
   final List<String> gone;
+
+  /// Those of [gone] pulled back into the agent's input to edit, by Up in
+  /// the window or in the TUI (S57): no message of theirs comes to take
+  /// their places, so they leave at once.
+  final List<String> pulled;
 
   /// Whether [items] are every message queued now, as the `resync` after a
   /// dropped connection holds them: one queued before that isn't among them

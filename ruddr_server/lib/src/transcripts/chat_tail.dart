@@ -13,12 +13,48 @@ sealed class TailEvent {
 }
 
 /// New items, oldest first, and the ids of items that went: queued messages
-/// the agent took or Esc put back, and Codex calls that ended.
+/// the agent took, Esc put back or Up pulled back, and Codex calls that
+/// ended. [pulledIds] names again those Up pulled back into Claude's input
+/// (`popAll`, S57), which no line draws.
 final class TailItems extends TailEvent {
-  const TailItems(this.items, this.removedIds);
+  const TailItems(this.items, this.removedIds, {this.pulledIds = const []});
 
   final List<ChatItem> items;
   final List<String> removedIds;
+  final List<String> pulledIds;
+}
+
+/// A message left the agent's own queue: taken, or with [pulled], pulled
+/// back into Claude's input by Up (S57).
+final class TailDequeued extends TailEvent {
+  const TailDequeued(this.message, {required this.pulled});
+
+  final QueuedMessage message;
+  final bool pulled;
+}
+
+/// One message in the agent's own queue, as its `enqueue` recorded it.
+final class QueuedMessage {
+  QueuedMessage({
+    required this.text,
+    this.item,
+    this.taskNotice = false,
+    this.boxLines = 1,
+  });
+
+  /// Its text as it was sent (SPEC §9.4), another agent's wrapper and all.
+  final String text;
+
+  /// Its queued item, for one of yours; null for another agent's, or a
+  /// notice, a background task's or hc's, or the server's typed note.
+  final ChatItem? item;
+
+  /// Whether it is Claude Code's notice of a background task's end, which
+  /// Up never pulls back.
+  final bool taskNotice;
+
+  /// The lines it takes in Claude's input box once pulled back.
+  final int boxLines;
 }
 
 /// The transcript marked a turn finished (§9.6).
@@ -95,7 +131,7 @@ final class ChatTail {
   /// The queue, oldest first: each message's text, and its item for one
   /// you sent, or null for one another agent sent or a notice, a background
   /// task's or hc's.
-  final _queued = <({String text, ChatItem? item})>[];
+  final _queued = <QueuedMessage>[];
   final _sameMillisecond = <int, int>{};
   FileTail? _file;
   StreamSubscription<List<TailLine>>? _lines;
@@ -115,6 +151,10 @@ final class ChatTail {
   /// Whether the agent's own queue is empty now: yours, another agent's
   /// and its notices alike.
   bool get queueEmpty => _queued.isEmpty;
+
+  /// The agent's own queue now, oldest first: yours, another agent's and
+  /// its notices alike.
+  List<QueuedMessage> get queuedMessages => List.unmodifiable(_queued);
 
   /// Resolves once the tail has found where it starts in its transcript.
   Future<void> get ready => _ready;
@@ -227,8 +267,8 @@ final class ChatTail {
     }
     for (final operation in operations.reversed) {
       switch (operation) {
-        case Enqueued(:final text, :final at, :final yours):
-          _queued.add((text: text, item: yours ? _queuedItem(text, at) : null));
+        case final Enqueued enqueued:
+          _queue(enqueued);
         case Dequeued(:final text):
           _take(text);
         default:
@@ -236,18 +276,37 @@ final class ChatTail {
     }
   }
 
+  /// Puts [enqueued]'s message at the queue's end; returns it, its item for
+  /// yours.
+  QueuedMessage _queue(Enqueued enqueued) {
+    final message = QueuedMessage(
+      text: enqueued.text,
+      item: enqueued.yours ? _queuedItem(enqueued.text, enqueued.at) : null,
+      taskNotice: enqueued.taskNotice,
+      boxLines: enqueued.boxLines,
+    );
+    _queued.add(message);
+    return message;
+  }
+
   void _onLines(List<TailLine> lines) {
     final items = <ChatItem>[];
     final removed = <String>[];
+    final pulled = <String>[];
     // The newest context reading the lines told.
     ContextReading? reading;
     void flush() {
       if (items.isNotEmpty || removed.isNotEmpty) {
         _events.add(
-          TailItems(adapter.settle(List.of(items)), List.of(removed)),
+          TailItems(
+            adapter.settle(List.of(items)),
+            List.of(removed),
+            pulledIds: List.of(pulled),
+          ),
         );
         items.clear();
         removed.clear();
+        pulled.clear();
       }
       if (reading case final reading?) _events.add(TailContext(reading));
       reading = null;
@@ -273,14 +332,17 @@ final class ChatTail {
           reading = read;
         case CallEnded(:final callId):
           removed.add(callId);
-        case Enqueued(:final text, yours: false):
-          _queued.add((text: text, item: null));
-        case Enqueued(:final text, :final at):
-          final item = _queuedItem(text, at);
-          _queued.add((text: text, item: item));
-          items.add(item);
-        case Dequeued(:final text):
-          if (_take(text) case final item?) removed.add(item.id);
+        case final Enqueued enqueued:
+          final message = _queue(enqueued);
+          if (message.item case final item?) items.add(item);
+        case Dequeued(:final text, pulled: final wasPulled):
+          final message = _take(text);
+          if (message == null) break;
+          if (message.item case final item?) {
+            removed.add(item.id);
+            if (wasPulled) pulled.add(item.id);
+          }
+          _events.add(TailDequeued(message, pulled: wasPulled));
         case TurnFinished(:final at, :final duration):
           flush();
           _events.add(TailTurnFinished(at: at, duration: duration));
@@ -301,14 +363,13 @@ final class ChatTail {
   }
 
   /// Takes from the queue the message of [text], the first queued of it, or
-  /// the oldest for none; null when none is there. Returns its item, for
-  /// yours.
-  ChatItem? _take(String? text) {
+  /// the oldest for none; null when none is there.
+  QueuedMessage? _take(String? text) {
     final index = text == null
         ? 0
         : _queued.indexWhere((queued) => queued.text == text);
     if (index < 0 || index >= _queued.length) return null;
-    return _queued.removeAt(index).item;
+    return _queued.removeAt(index);
   }
 
   /// A queued message's item: `live:q:` and its enqueue time in milliseconds,

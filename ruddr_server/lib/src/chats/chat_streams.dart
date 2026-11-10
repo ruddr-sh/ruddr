@@ -381,11 +381,17 @@ final class ChatStreams {
           events.listen(
             (event) {
               final out = switch (event) {
-                TailItems(:final items, :final removedIds) => ChatEvent(
-                  kind: ChatEventKind.items,
-                  items: items,
-                  removedIds: removedIds,
-                ),
+                TailItems(
+                  :final items,
+                  :final removedIds,
+                  :final pulledIds,
+                ) =>
+                  ChatEvent(
+                    kind: ChatEventKind.items,
+                    items: items,
+                    removedIds: removedIds,
+                    pulledIds: pulledIds,
+                  ),
                 TailTurnFinished(:final duration) => ChatEvent(
                   kind: ChatEventKind.turnFinished,
                   duration: duration,
@@ -393,8 +399,12 @@ final class ChatStreams {
                 TailSwitched() => ChatEvent(
                   kind: ChatEventKind.transcriptSwitched,
                 ),
-                // The rail's row tells the context, the window with it.
-                TailTitle() || TailWrote() || TailContext() => null,
+                // The rail's row tells the context, the window with it; the
+                // queue's moves come as items.
+                TailTitle() ||
+                TailWrote() ||
+                TailContext() ||
+                TailDequeued() => null,
               };
               if (out != null) send(() => out);
             },

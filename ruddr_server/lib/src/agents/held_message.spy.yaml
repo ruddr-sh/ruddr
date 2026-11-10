@@ -31,6 +31,11 @@ fields:
   ### one of a pausing coordinator's team, which waits for that one's next
   ### resume (§21).
   wakes: bool, default=true
+  ### Whether Up pulled it back out of Claude's queue with yours (S57):
+  ### another agent's message, the server's typed note or hc's notice, its
+  ### text whole, wrapper and all, typed back as it is. It never shows, as
+  ### in Claude's queue, and goes once hc takes it.
+  pulledBack: bool, default=false
 indexes:
   held_message_chat_idx:
     fields: chatId

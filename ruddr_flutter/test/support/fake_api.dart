@@ -82,6 +82,20 @@ class FakeApi implements ServerApi {
   Future<void> interrupt(String agentId) async =>
       calls.add(['interrupt', agentId]);
 
+  /// What [pullQueue] pulls back from each chat's queue; nothing comes back
+  /// from any other.
+  final pulls = <int, String>{};
+
+  /// What [pullQueue] answers when set, as the server refusing it.
+  Object? pullRefusal;
+
+  @override
+  Future<String?> pullQueue(int chatId) async {
+    calls.add(['pullQueue', chatId]);
+    if (pullRefusal case final refusal?) throw refusal;
+    return pulls[chatId];
+  }
+
   @override
   Future<wire.ApprovalAnswer> answer(
     String approvalId, {

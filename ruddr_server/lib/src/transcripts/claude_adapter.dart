@@ -295,23 +295,31 @@ final class ClaudeAdapter implements TranscriptAdapter {
   TranscriptEntry _queue(Map<String, Object?> json, DateTime at) {
     switch (json['operation']) {
       case 'enqueue':
-        final text = sentText(_promptText(json['content']));
+        final recorded = _promptText(json['content']);
+        final text = sentText(recorded);
+        final task = _wholeNotification.hasMatch(text);
         return Enqueued(
           text: text,
           at: at,
           fromAgent: hcMessageIn(text) != null || peerMessageIn(text) != null,
           // Its enqueue names no origin: only its text tells it.
-          notice: _wholeNotification.hasMatch(text) || hcNoticeIn(text) != null,
+          notice: task || hcNoticeIn(text) != null,
+          taskNotice: task,
           typedNote: isTypedNote(text),
+          boxLines: boxLines(recorded),
         );
       case 'dequeue':
         return const Dequeued();
       // Taken mid-turn, or pulled back into the input, one line per
       // message: each names its own.
-      case 'remove' || 'popAll':
+      case final operation && ('remove' || 'popAll'):
+        final pulled = operation == 'popAll';
         return switch (json['content']) {
-          null => const Dequeued(),
-          final content => Dequeued(text: sentText(_promptText(content))),
+          null => Dequeued(pulled: pulled),
+          final content => Dequeued(
+            text: sentText(_promptText(content)),
+            pulled: pulled,
+          ),
         };
       default:
         return const Skipped();

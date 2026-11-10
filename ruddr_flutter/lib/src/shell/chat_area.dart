@@ -447,6 +447,10 @@ class ChatBody extends ConsumerWidget {
           .read(threadProvider(chat.id))
           .items
           .any((item) => item is YourMessage && item.queued && !item.held),
+      // Up takes back what you queued (shell.md, *Up takes the queue back*).
+      pull: draft == null
+          ? () => ref.read(backendProvider).pullQueue(chat.id)
+          : null,
       // Its agent's context, once the server knows it (SPEC §22).
       beside: switch (chat.context) {
         final context? when draft == null => ContextDonut(

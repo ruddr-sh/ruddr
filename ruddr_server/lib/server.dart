@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart';
 import 'src/agents/agent_service.dart';
 import 'src/agents/codex_skills.dart';
 import 'src/agents/outside_sessions.dart';
+import 'src/agents/queue_pulls.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/calls/call_service.dart';
@@ -232,6 +233,7 @@ Future<Serverpod> run(List<String> args) async {
           ).push,
     log: (message) => stderr.writeln('calls: $message'),
   );
+  RuddrServices.pulls = QueuePulls(agents: agents, transcripts: transcripts);
   RuddrServices.memberAnswers = MemberAnswers(
     withSession: withSession,
     team: team,
