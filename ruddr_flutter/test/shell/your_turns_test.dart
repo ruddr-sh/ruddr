@@ -14,10 +14,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
+import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/thread_pages.dart';
+import 'decision_card_test.dart' show showChatOn, showPhoneChatOn;
 import 'from_agents_test.dart' show faceOf, lineOf, openSearch, tapLine;
 import 'queue_test.dart' show inThread;
 
@@ -513,6 +515,158 @@ void main() {
       await settle(tester);
 
       expect(bubbleOf('Step 7: the patch applies on 7e618d0.'), findsOneWidget);
+    },
+  );
+
+  group(
+    "Given Design pages at rest after P8's card, the prototyper's mail and the coordinator's words on it, your note on P8 typed in after those words, and the coordinator's reply in P8's thread with its words on it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+          threads: {
+            DecisionsPage.designPages.id: [
+              ...DecisionsPage.designPagesCardThread,
+              ...DecisionsPage.presetsTurn,
+              DecisionsPage.p8NoteLine,
+              ...DecisionsPage.repliedTurn,
+            ],
+          },
+        ),
+      );
+
+      testWidgets(
+        'when the chat shows on the desktop, '
+        "then its run rests on the coordinator's words, a line led by Design pages' face.",
+        (tester) async {
+          await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+          const words = DecisionsPage.repliedWords;
+          expect(
+            tester.widget<InfoLineRow>(lineOf(words)).glyph,
+            Glyphs.chevronRight,
+          );
+          expect(
+            faceOf(tester, words).seed,
+            DecisionsPage.designPages.avatarSeed,
+          );
+        },
+      );
+
+      testWidgets(
+        'when the chat shows on the phone, '
+        "then its run rests on the coordinator's words, a line led by Design pages' face.",
+        (tester) async {
+          await showPhoneChatOn(tester, backend, DecisionsPage.designPages.id);
+
+          const words = DecisionsPage.repliedWords;
+          expect(
+            tester.widget<InfoLineRow>(lineOf(words)).glyph,
+            Glyphs.chevronRight,
+          );
+          expect(
+            faceOf(tester, words).seed,
+            DecisionsPage.designPages.avatarSeed,
+          );
+        },
+      );
+
+      testWidgets('when you open its run, '
+          "then your note's line is a line of it.", (tester) async {
+        await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+        await tapLine(tester, DecisionsPage.repliedWords);
+
+        final run = find.ancestor(
+          of: lineOf(DecisionsPage.repliedWords),
+          matching: find.byType(InfoRun),
+        );
+        expect(
+          find.descendant(of: run, matching: lineOf('Your note on P8 · A')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        "when the next member's mail and the coordinator's words on it arrive as it works, "
+        "then they pass by in the run of its words on your note.",
+        (tester) async {
+          await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+          backend.chats = [
+            for (final chat in DecisionsPage.chats)
+              chat.id == DecisionsPage.designPages.id
+                  ? chat.copyWith(state: AgentState.working)
+                  : chat,
+          ];
+          backend.write(DecisionsPage.designPages.id, [
+            FromAgent(
+              id: 'expand-mail',
+              at: DateTime(2026, 11, 6, 14, 40),
+              text: 'done: Expand drawn in A, both presets.',
+              terminal: 't9',
+              name: 'prototyper',
+            ),
+            AgentMessage(
+              id: 'expand-in',
+              at: DateTime(2026, 11, 6, 14, 41),
+              text: "Expand is in A's captures.",
+            ),
+          ]);
+          await deliver(tester);
+          // Design pages' avatar moves while it works, so the arrival's
+          // motion is waited out rather than settled.
+          await tester.pump(motionLimit);
+          await tester.pump();
+
+          Finder runOf(String words) =>
+              find.ancestor(of: lineOf(words), matching: find.byType(InfoRun));
+          expect(
+            tester.element(runOf("Expand is in A's captures.")),
+            tester.element(runOf(DecisionsPage.repliedWords)),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages at work after P8's card, the prototyper's mail and the coordinator's words on it, and your note on P8 typed in after those words, "
+    "when the coordinator's reply in P8's thread and its words on it arrive, "
+    'then its words pass by in the run as a line.',
+    (tester) async {
+      final backend = DecisionsPage.backend(
+        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+        threads: {
+          DecisionsPage.designPages.id: [
+            ...DecisionsPage.designPagesCardThread,
+            ...DecisionsPage.presetsTurn,
+            DecisionsPage.p8NoteLine,
+          ],
+        },
+      );
+      backend.chats = [
+        for (final chat in DecisionsPage.chats)
+          chat.id == DecisionsPage.designPages.id
+              ? chat.copyWith(state: AgentState.working)
+              : chat,
+      ];
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: backend);
+      await readDecisions(tester);
+      await showChat(tester, DecisionsPage.designPages.id);
+
+      backend.write(DecisionsPage.designPages.id, DecisionsPage.repliedTurn);
+      await deliver(tester);
+      // Design pages' avatar moves while it works, so the arrival's motion
+      // is waited out rather than settled.
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(lineOf(DecisionsPage.repliedWords), findsOneWidget);
+      expect(bubbleOf(DecisionsPage.repliedWords), findsNothing);
     },
   );
 }

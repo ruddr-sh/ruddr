@@ -413,8 +413,9 @@ final class DecisionLine extends ThreadItem {
   /// The note, the answer or the patch it stands for.
   final DecisionEntry entry;
 
-  /// Whether it stands for words of yours, a note or an answer, which the
-  /// agent's words after it answer as they answer a message of yours.
+  /// Whether it stands for words of yours, a note or an answer. Typed in
+  /// after the agent's words, it starts a turn you didn't start, as a
+  /// member's mail does ([entriesOf]).
   bool get yours =>
       entry.kind == DecisionEntryKind.note ||
       entry.kind == DecisionEntryKind.answer;
@@ -574,7 +575,8 @@ final class Bubble extends ThreadEntry {
 
 /// Information lines one after another: the agent's calls, its thinking,
 /// its program's notices, what other agents send it and what it does with
-/// its team (shell.md, *Information lines pass by*), and the words it
+/// its team (shell.md, *Information lines pass by*), the lines for your
+/// notes and answers on a decision and for its patches, and the words it
 /// writes in a turn you didn't start (quiet.md, *Only your words and the
 /// agent's replies to them are bubbles*).
 final class Run extends ThreadEntry {
@@ -618,17 +620,6 @@ final class DecisionCardPiece extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
-/// A line for your note, your answer or a patch, which stands alone, as a
-/// pause does, and never folds into a run.
-final class DecisionLinePiece extends ThreadEntry {
-  const DecisionLinePiece(this.item);
-
-  final DecisionLine item;
-
-  @override
-  List<ThreadItem> get items => [item];
-}
-
 /// An Allow? or a stop of the agent: a card, then a line of its own.
 final class Attention extends ThreadEntry {
   const Attention(this.item);
@@ -664,10 +655,10 @@ final class NowLine extends ThreadEntry {
 
 /// [items], the oldest first, as the thread draws them: each of your messages
 /// a bubble, the blocks of one agent message one bubble, the information
-/// lines between them runs, a message from another agent among them, and
-/// each compaction, pause, Allow?, stop, decision card and decision line a
-/// piece of its own. The line of your note or answer on a decision is words
-/// of yours, as your message is, for whose turn it is. Your queued
+/// lines between them runs, a message from another agent and the lines for
+/// your notes and answers on a decision and for its patches among them, and
+/// each compaction, pause, Allow?, stop and decision card a piece of its
+/// own. Your queued
 /// messages, and those the server keeps, wait at the end, as the agent's
 /// queue does, and so does one on its way behind them, where it will land.
 /// While the agent is [working], what it does now ends the rest,
@@ -695,11 +686,15 @@ final class NowLine extends ThreadEntry {
 /// its run. A turn belongs to whoever wrote its first user line. Nothing
 /// read marks where a turn ends, and a message the agent reads between two
 /// steps comes as one that starts a turn does, so a mail from another
-/// agent, or a notice the transcript holds, hc's or a finished job's,
-/// starts a turn you didn't start only where the agent's latest step before
-/// it is its words, or, when the [items] begin at the chat's start
-/// ([fromStart]), where nothing came before it. After a call, or another
-/// user line, the agent read it within its turn, which stays whose it was.
+/// agent, a notice the transcript holds, hc's or a finished job's, or your
+/// note or answer on a decision, which the server types in, starts a turn
+/// you didn't start only where the agent's latest step before it is its
+/// words, or, when the [items] begin at the chat's start ([fromStart]),
+/// where nothing came before it. After a call, or another user line, the
+/// agent read it within its turn, which stays whose it was. So the run goes
+/// on across the turns you didn't start, as the agent answers in a
+/// decision's thread (the owner, 2026-11-10: "a thread should not interrupt
+/// the folding of new events until my next message on the chat itself").
 /// Your message, once it goes in, makes the rest of the turn yours, wherever
 /// it comes; queued, kept or on its way, it changes nothing yet.
 ///
@@ -790,23 +785,18 @@ List<ThreadEntry> entriesOf(
         entries.add(Attention(item));
       case DecisionCard():
         entries.add(DecisionCardPiece(item));
-      // Your note or your answer, typed in or watched for, is words of yours
-      // to the agent, as a message is: the rest of the turn answers you.
-      case DecisionLine(yours: true):
-        entries.add(DecisionLinePiece(item));
-        yours = true;
-        turnEnded = false;
-      case DecisionLine():
-        entries.add(DecisionLinePiece(item));
       case Thinking():
         break;
       // A user line that isn't yours: one only the live tail brings, such as
-      // a key you pressed, is the window's own, and none.
-      case FromAgent() || Notice(live: false):
+      // a key you pressed, is the window's own, and none. Your note or your
+      // answer on a decision, which the server types in once the agent's
+      // words end its turn, starts a turn you didn't start, as a member's
+      // mail does; one the agent waited for in a call stays in its turn.
+      case FromAgent() || Notice(live: false) || DecisionLine(yours: true):
         if (turnEnded) yours = false;
         turnEnded = false;
         addLine(item);
-      case Notice() || TooLarge():
+      case Notice() || TooLarge() || DecisionLine():
         addLine(item);
       case ToolCall() || Artifact() || TeamCall() || StateChange():
         if (!running.contains(item.id)) addLine(item);
@@ -841,9 +831,9 @@ List<ThreadEntry> entriesOf(
 }
 
 /// Where the first turn starts whose start [items] tell, as [entriesOf]
-/// reads turns: your first message that went in, or note or answer on a
-/// decision, or the first mail from another agent or notice of the
-/// transcript's right after the agent's words, past thinking, compactions,
+/// reads turns: your first message that went in, or the first mail from
+/// another agent, notice of the transcript's, or note or answer of yours on
+/// a decision right after the agent's words, past thinking, compactions,
 /// pauses, cards, patches' lines and the window's own lines. Null when they
 /// tell none, as when they begin in a turn and hold no message of yours.
 int? turnStartIn(List<ThreadItem> items) {
@@ -852,9 +842,9 @@ int? turnStartIn(List<ThreadItem> items) {
     switch (item) {
       case YourMessage(queued: true) || YourMessage(sending: _?):
         break;
-      case YourMessage() || DecisionLine(yours: true):
+      case YourMessage():
         return index;
-      case FromAgent() || Notice(live: false):
+      case FromAgent() || Notice(live: false) || DecisionLine(yours: true):
         if (turnEnded) return index;
       case AgentMessage():
         turnEnded = true;

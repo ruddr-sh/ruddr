@@ -241,6 +241,55 @@ abstract final class DecisionsPage {
     p8PatchLine,
   ];
 
+  /// The coordinator's words on its reply to your note in P8's thread, which
+  /// end its turn (the owner, 2026-11-10: "I replied in calls/c1's thread").
+  static const repliedWords =
+      "I replied in P8's thread: Expand covers it, so A drops Pop out.";
+
+  /// The prototyper's mail after P8's card, which starts a turn you didn't
+  /// start, and the coordinator's words in it, which end that turn.
+  static final presetsTurn = <ThreadItem>[
+    FromAgent(
+      id: 'presets-mail',
+      at: DateTime(2026, 11, 6, 14, 33),
+      text: 'done: both presets captured, light and dark.',
+      terminal: 't9',
+      name: 'prototyper',
+    ),
+    AgentMessage(
+      id: 'presets-in',
+      at: DateTime(2026, 11, 6, 14, 34),
+      text: "Both presets are in P8's captures, light and dark.",
+    ),
+  ];
+
+  /// The coordinator's reply to your note in P8's thread, then its words
+  /// on it.
+  static final repliedTurn = <ThreadItem>[
+    ToolCall(
+      id: 'reply-n1',
+      at: DateTime(2026, 11, 6, 14, 37),
+      name: 'Bash',
+      summary: 'ruddr note reply shell/p8 n1',
+    ),
+    AgentMessage(
+      id: 'replied',
+      at: DateTime(2026, 11, 6, 14, 37),
+      text: repliedWords,
+    ),
+  ];
+
+  /// Design pages' thread after the card state's, as a turn you didn't
+  /// start leaves it: the prototyper's mail and the coordinator's words on
+  /// it; your note on A, which the server types in once those words end the
+  /// turn; and the coordinator's reply in P8's thread, then its words on it.
+  static final designPagesNoteTurnThread = <ThreadItem>[
+    ...designPagesCardThread,
+    ...presetsTurn,
+    p8NoteLine,
+    ...repliedTurn,
+  ];
+
   /// Design pages' thread once P8 settled: your answer's line, then the
   /// coordinator's word on it.
   static final designPagesSettledThread = <ThreadItem>[

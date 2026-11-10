@@ -341,10 +341,17 @@ class _CardOption extends StatelessWidget {
 /// behaves 5): your note, with what it is pinned to and its words; your
 /// answer, with what you picked; or a patch, with the version it made and
 /// its block. Never a copy of the talk, which the decision's thread holds.
+/// It is a line of its run, as the agent's words after it are (the owner,
+/// 2026-11-10: "a thread should not interrupt the folding of new events
+/// until my next message on the chat itself").
 class DecisionLineView extends ConsumerWidget {
-  const DecisionLineView({super.key, required this.line});
+  const DecisionLineView({super.key, required this.line, this.resting = false});
 
   final DecisionLine line;
+
+  /// Whether it stands for its whole run, which it opens: a chevron takes
+  /// its icon's place.
+  final bool resting;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -362,13 +369,13 @@ class DecisionLineView extends ConsumerWidget {
         final pin = entry.pin ?? 'q';
         final words = (entry.text ?? '').trim().split('\n').first;
         return InfoLineRow(
-          glyph: Glyphs.message,
+          glyph: resting ? Glyphs.chevronRight : Glyphs.message,
           what: 'Your note on $code${pin == 'q' ? '' : ' · ${pinLabel(pin)}'}',
           detail: words.isEmpty ? null : InfoDetail.quote(words),
         );
       case DecisionEntryKind.answer:
         return InfoLineRow(
-          glyph: Glyphs.check,
+          glyph: resting ? Glyphs.chevronRight : Glyphs.check,
           what: 'You answered $code',
           detail: InfoDetail.plain(
             _picked(
@@ -380,7 +387,7 @@ class DecisionLineView extends ConsumerWidget {
         );
       case DecisionEntryKind.patch:
         return InfoLineRow(
-          glyph: Glyphs.history,
+          glyph: resting ? Glyphs.chevronRight : Glyphs.history,
           what: 'Patched $code',
           detail: InfoDetail.plain(
             'v${entry.version} · ${blockLabel(entry.block)}',

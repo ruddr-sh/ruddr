@@ -15,6 +15,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import 'from_agents_test.dart' show tapLine;
 
 /// Starts the app as a desktop drawing on [backend], and shows [chat]'s
 /// thread, its cards with their decisions.
@@ -101,10 +102,12 @@ void main() {
     );
 
     testWidgets(
-      'when the chat shows, '
+      'when you open the run under its card, which rests on the patch, '
       'then its lines read your note on A with its words, and the patch to v2 of A.',
       (tester) async {
         await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+        await tapLine(tester, 'Patched P8');
 
         expect(lineWords(tester), [
           'Your note on P8 · A',
@@ -268,34 +271,42 @@ void main() {
     ]);
   });
 
-  testWidgets("Given Design pages' thread once P8 settled on your answer of A, "
-      'when the chat shows, '
-      "then your answer's line reads You answered P8, with A's title.", (
-    tester,
-  ) async {
-    await showChatOn(
-      tester,
-      DecisionsPage.backend(
-        decisions: DecisionsPage.decisionsWith(
-          DecisionsPage.p8.copyWith(state: DecisionState.settled),
+  testWidgets(
+    "Given Design pages' thread once P8 settled on your answer of A, "
+    "when you open the run under its card, which rests on the coordinator's words on the settle, "
+    "then your answer's line reads You answered P8, with A's title.",
+    (tester) async {
+      await showChatOn(
+        tester,
+        DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.p8.copyWith(state: DecisionState.settled),
+          ),
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Settled},
+          threads: {
+            DecisionsPage.designPages.id:
+                DecisionsPage.designPagesSettledThread,
+          },
         ),
-        views: {DecisionsPage.p8.id: DecisionsPage.p8Settled},
-        threads: {
-          DecisionsPage.designPages.id: DecisionsPage.designPagesSettledThread,
-        },
-      ),
-      DecisionsPage.designPages.id,
-    );
+        DecisionsPage.designPages.id,
+      );
 
-    expect(lineWords(tester), [
-      'Your note on P8 · A',
-      'Pop-out or the expand button that we have already added',
-      'Patched P8',
-      'v2 · A',
-      'You answered P8',
-      'A · Docked, with Expand',
-    ]);
-  });
+      await tapLine(
+        tester,
+        "Settled P8 on A. B's captures are gone, and the implementer builds A "
+        'next.',
+      );
+
+      expect(lineWords(tester), [
+        'Your note on P8 · A',
+        'Pop-out or the expand button that we have already added',
+        'Patched P8',
+        'v2 · A',
+        'You answered P8',
+        'A · Docked, with Expand',
+      ]);
+    },
+  );
 
   testWidgets(
     "Given Design pages' thread with P17's card, Design pages going on with A, "

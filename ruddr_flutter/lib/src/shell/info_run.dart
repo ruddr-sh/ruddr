@@ -22,6 +22,7 @@ import '../widgets/line_box.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import 'decision_card.dart';
 import 'file_place.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
@@ -365,6 +366,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       FromAgent() => _fromLine(item),
       AgentMessage() => _wordsLine(item),
       TeamCall() => _teamLine(item),
+      DecisionLine() => DecisionLineView(line: item, resting: widget.resting),
       _ => InfoLineRow(
         glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(item),
         what: _whatOf(item),

@@ -858,13 +858,11 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
               command: widget.leaving ? null : command,
               commandSince: commandSince,
             ),
-          // The decision its agent opened here, kept current, and the lines
-          // for your notes and answers and for its patches.
+          // The decision its agent opened here, kept current.
           DecisionCardPiece(:final item) => DecisionCardView(
             card: item,
             now: widget.now,
           ),
-          DecisionLinePiece(:final item) => DecisionLineView(line: item),
           // When it paused or resumed, or which member did, with when after
           // it (the shell page, pauseone).
           PauseLine(:final item) => InfoLineRow(
