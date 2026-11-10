@@ -1,0 +1,1145 @@
+part of 'decision_service.dart';
+
+/// The pages (SPEC §25; decisions.md, A page in the app): a page is its
+/// agent's own file in its project's repository, put on its chat by
+/// `ruddr page open`, one per topic of a project. The app shows a version
+/// of it, never the file as it changes, adds its own layer by script, and
+/// writes your notes on its elements; its agent answers in each note's
+/// thread, ends each round with `ruddr page publish`, and asks its
+/// questions as decisions pinned to it.
+///
+/// A page is its folder, `pages/<project>/<topic>/` in the server's data
+/// directory, and one pointer row ([Page]). Each version is `v<N>/`, its
+/// `version.json` and, under `files/`, the page's file and every file it
+/// loads by a relative address, recursively, each at its path from the
+/// repository's root, so the addresses resolve there as they do in the
+/// repository ([PageService._loadsOf]). Beside them, `thread.jsonl`: a JSON
+/// line for each of your notes and writes, its agent's replies and
+/// resolves, and each version it published. Nothing goes into the
+/// project's repository.
+///
+/// Its writes go one at a time with the decisions' ([DecisionService]),
+/// and each of your notes and writes reaches its agent once, with them:
+/// through the watch that waits for them, else typed in, to the chat that
+/// holds the page when its delivery starts. A page opened again from
+/// another chat of its project moves there, its questions with it, once
+/// what goes into the chat that held it went in.
+final class PageService {
+  PageService._(this._decisions);
+
+  final DecisionService _decisions;
+
+  /// The pointer rows, by id, in the order they were opened.
+  final _rows = <int, Page>{};
+
+  final _changes = StreamController<PageEvent>.broadcast(sync: true);
+
+  /// Each page's changes, as [get] streams them.
+  final _views =
+      StreamController<({int pageId, PageViewEvent event})>.broadcast(
+        sync: true,
+      );
+
+  /// The latest of your notes and writes in each page's thread, by its
+  /// row's id: as 3 for n3.
+  final _lastYours = <int, int>{};
+
+  /// Whether the rows kept were read.
+  var _isRead = false;
+
+  /// A note's, a write's or a reply's id in its page: `n` and its number.
+  static final _entryId = RegExp(r'^n([1-9][0-9]*)$');
+
+  /// A note's full id: its page's topic, then its id.
+  static final _noteId = RegExp(r'^([a-z0-9-]+)/(n[1-9][0-9]*)$');
+
+  /// The most of an element's text a watch's line quotes.
+  static const _elementChars = 60;
+
+  String get _directory => _decisions.directory;
+
+  /// Takes the rows kept, [rows], which the decisions' start reads along
+  /// with its own.
+  Future<void> _start(List<Page> rows) async {
+    _rows.clear();
+    for (final row in rows) {
+      _rows[row.id!] = await _summed(row);
+      _lastYours[row.id!] = _lastYoursIn(await _threadOf(row));
+    }
+    _isRead = true;
+  }
+
+  Future<void> _close() async {
+    await _changes.close();
+    await _views.close();
+  }
+
+  /// Puts the page at [file], an absolute path in the caller's folder, on
+  /// the caller's chat under [topic], as `ruddr page open` does. A new
+  /// page snapshots its v1 ([_snapshot]); one the topic has already, of the
+  /// same file, its path from the repository's root, is the same page,
+  /// with every version and note, and moves to the caller's chat
+  /// ([_moveTo]), whose folder supplies its publishes from then on.
+  /// Returns the CLI's line, as `decisions · page · v1`, with the files the
+  /// page names that weren't there, as `· 1 missing: design/x/app.css`.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a chat of no project, a topic that isn't
+  /// lowercase letters, digits and `-`, a file that isn't an HTML file in
+  /// the caller's repository, or a topic whose page is another file;
+  /// `notFound` for no such file.
+  Future<String> open(
+    String token, {
+    required String file,
+    required String topic,
+  }) async {
+    final caller = await _decisions._callerOf(token);
+    if (!DecisionService._topic.hasMatch(topic)) {
+      throw DecisionService._invalid(
+        'topic "$topic": a topic is lowercase letters, digits and -',
+      );
+    }
+    final root = await _rootOf(caller.folder);
+    if (!await File(file).exists()) {
+      throw DecisionService._notFound('no file $file');
+    }
+    final path = await _fromRoot(root, file);
+    if (path == null) {
+      throw DecisionService._invalid(
+        '$file is outside your repository: a page is a file in it',
+      );
+    }
+    if (!RegExp(r'\.html?$', caseSensitive: false).hasMatch(path)) {
+      throw DecisionService._invalid('$path is no HTML file: a page is one');
+    }
+    while (true) {
+      final opened = await _decisions._write(() async {
+        await _decisions._read.future;
+        final held = _pageOf(caller.projectId, topic);
+        if (held == null) {
+          return _openNew(caller, root: root, path: path, topic: topic);
+        }
+        if (held.file != path) {
+          throw DecisionService._invalid(
+            '$topic\'s page is ${held.file}: one topic has one page',
+          );
+        }
+        if (held.chatId == caller.chatId) {
+          return '$topic · page · v${held.latestVersion}';
+        }
+        // What goes into the chat that holds it goes in first.
+        if (_decisions._typing.contains(held.chatId)) return null;
+        await _moveTo(held, caller.chatId);
+        return '$topic · page · v${held.latestVersion} · moved here';
+      });
+      if (opened != null) return opened;
+      final from = _pageOf(caller.projectId, topic)?.chatId;
+      if (from == null) continue;
+      _decisions._log(
+        'the page on $topic moves to chat ${caller.chatId} once chat '
+        '$from\'s notes went in',
+      );
+      await _decisions._typedInto(from);
+    }
+  }
+
+  /// Opens a new page of [path], from [root], under [topic] on [caller]'s
+  /// chat: its folder and v1, then its row, and its card.
+  Future<String> _openNew(
+    _Caller caller, {
+    required String root,
+    required String path,
+    required String topic,
+  }) async {
+    final now = _decisions._now().toUtc();
+    final folder = 'pages/${caller.projectId}/$topic';
+    final version = await _snapshot(
+      root: root,
+      path: path,
+      folder: folder,
+      number: await _nextVersion(folder, 0),
+    );
+    final inserted = await _decisions.withSession(
+      (session) => Page.db.insertRow(
+        session,
+        Page(
+          projectId: caller.projectId,
+          topic: topic,
+          chatId: caller.chatId,
+          file: path,
+          folder: folder,
+          latestVersion: version.version,
+          openedAt: now,
+          heldSince: now,
+        ),
+      ),
+    );
+    _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
+    final row = await _told(inserted);
+    _tellChat(row, _cardOf(row));
+    return '$topic · page · v${version.version}${_missingOf(version.missing)}';
+  }
+
+  /// Moves [row] to chat [chatId], with its questions, open and settled:
+  /// their notes, answers, replies and calls follow it. Its card stands in
+  /// that chat from now on, and what it owes goes to that chat's agent as
+  /// any note does: through its watch, else typed in.
+  Future<void> _moveTo(Page row, int chatId) async {
+    final moved = await _update(
+      row.copyWith(chatId: chatId, heldSince: _decisions._now().toUtc()),
+      (t) => [t.chatId, t.heldSince],
+    );
+    for (final question in _decisions._rows.values.toList()) {
+      if (_isQuestionOf(question, moved) && question.chatId != chatId) {
+        await _decisions._update(
+          question.copyWith(chatId: chatId),
+          (t) => [t.chatId],
+        );
+      }
+    }
+    _tellChat(moved, _cardOf(moved));
+    _decisions._noteCame(chatId);
+  }
+
+  /// Ends the caller's page's round on [topic], as `ruddr page publish`
+  /// does: its next version, from the file and the files it loads as the
+  /// caller's folder has them now, and the notes it [answers] resolved, as
+  /// far as its agent had been given their words. Its entry in the thread
+  /// names the page's questions opened since the version before.
+  /// Returns the CLI's line, as `decisions · v2 · resolved n3 · opened p9`,
+  /// with each answered note left open by words its agent hasn't had, and
+  /// the files the page names that weren't there.
+  ///
+  /// Throws [AgentException]: `unauthorized` as [open]; `invalid` for a
+  /// page another chat holds, or a note that isn't on it; `notFound` for
+  /// no page on the topic, or its file gone from the caller's folder.
+  Future<String> publish(
+    String token, {
+    required String topic,
+    List<String> answers = const [],
+  }) async {
+    final caller = await _decisions._callerOf(token);
+    final root = await _rootOf(caller.folder);
+    return _decisions._write(() async {
+      final row = _heldBy(caller, topic);
+      final thread = await _threadOf(row);
+      final answered = <String>[];
+      for (final answer in answers) {
+        final note = _noteOf(thread, _bareId(topic, answer));
+        if (note == null) {
+          throw DecisionService._invalid('$topic has no note $answer');
+        }
+        if (!answered.contains(note)) answered.add(note);
+      }
+      if (!await File('$root/${row.file}').exists()) {
+        throw DecisionService._notFound('no file ${row.file} in your folder');
+      }
+      final version = await _snapshot(
+        root: root,
+        path: row.file,
+        folder: row.folder,
+        number: await _nextVersion(row.folder, row.latestVersion),
+      );
+      final since = _lastVersionAt(thread) ?? row.openedAt;
+      final questions = [
+        for (final question in _decisions._rows.values)
+          if (_isQuestionOf(question, row) &&
+              question.openedAt != null &&
+              question.openedAt!.isAfter(since))
+            question.code,
+      ];
+      await _addToThread(row, {
+        'kind': 'version',
+        'version': version.version,
+        'answers': answered,
+        'questions': questions,
+        'missing': version.missing,
+        'upTo': row.watchedUpTo,
+      });
+      final published = await _update(
+        row.copyWith(latestVersion: version.version),
+        (t) => [t.latestVersion],
+      );
+      _tell(
+        published,
+        PageViewEvent(
+          kind: PageViewEventKind.version,
+          version: version.copyWith(pageId: published.id!),
+        ),
+      );
+      final after = await _threadOf(published);
+      final resolved = [
+        for (final note in answered)
+          if (!_isOpen(after, note)) note,
+      ];
+      final open = [
+        for (final note in answered)
+          if (_isOpen(after, note)) note,
+      ];
+      return [
+            '$topic · v${version.version}',
+            if (resolved.isNotEmpty) 'resolved ${resolved.join(' ')}',
+            if (open.isNotEmpty)
+              'still open, with words you haven\'t had: ${open.join(' ')}',
+            if (questions.isNotEmpty) 'opened ${questions.join(' ')}',
+          ].join(' · ') +
+          _missingOf(version.missing);
+    });
+  }
+
+  /// Answers [note], as `decisions/n3`, in its thread on the caller's page
+  /// with [markdown], as `ruddr note reply` does: it marks the page for
+  /// you, and never calls. Returns the reply's full id, as `decisions/n4`.
+  ///
+  /// Throws [AgentException]: `unauthorized` as [open]; `invalid` for an
+  /// id that isn't `<topic>/n<N>`, no Markdown, or a page another chat
+  /// holds; `notFound` for no page on the topic, or no such note.
+  Future<String> reply(String token, String note, String markdown) async {
+    final caller = await _decisions._callerOf(token);
+    final text = DecisionService._trimmedMarkdown(markdown);
+    if (text.isEmpty) {
+      throw DecisionService._invalid('reply needs its Markdown, piped in');
+    }
+    final (topic, id) = _fullIdOf(note);
+    return _decisions._write(() async {
+      final row = _heldBy(caller, topic);
+      final thread = await _threadOf(row);
+      final starter = _noteOf(thread, id);
+      if (starter == null) throw DecisionService._notFound('no note $note');
+      final added = await _addToThread(row, {
+        'kind': 'reply',
+        'id': 'n${_nextNumber(thread)}',
+        'note': starter,
+        'text': text,
+      });
+      if (!row.replyUnseen) {
+        await _update(row.copyWith(replyUnseen: true), (t) => [t.replyUnseen]);
+      }
+      return '$topic/${added.id}';
+    });
+  }
+
+  /// Resolves [note], as `decisions/n3`, on the caller's page with no
+  /// change, as `ruddr note resolve` does: as far as its agent had been
+  /// given its words, so words that came after leave it open. Returns the
+  /// CLI's line, as `decisions/n3 · resolved`.
+  ///
+  /// Throws [AgentException] as [reply].
+  Future<String> resolve(String token, String note) async {
+    final caller = await _decisions._callerOf(token);
+    final (topic, id) = _fullIdOf(note);
+    return _decisions._write(() async {
+      final row = _heldBy(caller, topic);
+      final thread = await _threadOf(row);
+      final starter = _noteOf(thread, id);
+      if (starter == null) throw DecisionService._notFound('no note $note');
+      // The version that answered the words it closes: the latest.
+      await _addToThread(row, {
+        'kind': 'resolve',
+        'note': starter,
+        'version': row.latestVersion,
+        'upTo': row.watchedUpTo,
+      });
+      final open = _isOpen(await _threadOf(row), starter);
+      return '$topic/$starter · '
+          '${open ? 'still open, with words you haven\'t had' : 'resolved'}';
+    });
+  }
+
+  /// Every page's row, then each change, as `pages.watch` streams them.
+  Stream<PageEvent> watch() {
+    StreamSubscription<PageEvent>? changes;
+    var cancelled = false;
+    late final StreamController<PageEvent> controller;
+    void follow() {
+      controller.add(
+        PageEvent(kind: PageEventKind.snapshot, pages: _rows.values.toList()),
+      );
+      changes = _changes.stream.listen(
+        controller.add,
+        onDone: controller.close,
+      );
+    }
+
+    controller = StreamController<PageEvent>(
+      onListen: () async {
+        if (_isRead) return follow();
+        try {
+          await _decisions._read.future;
+        } on Object catch (error, stack) {
+          controller.addError(error, stack);
+          await controller.close();
+          return;
+        }
+        if (!cancelled) follow();
+      },
+      onCancel: () {
+        cancelled = true;
+        return changes?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Page [pageId] as the app shows it, as `pages.get` streams it: a
+  /// snapshot first, of version [version], the latest when null, with its
+  /// files and those missing, the thread, and the newest version you looked
+  /// at; then each new entry of the thread and each version published.
+  /// Taken between two writes, so the snapshot and the changes after it
+  /// miss nothing and repeat nothing.
+  ///
+  /// The stream fails with [AgentException] `notFound` for no such page,
+  /// or no such version of it.
+  Stream<PageViewEvent> get(int pageId, {int? version}) {
+    StreamSubscription<PageViewEvent>? changes;
+    var cancelled = false;
+    late final StreamController<PageViewEvent> controller;
+    controller = StreamController<PageViewEvent>(
+      onListen: () async {
+        try {
+          await _decisions._write(() async {
+            final row = await _pageById(pageId);
+            final snapshot = PageViewEvent(
+              kind: PageViewEventKind.snapshot,
+              version: await _versionOf(row, version ?? row.latestVersion),
+              thread: [for (final line in await _threadOf(row)) _entryOf(line)],
+              seenVersion: row.seenVersion,
+            );
+            if (cancelled) return;
+            controller.add(snapshot);
+            changes = _views.stream
+                .where((told) => told.pageId == pageId)
+                .map((told) => told.event)
+                .listen(controller.add, onDone: controller.close);
+          });
+        } on Object catch (error, stack) {
+          controller.addError(error, stack);
+          await controller.close();
+        }
+      },
+      onCancel: () {
+        cancelled = true;
+        return changes?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// The bytes of [path], one of the files version [version] of page
+  /// [pageId] keeps, as the app serves it to the page.
+  ///
+  /// Throws [AgentException] `notFound` for no such page, version or file
+  /// of it.
+  Future<ByteData> file(int pageId, int version, String path) async {
+    final row = await _pageById(pageId);
+    final kept = await _versionOf(row, version);
+    if (!kept.files.contains(path)) {
+      throw DecisionService._notFound(
+        '${row.topic} v$version keeps no file $path',
+      );
+    }
+    final bytes = await File(
+      '$_directory/${row.folder}/v$version/files/$path',
+    ).readAsBytes();
+    return ByteData.sublistView(bytes);
+  }
+
+  /// Your note on page [pageId]'s element: the one [path] finds on
+  /// [version], the version you saw, showing [element], at the page's
+  /// [address] with its state, null for none; your [text]. It takes the
+  /// page's next id, as `n3`, starts its own thread, and goes to the
+  /// chat's agent once. Returns the entry.
+  ///
+  /// Throws [AgentException]: `notFound` for no such page or version;
+  /// `invalid` for blank [text] or [path].
+  Future<PageEntry> note(
+    int pageId, {
+    required int version,
+    required String path,
+    required String element,
+    String? address,
+    required String text,
+  }) async {
+    final words = text.trim();
+    if (words.isEmpty) throw DecisionService._invalid('a note needs its text');
+    if (path.trim().isEmpty) {
+      throw DecisionService._invalid('a note needs its element\'s path');
+    }
+    return _decisions._write(() async {
+      final row = await _pageById(pageId);
+      if (version < 1 || version > row.latestVersion) {
+        throw DecisionService._notFound('${row.topic} has no v$version');
+      }
+      final thread = await _threadOf(row);
+      return _addToThread(row, {
+        'kind': 'note',
+        'id': 'n${_nextNumber(thread)}',
+        'version': version,
+        'path': path,
+        'element': element,
+        if (address != null && address.isNotEmpty) 'address': address,
+        'text': words,
+      });
+    });
+  }
+
+  /// Your [text] in [note]'s thread on page [pageId], after its note: it
+  /// opens a resolved note again, and goes to the chat's agent once.
+  /// Returns the entry.
+  ///
+  /// Throws [AgentException]: `notFound` for no such page, or no such
+  /// note on it; `invalid` for blank [text].
+  Future<PageEntry> write(int pageId, String note, String text) async {
+    final words = text.trim();
+    if (words.isEmpty) throw DecisionService._invalid('a write needs its text');
+    return _decisions._write(() async {
+      final row = await _pageById(pageId);
+      final thread = await _threadOf(row);
+      final starter = _noteOf(thread, note);
+      if (starter == null) {
+        throw DecisionService._notFound('${row.topic} has no note $note');
+      }
+      return _addToThread(row, {
+        'kind': 'write',
+        'id': 'n${_nextNumber(thread)}',
+        'note': starter,
+        'text': words,
+      });
+    });
+  }
+
+  /// Clears page [pageId]'s mark for a reply you haven't seen, and with
+  /// [version], the version you looked at (Seen), keeps the newest you
+  /// have on its row, for every device, never moved back.
+  ///
+  /// Throws [AgentException] `notFound` for no such page, or a [version]
+  /// it doesn't have.
+  Future<void> seen(int pageId, {int? version}) => _decisions._write(() async {
+    final row = await _pageById(pageId);
+    if (version != null && (version < 1 || version > row.latestVersion)) {
+      throw DecisionService._notFound('${row.topic} has no v$version');
+    }
+    final seenVersion = version != null && version > row.seenVersion
+        ? version
+        : row.seenVersion;
+    if (row.replyUnseen || seenVersion != row.seenVersion) {
+      await _update(
+        row.copyWith(replyUnseen: false, seenVersion: seenVersion),
+        (t) => [t.replyUnseen, t.seenVersion],
+      );
+    }
+  });
+
+  /// The page of [topic] in project [projectId]; null for none.
+  Page? _pageOf(int projectId, String topic) => _rows.values
+      .where((row) => row.projectId == projectId && row.topic == topic)
+      .firstOrNull;
+
+  /// [caller]'s project's page of [topic], which the caller's chat holds.
+  Page _heldBy(_Caller caller, String topic) {
+    final row = _pageOf(caller.projectId, topic);
+    if (row == null) {
+      throw DecisionService._notFound('no page on $topic in your project');
+    }
+    if (row.chatId != caller.chatId) {
+      throw DecisionService._invalid(
+        '$topic\'s page is another chat\'s: `ruddr page open` it to take it',
+      );
+    }
+    return row;
+  }
+
+  /// Page [pageId]'s row, once the rows kept were read.
+  Future<Page> _pageById(int pageId) async {
+    await _decisions._read.future;
+    final row = _rows[pageId];
+    if (row == null) throw DecisionService._notFound('no page $pageId');
+    return row;
+  }
+
+  /// Whether [question] is one of [page]'s questions: a decision of its
+  /// project and topic pinned to it.
+  static bool _isQuestionOf(Decision question, Page page) =>
+      question.projectId == page.projectId &&
+      question.topic == page.topic &&
+      DecisionService.isOnPage(question);
+
+  /// The topic and the id of [note], a note's full id, as `decisions/n3`.
+  static (String, String) _fullIdOf(String note) {
+    final match = _noteId.firstMatch(note);
+    if (match == null) {
+      throw DecisionService._invalid(
+        '"$note" is no note\'s id: one is <topic>/n<N>, as decisions/n3',
+      );
+    }
+    return (match.group(1)!, match.group(2)!);
+  }
+
+  /// [id] without its topic, when it is [topic]'s full id, as `n3` for
+  /// `decisions/n3`.
+  static String _bareId(String topic, String id) =>
+      id.startsWith('$topic/') ? id.substring(topic.length + 1) : id;
+
+  /// The id of the note whose thread holds the entry [id] of [thread]: the
+  /// note's own, a write's or a reply's; null for none.
+  static String? _noteOf(List<Map<String, Object?>> thread, String id) {
+    for (final entry in thread) {
+      if (entry['id'] != id) continue;
+      return switch (entry['kind']) {
+        'note' => id,
+        'write' || 'reply' => entry['note'] as String?,
+        _ => null,
+      };
+    }
+    return null;
+  }
+
+  /// Whether [note]'s thread is open: words of yours in it, its note or a
+  /// write, came after the last its resolves and the versions answering
+  /// it closed it up to.
+  static bool _isOpen(List<Map<String, Object?>> thread, String note) {
+    var yours = 0;
+    var closedUpTo = 0;
+    for (final entry in thread) {
+      final kind = entry['kind'];
+      final number = _numberOf(entry['id']);
+      if ((kind == 'note' && entry['id'] == note) ||
+          (kind == 'write' && entry['note'] == note)) {
+        if (number > yours) yours = number;
+      }
+      final closes =
+          (kind == 'resolve' && entry['note'] == note) ||
+          (kind == 'version' &&
+              ((entry['answers'] as List?) ?? const []).contains(note));
+      final upTo = entry['upTo'] as int? ?? 0;
+      if (closes && upTo > closedUpTo) closedUpTo = upTo;
+    }
+    return yours > closedUpTo;
+  }
+
+  /// When [thread]'s last version was published; null for none.
+  static DateTime? _lastVersionAt(List<Map<String, Object?>> thread) {
+    final last = thread.where((entry) => entry['kind'] == 'version').lastOrNull;
+    return switch (last?['at']) {
+      final String at => DateTime.parse(at),
+      _ => null,
+    };
+  }
+
+  /// The number of a note's, a write's or a reply's [id], as 3 for n3; 0
+  /// for no such id.
+  static int _numberOf(Object? id) =>
+      int.tryParse(_entryId.firstMatch('${id ?? ''}')?.group(1) ?? '') ?? 0;
+
+  /// The number the next note, write or reply in [thread] takes.
+  static int _nextNumber(List<Map<String, Object?>> thread) =>
+      thread.fold(0, (last, entry) {
+        final number = _numberOf(entry['id']);
+        return number > last ? number : last;
+      }) +
+      1;
+
+  /// The number of the latest of your notes and writes in [thread]; 0 for
+  /// none.
+  static int _lastYoursIn(List<Map<String, Object?>> thread) =>
+      thread.fold(0, (last, entry) {
+        if (entry['kind'] != 'note' && entry['kind'] != 'write') return last;
+        final number = _numberOf(entry['id']);
+        return number > last ? number : last;
+      });
+
+  /// Whether chat [chatId]'s agent is owed one of your notes or writes on
+  /// the pages it holds.
+  bool _owes(int chatId) => _rows.values.any(
+    (row) =>
+        row.chatId == chatId && (_lastYours[row.id] ?? 0) > row.watchedUpTo,
+  );
+
+  /// Your notes and writes on the pages chat [chatId] holds that its agent
+  /// wasn't given: each with its time and its line, as a watch prints it,
+  /// in its thread's order, and by page, the latest of them.
+  Future<({List<({DateTime at, String line})> lines, Map<int, int> upTo})>
+  _owedTo(int chatId) async {
+    final lines = <({DateTime at, String line})>[];
+    final upTo = <int, int>{};
+    for (final row in _rows.values.toList()) {
+      if (row.chatId != chatId) continue;
+      var last = row.watchedUpTo;
+      for (final entry in await _threadOf(row)) {
+        if (entry['kind'] != 'note' && entry['kind'] != 'write') continue;
+        final number = _numberOf(entry['id']);
+        if (number <= row.watchedUpTo) continue;
+        lines.add((
+          at: DateTime.parse(entry['at'] as String),
+          line: _watchedLineOf(row, entry),
+        ));
+        if (number > last) last = number;
+      }
+      if (last > row.watchedUpTo) upTo[row.id!] = last;
+    }
+    return (lines: lines, upTo: upTo);
+  }
+
+  /// Keeps in each row [upTo] names the latest of your notes and writes
+  /// its agent was given, by its id.
+  Future<void> _given(Map<int, int> upTo) async {
+    for (final MapEntry(key: id, value: last) in upTo.entries) {
+      final row = _rows[id]!;
+      if (last > row.watchedUpTo) {
+        await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
+      }
+    }
+  }
+
+  /// [entry], your note or write on [row], as a watch prints it:
+  /// `decisions page note n3 on #rules > li:nth-of-type(7) “Try it opens…”
+  /// in #d-card · “…”`, its element's path, then its text, at most 60
+  /// characters, with `at v1` when you saw an older version than the
+  /// latest; or `decisions page note n5 in n3 · “…”`.
+  static String _watchedLineOf(Page row, Map<String, Object?> entry) {
+    final said = ' · “${entry['text']}”';
+    if (entry['kind'] == 'write') {
+      return '${row.topic} page note ${entry['id']} in ${entry['note']}$said';
+    }
+    final element = _oneLine('${entry['element'] ?? ''}');
+    final quoted = element.isEmpty
+        ? ''
+        : ' “${element.length <= _elementChars ? element : '${element.substring(0, _elementChars - 1)}…'}”';
+    final address = switch (entry['address']) {
+      final String address when address.isNotEmpty => ' in $address',
+      _ => '',
+    };
+    final version = entry['version'] as int? ?? row.latestVersion;
+    final seen = version < row.latestVersion ? ' at v$version' : '';
+    return '${row.topic} page note ${entry['id']} on ${entry['path']}'
+        '$quoted$address$seen$said';
+  }
+
+  static String _oneLine(String text) =>
+      text.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  /// The lines chat [chatId] takes from the pages it holds: each one's card,
+  /// at the time the chat took it, then a line for each of your notes and
+  /// writes and each version since then, never a copy of the talk.
+  Future<List<ChatItem>> _chatLinesOf(int chatId) async {
+    final lines = <ChatItem>[];
+    for (final row in _rows.values.toList()) {
+      if (row.chatId != chatId) continue;
+      lines.add(_cardOf(row));
+      for (final line in await _threadOf(row)) {
+        if (_lineOf(row, _entryOf(line)) case final item?) lines.add(item);
+      }
+    }
+    return lines;
+  }
+
+  /// [row]'s card in the chat that holds it, at the time it took it.
+  static ChatItem _cardOf(Page row) => ChatItem(
+    id: 'page:${row.id}',
+    kind: ChatItemKind.pageCard,
+    truncated: false,
+    running: false,
+    queued: false,
+    pageId: row.id,
+    at: row.heldSince,
+  );
+
+  /// [entry]'s line in the chat that holds [row], at its time: your
+  /// note's, your write's or a version's, since the chat took it; none for
+  /// a reply, a resolve, or what came before.
+  static ChatItem? _lineOf(Page row, PageEntry entry) {
+    final key = switch (entry.kind) {
+      PageEntryKind.note || PageEntryKind.write => entry.id,
+      PageEntryKind.version => 'v${entry.version}',
+      _ => null,
+    };
+    if (key == null || entry.at.isBefore(row.heldSince)) return null;
+    return ChatItem(
+      id: 'page:${row.id}:$key',
+      kind: ChatItemKind.pageLine,
+      truncated: false,
+      running: false,
+      queued: false,
+      pageId: row.id,
+      pageEntry: entry,
+      at: entry.at,
+    );
+  }
+
+  /// Tells the chats' streams [line], of the chat that holds [row].
+  void _tellChat(Page row, ChatItem line) {
+    if (!_decisions._chatLines.isClosed) {
+      _decisions._chatLines.add((chatId: row.chatId, line: line));
+    }
+  }
+
+  /// Tells [get]'s streams of [row] [event].
+  void _tell(Page row, PageViewEvent event) {
+    if (!_views.isClosed) _views.add((pageId: row.id!, event: event));
+  }
+
+  /// [row]'s thread, its lines in order; none before its first.
+  Future<List<Map<String, Object?>>> _threadOf(Page row) async {
+    final file = File('$_directory/${row.folder}/thread.jsonl');
+    if (!await file.exists()) return [];
+    return [
+      for (final line in await file.readAsLines())
+        if (line.trim().isNotEmpty) jsonDecode(line) as Map<String, Object?>,
+    ];
+  }
+
+  /// Adds [entry], stamped with the time, to [row]'s thread, the file
+  /// written whole, then tells [get]'s streams and the chat, and for your
+  /// note or write its agent, through a watch that waits, else typed in.
+  /// Returns the entry.
+  Future<PageEntry> _addToThread(Page row, Map<String, Object?> entry) async {
+    final path = '$_directory/${row.folder}/thread.jsonl';
+    final file = File(path);
+    final before = await file.exists() ? await file.readAsString() : '';
+    final stamped = {
+      'kind': entry['kind'],
+      'at': _decisions._now().toUtc().toIso8601String(),
+      ...entry,
+    };
+    final part = File('$path.part');
+    await part.writeAsString('$before${jsonEncode(stamped)}\n', flush: true);
+    await part.rename(path);
+    final added = _entryOf(stamped);
+    _tell(row, PageViewEvent(kind: PageViewEventKind.entry, entry: added));
+    if (_lineOf(row, added) case final line?) _tellChat(row, line);
+    if (added.kind == PageEntryKind.note || added.kind == PageEntryKind.write) {
+      _lastYours[row.id!] = _numberOf(added.id);
+      _decisions._noteCame(row.chatId);
+    }
+    return added;
+  }
+
+  /// A line of a thread, as the app gets it.
+  static PageEntry _entryOf(Map<String, Object?> line) => PageEntry(
+    id: line['id'] as String?,
+    kind: PageEntryKind.fromJson('${line['kind']}'),
+    at: DateTime.parse(line['at'] as String),
+    note: line['note'] as String?,
+    version: line['version'] as int?,
+    path: line['path'] as String?,
+    element: line['element'] as String?,
+    address: line['address'] as String?,
+    text: line['text'] as String?,
+    answers: (line['answers'] as List?)?.cast<String>(),
+    questions: (line['questions'] as List?)?.cast<String>(),
+    missing: (line['missing'] as List?)?.cast<String>(),
+    upTo: line['upTo'] as int?,
+  );
+
+  /// Writes [row]'s [columns], keeps it, and tells the watchers.
+  Future<Page> _update(
+    Page row,
+    List<Column> Function(PageTable t) columns,
+  ) async => _told(
+    await _decisions.withSession(
+      (session) => Page.db.updateRow(session, row, columns: columns),
+    ),
+  );
+
+  /// Keeps [row] with its latest version's title ([_summed]), and tells
+  /// the watchers of it.
+  Future<Page> _told(Page row) async {
+    final summed = await _summed(row);
+    _rows[summed.id!] = summed;
+    if (!_changes.isClosed) {
+      _changes.add(PageEvent(kind: PageEventKind.changed, page: summed));
+    }
+    return summed;
+  }
+
+  /// [row] with its latest version's `<title>`, read from its folder.
+  Future<Page> _summed(Page row) async {
+    final file = File(
+      '$_directory/${row.folder}/v${row.latestVersion}/files/${row.file}',
+    );
+    try {
+      return row.copyWith(title: _titleOf(await file.readAsString()));
+    } on FileSystemException catch (error) {
+      _decisions._log(
+        'page ${row.topic}: its latest version can\'t be read: '
+        '${error.message}',
+      );
+      return row;
+    }
+  }
+
+  /// [html]'s `<title>`, its entities read and its spaces made one; null
+  /// for none or an empty one.
+  static String? _titleOf(String html) {
+    final match = RegExp(
+      r'<title[^>]*>([\s\S]*?)</title>',
+      caseSensitive: false,
+    ).firstMatch(html);
+    final title = _oneLine(_unescaped(match?.group(1) ?? ''));
+    return title.isEmpty ? null : title;
+  }
+
+  /// [text] with HTML's common character references read.
+  static String _unescaped(String text) => text
+      .replaceAllMapped(
+        RegExp(r'&#(x[0-9a-fA-F]+|[0-9]+);'),
+        (match) {
+          final code = match.group(1)!;
+          final value = code.startsWith('x')
+              ? int.tryParse(code.substring(1), radix: 16)
+              : int.tryParse(code);
+          return value == null ? match.group(0)! : String.fromCharCode(value);
+        },
+      )
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&amp;', '&');
+
+  /// Version [number] of [row], as its folder keeps it.
+  ///
+  /// Throws [AgentException] `notFound` for no such version.
+  Future<PageVersion> _versionOf(Page row, int number) async {
+    final file = File('$_directory/${row.folder}/v$number/version.json');
+    if (number < 1 || number > row.latestVersion || !await file.exists()) {
+      throw DecisionService._notFound('${row.topic} has no v$number');
+    }
+    final kept = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+    return PageVersion(
+      pageId: row.id!,
+      version: number,
+      file: row.file,
+      files: (kept['files'] as List).cast<String>(),
+      missing: (kept['missing'] as List).cast<String>(),
+    );
+  }
+
+  /// The number the next version in [folder] takes: one more than
+  /// [latest], its row's, or than a version a write left without one.
+  Future<int> _nextVersion(String folder, int latest) async {
+    var last = latest;
+    final directory = Directory('$_directory/$folder');
+    if (await directory.exists()) {
+      await for (final entry in directory.list(followLinks: false)) {
+        final name = entry.path.substring(entry.path.lastIndexOf('/') + 1);
+        final number = int.tryParse(
+          RegExp(r'^v([1-9][0-9]*)$').firstMatch(name)?.group(1) ?? '',
+        );
+        if (number != null && number > last) last = number;
+      }
+    }
+    return last + 1;
+  }
+
+  /// Writes version [number] of the page at [path], from [root], into
+  /// [folder]: the file and every file it loads by a relative address,
+  /// recursively ([_loadsOf]), copied under `v<N>/files/` at their paths
+  /// from [root], and `v<N>/version.json` naming them and those the page
+  /// names that weren't there. Written in a part folder, then renamed, so
+  /// a version is whole or none, and never written twice.
+  Future<PageVersion> _snapshot({
+    required String root,
+    required String path,
+    required String folder,
+    required int number,
+  }) async {
+    final kept = <String>[];
+    final missing = <String>[];
+    final queue = [path];
+    while (queue.isNotEmpty) {
+      final next = queue.removeAt(0);
+      if (kept.contains(next) || missing.contains(next)) continue;
+      final source = File('$root/$next');
+      if (!await source.exists()) {
+        missing.add(next);
+        continue;
+      }
+      kept.add(next);
+      final kind = _kindOf(next);
+      if (kind == null) continue;
+      final text = utf8.decode(
+        await source.readAsBytes(),
+        allowMalformed: true,
+      );
+      for (final address in _loadsOf(text, kind)) {
+        final resolved = _resolved(next, address);
+        if (resolved != null) queue.add(resolved);
+      }
+    }
+    final part = Directory('$_directory/$folder/v$number.part');
+    if (await part.exists()) await part.delete(recursive: true);
+    for (final file in kept) {
+      final target = File('${part.path}/files/$file');
+      await target.parent.create(recursive: true);
+      await File('$root/$file').copy(target.path);
+    }
+    await File(
+      '${part.path}/version.json',
+    ).writeAsString(
+      jsonEncode({'files': kept, 'missing': missing}),
+      flush: true,
+    );
+    await part.rename('$_directory/$folder/v$number');
+    return PageVersion(
+      pageId: 0,
+      version: number,
+      file: path,
+      files: kept,
+      missing: missing,
+    );
+  }
+
+  /// Whether the file at [path] is a page or a stylesheet, whose loads a
+  /// version keeps too; null for any other.
+  static _LoadsIn? _kindOf(String path) {
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.html') || lower.endsWith('.htm')) return _LoadsIn.html;
+    if (lower.endsWith('.css')) return _LoadsIn.css;
+    return null;
+  }
+
+  /// The addresses [text], a page or a stylesheet as [kind] says, loads
+  /// by a relative address, in the order it names them: a page's `src` and
+  /// `srcset`, `<link href>` and `<object data>`, and `url()` and
+  /// `@import` in its `<style>`s and `style` attributes; a stylesheet's
+  /// `url()` and `@import`. Never `<a href>`, an address with a scheme, as
+  /// `https:` or `data:`, one from `//` or `/`, or one of the page itself,
+  /// `#…`; nothing in a script, which a version doesn't read, or a
+  /// comment. Each without its query or fragment.
+  static List<String> _loadsOf(String text, _LoadsIn kind) {
+    final found = <String>[];
+    void take(String? address) {
+      if (address == null) return;
+      var value = _unescaped(address).trim();
+      value = value.split('#').first.split('?').first;
+      if (value.isEmpty ||
+          value.startsWith('/') ||
+          RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(value)) {
+        return;
+      }
+      try {
+        value = Uri.decodeFull(value);
+      } on ArgumentError {
+        // Kept as written.
+      }
+      if (!found.contains(value)) found.add(value);
+    }
+
+    void fromStyle(String css) {
+      final withoutComments = css.replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '');
+      for (final match in RegExp(
+        r'''url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)''',
+      ).allMatches(withoutComments)) {
+        take(match.group(1) ?? match.group(2) ?? match.group(3));
+      }
+      for (final match in RegExp(
+        r'''@import\s+(?:"([^"]*)"|'([^']*)')''',
+      ).allMatches(withoutComments)) {
+        take(match.group(1) ?? match.group(2));
+      }
+    }
+
+    if (kind == _LoadsIn.css) {
+      fromStyle(text);
+      return found;
+    }
+    final html = text
+        .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
+        .replaceAllMapped(
+          RegExp(
+            r'(<script\b[^>]*>)[\s\S]*?</script\s*>',
+            caseSensitive: false,
+          ),
+          (match) => match.group(1)!,
+        );
+    for (final match in RegExp(
+      r'<style\b[^>]*>([\s\S]*?)</style\s*>',
+      caseSensitive: false,
+    ).allMatches(html)) {
+      fromStyle(match.group(1)!);
+    }
+    final attribute = RegExp(
+      r'''([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?''',
+    );
+    for (final tag in RegExp(
+      r'<([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"\x27]|"[^"]*"|\x27[^\x27]*\x27)*)>',
+    ).allMatches(html)) {
+      final name = tag.group(1)!.toLowerCase();
+      for (final pair in attribute.allMatches(tag.group(2)!)) {
+        final key = pair.group(1)!.toLowerCase();
+        final value = pair.group(2) ?? pair.group(3) ?? pair.group(4);
+        if (value == null) continue;
+        switch (key) {
+          case 'src':
+            take(value);
+          case 'srcset' when name == 'img' || name == 'source':
+            for (final candidate in value.split(',')) {
+              take(candidate.trim().split(RegExp(r'\s+')).first);
+            }
+          case 'href' when name == 'link':
+            take(value);
+          case 'data' when name == 'object':
+            take(value);
+          case 'style':
+            fromStyle(_unescaped(value));
+        }
+      }
+    }
+    return found;
+  }
+
+  /// [address], as the file at [from] names it, as a path from the
+  /// repository's root; null for one outside it.
+  static String? _resolved(String from, String address) {
+    final parts = from.split('/')..removeLast();
+    for (final part in address.split('/')) {
+      if (part.isEmpty || part == '.') continue;
+      if (part == '..') {
+        if (parts.isEmpty) return null;
+        parts.removeLast();
+      } else {
+        parts.add(part);
+      }
+    }
+    return parts.isEmpty ? null : parts.join('/');
+  }
+
+  /// The root of the git repository [folder] is in: its top level.
+  ///
+  /// Throws [AgentException] `invalid` for a folder in none.
+  Future<String> _rootOf(String folder) async {
+    final result = await Process.run(
+      _decisions.git,
+      ['-C', folder, 'rev-parse', '--show-toplevel'],
+      environment: _decisions.environment,
+      stdoutEncoding: utf8,
+    );
+    final root = (result.stdout as String).trim();
+    if (result.exitCode != 0 || root.isEmpty) {
+      throw DecisionService._invalid(
+        'your folder is in no git repository: a page is a file in one',
+      );
+    }
+    return root;
+  }
+
+  /// [file], an absolute path, as its path from [root], each with its
+  /// links read; null for one outside it.
+  static Future<String?> _fromRoot(String root, String file) async {
+    final real = await File(file).resolveSymbolicLinks();
+    final base = await Directory(root).resolveSymbolicLinks();
+    if (!real.startsWith('$base/')) return null;
+    return real.substring(base.length + 1);
+  }
+
+  /// The CLI's words for [missing], the files a page names that weren't
+  /// there: none for none.
+  static String _missingOf(List<String> missing) => missing.isEmpty
+      ? ''
+      : ' · ${missing.length} missing: ${missing.join(', ')}';
+}
+
+/// What a file a version keeps is, whose own loads it keeps too.
+enum _LoadsIn { html, css }

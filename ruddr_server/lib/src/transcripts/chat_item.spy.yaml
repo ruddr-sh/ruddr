@@ -64,6 +64,12 @@ fields:
   ### A line of the chat's state ([ChatItemKind.stateUpdated],
   ### [ChatItemKind.stateDropped]): its block's id, as `s24` or `now`.
   stateBlock: String?
+  ### A page's card or line ([ChatItemKind.pageCard],
+  ### [ChatItemKind.pageLine]): the page, by its row's id.
+  pageId: int?
+  ### A page's line: the entry of its thread it stands for, your note, your
+  ### write or a version.
+  pageEntry: PageEntry?
   ### An Allow? that went ([ChatItemKind.approval], S31): the request as
   ### its card showed it, what became of it, and when it went.
   approval: ApprovalRequest?

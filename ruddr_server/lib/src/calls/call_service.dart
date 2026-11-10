@@ -266,24 +266,23 @@ final class CallService {
     for (final row in rows) {
       _decisions[row.id!] = row;
     }
-    for (final row in rows) {
-      _queue(() => _checkDecision(row.id!));
-    }
-    // At each start, what a reply left that may not have called.
-    if (event.kind == DecisionEventKind.snapshot) {
-      for (final row in rows) {
-        _queue(() async {
-          for (final entry in await decisions.entriesOf(row.id!)) {
-            await _checkReply(row.id!, entry);
-          }
-        });
-      }
-      if (!_decided.isCompleted) _decided.complete();
-    }
+    final snapshot = event.kind == DecisionEventKind.snapshot;
+    _queue(() async {
+      await _callAll([
+        for (final row in rows) ?_decisionDue(row.id!),
+        // At each start, what a reply left that may not have called.
+        if (snapshot)
+          for (final row in rows)
+            for (final entry in await decisions.entriesOf(row.id!))
+              ?_replyDue(row.id!, entry),
+      ]);
+    });
+    if (snapshot && !_decided.isCompleted) _decided.complete();
   }
 
-  void _onEntry(({int decisionId, DecisionEntry entry}) told) =>
-      _queue(() => _checkReply(told.decisionId, told.entry));
+  void _onEntry(({int decisionId, DecisionEntry entry}) told) => _queue(
+    () => _callAll([?_replyDue(told.decisionId, told.entry)]),
+  );
 
   /// Runs [check] after the checks before it, one at a time.
   void _queue(Future<void> Function() check) {
@@ -369,34 +368,33 @@ final class CallService {
     _ => false,
   };
 
-  Future<void> _checkDecisionsOf(int chatId) async {
-    for (final row in _decisions.values.toList()) {
-      if (row.chatId == chatId) await _checkDecision(row.id!);
-    }
-  }
+  Future<void> _checkDecisionsOf(int chatId) => _callAll([
+    for (final row in _decisions.values.toList())
+      if (row.chatId == chatId) ?_decisionDue(row.id!),
+  ]);
 
-  /// Calls decision [decisionId] once its agent waits on it, when it waits
-  /// for you or is a check.
-  Future<void> _checkDecision(int decisionId) async {
+  /// Decision [decisionId]'s call once its agent waits on it, when it
+  /// waits for you or is a check; null before then.
+  CallItem? _decisionDue(int decisionId) {
     final row = _decisions[decisionId];
     final opened = row?.openedAt;
-    if (row == null || opened == null) return;
+    if (row == null || opened == null) return null;
     final open =
         row.state == DecisionState.waiting ||
         (row.kind == DecisionKind.check &&
             row.state == DecisionState.notBlocking);
-    if (!open) return;
+    if (!open) return null;
     if (!decisions.watches(row.chatId) && !_endedSince(row.chatId, opened)) {
-      return;
+      return null;
     }
-    await _call((
+    return (
       type: CallType.decision,
       item: '$decisionId',
       chatId: row.chatId,
       decisionId: decisionId,
       approvalId: null,
       moment: opened,
-    ));
+    );
   }
 
   /// Whether chat [chatId]'s agent isn't working now, its transcript
@@ -412,23 +410,23 @@ final class CallService {
     return ended != null && !ended.isBefore(at);
   }
 
-  /// Calls [entry] of decision [decisionId]'s thread when it's a reply
-  /// that calls.
-  Future<void> _checkReply(int decisionId, DecisionEntry entry) async {
+  /// [entry] of decision [decisionId]'s thread's call, when it's a reply
+  /// that calls; else null.
+  CallItem? _replyDue(int decisionId, DecisionEntry entry) {
     final row = _decisions[decisionId];
     if (row == null ||
         entry.kind != DecisionEntryKind.reply ||
         entry.calls != true) {
-      return;
+      return null;
     }
-    await _call((
+    return (
       type: CallType.reply,
       item: '$decisionId:${entry.id}',
       chatId: row.chatId,
       decisionId: decisionId,
       approvalId: null,
       moment: entry.at,
-    ));
+    );
   }
 
   /// Judges chat [chatId]'s newest turn end, [end], once each: it calls
@@ -481,8 +479,47 @@ final class CallService {
   /// Makes [item]'s call unless it was made, or came before the first
   /// start: its row first, then where it goes.
   Future<void> _call(CallItem item) async {
+    if (await _keep(item) case final row?) await _send(row);
+  }
+
+  /// Makes the calls of [items], due in one check, as [_call] does, but
+  /// those of one page's questions, and of replies on them (S52): each
+  /// keeps its own row, and they go out as one call, naming the earliest
+  /// opened.
+  Future<void> _callAll(List<CallItem> items) async {
+    final byPage = <String, List<CallItem>>{};
+    for (final item in items) {
+      final row = switch (item.decisionId) {
+        final id? => _decisions[id],
+        null => null,
+      };
+      if (row != null && DecisionService.isOnPage(row)) {
+        (byPage['${row.projectId}/${row.topic}'] ??= []).add(item);
+      } else {
+        await _call(item);
+      }
+    }
+    for (final group in byPage.values) {
+      final kept =
+          [
+            for (final item in group) ?await _keep(item),
+          ]..sort((a, b) {
+            final byDecision = a.decisionId!.compareTo(b.decisionId!);
+            if (byDecision != 0) return byDecision;
+            // A question before a reply on it.
+            return (a.type == CallType.decision ? 0 : 1).compareTo(
+              b.type == CallType.decision ? 0 : 1,
+            );
+          });
+      if (kept.isNotEmpty) await _send(kept.first);
+    }
+  }
+
+  /// Keeps [item]'s call row unless it was made, or came before the first
+  /// start; returns the row, or null for none.
+  Future<Call?> _keep(CallItem item) async {
     final key = _key(item.type, item.item);
-    if (_made.contains(key) || item.moment.isBefore(_since)) return;
+    if (_made.contains(key) || item.moment.isBefore(_since)) return null;
     _made.add(key);
     final Call row;
     try {
@@ -503,9 +540,9 @@ final class CallService {
       _log(
         'could not keep chat ${item.chatId}\'s ${item.type.name} call: $error',
       );
-      return;
+      return null;
     }
-    await _send(row);
+    return row;
   }
 
   /// Sends [row]'s call where it goes, decided once for all the apps.

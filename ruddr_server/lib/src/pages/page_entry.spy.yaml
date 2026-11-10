@@ -1,0 +1,36 @@
+### One entry of a page's thread, `thread.jsonl` in its folder, in the
+### order the server took them (decisions.md, A page in the app).
+class: PageEntry
+fields:
+  ### A note's, a write's or a reply's id in its page, `n1`, `n2`… in the
+  ### order they came; null for a resolve and a version.
+  id: String?
+  kind: PageEntryKind
+  ### When the server took it, in UTC.
+  at: DateTime
+  ### A write's, a reply's or a resolve's note: the id of the note whose
+  ### thread it is in.
+  note: String?
+  ### A note's version: the one you saw when you wrote it. A version's:
+  ### its number.
+  version: int?
+  ### A note's element, as the app's path finds it on the page.
+  path: String?
+  ### A note's element's text, as the page showed it.
+  element: String?
+  ### A note's page address with its state, as `#d-card`; null for none.
+  address: String?
+  ### Your words in a note or a write, or a reply's Markdown.
+  text: String?
+  ### A version's notes it answers, by id, each resolving its thread.
+  answers: List<String>?
+  ### A version's questions: the codes of the page's questions opened
+  ### since the version before it, in the order they were opened.
+  questions: List<String>?
+  ### A version's files the page names that weren't there to keep, as
+  ### paths from the repository's root.
+  missing: List<String>?
+  ### A resolve's or a version's: the latest of your notes and writes its
+  ### agent had been given then. It closes a note only up to that: words
+  ### that came after it leave the note open.
+  upTo: int?

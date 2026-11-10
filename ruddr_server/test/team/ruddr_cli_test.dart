@@ -10,6 +10,7 @@ import '../agents/support/fake_terminals.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
+import 'support/team_support.dart' show gitRepository;
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -130,11 +131,14 @@ void main() {
     );
   }
 
-  /// Has the server launch Claude in a scratch folder of its own, so in a
-  /// project of its own, and returns the token its agent got.
-  Future<String> launchedToken() async {
-    final folder = await Directory.systemTemp.createTemp('work.');
-    addTearDown(() => folder.delete(recursive: true));
+  /// Has the server launch Claude in [cwd], else in a scratch folder of
+  /// its own, so in a project of its own, and returns the token its agent
+  /// got.
+  Future<String> launchedToken({String? cwd}) async {
+    final folder = cwd == null
+        ? await Directory.systemTemp.createTemp('work.')
+        : Directory(cwd);
+    if (cwd == null) addTearDown(() => folder.delete(recursive: true));
     final http = HttpClient();
     addTearDown(() => http.close(force: true));
     final request = await http.post('127.0.0.1', server.port, '/agents/launch');
@@ -1045,6 +1049,110 @@ void main() {
         (result.exitCode, (result.stderr as String).startsWith('Usage:')),
         (2, true),
       );
+    },
+  );
+
+  group(
+    'Given a chat the server launched in the git repository "app", which holds design/index.html,',
+    () {
+      late String repository;
+      late String token;
+
+      setUp(() async {
+        repository = await gitRepository(name: 'app');
+        await Directory('$repository/design').create();
+        await File(
+          '$repository/design/index.html',
+        ).writeAsString('<p>Drawn</p>');
+        token = await launchedToken(cwd: repository);
+      });
+
+      test(
+        'when its agent runs `page open design/index.html --topic design` in its folder, '
+        'then it prints "design · page · v1", and exits 0.',
+        () async {
+          final opened = await ruddr(
+            ['page', 'open', 'design/index.html', '--topic', 'design'],
+            token: token,
+            workingDirectory: repository,
+          );
+
+          expect(
+            (opened.stdout, opened.exitCode),
+            ('design · page · v1\n', 0),
+          );
+        },
+      );
+
+      group('and the page open on "design",', () {
+        setUp(() async {
+          final opened = await ruddr(
+            ['page', 'open', 'design/index.html', '--topic', 'design'],
+            token: token,
+            workingDirectory: repository,
+          );
+          if (opened.exitCode != 0) throw StateError('${opened.stdout}');
+        });
+
+        test(
+          'when its agent opens a question on it at "#d-card" on "#rules", waiting, '
+          'then it prints "design/p1 · waiting · v1", and exits 0.',
+          () async {
+            final opened = await ruddr(
+              [
+                'decision',
+                'open',
+                '--topic',
+                'design',
+                '--waits',
+                '--at',
+                '#d-card',
+                '--on',
+                '#rules',
+              ],
+              token: token,
+              input: '$window\n',
+            );
+
+            expect(
+              (opened.stdout, opened.exitCode),
+              ('design/p1 · waiting · v1\n', 0),
+            );
+          },
+        );
+
+        test(
+          'when its agent publishes it, '
+          'then it prints "design · v2", and exits 0.',
+          () async {
+            final published = await ruddr(
+              ['page', 'publish', 'design'],
+              token: token,
+            );
+
+            expect(
+              (published.stdout, published.exitCode),
+              ('design · v2\n', 0),
+            );
+          },
+        );
+
+        test(
+          'when its agent resolves design/n1, which no note is, '
+          'then it prints the refusal, and exits 1.',
+          () async {
+            final resolved = await ruddr(
+              ['note', 'resolve', 'design/n1'],
+              token: token,
+            );
+
+            expect(
+              (resolved.stdout, resolved.exitCode),
+              ('refused: no note design/n1\n', 1),
+            );
+          },
+        );
+      });
     },
   );
 

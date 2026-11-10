@@ -1,0 +1,18 @@
+### What an entry of a page's thread is (decisions.md, A page in the app).
+enum: PageEntryKind
+serialized: byName
+default: unknown
+values:
+  ### Your note on an element of the page, which starts its own thread.
+  - note
+  ### Your words in a note's thread, after its note: one in a resolved
+  ### note opens it again.
+  - write
+  ### Its agent's answer in a note's thread (`ruddr note reply`).
+  - reply
+  ### Its agent's resolve of a note with no change (`ruddr note resolve`).
+  - resolve
+  ### A version its agent published (`ruddr page publish`), which
+  ### resolves the notes it answers.
+  - version
+  - unknown

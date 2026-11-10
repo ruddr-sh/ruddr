@@ -86,6 +86,14 @@ import 'machine/machine_event.dart' as _ii4j2dhl;
 import 'machine/machine_event_kind.dart' as _icbqejlz;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
+import 'pages/page.dart' as _ig0e5iww;
+import 'pages/page_entry.dart' as _i9jqdasl;
+import 'pages/page_entry_kind.dart' as _iepgrjnw;
+import 'pages/page_event.dart' as _ioagwrax;
+import 'pages/page_event_kind.dart' as _i7suu64y;
+import 'pages/page_version.dart' as _i3e0tjjv;
+import 'pages/page_view_event.dart' as _ifc85y26;
+import 'pages/page_view_event_kind.dart' as _iz9rjmps;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_view.dart' as _ihroa95k;
 import 'projects/project.dart' as _il77500d;
@@ -172,6 +180,14 @@ export 'machine/machine_event.dart';
 export 'machine/machine_event_kind.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
+export 'pages/page.dart';
+export 'pages/page_entry.dart';
+export 'pages/page_entry_kind.dart';
+export 'pages/page_event.dart';
+export 'pages/page_event_kind.dart';
+export 'pages/page_version.dart';
+export 'pages/page_view_event.dart';
+export 'pages/page_view_event_kind.dart';
 export 'projects/note.dart';
 export 'projects/note_view.dart';
 export 'projects/project.dart';
@@ -273,6 +289,14 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_icbqejlz.MachineEventKind>,
           _isc.getType<_i8oxjd3o.UsageWindow>,
           _isc.getType<_ipmz32v8.UsageWindowKind>,
+          _isc.getType<_ig0e5iww.Page>,
+          _isc.getType<_i9jqdasl.PageEntry>,
+          _isc.getType<_iepgrjnw.PageEntryKind>,
+          _isc.getType<_ioagwrax.PageEvent>,
+          _isc.getType<_i7suu64y.PageEventKind>,
+          _isc.getType<_i3e0tjjv.PageVersion>,
+          _isc.getType<_ifc85y26.PageViewEvent>,
+          _isc.getType<_iz9rjmps.PageViewEventKind>,
           _isc.getType<_iiahb00e.Note>,
           _isc.getType<_ihroa95k.NoteView>,
           _isc.getType<_il77500d.Project>,
@@ -359,6 +383,14 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_icbqejlz.MachineEventKind?>,
           _isc.getType<_i8oxjd3o.UsageWindow?>,
           _isc.getType<_ipmz32v8.UsageWindowKind?>,
+          _isc.getType<_ig0e5iww.Page?>,
+          _isc.getType<_i9jqdasl.PageEntry?>,
+          _isc.getType<_iepgrjnw.PageEntryKind?>,
+          _isc.getType<_ioagwrax.PageEvent?>,
+          _isc.getType<_i7suu64y.PageEventKind?>,
+          _isc.getType<_i3e0tjjv.PageVersion?>,
+          _isc.getType<_ifc85y26.PageViewEvent?>,
+          _isc.getType<_iz9rjmps.PageViewEventKind?>,
           _isc.getType<_iiahb00e.Note?>,
           _isc.getType<_ihroa95k.NoteView?>,
           _isc.getType<_il77500d.Project?>,
@@ -406,6 +438,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_iir6lv4h.DecisionEntry>?>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>?>,
+          _isc.getType<List<_ig0e5iww.Page>>,
+          _isc.getType<List<_ig0e5iww.Page>?>,
+          _isc.getType<List<_i9jqdasl.PageEntry>>,
+          _isc.getType<List<_i9jqdasl.PageEntry>?>,
           _isc.getType<List<_ikcg568c.StateMember>>,
           _isc.getType<List<_ia1gwqkw.StateLine>>,
           _isc.getType<List<_idev2tsj.StateEntry>>,
@@ -486,6 +522,14 @@ class Protocol extends _isc.SerializationManager
           'MachineEventKind',
           'UsageWindow',
           'UsageWindowKind',
+          'Page',
+          'PageEntry',
+          'PageEntryKind',
+          'PageEvent',
+          'PageEventKind',
+          'PageVersion',
+          'PageViewEvent',
+          'PageViewEventKind',
           'Note',
           'NoteView',
           'Project',
@@ -726,6 +770,30 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ipmz32v8.UsageWindowKind) {
       return _ipmz32v8.UsageWindowKind.fromJson(data) as T;
+    }
+    if (t == _ig0e5iww.Page) {
+      return _ig0e5iww.Page.fromJson(data) as T;
+    }
+    if (t == _i9jqdasl.PageEntry) {
+      return _i9jqdasl.PageEntry.fromJson(data) as T;
+    }
+    if (t == _iepgrjnw.PageEntryKind) {
+      return _iepgrjnw.PageEntryKind.fromJson(data) as T;
+    }
+    if (t == _ioagwrax.PageEvent) {
+      return _ioagwrax.PageEvent.fromJson(data) as T;
+    }
+    if (t == _i7suu64y.PageEventKind) {
+      return _i7suu64y.PageEventKind.fromJson(data) as T;
+    }
+    if (t == _i3e0tjjv.PageVersion) {
+      return _i3e0tjjv.PageVersion.fromJson(data) as T;
+    }
+    if (t == _ifc85y26.PageViewEvent) {
+      return _ifc85y26.PageViewEvent.fromJson(data) as T;
+    }
+    if (t == _iz9rjmps.PageViewEventKind) {
+      return _iz9rjmps.PageViewEventKind.fromJson(data) as T;
     }
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
@@ -1015,6 +1083,34 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _ipmz32v8.UsageWindowKind.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_ig0e5iww.Page?>()) {
+      return (data != null ? _ig0e5iww.Page.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i9jqdasl.PageEntry?>()) {
+      return (data != null ? _i9jqdasl.PageEntry.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iepgrjnw.PageEntryKind?>()) {
+      return (data != null ? _iepgrjnw.PageEntryKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ioagwrax.PageEvent?>()) {
+      return (data != null ? _ioagwrax.PageEvent.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i7suu64y.PageEventKind?>()) {
+      return (data != null ? _i7suu64y.PageEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i3e0tjjv.PageVersion?>()) {
+      return (data != null ? _i3e0tjjv.PageVersion.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ifc85y26.PageViewEvent?>()) {
+      return (data != null ? _ifc85y26.PageViewEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iz9rjmps.PageViewEventKind?>()) {
+      return (data != null ? _iz9rjmps.PageViewEventKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_iiahb00e.Note?>()) {
       return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
     }
@@ -1257,6 +1353,32 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_ig0e5iww.Page>) {
+      return (data as List).map((e) => deserialize<_ig0e5iww.Page>(e)).toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_ig0e5iww.Page>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ig0e5iww.Page>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i9jqdasl.PageEntry>) {
+      return (data as List)
+              .map((e) => deserialize<_i9jqdasl.PageEntry>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i9jqdasl.PageEntry>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i9jqdasl.PageEntry>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ikcg568c.StateMember>) {
       return (data as List)
               .map((e) => deserialize<_ikcg568c.StateMember>(e))
@@ -1403,6 +1525,14 @@ class Protocol extends _isc.SerializationManager
       _icbqejlz.MachineEventKind => 'MachineEventKind',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
+      _ig0e5iww.Page => 'Page',
+      _i9jqdasl.PageEntry => 'PageEntry',
+      _iepgrjnw.PageEntryKind => 'PageEntryKind',
+      _ioagwrax.PageEvent => 'PageEvent',
+      _i7suu64y.PageEventKind => 'PageEventKind',
+      _i3e0tjjv.PageVersion => 'PageVersion',
+      _ifc85y26.PageViewEvent => 'PageViewEvent',
+      _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
       _iiahb00e.Note => 'Note',
       _ihroa95k.NoteView => 'NoteView',
       _il77500d.Project => 'Project',
@@ -1567,6 +1697,22 @@ class Protocol extends _isc.SerializationManager
         return 'UsageWindow';
       case _ipmz32v8.UsageWindowKind():
         return 'UsageWindowKind';
+      case _ig0e5iww.Page():
+        return 'Page';
+      case _i9jqdasl.PageEntry():
+        return 'PageEntry';
+      case _iepgrjnw.PageEntryKind():
+        return 'PageEntryKind';
+      case _ioagwrax.PageEvent():
+        return 'PageEvent';
+      case _i7suu64y.PageEventKind():
+        return 'PageEventKind';
+      case _i3e0tjjv.PageVersion():
+        return 'PageVersion';
+      case _ifc85y26.PageViewEvent():
+        return 'PageViewEvent';
+      case _iz9rjmps.PageViewEventKind():
+        return 'PageViewEventKind';
       case _iiahb00e.Note():
         return 'Note';
       case _ihroa95k.NoteView():
@@ -1812,6 +1958,30 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'UsageWindowKind') {
       return deserialize<_ipmz32v8.UsageWindowKind>(data['data']);
+    }
+    if (dataClassName == 'Page') {
+      return deserialize<_ig0e5iww.Page>(data['data']);
+    }
+    if (dataClassName == 'PageEntry') {
+      return deserialize<_i9jqdasl.PageEntry>(data['data']);
+    }
+    if (dataClassName == 'PageEntryKind') {
+      return deserialize<_iepgrjnw.PageEntryKind>(data['data']);
+    }
+    if (dataClassName == 'PageEvent') {
+      return deserialize<_ioagwrax.PageEvent>(data['data']);
+    }
+    if (dataClassName == 'PageEventKind') {
+      return deserialize<_i7suu64y.PageEventKind>(data['data']);
+    }
+    if (dataClassName == 'PageVersion') {
+      return deserialize<_i3e0tjjv.PageVersion>(data['data']);
+    }
+    if (dataClassName == 'PageViewEvent') {
+      return deserialize<_ifc85y26.PageViewEvent>(data['data']);
+    }
+    if (dataClassName == 'PageViewEventKind') {
+      return deserialize<_iz9rjmps.PageViewEventKind>(data['data']);
     }
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);

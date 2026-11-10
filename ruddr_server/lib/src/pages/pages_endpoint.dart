@@ -1,0 +1,103 @@
+import 'dart:typed_data';
+
+import 'package:serverpod/serverpod.dart';
+
+import '../generated/protocol.dart';
+import '../services.dart';
+
+/// The pages (SPEC §25; decisions.md, A page in the app): the agents' CLI
+/// opens and publishes them and answers and resolves your notes, each call
+/// carrying the calling agent's token, from its RUDDR_TOKEN, and acting in
+/// that chat's project; it waits for your notes with `ruddr note wait`,
+/// which is `decisions.nextNotes`. The app follows the pages, reads their
+/// versions, files and threads, and writes your notes and what you've
+/// seen. Errors are [AgentException]s; a token of no live chat is
+/// `unauthorized`.
+class PagesEndpoint extends Endpoint {
+  /// `ruddr page open`: puts the page at [file], an absolute path in the
+  /// caller's folder, on its chat under [topic]. Returns the CLI's line, as
+  /// `decisions · page · v1`.
+  Future<String> open(
+    Session session,
+    String token,
+    String file,
+    String topic,
+  ) => RuddrServices.pages.open(token, file: file, topic: topic);
+
+  /// `ruddr page publish`: the next version of the caller's page on
+  /// [topic], resolving the notes it [answers]. Returns the CLI's line, as
+  /// `decisions · v2 · resolved n3 · opened p9`.
+  Future<String> publish(
+    Session session,
+    String token,
+    String topic,
+    List<String> answers,
+  ) => RuddrServices.pages.publish(token, topic: topic, answers: answers);
+
+  /// `ruddr note reply`: answers [note], as `decisions/n3`, in its thread
+  /// with [markdown]. Returns the reply's id, as `decisions/n4`.
+  Future<String> reply(
+    Session session,
+    String token,
+    String note,
+    String markdown,
+  ) => RuddrServices.pages.reply(token, note, markdown);
+
+  /// `ruddr note resolve`: resolves [note], as `decisions/n3`, with no
+  /// change. Returns the CLI's line, as `decisions/n3 · resolved`.
+  Future<String> resolve(Session session, String token, String note) =>
+      RuddrServices.pages.resolve(token, note);
+
+  /// Every page's pointer row, then each change.
+  Stream<PageEvent> watch(Session session) => RuddrServices.pages.watch();
+
+  /// Page [pageId], its row's id: a snapshot of version [version], else its
+  /// latest, with its files and its thread; then each new entry of the
+  /// thread and each version published.
+  Stream<PageViewEvent> get(Session session, int pageId, int? version) =>
+      RuddrServices.pages.get(pageId, version: version);
+
+  /// The bytes of [path], one of the files version [version] of page
+  /// [pageId] keeps.
+  Future<ByteData> file(
+    Session session,
+    int pageId,
+    int version,
+    String path,
+  ) => RuddrServices.pages.file(pageId, version, path);
+
+  /// Your note on page [pageId]'s element: the one [path] finds on
+  /// [version], the version you saw, showing [element], at the page's
+  /// [address] with its state, null for none; your [text]. Returns its
+  /// entry.
+  Future<PageEntry> note(
+    Session session,
+    int pageId,
+    int version,
+    String path,
+    String element,
+    String? address,
+    String text,
+  ) => RuddrServices.pages.note(
+    pageId,
+    version: version,
+    path: path,
+    element: element,
+    address: address,
+    text: text,
+  );
+
+  /// Your [text] in [note]'s thread on page [pageId]. Returns its entry.
+  Future<PageEntry> write(
+    Session session,
+    int pageId,
+    String note,
+    String text,
+  ) => RuddrServices.pages.write(pageId, note, text);
+
+  /// Clears page [pageId]'s mark for a reply you haven't seen, and with
+  /// [version], the version you looked at, keeps the newest you have, never
+  /// moved back.
+  Future<void> seen(Session session, int pageId, {int? version}) =>
+      RuddrServices.pages.seen(pageId, version: version);
+}

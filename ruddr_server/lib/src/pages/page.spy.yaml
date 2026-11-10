@@ -1,0 +1,48 @@
+### A page's pointer row (SPEC §6, §25; decisions.md, A page in the app):
+### the agent's own file in its project's repository, put on its chat by
+### `ruddr page open`. Its versions and its thread are its folder in the
+### server's data directory; this row points at it, and follows it, never
+### ahead of it. One page per topic of a project.
+class: Page
+table: page
+fields:
+  ### The project of the chat that opened it.
+  projectId: int
+  ### Its topic: lowercase letters, digits and -, as `decisions`. Its
+  ### questions are the topic's decisions pinned to it, and its notes'
+  ### ids are `<topic>/n1`, `<topic>/n2`….
+  topic: String
+  ### The chat that holds it, whose agent its notes go to and answers
+  ### them: the one that opened it, or opened it again last.
+  chatId: int
+  ### Its file, as its path from the repository's root, as
+  ### `design/decisions/index.html`.
+  file: String
+  ### Its folder, from the data directory: `pages/<project>/<topic>`.
+  folder: String
+  ### Its latest version's number: `v<N>/` in its folder, 1 as opened, one
+  ### more each publish.
+  latestVersion: int
+  ### When its agent opened it, in UTC.
+  openedAt: DateTime
+  ### When the chat that holds it took it, in UTC: its open, or the last
+  ### open that moved it. Its card in that chat stands there.
+  heldSince: DateTime
+  ### The newest of its versions you looked at (pages.seen with a
+  ### version), on every device: 0 for none. It never moves back; the app
+  ### outlines what changed since it until you press Seen.
+  seenVersion: int, default=0
+  ### Whether its agent replied in one of its notes' threads since the app
+  ### last showed you the page (pages.seen).
+  replyUnseen: bool, default=false
+  ### The number of the latest of your notes and writes its agent was
+  ### given, as 3 for n3; 0 for none. Each goes once, to the chat that
+  ### holds the page when its delivery starts.
+  watchedUpTo: int, default=0
+  ### Its latest version's `<title>`, read from its folder each time the
+  ### row is sent, never kept in its table: null for none.
+  title: String?, !persist
+indexes:
+  page_topic_idx:
+    fields: projectId, topic
+    unique: true

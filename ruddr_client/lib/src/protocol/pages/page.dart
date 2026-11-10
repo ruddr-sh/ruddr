@@ -1,0 +1,265 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+
+/// A page's pointer row (SPEC §6, §25; decisions.md, A page in the app):
+/// the agent's own file in its project's repository, put on its chat by
+/// `ruddr page open`. Its versions and its thread are its folder in the
+/// server's data directory; this row points at it, and follows it, never
+/// ahead of it. One page per topic of a project.
+abstract class Page
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  Page._({
+    this.id,
+    required this.projectId,
+    required this.topic,
+    required this.chatId,
+    required this.file,
+    required this.folder,
+    required this.latestVersion,
+    required this.openedAt,
+    required this.heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    this.title,
+  }) : seenVersion = seenVersion ?? 0,
+       replyUnseen = replyUnseen ?? false,
+       watchedUpTo = watchedUpTo ?? 0;
+
+  factory Page({
+    int? id,
+    required int projectId,
+    required String topic,
+    required int chatId,
+    required String file,
+    required String folder,
+    required int latestVersion,
+    required DateTime openedAt,
+    required DateTime heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    String? title,
+  }) = _PageImpl;
+
+  factory Page.fromJson(Map<String, dynamic> jsonSerialization) {
+    return Page(
+      id: jsonSerialization['id'] as int?,
+      projectId: jsonSerialization['projectId'] as int,
+      topic: jsonSerialization['topic'] as String,
+      chatId: jsonSerialization['chatId'] as int,
+      file: jsonSerialization['file'] as String,
+      folder: jsonSerialization['folder'] as String,
+      latestVersion: jsonSerialization['latestVersion'] as int,
+      openedAt: _isc.DateTimeJsonExtension.fromJson(
+        jsonSerialization['openedAt'],
+      ),
+      heldSince: _isc.DateTimeJsonExtension.fromJson(
+        jsonSerialization['heldSince'],
+      ),
+      seenVersion: jsonSerialization['seenVersion'] as int?,
+      replyUnseen: jsonSerialization['replyUnseen'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['replyUnseen']),
+      watchedUpTo: jsonSerialization['watchedUpTo'] as int?,
+      title: jsonSerialization['title'] as String?,
+    );
+  }
+
+  /// The database id, set if the object has been inserted into the
+  /// database or if it has been fetched from the database. Otherwise,
+  /// the id will be null.
+  int? id;
+
+  /// The project of the chat that opened it.
+  int projectId;
+
+  /// Its topic: lowercase letters, digits and -, as `decisions`. Its
+  /// questions are the topic's decisions pinned to it, and its notes'
+  /// ids are `<topic>/n1`, `<topic>/n2`….
+  String topic;
+
+  /// The chat that holds it, whose agent its notes go to and answers
+  /// them: the one that opened it, or opened it again last.
+  int chatId;
+
+  /// Its file, as its path from the repository's root, as
+  /// `design/decisions/index.html`.
+  String file;
+
+  /// Its folder, from the data directory: `pages/<project>/<topic>`.
+  String folder;
+
+  /// Its latest version's number: `v<N>/` in its folder, 1 as opened, one
+  /// more each publish.
+  int latestVersion;
+
+  /// When its agent opened it, in UTC.
+  DateTime openedAt;
+
+  /// When the chat that holds it took it, in UTC: its open, or the last
+  /// open that moved it. Its card in that chat stands there.
+  DateTime heldSince;
+
+  /// The newest of its versions you looked at (pages.seen with a
+  /// version), on every device: 0 for none. It never moves back; the app
+  /// outlines what changed since it until you press Seen.
+  int seenVersion;
+
+  /// Whether its agent replied in one of its notes' threads since the app
+  /// last showed you the page (pages.seen).
+  bool replyUnseen;
+
+  /// The number of the latest of your notes and writes its agent was
+  /// given, as 3 for n3; 0 for none. Each goes once, to the chat that
+  /// holds the page when its delivery starts.
+  int watchedUpTo;
+
+  /// Its latest version's `<title>`, read from its folder each time the
+  /// row is sent, never kept in its table: null for none.
+  String? title;
+
+  /// Returns a shallow copy of this [Page]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  Page copyWith({
+    int? id,
+    int? projectId,
+    String? topic,
+    int? chatId,
+    String? file,
+    String? folder,
+    int? latestVersion,
+    DateTime? openedAt,
+    DateTime? heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    String? title,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'Page',
+      if (id != null) 'id': id,
+      'projectId': projectId,
+      'topic': topic,
+      'chatId': chatId,
+      'file': file,
+      'folder': folder,
+      'latestVersion': latestVersion,
+      'openedAt': openedAt.toJson(),
+      'heldSince': heldSince.toJson(),
+      'seenVersion': seenVersion,
+      'replyUnseen': replyUnseen,
+      'watchedUpTo': watchedUpTo,
+      if (title != null) 'title': title,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'Page',
+      if (id != null) 'id': id,
+      'projectId': projectId,
+      'topic': topic,
+      'chatId': chatId,
+      'file': file,
+      'folder': folder,
+      'latestVersion': latestVersion,
+      'openedAt': openedAt.toJson(),
+      'heldSince': heldSince.toJson(),
+      'seenVersion': seenVersion,
+      'replyUnseen': replyUnseen,
+      'watchedUpTo': watchedUpTo,
+      if (title != null) 'title': title,
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _PageImpl extends Page {
+  _PageImpl({
+    int? id,
+    required int projectId,
+    required String topic,
+    required int chatId,
+    required String file,
+    required String folder,
+    required int latestVersion,
+    required DateTime openedAt,
+    required DateTime heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    String? title,
+  }) : super._(
+         id: id,
+         projectId: projectId,
+         topic: topic,
+         chatId: chatId,
+         file: file,
+         folder: folder,
+         latestVersion: latestVersion,
+         openedAt: openedAt,
+         heldSince: heldSince,
+         seenVersion: seenVersion,
+         replyUnseen: replyUnseen,
+         watchedUpTo: watchedUpTo,
+         title: title,
+       );
+
+  /// Returns a shallow copy of this [Page]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  Page copyWith({
+    Object? id = _Undefined,
+    int? projectId,
+    String? topic,
+    int? chatId,
+    String? file,
+    String? folder,
+    int? latestVersion,
+    DateTime? openedAt,
+    DateTime? heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    Object? title = _Undefined,
+  }) {
+    return Page(
+      id: id is int? ? id : this.id,
+      projectId: projectId ?? this.projectId,
+      topic: topic ?? this.topic,
+      chatId: chatId ?? this.chatId,
+      file: file ?? this.file,
+      folder: folder ?? this.folder,
+      latestVersion: latestVersion ?? this.latestVersion,
+      openedAt: openedAt ?? this.openedAt,
+      heldSince: heldSince ?? this.heldSince,
+      seenVersion: seenVersion ?? this.seenVersion,
+      replyUnseen: replyUnseen ?? this.replyUnseen,
+      watchedUpTo: watchedUpTo ?? this.watchedUpTo,
+      title: title is String? ? title : this.title,
+    );
+  }
+}

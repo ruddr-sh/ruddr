@@ -1,0 +1,955 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'dart:async' as _ida;
+import 'package:serverpod/serverpod.dart' as _is;
+
+/// A page's pointer row (SPEC §6, §25; decisions.md, A page in the app):
+/// the agent's own file in its project's repository, put on its chat by
+/// `ruddr page open`. Its versions and its thread are its folder in the
+/// server's data directory; this row points at it, and follows it, never
+/// ahead of it. One page per topic of a project.
+abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
+  Page._({
+    this.id,
+    required this.projectId,
+    required this.topic,
+    required this.chatId,
+    required this.file,
+    required this.folder,
+    required this.latestVersion,
+    required this.openedAt,
+    required this.heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    this.title,
+  }) : seenVersion = seenVersion ?? 0,
+       replyUnseen = replyUnseen ?? false,
+       watchedUpTo = watchedUpTo ?? 0;
+
+  factory Page({
+    int? id,
+    required int projectId,
+    required String topic,
+    required int chatId,
+    required String file,
+    required String folder,
+    required int latestVersion,
+    required DateTime openedAt,
+    required DateTime heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    String? title,
+  }) = _PageImpl;
+
+  factory Page.fromJson(Map<String, dynamic> jsonSerialization) {
+    return Page(
+      id: jsonSerialization['id'] as int?,
+      projectId: jsonSerialization['projectId'] as int,
+      topic: jsonSerialization['topic'] as String,
+      chatId: jsonSerialization['chatId'] as int,
+      file: jsonSerialization['file'] as String,
+      folder: jsonSerialization['folder'] as String,
+      latestVersion: jsonSerialization['latestVersion'] as int,
+      openedAt: _is.DateTimeJsonExtension.fromJson(
+        jsonSerialization['openedAt'],
+      ),
+      heldSince: _is.DateTimeJsonExtension.fromJson(
+        jsonSerialization['heldSince'],
+      ),
+      seenVersion: jsonSerialization['seenVersion'] as int?,
+      replyUnseen: jsonSerialization['replyUnseen'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['replyUnseen']),
+      watchedUpTo: jsonSerialization['watchedUpTo'] as int?,
+      title: jsonSerialization['title'] as String?,
+    );
+  }
+
+  static final t = PageTable();
+
+  static const db = PageRepository._();
+
+  @override
+  int? id;
+
+  /// The project of the chat that opened it.
+  int projectId;
+
+  /// Its topic: lowercase letters, digits and -, as `decisions`. Its
+  /// questions are the topic's decisions pinned to it, and its notes'
+  /// ids are `<topic>/n1`, `<topic>/n2`….
+  String topic;
+
+  /// The chat that holds it, whose agent its notes go to and answers
+  /// them: the one that opened it, or opened it again last.
+  int chatId;
+
+  /// Its file, as its path from the repository's root, as
+  /// `design/decisions/index.html`.
+  String file;
+
+  /// Its folder, from the data directory: `pages/<project>/<topic>`.
+  String folder;
+
+  /// Its latest version's number: `v<N>/` in its folder, 1 as opened, one
+  /// more each publish.
+  int latestVersion;
+
+  /// When its agent opened it, in UTC.
+  DateTime openedAt;
+
+  /// When the chat that holds it took it, in UTC: its open, or the last
+  /// open that moved it. Its card in that chat stands there.
+  DateTime heldSince;
+
+  /// The newest of its versions you looked at (pages.seen with a
+  /// version), on every device: 0 for none. It never moves back; the app
+  /// outlines what changed since it until you press Seen.
+  int seenVersion;
+
+  /// Whether its agent replied in one of its notes' threads since the app
+  /// last showed you the page (pages.seen).
+  bool replyUnseen;
+
+  /// The number of the latest of your notes and writes its agent was
+  /// given, as 3 for n3; 0 for none. Each goes once, to the chat that
+  /// holds the page when its delivery starts.
+  int watchedUpTo;
+
+  /// Its latest version's `<title>`, read from its folder each time the
+  /// row is sent, never kept in its table: null for none.
+  String? title;
+
+  @override
+  _is.Table<int?> get table => t;
+
+  /// Returns a shallow copy of this [Page]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  Page copyWith({
+    int? id,
+    int? projectId,
+    String? topic,
+    int? chatId,
+    String? file,
+    String? folder,
+    int? latestVersion,
+    DateTime? openedAt,
+    DateTime? heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    String? title,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'Page',
+      if (id != null) 'id': id,
+      'projectId': projectId,
+      'topic': topic,
+      'chatId': chatId,
+      'file': file,
+      'folder': folder,
+      'latestVersion': latestVersion,
+      'openedAt': openedAt.toJson(),
+      'heldSince': heldSince.toJson(),
+      'seenVersion': seenVersion,
+      'replyUnseen': replyUnseen,
+      'watchedUpTo': watchedUpTo,
+      if (title != null) 'title': title,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'Page',
+      if (id != null) 'id': id,
+      'projectId': projectId,
+      'topic': topic,
+      'chatId': chatId,
+      'file': file,
+      'folder': folder,
+      'latestVersion': latestVersion,
+      'openedAt': openedAt.toJson(),
+      'heldSince': heldSince.toJson(),
+      'seenVersion': seenVersion,
+      'replyUnseen': replyUnseen,
+      'watchedUpTo': watchedUpTo,
+      if (title != null) 'title': title,
+    };
+  }
+
+  static PageInclude include() {
+    return PageInclude._();
+  }
+
+  static PageIncludeList includeList({
+    _is.WhereExpressionBuilder<PageTable>? where,
+    int? limit,
+    int? offset,
+    _is.OrderByBuilder<PageTable>? orderBy,
+    _is.OrderByListBuilder<PageTable>? orderByList,
+    PageInclude? include,
+  }) {
+    return PageIncludeList._(
+      where: where,
+      limit: limit,
+      offset: offset,
+      orderBy: orderBy?.call(Page.t),
+      orderByList: orderByList?.call(Page.t),
+      include: include,
+    );
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _PageImpl extends Page {
+  _PageImpl({
+    int? id,
+    required int projectId,
+    required String topic,
+    required int chatId,
+    required String file,
+    required String folder,
+    required int latestVersion,
+    required DateTime openedAt,
+    required DateTime heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    String? title,
+  }) : super._(
+         id: id,
+         projectId: projectId,
+         topic: topic,
+         chatId: chatId,
+         file: file,
+         folder: folder,
+         latestVersion: latestVersion,
+         openedAt: openedAt,
+         heldSince: heldSince,
+         seenVersion: seenVersion,
+         replyUnseen: replyUnseen,
+         watchedUpTo: watchedUpTo,
+         title: title,
+       );
+
+  /// Returns a shallow copy of this [Page]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  Page copyWith({
+    Object? id = _Undefined,
+    int? projectId,
+    String? topic,
+    int? chatId,
+    String? file,
+    String? folder,
+    int? latestVersion,
+    DateTime? openedAt,
+    DateTime? heldSince,
+    int? seenVersion,
+    bool? replyUnseen,
+    int? watchedUpTo,
+    Object? title = _Undefined,
+  }) {
+    return Page(
+      id: id is int? ? id : this.id,
+      projectId: projectId ?? this.projectId,
+      topic: topic ?? this.topic,
+      chatId: chatId ?? this.chatId,
+      file: file ?? this.file,
+      folder: folder ?? this.folder,
+      latestVersion: latestVersion ?? this.latestVersion,
+      openedAt: openedAt ?? this.openedAt,
+      heldSince: heldSince ?? this.heldSince,
+      seenVersion: seenVersion ?? this.seenVersion,
+      replyUnseen: replyUnseen ?? this.replyUnseen,
+      watchedUpTo: watchedUpTo ?? this.watchedUpTo,
+      title: title is String? ? title : this.title,
+    );
+  }
+}
+
+class PageUpdateTable extends _is.UpdateTable<PageTable> {
+  PageUpdateTable(super.table);
+
+  _is.ColumnValue<int, int> projectId(int value) => _is.ColumnValue(
+    table.projectId,
+    value,
+  );
+
+  _is.ColumnValue<String, String> topic(String value) => _is.ColumnValue(
+    table.topic,
+    value,
+  );
+
+  _is.ColumnValue<int, int> chatId(int value) => _is.ColumnValue(
+    table.chatId,
+    value,
+  );
+
+  _is.ColumnValue<String, String> file(String value) => _is.ColumnValue(
+    table.file,
+    value,
+  );
+
+  _is.ColumnValue<String, String> folder(String value) => _is.ColumnValue(
+    table.folder,
+    value,
+  );
+
+  _is.ColumnValue<int, int> latestVersion(int value) => _is.ColumnValue(
+    table.latestVersion,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> openedAt(DateTime value) =>
+      _is.ColumnValue(
+        table.openedAt,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> heldSince(DateTime value) =>
+      _is.ColumnValue(
+        table.heldSince,
+        value,
+      );
+
+  _is.ColumnValue<int, int> seenVersion(int value) => _is.ColumnValue(
+    table.seenVersion,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> replyUnseen(bool value) => _is.ColumnValue(
+    table.replyUnseen,
+    value,
+  );
+
+  _is.ColumnValue<int, int> watchedUpTo(int value) => _is.ColumnValue(
+    table.watchedUpTo,
+    value,
+  );
+}
+
+class PageTable extends _is.Table<int?> {
+  PageTable({super.tableRelation}) : super(tableName: 'page') {
+    updateTable = PageUpdateTable(this);
+    projectId = _is.ColumnInt(
+      'projectId',
+      this,
+    );
+    topic = _is.ColumnString(
+      'topic',
+      this,
+    );
+    chatId = _is.ColumnInt(
+      'chatId',
+      this,
+    );
+    file = _is.ColumnString(
+      'file',
+      this,
+    );
+    folder = _is.ColumnString(
+      'folder',
+      this,
+    );
+    latestVersion = _is.ColumnInt(
+      'latestVersion',
+      this,
+    );
+    openedAt = _is.ColumnDateTime(
+      'openedAt',
+      this,
+    );
+    heldSince = _is.ColumnDateTime(
+      'heldSince',
+      this,
+    );
+    seenVersion = _is.ColumnInt(
+      'seenVersion',
+      this,
+      hasDefault: true,
+    );
+    replyUnseen = _is.ColumnBool(
+      'replyUnseen',
+      this,
+      hasDefault: true,
+    );
+    watchedUpTo = _is.ColumnInt(
+      'watchedUpTo',
+      this,
+      hasDefault: true,
+    );
+  }
+
+  late final PageUpdateTable updateTable;
+
+  /// The project of the chat that opened it.
+  late final _is.ColumnInt projectId;
+
+  /// Its topic: lowercase letters, digits and -, as `decisions`. Its
+  /// questions are the topic's decisions pinned to it, and its notes'
+  /// ids are `<topic>/n1`, `<topic>/n2`….
+  late final _is.ColumnString topic;
+
+  /// The chat that holds it, whose agent its notes go to and answers
+  /// them: the one that opened it, or opened it again last.
+  late final _is.ColumnInt chatId;
+
+  /// Its file, as its path from the repository's root, as
+  /// `design/decisions/index.html`.
+  late final _is.ColumnString file;
+
+  /// Its folder, from the data directory: `pages/<project>/<topic>`.
+  late final _is.ColumnString folder;
+
+  /// Its latest version's number: `v<N>/` in its folder, 1 as opened, one
+  /// more each publish.
+  late final _is.ColumnInt latestVersion;
+
+  /// When its agent opened it, in UTC.
+  late final _is.ColumnDateTime openedAt;
+
+  /// When the chat that holds it took it, in UTC: its open, or the last
+  /// open that moved it. Its card in that chat stands there.
+  late final _is.ColumnDateTime heldSince;
+
+  /// The newest of its versions you looked at (pages.seen with a
+  /// version), on every device: 0 for none. It never moves back; the app
+  /// outlines what changed since it until you press Seen.
+  late final _is.ColumnInt seenVersion;
+
+  /// Whether its agent replied in one of its notes' threads since the app
+  /// last showed you the page (pages.seen).
+  late final _is.ColumnBool replyUnseen;
+
+  /// The number of the latest of your notes and writes its agent was
+  /// given, as 3 for n3; 0 for none. Each goes once, to the chat that
+  /// holds the page when its delivery starts.
+  late final _is.ColumnInt watchedUpTo;
+
+  @override
+  List<_is.Column> get columns => [
+    id,
+    projectId,
+    topic,
+    chatId,
+    file,
+    folder,
+    latestVersion,
+    openedAt,
+    heldSince,
+    seenVersion,
+    replyUnseen,
+    watchedUpTo,
+  ];
+}
+
+class PageInclude extends _is.IncludeObject {
+  PageInclude._();
+
+  @override
+  Map<String, _is.Include?> get includes => {};
+
+  @override
+  _is.Table<int?> get table => Page.t;
+}
+
+class PageIncludeList extends _is.IncludeList {
+  PageIncludeList._({
+    _is.WhereExpressionBuilder<PageTable>? where,
+    super.limit,
+    super.offset,
+    super.orderBy,
+    super.orderByList,
+    super.include,
+  }) {
+    super.where = where?.call(Page.t);
+  }
+
+  @override
+  Map<String, _is.Include?> get includes => include?.includes ?? {};
+
+  @override
+  _is.Table<int?> get table => Page.t;
+}
+
+class PageRepository {
+  const PageRepository._();
+
+  /// Returns a list of [Page]s matching the given query parameters.
+  ///
+  /// Use [where] to specify which items to include in the return value.
+  /// If none is specified, all items will be returned.
+  ///
+  /// To specify the order of the items use [orderBy] or [orderByList]
+  /// when sorting by multiple columns.
+  ///
+  /// The maximum number of items can be set by [limit]. If no limit is set,
+  /// all items matching the query will be returned.
+  ///
+  /// [offset] defines how many items to skip, after which [limit] (or all)
+  /// items are read from the database.
+  ///
+  /// ```dart
+  /// var persons = await Persons.db.find(
+  ///   session,
+  ///   where: (t) => t.lastName.equals('Jones'),
+  ///   orderBy: (t) => t.firstName,
+  ///   limit: 100,
+  /// );
+  /// ```
+  Future<List<Page>> find(
+    _is.DatabaseSession session, {
+    _is.WhereExpressionBuilder<PageTable>? where,
+    int? limit,
+    int? offset,
+    _is.OrderByBuilder<PageTable>? orderBy,
+    _is.OrderByListBuilder<PageTable>? orderByList,
+    _is.Transaction? transaction,
+    _is.LockMode? lockMode,
+    _is.LockBehavior? lockBehavior,
+  }) async {
+    return session.db.find<Page>(
+      where: where?.call(Page.t),
+      orderBy: orderBy?.call(Page.t),
+      orderByList: orderByList?.call(Page.t),
+      limit: limit,
+      offset: offset,
+      transaction: transaction,
+      lockMode: lockMode,
+      lockBehavior: lockBehavior,
+    );
+  }
+
+  /// Emits [Page]s matching the given query parameters every time the
+  /// source tables are modified.
+  ///
+  /// Use [where] to specify which items to include in the return value.
+  /// If none is specified, all items will be returned.
+  ///
+  /// To specify the order of the items use [orderBy] or [orderByList]
+  /// when sorting by multiple columns.
+  ///
+  /// The maximum number of items can be set by [limit]. If no limit is set,
+  /// all items matching the query will be returned.
+  ///
+  /// [offset] defines how many items to skip, after which [limit] (or all)
+  /// items are read from the database.
+  ///
+  /// Use [throttle] to specify the minimum interval between queries. It can
+  /// also be set to `null`, in which case the stream will only be throttled
+  /// when its subscription is paused.
+  ///
+  /// Source tables are collected from the queried table, [where], [orderBy],
+  /// [orderByList], and the [include] graph. [alsoTriggerOnTables] is added
+  /// to that set. Pass [Table] instances such as `Page.t`.
+  ///
+  /// Raw [Expression] SQL is not inspected. Tables referenced only in raw
+  /// SQL must be passed via [alsoTriggerOnTables].
+  ///
+  /// The stream always reads committed state and never joins an ambient
+  /// [Transaction]. Emissions for a write fire after that write commits.
+  ///
+  /// Currently only supported on SQLite. Calling this method on PostgreSQL
+  /// throws an [UnsupportedError].
+  ///
+  /// ```dart
+  /// var subscription = Persons.db.watch(
+  ///   session,
+  ///   where: (t) => t.lastName.equals('Jones'),
+  ///   orderBy: (t) => t.firstName,
+  ///   limit: 100,
+  /// ).listen((persons) {
+  ///   // Handle the latest matching rows.
+  /// });
+  /// ```
+  _ida.Stream<List<Page>> watch(
+    _is.DatabaseSession session, {
+    _is.WhereExpressionBuilder<PageTable>? where,
+    int? limit,
+    int? offset,
+    _is.OrderByBuilder<PageTable>? orderBy,
+    _is.OrderByListBuilder<PageTable>? orderByList,
+    Duration? throttle = const Duration(milliseconds: 30),
+    Iterable<_is.Table>? alsoTriggerOnTables,
+  }) {
+    return session.db.watch<Page>(
+      where: where?.call(Page.t),
+      orderBy: orderBy?.call(Page.t),
+      orderByList: orderByList?.call(Page.t),
+      limit: limit,
+      offset: offset,
+      throttle: throttle,
+      alsoTriggerOnTables: alsoTriggerOnTables,
+    );
+  }
+
+  /// Returns the first matching [Page] matching the given query parameters.
+  ///
+  /// Use [where] to specify which items to include in the return value.
+  /// If none is specified, all items will be returned.
+  ///
+  /// To specify the order use [orderBy] or [orderByList]
+  /// when sorting by multiple columns.
+  ///
+  /// [offset] defines how many items to skip, after which the next one will be picked.
+  ///
+  /// ```dart
+  /// var youngestPerson = await Persons.db.findFirstRow(
+  ///   session,
+  ///   where: (t) => t.lastName.equals('Jones'),
+  ///   orderBy: (t) => t.age,
+  /// );
+  /// ```
+  Future<Page?> findFirstRow(
+    _is.DatabaseSession session, {
+    _is.WhereExpressionBuilder<PageTable>? where,
+    int? offset,
+    _is.OrderByBuilder<PageTable>? orderBy,
+    _is.OrderByListBuilder<PageTable>? orderByList,
+    _is.Transaction? transaction,
+    _is.LockMode? lockMode,
+    _is.LockBehavior? lockBehavior,
+  }) async {
+    return session.db.findFirstRow<Page>(
+      where: where?.call(Page.t),
+      orderBy: orderBy?.call(Page.t),
+      orderByList: orderByList?.call(Page.t),
+      offset: offset,
+      transaction: transaction,
+      lockMode: lockMode,
+      lockBehavior: lockBehavior,
+    );
+  }
+
+  /// Finds a single [Page] by its [id] or null if no such row exists.
+  Future<Page?> findById(
+    _is.DatabaseSession session,
+    int id, {
+    _is.Transaction? transaction,
+    _is.LockMode? lockMode,
+    _is.LockBehavior? lockBehavior,
+  }) async {
+    return session.db.findById<Page>(
+      id,
+      transaction: transaction,
+      lockMode: lockMode,
+      lockBehavior: lockBehavior,
+    );
+  }
+
+  /// Inserts all [Page]s in the list and returns the inserted rows.
+  ///
+  /// The returned [Page]s will have their `id` fields set.
+  ///
+  /// This is an atomic operation, meaning that if one of the rows fails to
+  /// insert, none of the rows will be inserted.
+  ///
+  /// If [ignoreConflicts] is set to `true`, rows that conflict with existing
+  /// rows are silently skipped, and only the successfully inserted rows are
+  /// returned.
+  ///
+  /// If [noReturn] is set to `true`, the inserted rows are not read back from
+  /// the database and an empty list is returned. This avoids the overhead of
+  /// transferring and deserializing the rows when the result is not needed.
+  Future<List<Page>> insert(
+    _is.DatabaseSession session,
+    List<Page> rows, {
+    _is.Transaction? transaction,
+    bool ignoreConflicts = false,
+    bool noReturn = false,
+  }) async {
+    return session.db.insert<Page>(
+      rows,
+      transaction: transaction,
+      ignoreConflicts: ignoreConflicts,
+      noReturn: noReturn,
+    );
+  }
+
+  /// Inserts a single [Page] and returns the inserted row.
+  ///
+  /// The returned [Page] will have its `id` field set.
+  Future<Page> insertRow(
+    _is.DatabaseSession session,
+    Page row, {
+    _is.Transaction? transaction,
+  }) async {
+    return session.db.insertRow<Page>(
+      row,
+      transaction: transaction,
+    );
+  }
+
+  /// Upserts all [Page]s in the list and returns the resulting rows.
+  ///
+  /// If a row conflicts on the given [conflictColumns], the existing row is
+  /// updated with the new values. Otherwise, a new row is inserted.
+  ///
+  /// If [updateColumns] is provided, only those columns will be updated on
+  /// conflict. If null, all non-conflict, non-id columns are updated.
+  ///
+  /// If [updateWhere] is provided, the update only applies to rows matching the
+  /// given expression. Conflicting rows that don't match are skipped and not
+  /// returned, so the resulting list may be shorter than [rows].
+  ///
+  /// The returned [Page]s will have their `id` fields set.
+  ///
+  /// This is an atomic operation, meaning that if one of the rows fails,
+  /// none of the rows will be affected.
+  ///
+  /// If [noReturn] is set to `true`, the resulting rows are not read back from
+  /// the database and an empty list is returned. This avoids the overhead of
+  /// transferring and deserializing the rows when the result is not needed.
+  Future<List<Page>> upsert(
+    _is.DatabaseSession session,
+    List<Page> rows, {
+    required _is.ColumnSelections<PageTable> conflictColumns,
+    _is.ColumnSelections<PageTable>? updateColumns,
+    _is.WhereExpressionBuilder<PageTable>? updateWhere,
+    _is.Transaction? transaction,
+    bool noReturn = false,
+  }) async {
+    return session.db.upsert<Page>(
+      rows,
+      conflictColumns: conflictColumns(Page.t),
+      updateColumns: updateColumns?.call(Page.t),
+      updateWhere: updateWhere?.call(Page.t),
+      transaction: transaction,
+      noReturn: noReturn,
+    );
+  }
+
+  /// Upserts a single [Page] and returns the resulting row.
+  ///
+  /// If the row conflicts on the given [conflictColumns], the existing row is
+  /// updated. Otherwise, a new row is inserted.
+  ///
+  /// If [updateColumns] is provided, only those columns will be updated on
+  /// conflict. If null, all non-conflict, non-id columns are updated.
+  ///
+  /// If [updateWhere] is provided, the update only applies when the existing
+  /// row matches the expression. Returns `null` if no row was affected — for
+  /// example when [updateWhere] does not match the conflicting row.
+  ///
+  /// The returned [Page] will have its `id` field set.
+  Future<Page?> upsertRow(
+    _is.DatabaseSession session,
+    Page row, {
+    required _is.ColumnSelections<PageTable> conflictColumns,
+    _is.ColumnSelections<PageTable>? updateColumns,
+    _is.WhereExpressionBuilder<PageTable>? updateWhere,
+    _is.Transaction? transaction,
+  }) async {
+    return session.db.upsertRow<Page>(
+      row,
+      conflictColumns: conflictColumns(Page.t),
+      updateColumns: updateColumns?.call(Page.t),
+      updateWhere: updateWhere?.call(Page.t),
+      transaction: transaction,
+    );
+  }
+
+  /// Updates all [Page]s in the list and returns the updated rows. If
+  /// [columns] is provided, only those columns will be updated. Defaults to
+  /// all columns.
+  /// This is an atomic operation, meaning that if one of the rows fails to
+  /// update, none of the rows will be updated.
+  ///
+  /// If [noReturn] is set to `true`, the updated rows are not read back from
+  /// the database and an empty list is returned. This avoids the overhead of
+  /// transferring and deserializing the rows when the result is not needed.
+  Future<List<Page>> update(
+    _is.DatabaseSession session,
+    List<Page> rows, {
+    _is.ColumnSelections<PageTable>? columns,
+    _is.Transaction? transaction,
+    bool noReturn = false,
+  }) async {
+    return session.db.update<Page>(
+      rows,
+      columns: columns?.call(Page.t),
+      transaction: transaction,
+      noReturn: noReturn,
+    );
+  }
+
+  /// Updates a single [Page]. The row needs to have its id set.
+  /// Optionally, a list of [columns] can be provided to only update those
+  /// columns. Defaults to all columns.
+  Future<Page> updateRow(
+    _is.DatabaseSession session,
+    Page row, {
+    _is.ColumnSelections<PageTable>? columns,
+    _is.Transaction? transaction,
+  }) async {
+    return session.db.updateRow<Page>(
+      row,
+      columns: columns?.call(Page.t),
+      transaction: transaction,
+    );
+  }
+
+  /// Updates a single [Page] by its [id] with the specified [columnValues].
+  /// Returns the updated row or null if no row with the given id exists.
+  Future<Page?> updateById(
+    _is.DatabaseSession session,
+    int id, {
+    required _is.ColumnValueListBuilder<PageUpdateTable> columnValues,
+    _is.Transaction? transaction,
+  }) async {
+    return session.db.updateById<Page>(
+      id,
+      columnValues: columnValues(Page.t.updateTable),
+      transaction: transaction,
+    );
+  }
+
+  /// Updates all [Page]s matching the [where] expression with the specified [columnValues].
+  /// Returns the list of updated rows.
+  ///
+  /// If [noReturn] is set to `true`, the updated rows are not read back from
+  /// the database and an empty list is returned. This avoids the overhead of
+  /// transferring and deserializing the rows when the result is not needed.
+  Future<List<Page>> updateWhere(
+    _is.DatabaseSession session, {
+    required _is.ColumnValueListBuilder<PageUpdateTable> columnValues,
+    required _is.WhereExpressionBuilder<PageTable> where,
+    int? limit,
+    int? offset,
+    _is.OrderByBuilder<PageTable>? orderBy,
+    _is.OrderByListBuilder<PageTable>? orderByList,
+    _is.Transaction? transaction,
+    bool noReturn = false,
+  }) async {
+    return session.db.updateWhere<Page>(
+      columnValues: columnValues(Page.t.updateTable),
+      where: where(Page.t),
+      limit: limit,
+      offset: offset,
+      orderBy: orderBy?.call(Page.t),
+      orderByList: orderByList?.call(Page.t),
+      transaction: transaction,
+      noReturn: noReturn,
+    );
+  }
+
+  /// Deletes all [Page]s in the list and returns the deleted rows.
+  ///
+  /// To specify the order of the returned rows use [orderBy] or [orderByList]
+  /// when sorting by multiple columns.
+  ///
+  /// This is an atomic operation, meaning that if one of the rows fail to
+  /// be deleted, none of the rows will be deleted.
+  ///
+  /// If [noReturn] is set to `true`, the deleted rows are not read back from
+  /// the database and an empty list is returned. This avoids the overhead of
+  /// transferring and deserializing the rows when the result is not needed.
+  Future<List<Page>> delete(
+    _is.DatabaseSession session,
+    List<Page> rows, {
+    _is.OrderByBuilder<PageTable>? orderBy,
+    _is.OrderByListBuilder<PageTable>? orderByList,
+    _is.Transaction? transaction,
+    bool noReturn = false,
+  }) async {
+    return session.db.delete<Page>(
+      rows,
+      orderBy: orderBy?.call(Page.t),
+      orderByList: orderByList?.call(Page.t),
+      transaction: transaction,
+      noReturn: noReturn,
+    );
+  }
+
+  /// Deletes a single [Page].
+  Future<Page> deleteRow(
+    _is.DatabaseSession session,
+    Page row, {
+    _is.Transaction? transaction,
+  }) async {
+    return session.db.deleteRow<Page>(
+      row,
+      transaction: transaction,
+    );
+  }
+
+  /// Deletes all rows matching the [where] expression.
+  ///
+  /// To specify the order of the returned rows use [orderBy] or [orderByList]
+  /// when sorting by multiple columns.
+  ///
+  /// If [noReturn] is set to `true`, the deleted rows are not read back from
+  /// the database and an empty list is returned. This avoids the overhead of
+  /// transferring and deserializing the rows when the result is not needed.
+  Future<List<Page>> deleteWhere(
+    _is.DatabaseSession session, {
+    required _is.WhereExpressionBuilder<PageTable> where,
+    _is.OrderByBuilder<PageTable>? orderBy,
+    _is.OrderByListBuilder<PageTable>? orderByList,
+    _is.Transaction? transaction,
+    bool noReturn = false,
+  }) async {
+    return session.db.deleteWhere<Page>(
+      where: where(Page.t),
+      orderBy: orderBy?.call(Page.t),
+      orderByList: orderByList?.call(Page.t),
+      transaction: transaction,
+      noReturn: noReturn,
+    );
+  }
+
+  /// Counts the number of rows matching the [where] expression. If omitted,
+  /// will return the count of all rows in the table.
+  Future<int> count(
+    _is.DatabaseSession session, {
+    _is.WhereExpressionBuilder<PageTable>? where,
+    int? limit,
+    _is.Transaction? transaction,
+  }) async {
+    return session.db.count<Page>(
+      where: where?.call(Page.t),
+      limit: limit,
+      transaction: transaction,
+    );
+  }
+
+  /// Acquires row-level locks on [Page] rows matching the [where] expression.
+  Future<void> lockRows(
+    _is.DatabaseSession session, {
+    required _is.WhereExpressionBuilder<PageTable> where,
+    required _is.LockMode lockMode,
+    required _is.Transaction transaction,
+    _is.LockBehavior lockBehavior = _is.LockBehavior.wait,
+  }) async {
+    return session.db.lockRows<Page>(
+      where: where(Page.t),
+      lockMode: lockMode,
+      lockBehavior: lockBehavior,
+      transaction: transaction,
+    );
+  }
+}

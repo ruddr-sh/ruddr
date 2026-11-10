@@ -1,6 +1,6 @@
 ---
 name: ruddr
-description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to open, patch, settle or link a decision or a check; to keep your chat's state or answer a question on it; or when a `<ruddr-watch>` message arrives.
+description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to open, patch, settle or link a decision or a check; to put a page you draw before the owner, or answer their notes on it; to keep your chat's state or answer a question on it; or when a `<ruddr-watch>` message arrives.
 ---
 
 # Work through Ruddr
@@ -108,6 +108,29 @@ On their answer, settle it:
 - `ruddr decision find <text>` prints the ids of your project's decisions that hold the text, the
   newest first: in the latest version's question, context or options, or in the thread's notes,
   answers and replies. A code, as `p8`, gives every topic's.
+
+## Pages
+
+A page is an HTML file you draw in your repository, such as a design page. The owner reads it in
+Ruddr, pins notes to its elements, and answers its questions beside it. You edit the file; Ruddr
+shows them a version of it, so it never reloads under them while you work.
+
+- `ruddr page open <file> --topic <topic>` puts the file on your chat as the topic's page, and
+  snapshots its v1: `design · page · v1`. A topic has one page. Opening it again from another chat,
+  the same file, moves it there, with its notes and questions.
+- Their notes come as decisions' notes do, between `<ruddr-watch>` and `</ruddr-watch>`, or from
+  `ruddr note wait`, which is `ruddr decision watch`: one watch gives both. A note reads
+  `design page note n3 on <element> “<its text>” in <state> · “…”`, and their later words in its
+  thread `design page note n5 in n3 · “…”`.
+- `ruddr note reply design/n3 <<'MD'` answers in the note's thread. It never calls them.
+- `ruddr page publish <topic> --answers n3 n5` ends your round: the page's next version, from the
+  file as it is now, and the notes it answers resolved. Publish once per round, after your edits.
+- `ruddr note resolve design/n3` resolves a note with no change, as when you answered it in its
+  thread.
+- A question on the page is a decision of its topic, pinned to it: `ruddr decision open --topic
+  design --waits --at '<state>' --on '<selector>' [--from n3] <<'MD'`. `--at` is the page's
+  address with its state, as `#d-card`, `--on` the element it decides, and `--from` starts its
+  thread with that note. Keep the page to drawings and their rules; its questions live in Ruddr.
 
 ## Your chat's state
 

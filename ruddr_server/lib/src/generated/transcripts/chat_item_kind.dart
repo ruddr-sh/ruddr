@@ -80,6 +80,19 @@ enum ChatItemKind implements _is.SerializableModel {
   /// wentAt; with id `approval:<id>`. One still pending is its card, never
   /// a line.
   approval,
+
+  /// A page its agent put on this chat (S52; decisions.md, A page in the
+  /// app), at `at`, when the chat took it, from the server's records: the
+  /// card, which the app keeps current from the page, by pageId; with id
+  /// `page:<id>`.
+  pageCard,
+
+  /// A line for one of your notes or writes on the chat's page, or for one
+  /// of its versions, at its time, from the page's thread: the entry in
+  /// pageEntry, never a copy of the talk; with id `page:<id>:n3` for a
+  /// note or a write, `page:<id>:v2` for a version. Replies and resolves
+  /// get none.
+  pageLine,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -124,6 +137,10 @@ enum ChatItemKind implements _is.SerializableModel {
         return ChatItemKind.stateDropped;
       case 'approval':
         return ChatItemKind.approval;
+      case 'pageCard':
+        return ChatItemKind.pageCard;
+      case 'pageLine':
+        return ChatItemKind.pageLine;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

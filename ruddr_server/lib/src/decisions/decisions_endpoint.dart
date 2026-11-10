@@ -14,8 +14,11 @@ import '../services.dart';
 /// no live chat is `unauthorized`.
 class DecisionsEndpoint extends Endpoint {
   /// `ruddr decision open`: opens a decision of [kind] in [topic], from its
-  /// [markdown], waited for with [waits], else going on with [goesOnWith].
-  /// Returns the CLI's line, as `shell/p8 · waiting · v1`.
+  /// [markdown], waited for with [waits], else going on with [goesOnWith];
+  /// a page's question, pinned to the topic's page with [pageAt] (`--at`),
+  /// [pageOn] (`--on`) and [fromNote] (`--from`), which a CLI built before
+  /// pages doesn't send. Returns the CLI's line, as
+  /// `shell/p8 · waiting · v1`.
   Future<String> open(
     Session session,
     String token,
@@ -23,14 +26,20 @@ class DecisionsEndpoint extends Endpoint {
     DecisionKind kind,
     bool waits,
     String? goesOnWith,
-    String markdown,
-  ) => RuddrServices.decisions.open(
+    String markdown, {
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
+  }) => RuddrServices.decisions.open(
     token,
     topic: topic,
     kind: kind,
     waits: waits,
     goesOnWith: goesOnWith,
     markdown: markdown,
+    pageAt: pageAt,
+    pageOn: pageOn,
+    fromNote: fromNote,
   );
 
   /// `ruddr decision show`: the caller's decision [id], as `shell/p8`, at
@@ -98,8 +107,9 @@ class DecisionsEndpoint extends Endpoint {
   Future<String> find(Session session, String token, String text) =>
       RuddrServices.decisions.find(token, text);
 
-  /// `ruddr decision watch`, one call of it: your notes and answers on the
-  /// caller's chat's decisions that no watch had, one line each, or an
+  /// `ruddr decision watch` and `ruddr note wait`, one call of either: your
+  /// notes and answers on the caller's chat's decisions, and your notes and
+  /// writes on the pages it holds, that no watch had, one line each, or an
   /// empty line once it has waited a while for one, for the CLI to call
   /// again.
   Future<String> nextNotes(Session session, String token) =>

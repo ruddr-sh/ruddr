@@ -1,0 +1,15 @@
+### One page's stream's one envelope (SPEC §12.1; pages.get): a snapshot
+### of the version asked for and the thread first, then each new entry of
+### the thread and each version published.
+class: PageViewEvent
+fields:
+  kind: PageViewEventKind
+  ### snapshot: the version asked for. version: the one just published.
+  version: PageVersion?
+  ### snapshot: the thread's entries, in order.
+  thread: List<PageEntry>?
+  ### entry: the thread's new entry.
+  entry: PageEntry?
+  ### snapshot: the newest version you looked at, its row's seenVersion
+  ### then, 0 for none.
+  seenVersion: int?

@@ -109,6 +109,10 @@ abstract final class RuddrServices {
 
   static set decisions(DecisionService? decisions) => _decisions = decisions;
 
+  /// The pages (§25), which go with the decisions. Throws [StateError]
+  /// before `run` set the decisions up.
+  static PageService get pages => decisions.pages;
+
   static StateService? _state;
 
   /// The chats' state (quiet.md, The state). Throws [StateError] before

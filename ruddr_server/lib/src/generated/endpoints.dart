@@ -30,6 +30,7 @@ import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
 import '../machine/machine_endpoint.dart' as _ir192hjv;
+import '../pages/pages_endpoint.dart' as _i9w6z8f8;
 import '../projects/notes_endpoint.dart' as _ihmy47b3;
 import '../projects/projects_endpoint.dart' as _ip2j6v1h;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
@@ -86,6 +87,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'machine',
+          null,
+        ),
+      'pages': _i9w6z8f8.PagesEndpoint()
+        ..initialize(
+          server,
+          'pages',
           null,
         ),
       'notes': _ihmy47b3.NotesEndpoint()
@@ -736,6 +743,21 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'pageAt': _is.ParameterDescription(
+              name: 'pageAt',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'pageOn': _is.ParameterDescription(
+              name: 'pageOn',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'fromNote': _is.ParameterDescription(
+              name: 'fromNote',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -750,6 +772,9 @@ class Endpoints extends _is.EndpointDispatch {
                     params['waits'],
                     params['goesOnWith'],
                     params['markdown'],
+                    pageAt: params['pageAt'],
+                    pageOn: params['pageOn'],
+                    fromNote: params['fromNote'],
                   ),
         ),
         'show': _is.MethodConnector(
@@ -1245,6 +1270,301 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, Stream> streamParams,
               ) => (endpoints['machine'] as _ir192hjv.MachineEndpoint).watch(
                 session,
+              ),
+        ),
+      },
+    );
+    connectors['pages'] = _is.EndpointConnector(
+      name: 'pages',
+      endpoint: endpoints['pages']!,
+      methodConnectors: {
+        'open': _is.MethodConnector(
+          name: 'open',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'file': _is.ParameterDescription(
+              name: 'file',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).open(
+                session,
+                params['token'],
+                params['file'],
+                params['topic'],
+              ),
+        ),
+        'publish': _is.MethodConnector(
+          name: 'publish',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'answers': _is.ParameterDescription(
+              name: 'answers',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).publish(
+                    session,
+                    params['token'],
+                    params['topic'],
+                    params['answers'],
+                  ),
+        ),
+        'reply': _is.MethodConnector(
+          name: 'reply',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).reply(
+                session,
+                params['token'],
+                params['note'],
+                params['markdown'],
+              ),
+        ),
+        'resolve': _is.MethodConnector(
+          name: 'resolve',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).resolve(
+                    session,
+                    params['token'],
+                    params['note'],
+                  ),
+        ),
+        'file': _is.MethodConnector(
+          name: 'file',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).file(
+                session,
+                params['pageId'],
+                params['version'],
+                params['path'],
+              ),
+        ),
+        'note': _is.MethodConnector(
+          name: 'note',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'element': _is.ParameterDescription(
+              name: 'element',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).note(
+                session,
+                params['pageId'],
+                params['version'],
+                params['path'],
+                params['element'],
+                params['address'],
+                params['text'],
+              ),
+        ),
+        'write': _is.MethodConnector(
+          name: 'write',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).write(
+                session,
+                params['pageId'],
+                params['note'],
+                params['text'],
+              ),
+        ),
+        'seen': _is.MethodConnector(
+          name: 'seen',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).seen(
+                session,
+                params['pageId'],
+                version: params['version'],
+              ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).watch(
+                session,
+              ),
+        ),
+        'get': _is.MethodStreamConnector(
+          name: 'get',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).get(
+                session,
+                params['pageId'],
+                params['version'],
               ),
         ),
       },

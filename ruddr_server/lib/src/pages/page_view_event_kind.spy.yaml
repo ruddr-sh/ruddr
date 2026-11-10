@@ -1,0 +1,9 @@
+### What a page's view event tells.
+enum: PageViewEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - entry
+  - version
+  - unknown

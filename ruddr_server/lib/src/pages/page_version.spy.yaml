@@ -1,0 +1,17 @@
+### One version of a page, as the app shows it (pages.get's snapshot and
+### each publish).
+class: PageVersion
+fields:
+  ### The page's row (Page.id).
+  pageId: int
+  ### Its number: 1 as opened, one more each publish.
+  version: int
+  ### The page's file, as its path from the repository's root, which the
+  ### app opens.
+  file: String
+  ### The files the version keeps, the page's own first, then each it
+  ### loads by a relative address, as paths from the repository's root
+  ### (pages.file).
+  files: List<String>
+  ### The files the page names that weren't there to keep.
+  missing: List<String>

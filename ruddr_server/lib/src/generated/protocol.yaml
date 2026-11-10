@@ -49,6 +49,17 @@ decisions:
   - seen:
 machine:
   - watch:
+pages:
+  - open:
+  - publish:
+  - reply:
+  - resolve:
+  - watch:
+  - get:
+  - file:
+  - note:
+  - write:
+  - seen:
 notes:
   - list:
   - save:

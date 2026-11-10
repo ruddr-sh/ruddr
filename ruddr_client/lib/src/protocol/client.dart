@@ -47,6 +47,10 @@ import 'package:ruddr_client/src/protocol/decisions/decision_view_event.dart'
     as _i7bwk0gq;
 import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
+import 'package:ruddr_client/src/protocol/pages/page_entry.dart' as _ie1o6zhp;
+import 'package:ruddr_client/src/protocol/pages/page_event.dart' as _i74ft74r;
+import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
+    as _immulhsm;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
@@ -449,16 +453,22 @@ class EndpointDecisions extends _isc.EndpointRef {
   String get name => 'decisions';
 
   /// `ruddr decision open`: opens a decision of [kind] in [topic], from its
-  /// [markdown], waited for with [waits], else going on with [goesOnWith].
-  /// Returns the CLI's line, as `shell/p8 · waiting · v1`.
+  /// [markdown], waited for with [waits], else going on with [goesOnWith];
+  /// a page's question, pinned to the topic's page with [pageAt] (`--at`),
+  /// [pageOn] (`--on`) and [fromNote] (`--from`), which a CLI built before
+  /// pages doesn't send. Returns the CLI's line, as
+  /// `shell/p8 · waiting · v1`.
   _ida.Future<String> open(
     String token,
     String topic,
     _i5mpaurx.DecisionKind kind,
     bool waits,
     String? goesOnWith,
-    String markdown,
-  ) => caller.callServerEndpoint<String>(
+    String markdown, {
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
+  }) => caller.callServerEndpoint<String>(
     'decisions',
     'open',
     {
@@ -468,6 +478,9 @@ class EndpointDecisions extends _isc.EndpointRef {
       'waits': waits,
       'goesOnWith': goesOnWith,
       'markdown': markdown,
+      'pageAt': pageAt,
+      'pageOn': pageOn,
+      'fromNote': fromNote,
     },
   );
 
@@ -594,8 +607,9 @@ class EndpointDecisions extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr decision watch`, one call of it: your notes and answers on the
-  /// caller's chat's decisions that no watch had, one line each, or an
+  /// `ruddr decision watch` and `ruddr note wait`, one call of either: your
+  /// notes and answers on the caller's chat's decisions, and your notes and
+  /// writes on the pages it holds, that no watch had, one line each, or an
   /// empty line once it has waited a while for one, for the CLI to call
   /// again.
   _ida.Future<String> nextNotes(String token) =>
@@ -764,6 +778,188 @@ class EndpointMachine extends _isc.EndpointRef {
         {},
         {},
       );
+}
+
+/// The pages (SPEC §25; decisions.md, A page in the app): the agents' CLI
+/// opens and publishes them and answers and resolves your notes, each call
+/// carrying the calling agent's token, from its RUDDR_TOKEN, and acting in
+/// that chat's project; it waits for your notes with `ruddr note wait`,
+/// which is `decisions.nextNotes`. The app follows the pages, reads their
+/// versions, files and threads, and writes your notes and what you've
+/// seen. Errors are [AgentException]s; a token of no live chat is
+/// `unauthorized`.
+/// {@category Endpoint}
+class EndpointPages extends _isc.EndpointRef {
+  EndpointPages(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'pages';
+
+  /// `ruddr page open`: puts the page at [file], an absolute path in the
+  /// caller's folder, on its chat under [topic]. Returns the CLI's line, as
+  /// `decisions · page · v1`.
+  _ida.Future<String> open(
+    String token,
+    String file,
+    String topic,
+  ) => caller.callServerEndpoint<String>(
+    'pages',
+    'open',
+    {
+      'token': token,
+      'file': file,
+      'topic': topic,
+    },
+  );
+
+  /// `ruddr page publish`: the next version of the caller's page on
+  /// [topic], resolving the notes it [answers]. Returns the CLI's line, as
+  /// `decisions · v2 · resolved n3 · opened p9`.
+  _ida.Future<String> publish(
+    String token,
+    String topic,
+    List<String> answers,
+  ) => caller.callServerEndpoint<String>(
+    'pages',
+    'publish',
+    {
+      'token': token,
+      'topic': topic,
+      'answers': answers,
+    },
+  );
+
+  /// `ruddr note reply`: answers [note], as `decisions/n3`, in its thread
+  /// with [markdown]. Returns the reply's id, as `decisions/n4`.
+  _ida.Future<String> reply(
+    String token,
+    String note,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'pages',
+    'reply',
+    {
+      'token': token,
+      'note': note,
+      'markdown': markdown,
+    },
+  );
+
+  /// `ruddr note resolve`: resolves [note], as `decisions/n3`, with no
+  /// change. Returns the CLI's line, as `decisions/n3 · resolved`.
+  _ida.Future<String> resolve(
+    String token,
+    String note,
+  ) => caller.callServerEndpoint<String>(
+    'pages',
+    'resolve',
+    {
+      'token': token,
+      'note': note,
+    },
+  );
+
+  /// Every page's pointer row, then each change.
+  _ida.Stream<_i74ft74r.PageEvent> watch() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i74ft74r.PageEvent>,
+        _i74ft74r.PageEvent
+      >(
+        'pages',
+        'watch',
+        {},
+        {},
+      );
+
+  /// Page [pageId], its row's id: a snapshot of version [version], else its
+  /// latest, with its files and its thread; then each new entry of the
+  /// thread and each version published.
+  _ida.Stream<_immulhsm.PageViewEvent> get(
+    int pageId,
+    int? version,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_immulhsm.PageViewEvent>,
+        _immulhsm.PageViewEvent
+      >(
+        'pages',
+        'get',
+        {
+          'pageId': pageId,
+          'version': version,
+        },
+        {},
+      );
+
+  /// The bytes of [path], one of the files version [version] of page
+  /// [pageId] keeps.
+  _ida.Future<_idt.ByteData> file(
+    int pageId,
+    int version,
+    String path,
+  ) => caller.callServerEndpoint<_idt.ByteData>(
+    'pages',
+    'file',
+    {
+      'pageId': pageId,
+      'version': version,
+      'path': path,
+    },
+  );
+
+  /// Your note on page [pageId]'s element: the one [path] finds on
+  /// [version], the version you saw, showing [element], at the page's
+  /// [address] with its state, null for none; your [text]. Returns its
+  /// entry.
+  _ida.Future<_ie1o6zhp.PageEntry> note(
+    int pageId,
+    int version,
+    String path,
+    String element,
+    String? address,
+    String text,
+  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'pages',
+    'note',
+    {
+      'pageId': pageId,
+      'version': version,
+      'path': path,
+      'element': element,
+      'address': address,
+      'text': text,
+    },
+  );
+
+  /// Your [text] in [note]'s thread on page [pageId]. Returns its entry.
+  _ida.Future<_ie1o6zhp.PageEntry> write(
+    int pageId,
+    String note,
+    String text,
+  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'pages',
+    'write',
+    {
+      'pageId': pageId,
+      'note': note,
+      'text': text,
+    },
+  );
+
+  /// Clears page [pageId]'s mark for a reply you haven't seen, and with
+  /// [version], the version you looked at, keeps the newest you have, never
+  /// moved back.
+  _ida.Future<void> seen(
+    int pageId, {
+    int? version,
+  }) => caller.callServerEndpoint<void>(
+    'pages',
+    'seen',
+    {
+      'pageId': pageId,
+      'version': version,
+    },
+  );
 }
 
 /// Your notes on a project (SPEC §19; shell.md, Notes stay plain): a title
@@ -1103,6 +1299,7 @@ class Client extends _isc.ServerpodClientShared {
     chats = EndpointChats(this);
     decisions = EndpointDecisions(this);
     machine = EndpointMachine(this);
+    pages = EndpointPages(this);
     notes = EndpointNotes(this);
     projects = EndpointProjects(this);
     roles = EndpointRoles(this);
@@ -1126,6 +1323,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointMachine machine;
 
+  late final EndpointPages pages;
+
   late final EndpointNotes notes;
 
   late final EndpointProjects projects;
@@ -1146,6 +1345,7 @@ class Client extends _isc.ServerpodClientShared {
     'chats': chats,
     'decisions': decisions,
     'machine': machine,
+    'pages': pages,
     'notes': notes,
     'projects': projects,
     'roles': roles,

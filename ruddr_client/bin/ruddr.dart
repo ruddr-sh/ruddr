@@ -1,9 +1,9 @@
 // The agents' CLI (SPEC §20): an agent the app started runs its team, its
-// decisions and its chat's state with it. Each call prints one short line,
-// or one per member for `agent ls`, one per decision for `decision list`,
-// one per note or answer for `decision watch`, a version for
-// `decision show` and the state for `state show`, and exits 0; a refused
-// one prints why and exits 1.
+// decisions, its pages and its chat's state with it. Each call prints one
+// short line, or one per member for `agent ls`, one per decision for
+// `decision list`, one per note or answer for `decision watch` and
+// `note wait`, a version for `decision show` and the state for
+// `state show`, and exits 0; a refused one prints why and exits 1.
 //
 //   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
 //   ruddr agent start <role> --name <name> --session <id> [--codex] [--stop]
@@ -12,7 +12,8 @@
 //   ruddr agent stop <name>
 //   ruddr worktree add <branch>
 //   ruddr decision open --topic <topic> (--waits | --goes-on-with <option>)
-//       [--several | --check] <<'MD'
+//       [--several | --check] [--at <state>] [--on <selector>]
+//       [--from <note>] <<'MD'
 //   ruddr decision show <id> [--version <n>]
 //   ruddr decision list --open
 //   ruddr decision find <text>
@@ -23,6 +24,11 @@
 //   ruddr decision link <id> <sha…>
 //   ruddr decision watch
 //   ruddr decision reply <id> <note> <<'MD'
+//   ruddr page open <file> --topic <topic>
+//   ruddr page publish <topic> [--answers <note…>]
+//   ruddr note wait
+//   ruddr note reply <note> <<'MD'
+//   ruddr note resolve <note>
 //   ruddr state set now <<'MD'
 //   ruddr state set <id> [--title <title>] [--who <name>…] <<'MD'
 //   ruddr state drop <id> '<last line>'
@@ -122,6 +128,29 @@ Usage:
   $cliName decision reply <id> <note> <<'MD'
       Answers your note or answer <note>, as n1, in the decision's thread
       with the Markdown you pipe in. Prints the reply's id.
+  $cliName decision open --topic <topic> ... [--at <state>] [--on <selector>] [--from <note>] <<'MD'
+      Opens a question on your topic's page: pinned to the state its
+      address names, as '#d-card', and the element the selector finds;
+      --from starts its thread with that note of the page's, as n3.
+  $cliName page open <file> --topic <topic>
+      Puts the HTML file, in your repository, on your chat as the topic's
+      page, and prints `<topic> · page · v1`. Opening a topic's page again,
+      the same file, moves it to your chat, with its notes and questions.
+  $cliName page publish <topic> [--answers <note…>]
+      Ends a round: the page's next version, from the file as it is now,
+      resolving the notes it answers, as n3. Prints
+      `<topic> · v2 · resolved n3 · opened p9`.
+  $cliName note wait
+      Waits for your next notes and writes on your pages, and notes and
+      answers on your decisions, then prints each once, as
+      `<topic> page note n3 on <element> “<its text>” in <state> · “…”`.
+      It is `decision watch`: one watch gives both.
+  $cliName note reply <note> <<'MD'
+      Answers the note <note>, as decisions/n3, in its thread with the
+      Markdown you pipe in. Prints the reply's id.
+  $cliName note resolve <note>
+      Resolves the note <note>, as decisions/n3, with no change, as far as
+      you had its words.
   $cliName state set now <<'MD'
       Sets your chat's headline, the first line you pipe in.
   $cliName state set <id> [--title <title>] [--who <name>…] <<'MD'
@@ -226,7 +255,15 @@ Future<int> ruddr(
         stdout.writeln(stopped ? 'stopped $name' : '$name had ended');
       case _Worktree(:final branch):
         stdout.writeln(await client.team.addWorktree(token, branch));
-      case _Open(:final topic, :final kind, :final waits, :final goesOnWith):
+      case _Open(
+        :final topic,
+        :final kind,
+        :final waits,
+        :final goesOnWith,
+        :final at,
+        :final on,
+        :final from,
+      ):
         stdout.writeln(
           await client.decisions.open(
             token,
@@ -235,6 +272,9 @@ Future<int> ruddr(
             waits,
             goesOnWith,
             await _piped(input),
+            pageAt: at,
+            pageOn: on,
+            fromNote: from,
           ),
         );
       case _Show(:final id, :final version):
@@ -259,7 +299,7 @@ Future<int> ruddr(
         stdout.writeln(await client.decisions.settle(token, id, options));
       case _Link(:final id, :final commits):
         stdout.writeln(await client.decisions.link(token, id, commits));
-      case _WatchNotes():
+      case _WatchNotes() || _WaitNotes():
         var given = '';
         while (given.isEmpty) {
           given = await client.decisions.nextNotes(token);
@@ -269,6 +309,18 @@ Future<int> ruddr(
         stdout.writeln(
           await client.decisions.reply(token, id, note, await _piped(input)),
         );
+      case _OpenPage(:final file, :final topic):
+        stdout.writeln(
+          await client.pages.open(token, File(file).absolute.path, topic),
+        );
+      case _Publish(:final topic, :final answers):
+        stdout.writeln(await client.pages.publish(token, topic, answers));
+      case _ReplyNote(:final note):
+        stdout.writeln(
+          await client.pages.reply(token, note, await _piped(input)),
+        );
+      case _ResolveNote(:final note):
+        stdout.writeln(await client.pages.resolve(token, note));
       case _SetState(:final block, :final title, :final who):
         stdout.writeln(
           await client.state.setBlock(
@@ -348,6 +400,14 @@ sealed class _Call {
       _Link(id, commits),
     ['decision', 'watch'] => const _WatchNotes(),
     ['decision', 'reply', final id, final note] => _Reply(id, note),
+    ['page', 'open', ...final flags] => _OpenPage.parse(flags),
+    ['page', 'publish', final topic] => _Publish(topic, const []),
+    ['page', 'publish', final topic, '--answers', ...final notes]
+        when notes.isNotEmpty =>
+      _Publish(topic, notes),
+    ['note', 'wait'] => const _WaitNotes(),
+    ['note', 'reply', final note] => _ReplyNote(note),
+    ['note', 'resolve', final note] => _ResolveNote(note),
     ['state', 'set', final block, ...final flags] => _SetState.parse(
       block,
       flags,
@@ -455,12 +515,26 @@ final class _Worktree extends _Call {
 }
 
 final class _Open extends _Call {
-  const _Open(this.topic, this.kind, {required this.waits, this.goesOnWith});
+  const _Open(
+    this.topic,
+    this.kind, {
+    required this.waits,
+    this.goesOnWith,
+    this.at,
+    this.on,
+    this.from,
+  });
 
   final String topic;
   final DecisionKind kind;
   final bool waits;
   final String? goesOnWith;
+
+  /// A page's question: its state (`--at`), its element (`--on`) and the
+  /// page's note its thread starts with (`--from`).
+  final String? at;
+  final String? on;
+  final String? from;
 
   /// The call of [flags], or null for a flag that's unknown, given twice
   /// or missing its value, no --topic, or both --several and --check. The
@@ -468,6 +542,9 @@ final class _Open extends _Call {
   static _Open? parse(List<String> flags) {
     String? topic;
     String? goesOnWith;
+    String? at;
+    String? on;
+    String? from;
     final switches = <String>{};
     for (var i = 0; i < flags.length; i++) {
       switch (flags[i]) {
@@ -475,6 +552,12 @@ final class _Open extends _Call {
           topic = flags[++i];
         case '--goes-on-with' when goesOnWith == null && i + 1 < flags.length:
           goesOnWith = flags[++i];
+        case '--at' when at == null && i + 1 < flags.length:
+          at = flags[++i];
+        case '--on' when on == null && i + 1 < flags.length:
+          on = flags[++i];
+        case '--from' when from == null && i + 1 < flags.length:
+          from = flags[++i];
         case '--waits' || '--several' || '--check':
           if (!switches.add(flags[i])) return null;
         default:
@@ -497,6 +580,9 @@ final class _Open extends _Call {
       kind,
       waits: switches.contains('--waits'),
       goesOnWith: goesOnWith,
+      at: at,
+      on: on,
+      from: from,
     );
   }
 }
@@ -567,6 +653,55 @@ final class _Reply extends _Call {
   const _Reply(this.id, this.note);
 
   final String id;
+  final String note;
+}
+
+final class _OpenPage extends _Call {
+  const _OpenPage(this.file, this.topic);
+
+  final String file;
+  final String topic;
+
+  /// The call of [flags], the file and `--topic <topic>` in either order,
+  /// or null for another flag, a second file, or no topic.
+  static _OpenPage? parse(List<String> flags) {
+    String? file;
+    String? topic;
+    for (var i = 0; i < flags.length; i++) {
+      switch (flags[i]) {
+        case '--topic' when topic == null && i + 1 < flags.length:
+          topic = flags[++i];
+        case final arg when file == null && !arg.startsWith('--'):
+          file = arg;
+        default:
+          return null;
+      }
+    }
+    if (file == null || topic == null) return null;
+    return _OpenPage(file, topic);
+  }
+}
+
+final class _Publish extends _Call {
+  const _Publish(this.topic, this.answers);
+
+  final String topic;
+  final List<String> answers;
+}
+
+final class _WaitNotes extends _Call {
+  const _WaitNotes();
+}
+
+final class _ReplyNote extends _Call {
+  const _ReplyNote(this.note);
+
+  final String note;
+}
+
+final class _ResolveNote extends _Call {
+  const _ResolveNote(this.note);
+
   final String note;
 }
 

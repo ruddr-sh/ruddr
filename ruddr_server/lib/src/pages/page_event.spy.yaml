@@ -1,0 +1,9 @@
+### The pages' stream's one envelope (SPEC §12.1; pages.watch): a snapshot
+### of the pointer rows first, then each change.
+class: PageEvent
+fields:
+  kind: PageEventKind
+  ### snapshot: every page's row, in the order they were opened.
+  pages: List<Page>?
+  ### changed: the row as it is now, a new one included.
+  page: Page?

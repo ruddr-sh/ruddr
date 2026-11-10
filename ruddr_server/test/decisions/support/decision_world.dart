@@ -215,6 +215,50 @@ final class DecisionWorld {
     where: (t) => t.projectId.equals(projectOf(caller)),
     orderBy: (t) => t.id,
   );
+
+  /// The pages now (S52), which go with the decisions.
+  PageService get pages => decisions.pages;
+
+  /// [caller]'s project's page rows, in the order they were opened.
+  Future<List<Page>> pageRowsOf(Teammate caller) => Page.db.find(
+    _sessionBuilder.build(),
+    where: (t) => t.projectId.equals(projectOf(caller)),
+    orderBy: (t) => t.id,
+  );
+
+  /// The folder of [caller]'s project's page on [topic].
+  String pageFolderOf(Teammate caller, String topic) =>
+      '$directory/pages/${projectOf(caller)}/$topic';
+
+  /// The lines of the thread of [caller]'s project's page on [topic], each
+  /// decoded.
+  List<Map<String, Object?>> pageThreadOf(Teammate caller, String topic) {
+    final file = File('${pageFolderOf(caller, topic)}/thread.jsonl');
+    if (!file.existsSync()) return [];
+    return [
+      for (final line in file.readAsLinesSync())
+        jsonDecode(line) as Map<String, Object?>,
+    ];
+  }
+
+  /// What the app gets of page [pageId], at [version] when given, as it
+  /// comes: the stream's snapshot first, waited for, then each change.
+  /// Followed until the test ends.
+  Future<List<PageViewEvent>> pageViewing(int pageId, {int? version}) async {
+    final events = <PageViewEvent>[];
+    final subscription = pages.get(pageId, version: version).listen(events.add);
+    addTearDown(subscription.cancel);
+    await until(() => events.isNotEmpty);
+    return events;
+  }
+}
+
+/// Writes [text] at [path], from the root of [repository], its folders
+/// made as needed.
+Future<void> writeIn(String repository, String path, String text) async {
+  final file = File('$repository/$path');
+  await file.parent.create(recursive: true);
+  await file.writeAsString(text);
 }
 
 /// Writes a PNG, its signature then [body], at [name] in a scratch folder

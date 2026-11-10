@@ -1,0 +1,285 @@
+import 'dart:convert';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../decisions/support/decision_world.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../team/support/team_support.dart';
+
+/// `ruddr page publish` and `ruddr note resolve` (decisions.md, The agent
+/// resolves a note with the version that answers it; S52): a round ends
+/// with one version, from the file as it is then, and the notes it
+/// answers closed, as far as their words had reached the agent; writing
+/// in a closed note opens it again.
+void main() {
+  withServerpod('A page\'s round', (sessionBuilder, _) {
+    /// [caller]'s page on "design", its file design/index.html "v1", with
+    /// your note n1 "Too hard?" on #rules; returns the page's row's id.
+    Future<int> openWithNote(
+      DecisionWorld world,
+      String repository,
+      Teammate caller,
+    ) async {
+      await writeIn(repository, 'design/index.html', 'v1');
+      await world.pages.open(
+        caller.token,
+        file: '$repository/design/index.html',
+        topic: 'design',
+      );
+      final pageId = (await world.pageRowsOf(caller)).single.id!;
+      await world.pages.note(
+        pageId,
+        version: 1,
+        path: '#rules',
+        element: 'Rules',
+        text: 'Too hard?',
+      );
+      return pageId;
+    }
+
+    /// The text of [path] in version [version] of page [pageId].
+    Future<String> fileIn(
+      DecisionWorld world,
+      int pageId,
+      int version,
+      String path,
+    ) async => utf8.decode(
+      (await world.pages.file(pageId, version, path)).buffer.asUint8List(),
+    );
+
+    group(
+      'Given the page on "design" with your note n1 its agent was given, the question p1 opened on it since, and your later write n2 in n1\'s thread it wasn\'t,',
+      () {
+        late DecisionWorld world;
+        late String repository;
+        late Teammate coordinator;
+        late int pageId;
+        late List<PageViewEvent> events;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            hold: Duration.zero,
+          );
+          repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          pageId = await openWithNote(world, repository, coordinator);
+          await world.decisions.nextNotes(coordinator.token);
+          await world.decisions.open(
+            coordinator.token,
+            topic: 'design',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown:
+                '# Where does Try it open?\n## A. An overlay\n## B. The App tab',
+            pageOn: '#rules',
+          );
+          await world.pages.write(pageId, 'n1', 'And the App tab?');
+          events = await world.pageViewing(pageId);
+        });
+
+        group(
+          'when its file changes to "v2" and its agent publishes, answering n1,',
+          () {
+            late String line;
+            late String first;
+            late String second;
+            late PageEntry entry;
+
+            setUpAll(() async {
+              await writeIn(repository, 'design/index.html', 'v2');
+              line = await world.pages.publish(
+                coordinator.token,
+                topic: 'design',
+                answers: ['n1'],
+              );
+              first = await fileIn(world, pageId, 1, 'design/index.html');
+              second = await fileIn(world, pageId, 2, 'design/index.html');
+              entry = events
+                  .where((event) => event.kind == PageViewEventKind.entry)
+                  .last
+                  .entry!;
+            });
+
+            test(
+              'then it prints v2, with n1 still open by words its agent hasn\'t had, and p1 opened.',
+              () {
+                expect(
+                  line,
+                  'design · v2 · still open, with words you haven\'t had: n1 '
+                  '· opened p1',
+                );
+              },
+            );
+
+            test('then v2 is the file as it is now, and v1 as it was.', () {
+              expect((first, second), ('v1', 'v2'));
+            });
+
+            test('then the app\'s stream gets v2.', () {
+              expect(
+                [
+                  for (final event in events)
+                    if (event.kind == PageViewEventKind.version)
+                      event.version!.version,
+                ],
+                [2],
+              );
+            });
+
+            test(
+              'then its thread\'s entry names v2, the note it answers, what its agent had been given, and p1.',
+              () {
+                expect(
+                  [
+                    entry.kind,
+                    entry.version,
+                    entry.answers,
+                    entry.upTo,
+                    entry.questions,
+                  ],
+                  [
+                    PageEntryKind.version,
+                    2,
+                    ['n1'],
+                    1,
+                    ['p1'],
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the page on "design" with your note n1 and your write n2 in its thread, both given to its agent,',
+      () {
+        late DecisionWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            hold: Duration.zero,
+          );
+          final repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          final pageId = await openWithNote(world, repository, coordinator);
+          await world.pages.write(pageId, 'n1', 'And the App tab?');
+          await world.decisions.nextNotes(coordinator.token);
+        });
+
+        test(
+          'when its agent publishes, answering design/n2, '
+          'then it prints v2 with n1, n2\'s note, resolved.',
+          () async {
+            expect(
+              await world.pages.publish(
+                coordinator.token,
+                topic: 'design',
+                answers: ['design/n2'],
+              ),
+              'design · v2 · resolved n1',
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the page on "design" with your note n1 resolved, and a later write n2 in its thread,',
+      () {
+        late DecisionWorld world;
+        late Teammate coordinator;
+
+        setUp(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            hold: Duration.zero,
+          );
+          final repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          final pageId = await openWithNote(world, repository, coordinator);
+          await world.decisions.nextNotes(coordinator.token);
+          await world.pages.resolve(coordinator.token, 'design/n1');
+          await world.pages.write(pageId, 'n1', 'Not yet');
+        });
+
+        test(
+          'when its agent resolves n1 before it watched again, '
+          'then it says n1 is still open, with words it hasn\'t had.',
+          () async {
+            expect(
+              await world.pages.resolve(coordinator.token, 'design/n1'),
+              'design/n1 · still open, with words you haven\'t had',
+            );
+          },
+        );
+
+        test(
+          'when its agent watches and resolves n1, '
+          'then it says n1 is resolved.',
+          () async {
+            await world.decisions.nextNotes(coordinator.token);
+
+            expect(
+              await world.pages.resolve(coordinator.token, 'design/n1'),
+              'design/n1 · resolved',
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the page on "design" open by its coordinator, and a second coordinator in its project,',
+      () {
+        late DecisionWorld world;
+        late Teammate coordinator;
+        late Teammate second;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          final repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          await openWithNote(world, repository, coordinator);
+          second = await world.coordinatorBeside(coordinator);
+        });
+
+        test(
+          'when the second publishes "design", '
+          'then it is refused, as another chat\'s page.',
+          () async {
+            final refusal = await world.pages
+                .publish(second.token, topic: 'design')
+                .then<Object?>((_) => null, onError: (Object error) => error);
+
+            expect(
+              (refusal as AgentException?)?.message,
+              'design\'s page is another chat\'s: `ruddr page open` it to '
+              'take it',
+            );
+          },
+        );
+
+        test(
+          'when its coordinator publishes, answering n9, '
+          'then it is refused, as no note of the page\'s.',
+          () async {
+            final refusal = await world.pages
+                .publish(coordinator.token, topic: 'design', answers: ['n9'])
+                .then<Object?>((_) => null, onError: (Object error) => error);
+
+            expect(
+              (refusal as AgentException?)?.message,
+              'design has no note n9',
+            );
+          },
+        );
+      },
+    );
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}

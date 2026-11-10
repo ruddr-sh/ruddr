@@ -12,6 +12,8 @@ import '../transcripts/adapter.dart' show typedNote;
 import 'code_lines.dart';
 import 'decision_markdown.dart';
 
+part 'pages.dart';
+
 /// The decisions (SPEC §25; decisions.md): the agent opens one through the
 /// agents' CLI and reads it back, and the app follows them and reads their
 /// versions.
@@ -125,6 +127,13 @@ final class DecisionService {
   /// The chats whose notes go into their agent typed, until hc answers.
   final _typing = <int>{};
 
+  /// Each chat as its notes' typing ends, hc's answer kept.
+  final _typingEnded = StreamController<int>.broadcast(sync: true);
+
+  /// The pages (S52), whose writes go with the decisions', and whose notes
+  /// reach the agents with them.
+  late final pages = PageService._(this);
+
   /// The latest of your notes and answers in each decision's thread, by its
   /// row's id: as 3 for n3.
   final _lastNoted = <int, int>{};
@@ -174,8 +183,12 @@ final class DecisionService {
   /// with one still waiting for that.
   Future<void> start() async {
     try {
-      final rows = await withSession(
-        (session) => Decision.db.find(session, orderBy: (t) => t.id),
+      // One read for the decisions and their pages.
+      final (rows, pageRows) = await withSession(
+        (session) async => (
+          await Decision.db.find(session, orderBy: (t) => t.id),
+          await Page.db.find(session, orderBy: (t) => t.id),
+        ),
       );
       _rows.clear();
       for (final row in rows) {
@@ -185,6 +198,7 @@ final class DecisionService {
         await _followMain(row);
         _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
       }
+      await pages._start(pageRows);
       await _followMains();
       // What a paused agent was owed goes in once it's ready.
       _ready = agents?.readyChats.listen((chatId) {
@@ -217,7 +231,9 @@ final class DecisionService {
     await _changes.close();
     await _views.close();
     await _noted.close();
+    await pages._close();
     await _chatLines.close();
+    await _typingEnded.close();
     await _watchCalled.close();
   }
 
@@ -231,11 +247,20 @@ final class DecisionService {
   /// Returns the CLI's line, as `shell/p8 · waiting · v1`, or
   /// `round2/c1 · not blocking` for a check.
   ///
+  /// A page's question (decisions.md, A page in the app) is pinned to the
+  /// page of its topic, which the caller's chat holds: to the state its
+  /// address names, [pageAt], and the element [pageOn] selects, each kept
+  /// as given; with [fromNote], one of the page's notes, as `n3`, its
+  /// thread starts with that note, copied in as its first, already given
+  /// to its agent.
+  ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a chat of no project, a topic that isn't
   /// lowercase letters, digits and `-`, [waits] and [goesOnWith] together,
   /// neither for a decision, [goesOnWith] for a check or naming none of its
-  /// options, or Markdown decisionBlocks refuses.
+  /// options, Markdown decisionBlocks refuses, or a pin on a page another
+  /// chat holds; `notFound` for a pin with no page on the topic, or a
+  /// [fromNote] that is no note on it.
   Future<String> open(
     String token, {
     required String topic,
@@ -243,6 +268,9 @@ final class DecisionService {
     required bool waits,
     String? goesOnWith,
     required String markdown,
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
   }) async {
     final caller = await _callerOf(token);
     if (!_topic.hasMatch(topic)) {
@@ -272,8 +300,23 @@ final class DecisionService {
       for (final block in blocks.skip(1))
         ...await codeLinesOf(block, caller.folder),
     ];
-    final row = await _write(
-      () => _open(
+    final at = _pinOf(pageAt);
+    final on = _pinOf(pageOn);
+    final from = _pinOf(fromNote);
+    final row = await _write(() async {
+      Map<String, Object?>? copied;
+      if (at != null || on != null || from != null) {
+        await _read.future;
+        final page = pages._heldBy(caller, topic);
+        if (from != null) {
+          final id = PageService._bareId(topic, from);
+          copied = (await pages._threadOf(page))
+              .where((entry) => entry['kind'] == 'note' && entry['id'] == id)
+              .firstOrNull;
+          if (copied == null) throw _notFound('$topic has no note $from');
+        }
+      }
+      return _open(
         Decision(
           projectId: caller.projectId,
           topic: topic,
@@ -285,11 +328,15 @@ final class DecisionService {
           goesOnWith: goesOnWith,
           folder: '',
           openedAt: _now().toUtc(),
+          pageAt: at,
+          pageOn: on,
+          fromNote: copied?['id'] as String?,
         ),
         markdown,
         code,
-      ),
-    );
+        copied: copied,
+      );
+    });
     final line = '${_idOf(row)} · ${_openedState(row)}';
     return kind == DecisionKind.check ? line : '$line · v${row.latestVersion}';
   }
@@ -303,13 +350,15 @@ final class DecisionService {
   }
 
   /// Writes [draft]'s folder with [markdown] as its v1.md, its code
-  /// references' [lines] before it, under the topic's next code, then its
-  /// row, and tells the watchers.
+  /// references' [lines] before it, and the page's note [copied] as its
+  /// thread's first note, already given, under the topic's next code; then
+  /// its row, and tells the watchers.
   Future<Decision> _open(
     Decision draft,
     String markdown,
-    List<DecisionCode> lines,
-  ) async {
+    List<DecisionCode> lines, {
+    Map<String, Object?>? copied,
+  }) async {
     await _read.future;
     final prefix = draft.kind == DecisionKind.check ? 'c' : 'p';
     final topicFolder = 'decisions/${draft.projectId}/${draft.topic}';
@@ -318,13 +367,31 @@ final class DecisionService {
     await Directory('$directory/$folder').create(recursive: true);
     await _writeCode('$directory/$folder', 1, lines);
     await _writeOnce('$directory/$folder/v1.md', markdown);
+    if (copied != null) {
+      final note = {
+        'kind': 'note',
+        'at': copied['at'],
+        'id': 'n1',
+        'pin': 'q',
+        'version': 1,
+        'text': copied['text'],
+      };
+      await _writeOnce(
+        '$directory/$folder/thread.jsonl',
+        '${jsonEncode(note)}\n',
+      );
+    }
     final inserted = await withSession(
       (session) => Decision.db.insertRow(
         session,
-        draft.copyWith(code: code, folder: folder),
+        draft.copyWith(
+          code: code,
+          folder: folder,
+          watchedUpTo: copied == null ? 0 : 1,
+        ),
       ),
     );
-    _lastNoted[inserted.id!] = 0;
+    _lastNoted[inserted.id!] = copied == null ? 0 : 1;
     final row = await _told(inserted);
     if (_cardOf(row) case final card?) _tellChat(row, card);
     return row;
@@ -787,9 +854,10 @@ final class DecisionService {
       }
       await _write(() async {
         try {
-          if (taken) await _given(owed.upTo);
+          if (taken) await _given(owed.upTo, owed.pagesUpTo);
         } finally {
           _typing.remove(chatId);
+          if (!_typingEnded.isClosed) _typingEnded.add(chatId);
         }
       });
       // A watch that came meanwhile gives what is still owed.
@@ -811,13 +879,32 @@ final class DecisionService {
 
   /// Whether chat [chatId]'s agent is owed one of your notes or answers on
   /// its decisions: one no watch had, and none typed in.
-  bool _owes(int chatId) => _rows.values.any(
-    (row) =>
-        row.chatId == chatId && (_lastNoted[row.id] ?? 0) > row.watchedUpTo,
-  );
+  bool _owes(int chatId) =>
+      _rows.values.any(
+        (row) =>
+            row.chatId == chatId && (_lastNoted[row.id] ?? 0) > row.watchedUpTo,
+      ) ||
+      pages._owes(chatId);
 
-  /// The lines chat [chatId] takes from its own decisions, those its agent
-  /// opened (decisions.md, Thread and patch): each one's card, at its open
+  /// One of your notes on chat [chatId]'s decisions or pages came: its
+  /// watch gives it, else it's typed in.
+  void _noteCame(int chatId) {
+    if (!_noted.isClosed) _noted.add(chatId);
+    // With no watch waiting for it, typed in.
+    unawaited(_typeOwed(chatId));
+  }
+
+  /// Done once no notes go into chat [chatId]'s agent typed, hc's answer
+  /// kept.
+  Future<void> _typedInto(int chatId) async {
+    while (_typing.contains(chatId)) {
+      await _typingEnded.stream.firstWhere((ended) => ended == chatId);
+    }
+  }
+
+  /// The lines chat [chatId] takes from its own decisions and the pages it
+  /// holds. Its decisions', those its agent opened (decisions.md, Thread
+  /// and patch): each one's card, at its open
   /// time, then a line for each of your notes and answers and each of its
   /// patches, at its time, never a copy of the talk; none for the settle,
   /// a link or a reply. The decisions in the order they were opened, each
@@ -832,7 +919,7 @@ final class DecisionService {
         if (_lineOf(row, _entryOf(entry)) case final line?) lines.add(line);
       }
     }
-    return lines;
+    return [...lines, ...await pages._chatLinesOf(chatId)];
   }
 
   /// Each chat's cards and lines ([chatLinesOf]), as each comes: a card as
@@ -1288,17 +1375,18 @@ final class DecisionService {
   /// latest it gave.
   Future<String> _giveNotes(int chatId) async {
     final owed = await _owedTo(chatId);
-    await _given(owed.upTo);
+    await _given(owed.upTo, owed.pagesUpTo);
     return owed.lines.join('\n');
   }
 
-  /// Your notes and answers on chat [chatId]'s decisions that no watch had,
-  /// and none typed in: their lines, as [nextNotes] prints them, oldest
-  /// first, and by decision, the latest of them.
-  Future<({List<String> lines, Map<int, int> upTo})> _owedTo(
-    int chatId,
-  ) async {
-    final owed = <({DateTime at, String line})>[];
+  /// Your notes and answers on chat [chatId]'s decisions, and your notes
+  /// and writes on the pages it holds, that no watch had, and none typed
+  /// in: their lines, as [nextNotes] prints them, oldest first, and by
+  /// decision and by page, the latest of them.
+  Future<({List<String> lines, Map<int, int> upTo, Map<int, int> pagesUpTo})>
+  _owedTo(int chatId) async {
+    final onPages = await pages._owedTo(chatId);
+    final owed = <({DateTime at, String line})>[...onPages.lines];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (row.chatId != chatId) continue;
@@ -1323,18 +1411,21 @@ final class DecisionService {
     return (
       lines: [for (final (_, note) in ordered) note.line],
       upTo: upTo,
+      pagesUpTo: onPages.upTo,
     );
   }
 
   /// Keeps in each row [upTo] names the latest of your notes and answers
-  /// its agent had, by its id.
-  Future<void> _given(Map<int, int> upTo) async {
+  /// its agent had, by its id, and in each page's row [pagesUpTo] names,
+  /// the latest of your notes and writes.
+  Future<void> _given(Map<int, int> upTo, Map<int, int> pagesUpTo) async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
       final row = _rows[id]!;
       if (last > row.watchedUpTo) {
         await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
       }
     }
+    await pages._given(pagesUpTo);
   }
 
   /// The number of the latest of your notes and answers in [thread]; 0
@@ -1570,7 +1661,8 @@ final class DecisionService {
       DecisionEntryKind.patch => 'v${entry.version}',
       _ => null,
     };
-    if (key == null) return null;
+    // A page's note it started from has its own line, the page's.
+    if (key == null || (row.fromNote != null && entry.id == 'n1')) return null;
     return ChatItem(
       id: 'decision:${row.id}:$key',
       kind: ChatItemKind.decisionLine,
@@ -1888,6 +1980,17 @@ final class DecisionService {
       path.substring(path.lastIndexOf('/') + 1);
 
   static String _idOf(Decision row) => '${row.topic}/${row.code}';
+
+  /// Whether [row] is a page's question: pinned to its topic's page.
+  static bool isOnPage(Decision row) =>
+      row.pageAt != null || row.pageOn != null || row.fromNote != null;
+
+  /// A page's pin as `--at`, `--on` or `--from` gave it, its ends trimmed;
+  /// null for none or a blank one.
+  static String? _pinOf(String? pin) => switch (pin?.trim()) {
+    final value? when value.isNotEmpty => value,
+    _ => null,
+  };
 
   /// [row]'s state, as `open` prints it.
   static String _openedState(Decision row) => switch (row.state) {

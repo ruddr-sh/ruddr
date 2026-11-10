@@ -559,6 +559,9 @@ ThreadItem? itemOf(wire.ChatItem item) {
         ),
       _ => null,
     },
+    // A page's card and its lines (S52) read as kinds the app doesn't
+    // know, until A43 draws them.
+    wire.ChatItemKind.pageCard || wire.ChatItemKind.pageLine => null,
     // The agent's changes to its chat's state, each one line in place of
     // its call of the agents' CLI (quiet.md).
     wire.ChatItemKind.stateUpdated ||

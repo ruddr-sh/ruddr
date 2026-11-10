@@ -15,6 +15,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/approval_request.dart' as _icl7p5qt;
 import '../approvals/approval_end.dart' as _igfy4vhk;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
+import '../pages/page_entry.dart' as _i4e4nqib;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
 
@@ -47,6 +48,8 @@ abstract class ChatItem
     this.decisionId,
     this.entry,
     this.stateBlock,
+    this.pageId,
+    this.pageEntry,
     this.approval,
     this.approvalEnd,
     this.wentAt,
@@ -79,6 +82,8 @@ abstract class ChatItem
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry,
     String? stateBlock,
+    int? pageId,
+    _i4e4nqib.PageEntry? pageEntry,
     _icl7p5qt.ApprovalRequest? approval,
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
@@ -124,6 +129,12 @@ abstract class ChatItem
               jsonSerialization['entry'],
             ),
       stateBlock: jsonSerialization['stateBlock'] as String?,
+      pageId: jsonSerialization['pageId'] as int?,
+      pageEntry: jsonSerialization['pageEntry'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i4e4nqib.PageEntry>(
+              jsonSerialization['pageEntry'],
+            ),
       approval: jsonSerialization['approval'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<_icl7p5qt.ApprovalRequest>(
@@ -229,6 +240,14 @@ abstract class ChatItem
   /// [ChatItemKind.stateDropped]): its block's id, as `s24` or `now`.
   String? stateBlock;
 
+  /// A page's card or line ([ChatItemKind.pageCard],
+  /// [ChatItemKind.pageLine]): the page, by its row's id.
+  int? pageId;
+
+  /// A page's line: the entry of its thread it stands for, your note, your
+  /// write or a version.
+  _i4e4nqib.PageEntry? pageEntry;
+
   /// An Allow? that went ([ChatItemKind.approval], S31): the request as
   /// its card showed it, what became of it, and when it went.
   _icl7p5qt.ApprovalRequest? approval;
@@ -268,6 +287,8 @@ abstract class ChatItem
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
     String? stateBlock,
+    int? pageId,
+    _i4e4nqib.PageEntry? pageEntry = const _UndefinedChatItem$pageEntry(),
     _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatItem$approval(),
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt = const _is.$UndefinedDateTime(),
@@ -302,6 +323,8 @@ abstract class ChatItem
       if (decisionId != null) 'decisionId': decisionId,
       if (entry != null) 'entry': entry?.toJson(),
       if (stateBlock != null) 'stateBlock': stateBlock,
+      if (pageId != null) 'pageId': pageId,
+      if (pageEntry != null) 'pageEntry': pageEntry?.toJson(),
       if (approval != null) 'approval': approval?.toJson(),
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
@@ -338,6 +361,8 @@ abstract class ChatItem
       if (decisionId != null) 'decisionId': decisionId,
       if (entry != null) 'entry': entry?.toJsonForProtocol(),
       if (stateBlock != null) 'stateBlock': stateBlock,
+      if (pageId != null) 'pageId': pageId,
+      if (pageEntry != null) 'pageEntry': pageEntry?.toJsonForProtocol(),
       if (approval != null) 'approval': approval?.toJsonForProtocol(),
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
@@ -356,6 +381,11 @@ class _Undefined {}
 class _UndefinedChatItem$entry extends _is.UndefinedSentinel
     implements _i4s7w8oo.DecisionEntry {
   const _UndefinedChatItem$entry();
+}
+
+class _UndefinedChatItem$pageEntry extends _is.UndefinedSentinel
+    implements _i4e4nqib.PageEntry {
+  const _UndefinedChatItem$pageEntry();
 }
 
 class _UndefinedChatItem$approval extends _is.UndefinedSentinel
@@ -390,6 +420,8 @@ class _ChatItemImpl extends ChatItem {
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry,
     String? stateBlock,
+    int? pageId,
+    _i4e4nqib.PageEntry? pageEntry,
     _icl7p5qt.ApprovalRequest? approval,
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
@@ -420,6 +452,8 @@ class _ChatItemImpl extends ChatItem {
          decisionId: decisionId,
          entry: entry,
          stateBlock: stateBlock,
+         pageId: pageId,
+         pageEntry: pageEntry,
          approval: approval,
          approvalEnd: approvalEnd,
          wentAt: wentAt,
@@ -456,6 +490,8 @@ class _ChatItemImpl extends ChatItem {
     Object? decisionId = _Undefined,
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
     Object? stateBlock = _Undefined,
+    Object? pageId = _Undefined,
+    _i4e4nqib.PageEntry? pageEntry = const _UndefinedChatItem$pageEntry(),
     _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatItem$approval(),
     Object? approvalEnd = _Undefined,
     DateTime? wentAt = const _is.$UndefinedDateTime(),
@@ -491,6 +527,10 @@ class _ChatItemImpl extends ChatItem {
       decisionId: decisionId is int? ? decisionId : this.decisionId,
       entry: entry is _is.UndefinedSentinel ? this.entry?.copyWith() : entry,
       stateBlock: stateBlock is String? ? stateBlock : this.stateBlock,
+      pageId: pageId is int? ? pageId : this.pageId,
+      pageEntry: pageEntry is _is.UndefinedSentinel
+          ? this.pageEntry?.copyWith()
+          : pageEntry,
       approval: approval is _is.UndefinedSentinel
           ? this.approval?.copyWith()
           : approval,

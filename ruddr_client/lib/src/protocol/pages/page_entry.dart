@@ -1,0 +1,268 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../pages/page_entry_kind.dart' as _isn2ijo8;
+
+/// One entry of a page's thread, `thread.jsonl` in its folder, in the
+/// order the server took them (decisions.md, A page in the app).
+abstract class PageEntry
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  PageEntry._({
+    this.id,
+    required this.kind,
+    required this.at,
+    this.note,
+    this.version,
+    this.path,
+    this.element,
+    this.address,
+    this.text,
+    this.answers,
+    this.questions,
+    this.missing,
+    this.upTo,
+  });
+
+  factory PageEntry({
+    String? id,
+    required _isn2ijo8.PageEntryKind kind,
+    required DateTime at,
+    String? note,
+    int? version,
+    String? path,
+    String? element,
+    String? address,
+    String? text,
+    List<String>? answers,
+    List<String>? questions,
+    List<String>? missing,
+    int? upTo,
+  }) = _PageEntryImpl;
+
+  factory PageEntry.fromJson(Map<String, dynamic> jsonSerialization) {
+    return PageEntry(
+      id: jsonSerialization['id'] as String?,
+      kind: _isn2ijo8.PageEntryKind.fromJson(
+        (jsonSerialization['kind'] as String),
+      ),
+      at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      note: jsonSerialization['note'] as String?,
+      version: jsonSerialization['version'] as int?,
+      path: jsonSerialization['path'] as String?,
+      element: jsonSerialization['element'] as String?,
+      address: jsonSerialization['address'] as String?,
+      text: jsonSerialization['text'] as String?,
+      answers: jsonSerialization['answers'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['answers'],
+            ),
+      questions: jsonSerialization['questions'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['questions'],
+            ),
+      missing: jsonSerialization['missing'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['missing'],
+            ),
+      upTo: jsonSerialization['upTo'] as int?,
+    );
+  }
+
+  /// A note's, a write's or a reply's id in its page, `n1`, `n2`… in the
+  /// order they came; null for a resolve and a version.
+  String? id;
+
+  _isn2ijo8.PageEntryKind kind;
+
+  /// When the server took it, in UTC.
+  DateTime at;
+
+  /// A write's, a reply's or a resolve's note: the id of the note whose
+  /// thread it is in.
+  String? note;
+
+  /// A note's version: the one you saw when you wrote it. A version's:
+  /// its number.
+  int? version;
+
+  /// A note's element, as the app's path finds it on the page.
+  String? path;
+
+  /// A note's element's text, as the page showed it.
+  String? element;
+
+  /// A note's page address with its state, as `#d-card`; null for none.
+  String? address;
+
+  /// Your words in a note or a write, or a reply's Markdown.
+  String? text;
+
+  /// A version's notes it answers, by id, each resolving its thread.
+  List<String>? answers;
+
+  /// A version's questions: the codes of the page's questions opened
+  /// since the version before it, in the order they were opened.
+  List<String>? questions;
+
+  /// A version's files the page names that weren't there to keep, as
+  /// paths from the repository's root.
+  List<String>? missing;
+
+  /// A resolve's or a version's: the latest of your notes and writes its
+  /// agent had been given then. It closes a note only up to that: words
+  /// that came after it leave the note open.
+  int? upTo;
+
+  /// Returns a shallow copy of this [PageEntry]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  PageEntry copyWith({
+    String? id,
+    _isn2ijo8.PageEntryKind? kind,
+    DateTime? at,
+    String? note,
+    int? version,
+    String? path,
+    String? element,
+    String? address,
+    String? text,
+    List<String>? answers = const _isc.$UndefinedList<String>(),
+    List<String>? questions = const _isc.$UndefinedList<String>(),
+    List<String>? missing = const _isc.$UndefinedList<String>(),
+    int? upTo,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'PageEntry',
+      if (id != null) 'id': id,
+      'kind': kind.toJson(),
+      'at': at.toJson(),
+      if (note != null) 'note': note,
+      if (version != null) 'version': version,
+      if (path != null) 'path': path,
+      if (element != null) 'element': element,
+      if (address != null) 'address': address,
+      if (text != null) 'text': text,
+      if (answers != null) 'answers': answers?.toJson(),
+      if (questions != null) 'questions': questions?.toJson(),
+      if (missing != null) 'missing': missing?.toJson(),
+      if (upTo != null) 'upTo': upTo,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'PageEntry',
+      if (id != null) 'id': id,
+      'kind': kind.toJson(),
+      'at': at.toJson(),
+      if (note != null) 'note': note,
+      if (version != null) 'version': version,
+      if (path != null) 'path': path,
+      if (element != null) 'element': element,
+      if (address != null) 'address': address,
+      if (text != null) 'text': text,
+      if (answers != null) 'answers': answers?.toJson(),
+      if (questions != null) 'questions': questions?.toJson(),
+      if (missing != null) 'missing': missing?.toJson(),
+      if (upTo != null) 'upTo': upTo,
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _PageEntryImpl extends PageEntry {
+  _PageEntryImpl({
+    String? id,
+    required _isn2ijo8.PageEntryKind kind,
+    required DateTime at,
+    String? note,
+    int? version,
+    String? path,
+    String? element,
+    String? address,
+    String? text,
+    List<String>? answers,
+    List<String>? questions,
+    List<String>? missing,
+    int? upTo,
+  }) : super._(
+         id: id,
+         kind: kind,
+         at: at,
+         note: note,
+         version: version,
+         path: path,
+         element: element,
+         address: address,
+         text: text,
+         answers: answers,
+         questions: questions,
+         missing: missing,
+         upTo: upTo,
+       );
+
+  /// Returns a shallow copy of this [PageEntry]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  PageEntry copyWith({
+    Object? id = _Undefined,
+    _isn2ijo8.PageEntryKind? kind,
+    DateTime? at,
+    Object? note = _Undefined,
+    Object? version = _Undefined,
+    Object? path = _Undefined,
+    Object? element = _Undefined,
+    Object? address = _Undefined,
+    Object? text = _Undefined,
+    List<String>? answers = const _isc.$UndefinedList<String>(),
+    List<String>? questions = const _isc.$UndefinedList<String>(),
+    List<String>? missing = const _isc.$UndefinedList<String>(),
+    Object? upTo = _Undefined,
+  }) {
+    return PageEntry(
+      id: id is String? ? id : this.id,
+      kind: kind ?? this.kind,
+      at: at ?? this.at,
+      note: note is String? ? note : this.note,
+      version: version is int? ? version : this.version,
+      path: path is String? ? path : this.path,
+      element: element is String? ? element : this.element,
+      address: address is String? ? address : this.address,
+      text: text is String? ? text : this.text,
+      answers: answers is _isc.UndefinedSentinel
+          ? this.answers?.map((e0) => e0).toList()
+          : answers,
+      questions: questions is _isc.UndefinedSentinel
+          ? this.questions?.map((e0) => e0).toList()
+          : questions,
+      missing: missing is _isc.UndefinedSentinel
+          ? this.missing?.map((e0) => e0).toList()
+          : missing,
+      upTo: upTo is int? ? upTo : this.upTo,
+    );
+  }
+}

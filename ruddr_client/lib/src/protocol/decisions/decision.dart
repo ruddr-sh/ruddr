@@ -38,6 +38,9 @@ abstract class Decision
     bool? replyUnseen,
     this.openedAt,
     int? seenVersion,
+    this.pageAt,
+    this.pageOn,
+    this.fromNote,
     this.question,
     this.recommended,
     this.goesOnTitle,
@@ -64,6 +67,9 @@ abstract class Decision
     bool? replyUnseen,
     DateTime? openedAt,
     int? seenVersion,
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
     String? question,
     List<_icqj2dl3.TitledOption>? recommended,
     String? goesOnTitle,
@@ -97,6 +103,9 @@ abstract class Decision
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['openedAt']),
       seenVersion: jsonSerialization['seenVersion'] as int?,
+      pageAt: jsonSerialization['pageAt'] as String?,
+      pageOn: jsonSerialization['pageOn'] as String?,
+      fromNote: jsonSerialization['fromNote'] as String?,
       question: jsonSerialization['question'] as String?,
       recommended: jsonSerialization['recommended'] == null
           ? null
@@ -172,6 +181,20 @@ abstract class Decision
   /// patch after it changed is marked as new (decisions.md, A37).
   int seenVersion;
 
+  /// A page's question (decisions.md, A page in the app): the state of its
+  /// topic's page it decides, as the page's address has it (`--at`),
+  /// such as `#d-card`; null for none.
+  String? pageAt;
+
+  /// A page's question: the element it decides, as a selector (`--on`);
+  /// null for none.
+  String? pageOn;
+
+  /// A page's question: the page's note its thread started with
+  /// (`--from`), as `n3`, copied in as its first note, already given to
+  /// its agent; null for none.
+  String? fromNote;
+
   /// Its question: its latest version's `#` line.
   String? question;
 
@@ -215,6 +238,9 @@ abstract class Decision
     bool? replyUnseen,
     DateTime? openedAt = const _isc.$UndefinedDateTime(),
     int? seenVersion,
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
     String? question,
     List<_icqj2dl3.TitledOption>? recommended =
         const _isc.$UndefinedList<_icqj2dl3.TitledOption>(),
@@ -243,6 +269,9 @@ abstract class Decision
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
       'seenVersion': seenVersion,
+      if (pageAt != null) 'pageAt': pageAt,
+      if (pageOn != null) 'pageOn': pageOn,
+      if (fromNote != null) 'fromNote': fromNote,
       if (question != null) 'question': question,
       if (recommended != null)
         'recommended': recommended?.toJson(valueToJson: (v) => v.toJson()),
@@ -273,6 +302,9 @@ abstract class Decision
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
       'seenVersion': seenVersion,
+      if (pageAt != null) 'pageAt': pageAt,
+      if (pageOn != null) 'pageOn': pageOn,
+      if (fromNote != null) 'fromNote': fromNote,
       if (question != null) 'question': question,
       if (recommended != null)
         'recommended': recommended?.toJson(
@@ -311,6 +343,9 @@ class _DecisionImpl extends Decision {
     bool? replyUnseen,
     DateTime? openedAt,
     int? seenVersion,
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
     String? question,
     List<_icqj2dl3.TitledOption>? recommended,
     String? goesOnTitle,
@@ -333,6 +368,9 @@ class _DecisionImpl extends Decision {
          replyUnseen: replyUnseen,
          openedAt: openedAt,
          seenVersion: seenVersion,
+         pageAt: pageAt,
+         pageOn: pageOn,
+         fromNote: fromNote,
          question: question,
          recommended: recommended,
          goesOnTitle: goesOnTitle,
@@ -361,6 +399,9 @@ class _DecisionImpl extends Decision {
     bool? replyUnseen,
     DateTime? openedAt = const _isc.$UndefinedDateTime(),
     int? seenVersion,
+    Object? pageAt = _Undefined,
+    Object? pageOn = _Undefined,
+    Object? fromNote = _Undefined,
     Object? question = _Undefined,
     List<_icqj2dl3.TitledOption>? recommended =
         const _isc.$UndefinedList<_icqj2dl3.TitledOption>(),
@@ -386,6 +427,9 @@ class _DecisionImpl extends Decision {
       replyUnseen: replyUnseen ?? this.replyUnseen,
       openedAt: openedAt is _isc.UndefinedSentinel ? this.openedAt : openedAt,
       seenVersion: seenVersion ?? this.seenVersion,
+      pageAt: pageAt is String? ? pageAt : this.pageAt,
+      pageOn: pageOn is String? ? pageOn : this.pageOn,
+      fromNote: fromNote is String? ? fromNote : this.fromNote,
       question: question is String? ? question : this.question,
       recommended: recommended is _isc.UndefinedSentinel
           ? this.recommended?.map((e0) => e0.copyWith()).toList()
