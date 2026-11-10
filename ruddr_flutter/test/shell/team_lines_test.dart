@@ -147,6 +147,40 @@ void main() {
     },
   );
 
+  testWidgets("Given Search's thread ending in its start of a second reviewer, "
+      'which the team names reviewer-2 as its role was taken, '
+      'when the chat opens, '
+      'then the line reads Started reviewer-2, its name in the team.', (
+    tester,
+  ) async {
+    final secondReviewer = TeamState.member(
+      id: 24,
+      name: 'reviewer-2',
+      title: 'Third opinion on both layouts',
+      of: ChatState.search,
+      kind: AgentKind.codex,
+      seed: 'aakp',
+    );
+    await openThread(
+      tester,
+      TeamState.search.id,
+      [
+        asked,
+        TeamCall(
+          id: 'start-second-reviewer',
+          at: DateTime(2026, 11, 6, 14, 14),
+          kind: TeamCallKind.started,
+          text: 'A third opinion on both layouts.',
+          toName: 'reviewer',
+          toChat: secondReviewer.id,
+        ),
+      ],
+      chats: [...TeamState.atRest, secondReviewer],
+    );
+
+    expect(queue.inThread('Started reviewer-2'), findsOneWidget);
+  });
+
   testWidgets("Given Search's thread ending in its start of the reviewer, "
       'when its line is tapped, '
       "then the reviewer's chat opens in place, with Back to Search.", (
@@ -337,6 +371,50 @@ void main() {
           kind: TeamCallKind.sent,
           text: 'B: recent searches sit under the thumb.',
           toName: 'coordinator',
+          toChat: TeamState.search.id,
+        ),
+      ], chats: TeamState.atRest);
+
+      expect(queue.inThread('To coordinator'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given Search's thread ending in its message to the reviewer's session, "
+    'which the server names herdr-k3, '
+    'when the chat opens, '
+    'then the line reads To reviewer, its name in the team.',
+    (tester) async {
+      await openThread(tester, TeamState.search.id, [
+        asked,
+        TeamCall(
+          id: 'to-reviewer-session',
+          at: DateTime(2026, 11, 6, 14, 14),
+          kind: TeamCallKind.sent,
+          text: 'Compare A and B for one-handed use.',
+          toName: 'herdr-k3',
+          toChat: TeamState.reviewer.id,
+        ),
+      ], chats: TeamState.atRest);
+
+      expect(queue.inThread('To reviewer'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given the reviewer's thread ending in its message to its coordinator's session, "
+    'which the server names herdr-k3, '
+    'when its chat opens, '
+    'then the line reads To coordinator.',
+    (tester) async {
+      await openThread(tester, TeamState.reviewer.id, [
+        asked,
+        TeamCall(
+          id: 'to-coordinator-session',
+          at: DateTime(2026, 11, 6, 14, 14),
+          kind: TeamCallKind.sent,
+          text: 'B: recent searches sit under the thumb.',
+          toName: 'herdr-k3',
           toChat: TeamState.search.id,
         ),
       ], chats: TeamState.atRest);
