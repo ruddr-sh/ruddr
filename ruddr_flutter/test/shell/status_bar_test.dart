@@ -47,15 +47,11 @@ void main() {
 
     testWidgets(
       'when the window opens, '
-      "then the status bar reads CPU's 48%, RAM's 55%, Disk's 87%, Remaining, Claude's 39% with 2d 18h and Fable's 71% after a dot, then Codex's 28% with 2d 16h.",
+      "then the status bar reads Claude's 39% with 2d 18h and Fable's 71% after a dot, Codex's 28% with 2d 16h, then CPU's 48%, RAM's 55% and Disk's 87%, with no Remaining.",
       (tester) async {
         await showDesktop(tester, backend);
 
         expect(barWords(tester), [
-          '48%',
-          '55%',
-          '87%',
-          'Remaining',
           '39%',
           '2d 18h',
           '·',
@@ -63,23 +59,26 @@ void main() {
           'Fable',
           '28%',
           '2d 16h',
+          '48%',
+          '55%',
+          '87%',
         ]);
       },
     );
 
     testWidgets(
       'when the window opens, '
-      "then CPU's, RAM's and Disk's icons, then Claude's and Codex's marks, stand in that order, each before its figure.",
+      "then Claude's and Codex's marks, then CPU's, RAM's and Disk's icons, stand in that order, each before its figure.",
       (tester) async {
         await showDesktop(tester, backend);
 
         final marks = [
           for (final (glyph, figure) in [
+            (Glyphs.claude, '39%'),
+            (Glyphs.codex, '28%'),
             (Glyphs.cpu, '48%'),
             (Glyphs.ram, '55%'),
             (Glyphs.disk, '87%'),
-            (Glyphs.claude, '39%'),
-            (Glyphs.codex, '28%'),
           ])
             (
               tester.getRect(onBar(findGlyph(glyph))).right,
@@ -92,6 +91,24 @@ void main() {
         expect([
           for (final (mark, figure) in marks) mark < figure,
         ], everyElement(isTrue));
+      },
+    );
+
+    testWidgets(
+      'when the window opens, '
+      "then the vendors sit on the bar's left half, and CPU, RAM and Disk on its right half.",
+      (tester) async {
+        await showDesktop(tester, backend);
+
+        final bar = tester.getRect(statusBar);
+        expect(
+          tester.getRect(onBar(find.text('2d 16h'))).right,
+          lessThan(bar.center.dx),
+        );
+        expect(
+          tester.getRect(onBar(findGlyph(Glyphs.cpu))).left,
+          greaterThan(bar.center.dx),
+        );
       },
     );
 
@@ -127,18 +144,19 @@ void main() {
       expect(find.text('RAM: 44 of 80 GB really in use'), findsOneWidget);
     });
 
-    testWidgets('when a new reading comes with CPU at 12%, '
-        'then the bar reads 12% where 48% was, with nothing moving.', (
-      tester,
-    ) async {
-      await showDesktop(tester, backend);
-      final was = tester.getRect(onBar(find.text('48%')));
+    testWidgets(
+      'when a new reading comes with CPU at 12% and the rest as it was, '
+      'then the bar reads 12% where 48% was, with nothing moving.',
+      (tester) async {
+        await showDesktop(tester, backend);
+        final was = tester.getRect(onBar(find.text('48%')));
 
-      await tellMachine(tester, backend, const Machine(cpu: 12));
+        await tellMachine(tester, backend, MachinePage.drawnWith(cpu: 12));
 
-      expect(tester.getRect(onBar(find.text('12%'))).left, was.left);
-      expect(tester.hasRunningAnimations, isFalse);
-    });
+        expect(tester.getRect(onBar(find.text('12%'))).left, was.left);
+        expect(tester.hasRunningAnimations, isFalse);
+      },
+    );
 
     testWidgets('when a minute passes, '
         "then Codex's reset reads 2d 15h.", (tester) async {
@@ -151,11 +169,34 @@ void main() {
 
     testWidgets(
       'when you click CPU, '
-      "then the Machine panel opens over the status bar's left end, above it and inside the window.",
+      "then the Machine panel opens over the status bar's right end, above it and inside the window.",
       (tester) async {
         await showDesktop(tester, backend);
 
         await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+        final bar = tester.getRect(statusBar);
+        final panel = tester.getRect(machinePanel);
+        expect(panel.bottom, lessThan(bar.top));
+        expect(panel.right, bar.right);
+        expect(
+          tester.getRect(inMachinePanel(find.text('Machine'))).left,
+          greaterThan(bar.center.dx),
+        );
+        expect(
+          tester.getRect(inMachinePanel(findGlyph(Glyphs.x))).right,
+          lessThan(bar.right),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click Codex, '
+      "then the Machine panel opens over the status bar's left end, above it and inside the window.",
+      (tester) async {
+        await showDesktop(tester, backend);
+
+        await openMachinePanel(tester, findGlyph(Glyphs.codex));
 
         final bar = tester.getRect(statusBar);
         final panel = tester.getRect(machinePanel);
@@ -172,13 +213,18 @@ void main() {
       },
     );
 
-    testWidgets('when you click Codex, '
-        'then the Machine panel opens.', (tester) async {
+    testWidgets('when you click CPU and then Claude, '
+        "then the Machine panel stands over the status bar's left end alone.", (
+      tester,
+    ) async {
       await showDesktop(tester, backend);
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
 
-      await openMachinePanel(tester, findGlyph(Glyphs.codex));
+      await openMachinePanel(tester, findGlyph(Glyphs.claude));
+      await tester.pump(motionLimit);
 
-      expect(inMachinePanel(find.text('Machine')), findsOneWidget);
+      expect(machinePanel, findsOneWidget);
+      expect(tester.getRect(machinePanel).left, tester.getRect(statusBar).left);
     });
 
     testWidgets(
@@ -351,7 +397,7 @@ void main() {
 
     testWidgets(
       'when you click CPU, '
-      'then the Machine panel grows from its bottom left corner over the bar within the motion limit.',
+      'then the Machine panel grows from its bottom right corner over the bar within the motion limit.',
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -368,6 +414,30 @@ void main() {
         final grown = tester.getRect(machinePanel);
 
         expect(growing.width, inExclusiveRange(0, grown.width));
+        expect(growing.bottomRight, offsetMoreOrLessEquals(grown.bottomRight));
+        expect(atLimit, grown);
+      },
+    );
+
+    testWidgets(
+      'when you click Claude, '
+      'then the Machine panel grows from its bottom left corner over the bar within the motion limit.',
+      (tester) async {
+        await showDesktop(tester, backend);
+
+        // A popover laid out from its control reads it again in each frame,
+        // which the tester counts as motion: its end is read past the
+        // limit.
+        await tester.tap(onBar(findGlyph(Glyphs.claude)));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final growing = tester.getRect(machinePanel);
+        await tester.pump(motionLimit - midMotion);
+        final atLimit = tester.getRect(machinePanel);
+        await tester.pump(motionLimit);
+        final grown = tester.getRect(machinePanel);
+
+        expect(growing.width, inExclusiveRange(0, grown.width));
         expect(growing.bottomLeft, offsetMoreOrLessEquals(grown.bottomLeft));
         expect(atLimit, grown);
       },
@@ -375,10 +445,30 @@ void main() {
 
     testWidgets(
       'when you click CPU and then ✕, '
-      'then the Machine panel folds back into its bottom left corner within the motion limit.',
+      'then the Machine panel folds back into its bottom right corner within the motion limit.',
       (tester) async {
         await showDesktop(tester, backend);
         await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+        final open = tester.getRect(machinePanel);
+
+        await tester.tap(inMachinePanel(findGlyph(Glyphs.x)));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final folding = tester.getRect(machinePanel);
+        await tester.pump(motionLimit);
+
+        expect(folding.width, inExclusiveRange(0, open.width));
+        expect(folding.bottomRight, offsetMoreOrLessEquals(open.bottomRight));
+        expect(machinePanel, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when you click Claude and then ✕, '
+      'then the Machine panel folds back into its bottom left corner within the motion limit.',
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openMachinePanel(tester, findGlyph(Glyphs.claude));
         final open = tester.getRect(machinePanel);
 
         await tester.tap(inMachinePanel(findGlyph(Glyphs.x)));
@@ -421,7 +511,7 @@ void main() {
     ) async {
       await showDesktop(tester, backend);
 
-      expect(barWords(tester), ['–', '–', '–', 'Remaining', '–', '–']);
+      expect(barWords(tester), ['–', '–', '–', '–', '–']);
     });
 
     testWidgets('when the window opens, '
@@ -525,7 +615,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(
-      tester.getRect(onBar(find.text('2d 16h'))).left,
+      tester.getRect(onBar(find.byType(MiniBar)).last).right,
       greaterThan(tester.getRect(statusBar).right),
     );
   });

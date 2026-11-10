@@ -100,6 +100,36 @@ void main() {
   );
 
   testWidgets(
+    "Given the Machine panel open from Claude's figure over Search's chat drawing in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester);
+      await openMachinePanel(tester, findGlyph(Glyphs.claude));
+
+      final size = await captureWindow(tester, 'machine-panel-left.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the Machine panel open from Claude's figure over Search's chat drawing in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showSearchWithMachine(tester);
+      await openMachinePanel(tester, findGlyph(Glyphs.claude));
+
+      final size = await captureWindow(tester, 'machine-panel-left.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
     "Given Home with the drawing's chats and the page's machine in the light theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",

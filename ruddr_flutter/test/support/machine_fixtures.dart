@@ -53,8 +53,11 @@ abstract final class MachinePage {
   /// Windows' own at 67% with WSL holding 22 GB and using 13, C: 87% full
   /// with 124 of 930 GB free, and the windows above, in the server's order:
   /// Claude's five hours, its week and Fable's, then Codex's week.
-  static final drawn = Machine(
-    cpu: 48,
+  static final drawn = drawnWith(cpu: 48);
+
+  /// The machine as drawn, with its CPU at [cpu]% instead.
+  static Machine drawnWith({required double cpu}) => Machine(
+    cpu: cpu,
     ramTotal: 80 * gb,
     ramUsed: 44 * gb,
     windowsRamUsed: gbOf(53.6),

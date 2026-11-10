@@ -21,14 +21,19 @@ import 'time.dart';
 /// (*Machine colours, in the panel only*); Windows' own figure stays plain.
 /// A figure the server doesn't have reads –, on an empty bar.
 ///
-/// It floats over the status bar's left end, 8 px in from the window's edge,
-/// [width] wide; in the phone's sheet it spans the screen, each figure's
-/// words under its bar, where the row has no room for them.
+/// It floats over the end of the status bar whose figure opened it, 8 px in
+/// from the window's edge there, [width] wide; in the phone's sheet it spans
+/// the screen, each figure's words under its bar, where the row has no room
+/// for them.
 class MachinePanel extends HookConsumerWidget {
-  const MachinePanel({super.key, required this.onClose});
+  const MachinePanel({super.key, required this.onClose, this.left = false});
 
   /// What its ✕ does: it closes the panel.
   final VoidCallback onClose;
+
+  /// Whether it floats over the bar's left end, as a vendor's figure opens
+  /// it, rather than its right, as the machine's do.
+  final bool left;
 
   /// Its width, as the page gives it. Its line goes around it, as the page's
   /// outline does.
@@ -121,7 +126,9 @@ class MachinePanel extends HookConsumerWidget {
     );
     if (sheet) return panel;
     return Padding(
-      padding: const EdgeInsets.only(left: inset),
+      padding: left
+          ? const EdgeInsets.only(left: inset)
+          : const EdgeInsets.only(right: inset),
       child: panel,
     );
   }

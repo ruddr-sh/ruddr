@@ -18,13 +18,13 @@ import 'time.dart';
 /// The status bar (shell.md, *The status bar*; the shell page's
 /// `.statusbar`): the window's last row, under the rail, the chat and the
 /// side panel, and plain, for calm (*Machine colours, in the panel only*).
-/// CPU, RAM and Disk as icons with how much of each is in use, then
-/// Remaining as Orca shows it: each vendor behind its mark, its week left
-/// and the time to its reset, then each model's own window after a dot. A
-/// figure the server doesn't have reads –. A new reading changes the
-/// figures where they are, with no motion (motion.md, *Nothing else
-/// moves*), and any figure opens the Machine panel over the bar's left end,
-/// above the figures. Its right end is Pause all's, once that comes.
+/// Split: on its left, each vendor as Orca shows it, behind its own mark,
+/// its week left and the time to its reset, then each model's own window
+/// after a dot; at its right end CPU, RAM and Disk as icons with how much
+/// of each is in use, before Pause all, once that comes. A figure the
+/// server doesn't have reads –. A new reading changes the figures where
+/// they are, with no motion (motion.md, *Nothing else moves*), and a figure
+/// opens the Machine panel over its own end of the bar, above it.
 ///
 /// A window too narrow for all of it cuts off its end.
 class StatusBar extends HookConsumerWidget {
@@ -41,61 +41,85 @@ class StatusBar extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => nextResetChange(machine, now),
     );
-    return Popover(
+    // Each end opens the panel over itself: its control spans the bar's
+    // height, from the window's edge, so the panel stands where the
+    // drawing's does.
+    final vendorsEnd = Popover(
       over: true,
       overLeft: true,
-      anchor: (context, toggle) => Container(
-        height: height,
-        padding: const EdgeInsets.only(left: 10, right: 6),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
+      anchor: (context, toggle) => Padding(
+        padding: const EdgeInsets.only(left: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            for (final vendor in vendors)
+              _VendorItem(
+                vendor: vendor,
+                machine: machine,
+                now: now,
+                onTap: toggle,
+              ),
+          ],
         ),
-        child: ClipRect(
-          child: OverflowBox(
+      ),
+      panel: (context, close) => MachinePanel(onClose: close, left: true),
+    );
+    final machineEnd = Popover(
+      over: true,
+      anchor: (context, toggle) => Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            _MachineItem(
+              glyph: Glyphs.cpu,
+              figure: cpuOf(machine),
+              tip: cpuTip(machine),
+              onTap: toggle,
+            ),
+            _MachineItem(
+              glyph: Glyphs.ram,
+              figure: ramOf(machine),
+              tip: ramTip(machine),
+              onTap: toggle,
+            ),
+            _MachineItem(
+              glyph: Glyphs.disk,
+              figure: diskOf(machine),
+              tip: diskTip(machine),
+              onTap: toggle,
+            ),
+          ],
+        ),
+      ),
+      panel: (context, close) => MachinePanel(onClose: close),
+    );
+    // Its line is drawn over it, taking no room, so that each end's control
+    // starts at the bar's top.
+    return Container(
+      height: height,
+      color: palette.surface,
+      foregroundDecoration: BoxDecoration(
+        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
+      ),
+      child: ClipRect(
+        child: LayoutBuilder(
+          builder: (context, constraints) => OverflowBox(
             alignment: Alignment.centerLeft,
-            minWidth: 0,
+            minWidth: constraints.maxWidth,
             maxWidth: double.infinity,
             child: Row(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
-              children: [
-                _MachineItem(
-                  glyph: Glyphs.cpu,
-                  figure: cpuOf(machine),
-                  tip: cpuTip(machine),
-                  onTap: toggle,
-                ),
-                _MachineItem(
-                  glyph: Glyphs.ram,
-                  figure: ramOf(machine),
-                  tip: ramTip(machine),
-                  onTap: toggle,
-                ),
-                _MachineItem(
-                  glyph: Glyphs.disk,
-                  figure: diskOf(machine),
-                  tip: diskTip(machine),
-                  onTap: toggle,
-                ),
-                const _Rule(),
-                Text(
-                  'Remaining',
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-                ),
-                for (final vendor in vendors)
-                  _VendorItem(
-                    vendor: vendor,
-                    machine: machine,
-                    now: now,
-                    onTap: toggle,
-                  ),
-              ],
+              children: [vendorsEnd, machineEnd],
             ),
           ),
         ),
       ),
-      panel: (context, close) => MachinePanel(onClose: close),
     );
   }
 }
@@ -259,18 +283,6 @@ class _Figure extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The rule between the machine and Remaining (app.css's `.sb-sep`).
-class _Rule extends StatelessWidget {
-  const _Rule();
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 1,
-    height: 14,
-    child: ColoredBox(color: Palette.of(context).line2),
-  );
 }
 
 /// A figure's mini bar in the status bar (app.css's `.mini`): its [share]

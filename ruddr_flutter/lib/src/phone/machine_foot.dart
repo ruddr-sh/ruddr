@@ -12,9 +12,10 @@ import '../widgets/popover.dart';
 import '../widgets/whole_pixels.dart';
 
 /// The machine at Home's foot (the shell page's home, its pin 4; shell.md,
-/// *The status bar*): the status bar's line, shorter, under a rule. CPU,
-/// RAM and Disk as icons with how much is in use, then each vendor's week
-/// left behind its mark, plain, and – for a figure the server doesn't have.
+/// *The status bar*): the status bar's line, shorter, under a rule, in its
+/// order. Each vendor's week left behind its own mark, then CPU, RAM and
+/// Disk as icons with how much is in use, plain, and – for a figure the
+/// server doesn't have.
 /// A tap opens the Machine panel as a sheet, where the resets and the
 /// models' own windows are.
 class MachineFoot extends ConsumerWidget {
@@ -25,12 +26,12 @@ class MachineFoot extends ConsumerWidget {
     final palette = Palette.of(context);
     final machine = ref.watch(machineProvider).value ?? const Machine();
     final figures = [
+      for (final vendor in vendors)
+        (markOf(vendor), vendor.label, leftOf(weekOf(machine, vendor))),
+      null,
       (Glyphs.cpu, 'CPU', cpuOf(machine)),
       (Glyphs.ram, 'RAM', ramOf(machine)),
       (Glyphs.disk, 'Disk', diskOf(machine)),
-      null,
-      for (final vendor in vendors)
-        (markOf(vendor), vendor.label, leftOf(weekOf(machine, vendor))),
     ];
     return Popover(
       anchor: (context, toggle) => Semantics(

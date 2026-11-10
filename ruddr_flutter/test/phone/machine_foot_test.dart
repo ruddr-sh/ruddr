@@ -32,27 +32,27 @@ void main() {
 
     testWidgets(
       'when Home opens, '
-      "then its foot reads CPU's 48%, RAM's 55%, Disk's 87%, then Claude's 39% and Codex's 28%, with no resets or Fable.",
+      "then its foot reads Claude's 39% and Codex's 28%, then CPU's 48%, RAM's 55% and Disk's 87%, with no resets or Fable.",
       (tester) async {
         await showPhone(tester, backend);
 
-        expect(footWords(tester), ['48%', '55%', '87%', '39%', '28%']);
+        expect(footWords(tester), ['39%', '28%', '48%', '55%', '87%']);
       },
     );
 
     testWidgets(
       'when Home opens, '
-      "then its foot's icons and marks stand in order, each before its figure.",
+      "then Claude's and Codex's marks, then CPU's, RAM's and Disk's icons, stand in that order on its foot, each before its figure.",
       (tester) async {
         await showPhone(tester, backend);
 
         final marks = [
           for (final (glyph, figure) in [
+            (Glyphs.claude, '39%'),
+            (Glyphs.codex, '28%'),
             (Glyphs.cpu, '48%'),
             (Glyphs.ram, '55%'),
             (Glyphs.disk, '87%'),
-            (Glyphs.claude, '39%'),
-            (Glyphs.codex, '28%'),
           ])
             (
               tester.getRect(onFoot(findGlyph(glyph))).right,
