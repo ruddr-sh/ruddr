@@ -124,9 +124,15 @@ final class Enqueued extends TranscriptEntry {
   bool get yours => !fromAgent && !notice && !typedNote;
 }
 
-/// The queue's oldest message leaves it: taken mid-turn, taken at the turn's
-/// end, or put back in the agent's input. The line that draws it, if any,
-/// comes on its own.
+/// A message leaves the queue (S56): the oldest (Claude's `dequeue`), taken
+/// at the turn's end or into the turn an Esc stopped; or, with [text], the
+/// first queued of that text: taken mid-turn (`remove`), or pulled back into
+/// the input to edit (`popAll`, one per message). The line that draws it, if
+/// any, comes on its own.
 final class Dequeued extends TranscriptEntry {
-  const Dequeued();
+  const Dequeued({this.text});
+
+  /// The text of the message that leaves, as its [Enqueued.text] has it;
+  /// null for the oldest.
+  final String? text;
 }

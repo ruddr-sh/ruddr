@@ -92,9 +92,10 @@ final class ChatTail {
   final void Function(ChatTail tail)? onClose;
   final _events = StreamController<TailEvent>(sync: true);
 
-  /// The queue, oldest first: each message you sent, or null for one
-  /// another agent sent or a notice, a background task's or hc's.
-  final _queued = <ChatItem?>[];
+  /// The queue, oldest first: each message's text, and its item for one
+  /// you sent, or null for one another agent sent or a notice, a background
+  /// task's or hc's.
+  final _queued = <({String text, ChatItem? item})>[];
   final _sameMillisecond = <int, int>{};
   FileTail? _file;
   StreamSubscription<List<TailLine>>? _lines;
@@ -108,7 +109,8 @@ final class ChatTail {
   Stream<TailEvent> get events => _events.stream;
 
   /// Your messages queued now, oldest first.
-  List<ChatItem> get queued => List.unmodifiable(_queued.nonNulls);
+  List<ChatItem> get queued =>
+      List.unmodifiable([for (final queued in _queued) ?queued.item]);
 
   /// Whether the agent's own queue is empty now: yours, another agent's
   /// and its notices alike.
@@ -126,7 +128,7 @@ final class ChatTail {
         if (_closed || path == _path) return;
         await _stopFile();
         if (_closed) return;
-        if (_queued.nonNulls.isNotEmpty) {
+        if (queued.isNotEmpty) {
           _events.add(TailItems(const [], [for (final q in queued) q.id]));
         }
         _queued.clear();
@@ -182,7 +184,7 @@ final class ChatTail {
         _log('could not read $path: $error');
       }
       if (_closed) return;
-      if (announce && _queued.nonNulls.isNotEmpty) {
+      if (announce && queued.isNotEmpty) {
         _events.add(TailItems(queued, const []));
       }
       final file = _file = FileTail(path, from: start, log: _log);
@@ -226,9 +228,9 @@ final class ChatTail {
     for (final operation in operations.reversed) {
       switch (operation) {
         case Enqueued(:final text, :final at, :final yours):
-          _queued.add(yours ? _queuedItem(text, at) : null);
-        case Dequeued() when _queued.isNotEmpty:
-          _queued.removeAt(0);
+          _queued.add((text: text, item: yours ? _queuedItem(text, at) : null));
+        case Dequeued(:final text):
+          _take(text);
         default:
       }
     }
@@ -271,16 +273,14 @@ final class ChatTail {
           reading = read;
         case CallEnded(:final callId):
           removed.add(callId);
-        case Enqueued(yours: false):
-          _queued.add(null);
+        case Enqueued(:final text, yours: false):
+          _queued.add((text: text, item: null));
         case Enqueued(:final text, :final at):
           final item = _queuedItem(text, at);
-          _queued.add(item);
+          _queued.add((text: text, item: item));
           items.add(item);
-        case Dequeued():
-          if (_queued.isNotEmpty) {
-            if (_queued.removeAt(0) case final item?) removed.add(item.id);
-          }
+        case Dequeued(:final text):
+          if (_take(text) case final item?) removed.add(item.id);
         case TurnFinished(:final at, :final duration):
           flush();
           _events.add(TailTurnFinished(at: at, duration: duration));
@@ -298,6 +298,17 @@ final class ChatTail {
     } on FileSystemException catch (error) {
       _log('could not read when $path was written: $error');
     }
+  }
+
+  /// Takes from the queue the message of [text], the first queued of it, or
+  /// the oldest for none; null when none is there. Returns its item, for
+  /// yours.
+  ChatItem? _take(String? text) {
+    final index = text == null
+        ? 0
+        : _queued.indexWhere((queued) => queued.text == text);
+    if (index < 0 || index >= _queued.length) return null;
+    return _queued.removeAt(index).item;
   }
 
   /// A queued message's item: `live:q:` and its enqueue time in milliseconds,

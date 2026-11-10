@@ -304,8 +304,15 @@ final class ClaudeAdapter implements TranscriptAdapter {
           notice: _wholeNotification.hasMatch(text) || hcNoticeIn(text) != null,
           typedNote: isTypedNote(text),
         );
-      case 'dequeue' || 'remove':
+      case 'dequeue':
         return const Dequeued();
+      // Taken mid-turn, or pulled back into the input, one line per
+      // message: each names its own.
+      case 'remove' || 'popAll':
+        return switch (json['content']) {
+          null => const Dequeued(),
+          final content => Dequeued(text: sentText(_promptText(content))),
+        };
       default:
         return const Skipped();
     }
