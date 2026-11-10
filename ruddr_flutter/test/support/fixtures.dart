@@ -1137,7 +1137,7 @@ abstract final class PauseOneState {
   static final atRest = [
     for (final chat in chats)
       chat.state == AgentState.working
-          ? chat.copyWith(state: AgentState.idle, word: 'idle')
+          ? chat.copyWith(state: AgentState.idle, word: 'idle', running: false)
           : chat,
   ];
 

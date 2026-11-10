@@ -192,7 +192,7 @@ abstract final class QuietPage {
       if (chat.id == round2.id)
         chat.copyWith(latest: laterHeadline, latestAt: at(18, 51))
       else if (chat.coordinator == round2.id)
-        chat.copyWith(state: AgentState.idle, word: 'idle')
+        chat.copyWith(state: AgentState.idle, word: 'idle', running: false)
       else
         chat,
   ];

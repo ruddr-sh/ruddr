@@ -214,7 +214,7 @@ class ScreenView extends HookConsumerWidget {
       focus.requestFocus();
     }
 
-    final word = chat.word;
+    final word = chat.wordShown;
     // How long ago the text shown was read moves on while reads fail.
     final now = useTime(
       ref.watch(clockProvider),

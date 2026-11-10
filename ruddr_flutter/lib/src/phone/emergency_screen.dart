@@ -103,7 +103,7 @@ class EmergencyScreen extends HookConsumerWidget {
                   [
                     chat.name,
                     chat.project,
-                    ?chat.word,
+                    ?chat.wordShown,
                     if (read != null) agoLabel(read.readAt, now),
                   ].join(' · '),
                   maxLines: 1,

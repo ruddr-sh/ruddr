@@ -345,7 +345,7 @@ class MemberAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = teamMarkOf(member, const []);
-    final working = member.state == AgentState.working && !member.paused;
+    final working = member.atWork && !member.paused;
     return Avatar(
       seed: member.avatarSeed,
       colors: AvatarPalettes.of(member.palette),
@@ -461,8 +461,9 @@ class TeamStrip extends StatelessWidget {
 }
 
 /// A member's row in its team's strip (app.css's `.strip-row`): its avatar
-/// and its name in the team, what it runs on, hc's word for it, and what it
-/// says it is doing, or why it stopped. One whose chat ended is faded, and
+/// and its name in the team, what it runs on, hc's word for it, and the
+/// command it runs and for how long, or else what it says it is doing, or
+/// why it stopped. One whose chat ended is faded, and
 /// one just started has no word yet. Tapping it opens its chat in place.
 class StripRow extends HookConsumerWidget {
   const StripRow({
@@ -491,10 +492,16 @@ class StripRow extends HookConsumerWidget {
     final hovered = useState(false);
     final ended = hasEnded(member);
     final pausedAt = member.pausedAt;
-    // A paused member's step says since when, which changes at midnight.
+    final commandSince = member.commandSince;
+    // A paused member's step says since when, which changes at midnight,
+    // and one running a command how long it has run.
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => pausedAt == null ? null : stampLabelChanges(pausedAt, now),
+      (now) => pausedAt != null
+          ? stampLabelChanges(pausedAt, now)
+          : commandSince != null && member.running
+          ? waitLabelChanges(commandSince, now)
+          : null,
     );
     final step = switch (member) {
       Chat(state: AgentState.stopped, :final stop?, :final kind) => stopReason(
@@ -502,6 +509,12 @@ class StripRow extends HookConsumerWidget {
         kind,
       ),
       _ when pausedAt != null => sinceLabel(pausedAt, now),
+      // A call in its turn, or a command it left running in the background
+      // (the shell page, failed, note 1).
+      Chat(running: true, :final command?) => [
+        command,
+        if (commandSince != null) spanLabel(now.difference(commandSince)),
+      ].join(' · '),
       _ => member.status ?? '',
     };
     return TouchTarget(
@@ -773,6 +786,8 @@ class StatusWord extends StatelessWidget {
       // One pausing works its turn out first.
       Chat(pausing: true, state: AgentState.working) => WordLook.working,
       Chat(pausing: true) => WordLook.resting,
+      // A command left running in the background reads at work (S58).
+      Chat(runsInBackground: true) => WordLook.working,
       Chat(word: 'done') => WordLook.done,
       Chat(state: AgentState.working) => WordLook.working,
       _ => WordLook.resting,
@@ -788,7 +803,7 @@ class StatusWord extends StatelessWidget {
         ? 'paused'
         : member.pausing
         ? 'pausing'
-        : member.word ??
+        : member.wordShown ??
               switch (member.state) {
                 AgentState.working => 'working',
                 AgentState.stopped => 'stopped',

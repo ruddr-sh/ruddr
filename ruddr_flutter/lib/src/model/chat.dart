@@ -430,6 +430,30 @@ class Chat {
     null => false,
   };
 
+  /// Whether its agent left a command running in the background that
+  /// hasn't reported back, while hc says it's done or idle (S58; shell.md,
+  /// *Quiet marks, never calls*). One paused, pausing or resuming, stopped
+  /// or waiting on an Allow? keeps hc's word.
+  bool get runsInBackground => switch (this) {
+    Chat(paused: true) || Chat(pausing: true) || Chat(resuming: true) => false,
+    Chat(
+      running: true,
+      state: AgentState.idle,
+      approvals: [],
+      word: 'done' || 'idle',
+    ) =>
+      true,
+    _ => false,
+  };
+
+  /// Whether its agent shows at work: as hc says, or while it
+  /// [runsInBackground]. Its avatar moves, and its word reads working.
+  bool get atWork => state == AgentState.working || runsInBackground;
+
+  /// hc's word for its agent, as the app shows it: working while it
+  /// [runsInBackground].
+  String? get wordShown => runsInBackground ? 'working' : word;
+
   /// This chat with what [state], [approvals], [latest], [latestAt],
   /// [running], [command], [stop], [word], [status], [since], its context,
   /// its compaction, its terminal, its pause or its stop's forward says

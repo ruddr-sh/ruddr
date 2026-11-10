@@ -757,6 +757,11 @@ final class NowLine extends ThreadEntry {
 /// ended, nor one its run shows, such as Codex's whose line went as its
 /// execution came.
 ///
+/// Once its turn ended with a command left running in the [background]
+/// (S58), the line shows too, under the turn's last words, naming that
+/// [command] since [commandSince] until it reports back: the call that
+/// started it ended, and the [items] tell of nothing else it runs.
+///
 /// While a pause or a compaction of the agent is [underway], the line says
 /// that over all else (S50), working or not: it names no call and no
 /// thinking, and a call it runs joins its run as one that ended does.
@@ -788,6 +793,7 @@ final class NowLine extends ThreadEntry {
 List<ThreadEntry> entriesOf(
   List<ThreadItem> items, {
   bool working = false,
+  bool background = false,
   bool underway = false,
   bool fromStart = false,
   bool waitsForStart = false,
@@ -897,13 +903,14 @@ List<ThreadEntry> entriesOf(
     }
   }
   final told =
+      !background &&
       commandSince != null &&
       items.any((item) => item is ToolCall && !item.at.isBefore(commandSince));
   return [
     ...entries,
     if (underway)
       const NowLine()
-    else if (working)
+    else if (working || background)
       NowLine(
         // Its latest step, with only your queued messages, those the server
         // keeps and those on their way, after it.

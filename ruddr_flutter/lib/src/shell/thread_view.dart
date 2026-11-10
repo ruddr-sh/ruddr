@@ -142,6 +142,10 @@ class ThreadView extends HookConsumerWidget {
     // comes and goes as what arrives does, once you're back at the end.
     final working = useRef(chat.state == AgentState.working);
     if (atEnd()) working.value = chat.state == AgentState.working;
+    // So does a command its agent left running in the background, once its
+    // turn ended, until it reports back (S58).
+    final background = useRef(chat.runsInBackground);
+    if (atEnd()) background.value = chat.runsInBackground;
     // A pause or a compaction says what it's at there over all else, and
     // stays while its agent rests, as it stops or before hc tells it at work
     // on the compaction (S50); never while it waits at its own dialog, whose
@@ -170,6 +174,7 @@ class ThreadView extends HookConsumerWidget {
     final entries = entriesOf(
       drawnItems,
       working: working.value,
+      background: background.value,
       underway: underway.value,
       fromStart: thread.atStart,
       waitsForStart: thread.waitsForStart,
@@ -933,7 +938,10 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           NowLine(:final thinking, :final command, :final commandSince) =>
             LiveLine(
               chat: widget.leaving
-                  ? _chat.copyWith(state: widget.chat.state)
+                  ? _chat.copyWith(
+                      state: widget.chat.state,
+                      running: widget.chat.running,
+                    )
                   : widget.chat,
               thinking: thinking,
               command: widget.leaving ? null : command,

@@ -78,7 +78,7 @@ class ChatList extends ConsumerWidget {
             selected: identical(chat, selected),
             working: [
               for (final member in membersOf(chat, chats))
-                if (member.state == AgentState.working) member,
+                if (member.atWork) member,
             ],
           ),
       ],
