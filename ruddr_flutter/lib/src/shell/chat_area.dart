@@ -397,6 +397,12 @@ class ChatBody extends ConsumerWidget {
           ? 'Message ${chat.name}…'
           : 'What should this chat work on?',
       autofocus: draft != null,
+      // Its row in the rail puts you in it on the desktop.
+      typeIn: draft == null
+          ? ref.watch(
+              typeInProvider.select((ask) => ask?.chat == chat.id ? ask : null),
+            )
+          : null,
       // What you send shows in the thread at once, on its way (chat.md,
       // *Your message shows as you send it*); a new chat's first message
       // starts its agent, and shows once the server has it.

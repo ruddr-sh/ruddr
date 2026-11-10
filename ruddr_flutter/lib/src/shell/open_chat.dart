@@ -4,6 +4,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import 'new_chat.dart';
 import 'rail_state.dart';
+import 'window_frame.dart';
 
 /// Which chat the window has open. None opens at launch.
 final openChatIdProvider = NotifierProvider<OpenChat, ChatId?>(OpenChat.new);
@@ -15,9 +16,19 @@ class OpenChat extends Notifier<ChatId?> {
   /// Opens [chat] in the window, leaving a new chat, a screen and a
   /// project's view. The chat opens before the new chat goes, so that a new
   /// chat's view carries on as its chat's, never for a moment shown by
-  /// neither.
-  void open(ChatId chat) {
+  /// neither. [fromRail], as its row in the list or in Needs you opens it,
+  /// puts you in its composer on the desktop, to type at once; on the phone
+  /// the keyboard would cover the thread (chat.md, *Opening a chat puts you
+  /// in its composer*).
+  void open(ChatId chat, {bool fromRail = false}) {
     state = chat;
+    ref
+        .read(typeInProvider.notifier)
+        ._ask(
+          fromRail && ref.read(windowFrameProvider) != null
+              ? TypeIn._(chat)
+              : null,
+        );
     ref.read(newChatProvider.notifier).leave();
     ref.read(openScreenProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
@@ -26,8 +37,29 @@ class OpenChat extends Notifier<ChatId?> {
   /// Opens none, as a new chat takes the chat area.
   void close() {
     ref.read(openScreenProvider.notifier).close();
+    ref.read(typeInProvider.notifier)._ask(null);
     state = null;
   }
+}
+
+/// An ask that [chat]'s composer take the keys. Each is one of its own, so
+/// that a second click on the open chat's row asks again.
+final class TypeIn {
+  TypeIn._(this.chat);
+
+  final ChatId chat;
+}
+
+/// Where the keys go as the open chat shows: into its composer, once its
+/// row in the rail opened it on the desktop ([OpenChat.open]), until
+/// another chat opens; null while none is asked.
+final typeInProvider = NotifierProvider<TypeInChat, TypeIn?>(TypeInChat.new);
+
+class TypeInChat extends Notifier<TypeIn?> {
+  @override
+  TypeIn? build() => null;
+
+  void _ask(TypeIn? ask) => state = ask;
 }
 
 /// The chat whose agent's screen the chat area shows in place of its thread

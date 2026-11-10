@@ -110,32 +110,6 @@ void main() {
       },
     );
 
-    testWidgets(
-      'when you write a message and press Enter, and the platform adds its new line, '
-      'then nothing is sent and the field keeps the new line.',
-      (tester) async {
-        final backend = FakeBackend(chats: ChatState.atRest);
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.search.id);
-        await tester.enterText(field, 'B it is.');
-
-        final handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        // The platform's text entry comes as a message of its own, after the
-        // key's, and only for a key the app left to it.
-        tester.testTextInput.updateEditingValue(
-          const TextEditingValue(
-            text: 'B it is.\n',
-            selection: TextSelection.collapsed(offset: 9),
-          ),
-        );
-        await tester.pump();
-
-        expect(handled, isFalse);
-        expect(backend.sent, isEmpty);
-        expect(written(tester), 'B it is.\n');
-      },
-    );
-
     testWidgets('when you write a message and tap Send, '
         'then it goes to Search\'s agent.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
@@ -160,20 +134,6 @@ void main() {
       await tester.pump();
 
       expect(backend.sent, [(ChatState.search.id, '  B it is.\n')]);
-    });
-
-    testWidgets('when you press Shift+Enter, '
-        'then nothing is sent and what you wrote stays.', (tester) async {
-      final backend = FakeBackend(chats: ChatState.atRest);
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.search.id);
-
-      await tester.enterText(field, 'B it is.');
-      await shiftEnter(tester);
-      await tester.pump();
-
-      expect(backend.sent, isEmpty);
-      expect(written(tester), 'B it is.');
     });
 
     testWidgets('when you press Ctrl+Enter with only spaces written, '

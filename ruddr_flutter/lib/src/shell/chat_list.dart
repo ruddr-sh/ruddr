@@ -178,7 +178,9 @@ class ChatRow extends HookConsumerWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: opens
-              ? () => ref.read(openChatIdProvider.notifier).open(chat.id)
+              ? () => ref
+                    .read(openChatIdProvider.notifier)
+                    .open(chat.id, fromRail: true)
               : null,
           child: StateFade(
             on: hovered.value,

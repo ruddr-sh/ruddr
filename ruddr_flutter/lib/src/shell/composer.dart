@@ -15,6 +15,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_text.dart';
 import 'draft_sync.dart';
+import 'window_frame.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
 /// chat keeps its own, while it is closed too.
@@ -56,10 +57,11 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
 }
 
 /// The composer under a chat's thread (app.css's `.composer`): what you
-/// write, and Send as an icon (shell.md, *The composer*). Enter starts a new
-/// line, as Shift+Enter does, and Ctrl+Enter sends, or, with nothing
-/// written, interrupts and sends what you queued (chat.md, *Enter writes,
-/// Ctrl+Enter sends*).
+/// write, and Send as an icon (shell.md, *The composer*). On the desktop,
+/// Enter sends and Shift+Enter starts a new line; on the phone, the
+/// keyboard's Enter starts a new line. Ctrl+Enter sends too, or, with
+/// nothing written, interrupts and sends what you queued (chat.md, *Enter
+/// sends on the desktop, Shift+Enter writes*).
 class Composer extends HookConsumerWidget {
   const Composer({
     super.key,
@@ -71,6 +73,7 @@ class Composer extends HookConsumerWidget {
     this.queued,
     this.beside,
     this.autofocus = false,
+    this.typeIn,
   });
 
   /// What the chat it writes to is known by, which keeps what it holds in
@@ -105,6 +108,11 @@ class Composer extends HookConsumerWidget {
 
   final bool autofocus;
 
+  /// An ask to put you in the field, as opening its chat from the rail on
+  /// the desktop makes (`typeInProvider`): the one it's built with, and each
+  /// other one after it, takes the keys.
+  final Object? typeIn;
+
   /// The room inside the composer's edge.
   static const _padding = EdgeInsets.fromLTRB(13, 9, 10, 9);
 
@@ -133,6 +141,15 @@ class Composer extends HookConsumerWidget {
     );
     final focus = useFocusNode();
     final focused = useListenable(focus).hasFocus;
+    // Each ask puts you in the field, the one it's built with too, which
+    // takes the keys once the field is in the tree.
+    useEffect(() {
+      if (typeIn != null) focus.requestFocus();
+      return null;
+    }, [typeIn]);
+    // Enter sends only from a desktop's keyboard (chat.md, *Enter sends on
+    // the desktop, Shift+Enter writes*).
+    final desktop = ref.watch(windowFrameProvider) != null;
 
     // What you write is the chat's, and what comes back to the chat, such
     // as a message that didn't go, comes into the field.
@@ -266,18 +283,21 @@ class Composer extends HookConsumerWidget {
                 final enter =
                     event.logicalKey == LogicalKeyboardKey.enter ||
                     event.logicalKey == LogicalKeyboardKey.numpadEnter;
-                // Enter alone, or with Shift, goes on to the field, which
-                // starts a new line with it.
+                final keys = HardwareKeyboard.instance;
+                // Shift+Enter goes on to the field, which starts a new line
+                // with it, and so does Enter alone on the phone.
                 if (event is KeyUpEvent ||
                     !enter ||
-                    !HardwareKeyboard.instance.isControlPressed ||
-                    HardwareKeyboard.instance.isShiftPressed ||
+                    keys.isShiftPressed ||
+                    (!desktop && !keys.isControlPressed) ||
                     // Enter that ends a word an input method is
                     // composing isn't a send.
                     controller.value.composing.isValid) {
                   return KeyEventResult.ignored;
                 }
-                unawaited(ctrlEnter());
+                // Enter alone sends what you wrote, and with nothing
+                // written does nothing, a new line included.
+                unawaited(keys.isControlPressed ? ctrlEnter() : send());
                 return KeyEventResult.handled;
               },
               // A touch on the field stays its own, in Send's touch too.

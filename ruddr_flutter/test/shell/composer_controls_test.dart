@@ -57,30 +57,33 @@ void main() {
     expect(composer.written(tester), 'にほ');
   });
 
-  testWidgets('Given Search open with a message and platform text input, '
-      'when Shift+Enter is followed by the platform newline update, '
-      'then the message keeps its new line without sending.', (tester) async {
-    final backend = FakeBackend(chats: ChatState.atRest);
-    await pumpApp(tester, backend: backend);
-    await composer.showChat(tester, ChatState.search.id);
-    await tester.enterText(composer.field, 'B it is.');
+  testWidgets(
+    "Given Search open in a desktop's window with a message and platform text input, "
+    'when Shift+Enter is followed by the platform newline update, '
+    'then the message keeps its new line without sending.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await composer.showChat(tester, ChatState.search.id);
+      await tester.enterText(composer.field, 'B it is.');
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    final handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    // Native text entry is a separate platform message from its key event.
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'B it is.\n',
-        selection: TextSelection.collapsed(offset: 9),
-      ),
-    );
-    await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      final handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      // Native text entry is a separate platform message from its key event.
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'B it is.\n',
+          selection: TextSelection.collapsed(offset: 9),
+        ),
+      );
+      await tester.pump();
 
-    expect(handled, isFalse);
-    expect(backend.sent, isEmpty);
-    expect(composer.written(tester), 'B it is.\n');
-  });
+      expect(handled, isFalse);
+      expect(backend.sent, isEmpty);
+      expect(composer.written(tester), 'B it is.\n');
+    },
+  );
 
   testWidgets('Given a new chat whose agent is still starting, '
       'when two later messages are sent before the start completes, '

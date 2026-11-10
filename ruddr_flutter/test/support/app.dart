@@ -148,7 +148,8 @@ Future<void> writeInComposer(WidgetTester tester, String text) =>
     tester.enterText(composerField, text);
 
 /// Presses Enter with Ctrl held, which sends from the composer that has the
-/// keys (chat.md, *Enter writes, Ctrl+Enter sends*).
+/// keys, on the desktop and the phone (chat.md, *Enter sends on the desktop,
+/// Shift+Enter writes*).
 Future<void> ctrlEnter(WidgetTester tester) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
   await tester.sendKeyEvent(LogicalKeyboardKey.enter);

@@ -285,7 +285,7 @@ class NeedRow extends HookConsumerWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            ref.read(openChatIdProvider.notifier).open(chat.id);
+            ref.read(openChatIdProvider.notifier).open(chat.id, fromRail: true);
             if (decision != null && !phone) {
               ref.read(sidePanelProvider.notifier).open(decision.id);
             }
