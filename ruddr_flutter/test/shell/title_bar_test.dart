@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/title_bar.dart';
 import 'package:ruddr_flutter/src/shell/window_bar.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -180,6 +181,30 @@ void main() {
           .accent,
       Palette.light.accent,
     );
+  });
+
+  testWidgets("Given a desktop window narrow enough for the phone's layout, "
+      'running one build with another installed, '
+      'when the app starts, '
+      "then the title bar shows Reopen just before the window's buttons, "
+      'level with them.', (tester) async {
+    setWindowSize(tester, narrowWindow);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      frame: FakeFrame(),
+      overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+    );
+    await settle(tester);
+
+    final reopen = tester.getRect(
+      find.descendant(
+        of: find.byType(TitleBar),
+        matching: find.byType(ReopenButton),
+      ),
+    );
+    final buttons = tester.getRect(find.byType(WindowButtons));
+    expect((reopen.right, reopen.center.dy), (buttons.left, buttons.center.dy));
   });
 
   testWidgets('Given a window with no frame of its own, as on a phone, '

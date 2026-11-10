@@ -6,12 +6,17 @@ import 'new_chat.dart';
 import 'rail_state.dart';
 import 'window_frame.dart';
 
-/// Which chat the window has open. None opens at launch.
+/// The chat a window opens with, which `main` sets from what started the
+/// app: the one Reopen had open in the window it replaced, or none.
+final startChatProvider = Provider<ChatId?>((ref) => null);
+
+/// Which chat the window has open. None opens at launch, but the one the
+/// window it replaced had open ([startChatProvider]).
 final openChatIdProvider = NotifierProvider<OpenChat, ChatId?>(OpenChat.new);
 
 class OpenChat extends Notifier<ChatId?> {
   @override
-  ChatId? build() => null;
+  ChatId? build() => ref.read(startChatProvider);
 
   /// Opens [chat] in the window, leaving a new chat, a screen and a
   /// project's view. The chat opens before the new chat goes, so that a new

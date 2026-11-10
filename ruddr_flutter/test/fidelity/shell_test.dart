@@ -637,4 +637,62 @@ void main() {
       expect(size, desktopDrawing);
     },
   );
+
+  testWidgets(
+    'Given Search open in the light theme, with another build installed, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+      openChat(tester, ChatState.search.id);
+      // Design pages' agent works and its avatar never comes to rest, so the
+      // capture waits out the rest's motion instead.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'reopen.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Search open in the dark theme, with another build installed, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+      openChat(tester, ChatState.search.id);
+      // Design pages' agent works and its avatar never comes to rest, so the
+      // capture waits out the rest's motion instead.
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(tester, 'reopen.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 }

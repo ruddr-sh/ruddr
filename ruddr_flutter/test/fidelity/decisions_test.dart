@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -50,7 +51,8 @@ Future<void> decodeCaptures(WidgetTester tester) async {
 
 /// Draws a state of the decisions page in [brightness]: the window as a
 /// desktop drawing at the card state's time, on [backend], [chat] open and
-/// [decision] in the side panel, given the window when [expanded].
+/// [decision] in the side panel, given the window when [expanded], with any
+/// other [overrides].
 Future<void> drawDecision(
   WidgetTester tester,
   Brightness brightness, {
@@ -58,6 +60,7 @@ Future<void> drawDecision(
   required ChatId chat,
   required DecisionId decision,
   bool expanded = false,
+  List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
   setSystemBrightness(tester, brightness);
@@ -66,6 +69,7 @@ Future<void> drawDecision(
     backend: backend,
     frame: FakeFrame(),
     clock: drawingClock(DecisionsPage.drawnAt),
+    overrides: overrides,
   );
   await showChat(tester, chat);
   await showDecision(tester, decision, expanded: expanded);
@@ -704,6 +708,54 @@ void main() {
       final size = await captureWindow(tester, 'decisions-home.dark');
 
       expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    'Given the card drawing in the light theme, with another build installed, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.light,
+        backend: DecisionsPage.backend(
+          threads: {
+            DecisionsPage.designPages.id: DecisionsPage.designPagesCardThread,
+          },
+        ),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+
+      final size = await captureWindow(tester, 'reopen-card.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the card drawing in the dark theme, with another build installed, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.dark,
+        backend: DecisionsPage.backend(
+          threads: {
+            DecisionsPage.designPages.id: DecisionsPage.designPagesCardThread,
+          },
+        ),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+
+      final size = await captureWindow(tester, 'reopen-card.dark');
+
+      expect(size, desktopDrawing);
     },
   );
 }

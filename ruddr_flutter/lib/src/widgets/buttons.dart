@@ -121,6 +121,41 @@ class Button extends StatefulWidget {
 
   final VoidCallback? onPressed;
 
+  /// How wide a button of [label] alone, with no icon, is drawn under
+  /// [context], small as [small]: the room a row keeps for one that stands
+  /// over it.
+  static double widthOf(
+    BuildContext context,
+    String label, {
+    bool small = false,
+  }) {
+    var style = DefaultTextStyle.of(context).style.merge(_labelStyle(small));
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    try {
+      return painter.width + 2 * _padding(small);
+    } finally {
+      painter.dispose();
+    }
+  }
+
+  /// The room on each side of its words.
+  static double _padding(bool small) => small ? 9 : 12;
+
+  /// How its words are set, but for their ink.
+  static TextStyle _labelStyle(bool small) => TextStyle(
+    fontSize: small ? FontSizes.s : FontSizes.m,
+    fontWeight: FontWeight.w500,
+    height: 1,
+  );
+
   @override
   State<Button> createState() => _ButtonState();
 }
@@ -155,7 +190,6 @@ class _ButtonState extends State<Button> {
         palette.negative,
       ),
     };
-    final fontSize = widget.small ? FontSizes.s : FontSizes.m;
     return TouchTarget(
       child: Semantics(
         button: true,
@@ -173,7 +207,7 @@ class _ButtonState extends State<Button> {
                 builder: (context, t, row) => Container(
                   height: widget.small ? 24 : 28,
                   padding: EdgeInsets.symmetric(
-                    horizontal: widget.small ? 9 : 12,
+                    horizontal: Button._padding(widget.small),
                   ),
                   decoration: BoxDecoration(
                     color: Color.lerp(ground, hover, t),
@@ -193,12 +227,9 @@ class _ButtonState extends State<Button> {
                       ],
                       Text(
                         widget.label,
-                        style: TextStyle(
-                          fontSize: fontSize,
-                          fontWeight: FontWeight.w500,
-                          height: 1,
-                          color: ink,
-                        ),
+                        style: Button._labelStyle(
+                          widget.small,
+                        ).copyWith(color: ink),
                       ),
                     ],
                   ),

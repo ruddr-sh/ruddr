@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
@@ -10,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
@@ -199,3 +202,38 @@ class FakeFrame implements WindowFrame {
   @override
   void close() => calls.add(FrameCall.close);
 }
+
+/// An install whose `ruddr.build` names [build], or none, until [install]
+/// names another, and that records what it is asked to start the app with,
+/// failing each start with [failure] when given.
+class FakeInstall implements Install {
+  FakeInstall({String? build, this.failure}) : _first = build;
+
+  final String? _first;
+  final Object? failure;
+  final _later = StreamController<String?>();
+
+  /// What each start was asked to start the app with.
+  final starts = <List<String>>[];
+
+  /// Installs [build], as the install writes its `ruddr.build`.
+  void install(String? build) => _later.add(build);
+
+  @override
+  Stream<String?> get build async* {
+    yield _first;
+    yield* _later.stream;
+  }
+
+  @override
+  Future<void> start(List<String> args) async {
+    if (failure case final failure?) throw failure;
+    starts.add(args);
+  }
+}
+
+/// Runs the app as build [own], installed where [install] is.
+List<Override> runningBuild(String own, {required FakeInstall install}) => [
+  ownBuildProvider.overrideWithValue(own),
+  installProvider.overrideWithValue(install),
+];

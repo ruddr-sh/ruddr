@@ -6,19 +6,22 @@ import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/fold.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'empty_states.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
+import 'reopen.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
 
 /// The window's own title bar, over the phone's layout in a desktop's
 /// window narrow enough for it: the app's mark, the open chat or the new
 /// one with its project, or the open project's view, the app's name, and
-/// the window's buttons. The mark's dot is live ([LiveMark]). Dragging it
+/// the window's buttons, with Reopen before them once another build is
+/// installed. The mark's dot is live ([LiveMark]). Dragging it
 /// moves the window, and a double click maximizes or restores it. A wider
 /// window has no title bar: its rows are its bar ([WindowBody]).
 class TitleBar extends ConsumerWidget {
@@ -104,6 +107,12 @@ class TitleBar extends ConsumerWidget {
                   ),
                 ),
               ),
+            ),
+            // Reopen opens in before the window's buttons once another
+            // build is installed.
+            Fold(
+              axis: Axis.horizontal,
+              child: ref.watch(newBuildProvider) ? const ReopenButton() : null,
             ),
             // At the top of the bar, at their own size.
             Align(

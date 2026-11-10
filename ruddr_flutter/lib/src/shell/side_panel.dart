@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -20,6 +21,7 @@ import 'chat_area.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'rail.dart';
+import 'reopen.dart';
 import 'team.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
@@ -38,9 +40,9 @@ const _railLeast = 120.0;
 ///
 /// On a desktop's window its top rows are the window's bar: the rail's top
 /// row, and the chat's header row, or the panel's once it is open, which
-/// end in the window's buttons. The buttons keep their place at the top
-/// right as views come and go and the panel slides in under them
-/// ([WindowCorner]).
+/// end in the window's buttons, with Reopen before them once another build
+/// is installed. The buttons keep their place at the top right as views
+/// come and go and the panel slides in under them ([WindowCorner]).
 ///
 /// The panel moves in layout alone, so nothing builds again as it moves
 /// but the room the buttons keep at the end of the chat's header row as
@@ -104,6 +106,20 @@ class WindowBody extends HookConsumerWidget {
     final panelShows = decision != null && !opened.isDismissed;
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final overhang = useValueNotifier(0.0);
+    // Reopen opens in before the window's buttons once another build is
+    // installed, as what ends the header rows glides aside.
+    final renewed = ref.watch(newBuildProvider);
+    final reopening = useAnimationController(
+      duration: motion.medium,
+      initialValue: renewed ? 1 : 0,
+    );
+    reopening.duration = motion.medium;
+    useEffect(() {
+      renewed ? reopening.forward() : reopening.reverse();
+      return null;
+    }, [renewed]);
+    final reopen = _useCurved(reopening);
+    final reopenWidth = frame == null ? 0.0 : ReopenButton.widthOf(context);
     final body = ClipRect(
       // What slides in from past the body's edge shows only within it.
       clipBehavior: panelShows ? Clip.hardEdge : Clip.none,
@@ -150,7 +166,11 @@ class WindowBody extends HookConsumerWidget {
           if (frame != null)
             LayoutId(
               id: _Part.buttons,
-              child: WindowButtons(frame: frame),
+              child: CornerButtons(
+                frame: frame,
+                reopen: reopen,
+                reopenWidth: reopenWidth,
+              ),
             ),
         ],
       ),
@@ -161,6 +181,8 @@ class WindowBody extends HookConsumerWidget {
       beside: beside,
       panelWidth: onWholePixels(WindowBody.panelWidth, ratio),
       overhang: overhang,
+      reopen: reopen,
+      reopenWidth: reopenWidth,
       child: body,
     );
   }
@@ -195,7 +217,9 @@ enum _Part { rail, chat, panel, buttons }
 /// growing to the whole body, its end [overhang] past the body's as it
 /// slides. Docked beside the chat, it starts on a whole pixel of a screen
 /// that draws [ratio] pixels a point, as the chat does. The window's
-/// buttons stand at the top right, at their own size.
+/// corner stands at the top right, over the chat's header row, and over the
+/// panel's once it is open: the window's buttons at their own size, and
+/// Reopen before them once another build is installed.
 class _BodyLayout extends MultiChildLayoutDelegate {
   _BodyLayout({
     required this.open,
@@ -233,7 +257,17 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     positionChild(_Part.rail, Offset.zero);
     positionChild(_Part.chat, Offset(rail, 0));
     if (hasChild(_Part.buttons)) {
-      final buttons = layoutChild(_Part.buttons, BoxConstraints.loose(size));
+      final buttons = layoutChild(
+        _Part.buttons,
+        BoxConstraints(
+          maxWidth: size.width,
+          maxHeight: lerpDouble(
+            ChatArea.header,
+            WindowBody.panelHead,
+            open.value,
+          )!,
+        ),
+      );
       positionChild(_Part.buttons, Offset(size.width - buttons.width, 0));
     }
     if (!hasChild(_Part.panel)) {

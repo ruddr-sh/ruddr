@@ -16,6 +16,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/zoom.dart';
 import 'needs_you.dart';
+import 'reopen.dart';
 import 'window_frame.dart';
 
 /// The app's mark, its dot live: amber while Needs you holds anything, and
@@ -313,7 +314,58 @@ class _RenderWindowDrag extends RenderProxyBox {
   }
 }
 
-/// Where the window's buttons stand over the window's body, which gives it
+/// The window's corner over the body's top right on a desktop's window
+/// ([WindowBody]), over the end of the row under it: Reopen, once another
+/// build is installed, opening in as [reopen] runs, [reopenWidth] wide,
+/// centred on the row as the row's own controls are, then the window's
+/// buttons, at the row's top.
+class CornerButtons extends StatelessWidget {
+  const CornerButtons({
+    super.key,
+    required this.frame,
+    required this.reopen,
+    required this.reopenWidth,
+  });
+
+  final WindowFrame frame;
+  final Animation<double> reopen;
+  final double reopenWidth;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      AnimatedBuilder(
+        animation: reopen,
+        builder: (context, button) => reopen.value == 0
+            ? const SizedBox.shrink()
+            : SizedBox(
+                width: reopenWidth * reopen.value,
+                // It opens in place, coming out from under the edge of what
+                // it has opened, as what's before it in the row glides
+                // aside.
+                child: ClipRect(
+                  child: OverflowBox(
+                    minWidth: reopenWidth,
+                    maxWidth: reopenWidth,
+                    alignment: Alignment.centerRight,
+                    child: button,
+                  ),
+                ),
+              ),
+        // Over the row's line, as the row's own controls stand.
+        child: Padding(
+          padding: EdgeInsets.only(bottom: const BorderSide().width),
+          child: const Center(child: ReopenButton()),
+        ),
+      ),
+      WindowButtons(frame: frame),
+    ],
+  );
+}
+
+/// Where the window's corner stands over the window's body, which gives it
 /// on a desktop's window ([WindowBody]): at its top right, over the end of
 /// the chat area's header row, or of the side panel's once it is [open]
 /// there.
@@ -324,6 +376,8 @@ class WindowCorner extends InheritedWidget {
     required this.beside,
     required this.panelWidth,
     required this.overhang,
+    required this.reopen,
+    required this.reopenWidth,
     required super.child,
   });
 
@@ -341,6 +395,17 @@ class WindowCorner extends InheritedWidget {
   /// or out.
   final ValueListenable<double> overhang;
 
+  /// How far Reopen has opened before the window's buttons.
+  final Animation<double> reopen;
+
+  /// How wide Reopen is, open.
+  final double reopenWidth;
+
+  /// How wide the corner is now in [context]'s points: the window's buttons,
+  /// and as much of Reopen as has opened.
+  double widthOf(BuildContext context) =>
+      WindowButtons.widthOf(context) + reopenWidth * reopen.value;
+
   static WindowCorner? _maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WindowCorner>();
 
@@ -349,7 +414,9 @@ class WindowCorner extends InheritedWidget {
       oldWidget.open != open ||
       oldWidget.beside != beside ||
       oldWidget.panelWidth != panelWidth ||
-      oldWidget.overhang != overhang;
+      oldWidget.overhang != overhang ||
+      oldWidget.reopen != reopen ||
+      oldWidget.reopenWidth != reopenWidth;
 }
 
 /// A header row of the chat area, [children] in a [CutRow], then the room
@@ -370,10 +437,11 @@ class WindowRow extends StatelessWidget {
 }
 
 /// The room at the end of a header row of the chat area that the window's
-/// buttons take over it: all of theirs, or, as the side panel opens beside
-/// the chat, what is left of theirs past the panel's edge, so that what
-/// ends the row stays where it is until the panel's edge comes to it, and
-/// then goes with it. None without the window's buttons.
+/// corner takes over it: all of its, or, as the side panel opens beside
+/// the chat, what is left of its past the panel's edge, so that what ends
+/// the row stays where it is until the panel's edge comes to it, and then
+/// goes with it. As Reopen opens in, what ends the row glides aside. None
+/// without the window's buttons.
 class _ButtonsRoom extends StatelessWidget {
   const _ButtonsRoom();
 
@@ -381,22 +449,29 @@ class _ButtonsRoom extends StatelessWidget {
   Widget build(BuildContext context) {
     final corner = WindowCorner._maybeOf(context);
     if (corner == null) return const SizedBox.shrink();
-    final buttons = WindowButtons.widthOf(context);
-    if (!corner.beside) return SizedBox(width: buttons);
+    if (!corner.beside) {
+      return AnimatedBuilder(
+        animation: corner.reopen,
+        builder: (context, _) => SizedBox(width: corner.widthOf(context)),
+      );
+    }
     return AnimatedBuilder(
-      animation: corner.open,
+      animation: Listenable.merge([corner.open, corner.reopen]),
       builder: (context, _) => SizedBox(
-        width: math.max(0, buttons - corner.panelWidth * corner.open.value),
+        width: math.max(
+          0,
+          corner.widthOf(context) - corner.panelWidth * corner.open.value,
+        ),
       ),
     );
   }
 }
 
 /// The side panel's header row, [child], ending in the room the window's
-/// buttons take. As the panel slides in or out, its end past the window's,
-/// [child] shows only where they don't stand, so that what it holds comes
-/// out from under them, never through them. Without the window's buttons,
-/// [child] alone.
+/// corner takes. As the panel slides in or out, its end past the window's,
+/// [child] shows only where the window's buttons don't stand, so that what
+/// it holds comes out from under them, never through them. Without the
+/// window's buttons, [child] alone.
 class PanelRowEnd extends StatelessWidget {
   const PanelRowEnd({super.key, required this.child});
 
@@ -412,7 +487,10 @@ class PanelRowEnd extends StatelessWidget {
         Expanded(
           child: ClipRect(clipper: _ClearOf(corner.overhang), child: child),
         ),
-        SizedBox(width: WindowButtons.widthOf(context)),
+        AnimatedBuilder(
+          animation: corner.reopen,
+          builder: (context, _) => SizedBox(width: corner.widthOf(context)),
+        ),
       ],
     );
   }
