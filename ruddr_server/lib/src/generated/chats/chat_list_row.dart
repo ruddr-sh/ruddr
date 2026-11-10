@@ -51,6 +51,8 @@ abstract class ChatListRow
     this.pausedAt,
     this.pausing,
     this.resuming,
+    this.headline,
+    this.headlineAt,
   });
 
   factory ChatListRow({
@@ -82,6 +84,8 @@ abstract class ChatListRow
     DateTime? pausedAt,
     bool? pausing,
     bool? resuming,
+    String? headline,
+    DateTime? headlineAt,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -163,6 +167,10 @@ abstract class ChatListRow
       resuming: jsonSerialization['resuming'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['resuming']),
+      headline: jsonSerialization['headline'] as String?,
+      headlineAt: jsonSerialization['headlineAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['headlineAt']),
     );
   }
 
@@ -252,6 +260,14 @@ abstract class ChatListRow
   /// a terminal joins the chat.
   bool? resuming;
 
+  /// Its headline (quiet.md, The row shows the headline): the latest line
+  /// of its state's `now` block, and when that was written, in UTC; null
+  /// for none. The app shows it whenever it's newer than latestMessageAt;
+  /// it moves no row on the rail.
+  String? headline;
+
+  DateTime? headlineAt;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -285,6 +301,8 @@ abstract class ChatListRow
     DateTime? pausedAt = const _is.$UndefinedDateTime(),
     bool? pausing,
     bool? resuming,
+    String? headline,
+    DateTime? headlineAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -321,6 +339,8 @@ abstract class ChatListRow
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
       if (pausing != null) 'pausing': pausing,
       if (resuming != null) 'resuming': resuming,
+      if (headline != null) 'headline': headline,
+      if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
     };
   }
 
@@ -359,6 +379,8 @@ abstract class ChatListRow
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
       if (pausing != null) 'pausing': pausing,
       if (resuming != null) 'resuming': resuming,
+      if (headline != null) 'headline': headline,
+      if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
     };
   }
 
@@ -405,6 +427,8 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? pausedAt,
     bool? pausing,
     bool? resuming,
+    String? headline,
+    DateTime? headlineAt,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -434,6 +458,8 @@ class _ChatListRowImpl extends ChatListRow {
          pausedAt: pausedAt,
          pausing: pausing,
          resuming: resuming,
+         headline: headline,
+         headlineAt: headlineAt,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -470,6 +496,8 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? pausedAt = const _is.$UndefinedDateTime(),
     Object? pausing = _Undefined,
     Object? resuming = _Undefined,
+    Object? headline = _Undefined,
+    DateTime? headlineAt = const _is.$UndefinedDateTime(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -524,6 +552,10 @@ class _ChatListRowImpl extends ChatListRow {
       pausedAt: pausedAt is _is.UndefinedSentinel ? this.pausedAt : pausedAt,
       pausing: pausing is bool? ? pausing : this.pausing,
       resuming: resuming is bool? ? resuming : this.resuming,
+      headline: headline is String? ? headline : this.headline,
+      headlineAt: headlineAt is _is.UndefinedSentinel
+          ? this.headlineAt
+          : headlineAt,
     );
   }
 }

@@ -83,6 +83,7 @@ ChatItem chatItem({
   String? fromName,
   String? toName,
   String? result,
+  String? stateBlock,
 }) => ChatItem(
   id: id,
   kind: kind,
@@ -100,6 +101,7 @@ ChatItem chatItem({
   fromName: fromName,
   toName: toName,
   result: result,
+  stateBlock: stateBlock,
   at: at,
 );
 

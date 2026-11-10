@@ -31,7 +31,8 @@ abstract class StateBlock
     required this.changedAt,
     this.droppedAt,
     required this.folder,
-  });
+    int? typedUpTo,
+  }) : typedUpTo = typedUpTo ?? 0;
 
   factory StateBlock({
     int? id,
@@ -43,6 +44,7 @@ abstract class StateBlock
     required DateTime changedAt,
     DateTime? droppedAt,
     required String folder,
+    int? typedUpTo,
   }) = _StateBlockImpl;
 
   factory StateBlock.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -62,6 +64,7 @@ abstract class StateBlock
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
       folder: jsonSerialization['folder'] as String,
+      typedUpTo: jsonSerialization['typedUpTo'] as int?,
     );
   }
 
@@ -100,6 +103,11 @@ abstract class StateBlock
   /// Its folder, from the data directory: `state/<project>/<chat>/<block>`.
   String folder;
 
+  /// The number of the latest of your questions on it typed into its
+  /// chat's agent, as 3 for q3; 0 for none. Never moved back: each is
+  /// typed in once, a restart's included.
+  int typedUpTo;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -116,6 +124,7 @@ abstract class StateBlock
     DateTime? changedAt,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
     String? folder,
+    int? typedUpTo,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -130,6 +139,7 @@ abstract class StateBlock
       'changedAt': changedAt.toJson(),
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       'folder': folder,
+      'typedUpTo': typedUpTo,
     };
   }
 
@@ -146,6 +156,7 @@ abstract class StateBlock
       'changedAt': changedAt.toJson(),
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       'folder': folder,
+      'typedUpTo': typedUpTo,
     };
   }
 
@@ -190,6 +201,7 @@ class _StateBlockImpl extends StateBlock {
     required DateTime changedAt,
     DateTime? droppedAt,
     required String folder,
+    int? typedUpTo,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -200,6 +212,7 @@ class _StateBlockImpl extends StateBlock {
          changedAt: changedAt,
          droppedAt: droppedAt,
          folder: folder,
+         typedUpTo: typedUpTo,
        );
 
   /// Returns a shallow copy of this [StateBlock]
@@ -216,6 +229,7 @@ class _StateBlockImpl extends StateBlock {
     DateTime? changedAt,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
     String? folder,
+    int? typedUpTo,
   }) {
     return StateBlock(
       id: id is int? ? id : this.id,
@@ -229,6 +243,7 @@ class _StateBlockImpl extends StateBlock {
           ? this.droppedAt
           : droppedAt,
       folder: folder ?? this.folder,
+      typedUpTo: typedUpTo ?? this.typedUpTo,
     );
   }
 }
@@ -278,6 +293,11 @@ class StateBlockUpdateTable extends _is.UpdateTable<StateBlockTable> {
     table.folder,
     value,
   );
+
+  _is.ColumnValue<int, int> typedUpTo(int value) => _is.ColumnValue(
+    table.typedUpTo,
+    value,
+  );
 }
 
 class StateBlockTable extends _is.Table<int?> {
@@ -315,6 +335,11 @@ class StateBlockTable extends _is.Table<int?> {
       'folder',
       this,
     );
+    typedUpTo = _is.ColumnInt(
+      'typedUpTo',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final StateBlockUpdateTable updateTable;
@@ -347,6 +372,11 @@ class StateBlockTable extends _is.Table<int?> {
   /// Its folder, from the data directory: `state/<project>/<chat>/<block>`.
   late final _is.ColumnString folder;
 
+  /// The number of the latest of your questions on it typed into its
+  /// chat's agent, as 3 for q3; 0 for none. Never moved back: each is
+  /// typed in once, a restart's included.
+  late final _is.ColumnInt typedUpTo;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -358,6 +388,7 @@ class StateBlockTable extends _is.Table<int?> {
     changedAt,
     droppedAt,
     folder,
+    typedUpTo,
   ];
 }
 

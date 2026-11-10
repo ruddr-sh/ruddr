@@ -44,6 +44,7 @@ abstract class ChatItem
     this.contextAfter,
     this.decisionId,
     this.entry,
+    this.stateBlock,
     required this.at,
   }) : held = held ?? false;
 
@@ -72,6 +73,7 @@ abstract class ChatItem
     int? contextAfter,
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry,
+    String? stateBlock,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -113,6 +115,7 @@ abstract class ChatItem
           : _i9eg9cwp.Protocol().deserialize<_i4s7w8oo.DecisionEntry>(
               jsonSerialization['entry'],
             ),
+      stateBlock: jsonSerialization['stateBlock'] as String?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -201,6 +204,10 @@ abstract class ChatItem
   /// your answer or a patch.
   _i4s7w8oo.DecisionEntry? entry;
 
+  /// A line of the chat's state ([ChatItemKind.stateUpdated],
+  /// [ChatItemKind.stateDropped]): its block's id, as `s24` or `now`.
+  String? stateBlock;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -231,6 +238,7 @@ abstract class ChatItem
     int? contextAfter,
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
+    String? stateBlock,
     DateTime? at,
   });
   @override
@@ -261,6 +269,7 @@ abstract class ChatItem
       if (contextAfter != null) 'contextAfter': contextAfter,
       if (decisionId != null) 'decisionId': decisionId,
       if (entry != null) 'entry': entry?.toJson(),
+      if (stateBlock != null) 'stateBlock': stateBlock,
       'at': at.toJson(),
     };
   }
@@ -293,6 +302,7 @@ abstract class ChatItem
       if (contextAfter != null) 'contextAfter': contextAfter,
       if (decisionId != null) 'decisionId': decisionId,
       if (entry != null) 'entry': entry?.toJsonForProtocol(),
+      if (stateBlock != null) 'stateBlock': stateBlock,
       'at': at.toJson(),
     };
   }
@@ -336,6 +346,7 @@ class _ChatItemImpl extends ChatItem {
     int? contextAfter,
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry,
+    String? stateBlock,
     required DateTime at,
   }) : super._(
          id: id,
@@ -362,6 +373,7 @@ class _ChatItemImpl extends ChatItem {
          contextAfter: contextAfter,
          decisionId: decisionId,
          entry: entry,
+         stateBlock: stateBlock,
          at: at,
        );
 
@@ -394,6 +406,7 @@ class _ChatItemImpl extends ChatItem {
     Object? contextAfter = _Undefined,
     Object? decisionId = _Undefined,
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
+    Object? stateBlock = _Undefined,
     DateTime? at,
   }) {
     return ChatItem(
@@ -425,6 +438,7 @@ class _ChatItemImpl extends ChatItem {
       contextAfter: contextAfter is int? ? contextAfter : this.contextAfter,
       decisionId: decisionId is int? ? decisionId : this.decisionId,
       entry: entry is _is.UndefinedSentinel ? this.entry?.copyWith() : entry,
+      stateBlock: stateBlock is String? ? stateBlock : this.stateBlock,
       at: at ?? this.at,
     );
   }

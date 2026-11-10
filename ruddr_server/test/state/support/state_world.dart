@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
@@ -16,8 +17,8 @@ import '../../team/support/team_support.dart';
 /// The chats' state as `run` wires it, on a chat world whose chats join
 /// projects and whose coordinators start members ([teamRoles]), with a data
 /// directory of its own, a clock the test sets, and the morning's timers
-/// held for the test to ring. Stopped after the test or group that started
-/// it.
+/// held for the test to ring: your questions are typed into the chats'
+/// agents. Stopped after the test or group that started it.
 final class StateWorld {
   StateWorld._(this.chats, this.directory, this._sessionBuilder);
 
@@ -71,6 +72,7 @@ final class StateWorld {
       directory: directory,
       withSession: withSession,
       team: chats.team,
+      agents: chats.agents,
       now: () => clock,
       timer: (wait, fire) {
         final timer = _HeldTimer(clock.add(wait));
@@ -138,6 +140,41 @@ final class StateWorld {
       for (final entry in folder.listSync())
         entry.path.substring(entry.path.lastIndexOf('/') + 1),
     ]..sort();
+  }
+
+  /// The rail's rows on the state now, as `run` builds them, with their
+  /// headlines: started, and closed after the test or group.
+  ChatList rail() {
+    final rail = ChatList(
+      agents: chats.agents,
+      transcripts: chats.transcripts,
+      state: state,
+    )..start();
+    addTearDown(rail.close);
+    return rail;
+  }
+
+  /// What the server typed into [agentId], in order, what hc refused
+  /// included.
+  List<String> typedInto(String agentId) => [
+    for (final (terminal, text, _) in sends(chats.core))
+      if (terminal == agentId) text! as String,
+  ];
+
+  /// Waits until the row of [caller]'s block [block] keeps [number] as the
+  /// latest of your questions typed in, as 1 for q1, checking every 10 ms
+  /// for up to 5 s.
+  Future<void> typedUpTo(Teammate caller, String block, int number) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while ((await rowsOf(
+          caller,
+        )).where((row) => row.block == block).single.typedUpTo !=
+        number) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw TimeoutException('$block never kept q$number as typed');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
   }
 
   /// [caller]'s chat's state rows, in the order they were made.

@@ -41,6 +41,7 @@ import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
+import 'package:ruddr_client/src/protocol/state/state_entry.dart' as _iyz7kafe;
 import 'package:ruddr_client/src/protocol/state/state_event.dart' as _ieslcmdk;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
@@ -717,9 +718,10 @@ class EndpointRoles extends _isc.EndpointRef {
 }
 
 /// The chats' state (quiet.md, The state; SPEC §20): the agents' CLI sets
-/// and drops its blocks and reads it back, each call carrying the calling
-/// agent's token, from its RUDDR_TOKEN, and acting in that chat; the app
-/// follows a chat's state and marks what it showed you. Errors are
+/// and drops its blocks, answers your questions on them and reads it back,
+/// each call carrying the calling agent's token, from its RUDDR_TOKEN, and
+/// acting in that chat; the app follows a chat's state, asks on its blocks
+/// and marks what it showed you. Errors are
 /// [AgentException]s; a token of no live chat is `unauthorized`.
 /// {@category Endpoint}
 class EndpointState extends _isc.EndpointRef {
@@ -772,6 +774,41 @@ class EndpointState extends _isc.EndpointRef {
     'state',
     'show',
     {'token': token},
+  );
+
+  /// `ruddr state reply`: answers question [question], as q1, on the
+  /// caller's block [block] with [markdown]. Returns the CLI's line, as
+  /// `s24 · q2`.
+  _ida.Future<String> reply(
+    String token,
+    String block,
+    String question,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'state',
+    'reply',
+    {
+      'token': token,
+      'block': block,
+      'question': question,
+      'markdown': markdown,
+    },
+  );
+
+  /// Your question [text] on chat [chatId]'s block [block], typed into its
+  /// agent; [watch] tells the block with it. Returns the entry.
+  _ida.Future<_iyz7kafe.StateEntry> ask(
+    int chatId,
+    String block,
+    String text,
+  ) => caller.callServerEndpoint<_iyz7kafe.StateEntry>(
+    'state',
+    'ask',
+    {
+      'chatId': chatId,
+      'block': block,
+      'text': text,
+    },
   );
 
   /// Chat [chatId]'s state: a snapshot of its blocks and of when you last

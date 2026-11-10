@@ -101,6 +101,8 @@ Future<Serverpod> run(List<String> args) async {
     directory: pod.serverDirectory.path,
     withSession: withSession,
     team: team,
+    // Your questions on a block are typed into its chat's agent.
+    agents: agents,
     log: (message) => stderr.writeln('state: $message'),
   );
   final compactions = CompactionLog(withSession: withSession);
@@ -141,6 +143,8 @@ Future<Serverpod> run(List<String> args) async {
       settingsPath: home == null ? null : '$home/.claude/settings.json',
       log: (message) => stderr.writeln('chats: $message'),
     ),
+    // Each row's headline, from its chat's state.
+    state: state,
     log: (message) => stderr.writeln('chats: $message'),
   );
   RuddrServices.chats = ChatStreams(

@@ -30,6 +30,7 @@
 //   ruddr state set <id> [--title <title>] [--who <name>…] <<'MD'
 //   ruddr state drop <id> '<last line>'
 //   ruddr state show
+//   ruddr state reply <id> <question> <<'MD'
 //
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
 // each agent it starts. The server is RUDDR_SERVER, else
@@ -233,6 +234,15 @@ Future<int> ruddr(
         stdout.writeln(await client.state.drop(token, block, line));
       case _ShowState():
         stdout.writeln(await client.state.show(token));
+      case _ReplyState(:final block, :final question):
+        stdout.writeln(
+          await client.state.reply(
+            token,
+            block,
+            question,
+            await _piped(input),
+          ),
+        );
     }
     return 0;
   } on AgentException catch (error) {
@@ -293,6 +303,10 @@ sealed class _Call {
     ['state', 'drop', final block, ...final words] when words.isNotEmpty =>
       _DropState(block, words.join(' ')),
     ['state', 'show'] => const _ShowState(),
+    ['state', 'reply', final block, final question] => _ReplyState(
+      block,
+      question,
+    ),
     _ => null,
   };
 }
@@ -500,4 +514,11 @@ final class _DropState extends _Call {
 
 final class _ShowState extends _Call {
   const _ShowState();
+}
+
+final class _ReplyState extends _Call {
+  const _ReplyState(this.block, this.question);
+
+  final String block;
+  final String question;
 }

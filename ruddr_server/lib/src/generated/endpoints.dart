@@ -1273,6 +1273,72 @@ class Endpoints extends _is.EndpointDispatch {
                 params['token'],
               ),
         ),
+        'reply': _is.MethodConnector(
+          name: 'reply',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'question': _is.ParameterDescription(
+              name: 'question',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).reply(
+                session,
+                params['token'],
+                params['block'],
+                params['question'],
+                params['markdown'],
+              ),
+        ),
+        'ask': _is.MethodConnector(
+          name: 'ask',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).ask(
+                session,
+                params['chatId'],
+                params['block'],
+                params['text'],
+              ),
+        ),
         'seen': _is.MethodConnector(
           name: 'seen',
           params: {

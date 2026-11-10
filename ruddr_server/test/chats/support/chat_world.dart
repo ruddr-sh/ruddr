@@ -38,10 +38,12 @@ final class ChatWorld {
   /// launch can start in, [runTimeout] how long a launch waits for hc's
   /// answer, [projects] the projects its chats join, started first, and
   /// [recordedLines] the lines its pages take from the server's records.
+  /// [hooksDirectory] is the folder whose settings and plugins launches load.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
     String? home,
+    String hooksDirectory = '/srv/ruddr/hooks',
     Roles? roles,
     Duration runTimeout = const Duration(seconds: 60),
     ProjectService? projects,
@@ -59,7 +61,7 @@ final class ChatWorld {
         action(sessionBuilder.build());
     final agents = AgentService(
       gateway: gateway,
-      hooksDirectory: '/srv/ruddr/hooks',
+      hooksDirectory: hooksDirectory,
       withSession: withSession,
       home: home,
       now: now,
@@ -122,6 +124,29 @@ final class ChatWorld {
       LaunchRequest(kind: kind, cwd: folder.path, avatarSeed: avatarSeed),
     );
     await until(() => agents.agents.containsKey(agent.id));
+    return agent;
+  }
+
+  /// Pauses chat [chatId]'s agent as Pause does once it is ready (SPEC
+  /// §21): its chat marked pausing with its [session], then its terminal
+  /// ended.
+  Future<void> pause(int chatId, {required String session}) async {
+    await agents.markPausing(chatId, session, ready: () => true);
+    await agents.endForPause(chatId);
+  }
+
+  /// Waits for the agent that came back for paused chat [chatId], reports
+  /// it ready, idle, as hc does, and returns it.
+  Future<AgentView> readyBack(int chatId) async {
+    AgentView? back() => agents.agents.values
+        .where((agent) => agent.chatId == chatId && agent.live)
+        .firstOrNull;
+    await until(() => back() != null);
+    final agent = back()!;
+    terminals.status(agent.id, 'idle');
+    await until(
+      () => agents.agents[agent.id]?.status?.state == AgentState.idle,
+    );
     return agent;
   }
 

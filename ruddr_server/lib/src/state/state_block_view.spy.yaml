@@ -15,3 +15,6 @@ fields:
   ### When it was dropped, in UTC, under Done today until it goes; null
   ### while it's open.
   droppedAt: DateTime?
+  ### Its thread (quiet.md, Questions on a block): your questions on it and
+  ### its agent's answers, in the order the server took them.
+  thread: List<StateEntry>

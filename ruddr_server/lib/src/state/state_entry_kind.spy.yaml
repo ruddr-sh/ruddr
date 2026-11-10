@@ -1,0 +1,11 @@
+### What an entry of a block's thread is (quiet.md, Questions on a block).
+enum: StateEntryKind
+serialized: byName
+default: unknown
+values:
+  ### Your question on the block, from the app.
+  - question
+  ### Its agent's answer to one of the block's questions, from
+  ### `ruddr state reply`.
+  - answer
+  - unknown

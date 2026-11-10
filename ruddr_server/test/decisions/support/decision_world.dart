@@ -184,29 +184,12 @@ final class DecisionWorld {
 
   /// Pauses [caller]'s agent as Pause does once it is ready (SPEC §21):
   /// its chat marked pausing with its [session], then its terminal ended.
-  Future<void> pause(Teammate caller, {required String session}) async {
-    await chats.agents.markPausing(
-      caller.chatId,
-      session,
-      ready: () => true,
-    );
-    await chats.agents.endForPause(caller.chatId);
-  }
+  Future<void> pause(Teammate caller, {required String session}) =>
+      chats.pause(caller.chatId, session: session);
 
   /// Waits for the agent that came back for paused chat [chatId], reports
   /// it ready, idle, as hc does, and returns it.
-  Future<AgentView> readyBack(int chatId) async {
-    AgentView? back() => chats.agents.agents.values
-        .where((agent) => agent.chatId == chatId && agent.live)
-        .firstOrNull;
-    await until(() => back() != null);
-    final agent = back()!;
-    chats.terminals.status(agent.id, 'idle');
-    await until(
-      () => chats.agents.agents[agent.id]?.status?.state == AgentState.idle,
-    );
-    return agent;
-  }
+  Future<AgentView> readyBack(int chatId) => chats.readyBack(chatId);
 
   /// [caller]'s project's decision rows, in the order they were opened.
   Future<List<Decision>> rowsOf(Teammate caller) => Decision.db.find(

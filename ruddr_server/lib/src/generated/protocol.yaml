@@ -53,6 +53,8 @@ state:
   - setBlock:
   - drop:
   - show:
+  - reply:
+  - ask:
   - watch:
   - seen:
 team:

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
+import 'state_calls.dart';
 import 'team_calls.dart';
 
 /// Codex's rollout lines (SPEC §9.5), as Codex 0.167 writes them. The chat
@@ -133,6 +134,22 @@ final class CodexAdapter implements TranscriptAdapter {
           toolCallId: id,
           text: call.text,
           toName: call.toName,
+          result: output.text.trim(),
+          truncated: output.truncated,
+        ),
+      );
+    }
+    if (stateCallOf(script) case final call?) {
+      // One line holds the call and what the CLI printed, as a team call's.
+      return ItemEntry(
+        chatItem(
+          id: id,
+          kind: call.kind,
+          at: at,
+          toolName: 'command',
+          toolCallId: id,
+          text: call.line,
+          stateBlock: call.block,
           result: output.text.trim(),
           truncated: output.truncated,
         ),

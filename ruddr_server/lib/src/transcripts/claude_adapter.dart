@@ -1,6 +1,7 @@
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
+import 'state_calls.dart';
 import 'team_calls.dart';
 
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
@@ -146,8 +147,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
         item(ChatItemKind.thinking, text: '${block['thinking'] ?? ''}'),
       ),
       'redacted_thinking' => ItemEntry(item(ChatItemKind.thinking, text: '')),
-      'tool_use' => switch (_teamCall(block)) {
-        final call? => ItemEntry(
+      'tool_use' => switch ((_teamCall(block), _stateCall(block))) {
+        (final call?, _) => ItemEntry(
           chatItem(
             id: id,
             kind: call.kind,
@@ -159,7 +160,19 @@ final class ClaudeAdapter implements TranscriptAdapter {
             toName: call.toName,
           ),
         ),
-        null => ItemEntry(
+        (_, final call?) => ItemEntry(
+          chatItem(
+            id: id,
+            kind: call.kind,
+            at: at,
+            messageId: messageId,
+            toolName: stringOf(block['name']),
+            toolCallId: stringOf(block['id']),
+            text: call.line,
+            stateBlock: call.block,
+          ),
+        ),
+        _ => ItemEntry(
           chatItem(
             id: id,
             kind: ChatItemKind.toolCall,
@@ -237,6 +250,14 @@ final class ClaudeAdapter implements TranscriptAdapter {
   static TeamCall? _teamCall(Map<dynamic, dynamic> block) =>
       switch ((block['name'], block['input'])) {
         ('Bash', {'command': final String command}) => teamCallOf(command),
+        _ => null,
+      };
+
+  /// The state line of a Bash call of the agents' CLI in a taught form
+  /// (quiet.md, The CLI), or null.
+  static StateCall? _stateCall(Map<dynamic, dynamic> block) =>
+      switch ((block['name'], block['input'])) {
+        ('Bash', {'command': final String command}) => stateCallOf(command),
         _ => null,
       };
 

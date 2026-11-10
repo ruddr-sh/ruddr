@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import '../agents/agent_service.dart' show WithSession;
+import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../generated/protocol.dart';
 import '../team/team_service.dart';
+import '../transcripts/adapter.dart' show typedNote;
 
 /// The chats' state (quiet.md, The state; SPEC §20): a chat's agent keeps
 /// where things stand in a few blocks through the agents' CLI, and the app
@@ -25,11 +26,20 @@ import '../team/team_service.dart';
 ///
 /// `now` is the headline: a block with no title or members, never dropped.
 /// Every other block's first write names its title.
+///
+/// A block's questions and answers are its thread (quiet.md, Questions on
+/// a block), `thread.jsonl` in its folder: a JSON line for each, written
+/// whole, once, in the order the server takes it, numbered per block as
+/// `q1`, `q2`…, never changed, and gone with the folder. You ask from the
+/// app; each question is typed into the chat's agent once, as a note is
+/// ([typedNote]), and the agent answers with `ruddr state reply`. A
+/// dropped block takes no new question, but takes answers until it goes.
 final class StateService {
   StateService({
     required this.directory,
     required this.withSession,
     required this.team,
+    this.agents,
     DateTime Function()? now,
     Timer Function(Duration wait, void Function() fire)? timer,
     void Function(String message)? log,
@@ -44,6 +54,9 @@ final class StateService {
   /// Who calls, from the token a call of the CLI carries (§20), and the
   /// members `--who` names in the caller's team.
   final TeamService team;
+
+  /// The agents your questions are typed into; without it, none is.
+  final AgentService? agents;
 
   final DateTime Function() _now;
 
@@ -67,6 +80,9 @@ final class StateService {
   /// A number, as a project's or a chat's folder is named.
   static final _number = RegExp(r'^[1-9][0-9]*$');
 
+  /// An entry's id in its block's thread: `q` and its number.
+  static final _entryId = RegExp(r'^q([1-9][0-9]*)$');
+
   /// The pointer rows, by id, in the order they were made: each block's
   /// first write.
   final _rows = <int, StateBlock>{};
@@ -75,6 +91,12 @@ final class StateService {
   /// up to the version each row points at.
   final _lines = <int, List<StateLine>>{};
 
+  /// The threads, by their row's id, in the order the server took them.
+  final _threads = <int, List<StateEntry>>{};
+
+  /// Each chat's headline, its `now` block's latest line, by chat.
+  final _headlines = <int, StateLine>{};
+
   /// The seen marks, by chat.
   final _seen = <int, StateSeen>{};
 
@@ -82,6 +104,19 @@ final class StateService {
   final _changes = StreamController<({int chatId, StateEvent event})>.broadcast(
     sync: true,
   );
+
+  /// The chat whose headline changed, as each does.
+  final _headlineChanges = StreamController<int>.broadcast(sync: true);
+
+  /// The chats whose questions go into their agent typed, until hc
+  /// answers.
+  final _typing = <int>{};
+
+  /// The chats whose agent was ready again while their questions went in.
+  final _readyMeanwhile = <int>{};
+
+  /// The agents ready again, as [agents] tells them.
+  StreamSubscription<int>? _ready;
 
   /// The writes, one at a time, in the order the server took them.
   Future<void> _writing = Future.value();
@@ -96,8 +131,10 @@ final class StateService {
 
   /// Reads the rows kept and the seen marks, and catches each row up to
   /// its folder: a folder without its row gets one, a row without its
-  /// folder goes, and a dropped block past its morning goes. Then waits for
-  /// the next dropped block's morning.
+  /// folder goes, and a dropped block past its morning goes. Then reads
+  /// the headlines and the threads, waits for the next dropped block's
+  /// morning, and types the questions owed into each agent once it's
+  /// ready.
   Future<void> start() async {
     try {
       final rows = await withSession(
@@ -112,7 +149,26 @@ final class StateService {
         ..addEntries([for (final mark in marks) MapEntry(mark.chatId, mark)]);
       await _catchUp();
       await _goneByMorning();
+      for (final row in _rows.values) {
+        _threads[row.id!] = await _readThread(row);
+        if (row.block == headline) {
+          _headlines[row.chatId] = StateLine(
+            version: row.latestVersion,
+            text: _lineOf(await _markdownOf(row, row.latestVersion)),
+            at: row.changedAt,
+          );
+        }
+      }
+      // What an agent was owed, as one paused, goes in once it's ready.
+      _ready = agents?.readyChats.listen((chatId) {
+        if (_typing.contains(chatId)) {
+          _readyMeanwhile.add(chatId);
+        } else {
+          unawaited(_typeOwed(chatId));
+        }
+      });
       if (!_read.isCompleted) _read.complete();
+      _headlines.keys.forEach(_tellHeadline);
     } on Object catch (error, stack) {
       if (!_read.isCompleted) _read.completeError(error, stack);
       rethrow;
@@ -123,8 +179,19 @@ final class StateService {
   Future<void> close() async {
     _closed = true;
     _morning?.cancel();
+    await _ready?.cancel();
     await _changes.close();
+    await _headlineChanges.close();
   }
+
+  /// Chat [chatId]'s headline (quiet.md, The row shows the headline): its
+  /// `now` block's latest line, at the time it was written; null for none,
+  /// or before [start] read it.
+  StateLine? headlineOf(int chatId) => _headlines[chatId];
+
+  /// Each chat whose headline changed, by its id: [headlineOf] gives it
+  /// now.
+  Stream<int> get headlineChanges => _headlineChanges.stream;
 
   /// Writes a new version of block [block] of the caller's chat from
   /// [markdown], as `ruddr state set` does: its first line is the block's
@@ -226,6 +293,74 @@ final class StateService {
       );
       _wakeAtMorning();
       return '$block · dropped';
+    });
+  }
+
+  /// Your question [text] on block [block] of chat [chatId], from the app
+  /// (quiet.md, Questions on a block): the next entry of the block's
+  /// thread, as `q1`, told as the block changed, its version and changed
+  /// time as they were. Then typed into the chat's agent, with the block
+  /// it's on, as `s24 question q1 · “…”`. Returns the entry.
+  ///
+  /// Throws [AgentException]: `invalid` for a blank [text], or a dropped
+  /// block, which takes no new question; `notFound` for no such block in
+  /// the chat's state.
+  Future<StateEntry> ask(int chatId, String block, String text) async {
+    final words = _trimmedMarkdown(text);
+    if (words.isEmpty) throw _invalid('a question needs its text');
+    final asked = await _write(() async {
+      await _read.future;
+      final row =
+          _rowOf(chatId, block) ??
+          (throw _notFound("no block $block in chat $chatId's state"));
+      if (row.droppedAt != null) {
+        throw _invalid('$block was dropped: it takes no new question');
+      }
+      return _addToThread(row, kind: StateEntryKind.question, text: words);
+    });
+    unawaited(_typeOwed(chatId));
+    return asked;
+  }
+
+  /// The caller's agent's answer to question [question] on its block
+  /// [block], from [markdown], as `ruddr state reply` writes it: the next
+  /// entry of the block's thread, told as [ask]'s is. A dropped block takes
+  /// answers until it goes. Returns the CLI's line, as `s24 · q2`.
+  ///
+  /// Throws [AgentException]: as [set] for the caller and [block];
+  /// `invalid` for a blank [markdown]; `notFound` for no such block in the
+  /// caller's chat, or no question [question] on it.
+  Future<String> reply(
+    String token,
+    String block,
+    String question,
+    String markdown,
+  ) async {
+    final caller = await _callerOf(token);
+    _checkId(block);
+    final text = _trimmedMarkdown(markdown);
+    if (text.isEmpty) {
+      throw _invalid(
+        "an answer is the Markdown you pipe in: state reply $block "
+        "$question <<'MD'",
+      );
+    }
+    return _write(() async {
+      final row =
+          _rowOf(caller.chat.id!, block) ??
+          (throw _notFound("no block $block in your chat's state"));
+      final asked = (_threads[row.id] ?? const <StateEntry>[]).any(
+        (entry) =>
+            entry.id == question && entry.kind == StateEntryKind.question,
+      );
+      if (!asked) throw _notFound('$block has no question $question');
+      final answer = await _addToThread(
+        row,
+        kind: StateEntryKind.answer,
+        text: text,
+        question: question,
+      );
+      return '$block · ${answer.id}';
     });
   }
 
@@ -396,6 +531,7 @@ final class StateService {
       changedAt: at,
       droppedAt: dropped ? at : null,
       folder: folder,
+      typedUpTo: row?.typedUpTo ?? 0,
     );
     final saved = await withSession(
       (session) => row == null
@@ -412,11 +548,200 @@ final class StateService {
         StateLine(version: version, text: _lineOf(markdown), at: at),
       ];
     }
+    _threads[saved.id!] ??= const [];
     _tell(
       saved.chatId,
       StateEvent(kind: StateEventKind.changed, block: await _viewOf(saved)),
     );
+    if (block == headline) {
+      _headlines[saved.chatId] = StateLine(
+        version: version,
+        text: _lineOf(markdown),
+        at: at,
+      );
+      _tellHeadline(saved.chatId);
+    }
     return saved;
+  }
+
+  /// Adds an entry of [kind], [text], answering [question] for an answer,
+  /// to [row]'s thread, numbered next and stamped with the time: the file
+  /// written whole, through a part file, then the watchers told of the
+  /// block. Returns the entry.
+  Future<StateEntry> _addToThread(
+    StateBlock row, {
+    required StateEntryKind kind,
+    required String text,
+    String? question,
+  }) async {
+    final thread = _threads[row.id!] ?? const <StateEntry>[];
+    final number = thread.fold(0, (last, entry) {
+      final number = _numberOf(entry.id);
+      return number > last ? number : last;
+    });
+    final entry = StateEntry(
+      id: 'q${number + 1}',
+      kind: kind,
+      question: question,
+      text: text,
+      at: _toMillisecond(_now()),
+    );
+    final path = '$directory/${row.folder}/thread.jsonl';
+    final file = File(path);
+    final before = await file.exists() ? await file.readAsString() : '';
+    await _writeWhole(
+      path,
+      '$before${jsonEncode({
+        'id': entry.id,
+        'kind': entry.kind.name,
+        'question': ?entry.question,
+        'text': entry.text,
+        'at': entry.at.toIso8601String(),
+      })}\n',
+    );
+    _threads[row.id!] = [...thread, entry];
+    _tell(
+      row.chatId,
+      StateEvent(kind: StateEventKind.changed, block: await _viewOf(row)),
+    );
+    return entry;
+  }
+
+  /// [row]'s thread, from its folder, in the order the server took it:
+  /// none without one; a line that isn't an entry is skipped.
+  Future<List<StateEntry>> _readThread(StateBlock row) async {
+    final file = File('$directory/${row.folder}/thread.jsonl');
+    if (!await file.exists()) return const [];
+    return [for (final line in await file.readAsLines()) ?_entryOf(line)];
+  }
+
+  /// The entry a line of a thread holds, or null.
+  static StateEntry? _entryOf(String line) {
+    if (line.trim().isEmpty) return null;
+    try {
+      return switch (jsonDecode(line)) {
+        {
+              'id': final String id,
+              'kind': final String kind,
+              'text': final String text,
+              'at': final String at,
+            } &&
+            final record =>
+          StateEntry(
+            id: id,
+            kind: StateEntryKind.fromJson(kind),
+            question: record['question'] as String?,
+            text: text,
+            at: DateTime.parse(at).toUtc(),
+          ),
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Types into chat [chatId]'s agent your questions on its blocks it is
+  /// owed: in one message ([typedNote]), each as
+  /// `s24 question q1 · “…”`, oldest first, at once and through its lane,
+  /// as a note is typed ([AgentService.typeFor]). Once hc takes them, each
+  /// block's row keeps the latest typed, never moved back. What hc doesn't
+  /// take stays owed, and goes in once the agent is ready again
+  /// ([AgentService.readyChats]), as does what a paused or pausing agent,
+  /// or one with no terminal, is owed once it's back and ready: it never
+  /// resumes for them. A block that goes takes what it's owed with it.
+  Future<void> _typeOwed(int chatId) async {
+    final agents = this.agents;
+    if (agents == null || _typing.contains(chatId) || !_owes(chatId)) return;
+    try {
+      final owed = await _write(() async {
+        if (_typing.contains(chatId) || !agents.takesTyping(chatId)) {
+          return null;
+        }
+        final owed = _owedTo(chatId);
+        if (owed.lines.isEmpty) return null;
+        _typing.add(chatId);
+        _readyMeanwhile.remove(chatId);
+        return owed;
+      });
+      if (owed == null) return;
+      var taken = false;
+      try {
+        taken = await agents.typeFor(chatId, typedNote(owed.lines));
+      } on Object catch (error) {
+        _log('chat $chatId\'s agent didn\'t take its questions: $error');
+      }
+      await _write(() async {
+        try {
+          if (taken) await _typed(owed.upTo);
+        } finally {
+          _typing.remove(chatId);
+        }
+      });
+      // What came while they went in goes next; what hc didn't take, once
+      // the agent is ready again, as it may have been meanwhile.
+      if (_readyMeanwhile.remove(chatId) || taken) await _typeOwed(chatId);
+    } on Object catch (error) {
+      _log('could not type chat $chatId\'s questions: $error');
+    }
+  }
+
+  /// Whether chat [chatId]'s agent is owed one of your questions: one on
+  /// its blocks typed into it never.
+  bool _owes(int chatId) => _rowsOf(chatId).any(
+    (row) => (_threads[row.id] ?? const <StateEntry>[]).any(
+      (entry) =>
+          entry.kind == StateEntryKind.question &&
+          _numberOf(entry.id) > row.typedUpTo,
+    ),
+  );
+
+  /// Your questions on chat [chatId]'s blocks never typed in: their lines,
+  /// oldest first, and by block's row, the latest of them.
+  ({List<String> lines, Map<int, int> upTo}) _owedTo(int chatId) {
+    final owed = <({DateTime at, String line})>[];
+    final upTo = <int, int>{};
+    for (final row in _rowsOf(chatId)) {
+      var last = row.typedUpTo;
+      for (final entry in _threads[row.id] ?? const <StateEntry>[]) {
+        final number = _numberOf(entry.id);
+        if (entry.kind != StateEntryKind.question || number <= row.typedUpTo) {
+          continue;
+        }
+        owed.add((
+          at: entry.at,
+          line: '${row.block} question ${entry.id} · “${entry.text}”',
+        ));
+        if (number > last) last = number;
+      }
+      if (last > row.typedUpTo) upTo[row.id!] = last;
+    }
+    final ordered = owed.indexed.toList()
+      ..sort((a, b) {
+        final byTime = a.$2.at.compareTo(b.$2.at);
+        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+      });
+    return (
+      lines: [for (final (_, question) in ordered) question.line],
+      upTo: upTo,
+    );
+  }
+
+  /// Keeps in each row [upTo] names the latest of your questions typed
+  /// into its agent, by its id, never moved back; a row gone meanwhile
+  /// took its questions with it.
+  Future<void> _typed(Map<int, int> upTo) async {
+    for (final MapEntry(key: id, value: last) in upTo.entries) {
+      final row = _rows[id];
+      if (row == null || last <= row.typedUpTo) continue;
+      _rows[id] = await withSession(
+        (session) => StateBlock.db.updateRow(
+          session,
+          row.copyWith(typedUpTo: last),
+          columns: (t) => [t.typedUpTo],
+        ),
+      );
+    }
   }
 
   /// The number a block's next version takes in the folder at [path]: one
@@ -497,7 +822,14 @@ final class StateService {
         final caught = await withSession(
           (session) => StateBlock.db.updateRow(
             session,
-            _rowAt(row.chatId, row.block, row.folder, last, id: row.id),
+            _rowAt(
+              row.chatId,
+              row.block,
+              row.folder,
+              last,
+              id: row.id,
+              typedUpTo: row.typedUpTo,
+            ),
           ),
         );
         _rows[caught.id!] = caught;
@@ -524,13 +856,14 @@ final class StateService {
   }
 
   /// The row of [chatId]'s block [block] in [folder], as its version
-  /// [last] has it.
+  /// [last] has it, with [typedUpTo] as it was.
   static StateBlock _rowAt(
     int chatId,
     String block,
     String folder,
     _Version last, {
     int? id,
+    int typedUpTo = 0,
   }) => StateBlock(
     id: id,
     chatId: chatId,
@@ -541,6 +874,7 @@ final class StateService {
     changedAt: last.at,
     droppedAt: last.dropped ? last.at : null,
     folder: folder,
+    typedUpTo: typedUpTo,
   );
 
   /// The last version [folder] holds, from the data directory, with its
@@ -581,6 +915,7 @@ final class StateService {
       await withSession((session) => StateBlock.db.deleteRow(session, row));
       _rows.remove(row.id);
       _lines.remove(row.id);
+      _threads.remove(row.id);
       _tell(row.chatId, StateEvent(kind: StateEventKind.gone, gone: row.block));
       await _removeFolder(row.folder);
     }
@@ -632,6 +967,7 @@ final class StateService {
     lines: (await _linesOf(row)).reversed.toList(),
     changedAt: row.changedAt,
     droppedAt: row.droppedAt,
+    thread: _threads[row.id] ?? const [],
   );
 
   /// [row]'s lines, the oldest first, up to the version it points at.
@@ -680,6 +1016,10 @@ final class StateService {
     if (!_changes.isClosed) _changes.add((chatId: chatId, event: event));
   }
 
+  void _tellHeadline(int chatId) {
+    if (!_headlineChanges.isClosed) _headlineChanges.add(chatId);
+  }
+
   /// The caller's chat and its project. Throws [AgentException]
   /// `unauthorized` for a [token] of no live chat, `invalid` for a chat of
   /// no project.
@@ -701,6 +1041,24 @@ final class StateService {
 
   /// [markdown]'s first line, the block's line on its timeline, trimmed.
   static String _lineOf(String markdown) => markdown.split('\n').first.trim();
+
+  /// [markdown] without its blank lines at either end.
+  static String _trimmedMarkdown(String markdown) {
+    final lines = markdown.split('\n');
+    var start = 0;
+    var end = lines.length;
+    while (start < end && lines[start].trim().isEmpty) {
+      start++;
+    }
+    while (end > start && lines[end - 1].trim().isEmpty) {
+      end--;
+    }
+    return lines.sublist(start, end).join('\n').trimRight();
+  }
+
+  /// The number of an entry's [id], as 3 for q3; 0 for no such id.
+  static int _numberOf(String id) =>
+      int.tryParse(_entryId.firstMatch(id)?.group(1) ?? '') ?? 0;
 
   /// [markdown]'s detail, after its first line, without the blank lines
   /// around it; null for none.

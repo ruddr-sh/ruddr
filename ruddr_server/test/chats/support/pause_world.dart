@@ -59,10 +59,12 @@ final class PauseWorld {
   /// them whether a chat's agent's background task runs, the transcripts'
   /// by default. With [waitForCore] false, startup can finish while hc is
   /// unavailable, as the real server's can.
+  /// [hooksDirectory] is the folder whose settings and plugins launches load.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
     FakeTerminals? terminals,
+    String hooksDirectory = '/srv/ruddr/hooks',
     DateTime Function()? now,
     DateTime Function()? pausesNow,
     Duration settleAfter = const Duration(seconds: 10),
@@ -90,7 +92,7 @@ final class PauseWorld {
     final logLines = <String>[];
     final agents = AgentService(
       gateway: gateway,
-      hooksDirectory: '/srv/ruddr/hooks',
+      hooksDirectory: hooksDirectory,
       withSession: agentSessions ?? withSession,
       settleAfter: settleAfter,
       roles: roles,

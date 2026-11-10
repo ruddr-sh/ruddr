@@ -60,6 +60,18 @@ enum ChatItemKind implements _is.SerializableModel {
   /// `decision:<id>:n1` for a note or an answer, `decision:<id>:v2` for
   /// a patch. The settle, links and replies get none.
   decisionLine,
+
+  /// Lines of the chat's state (quiet.md, Only your words and the agent's
+  /// replies to them are bubbles): the agent's own `ruddr state set` or
+  /// `ruddr state drop`, in a taught form, drawn as one line in place of
+  /// its tool call, its result paired by toolCallId as a team line's. A
+  /// set ("Updated S24"): the block in stateBlock, its new line in text,
+  /// null for a blank one.
+  stateUpdated,
+
+  /// A drop ("Dropped S24"): the block in stateBlock, its last line in
+  /// text.
+  stateDropped,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -98,6 +110,10 @@ enum ChatItemKind implements _is.SerializableModel {
         return ChatItemKind.decisionCard;
       case 'decisionLine':
         return ChatItemKind.decisionLine;
+      case 'stateUpdated':
+        return ChatItemKind.stateUpdated;
+      case 'stateDropped':
+        return ChatItemKind.stateDropped;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

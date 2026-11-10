@@ -60,3 +60,9 @@ fields:
   ### Whether its agent is resuming now (SPEC §21): from Resume's mark until
   ### a terminal joins the chat.
   resuming: bool?
+  ### Its headline (quiet.md, The row shows the headline): the latest line
+  ### of its state's `now` block, and when that was written, in UTC; null
+  ### for none. The app shows it whenever it's newer than latestMessageAt;
+  ### it moves no row on the rail.
+  headline: String?
+  headlineAt: DateTime?

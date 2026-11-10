@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
+import '../state/state_service.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/pager.dart';
@@ -20,17 +21,22 @@ import 'claude_windows.dart';
 /// A row is read from its transcripts once, then kept current by its tail.
 /// A snapshot reads again only the chats whose transcripts changed since
 /// (a path, a length or a modification time), and an ended chat is read
-/// once per server start.
+/// once per server start. Its headline comes from the chat's state.
 final class ChatList {
   ChatList({
     required this.agents,
     required this.transcripts,
     this.windows,
+    this.state,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
   final AgentService agents;
   final TranscriptService transcripts;
+
+  /// The chats' state, whose headlines the rows carry (quiet.md, The row
+  /// shows the headline); none without it.
+  final StateService? state;
 
   /// Claude's auto-compact windows, from its settings (§22); none without.
   final ClaudeWindows? windows;
@@ -73,6 +79,7 @@ final class ChatList {
   var _telling = false;
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<Chat>? _chatChanges;
+  StreamSubscription<int>? _headlines;
   var _summarizing = false;
   var _summarizeAgain = false;
   var _closed = false;
@@ -83,14 +90,15 @@ final class ChatList {
   final _ready = Completer<void>();
   var _isReady = false;
 
-  /// Builds the rows and starts following the fleet. Call it after the
-  /// agent service started.
+  /// Builds the rows and starts following the fleet and the headlines.
+  /// Call it after the agent service started.
   void start() {
     for (final chat in agents.chats.values) {
       _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
     }
     _fleet = agents.watchFleet().listen(_onFleet);
     _chatChanges = agents.chatChanges.listen(_onChat);
+    _headlines = state?.headlineChanges.listen(_onHeadline);
   }
 
   Future<void> close() async {
@@ -98,6 +106,7 @@ final class ChatList {
     if (!_ready.isCompleted) _ready.complete();
     await _fleet?.cancel();
     await _chatChanges?.cancel();
+    await _headlines?.cancel();
     for (final tail in _tails.values.toList()) {
       await tail.close();
     }
@@ -242,6 +251,18 @@ final class ChatList {
       row.agentId != null
           ? named
           : named.copyWith(stopped: _stopWithoutAgent(chat)),
+    );
+  }
+
+  /// Puts [chatId]'s headline, as its state has it now, on its row: it
+  /// moves no row.
+  void _onHeadline(int chatId) {
+    final row = _rows[chatId];
+    if (row == null) return;
+    final line = state?.headlineOf(chatId);
+    _update(
+      chatId,
+      row.copyWith(headline: line?.text, headlineAt: line?.at),
     );
   }
 
@@ -605,6 +626,8 @@ final class ChatList {
     pausing: _pausing(chat),
     resuming: chat.resuming,
     projectId: chat.projectId,
+    headline: state?.headlineOf(chat.id!)?.text,
+    headlineAt: state?.headlineOf(chat.id!)?.at,
   );
 
   /// Whether [chat]'s row says pausing (§21): its pause under way, from the

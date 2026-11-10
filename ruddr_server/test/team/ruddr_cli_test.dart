@@ -177,6 +177,22 @@ void main() {
     return jsonDecode(body) as Map<String, Object?>;
   }
 
+  /// Asks [text] on chat [chatId]'s block [block], as the app does.
+  Future<void> askAsTheApp(int chatId, String block, String text) async {
+    final http = HttpClient();
+    addTearDown(() => http.close(force: true));
+    final request = await http.post('127.0.0.1', server.port, '/state/ask');
+    request.headers.contentType = ContentType.json;
+    request.write(
+      jsonEncode({'chatId': chatId, 'block': block, 'text': text}),
+    );
+    final response = await request.close();
+    final body = await response.transform(utf8.decoder).join();
+    if (response.statusCode != HttpStatus.ok) {
+      throw StateError('The question answered ${response.statusCode}: $body');
+    }
+  }
+
   /// The newest decision [topic]/[code]'s row as the app reads it, through
   /// ruddr_client: its id, the version you saw and whether a reply is
   /// unseen.
@@ -923,6 +939,38 @@ void main() {
             (dropped.stdout, dropped.exitCode),
             ('s23 · dropped\n', 0),
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat the server launched whose agent set s24, "S24 · Pause one agent", and your question q1 "How far is the review?" on it from the app,',
+    () {
+      late String token;
+
+      setUpAll(() async {
+        token = await launchedToken();
+        final chatId = lastLaunchedChat();
+        await ruddr(
+          ['state', 'set', 's24', '--title', 'S24 · Pause one agent'],
+          token: token,
+          input: 'Through the gate, in review\n',
+        );
+        await askAsTheApp(chatId, 's24', 'How far is the review?');
+      });
+
+      test(
+        'when its agent answers q1 with "Round 3, with the pause tests.", '
+        'then it prints "s24 · q2", and exits 0.',
+        () async {
+          final replied = await ruddr(
+            ['state', 'reply', 's24', 'q1'],
+            token: token,
+            input: 'Round 3, with the pause tests.\n',
+          );
+
+          expect((replied.stdout, replied.exitCode), ('s24 · q2\n', 0));
         },
       );
     },

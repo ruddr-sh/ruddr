@@ -74,6 +74,8 @@ import 'projects/project_view.dart' as _i9095ikn;
 import 'roles/agent_role.dart' as _i06nx1t9;
 import 'state/state_block.dart' as _inzkjam3;
 import 'state/state_block_view.dart' as _ifyec8zy;
+import 'state/state_entry.dart' as _idev2tsj;
+import 'state/state_entry_kind.dart' as _isgup22x;
 import 'state/state_event.dart' as _i9qqlyrr;
 import 'state/state_event_kind.dart' as _iupfs36u;
 import 'state/state_line.dart' as _ia1gwqkw;
@@ -138,6 +140,8 @@ export 'projects/project_view.dart';
 export 'roles/agent_role.dart';
 export 'state/state_block.dart';
 export 'state/state_block_view.dart';
+export 'state/state_entry.dart';
+export 'state/state_entry_kind.dart';
 export 'state/state_event.dart';
 export 'state/state_event_kind.dart';
 export 'state/state_line.dart';
@@ -216,6 +220,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i06nx1t9.AgentRole>,
           _is.getType<_inzkjam3.StateBlock>,
           _is.getType<_ifyec8zy.StateBlockView>,
+          _is.getType<_idev2tsj.StateEntry>,
+          _is.getType<_isgup22x.StateEntryKind>,
           _is.getType<_i9qqlyrr.StateEvent>,
           _is.getType<_iupfs36u.StateEventKind>,
           _is.getType<_ia1gwqkw.StateLine>,
@@ -280,6 +286,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i06nx1t9.AgentRole?>,
           _is.getType<_inzkjam3.StateBlock?>,
           _is.getType<_ifyec8zy.StateBlockView?>,
+          _is.getType<_idev2tsj.StateEntry?>,
+          _is.getType<_isgup22x.StateEntryKind?>,
           _is.getType<_i9qqlyrr.StateEvent?>,
           _is.getType<_iupfs36u.StateEventKind?>,
           _is.getType<_ia1gwqkw.StateLine?>,
@@ -317,6 +325,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iir6lv4h.DecisionEntry>?>,
           _is.getType<List<_ikcg568c.StateMember>>,
           _is.getType<List<_ia1gwqkw.StateLine>>,
+          _is.getType<List<_idev2tsj.StateEntry>>,
           _is.getType<List<_ifyec8zy.StateBlockView>>,
           _is.getType<List<_ifyec8zy.StateBlockView>?>,
           _is.getType<List<_ik125d1d.AgentSession>>,
@@ -381,6 +390,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'AgentRole',
           'StateBlock',
           'StateBlockView',
+          'StateEntry',
+          'StateEntryKind',
           'StateEvent',
           'StateEventKind',
           'StateLine',
@@ -1254,6 +1265,13 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: false,
           dartType: 'String',
         ),
+        _isp.ColumnDefinition(
+          name: 'typedUpTo',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -1504,6 +1522,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ifyec8zy.StateBlockView) {
       return _ifyec8zy.StateBlockView.fromJson(data) as T;
     }
+    if (t == _idev2tsj.StateEntry) {
+      return _idev2tsj.StateEntry.fromJson(data) as T;
+    }
+    if (t == _isgup22x.StateEntryKind) {
+      return _isgup22x.StateEntryKind.fromJson(data) as T;
+    }
     if (t == _i9qqlyrr.StateEvent) {
       return _i9qqlyrr.StateEvent.fromJson(data) as T;
     }
@@ -1723,6 +1747,13 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _ifyec8zy.StateBlockView.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_idev2tsj.StateEntry?>()) {
+      return (data != null ? _idev2tsj.StateEntry.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_isgup22x.StateEntryKind?>()) {
+      return (data != null ? _isgup22x.StateEntryKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i9qqlyrr.StateEvent?>()) {
       return (data != null ? _i9qqlyrr.StateEvent.fromJson(data) : null) as T;
     }
@@ -1930,6 +1961,12 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_idev2tsj.StateEntry>) {
+      return (data as List)
+              .map((e) => deserialize<_idev2tsj.StateEntry>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ifyec8zy.StateBlockView>) {
       return (data as List)
               .map((e) => deserialize<_ifyec8zy.StateBlockView>(e))
@@ -2050,6 +2087,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _i06nx1t9.AgentRole => 'AgentRole',
       _inzkjam3.StateBlock => 'StateBlock',
       _ifyec8zy.StateBlockView => 'StateBlockView',
+      _idev2tsj.StateEntry => 'StateEntry',
+      _isgup22x.StateEntryKind => 'StateEntryKind',
       _i9qqlyrr.StateEvent => 'StateEvent',
       _iupfs36u.StateEventKind => 'StateEventKind',
       _ia1gwqkw.StateLine => 'StateLine',
@@ -2180,6 +2219,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StateBlock';
       case _ifyec8zy.StateBlockView():
         return 'StateBlockView';
+      case _idev2tsj.StateEntry():
+        return 'StateEntry';
+      case _isgup22x.StateEntryKind():
+        return 'StateEntryKind';
       case _i9qqlyrr.StateEvent():
         return 'StateEvent';
       case _iupfs36u.StateEventKind():
@@ -2373,6 +2416,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'StateBlockView') {
       return deserialize<_ifyec8zy.StateBlockView>(data['data']);
+    }
+    if (dataClassName == 'StateEntry') {
+      return deserialize<_idev2tsj.StateEntry>(data['data']);
+    }
+    if (dataClassName == 'StateEntryKind') {
+      return deserialize<_isgup22x.StateEntryKind>(data['data']);
     }
     if (dataClassName == 'StateEvent') {
       return deserialize<_i9qqlyrr.StateEvent>(data['data']);

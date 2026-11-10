@@ -61,4 +61,7 @@ fields:
   ### A decision's line: the entry of its thread it stands for, your note,
   ### your answer or a patch.
   entry: DecisionEntry?
+  ### A line of the chat's state ([ChatItemKind.stateUpdated],
+  ### [ChatItemKind.stateDropped]): its block's id, as `s24` or `now`.
+  stateBlock: String?
   at: DateTime

@@ -25,6 +25,10 @@ fields:
   droppedAt: DateTime?
   ### Its folder, from the data directory: `state/<project>/<chat>/<block>`.
   folder: String
+  ### The number of the latest of your questions on it typed into its
+  ### chat's agent, as 3 for q3; 0 for none. Never moved back: each is
+  ### typed in once, a restart's included.
+  typedUpTo: int, default=0
 indexes:
   state_block_idx:
     fields: chatId, block

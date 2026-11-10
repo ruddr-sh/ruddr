@@ -447,6 +447,20 @@ void main() {
       expect(item, isNull);
     });
 
+    test('when the app maps an update of a block of its chat\'s state, '
+        'then the thread draws nothing for it yet.', () {
+      final item = itemOf(itemOfKind(wire.ChatItemKind.stateUpdated));
+
+      expect(item, isNull);
+    });
+
+    test('when the app maps a drop of a block of its chat\'s state, '
+        'then the thread draws nothing for it yet.', () {
+      final item = itemOf(itemOfKind(wire.ChatItemKind.stateDropped));
+
+      expect(item, isNull);
+    });
+
     test('when the app maps a decision\'s card, '
         'then the thread draws nothing for it yet.', () {
       final item = itemOf(itemOfKind(wire.ChatItemKind.decisionCard));

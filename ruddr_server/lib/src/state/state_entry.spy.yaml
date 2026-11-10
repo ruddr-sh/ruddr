@@ -1,0 +1,15 @@
+### An entry of a block's thread (quiet.md, Questions on a block),
+### `thread.jsonl` in its folder: your question on the block, or its
+### agent's answer, written whole, once, in the order the server took it.
+class: StateEntry
+fields:
+  ### Its id in its block's thread, `q1`, `q2`…, questions and answers
+  ### counted together, in the order they came.
+  id: String
+  kind: StateEntryKind
+  ### An answer's question, by its id; null for a question.
+  question: String?
+  ### Its Markdown, as written.
+  text: String
+  ### When the server took it, in UTC.
+  at: DateTime

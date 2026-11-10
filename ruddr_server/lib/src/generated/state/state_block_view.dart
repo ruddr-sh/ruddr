@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../state/state_entry.dart' as _ihh8cmdj;
 import '../state/state_line.dart' as _ifxqry38;
 import '../state/state_member.dart' as _iy3lt2t0;
 
@@ -27,6 +28,7 @@ abstract class StateBlockView
     required this.lines,
     required this.changedAt,
     this.droppedAt,
+    required this.thread,
   });
 
   factory StateBlockView({
@@ -36,6 +38,7 @@ abstract class StateBlockView
     required List<_ifxqry38.StateLine> lines,
     required DateTime changedAt,
     DateTime? droppedAt,
+    required List<_ihh8cmdj.StateEntry> thread,
   }) = _StateBlockViewImpl;
 
   factory StateBlockView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,6 +57,9 @@ abstract class StateBlockView
       droppedAt: jsonSerialization['droppedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
+      thread: _i9eg9cwp.Protocol().deserialize<List<_ihh8cmdj.StateEntry>>(
+        jsonSerialization['thread'],
+      ),
     );
   }
 
@@ -75,6 +81,10 @@ abstract class StateBlockView
   /// while it's open.
   DateTime? droppedAt;
 
+  /// Its thread (quiet.md, Questions on a block): your questions on it and
+  /// its agent's answers, in the order the server took them.
+  List<_ihh8cmdj.StateEntry> thread;
+
   /// Returns a shallow copy of this [StateBlockView]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -85,6 +95,7 @@ abstract class StateBlockView
     List<_ifxqry38.StateLine>? lines,
     DateTime? changedAt,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
+    List<_ihh8cmdj.StateEntry>? thread,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -96,6 +107,7 @@ abstract class StateBlockView
       'lines': lines.toJson(valueToJson: (v) => v.toJson()),
       'changedAt': changedAt.toJson(),
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
+      'thread': thread.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -109,6 +121,7 @@ abstract class StateBlockView
       'lines': lines.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'changedAt': changedAt.toJson(),
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
+      'thread': thread.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -128,6 +141,7 @@ class _StateBlockViewImpl extends StateBlockView {
     required List<_ifxqry38.StateLine> lines,
     required DateTime changedAt,
     DateTime? droppedAt,
+    required List<_ihh8cmdj.StateEntry> thread,
   }) : super._(
          block: block,
          title: title,
@@ -135,6 +149,7 @@ class _StateBlockViewImpl extends StateBlockView {
          lines: lines,
          changedAt: changedAt,
          droppedAt: droppedAt,
+         thread: thread,
        );
 
   /// Returns a shallow copy of this [StateBlockView]
@@ -148,6 +163,7 @@ class _StateBlockViewImpl extends StateBlockView {
     List<_ifxqry38.StateLine>? lines,
     DateTime? changedAt,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
+    List<_ihh8cmdj.StateEntry>? thread,
   }) {
     return StateBlockView(
       block: block ?? this.block,
@@ -158,6 +174,7 @@ class _StateBlockViewImpl extends StateBlockView {
       droppedAt: droppedAt is _is.UndefinedSentinel
           ? this.droppedAt
           : droppedAt,
+      thread: thread ?? this.thread.map((e0) => e0.copyWith()).toList(),
     );
   }
 }
