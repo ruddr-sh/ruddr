@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/state.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -578,6 +579,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Thinking() => Glyphs.note,
     Artifact() => Glyphs.web,
     Compaction() => Glyphs.compact,
+    StateChange() => Glyphs.state,
     _ => Glyphs.alert,
   };
 
@@ -598,6 +600,12 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Stopped() => 'Stopped',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
     DecisionCard() || DecisionLine() => '',
+    // A change to the chat's state names its block as the page does,
+    // Updated S24, and the headline, which is never dropped, as the
+    // headline (quiet.md).
+    StateChange(block: StateBlock.now) => 'Updated the headline',
+    StateChange(:final block, :final dropped) =>
+      '${dropped ? 'Dropped' : 'Updated'} ${StateBlock.nameOf(block)}',
   };
 
   /// The path of the file [item] names, when it is a call of a tool that
@@ -642,6 +650,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       Thinking(:final text) when text.trim().isNotEmpty => InfoDetail.quote(
         text.trim().split('\n').first,
       ),
+      StateChange(line: final line?) => InfoDetail.plain(line),
       _ => null,
     };
   }

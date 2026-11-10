@@ -1,0 +1,340 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/state.dart';
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/fold.dart';
+import '../widgets/glyph.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
+import 'open_chat.dart';
+import 'rail_state.dart';
+import 'team.dart';
+
+/// Chat [chat]'s state, as its stream gives it (quiet.md, *The state*);
+/// null until the first comes.
+final stateViewProvider = NotifierProvider.autoDispose
+    .family<StateWatch, StateView?, ChatId>(StateWatch.new);
+
+/// Hears a chat's state from the server. Its stream goes on while all that
+/// shows it is out of sight, as a member's chat covers its coordinator's on
+/// the phone, where Riverpod would pause it, so that the chat comes back to
+/// its state as it is now.
+class StateWatch extends Notifier<StateView?> {
+  StateWatch(this.chat);
+
+  final ChatId chat;
+
+  @override
+  StateView? build() {
+    final heard = ref
+        .watch(backendProvider)
+        .watchState(chat)
+        .listen(
+          (view) => state = view,
+          onError: (Object error, StackTrace stack) {
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: error,
+                stack: stack,
+                library: 'ruddr',
+                context: ErrorDescription("while hearing a chat's state"),
+              ),
+            );
+          },
+        );
+    ref.onDispose(heard.cancel);
+    return null;
+  }
+}
+
+/// The chat whose state shows open over its thread, if any: one at a time,
+/// closed as its chat's view is left (quiet.md, *The state under the
+/// header*).
+final openStateProvider = NotifierProvider<OpenState, ChatId?>(OpenState.new);
+
+class OpenState extends Notifier<ChatId?> {
+  @override
+  ChatId? build() {
+    // Leaving its chat's view closes it: for another chat or a new one, or
+    // for a project's view in its place.
+    ref
+      ..listen(openChatIdProvider, (_, _) => state = null)
+      ..listen(railProvider.select((rail) => rail.page), (_, page) {
+        if (page != null) state = null;
+      });
+    return null;
+  }
+
+  /// Opens [chat]'s state, closing its team's strip, which shares its place
+  /// (quiet.md, *One under the header at a time*), or closes it while it's
+  /// open.
+  void toggle(ChatId chat) {
+    if (state == chat) {
+      state = null;
+      return;
+    }
+    ref.read(teamStripsProvider.notifier).close(chat);
+    state = chat;
+  }
+
+  /// Closes it, as the team's strip opens in its place, or Escape.
+  void close() => state = null;
+}
+
+/// [headline]'s lead, its words up to and with its first colon, which the
+/// strip sets in bold, and the rest; no lead when it has no colon.
+(String, String) headlineLead(String headline) {
+  final colon = headline.indexOf(':');
+  if (colon < 0) return ('', headline);
+  return (headline.substring(0, colon + 1), headline.substring(colon + 1));
+}
+
+/// Where things stand, under a chat's header (quiet.md, *The state under the
+/// header*; the quiet page's `.st-strip`): one line, the headline, its words
+/// up to a first colon in bold, then how many blocks changed since you last
+/// looked, and a chevron. Coming to the chat with blocks changed since then,
+/// the line lists their newest lines instead, in the order they changed,
+/// until you open the state (*Since you looked*). They stay as you came,
+/// words and order: what changes while the chat shows only adds to the
+/// count. Coming back to the chat, as from a member's chat over it on the
+/// phone, reads them afresh. A tap opens the state over the thread, and
+/// closes it again.
+///
+/// A chat with no state shows none (*No state, no strip*), and none shows
+/// while [folded], as while the team's strip takes its place. On the phone,
+/// under the app bar, it draws the thread's top border: with [rule], that
+/// border stands alone while no strip shows.
+class StateStrip extends HookConsumerWidget {
+  const StateStrip({
+    super.key,
+    required this.chat,
+    this.folded = false,
+    this.rule = false,
+  });
+
+  final ChatId chat;
+
+  /// Whether it gives its place to what opens there instead.
+  final bool folded;
+
+  /// Whether the thread's top border stands in its place while it shows
+  /// none.
+  final bool rule;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(stateViewProvider(chat));
+    final open = ref.watch(openStateProvider) == chat;
+    // The newest lines of the blocks that had changed since you last looked
+    // as you came, in the order they changed, from the first state the chat
+    // showed, until you open it.
+    final came = useRef<List<String>?>(null);
+    final opened = useRef(false);
+    // Coming into sight again, as back from a member's chat over it on the
+    // phone, the chat reads what changed since you last looked afresh.
+    final inSight = TickerMode.valuesOf(context).enabled;
+    final wasInSight = useRef(inSight);
+    if (inSight && !wasInSight.value) {
+      came.value = null;
+      opened.value = false;
+    }
+    wasInSight.value = inSight;
+    if (came.value == null && state != null) {
+      came.value = [
+        for (final block in state.changedSince(state.seenAt))
+          ?block.latest?.text,
+      ];
+    }
+    if (open) opened.value = true;
+    final shows = state != null && !state.isEmpty && !folded;
+    final Widget? line;
+    if (shows) {
+      final since = opened.value
+          ? const <String>[]
+          : came.value ?? const <String>[];
+      final (lead, rest) = since.isNotEmpty
+          ? ('Since you looked:', ' ${since.join(' · ')}')
+          : headlineLead(state.headline ?? '');
+      line = _Line(
+        lead: lead,
+        rest: rest,
+        count: state.changedSince(state.seenAt).length,
+        open: open,
+        onTap: () => ref.read(openStateProvider.notifier).toggle(chat),
+      );
+    } else {
+      line = null;
+    }
+    final strip = Fold(child: line);
+    if (!rule) return strip;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        strip,
+        if (line == null) Container(height: 1, color: Palette.of(context).line),
+      ],
+    );
+  }
+}
+
+/// The strip's line: the state's glyph, its words, how many blocks changed
+/// since you last looked while the state is closed, and the chevron, which
+/// turns as it opens. Its words cross-fade as they change.
+class _Line extends HookWidget {
+  const _Line({
+    required this.lead,
+    required this.rest,
+    required this.count,
+    required this.open,
+    required this.onTap,
+  });
+
+  /// Its words in bold, and the rest.
+  final String lead;
+  final String rest;
+
+  /// How many blocks changed since you last looked.
+  final int count;
+
+  /// Whether the state shows open under it.
+  final bool open;
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final hovered = useState(false);
+    final size = phone ? 13.5 : FontSizes.s;
+    final words = Text.rich(
+      TextSpan(
+        children: [
+          if (lead.isNotEmpty)
+            TextSpan(
+              text: lead,
+              style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
+            ),
+          TextSpan(text: rest),
+        ],
+      ),
+      key: ValueKey((lead, rest)),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: size, color: palette.ink2),
+    );
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: 'Where things stand',
+      child: TouchTarget(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, child) => Container(
+                height: phone ? 40 : 36,
+                padding: EdgeInsets.symmetric(horizontal: phone ? 16 : 20),
+                decoration: BoxDecoration(
+                  color: Color.lerp(palette.surface, palette.hoverRaised, t),
+                  border: PixelBorder.of(
+                    context,
+                    bottom: BorderSide(color: palette.line),
+                  ),
+                ),
+                child: child,
+              ),
+              child: Row(
+                children: [
+                  Glyph(Glyphs.state, size: 14, color: palette.ink3),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: motion.short,
+                      switchInCurve: Motion.curve,
+                      switchOutCurve: Motion.reverseCurve,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [...previous, ?current],
+                      ),
+                      child: words,
+                    ),
+                  ),
+                  Fold(
+                    axis: Axis.horizontal,
+                    child: count > 0 && !open
+                        ? Padding(
+                            padding: const EdgeInsets.only(left: 10),
+                            child: _Count(count),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: 10),
+                  AnimatedRotation(
+                    turns: open ? .5 : 0,
+                    duration: motion.short,
+                    curve: Motion.curve,
+                    child: Glyph(
+                      Glyphs.chevronDown,
+                      size: 14,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How many blocks changed since you last looked (the page's `.st-n`): the
+/// accent's dot, then `2 new`.
+class _Count extends StatelessWidget {
+  const _Count(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: palette.accent,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$count new',
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+        ),
+      ],
+    );
+  }
+}

@@ -324,6 +324,49 @@ class FakeApi implements ServerApi {
   Future<void> seen(int decisionId, {int? version}) async =>
       calls.add(['seen', decisionId, version]);
 
+  /// Each opening of each chat's state's stream, by its chat's id, in
+  /// order.
+  final states = <int, List<StreamController<wire.StateEvent>>>{};
+
+  @override
+  Stream<wire.StateEvent> watchState(int chatId) {
+    final stream = StreamController<wire.StateEvent>();
+    (states[chatId] ??= []).add(stream);
+    final opened = _stateOpened;
+    _stateOpened = null;
+    opened?.complete();
+    return stream.stream;
+  }
+
+  /// The next opening of a chat's state's stream, as the backend opens it
+  /// again after a drop.
+  Future<void> get stateOpened => (_stateOpened ??= Completer()).future;
+  Completer<void>? _stateOpened;
+
+  @override
+  Future<void> seenState(int chatId, DateTime at) async =>
+      calls.add(['seenState', chatId, at]);
+
+  /// What [askState] answers when set, as the server refusing it; else the
+  /// entry it makes.
+  Object? askRefusal;
+
+  @override
+  Future<wire.StateEntry> askState(
+    int chatId,
+    String block,
+    String text,
+  ) async {
+    calls.add(['askState', chatId, block, text]);
+    if (askRefusal case final refusal?) throw refusal;
+    return wire.StateEntry(
+      id: 'q1',
+      kind: wire.StateEntryKind.question,
+      text: text,
+      at: DateTime.utc(2026, 11, 6, 17, 20),
+    );
+  }
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     send(event);
@@ -333,6 +376,13 @@ class FakeApi implements ServerApi {
   /// Sends [event] on the rail's rows opened last, for a test that awaits
   /// what the app makes of it.
   void send(wire.ChatListEvent event) => lists.last.add(event);
+
+  /// Sends [event] on [chatId]'s state's stream opened last, and lets it
+  /// arrive.
+  Future<void> tellState(int chatId, wire.StateEvent event) async {
+    states[chatId]!.last.add(event);
+    await pumpEventQueue();
+  }
 
   /// Sends [event] on [chatId]'s stream opened last, and lets it arrive.
   Future<void> tell(int chatId, wire.ChatEvent event) async {
@@ -355,6 +405,7 @@ class FakeApi implements ServerApi {
       for (final each in chats.values) ...each,
       ...decisionLists,
       for (final each in decisionViews.values) ...each,
+      for (final each in states.values) ...each,
     ]) {
       if (stream.isClosed) continue;
       stream.addError(const wire.WebSocketClosedException());

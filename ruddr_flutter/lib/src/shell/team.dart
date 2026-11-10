@@ -145,6 +145,12 @@ class TeamStrips extends Notifier<Set<ChatId>> {
             if (each != chat) each,
         }
       : {...state, chat};
+
+  /// Closes [chat]'s strip, as the chat's state opens, which shares its
+  /// place (quiet.md, *One under the header at a time*).
+  void close(ChatId chat) {
+    if (state.contains(chat)) toggle(chat);
+  }
 }
 
 /// A team's avatars, 16 px across, each over the one before by 4 px and
@@ -152,12 +158,15 @@ class TeamStrips extends Notifier<Set<ChatId>> {
 /// stopped or waits on an Allow? carries its dot, and with [dimRest] the
 /// rest are faded. One that joins them opens in at its place, and one that
 /// leaves folds away where it was, while the rest glide aside (motion.md).
+/// With [onTap], a click on one opens it, as a block's members do (the
+/// state's blocks).
 class TeamAvatars extends StatefulWidget {
   const TeamAvatars({
     super.key,
     required this.members,
     required this.ring,
     this.dimRest = true,
+    this.onTap,
   });
 
   final List<Chat> members;
@@ -168,6 +177,9 @@ class TeamAvatars extends StatefulWidget {
   /// Whether the members neither working nor marked are faded, as the
   /// header's are (the team state, note 1).
   final bool dimRest;
+
+  /// What a click on a member does, if anything.
+  final void Function(Chat member)? onTap;
 
   @override
   State<TeamAvatars> createState() => _TeamAvatarsState();
@@ -274,8 +286,14 @@ class _TeamAvatarsState extends State<TeamAvatars>
         var left = 0.0;
         var opened = 0.0;
         final placed = <Widget>[];
+        final onTap = widget.onTap;
         for (final mini in _minis) {
           final open = mini.open.value;
+          final Widget avatar = MemberAvatar(
+            member: mini.member,
+            ring: widget.ring,
+            dim: widget.dimRest,
+          );
           placed.add(
             Positioned(
               key: ValueKey(mini.member.id),
@@ -286,11 +304,16 @@ class _TeamAvatarsState extends State<TeamAvatars>
                 child: Align(
                   alignment: Alignment.centerLeft,
                   widthFactor: open,
-                  child: MemberAvatar(
-                    member: mini.member,
-                    ring: widget.ring,
-                    dim: widget.dimRest,
-                  ),
+                  child: onTap == null
+                      ? avatar
+                      : GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onTap(mini.member),
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: avatar,
+                          ),
+                        ),
                 ),
               ),
             ),

@@ -34,6 +34,8 @@ import 'pause.dart';
 import 'project_view.dart';
 import 'rail_state.dart';
 import 'screen_view.dart';
+import 'state_panel.dart';
+import 'state_strip.dart';
 import 'team.dart';
 import 'thread_state.dart';
 import 'thread_view.dart';
@@ -322,8 +324,13 @@ class _ChatView extends ConsumerWidget {
                     const SizedBox(width: 10),
                     TeamButton(
                       members: members,
-                      onTap: () =>
-                          ref.read(teamStripsProvider.notifier).toggle(chat.id),
+                      onTap: () {
+                        ref.read(teamStripsProvider.notifier).toggle(chat.id);
+                        // The team's strip and the chat's state share the
+                        // place under the header (quiet.md, One under the
+                        // header at a time).
+                        ref.read(openStateProvider.notifier).close();
+                      },
                     ),
                   ],
                   // Pause, or Resume once paused, after its team (the shell
@@ -339,6 +346,10 @@ class _ChatView extends ConsumerWidget {
                 ? TeamStrip(coordinator: chat, members: members)
                 : null,
           ),
+          // The chat's state, which gives its place to the team's strip
+          // while that shows.
+          if (draft == null)
+            StateStrip(chat: chat.id, folded: strip && members.isNotEmpty),
           Expanded(
             child: ChatBody(known: known, chat: chat, draft: draft),
           ),
@@ -373,7 +384,11 @@ class ChatBody extends ConsumerWidget {
     final palette = Palette.of(context);
     final draft = this.draft;
     final thread = draft == null
-        ? ThreadView(chat: chat)
+        // The chat's state opens over its thread.
+        ? StateOverThread(
+            chat: chat,
+            child: ThreadView(chat: chat),
+          )
         : Padding(
             padding: Sizes.of(context).threadPadding,
             // Centred on whole pixels, as the thread's column is.

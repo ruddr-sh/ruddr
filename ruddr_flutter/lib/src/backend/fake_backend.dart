@@ -8,6 +8,7 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/role.dart';
+import '../model/state.dart';
 import '../model/thread.dart';
 import 'backend.dart';
 
@@ -33,8 +34,10 @@ class FakeBackend implements Backend {
     Map<(DecisionId, int), DecisionView> decisionVersions = const {},
     Map<(String, ProjectId?), List<DecisionMatch>> decisionFinds = const {},
     Map<(DecisionId, String), Uint8List> captures = const {},
+    Map<ChatId, StateView> states = const {},
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
+       _states = {...states},
        _decisions = List.unmodifiable(decisions),
        _views = {...decisionViews},
        _versions = {...decisionVersions},
@@ -1024,6 +1027,98 @@ class FakeBackend implements Backend {
               )
             : each,
     ];
+  }
+
+  /// Each chat's state as the server has it now; a chat with none has no
+  /// blocks.
+  final Map<ChatId, StateView> _states;
+  final _stateChanges = StreamController<(ChatId, StateView)>.broadcast();
+
+  /// Each chat whose state was watched, in order, as often as it was.
+  final watchedStates = <ChatId>[];
+
+  @override
+  Stream<StateView> watchState(ChatId chat) => Stream.multi((listener) {
+    watchedStates.add(chat);
+    listener.add(stateOf(chat));
+    final changes = _stateChanges.stream
+        .where((change) => change.$1 == chat)
+        .listen((change) => listener.add(change.$2));
+    listener.onCancel = changes.cancel;
+  });
+
+  /// [chat]'s state as the server has it now.
+  StateView stateOf(ChatId chat) => _states[chat] ?? const StateView();
+
+  /// Tells each watch of [chat]'s state its [state], as the server tells a
+  /// block written, dropped or gone, a question or an answer on one, or the
+  /// mark moved.
+  void tellState(ChatId chat, StateView state) {
+    _states[chat] = state;
+    _stateChanges.add((chat, state));
+  }
+
+  /// Each mark the window gave a chat's state, in order: the chat, and when
+  /// the newest version it showed was written.
+  final statesSeen = <(ChatId, DateTime)>[];
+
+  /// Keeps the latest mark it's given, never moved back, and tells it, as
+  /// the server does.
+  @override
+  Future<void> seeState(ChatId chat, DateTime at) async {
+    statesSeen.add((chat, at));
+    final state = stateOf(chat);
+    if (state.seenAt case final mark? when !at.isAfter(mark)) return;
+    tellState(chat, StateView(blocks: state.blocks, seenAt: at));
+  }
+
+  /// Your questions as the server took them, in order: each one's chat, its
+  /// block and the entry it made.
+  final questions = <(ChatId, String, StateEntry)>[];
+
+  /// What your questions wait for before the server takes them, when set,
+  /// as over a slow connection.
+  Future<void>? questionsAfter;
+
+  /// Why the server refuses questions on each chat's blocks, in its words;
+  /// none is refused unless named, but one on a block dropped or gone.
+  final questionRefusals = <ChatId, String>{};
+
+  /// What a question on each chat's blocks fails with on its way, as the
+  /// connection dropping, before the server hears it; none fails unless
+  /// named.
+  final questionFailures = <ChatId, Object>{};
+
+  /// Takes your question as the server does, once [questionsAfter] lets it,
+  /// numbered after its block's thread, which gains it.
+  @override
+  Future<StateEntry> askState(ChatId chat, String block, String text) async {
+    await questionsAfter;
+    if (questionFailures[chat] case final failure?) throw failure;
+    if (questionRefusals[chat] case final reason?) throw Refused(reason);
+    final state = stateOf(chat);
+    final asked = state.blockOf(block);
+    if (asked == null) throw Refused('no block $block');
+    if (asked.droppedAt != null) throw Refused('$block is dropped');
+    final entry = StateEntry(
+      id: 'q${asked.thread.length + 1}',
+      kind: StateEntryKind.question,
+      text: text.trim(),
+      at: _clock.now(),
+    );
+    questions.add((chat, block, entry));
+    tellState(
+      chat,
+      state.copyWith(
+        blocks: [
+          for (final each in state.blocks)
+            each.id == block
+                ? each.copyWith(thread: [...each.thread, entry])
+                : each,
+        ],
+      ),
+    );
+    return entry;
   }
 
   /// The paused member of [to]'s team an @ in [text] names, if any.

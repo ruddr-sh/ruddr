@@ -420,6 +420,30 @@ final class DecisionLine extends ThreadItem {
       entry.kind == DecisionEntryKind.answer;
 }
 
+/// A change the agent made to its chat's state through the agents' CLI
+/// (quiet.md, *Only your words and the agent's replies to them are
+/// bubbles*), drawn as one information line in place of its tool call:
+/// Updated, the block and the line it gave it, or Dropped, the block and
+/// its last line.
+final class StateChange extends ThreadItem {
+  const StateChange({
+    required super.id,
+    required super.at,
+    required this.block,
+    this.line,
+    this.dropped = false,
+  });
+
+  /// The block's id, as `s24`, or `now`, the headline's.
+  final String block;
+
+  /// The line it gave the block; null for a blank one.
+  final String? line;
+
+  /// Whether it dropped the block, rather than updating it.
+  final bool dropped;
+}
+
 /// What a chat's thread gains and loses at once (SPEC §12.4).
 @immutable
 class ThreadChange {
@@ -784,7 +808,7 @@ List<ThreadEntry> entriesOf(
         addLine(item);
       case Notice() || TooLarge():
         addLine(item);
-      case ToolCall() || Artifact() || TeamCall():
+      case ToolCall() || Artifact() || TeamCall() || StateChange():
         if (!running.contains(item.id)) addLine(item);
         turnEnded = false;
     }
@@ -834,7 +858,7 @@ int? turnStartIn(List<ThreadItem> items) {
         if (turnEnded) return index;
       case AgentMessage():
         turnEnded = true;
-      case ToolCall() || Artifact() || TeamCall():
+      case ToolCall() || Artifact() || TeamCall() || StateChange():
         turnEnded = false;
       case Thinking() ||
           Compaction() ||

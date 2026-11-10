@@ -7,6 +7,7 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/role.dart';
+import '../model/state.dart';
 import '../model/thread.dart';
 
 /// What the window reads from the server (SPEC §12.3), behind one interface.
@@ -169,6 +170,23 @@ abstract interface class Backend {
   /// does once it shows you the decision, and with [version], the version it
   /// shows, keeps the newest you've seen on its row, never moved back.
   Future<void> seeDecision(DecisionId id, {int? version});
+
+  /// Chat [chat]'s state (quiet.md, *The state*): its blocks and when you
+  /// last looked, as they are now, then again after each change: a block
+  /// written, dropped or gone, a question or an answer on one, or the mark
+  /// moved, as from another window.
+  Stream<StateView> watchState(ChatId chat);
+
+  /// Marks chat [chat]'s state seen up to [at], when the newest version the
+  /// window showed you was written, as [watchState] gave it; the server
+  /// never moves the mark back.
+  Future<void> seeState(ChatId chat, DateTime at);
+
+  /// Your question [text] on chat [chat]'s block [block], typed into its
+  /// agent (quiet.md, *Questions on a block*). Returns its entry, which the
+  /// block's thread gains too. One the server refuses, as on a block dropped
+  /// meanwhile, is [Refused].
+  Future<StateEntry> askState(ChatId chat, String block, String text);
 }
 
 /// A call the server refused, and why, in its own words, which the window

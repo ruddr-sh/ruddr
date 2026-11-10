@@ -4,6 +4,7 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/role.dart';
+import '../model/state.dart';
 import '../model/thread.dart';
 
 /// The app's own types from the server's envelopes (SPEC §12.1): the window
@@ -64,7 +65,14 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     since: status?.since,
     approvals: approvals,
     attention: stop == null ? null : screen,
-    latest: row.latestMessage,
+    // The newer of the last bubble and the chat's headline (quiet.md, The
+    // row shows the headline).
+    latest: switch ((row.headline, row.headlineAt, row.latestMessageAt)) {
+      (final headline?, final at?, final message?) when at.isAfter(message) =>
+        headline,
+      (final headline?, _?, null) => headline,
+      _ => row.latestMessage,
+    },
     latestAt: row.latestLineAt ?? row.latestMessageAt ?? row.createdAt,
     running: row.runningCommand != null,
     command: row.runningCommand,
@@ -292,6 +300,43 @@ DecisionEntry? decisionEntryOf(wire.DecisionEntry entry) {
   );
 }
 
+/// [block] of a chat's state as the window shows it, its members by their
+/// chats, and each entry of its thread the window knows the kind of.
+StateBlock stateBlockOf(wire.StateBlockView block) => StateBlock(
+  id: block.block,
+  title: block.title,
+  members: List.unmodifiable([
+    for (final member in block.members)
+      Member(chat: ChatId(member.chatId), name: member.name),
+  ]),
+  lines: List.unmodifiable([
+    for (final line in block.lines)
+      StateLine(version: line.version, text: line.text, at: line.at),
+  ]),
+  changedAt: block.changedAt,
+  droppedAt: block.droppedAt,
+  thread: List.unmodifiable([
+    for (final entry in block.thread) ?stateEntryOf(entry),
+  ]),
+);
+
+/// [entry] of a block's thread; null for a kind the app doesn't know yet.
+StateEntry? stateEntryOf(wire.StateEntry entry) {
+  final kind = switch (entry.kind) {
+    wire.StateEntryKind.question => StateEntryKind.question,
+    wire.StateEntryKind.answer => StateEntryKind.answer,
+    _ => null,
+  };
+  if (kind == null) return null;
+  return StateEntry(
+    id: entry.id,
+    kind: kind,
+    question: entry.question,
+    text: entry.text,
+    at: entry.at,
+  );
+}
+
 /// The program [kind] names; one the app doesn't know yet runs as Claude.
 AgentKind kindOf(wire.AgentKind kind) => switch (kind) {
   wire.AgentKind.codex => AgentKind.codex,
@@ -466,10 +511,20 @@ ThreadItem? itemOf(wire.ChatItem item) {
         ),
       _ => null,
     },
-    wire.ChatItemKind.toolResult ||
+    // The agent's changes to its chat's state, each one line in place of
+    // its call of the agents' CLI (quiet.md).
     wire.ChatItemKind.stateUpdated ||
-    wire.ChatItemKind.stateDropped ||
-    wire.ChatItemKind.unknown => null,
+    wire.ChatItemKind.stateDropped => switch (item.stateBlock) {
+      final block? => StateChange(
+        id: id,
+        at: at,
+        block: block,
+        line: text,
+        dropped: item.kind == wire.ChatItemKind.stateDropped,
+      ),
+      null => null,
+    },
+    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
   };
 }
 

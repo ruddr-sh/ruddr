@@ -8,6 +8,7 @@ import '../shell/chat_avatar.dart';
 import '../shell/chat_name.dart';
 import '../shell/new_chat.dart';
 import '../shell/pause.dart';
+import '../shell/state_strip.dart';
 import '../shell/team.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -24,7 +25,8 @@ import 'app_bar.dart';
 /// strip as a sheet (the phone page's chat, note 1). A member's chat comes
 /// over its coordinator's, and its app bar has its name in the team over
 /// its title, muted. Pause, or Resume once its agent paused, ends the app
-/// bar's actions, as it ends the desktop's header.
+/// bar's actions, as it ends the desktop's header. With the chat's state
+/// open over its thread, Back closes it, and the next Back leaves the chat.
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({
     super.key,
@@ -67,6 +69,7 @@ class ChatScreen extends ConsumerWidget {
       height: 1.25,
       color: palette.ink3,
     );
+    final stateOpen = ref.watch(openStateProvider) == chat.id;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -142,8 +145,20 @@ class ChatScreen extends ConsumerWidget {
               ],
             ),
           ),
-          // The thread's top border (the page's phone, Chat).
-          Container(height: 1, color: palette.line),
+          // The chat's state under the app bar, which draws the thread's top
+          // border, or that border alone (the quiet page's phone, Chat).
+          // While it's open, Back closes it, as Back closes what's over a
+          // screen, and the next Back leaves the chat.
+          if (draft == null)
+            PopScope(
+              canPop: !stateOpen,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) ref.read(openStateProvider.notifier).close();
+              },
+              child: StateStrip(chat: chat.id, rule: true),
+            )
+          else
+            Container(height: 1, color: palette.line),
           Expanded(
             child: ChatBody(known: known, chat: chat, draft: draft),
           ),

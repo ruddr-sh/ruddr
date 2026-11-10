@@ -51,6 +51,28 @@ String stampLabel(DateTime at, DateTime now) {
   return day.year == today.year ? date : '$date, ${day.year}';
 }
 
+/// When [at] was, as a line of a chat's state says it on its timeline
+/// (quiet.md, *A block is its title over a timeline*): the time that day,
+/// and the date before that, as [dayLabel] gives it.
+String lineTimeLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  if (_sameDay(day, now.toLocal())) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(day.hour)}:${two(day.minute)}';
+  }
+  return dayLabel(at, now);
+}
+
+/// When [lineTimeLabel] of [at] next changes after [now]: at midnight while
+/// it gives the time, then as [dayLabelChanges] says.
+DateTime? lineTimeLabelChanges(DateTime at, DateTime now) {
+  final today = now.toLocal();
+  if (_sameDay(at.toLocal(), today)) {
+    return DateTime(today.year, today.month, today.day + 1);
+  }
+  return dayLabelChanges(at, now);
+}
+
 /// The day [at] was, as a note says when it was last updated (the shell
 /// page, notes): its date, today's too, with its year once it isn't this
 /// year's.

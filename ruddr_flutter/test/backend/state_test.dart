@@ -1,0 +1,389 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/state.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+
+import '../support/fake_api.dart';
+import '../support/heard.dart';
+import '../support/wire_fixtures.dart';
+import 'server_backend_test.dart' show backendOver;
+
+/// The headline Round 2's row carries.
+const headline = 'Landing round 2: S24 and A24 in their last review';
+
+/// S24 as the server sends it: its title, its member, two lines, the newest
+/// first, and your question with its answer.
+wire.StateBlockView s24({String line = 'Review round 3 · server-reviewer'}) =>
+    wire.StateBlockView(
+      block: 's24',
+      title: 'S24 · Pause one agent',
+      members: [wire.StateMember(name: 'server-reviewer', chatId: 83)],
+      lines: [
+        wire.StateLine(
+          version: 2,
+          text: line,
+          at: DateTime.utc(2026, 11, 6, 20, 2),
+        ),
+        wire.StateLine(
+          version: 1,
+          text: 'Through the gate, in review',
+          at: DateTime.utc(2026, 11, 6, 18, 20),
+        ),
+      ],
+      changedAt: DateTime.utc(2026, 11, 6, 20, 2),
+      thread: [
+        wire.StateEntry(
+          id: 'q1',
+          kind: wire.StateEntryKind.question,
+          text: 'Why round 3?',
+          at: DateTime.utc(2026, 11, 6, 20, 5),
+        ),
+        wire.StateEntry(
+          id: 'q2',
+          kind: wire.StateEntryKind.answer,
+          question: 'q1',
+          text: 'One blocker left.',
+          at: DateTime.utc(2026, 11, 6, 20, 6),
+        ),
+      ],
+    );
+
+/// The headline's block, as the server sends it.
+wire.StateBlockView now() => wire.StateBlockView(
+  block: 'now',
+  members: [],
+  lines: [
+    wire.StateLine(
+      version: 1,
+      text: headline,
+      at: DateTime.utc(2026, 11, 6, 19, 57),
+    ),
+  ],
+  changedAt: DateTime.utc(2026, 11, 6, 19, 57),
+  thread: [],
+);
+
+/// Round 2's state's snapshot: the headline and S24, seen up to 19:50.
+wire.StateEvent snapshot() => wire.StateEvent(
+  kind: wire.StateEventKind.snapshot,
+  blocks: [now(), s24()],
+  seenAt: DateTime.utc(2026, 11, 6, 19, 50),
+);
+
+void main() {
+  test("Given Round 2's row whose headline came after its last bubble, "
+      'when the app maps it, '
+      "then the row's latest line is its headline.", () {
+    final chat = chatOf(
+      retryFixRow(latestMessageAt: DateTime.utc(2026, 11, 6, 19, 52)).copyWith(
+        headline: headline,
+        headlineAt: DateTime.utc(2026, 11, 6, 19, 57),
+      ),
+    );
+
+    expect(chat.latest, headline);
+  });
+
+  test("Given Round 2's row whose last bubble came after its headline, "
+      'when the app maps it, '
+      "then the row's latest line is its last bubble.", () {
+    final chat = chatOf(
+      retryFixRow(latestMessageAt: DateTime.utc(2026, 11, 6, 19, 58)).copyWith(
+        headline: headline,
+        headlineAt: DateTime.utc(2026, 11, 6, 19, 57),
+      ),
+    );
+
+    expect(
+      chat.latest,
+      'The push needs your OK, since it goes to a PR branch.',
+    );
+  });
+
+  test("Given Round 2's row with a headline and no bubble yet, "
+      'when the app maps it, '
+      "then the row's latest line is its headline.", () {
+    final chat = chatOf(
+      retryFixRow().copyWith(
+        latestMessage: null,
+        headline: headline,
+        headlineAt: DateTime.utc(2026, 11, 6, 19, 57),
+      ),
+    );
+
+    expect(chat.latest, headline);
+  });
+
+  test('Given an Updated line of S24 in the run, '
+      'when the app maps it, '
+      'then it is an update of s24 with its line.', () {
+    final item = itemOf(
+      itemOfKind(
+        wire.ChatItemKind.stateUpdated,
+        text: 'Review round 3 · server-reviewer',
+      ).copyWith(stateBlock: 's24'),
+    );
+
+    expect(
+      switch (item) {
+        StateChange(:final block, :final line, :final dropped) => (
+          block,
+          line,
+          dropped,
+        ),
+        _ => null,
+      },
+      ('s24', 'Review round 3 · server-reviewer', false),
+    );
+  });
+
+  test('Given a Dropped line of S24 in the run, '
+      'when the app maps it, '
+      'then it is a drop of s24 with its last line.', () {
+    final item = itemOf(
+      itemOfKind(
+        wire.ChatItemKind.stateDropped,
+        text: 'Landed as 5d2c0db',
+      ).copyWith(stateBlock: 's24'),
+    );
+
+    expect(
+      switch (item) {
+        StateChange(:final block, :final line, :final dropped) => (
+          block,
+          line,
+          dropped,
+        ),
+        _ => null,
+      },
+      ('s24', 'Landed as 5d2c0db', true),
+    );
+  });
+
+  test('Given an Updated line that names no block, '
+      'when the app maps it, '
+      'then it draws nothing.', () {
+    final item = itemOf(itemOfKind(wire.ChatItemKind.stateUpdated));
+
+    expect(item, isNull);
+  });
+
+  group("Given Round 2's state's stream,", () {
+    late FakeApi api;
+    late Heard<StateView> states;
+
+    setUp(() {
+      api = FakeApi();
+      states = Heard(backendOver(api).watchState(const ChatId(80)));
+    });
+
+    test(
+      'when its snapshot comes, '
+      'then the state has its headline, S24 with its title, its member, its lines and its thread, and the mark it was seen up to.',
+      () async {
+        api.states[80]!.last.add(snapshot());
+        final state = await states.next;
+
+        final block = state.blockOf('s24')!;
+        expect(state.headline, headline);
+        expect(block.title, 'S24 · Pause one agent');
+        expect(block.members, const [
+          Member(chat: ChatId(83), name: 'server-reviewer'),
+        ]);
+        expect(
+          [for (final line in block.lines) line.text],
+          ['Review round 3 · server-reviewer', 'Through the gate, in review'],
+        );
+        expect(
+          [for (final entry in block.thread) (entry.kind, entry.text)],
+          [
+            (StateEntryKind.question, 'Why round 3?'),
+            (StateEntryKind.answer, 'One blocker left.'),
+          ],
+        );
+        expect(state.seenAt, DateTime.utc(2026, 11, 6, 19, 50));
+      },
+    );
+
+    test('when S24 changes after its snapshot, '
+        'then S24 has its new line, in its place.', () async {
+      api.states[80]!.last.add(snapshot());
+      await states.next;
+      api.states[80]!.last.add(
+        wire.StateEvent(
+          kind: wire.StateEventKind.changed,
+          block: s24(line: 'Approved · lands with A24'),
+        ),
+      );
+      final state = await states.next;
+
+      expect(
+        [for (final block in state.blocks) (block.id, block.latest?.text)],
+        [('now', headline), ('s24', 'Approved · lands with A24')],
+      );
+    });
+
+    test('when a new block comes after its snapshot, '
+        'then it comes last.', () async {
+      api.states[80]!.last.add(snapshot());
+      await states.next;
+      api.states[80]!.last.add(
+        wire.StateEvent(
+          kind: wire.StateEventKind.changed,
+          block: wire.StateBlockView(
+            block: 's25',
+            title: 'S25 · Projects and notes',
+            members: [],
+            lines: [
+              wire.StateLine(
+                version: 1,
+                text: 'Through the gate, in review',
+                at: DateTime.utc(2026, 11, 6, 20, 10),
+              ),
+            ],
+            changedAt: DateTime.utc(2026, 11, 6, 20, 10),
+            thread: [],
+          ),
+        ),
+      );
+      final state = await states.next;
+
+      expect(
+        [for (final block in state.blocks) block.id],
+        ['now', 's24', 's25'],
+      );
+    });
+
+    test('when S24 goes the morning after its drop, '
+        'then the state has the headline alone.', () async {
+      api.states[80]!.last.add(snapshot());
+      await states.next;
+      api.states[80]!.last.add(
+        wire.StateEvent(kind: wire.StateEventKind.gone, gone: 's24'),
+      );
+      final state = await states.next;
+
+      expect([for (final block in state.blocks) block.id], ['now']);
+    });
+
+    test('when the mark moves after its snapshot, '
+        'then the state is seen up to the new mark.', () async {
+      api.states[80]!.last.add(snapshot());
+      await states.next;
+      api.states[80]!.last.add(
+        wire.StateEvent(
+          kind: wire.StateEventKind.seen,
+          seenAt: DateTime.utc(2026, 11, 6, 20, 2),
+        ),
+      );
+      final state = await states.next;
+
+      expect(state.seenAt, DateTime.utc(2026, 11, 6, 20, 2));
+    });
+
+    test('when an event of a kind the app does not know comes before S24 goes, '
+        'then the next state is the one S24 left.', () async {
+      api.states[80]!.last
+        ..add(snapshot())
+        ..add(wire.StateEvent(kind: wire.StateEventKind.unknown))
+        ..add(wire.StateEvent(kind: wire.StateEventKind.gone, gone: 's24'));
+      await states.next;
+      final state = await states.next;
+
+      expect([for (final block in state.blocks) block.id], ['now']);
+    });
+
+    test(
+      'when the connection drops after its snapshot, '
+      "then the server's next snapshot gives the state whole again.",
+      () async {
+        api.states[80]!.last.add(snapshot());
+        await states.next;
+        final opened = api.stateOpened;
+        await api.close();
+        await opened;
+        api.states[80]!.last.add(
+          wire.StateEvent(
+            kind: wire.StateEventKind.snapshot,
+            blocks: [now()],
+            seenAt: DateTime.utc(2026, 11, 6, 20, 2),
+          ),
+        );
+        final state = await states.next;
+
+        expect([for (final block in state.blocks) block.id], ['now']);
+      },
+    );
+  });
+
+  test("Given Round 2's state shown up to 20:02, "
+      'when the window marks it seen, '
+      'then the server is told Round 2 up to 20:02.', () async {
+    final api = FakeApi();
+
+    await backendOver(
+      api,
+    ).seeState(const ChatId(80), DateTime.utc(2026, 11, 6, 20, 2));
+
+    expect(api.calls.single, [
+      'seenState',
+      80,
+      DateTime.utc(2026, 11, 6, 20, 2),
+    ]);
+  });
+
+  group("Given Round 2's S24,", () {
+    late FakeApi api;
+
+    setUp(() {
+      api = FakeApi();
+    });
+
+    test('when you ask Why round 3? about it, '
+        'then the server is asked it on s24.', () async {
+      await backendOver(api).askState(const ChatId(80), 's24', 'Why round 3?');
+
+      expect(api.calls.single, ['askState', 80, 's24', 'Why round 3?']);
+    });
+
+    test('when you ask Why round 3? about it, '
+        'then the question the server keeps comes back.', () async {
+      final entry = await backendOver(
+        api,
+      ).askState(const ChatId(80), 's24', 'Why round 3?');
+
+      expect(
+        (entry.kind, entry.text),
+        (StateEntryKind.question, 'Why round 3?'),
+      );
+    });
+  });
+
+  test('Given S24 dropped, '
+      'when you ask about it, '
+      "then the question is refused in the server's words.", () async {
+    final api = FakeApi()
+      ..askRefusal = wire.AgentException(
+        kind: wire.AgentErrorKind.invalid,
+        message: 's24 was dropped: it takes no new question',
+      );
+
+    final refusal = backendOver(
+      api,
+    ).askState(const ChatId(80), 's24', 'Why round 3?');
+
+    await expectLater(
+      refusal,
+      throwsA(
+        isA<Refused>().having(
+          (it) => it.reason,
+          'reason',
+          's24 was dropped: it takes no new question',
+        ),
+      ),
+    );
+  });
+}

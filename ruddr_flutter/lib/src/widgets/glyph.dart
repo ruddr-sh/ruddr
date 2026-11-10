@@ -470,6 +470,15 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-state`: where things stand, a list of three lines (the quiet
+  /// page).
+  static const state = GlyphData([
+    CircleMark(3, 4.5, 1.2),
+    CircleMark(3, 8, 1.2),
+    CircleMark(3, 11.5, 1.2),
+    PathMark('M6 4.5h7.5M6 8h7.5M6 11.5h5', stroke: 1.4, cap: StrokeCap.round),
+  ]);
+
   /// `#i-user`: you, as your notes in a decision's thread are led.
   static const user = GlyphData([
     CircleMark(8, 5.6, 2.8),

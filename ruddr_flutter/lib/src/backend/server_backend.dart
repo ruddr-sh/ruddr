@@ -7,6 +7,7 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/role.dart';
+import '../model/state.dart';
 import '../model/thread.dart';
 import 'backend.dart';
 import 'reconnecting.dart';
@@ -559,6 +560,77 @@ final class ServerBackend implements Backend {
   @override
   Future<void> seeDecision(DecisionId id, {int? version}) =>
       _api.seen(id.value, version: version);
+
+  /// After a drop, the server's snapshot gives the state again, whole. A
+  /// kind the server adds later changes nothing.
+  @override
+  Stream<StateView> watchState(ChatId chat) {
+    StateView? view;
+    return reconnecting(() => _api.watchState(chat.value), wait: wait).expand((
+      event,
+    ) {
+      final shown = view;
+      switch (event.kind) {
+        case wire.StateEventKind.snapshot:
+          view = StateView(
+            blocks: List.unmodifiable([
+              for (final block in event.blocks ?? const <wire.StateBlockView>[])
+                stateBlockOf(block),
+            ]),
+            seenAt: event.seenAt,
+          );
+        // A block written, a question or an answer on it, or its drop: the
+        // block whole, in its place, or last when it's new.
+        case wire.StateEventKind.changed:
+          final block = event.block;
+          if (shown == null || block == null) return const <StateView>[];
+          final changed = stateBlockOf(block);
+          final known = shown.blocks.any((each) => each.id == changed.id);
+          view = shown.copyWith(
+            blocks: List.unmodifiable([
+              for (final each in shown.blocks)
+                each.id == changed.id ? changed : each,
+              if (!known) changed,
+            ]),
+          );
+        case wire.StateEventKind.gone:
+          final gone = event.gone;
+          if (shown == null || gone == null) return const <StateView>[];
+          view = shown.copyWith(
+            blocks: List.unmodifiable([
+              for (final each in shown.blocks)
+                if (each.id != gone) each,
+            ]),
+          );
+        case wire.StateEventKind.seen:
+          if (shown == null) return const <StateView>[];
+          view = StateView(
+            blocks: shown.blocks,
+            seenAt: event.seenAt ?? shown.seenAt,
+          );
+        default:
+          return const <StateView>[];
+      }
+      return [view!];
+    });
+  }
+
+  @override
+  Future<void> seeState(ChatId chat, DateTime at) =>
+      _api.seenState(chat.value, at);
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<StateEntry> askState(ChatId chat, String block, String text) async {
+    final wire.StateEntry entry;
+    try {
+      entry = await _api.askState(chat.value, block, text);
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+    return stateEntryOf(entry) ??
+        (throw StateError('the server made an entry the app has no kind for'));
+  }
 
   /// The entry [call] made, as the decision's thread keeps it; what the
   /// server refused, as [Refused].

@@ -103,6 +103,16 @@ abstract interface class ServerApi {
 
   /// `decisions.seen(decisionId, version:)`.
   Future<void> seen(int decisionId, {int? version});
+
+  /// `state.watch(chatId)`: a snapshot of the chat's blocks and the mark,
+  /// then each change.
+  Stream<wire.StateEvent> watchState(int chatId);
+
+  /// `state.seen(chatId, at)`.
+  Future<void> seenState(int chatId, DateTime at);
+
+  /// `state.ask(chatId, block, text)`: its entry.
+  Future<wire.StateEntry> askState(int chatId, String block, String text);
 }
 
 /// The server's endpoints through its generated client.
@@ -228,4 +238,15 @@ class ClientApi implements ServerApi {
   @override
   Future<void> seen(int decisionId, {int? version}) =>
       client.decisions.seen(decisionId, version: version);
+
+  @override
+  Stream<wire.StateEvent> watchState(int chatId) => client.state.watch(chatId);
+
+  @override
+  Future<void> seenState(int chatId, DateTime at) =>
+      client.state.seen(chatId, at);
+
+  @override
+  Future<wire.StateEntry> askState(int chatId, String block, String text) =>
+      client.state.ask(chatId, block, text);
 }
