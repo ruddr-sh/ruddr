@@ -1,5 +1,12 @@
+import 'dart:async';
+import 'dart:ui';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
+
+import 'window_place.dart';
 
 /// The desktop window around the app: what its title bar asks of it.
 abstract interface class WindowFrame {
@@ -19,12 +26,21 @@ abstract interface class WindowFrame {
 final windowFrameProvider = Provider<WindowFrame?>((ref) => null);
 
 /// The window as window_manager drives it, with the system's title bar
-/// hidden so the app draws its own.
-class DesktopFrame implements WindowFrame {
-  DesktopFrame._();
+/// hidden so the app draws its own. It opens where it was left, kept in
+/// [PlaceFile] as it moves, resizes, maximizes and restores, inside its
+/// screen's work area ([placeOf]).
+class DesktopFrame with WindowListener implements WindowFrame {
+  DesktopFrame._(this._places, this._place);
 
-  /// Hides the system's title bar before the app's first frame.
-  static Future<DesktopFrame> start() async {
+  final PlaceFile? _places;
+
+  /// Where the window stands, as last kept.
+  WindowPlace _place;
+
+  /// Hides the system's title bar and puts the window where it opens, kept
+  /// in [places], before the app's first frame. The window stays hidden
+  /// until [show].
+  static Future<DesktopFrame> start({PlaceFile? places}) async {
     await windowManager.ensureInitialized();
     await windowManager.waitUntilReadyToShow(
       const WindowOptions(
@@ -32,7 +48,103 @@ class DesktopFrame implements WindowFrame {
         windowButtonVisibility: false,
       ),
     );
-    return DesktopFrame._();
+    final place = await _open(places);
+    final frame = DesktopFrame._(places, place ?? _unplaced);
+    windowManager.addListener(frame);
+    return frame;
+  }
+
+  /// What a window that couldn't be placed keeps until it moves: nothing
+  /// it would open with.
+  static const _unplaced = WindowPlace(Rect.zero);
+
+  /// Puts the window where it opens, inside its screen's work area, and
+  /// returns where; null when the screens can't be read, as the runner
+  /// placed it then.
+  static Future<WindowPlace?> _open(PlaceFile? places) async {
+    try {
+      final kept = await places?.read();
+      final screens = await screenRetriever.getAllDisplays();
+      final primary = await screenRetriever.getPrimaryDisplay();
+      final place = placeOf(
+        kept,
+        screens: [for (final screen in screens) _workArea(screen)],
+        primary: _workArea(primary),
+      );
+      await windowManager.setBounds(place.bounds);
+      return place;
+    } catch (error, stack) {
+      _report(error, stack, 'while placing the window');
+      return null;
+    }
+  }
+
+  /// The part of [screen] no taskbar covers.
+  static Rect _workArea(Display screen) =>
+      (screen.visiblePosition ?? Offset.zero) &
+      (screen.visibleSize ?? screen.size);
+
+  /// Shows the window, maximized when it was left so: the runner leaves it
+  /// hidden for the app to show once its first frame is drawn, where it
+  /// opens.
+  Future<void> show() async {
+    if (_place.maximized) await windowManager.maximize();
+    await windowManager.show();
+    // Windows shows a window the first time as what started the app asks,
+    // as a shortcut's Run does, whatever the app asked.
+    if (_place.maximized && !await windowManager.isMaximized()) {
+      await windowManager.maximize();
+    }
+  }
+
+  @override
+  void onWindowMoved() => _keep();
+
+  @override
+  void onWindowResized() => _keep();
+
+  @override
+  void onWindowMaximize() => _keep();
+
+  @override
+  void onWindowUnmaximize() => _keep();
+
+  @override
+  void onWindowRestore() => _keep();
+
+  /// The place being kept. The next one waits for it, so each reads the
+  /// window as the last one left it, and the file holds the last.
+  Future<void> _keeping = Future.value();
+
+  /// Keeps where the window stands now, unless it is minimized: while it is
+  /// maximized, the bounds it restores to, as kept last.
+  void _keep() {
+    final places = _places;
+    if (places == null) return;
+    _keeping = _keeping.then((_) async {
+      try {
+        if (await windowManager.isMinimized()) return;
+        final maximized = await windowManager.isMaximized();
+        _place = WindowPlace(
+          maximized ? _place.bounds : await windowManager.getBounds(),
+          maximized: maximized,
+        );
+        await places.write(_place);
+      } catch (error, stack) {
+        _report(error, stack, "while keeping the window's place");
+      }
+    });
+  }
+
+  static void _report(Object error, StackTrace stack, String doing) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );
   }
 
   @override

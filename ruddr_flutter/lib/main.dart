@@ -7,6 +7,7 @@ import 'src/backend/backend.dart';
 import 'src/backend/server_address.dart';
 import 'src/backend/server_backend.dart';
 import 'src/shell/window_frame.dart';
+import 'src/shell/window_place.dart';
 
 /// The server the build names with `--dart-define=RUDDR_SERVER=<url>`, or
 /// none.
@@ -23,7 +24,7 @@ Future<void> main() async {
   final frame = switch (defaultTargetPlatform) {
     TargetPlatform.windows ||
     TargetPlatform.linux ||
-    TargetPlatform.macOS => await DesktopFrame.start(),
+    TargetPlatform.macOS => await DesktopFrame.start(places: PlaceFile.here()),
     _ => null,
   };
   runApp(
@@ -35,4 +36,10 @@ Future<void> main() async {
       child: const RuddrApp(),
     ),
   );
+  // The runner leaves the window hidden for the app to show, where it
+  // opens, once its first frame is drawn.
+  if (frame != null) {
+    await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+    await frame.show();
+  }
 }

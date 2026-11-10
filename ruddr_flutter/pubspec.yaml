@@ -20,6 +20,8 @@ dependencies:
   path_parsing: ^1.1.0
   serverpod_client: 4.1.1
   window_manager: ^0.5.2
+  # The screens' work areas, which a desktop's window opens inside.
+  screen_retriever: ^0.2.2
   # Formatted messages (shell.md): bubbles render Markdown, parsed by markdown
   # and drawn by flutter_markdown_plus; the composer styles what you type with
   # textf; a link opens with url_launcher. Pinned, as each draws what you see.
