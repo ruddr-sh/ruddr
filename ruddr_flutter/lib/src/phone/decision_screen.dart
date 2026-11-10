@@ -41,7 +41,9 @@ import 'app_bar.dart';
 /// its question and its thread, and the pages cross-fade into that as its
 /// agent settles it. While it shows, a reply in it is seen, so that none
 /// calls you as you read it, but not as it slides out; the versions you
-/// saw stay as they were, since it marks no patch.
+/// saw stay as they were, since it marks no patch. Once the server takes
+/// your answer, Answer's or a check's Done, it closes back to what it was
+/// opened over, as ← does ([_closeAnswered]).
 class DecisionScreen extends HookConsumerWidget {
   const DecisionScreen({super.key, required this.id});
 
@@ -114,6 +116,27 @@ class DecisionScreen extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Closes decision [id]'s screen in [navigator], the one it shows in, back
+/// to what it was opened over, with the slide ← gives, once the server took
+/// your answer to it: from there on its row reads as it did until its agent
+/// settles it (the owner, 2026-11-10: "The decision on the phone is not
+/// closing when i choose"). It goes as the server takes the answer, though
+/// the sheet went down meanwhile, but not once the screen no longer shows
+/// that decision, as after ←. The answer sheet goes down first, so the
+/// screen is the one ← would close, and the two go together: taken off
+/// the shell's pages with the sheet still over it, the screen would leave
+/// at once, with no slide.
+void _closeAnswered(
+  ProviderContainer container,
+  NavigatorState navigator,
+  DecisionId id,
+) {
+  if (!navigator.mounted || container.read(phoneDecisionProvider) != id) {
+    return;
+  }
+  unawaited(navigator.maybePop());
 }
 
 /// The app bar's words (`.ab-t`): the decision's code and topic, and under
@@ -743,6 +766,17 @@ class _QuestionFoot extends HookConsumerWidget {
       unawaited(notifier.give(decision, view));
     }
 
+    // A check's Done answers it, and closes the screen once the server takes
+    // it; one it refuses stays, with why under the field.
+    Future<void> done() async {
+      final container = ProviderScope.containerOf(context, listen: false);
+      final navigator = Navigator.of(context);
+      await notifier.give(decision, view, done: true);
+      if (container.read(decisionFieldProvider(id)).refusal == null) {
+        _closeAnswered(container, navigator, id);
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -778,8 +812,7 @@ class _QuestionFoot extends HookConsumerWidget {
             label: 'Done',
             look: ButtonLook.primary,
             wide: true,
-            onPressed: () =>
-                unawaited(notifier.give(decision, view, done: true)),
+            onPressed: () => unawaited(done()),
           ),
       ],
     );
@@ -933,8 +966,9 @@ class _TickFoot extends ConsumerWidget {
 /// options, a swipe down, a tap outside it or Back. Given less room than it
 /// needs, as over the keyboard, what you picked and your note scroll, and
 /// Answer and Back stay in sight under them. Answer closes it once the
-/// server takes the answer; one it refuses stays, with why under the
-/// field, as on the desktop. What it answers goes into the decision's field
+/// server takes the answer, and the decision's screen with it
+/// ([_closeAnswered]); one it refuses stays, with why under the field, as
+/// on the desktop. What it answers goes into the decision's field
 /// only as you answer, so that closed without an answer, it leaves nothing
 /// picked there, and the question's page sends a note.
 class AnswerSheet extends HookConsumerWidget {
@@ -979,17 +1013,20 @@ class AnswerSheet extends HookConsumerWidget {
           notifier.pick(option, several: decision.kind == DecisionKind.several);
         }
       }
-      // What it ticked is unticked once the answer goes, though the sheet
-      // closed meanwhile.
+      // What it ticked is unticked once the answer goes, and the screen
+      // closes, though the sheet closed meanwhile.
       final container = ProviderScope.containerOf(context, listen: false);
+      final navigator = Navigator.of(context);
       await notifier.give(decision, view);
       final refused = container.read(decisionFieldProvider(id)).refusal;
       if (refused == null) {
         container.read(phoneTicksProvider(id).notifier).clear();
       }
-      if (!context.mounted) return;
-      sending.value = false;
-      if (refused == null) close();
+      if (context.mounted) {
+        sending.value = false;
+        if (refused == null) close();
+      }
+      if (refused == null) _closeAnswered(container, navigator, id);
     }
 
     final gives = sending.value ? null : () => unawaited(answer());

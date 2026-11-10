@@ -189,6 +189,40 @@ void main() {
   );
 
   testWidgets(
+    'Given P13 answered A from its sheet on the phone, with As drawn., opened from Needs you, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showHome(tester, PhoneDecisionPage.backend());
+      await tapAndSettle(tester, find.text(PhoneDecisionPage.p13Question));
+      await showP13Answer(tester);
+      await tapAndSettle(tester, inSheet(find.text('Answer')));
+
+      final size = await captureWindow(tester, 'phone-decision-sent.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given P13 answered A from its sheet on the phone, with As drawn., opened from Needs you, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showHome(tester, PhoneDecisionPage.backend());
+      await tapAndSettle(tester, find.text(PhoneDecisionPage.p13Question));
+      await showP13Answer(tester);
+      await tapAndSettle(tester, inSheet(find.text('Answer')));
+
+      final size = await captureWindow(tester, 'phone-decision-sent.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
     'Given P13 answered on the phone, settled on A with its reply, in the light theme, '
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
