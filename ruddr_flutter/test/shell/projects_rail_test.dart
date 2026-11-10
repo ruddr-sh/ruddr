@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
-import 'package:ruddr_flutter/src/shell/title_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -231,8 +230,8 @@ void main() {
 
       expect(
         find.descendant(
-          of: find.byType(TitleBar),
-          matching: find.text('Search · Larch'),
+          of: find.byType(ChatArea),
+          matching: find.text('Search'),
         ),
         findsOneWidget,
       );

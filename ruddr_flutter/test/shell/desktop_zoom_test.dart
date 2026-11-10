@@ -1,7 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/shell.dart';
-import 'package:ruddr_flutter/src/shell/title_bar.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,9 +10,9 @@ import '../support/phone.dart';
 
 void main() {
   testWidgets(
-    'Given a desktop window 1280 px wide with its title bar, '
+    'Given a desktop window 1280 px wide, '
     'when the app starts, '
-    'then the title bar draws across the window, laid out in the zoom\'s fewer points.',
+    'then the desktop\'s shell draws across the window, laid out in the zoom\'s fewer points.',
     (tester) async {
       setWindowSize(tester, const Size(1280, 800));
 
@@ -23,12 +22,9 @@ void main() {
         frame: FakeFrame(),
       );
 
-      final titleBar = find.byType(TitleBar);
-      expect(tester.getRect(titleBar).width, 1280);
-      expect(
-        tester.getSize(titleBar).width,
-        moreOrLessEquals(1280 / Shell.zoom),
-      );
+      final shell = find.byType(Shell);
+      expect(tester.getRect(shell).width, 1280);
+      expect(tester.getSize(shell).width, moreOrLessEquals(1280 / Shell.zoom));
     },
   );
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -21,23 +22,33 @@ import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'rail.dart';
 import 'team.dart';
+import 'window_bar.dart';
+import 'window_frame.dart';
 
 /// How tall the rail stays at the least: its header, and Needs you's heading
 /// and line in the half of the rest that Needs you takes at most.
 const _railLeast = 120.0;
 
-/// The window's body under its title bar (shell.md, *One side panel*): the
-/// rail, the chat area and the side panel, which shows a decision. The panel
-/// slides in from the right as the chat narrows, and out as it closes; under
-/// [besideFrom] wide it takes the chat's place instead, the rail kept
-/// (decisions-app.md, A36's answer 4). Expand grows it from its place to the
-/// whole body, and Collapse returns it (motion.md, *Side panel*). What it
-/// covers keeps its state, and takes no taps, keys or animations.
+/// The window's body (shell.md, *One side panel*): the rail, the chat area
+/// and the side panel, which shows a decision. The panel slides in from the
+/// right as the chat narrows, and out as it closes; under [besideFrom] wide
+/// it takes the chat's place instead, the rail kept (decisions-app.md,
+/// A36's answer 4). Expand grows it from its place to the whole body, and
+/// Collapse returns it (motion.md, *Side panel*). What it covers keeps its
+/// state, and takes no taps, keys or animations.
 ///
-/// The panel moves in layout alone, so nothing builds again as it moves.
-/// The rail and the chat sit in no [LayoutBuilder]: one puts off what
-/// builds under it to a frame callback of its own, which reads as an
-/// animation running where nothing moves.
+/// On a desktop's window its top rows are the window's bar: the rail's top
+/// row, and the chat's header row, or the panel's once it is open, which
+/// end in the window's buttons. The buttons keep their place at the top
+/// right as views come and go and the panel slides in under them
+/// ([WindowCorner]).
+///
+/// The panel moves in layout alone, so nothing builds again as it moves
+/// but the room the buttons keep at the end of the chat's header row as
+/// the panel's edge comes to them ([WindowRow]). The rail and the
+/// chat sit in no [LayoutBuilder]: one puts off what builds under it to a
+/// frame callback of its own, which reads as an animation running where
+/// nothing moves.
 class WindowBody extends HookConsumerWidget {
   const WindowBody({super.key});
 
@@ -51,9 +62,13 @@ class WindowBody extends HookConsumerWidget {
   /// panel beside the chat.
   static const besideFrom = 1216.0;
 
+  /// How tall the panel's head is (app.css's `.panel-h`).
+  static const panelHead = 40.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.watch(sidePanelProvider);
+    final frame = ref.watch(windowFrameProvider);
     final motion = Motion.of(context);
     final shows = panel.decision;
     // The decision it shows as it slides out: the last one it showed.
@@ -88,7 +103,9 @@ class WindowBody extends HookConsumerWidget {
     final beside = room * Zoom.factorOf(context) >= besideFrom;
     final decision = last.value;
     final panelShows = decision != null && !opened.isDismissed;
-    return ClipRect(
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final overhang = useValueNotifier(0.0);
+    final body = ClipRect(
       // What slides in from past the body's edge shows only within it.
       clipBehavior: panelShows ? Clip.hardEdge : Clip.none,
       child: CustomMultiChildLayout(
@@ -96,7 +113,8 @@ class WindowBody extends HookConsumerWidget {
           open: open,
           expanded: expanded,
           beside: beside,
-          ratio: MediaQuery.devicePixelRatioOf(context),
+          ratio: ratio,
+          overhang: overhang,
         ),
         children: [
           LayoutId(
@@ -128,8 +146,23 @@ class WindowBody extends HookConsumerWidget {
                 edge: !whole,
               ),
             ),
+          // Over all of it, they keep their place as views come and go,
+          // and as the panel slides in under them.
+          if (frame != null)
+            LayoutId(
+              id: _Part.buttons,
+              child: WindowButtons(frame: frame),
+            ),
         ],
       ),
+    );
+    if (frame == null) return body;
+    return WindowCorner(
+      open: open,
+      beside: beside,
+      panelWidth: onWholePixels(WindowBody.panelWidth, ratio),
+      overhang: overhang,
+      child: body,
     );
   }
 }
@@ -154,20 +187,24 @@ AnimationStatus _useStatus(Animation<double> animation) {
 }
 
 /// The body's parts, as [_BodyLayout] places them.
-enum _Part { rail, chat, panel }
+enum _Part { rail, chat, panel, buttons }
 
 /// Where the rail, the chat and the panel stand as the panel opens [open]
 /// and grows [expanded] of the way: the rail at the left, as tall as the
 /// body; the chat beside it, narrowed by what the panel takes when it sits
 /// [beside] the chat; and the panel at the right, or over the chat's place,
-/// growing to the whole body. Docked beside the chat, it starts on a whole
-/// pixel of a screen that draws [ratio] pixels a point, as the chat does.
+/// growing to the whole body, its end [overhang] past the body's as it
+/// slides. Docked beside the chat, it starts on a whole pixel of a screen
+/// that draws [ratio] pixels a point, as the chat does. The window's
+/// buttons stand at the top right, as tall as the chat's header row, and as
+/// the panel's once it is open.
 class _BodyLayout extends MultiChildLayoutDelegate {
   _BodyLayout({
     required this.open,
     required this.expanded,
     required this.beside,
     required this.ratio,
+    required this.overhang,
   }) : super(relayout: Listenable.merge([open, expanded]));
 
   final Animation<double> open;
@@ -176,6 +213,8 @@ class _BodyLayout extends MultiChildLayoutDelegate {
 
   /// The screen's pixels a point.
   final double ratio;
+
+  final ValueNotifier<double> overhang;
 
   @override
   void performLayout(Size size) {
@@ -195,7 +234,20 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     );
     positionChild(_Part.rail, Offset.zero);
     positionChild(_Part.chat, Offset(rail, 0));
-    if (!hasChild(_Part.panel)) return;
+    if (hasChild(_Part.buttons)) {
+      final buttons = layoutChild(
+        _Part.buttons,
+        BoxConstraints.tightFor(
+          width: WindowButtons.width,
+          height: lerpDouble(ChatArea.header, WindowBody.panelHead, open.value),
+        ),
+      );
+      positionChild(_Part.buttons, Offset(size.width - buttons.width, 0));
+    }
+    if (!hasChild(_Part.panel)) {
+      overhang.value = 0;
+      return;
+    }
     final docked = beside
         ? Rect.fromLTWH(size.width - taken, 0, panelWidth, size.height)
         : Rect.fromLTWH(
@@ -205,6 +257,8 @@ class _BodyLayout extends MultiChildLayoutDelegate {
             size.height,
           );
     final at = Rect.lerp(docked, Offset.zero & size, expanded.value)!;
+    // Only what the panel's head draws hears it, as it paints.
+    overhang.value = math.max(0, at.right - size.width);
     layoutChild(_Part.panel, BoxConstraints.tight(at.size));
     positionChild(_Part.panel, at.topLeft);
   }
@@ -214,7 +268,8 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.open != open ||
       oldDelegate.expanded != expanded ||
       oldDelegate.beside != beside ||
-      oldDelegate.ratio != ratio;
+      oldDelegate.ratio != ratio ||
+      oldDelegate.overhang != overhang;
 }
 
 /// [child], kept as it is under the side panel while [covered]: it takes no
@@ -326,7 +381,8 @@ class SidePanelView extends HookConsumerWidget {
 
 /// The panel's head (app.css's `.panel-h`): its tabs, Decisions alone until
 /// App and Artifacts come, then the decision's project and chat, Expand or
-/// Collapse, and ✕, which closes it.
+/// Collapse, and ✕, which closes it, then the window's buttons on a
+/// desktop's window, whose bar it is then a row of.
 class _PanelHead extends ConsumerWidget {
   const _PanelHead({required this.decision, required this.expanded});
 
@@ -338,52 +394,58 @@ class _PanelHead extends ConsumerWidget {
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final from = ref.watch(_fromProvider(decision));
-    return Container(
-      height: 40,
-      padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
+    return WindowDrag(
+      child: Container(
+        height: WindowBody.panelHead,
+        decoration: BoxDecoration(
+          color: palette.surface,
+          border: PixelBorder.of(
+            context,
+            bottom: BorderSide(color: palette.line),
+          ),
         ),
-      ),
-      child: Row(
-        spacing: 8,
-        children: [
-          Tabs(
-            values: const ['Decisions'],
-            chosen: 'Decisions',
-            labelOf: (tab) => tab,
-            onChosen: (_) {},
-          ),
-          Expanded(
-            child: Text(
-              from,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: TextStyle(fontSize: 12, color: palette.ink3),
+        child: PanelRowEnd(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
+            child: CutRow(
+              spacing: 8,
+              children: [
+                Tabs(
+                  values: const ['Decisions'],
+                  chosen: 'Decisions',
+                  labelOf: (tab) => tab,
+                  onChosen: (_) {},
+                ),
+                Expanded(
+                  child: Text(
+                    from,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(fontSize: 12, color: palette.ink3),
+                  ),
+                ),
+                if (expanded)
+                  IconButtonGhost(
+                    glyph: Glyphs.collapse,
+                    label: 'Collapse',
+                    onPressed: panel.collapse,
+                  )
+                else
+                  IconButtonGhost(
+                    glyph: Glyphs.expand,
+                    label: 'Expand',
+                    onPressed: panel.expand,
+                  ),
+                IconButtonGhost(
+                  glyph: Glyphs.x,
+                  label: 'Close the panel',
+                  onPressed: panel.close,
+                ),
+              ],
             ),
           ),
-          if (expanded)
-            IconButtonGhost(
-              glyph: Glyphs.collapse,
-              label: 'Collapse',
-              onPressed: panel.collapse,
-            )
-          else
-            IconButtonGhost(
-              glyph: Glyphs.expand,
-              label: 'Expand',
-              onPressed: panel.expand,
-            ),
-          IconButtonGhost(
-            glyph: Glyphs.x,
-            label: 'Close the panel',
-            onPressed: panel.close,
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -19,6 +19,7 @@ import 'composer.dart';
 import 'input_while_shown.dart';
 import 'open_chat.dart';
 import 'time.dart';
+import 'window_bar.dart';
 
 /// How often the screen view reads the agent's screen while it is open.
 const screenReadEvery = Duration(seconds: 1);
@@ -227,69 +228,71 @@ class ScreenView extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            height: 49,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            decoration: BoxDecoration(
-              color: palette.page,
-              border: PixelBorder.of(
-                context,
-                bottom: BorderSide(color: palette.line),
+          WindowDrag(
+            child: Container(
+              height: 49,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                color: palette.page,
+                border: PixelBorder.of(
+                  context,
+                  bottom: BorderSide(color: palette.line),
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                Button(
-                  label: 'Chat',
-                  glyph: Glyphs.back,
-                  look: ButtonLook.ghost,
-                  small: true,
-                  onPressed: ref.read(openScreenProvider.notifier).close,
-                ),
-                const SizedBox(width: 8),
-                ChatAvatar(chat: chat, size: 24, ring: palette.page),
-                const SizedBox(width: 10),
-                Text(
-                  chat.kind.label,
-                  style: const TextStyle(
-                    fontSize: FontSizes.l,
-                    fontWeight: FontWeight.w600,
+              child: WindowRow(
+                children: [
+                  Button(
+                    label: 'Chat',
+                    glyph: Glyphs.back,
+                    look: ButtonLook.ghost,
+                    small: true,
+                    onPressed: ref.read(openScreenProvider.notifier).close,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    [
-                      chat.name,
-                      chat.project,
-                      ?word,
-                      if (read != null)
-                        'screen text from ${agoLabel(read.readAt, now)}',
-                    ].join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
+                  const SizedBox(width: 8),
+                  ChatAvatar(chat: chat, size: 24, ring: palette.page),
+                  const SizedBox(width: 10),
+                  Text(
+                    chat.kind.label,
+                    style: const TextStyle(
+                      fontSize: FontSizes.l,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-                // For anything more, the agent's terminal in a terminal of
-                // your own.
-                if (chat.agentId case final agent?) ...[
                   const SizedBox(width: 8),
-                  Button(
-                    label: 'Copy hc attach',
-                    glyph: Glyphs.terminal,
-                    small: true,
-                    onPressed: () => unawaited(
-                      Clipboard.setData(
-                        ClipboardData(text: 'hc attach $agent'),
+                  Expanded(
+                    child: Text(
+                      [
+                        chat.name,
+                        chat.project,
+                        ?word,
+                        if (read != null)
+                          'screen text from ${agoLabel(read.readAt, now)}',
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        color: palette.ink3,
                       ),
                     ),
                   ),
+                  // For anything more, the agent's terminal in a terminal of
+                  // your own.
+                  if (chat.agentId case final agent?) ...[
+                    const SizedBox(width: 8),
+                    Button(
+                      label: 'Copy hc attach',
+                      glyph: Glyphs.terminal,
+                      small: true,
+                      onPressed: () => unawaited(
+                        Clipboard.setData(
+                          ClipboardData(text: 'hc attach $agent'),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           Expanded(

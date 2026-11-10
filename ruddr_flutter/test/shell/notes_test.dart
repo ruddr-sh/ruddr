@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
-import 'package:ruddr_flutter/src/shell/title_bar.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -129,22 +128,6 @@ void main() {
         find.descendant(
           of: noteCard('Where the reviews page goes'),
           matching: find.text('Nov 5'),
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('when its Notes opens, '
-        'then the title bar names herdr · Notes.', (tester) async {
-      setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes(), frame: FakeFrame());
-
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
-
-      expect(
-        find.descendant(
-          of: find.byType(TitleBar),
-          matching: find.text('herdr · Notes'),
         ),
         findsOneWidget,
       );

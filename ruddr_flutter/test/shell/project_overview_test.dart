@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
-import 'package:ruddr_flutter/src/shell/title_bar.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
@@ -332,8 +332,8 @@ void main() {
         expect(find.byType(ProjectPageView), findsNothing);
         expect(
           find.descendant(
-            of: find.byType(TitleBar),
-            matching: find.text("Apply round 3's decisions · field_notebook"),
+            of: find.byType(ChatArea),
+            matching: find.text("Apply round 3's decisions"),
           ),
           findsOneWidget,
         );
@@ -442,28 +442,6 @@ void main() {
       );
     },
   );
-
-  testWidgets("Given field_notebook's three chats, "
-      'when its Overview opens in Projects, '
-      'then the title bar names field_notebook.', (tester) async {
-    setDesktopDrawingSize(tester);
-    await pumpApp(
-      tester,
-      backend: FakeBackend(chats: ProjectState.chats),
-      frame: FakeFrame(),
-      clock: drawingClock(ProjectState.drawnAt),
-    );
-
-    await showProject(tester, Projects.fieldNotebook.id);
-
-    expect(
-      find.descendant(
-        of: find.byType(TitleBar),
-        matching: find.text('field_notebook'),
-      ),
-      findsOneWidget,
-    );
-  });
 
   test('Given a folder in your home, '
       'when the Overview writes it, '

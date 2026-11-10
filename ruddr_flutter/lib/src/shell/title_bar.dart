@@ -2,27 +2,24 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart';
-import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
-import '../widgets/glyph.dart';
-import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'empty_states.dart';
-import 'needs_you.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
+import 'window_bar.dart';
 import 'window_frame.dart';
 
-/// The window's own title bar, as the page draws it: the app's mark, the open
-/// chat or the new one with its project, or the open project's view, the
-/// app's name, and the window's buttons. The mark's dot turns amber while
-/// Needs you holds anything, and takes the colour of its r again once Needs
-/// you is empty (brand.md). Dragging it moves the window, and a double click
-/// maximizes or restores it.
+/// The window's own title bar, over the phone's layout in a desktop's
+/// window narrow enough for it: the app's mark, the open chat or the new
+/// one with its project, or the open project's view, the app's name, and
+/// the window's buttons. The mark's dot is live ([LiveMark]). Dragging it
+/// moves the window, and a double click maximizes or restores it. A wider
+/// window has no title bar: its rows are its bar ([WindowBody]).
 class TitleBar extends ConsumerWidget {
   const TitleBar({super.key, required this.frame});
 
@@ -36,11 +33,6 @@ class TitleBar extends ConsumerWidget {
     final keys = ref.watch(chatKeysProvider);
     final chat =
         draft?.chat ?? (page == null ? ref.watch(openChatProvider) : null);
-    final waits = ref.watch(
-      chatsProvider.select(
-        (chats) => needsOf(chats.value ?? const <Chat>[]).isNotEmpty,
-      ),
-    );
     return Container(
       // Ending on a whole pixel of the screen, so that what's under it
       // starts on one under the desktop's zoom.
@@ -67,15 +59,7 @@ class TitleBar extends ConsumerWidget {
                   padding: const EdgeInsets.only(left: 12),
                   child: Row(
                     children: [
-                      StateFade(
-                        on: waits,
-                        builder: (context, t, _) => Glyph(
-                          Glyphs.mark,
-                          color: palette.ink,
-                          ground: palette.page,
-                          accent: Color.lerp(palette.page, palette.accent, t),
-                        ),
-                      ),
+                      const LiveMark(),
                       const SizedBox(width: 8),
                       Expanded(
                         child: AnimatedSwitcher(
@@ -117,9 +101,7 @@ class TitleBar extends ConsumerWidget {
                 ),
               ),
             ),
-            _WindowButton(Glyphs.minimize, onTap: frame.minimize),
-            _WindowButton(Glyphs.maximize, onTap: frame.toggleMaximized),
-            _WindowButton(Glyphs.close, onTap: frame.close),
+            WindowButtons(frame: frame),
           ],
         ),
       ),
@@ -150,26 +132,6 @@ class _Title extends StatelessWidget {
         const SizedBox(width: 8),
         const Text(appName),
       ],
-    );
-  }
-}
-
-/// One of the window's buttons, 46 px wide as on Windows.
-class _WindowButton extends StatelessWidget {
-  const _WindowButton(this.glyph, {required this.onTap});
-
-  final GlyphData glyph;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        width: 46,
-        child: Center(child: Glyph(glyph, color: Palette.of(context).ink2)),
-      ),
     );
   }
 }

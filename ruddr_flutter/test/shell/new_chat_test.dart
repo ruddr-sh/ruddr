@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
-import 'package:ruddr_flutter/src/shell/title_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -259,28 +258,6 @@ void main() {
         ),
       );
       expect(avatar.chat.avatarSeed, 'as56');
-    });
-
-    testWidgets('when you tap +, '
-        'then the title bar names it New chat · Larch.', (tester) async {
-      await pumpApp(
-        tester,
-        backend: FakeBackend(chats: ChatState.atRest),
-        frame: FakeFrame(),
-        seeds: () => 'as56',
-      );
-      await showChat(tester, ChatState.search.id);
-
-      await tapPlus(tester);
-      await tester.pump(motionLimit);
-
-      expect(
-        find.descendant(
-          of: find.byType(TitleBar),
-          matching: find.text('New chat · Larch'),
-        ),
-        findsOneWidget,
-      );
     });
 
     testWidgets('when you tap +, '

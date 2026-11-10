@@ -37,6 +37,7 @@ import 'screen_view.dart';
 import 'team.dart';
 import 'thread_state.dart';
 import 'thread_view.dart';
+import 'window_bar.dart';
 
 /// The chat area: the open chat, which fades in as it opens, a new chat, one
 /// of the open project's views in Projects, or the empty state while none is
@@ -47,6 +48,10 @@ import 'thread_view.dart';
 /// from above when it is higher up (motion.md).
 class ChatArea extends HookConsumerWidget {
   const ChatArea({super.key});
+
+  /// How tall the header row of each of its views is: a chat's, its agent's
+  /// screen's and a project's view's.
+  static const header = 49.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -246,7 +251,7 @@ class _ChatView extends ConsumerWidget {
   final NewChat? draft;
 
   /// How tall its header is.
-  static const header = 49.0;
+  static const header = ChatArea.header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -271,60 +276,62 @@ class _ChatView extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            height: header,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            decoration: BoxDecoration(
-              color: palette.page,
-              border: PixelBorder.of(
-                context,
-                bottom: BorderSide(color: palette.line),
+          WindowDrag(
+            child: Container(
+              height: header,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                color: palette.page,
+                border: PixelBorder.of(
+                  context,
+                  bottom: BorderSide(color: palette.line),
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                if (coordinator != null) ...[
-                  Button(
-                    label: coordinator.name,
-                    glyph: Glyphs.back,
-                    look: ButtonLook.ghost,
-                    small: true,
-                    onPressed: () => ref
-                        .read(openChatIdProvider.notifier)
-                        .open(coordinator.id),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                ChatAvatar(
-                  chat: chat,
-                  size: 24,
-                  dot: false,
-                  ring: palette.page,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: switch ((draft, coordinator)) {
-                    (final draft?, _) => _NewChatHeader(draft: draft),
-                    (null, final coordinator?) => _MemberName(
-                      name: teamNameOf(chat, coordinator),
-                      member: chat,
+              child: WindowRow(
+                children: [
+                  if (coordinator != null) ...[
+                    Button(
+                      label: coordinator.name,
+                      glyph: Glyphs.back,
+                      look: ButtonLook.ghost,
+                      small: true,
+                      onPressed: () => ref
+                          .read(openChatIdProvider.notifier)
+                          .open(coordinator.id),
                     ),
-                    (null, null) => _Name(chat: chat),
-                  },
-                ),
-                if (members.isNotEmpty) ...[
-                  const SizedBox(width: 10),
-                  TeamButton(
-                    members: members,
-                    onTap: () =>
-                        ref.read(teamStripsProvider.notifier).toggle(chat.id),
+                    const SizedBox(width: 8),
+                  ],
+                  ChatAvatar(
+                    chat: chat,
+                    size: 24,
+                    dot: false,
+                    ring: palette.page,
                   ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: switch ((draft, coordinator)) {
+                      (final draft?, _) => _NewChatHeader(draft: draft),
+                      (null, final coordinator?) => _MemberName(
+                        name: teamNameOf(chat, coordinator),
+                        member: chat,
+                      ),
+                      (null, null) => _Name(chat: chat),
+                    },
+                  ),
+                  if (members.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    TeamButton(
+                      members: members,
+                      onTap: () =>
+                          ref.read(teamStripsProvider.notifier).toggle(chat.id),
+                    ),
+                  ],
+                  // Pause, or Resume once paused, after its team (the shell
+                  // page, pauseone, note 1).
+                  if (draft == null)
+                    PauseButton(chat: chat, coordinator: coordinator, gap: 10),
                 ],
-                // Pause, or Resume once paused, after its team (the shell
-                // page, pauseone, note 1).
-                if (draft == null)
-                  PauseButton(chat: chat, coordinator: coordinator, gap: 10),
-              ],
+              ),
             ),
           ),
           Fold(

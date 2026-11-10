@@ -6,7 +6,6 @@ import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
-import 'package:ruddr_flutter/src/shell/title_bar.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -27,13 +26,8 @@ final drawnPanelWidth = (WindowBody.panelWidth * Shell.zoom).roundToDouble();
 Finder inPanel(Finder finder) =>
     find.descendant(of: find.byType(SidePanelView), matching: finder);
 
-/// Where the window's body is drawn, under its title bar.
-Rect bodyOf(WidgetTester tester) => Rect.fromLTRB(
-  0,
-  tester.getRect(find.byType(TitleBar)).bottom,
-  tester.view.physicalSize.width / tester.view.devicePixelRatio,
-  tester.view.physicalSize.height / tester.view.devicePixelRatio,
-);
+/// Where the window's body is drawn.
+Rect bodyOf(WidgetTester tester) => tester.getRect(find.byType(WindowBody));
 
 /// Starts the app in a desktop window [width] wide, as tall as a drawing,
 /// with the card state's chats and decisions, and Design pages open.
@@ -56,7 +50,7 @@ void main() {
   testWidgets(
     'Given Design pages open in a window as wide as a drawing, '
     'when P8 opens in the side panel, '
-    "then the panel stands at the window's right, as wide as a panel, under the title bar, the chat ending where it begins.",
+    "then the panel stands at the window's right, as wide as a panel, from the window's top, the chat ending where it begins.",
     (tester) async {
       await openDesignPages(tester);
 
@@ -178,21 +172,18 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Given P8 in the side panel, '
-    'when Expand is clicked, '
-    'then the panel covers the whole window under the title bar, the rail too.',
-    (tester) async {
-      await openDesignPages(tester);
-      await showP8(tester);
+  testWidgets('Given P8 in the side panel, '
+      'when Expand is clicked, '
+      'then the panel covers the whole window, the rail too.', (tester) async {
+    await openDesignPages(tester);
+    await showP8(tester);
 
-      await tester.tap(find.bySemanticsLabel('Expand'));
-      await tester.pump();
-      await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Expand'));
+    await tester.pump();
+    await settle(tester);
 
-      expect(panelOf(tester), bodyOf(tester));
-    },
-  );
+    expect(panelOf(tester), bodyOf(tester));
+  });
 
   testWidgets(
     'Given P8 expanded over the window, '

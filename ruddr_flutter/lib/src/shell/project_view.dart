@@ -27,6 +27,7 @@ import 'open_chat.dart';
 import 'rail_state.dart';
 import 'team.dart';
 import 'time.dart';
+import 'window_bar.dart';
 
 // A project's views in the chat area (the shell page, project and notes):
 // its Overview, the tree of its chats, and its Notes.
@@ -73,23 +74,32 @@ class ProjectPageView extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              height: header,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                border: PixelBorder.of(
-                  context,
-                  bottom: BorderSide(color: palette.line),
+            WindowDrag(
+              child: Container(
+                height: header,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  border: PixelBorder.of(
+                    context,
+                    bottom: BorderSide(color: palette.line),
+                  ),
+                ),
+                child: WindowRow(
+                  children: [
+                    Expanded(
+                      child: switch (page) {
+                        ProjectPage.overview => _OverviewHeader(
+                          project: project,
+                        ),
+                        ProjectPage.notes => _Heading(
+                          title: 'Notes',
+                          detail: project.name,
+                        ),
+                      },
+                    ),
+                  ],
                 ),
               ),
-              child: switch (page) {
-                ProjectPage.overview => _OverviewHeader(project: project),
-                ProjectPage.notes => _Heading(
-                  title: 'Notes',
-                  detail: project.name,
-                ),
-              },
             ),
             Expanded(
               child: switch (page) {

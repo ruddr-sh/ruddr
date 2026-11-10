@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../app.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/motion.dart';
@@ -20,10 +21,13 @@ import 'needs_you.dart';
 import 'new_chat.dart';
 import 'projects_rail.dart';
 import 'rail_state.dart';
+import 'window_bar.dart';
+import 'window_frame.dart';
 
 /// The rail: its header, with its two views, Chats and Projects, and + for a
-/// new chat (the bell and the filter come with what backs them); then the
-/// view it shows. Chats holds Needs you, then every chat; Projects, one
+/// new chat (the bell and the filter come with what backs them), which a
+/// desktop's window moves into a row of its bar over them, after its mark
+/// and name; then the view it shows. Chats holds Needs you, then every chat; Projects, one
 /// project's views, its chats and every project at its foot. The view that
 /// comes fades in, from below going to Projects and from above coming back
 /// (motion.md, *Rail views*).
@@ -51,6 +55,13 @@ class Rail extends HookConsumerWidget {
       RailView.chats => const _ChatsView(key: ValueKey(RailView.chats)),
       RailView.projects => const ProjectsView(key: ValueKey(RailView.projects)),
     };
+    // A desktop's window has its bar in the rail's top row, which + ends.
+    final bar = ref.watch(windowFrameProvider) != null;
+    final newChat = IconButtonGhost(
+      glyph: Glyphs.plus,
+      label: 'New chat',
+      onPressed: ref.read(newChatProvider.notifier).open,
+    );
     return Container(
       // Ending on a whole pixel of the screen, so that the chat starts on
       // one under the desktop's zoom.
@@ -63,6 +74,18 @@ class Rail extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (bar)
+            WindowDrag(
+              child: SizedBox(
+                height: 40,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Row(
+                    children: [const _Lockup(), const Spacer(), newChat],
+                  ),
+                ),
+              ),
+            ),
           SizedBox(
             height: 40,
             child: Padding(
@@ -80,12 +103,7 @@ class Rail extends HookConsumerWidget {
                     shown: view == RailView.projects,
                     onTap: views.showProjects,
                   ),
-                  const Spacer(),
-                  IconButtonGhost(
-                    glyph: Glyphs.plus,
-                    label: 'New chat',
-                    onPressed: ref.read(newChatProvider.notifier).open,
-                  ),
+                  if (!bar) ...[const Spacer(), newChat],
                 ],
               ),
             ),
@@ -116,6 +134,33 @@ class Rail extends HookConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The app's mark, its dot live, and its name, as the lockup sets them: the
+/// tile, then "ruddr" in Geist Medium, lowercase as the command is
+/// (brand.md, *The lockup*).
+class _Lockup extends StatelessWidget {
+  const _Lockup();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const LiveMark(),
+        const SizedBox(width: 4),
+        Text(
+          appName.toLowerCase(),
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: FontSizes.l,
+            fontWeight: FontWeight.w500,
+            color: Palette.of(context).ink,
+          ),
+        ),
+      ],
     );
   }
 }

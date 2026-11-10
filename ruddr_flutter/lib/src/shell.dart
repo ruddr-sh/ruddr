@@ -7,21 +7,19 @@ import 'shell/pause.dart';
 import 'shell/side_panel.dart';
 import 'shell/team.dart';
 import 'shell/thread_state.dart';
-import 'shell/title_bar.dart';
-import 'shell/window_frame.dart';
 import 'widgets/system_bars.dart';
 
-/// The window's content on the page's ground: on a desktop, the title bar
-/// over the rail, the chat area and the side panel ([WindowBody]). A phone
-/// turned sideways, as wide as a desktop's window, gets them too, between
-/// Android's bars and clear of the camera's cutout ([BetweenBars]), standing
-/// on the keyboard when one is up, as the phone's chat does. A desktop's
-/// keyboard takes no room.
+/// The window's content on the page's ground: the rail, the chat area and
+/// the side panel ([WindowBody]), whose top rows are the window's bar on a
+/// desktop, with no title bar over them. A phone turned sideways, as wide
+/// as a desktop's window, gets them too, between Android's bars and clear
+/// of the camera's cutout ([BetweenBars]), standing on the keyboard when
+/// one is up, as the phone's chat does. A desktop's keyboard takes no room.
 class Shell extends ConsumerWidget {
   const Shell({super.key});
 
   /// How many times their sizes a desktop's window draws its widgets, the
-  /// title bar included: 10% bigger than first drawn (the owner,
+  /// window's buttons included: 10% bigger than first drawn (the owner,
   /// 2026-11-09), as the phone draws its screens 7% bigger
   /// ([PhoneShell.zoom]). The app's root zooms it once the window's width
   /// has given the form factor ([AppRoot]), and the window's own sizes stay
@@ -30,7 +28,6 @@ class Shell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final frame = ref.watch(windowFrameProvider);
     // Each chat's Allow?s and stops are kept from the start, whether or not
     // its chat is open as they come and go.
     ref.listen(attentionsProvider, (_, _) {});
@@ -55,13 +52,7 @@ class Shell extends ConsumerWidget {
         ),
         child: DefaultTextStyle(
           style: Theme.of(context).textTheme.bodyMedium!,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (frame != null) TitleBar(frame: frame),
-              const Expanded(child: WindowBody()),
-            ],
-          ),
+          child: const WindowBody(),
         ),
       ),
     );

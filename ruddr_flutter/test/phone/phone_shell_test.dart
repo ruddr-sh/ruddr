@@ -2,7 +2,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/title_bar.dart';
-import 'package:ruddr_flutter/src/shell.dart';
+import 'package:ruddr_flutter/src/shell/window_bar.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -202,7 +202,8 @@ void main() {
 
   testWidgets('Given Home in a narrow desktop window, '
       'when the window widens to the desktop breakpoint, '
-      'then the rail returns beneath the title bar.', (tester) async {
+      "then the rail returns in the title bar's place, "
+      "with the window's buttons at the window's top right.", (tester) async {
     setWindowSize(tester, const Size(599, 800));
     await pumpApp(
       tester,
@@ -215,13 +216,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(Home), findsNothing);
-    expect(find.byType(Rail), findsOneWidget);
-    final widenedTitleBar = tester.getRect(find.byType(TitleBar));
-    expect(widenedTitleBar.topLeft, titleBar.topLeft);
-    // The desktop's window draws it the zoom's times as tall, on a whole
-    // pixel.
-    expect(widenedTitleBar.height, closeTo(titleBar.height * Shell.zoom, .5));
-    expect(tester.getRect(find.byType(Rail)).top, widenedTitleBar.bottom);
+    expect(find.byType(TitleBar), findsNothing);
+    expect(tester.getRect(find.byType(Rail)).topLeft, titleBar.topLeft);
+    expect(
+      tester.getRect(find.byType(WindowButtons)).topRight,
+      const Offset(600, 0),
+    );
   });
 
   group('Given Home in a narrow desktop window with its own frame,', () {
