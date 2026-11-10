@@ -21,7 +21,7 @@ import 'time.dart';
 /// (*Machine colours, in the panel only*); Windows' own figure stays plain.
 /// A figure the server doesn't have reads –, on an empty bar.
 ///
-/// It floats over the status bar's end, 8 px in from the window's edge,
+/// It floats over the status bar's left end, 8 px in from the window's edge,
 /// [width] wide; in the phone's sheet it spans the screen, each figure's
 /// words under its bar, where the row has no room for them.
 class MachinePanel extends HookConsumerWidget {
@@ -121,7 +121,7 @@ class MachinePanel extends HookConsumerWidget {
     );
     if (sheet) return panel;
     return Padding(
-      padding: const EdgeInsets.only(right: inset),
+      padding: const EdgeInsets.only(left: inset),
       child: panel,
     );
   }

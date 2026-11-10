@@ -43,6 +43,7 @@ class Popover extends StatefulWidget {
     this.gap = 6,
     this.openOn,
     this.over = false,
+    this.overLeft = false,
   });
 
   /// The control, given what opens and closes the popover.
@@ -59,6 +60,11 @@ class Popover extends StatefulWidget {
   /// composer's: it grows from there and folds back into it, and keeps
   /// under the system's bar at the screen's top.
   final bool over;
+
+  /// Whether, floating over the control, its left edge is on the control's
+  /// instead, as over the status bar's figures at its left end: it grows
+  /// from its bottom left corner then, and folds back into it.
+  final bool overLeft;
 
   /// What opens it when it changes, as something asks you what the control
   /// sets.
@@ -233,8 +239,14 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
             ),
             gap: widget.gap,
             top: MediaQuery.paddingOf(context).top,
+            left: widget.overLeft,
           ),
-          child: _floating(context, from: Alignment.bottomRight),
+          child: _floating(
+            context,
+            from: widget.overLeft
+                ? Alignment.bottomLeft
+                : Alignment.bottomRight,
+          ),
         ),
         child: anchor,
       );
@@ -285,14 +297,16 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
       );
 }
 
-/// Lays what floats over [control], its right edge on the control's and its
-/// foot [gap] over it, given the room from there to [gap] under [top], the
-/// system's bar at the screen's top: what doesn't fit scrolls (PopPanel).
+/// Lays what floats over [control], its right edge on the control's, or
+/// its [left] edge, and its foot [gap] over it, given the room from there to
+/// [gap] under [top], the system's bar at the screen's top: what doesn't fit
+/// scrolls (PopPanel). It keeps inside the window either way.
 class _OverControl extends SingleChildLayoutDelegate {
   const _OverControl({
     required this.control,
     required this.gap,
     required this.top,
+    required this.left,
   });
 
   /// Where the control is, in the window.
@@ -300,6 +314,7 @@ class _OverControl extends SingleChildLayoutDelegate {
 
   final double gap;
   final double top;
+  final bool left;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -310,7 +325,9 @@ class _OverControl extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
-    math.max(0, control.right - childSize.width),
+    left
+        ? math.max(0, math.min(control.left, size.width - childSize.width))
+        : math.max(0, control.right - childSize.width),
     control.top - gap - childSize.height,
   );
 
@@ -318,7 +335,8 @@ class _OverControl extends SingleChildLayoutDelegate {
   bool shouldRelayout(_OverControl oldDelegate) =>
       oldDelegate.control != control ||
       oldDelegate.gap != gap ||
-      oldDelegate.top != top;
+      oldDelegate.top != top ||
+      oldDelegate.left != left;
 }
 
 /// What floats under [control], given no more height than the room from

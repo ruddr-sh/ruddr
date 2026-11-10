@@ -151,21 +151,23 @@ void main() {
 
     testWidgets(
       'when you click CPU, '
-      "then the Machine panel opens over the status bar's end, inside the window.",
+      "then the Machine panel opens over the status bar's left end, above it and inside the window.",
       (tester) async {
         await showDesktop(tester, backend);
 
         await openMachinePanel(tester, findGlyph(Glyphs.cpu));
 
         final bar = tester.getRect(statusBar);
-        expect(tester.getRect(machinePanel).bottom, lessThan(bar.top));
+        final panel = tester.getRect(machinePanel);
+        expect(panel.bottom, lessThan(bar.top));
+        expect(panel.left, bar.left);
         expect(
           tester.getRect(inMachinePanel(find.text('Machine'))).left,
-          greaterThan(bar.center.dx),
+          greaterThan(bar.left),
         );
         expect(
           tester.getRect(inMachinePanel(findGlyph(Glyphs.x))).right,
-          lessThan(bar.right),
+          lessThan(bar.center.dx),
         );
       },
     );
@@ -349,7 +351,7 @@ void main() {
 
     testWidgets(
       'when you click CPU, '
-      'then the Machine panel grows from its corner over the bar within the motion limit.',
+      'then the Machine panel grows from its bottom left corner over the bar within the motion limit.',
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -366,14 +368,14 @@ void main() {
         final grown = tester.getRect(machinePanel);
 
         expect(growing.width, inExclusiveRange(0, grown.width));
-        expect(growing.bottomRight, offsetMoreOrLessEquals(grown.bottomRight));
+        expect(growing.bottomLeft, offsetMoreOrLessEquals(grown.bottomLeft));
         expect(atLimit, grown);
       },
     );
 
     testWidgets(
       'when you click CPU and then ✕, '
-      'then the Machine panel folds back into its corner within the motion limit.',
+      'then the Machine panel folds back into its bottom left corner within the motion limit.',
       (tester) async {
         await showDesktop(tester, backend);
         await openMachinePanel(tester, findGlyph(Glyphs.cpu));
@@ -386,7 +388,7 @@ void main() {
         await tester.pump(motionLimit);
 
         expect(folding.width, inExclusiveRange(0, open.width));
-        expect(folding.bottomRight, offsetMoreOrLessEquals(open.bottomRight));
+        expect(folding.bottomLeft, offsetMoreOrLessEquals(open.bottomLeft));
         expect(machinePanel, findsNothing);
       },
     );

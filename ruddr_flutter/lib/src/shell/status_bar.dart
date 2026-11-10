@@ -23,8 +23,8 @@ import 'time.dart';
 /// and the time to its reset, then each model's own window after a dot. A
 /// figure the server doesn't have reads –. A new reading changes the
 /// figures where they are, with no motion (motion.md, *Nothing else
-/// moves*), and any figure opens the Machine panel over the bar's end. Its
-/// right end is Pause all's, once that comes.
+/// moves*), and any figure opens the Machine panel over the bar's left end,
+/// above the figures. Its right end is Pause all's, once that comes.
 ///
 /// A window too narrow for all of it cuts off its end.
 class StatusBar extends HookConsumerWidget {
@@ -43,6 +43,7 @@ class StatusBar extends HookConsumerWidget {
     );
     return Popover(
       over: true,
+      overLeft: true,
       anchor: (context, toggle) => Container(
         height: height,
         padding: const EdgeInsets.only(left: 10, right: 6),
