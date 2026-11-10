@@ -1,0 +1,299 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../backend/server_address.dart';
+import '../backend/server_api.dart';
+import '../backend/server_backend.dart';
+import '../model/call.dart';
+
+/// The phone's push (calls.md, *A42's answers*), behind one interface so
+/// that a test stands in: FCM's token, Android's permission to notify, and
+/// the calls' notifications the app posted while it was behind.
+abstract interface class Push {
+  /// The phone's FCM token, or null while FCM has none.
+  Future<String?> token();
+
+  /// Each token FCM gives the phone after the first.
+  Stream<String> get tokens;
+
+  /// Asks Android for its permission to notify, while it isn't given.
+  Future<void> askPermission();
+
+  /// The item of each notification you tap, the one that started the app
+  /// first.
+  Stream<CallItem> get tapped;
+
+  /// The calls' notifications showing now.
+  Future<List<PushedCall>> showing();
+
+  /// Takes [call]'s notification down.
+  Future<void> remove(PushedCall call);
+}
+
+/// The phone's push, which `main` sets on Android once Firebase starts from
+/// the build's settings; without them, there's none.
+final pushProvider = Provider<Push?>((ref) => null);
+
+/// A call's notification on the phone: its [id] and its [tag], which
+/// Android knows it by together, its [item], and when it was [posted].
+typedef PushedCall = ({int id, String? tag, CallItem item, DateTime posted});
+
+/// How long the phone waits for a call's words before it posts the kind
+/// alone (calls.md, *A42's answers*).
+const readWithin = Duration(seconds: 4);
+
+/// [item]'s call, as [backend] reads it within [readWithin]; null when the
+/// server can't be reached in time, or has none.
+Future<Call?> readCallWithin(Backend backend, CallItem item) async {
+  try {
+    return await backend.readCall(item).timeout(readWithin);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// What the phone's notification of [item] says: with its [call] read, its
+/// chat and kind over its title, as Windows' does; without, its kind alone.
+({String title, String? body}) pushedWords(CallItem item, Call? call) =>
+    switch (call) {
+      final call? => (title: call.heading, body: call.title),
+      null => (title: item.kind, body: null),
+    };
+
+/// What a notification keeps of its call: its item and when it was posted.
+String payloadOf(CallItem item, DateTime posted) =>
+    jsonEncode({...item.data, 'posted': '${posted.millisecondsSinceEpoch}'});
+
+/// The call a notification's [payload] keeps, or null for one that isn't a
+/// call's.
+({CallItem item, DateTime posted})? pushedOf(String? payload) {
+  if (payload == null) return null;
+  try {
+    if (jsonDecode(payload) case final Map<String, Object?> data) {
+      final item = CallItem.fromData(data);
+      final posted = int.tryParse('${data['posted']}');
+      if (item == null || posted == null) return null;
+      return (item: item, posted: DateTime.fromMillisecondsSinceEpoch(posted));
+    }
+  } on FormatException {
+    // Not a call's.
+  }
+  return null;
+}
+
+/// The one channel the calls' notifications go to, at high importance, so
+/// that each comes as a heads-up.
+const _channel = AndroidNotificationChannel(
+  'calls',
+  'Calls',
+  description:
+      'A decision, a check, an Allow?, a stop, a reply or an output '
+      'that waits for you',
+  importance: Importance.high,
+);
+
+/// The notifications' small icon: the app's mark, in one colour.
+const _icon = 'ic_call';
+
+/// The calls' notifications on Android, through flutter_local_notifications,
+/// on the one Calls channel: each posted by FCM's handler behind the app,
+/// read and taken down by the app in front. Each keeps its item and when
+/// it was posted in its tag, as in its payload: Android lists the
+/// notifications showing with their tags, but with no payload (calls.md,
+/// A42's correction 1).
+final class CallNotifications {
+  CallNotifications(this._plugin);
+
+  final FlutterLocalNotificationsPlugin _plugin;
+
+  /// Starts the plugin and its channel, giving each tap on a notification
+  /// to [onTap].
+  Future<void> start({
+    void Function(NotificationResponse response)? onTap,
+  }) async {
+    await _plugin.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings(_icon),
+      ),
+      onDidReceiveNotificationResponse: onTap,
+    );
+    await _android?.createNotificationChannel(_channel);
+  }
+
+  /// The tap on a notification that started the app, if one did.
+  Future<NotificationResponse?> launchTap() async {
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    return launch?.didNotificationLaunchApp ?? false
+        ? launch?.notificationResponse
+        : null;
+  }
+
+  /// Posts [item]'s notification, [posted] now: its [call]'s words when
+  /// they were read, else its kind alone.
+  Future<void> post(CallItem item, Call? call, {required DateTime posted}) {
+    final words = pushedWords(item, call);
+    final kept = payloadOf(item, posted);
+    return _plugin.show(
+      id: call?.id ?? posted.millisecondsSinceEpoch ~/ 1000 % 0x7fffffff,
+      title: words.title,
+      body: words.body,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channel.id,
+          _channel.name,
+          channelDescription: _channel.description,
+          importance: Importance.high,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.message,
+          tag: kept,
+        ),
+      ),
+      payload: kept,
+    );
+  }
+
+  /// The calls' notifications showing now, by what their tags keep.
+  Future<List<PushedCall>> showing() async => [
+    for (final shown in await _plugin.getActiveNotifications())
+      if ((shown.id, pushedOf(shown.tag)) case (
+        final id?,
+        (:final item, :final posted),
+      ))
+        (id: id, tag: shown.tag, item: item, posted: posted),
+  ];
+
+  /// Takes [call]'s notification down.
+  Future<void> remove(PushedCall call) =>
+      _plugin.cancel(id: call.id, tag: call.tag);
+
+  /// Asks Android for its permission to notify, while it isn't given.
+  Future<void> askPermission() async {
+    await _android?.requestNotificationsPermission();
+  }
+
+  AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
+}
+
+/// FCM's handler of a data message while the app is behind or gone (SPEC
+/// §24; calls.md, *A42's answers*): it reads the call's words from the
+/// server within [readWithin] and posts its notification, or the kind
+/// alone. A message in front is FCM's onMessage's, which the app drops: its
+/// stream shows the call there.
+@pragma('vm:entry-point')
+Future<void> onPushBehind(RemoteMessage message) async {
+  final item = CallItem.fromData(message.data);
+  if (item == null) return;
+  Call? call;
+  ClientApi? api;
+  try {
+    api = ClientApi.at(
+      serverAddress(
+        defined: const String.fromEnvironment('RUDDR_SERVER'),
+        platform: defaultTargetPlatform,
+        debug: kDebugMode,
+      ),
+    );
+    call = await readCallWithin(ServerBackend(api), item);
+  } catch (_) {
+    // A build with no server it may reach posts the kind alone.
+  } finally {
+    api?.client.close();
+  }
+  final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
+  await notifications.start();
+  await notifications.post(item, call, posted: DateTime.now());
+}
+
+/// The phone's push through FlutterFire and flutter_local_notifications.
+final class FirebasePush implements Push {
+  FirebasePush._(this._notifications);
+
+  final CallNotifications _notifications;
+  final _tapped = StreamController<CallItem>.broadcast();
+
+  /// What was tapped before anything listened, as the tap that started the
+  /// app.
+  final _waiting = <CallItem>[];
+
+  /// The notifications already opened, by what they keep: Android gives the
+  /// one that started the app both to the tap's callback and as its launch.
+  final _opened = <String>{};
+
+  /// Starts Firebase from the resources the build read from the owner's
+  /// `google-services.json`, and hears FCM's data messages; null when the
+  /// build had none, so the phone runs without push.
+  static Future<FirebasePush?> start() async {
+    try {
+      await Firebase.initializeApp();
+    } catch (_) {
+      return null;
+    }
+    FirebaseMessaging.onBackgroundMessage(onPushBehind);
+    final push = FirebasePush._(
+      CallNotifications(FlutterLocalNotificationsPlugin()),
+    );
+    await push._notifications.start(onTap: push._open);
+    if (await push._notifications.launchTap() case final tap?) {
+      push._open(tap);
+    }
+    return push;
+  }
+
+  void _open(NotificationResponse response) {
+    final payload = response.payload;
+    if (payload == null || !_opened.add(payload)) return;
+    final pushed = pushedOf(payload);
+    if (pushed == null) return;
+    if (_tapped.hasListener) {
+      _tapped.add(pushed.item);
+    } else {
+      _waiting.add(pushed.item);
+    }
+  }
+
+  // The server sends to FCM's registration token, HTTP v1's `token` (S51),
+  // which these give; register() and onRegistered, which FlutterFire would
+  // have instead, give the installation's ID, a send of another kind.
+  @override
+  Future<String?> token() async {
+    try {
+      // ignore: deprecated_member_use
+      return await FirebaseMessaging.instance.getToken();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  // ignore: deprecated_member_use
+  Stream<String> get tokens => FirebaseMessaging.instance.onTokenRefresh;
+
+  @override
+  Future<void> askPermission() => _notifications.askPermission();
+
+  @override
+  Stream<CallItem> get tapped => Stream.multi((listener) {
+    for (final item in _waiting) {
+      listener.add(item);
+    }
+    _waiting.clear();
+    final heard = _tapped.stream.listen(listener.add);
+    listener.onCancel = heard.cancel;
+  });
+
+  @override
+  Future<List<PushedCall>> showing() => _notifications.showing();
+
+  @override
+  Future<void> remove(PushedCall call) => _notifications.remove(call);
+}

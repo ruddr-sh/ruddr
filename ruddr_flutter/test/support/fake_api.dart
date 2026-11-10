@@ -391,6 +391,57 @@ class FakeApi implements ServerApi {
     await pumpEventQueue();
   }
 
+  /// Each opening of the calls' stream, in order, with each place the
+  /// backend sent on it.
+  final callWatches =
+      <
+        ({StreamController<wire.CallEvent> stream, List<wire.AppPlace> places})
+      >[];
+
+  @override
+  Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) {
+    final stream = StreamController<wire.CallEvent>();
+    final places = <wire.AppPlace>[];
+    final heard = place.listen(places.add);
+    stream.onCancel = heard.cancel;
+    callWatches.add((stream: stream, places: places));
+    final opened = _callsOpened;
+    _callsOpened = null;
+    opened?.complete();
+    return stream.stream;
+  }
+
+  /// The next opening of the calls' stream, as the backend opens it again
+  /// after a drop.
+  Future<void> get callsOpened => (_callsOpened ??= Completer()).future;
+  Completer<void>? _callsOpened;
+
+  /// Sends [event] on the calls' stream opened last, and lets it arrive.
+  Future<void> tellCall(wire.CallEvent event) async {
+    callWatches.last.stream.add(event);
+    await pumpEventQueue();
+  }
+
+  /// The call [readCall] reads, by its chat, kind, decision and Allow?.
+  final callReads = <(int, wire.CallType, int?, String?), wire.CallView>{};
+
+  @override
+  Future<wire.CallView?> readCall(
+    int chatId,
+    wire.CallType type,
+    int? decisionId,
+    String? approvalId,
+  ) async {
+    calls.add(['readCall', chatId, type, decisionId, approvalId]);
+    return callReads[(chatId, type, decisionId, approvalId)];
+  }
+
+  @override
+  Future<void> registerDevice(
+    wire.DevicePlatform platform,
+    String fcmToken,
+  ) async => calls.add(['registerDevice', platform, fcmToken]);
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     send(event);
@@ -431,6 +482,7 @@ class FakeApi implements ServerApi {
       for (final each in decisionViews.values) ...each,
       for (final each in states.values) ...each,
       ...machines,
+      for (final watch in callWatches) watch.stream,
     ]) {
       if (stream.isClosed) continue;
       stream.addError(const wire.WebSocketClosedException());

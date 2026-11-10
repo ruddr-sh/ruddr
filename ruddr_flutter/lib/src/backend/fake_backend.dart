@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 
+import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
@@ -15,9 +16,10 @@ import 'backend.dart';
 
 /// A backend held in memory, whose chats, projects, decisions and machine
 /// are whatever was last set and whose threads hold whatever was written to
-/// them. What you send,
+/// them, and whose calls come as a test makes them. What you send,
 /// interrupt, start, answer, press and note goes in as the server and its
-/// agents would take it, and stays on record.
+/// agents would take it, and stays on record, as do the places the app
+/// sends and the push tokens it registers.
 class FakeBackend implements Backend {
   FakeBackend({
     List<Chat> chats = const [],
@@ -1144,6 +1146,36 @@ class FakeBackend implements Backend {
     _machine = machine;
     _machineChanges.add(machine);
   }
+
+  /// Each place an app sent while it watched the calls, in order.
+  final places = <AppPlace>[];
+
+  final _calls = StreamController<Call>.broadcast();
+
+  @override
+  Stream<Call> watchCalls(Stream<AppPlace> places) => Stream.multi((listener) {
+    final placed = places.listen(this.places.add);
+    final calls = _calls.stream.listen(listener.add);
+    listener.onCancel = () async {
+      await placed.cancel();
+      await calls.cancel();
+    };
+  });
+
+  /// Makes [call] to every app watching the calls, as the server routed it.
+  void call(Call call) => _calls.add(call);
+
+  /// What calls.read gives for each item; none for an item not here.
+  final callViews = <CallItem, Call>{};
+
+  @override
+  Future<Call?> readCall(CallItem item) async => callViews[item];
+
+  /// Each push token registered, in order.
+  final devices = <String>[];
+
+  @override
+  Future<void> registerDevice(String token) async => devices.add(token);
 
   /// The paused member of [to]'s team an @ in [text] names, if any.
   Chat? _pausedNamedIn(Chat to, String text) {

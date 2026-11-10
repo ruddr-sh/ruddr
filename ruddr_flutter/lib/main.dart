@@ -8,8 +8,11 @@ import 'src/app.dart';
 import 'src/backend/backend.dart';
 import 'src/backend/server_address.dart';
 import 'src/backend/server_backend.dart';
+import 'src/phone/push.dart';
 import 'src/shell/open_chat.dart';
+import 'src/shell/pc_presence.dart';
 import 'src/shell/reopen.dart';
+import 'src/shell/system_notifications.dart';
 import 'src/shell/window_frame.dart';
 import 'src/shell/window_place.dart';
 
@@ -34,11 +37,32 @@ Future<void> main(List<String> args) async {
   final frame = desktop
       ? await DesktopFrame.start(places: PlaceFile.here())
       : null;
+  // The calls (calls.md, *A42's answers*): Windows reads the PC's presence
+  // and shows its notifications, with the icon its build put beside the
+  // executable; Android takes its push, when its build had Firebase's
+  // settings.
+  final windows = defaultTargetPlatform == TargetPlatform.windows;
+  final notifications = windows
+      ? await WindowsNotifications.start(
+          icon: [
+            File(Platform.resolvedExecutable).parent.path,
+            'app_icon.ico',
+          ].join(Platform.pathSeparator),
+        )
+      : null;
+  final push = defaultTargetPlatform == TargetPlatform.android
+      ? await FirebasePush.start()
+      : null;
   runApp(
     ProviderScope(
       overrides: [
         backendProvider.overrideWithValue(ServerBackend.at(server)),
         windowFrameProvider.overrideWithValue(frame),
+        pcPresenceProvider.overrideWithValue(
+          windows ? WindowsPresence() : null,
+        ),
+        systemNotificationsProvider.overrideWithValue(notifications),
+        pushProvider.overrideWithValue(push),
         // The executable as the app starts: an install renames it aside
         // and puts the new one in its place.
         installProvider.overrideWithValue(

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
@@ -193,6 +194,20 @@ abstract interface class Backend {
   /// them last, then again at each change: Windows' CPU, RAM and C:, WSL's
   /// use, and each vendor's windows.
   Stream<Machine> watchMachine();
+
+  /// Each call made while the app watches (SPEC §24; calls.md), from
+  /// [places], where the app is: it sends one at once, at each change and
+  /// every 60 s, and the server routes each call by every app's. There's no
+  /// snapshot: a call made before it watched never comes.
+  Stream<Call> watchCalls(Stream<AppPlace> places);
+
+  /// [item]'s call as the server reads it now, for the phone's
+  /// notification, or null when it has none.
+  Future<Call?> readCall(CallItem item);
+
+  /// Registers the phone's FCM [token] as a push target; registering it
+  /// again keeps one.
+  Future<void> registerDevice(String token);
 }
 
 /// A call the server refused, and why, in its own words, which the window

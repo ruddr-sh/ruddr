@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by design/brand/icons.py: change the drawing there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.75"
+        android:scaleY="0.75"
+        android:translateX="-6.00"
+        android:translateY="-6.30">
+        <path
+            android:pathData="M16.2 35V21.6C16.2 18.07 19.07 15.2 22.6 15.2"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="5.6"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M27.2,15.2a3.9,3.9 0,1 0,7.8,0a3.9,3.9 0,1 0,-7.8,0"
+            android:fillColor="#FFFFFF" />
+    </group>
+</vector>

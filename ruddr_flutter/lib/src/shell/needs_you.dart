@@ -5,7 +5,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
-import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
@@ -18,8 +17,7 @@ import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_list.dart';
 import 'decisions_state.dart';
-import 'open_chat.dart';
-import 'phone_decision.dart';
+import 'open_item.dart';
 import 'team.dart';
 import 'time.dart';
 
@@ -226,7 +224,8 @@ class _Heading extends StatelessWidget {
 /// member's in place, where its card answers it; a decision's opens the
 /// decision beside it too, in the side panel (decisions-app.md, A36's
 /// answer 8), and on the phone, the decision itself, not its chat, on its
-/// own screen (A39's answers).
+/// own screen (A39's answers). An Allow?'s or a stop's closes a decision
+/// that covers the chat ([openItem]).
 class NeedRow extends HookConsumerWidget {
   const NeedRow({super.key, required this.need});
 
@@ -278,7 +277,7 @@ class NeedRow extends HookConsumerWidget {
     // What an Allow? asks to run is code, a size down on the phone too
     // (app.css's `.ln.mono`).
     final whatSize = approval == null ? sizes.rowName : FontSizes.s;
-    final phone = FormFactor.of(context) == FormFactor.phone;
+    final shows = DecisionShows.of(context);
     return TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -286,16 +285,8 @@ class NeedRow extends HookConsumerWidget {
         onExit: (_) => hovered.value = false,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () {
-            if (decision != null && phone) {
-              ref.read(phoneDecisionProvider.notifier).open(decision.id);
-              return;
-            }
-            ref.read(openChatIdProvider.notifier).open(chat.id, fromRail: true);
-            if (decision != null) {
-              ref.read(sidePanelProvider.notifier).open(decision.id);
-            }
-          },
+          onTap: () =>
+              openItem(ref, chat.id, decision: decision?.id, shows: shows),
           child: StateFade(
             on: hovered.value,
             builder: (context, t, row) => Container(

@@ -22,6 +22,14 @@ abstract interface class WindowFrame {
   /// tells.
   ValueListenable<bool> get maximized;
 
+  /// Whether the window has the keyboard's focus, as it changes: in front,
+  /// for the calls, while the PC is in use (calls.md, *A42's answers*).
+  ValueListenable<bool> get focused;
+
+  /// Brings the window in front, restored when it was minimized, as a
+  /// notification's Open does.
+  Future<void> bringForward();
+
   void close();
 }
 
@@ -100,6 +108,7 @@ class DesktopFrame with WindowListener implements WindowFrame {
     if (_place.maximized && !await windowManager.isMaximized()) {
       await windowManager.maximize();
     }
+    _focused.value = await windowManager.isFocused();
   }
 
   @override
@@ -124,6 +133,32 @@ class DesktopFrame with WindowListener implements WindowFrame {
 
   @override
   void onWindowRestore() => _keep();
+
+  @override
+  void onWindowFocus() => _focused.value = true;
+
+  @override
+  void onWindowBlur() => _focused.value = false;
+
+  /// Whether the window has the focus: until it reports a change, as
+  /// window_manager reads it once it shows.
+  final _focused = ValueNotifier(false);
+
+  @override
+  ValueListenable<bool> get focused => _focused;
+
+  // Windows gives the foreground to the app a notification's click
+  // activates; without that, the window's button flashes in the taskbar.
+  @override
+  Future<void> bringForward() async {
+    try {
+      if (await windowManager.isMinimized()) await windowManager.restore();
+      await windowManager.show();
+      await windowManager.focus();
+    } catch (error, stack) {
+      _report(error, stack, 'while bringing the window forward');
+    }
+  }
 
   /// The place being kept. The next one waits for it, so each reads the
   /// window as the last one left it, and the file holds the last.

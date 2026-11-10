@@ -1,0 +1,74 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../model/chat.dart';
+import '../model/decision.dart';
+import '../theme/form_factor.dart';
+import 'decisions_state.dart';
+import 'open_chat.dart';
+import 'phone_decision.dart';
+import 'side_panel.dart';
+
+/// Where a window shows a decision you open: on the phone, on its own
+/// screen (A39's answers); on a desktop's, in the side panel, beside the
+/// chat from [WindowBody.besideFrom] wide, and in the chat's place, the
+/// rail kept, under it (decisions-app.md, A36's answer 4).
+enum DecisionShows {
+  ownScreen,
+  besideChat,
+  inChatsPlace;
+
+  /// Where [context]'s window shows a decision you open.
+  static DecisionShows of(BuildContext context) =>
+      switch (FormFactor.of(context)) {
+        FormFactor.phone => ownScreen,
+        FormFactor.desktop =>
+          WindowBody.besideIn(context) ? besideChat : inChatsPlace,
+      };
+}
+
+/// The decision over the chat, in a window that shows decisions as [shows]
+/// says: on the phone, the one on its own screen; on a desktop's, the side
+/// panel's, expanded over the window, or docked in the chat's place.
+final decisionOverChatProvider = Provider.family<DecisionId?, DecisionShows>(
+  (ref, shows) => switch (shows) {
+    DecisionShows.ownScreen => ref.watch(phoneDecisionProvider),
+    DecisionShows.inChatsPlace => ref.watch(sidePanelProvider).decision,
+    DecisionShows.besideChat => switch (ref.watch(sidePanelProvider)) {
+      SidePanel(expanded: true, :final decision) => decision,
+      _ => null,
+    },
+  },
+);
+
+/// Opens what a Needs you row or a call names, in a window that shows
+/// decisions as [shows] says: [chat], where its card answers it, and its
+/// [decision] when it has one, in the side panel (decisions-app.md, A36's
+/// answer 8); on the phone, the decision itself, on its own screen (A39's
+/// answers). As the rail's rows do, it puts you in the chat's composer on
+/// the desktop.
+///
+/// Whatever it names shows (calls.md, A42's corrections): a chat's item
+/// closes the decision over the chat, on its own screen on the phone, and
+/// in the side panel on the desktop, expanded or docked in the chat's place.
+void openItem(
+  WidgetRef ref,
+  ChatId chat, {
+  DecisionId? decision,
+  required DecisionShows shows,
+}) {
+  if (shows == DecisionShows.ownScreen) {
+    final screen = ref.read(phoneDecisionProvider.notifier);
+    if (decision != null) return screen.open(decision);
+    screen.close();
+    ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
+    return;
+  }
+  ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
+  final panel = ref.read(sidePanelProvider.notifier);
+  if (decision != null) {
+    panel.open(decision);
+  } else if (ref.read(decisionOverChatProvider(shows)) != null) {
+    panel.close();
+  }
+}

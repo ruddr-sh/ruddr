@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
 import '../support/app.dart';
@@ -427,6 +428,31 @@ void main() {
       (1, 1),
     );
   });
+
+  testWidgets(
+    "Given P8 docked in place of Design pages' chat, in a window snapped to half a screen, "
+    "when Retry fix's Allow? row in Needs you is clicked, "
+    "then Retry fix's chat shows, with no panel over it.",
+    (tester) async {
+      setWindowSize(tester, halfScreenWindow);
+      await pumpApp(
+        tester,
+        backend: DecisionsPage.backend(),
+        frame: FakeFrame(),
+      );
+      await readDecisions(tester);
+      await showChat(tester, DecisionsPage.designPages.id);
+      openDecision(tester, DecisionsPage.p8.id);
+      await tester.pump();
+      await settle(tester);
+
+      await tester.tap(rowOf('git push origin fix/sync-retry'));
+      await settle(tester);
+
+      expect(inChatArea('Retry fix').hitTestable(), findsOneWidget);
+      expect(find.byType(SidePanelView), findsNothing);
+    },
+  );
 
   testWidgets('Given the card state on the phone, '
       "when P8's row is tapped, "

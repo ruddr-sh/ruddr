@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
@@ -648,6 +649,58 @@ final class ServerBackend implements Backend {
           _ => const <Machine>[],
         },
       );
+
+  /// Each opening of `calls.watch` sends the newest of [places] at once,
+  /// since the server routes each call by where the app is, then each place
+  /// after it. A call of a kind the app doesn't know, or an event of one,
+  /// shows nothing.
+  @override
+  Stream<Call> watchCalls(Stream<AppPlace> places) => Stream.multi((listener) {
+    AppPlace? newest;
+    StreamController<wire.AppPlace>? sending;
+    final placed = places.listen((place) {
+      newest = place;
+      sending?.add(appPlaceOf(place));
+    });
+    final calls =
+        reconnecting(() {
+          unawaited(sending?.close());
+          final opening = sending = StreamController<wire.AppPlace>();
+          if (newest case final place?) opening.add(appPlaceOf(place));
+          return _api.watchCalls(opening.stream);
+        }, wait: wait).listen(
+          (event) {
+            if (event case wire.CallEvent(
+              kind: wire.CallEventKind.call,
+              call: final view?,
+            )) {
+              if (callOf(view) case final call?) listener.add(call);
+            }
+          },
+          onError: listener.addError,
+          onDone: listener.close,
+        );
+    listener.onCancel = () async {
+      await placed.cancel();
+      await calls.cancel();
+      await sending?.close();
+    };
+  });
+
+  @override
+  Future<Call?> readCall(CallItem item) async {
+    final view = await _api.readCall(
+      item.chat.value,
+      wireCallTypeOf(item.type),
+      item.decision?.value,
+      item.approval,
+    );
+    return view == null ? null : callOf(view);
+  }
+
+  @override
+  Future<void> registerDevice(String token) =>
+      _api.registerDevice(wire.DevicePlatform.android, token);
 
   /// The entry [call] made, as the decision's thread keeps it; what the
   /// server refused, as [Refused].

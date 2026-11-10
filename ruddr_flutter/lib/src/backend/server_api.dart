@@ -116,6 +116,22 @@ abstract interface class ServerApi {
 
   /// `machine.watch()`: the whole machine now, then at each change.
   Stream<wire.MachineEvent> watchMachine();
+
+  /// `calls.watch(place)`: each call made while the app watches, routed by
+  /// where [place] says it is.
+  Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place);
+
+  /// `calls.read(chatId, type, decisionId, approvalId)`: that item's call,
+  /// its words read now, or null.
+  Future<wire.CallView?> readCall(
+    int chatId,
+    wire.CallType type,
+    int? decisionId,
+    String? approvalId,
+  );
+
+  /// `devices.register(platform, fcmToken)`.
+  Future<void> registerDevice(wire.DevicePlatform platform, String fcmToken);
 }
 
 /// The server's endpoints through its generated client.
@@ -255,4 +271,20 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.MachineEvent> watchMachine() => client.machine.watch();
+
+  @override
+  Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>
+      client.calls.watch(place);
+
+  @override
+  Future<wire.CallView?> readCall(
+    int chatId,
+    wire.CallType type,
+    int? decisionId,
+    String? approvalId,
+  ) => client.calls.read(chatId, type, decisionId, approvalId);
+
+  @override
+  Future<void> registerDevice(wire.DevicePlatform platform, String fcmToken) =>
+      client.devices.register(platform, fcmToken);
 }

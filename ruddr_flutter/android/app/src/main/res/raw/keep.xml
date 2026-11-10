@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a release build's shrinking keeps that only Dart names: the calls'
+     notifications' small icon (lib/src/phone/push.dart). -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_call" />

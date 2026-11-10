@@ -32,6 +32,14 @@ dependencies:
   # The thread's list (chat.md, *Fixes you asked for*, 2): a steady scroll
   # bar, and jumps to a message. Pinned, as it lays out what you read.
   positioned_sliver_list: 0.2.5
+  # The calls (calls.md, *A42's answers*): Windows' notifications and the
+  # phone's, the phone's push through FCM, and the PC's input and lock read
+  # through Win32. Pinned, as each shows a call. Windows' Firebase reads its
+  # C++ SDK from FIREBASE_CPP_SDK_DIR at the build.
+  ffi: 2.2.0
+  firebase_core: 5.1.0
+  firebase_messaging: 17.0.1
+  flutter_local_notifications: 22.3.3
 
 dev_dependencies:
   flutter_test:

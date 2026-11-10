@@ -1,0 +1,223 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/call.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/phone/push.dart';
+import 'package:ruddr_flutter/src/shell/call_toast.dart';
+import 'package:ruddr_flutter/src/shell/pc_presence.dart';
+import 'package:ruddr_flutter/src/shell/system_notifications.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'decision_fixtures.dart';
+import 'fixtures.dart';
+
+/// The calls the shell page draws (`design/shell/index.html`, its Decision
+/// lands and Calls states) and the kinds its script cycles through, on the
+/// decisions page's chats: Larch's made up, titles only, as the pages' are.
+abstract final class CallsPage {
+  /// When they're made: the chat state's 14:31.
+  static final at = ChatState.drawnAt;
+
+  /// Observações's list, a check for you: the Decision lands state's toast.
+  static final listCheck = Call(
+    id: 41,
+    item: CallItem(
+      CallType.decision,
+      ChatState.observacoes.id,
+      decision: DecisionsPage.listCheck.id,
+    ),
+    at: at,
+    showAs: CallShow.toast,
+    chatName: ChatState.observacoes.name,
+    avatarSeed: ChatState.observacoes.seed!,
+    project: ChatState.observacoes.project,
+    decisionKind: DecisionKind.check,
+    title: 'Observações list',
+  );
+
+  /// Search's empty state, a decision its agent waits for: the Calls
+  /// state's Windows notification.
+  static final searchDecision = Call(
+    id: 42,
+    item: CallItem(
+      CallType.decision,
+      ChatState.search.id,
+      decision: DecisionsPage.search.id,
+    ),
+    at: at,
+    showAs: CallShow.notification,
+    chatName: ChatState.search.name,
+    avatarSeed: ChatState.search.seed!,
+    project: ChatState.search.project,
+    decisionKind: DecisionKind.one,
+    title: 'Search: empty state',
+  );
+
+  /// Retry fix's push, an Allow? for you.
+  static final retryPush = Call(
+    id: 43,
+    item: CallItem(
+      CallType.approval,
+      ChatState.retryFix.id,
+      approval: ChatState.retryFix.approvals.single.id,
+    ),
+    at: at,
+    showAs: CallShow.toast,
+    chatName: ChatState.retryFix.name,
+    avatarSeed: ChatState.retryFix.seed!,
+    project: ChatState.retryFix.project,
+    title: ChatState.retryFix.approvals.single.summary,
+  );
+
+  /// Search's agent's reply to your first note on its empty state.
+  static final searchReply = Call(
+    id: 46,
+    item: CallItem(
+      CallType.reply,
+      ChatState.search.id,
+      decision: DecisionsPage.search.id,
+    ),
+    at: at,
+    showAs: CallShow.notification,
+    chatName: ChatState.search.name,
+    avatarSeed: ChatState.search.seed!,
+    project: ChatState.search.project,
+    title: 'Search: empty state',
+  );
+
+  /// Its reply to your second note on it.
+  static final searchSecondReply = Call(
+    id: 47,
+    item: searchReply.item,
+    at: at.add(const Duration(minutes: 1)),
+    showAs: CallShow.notification,
+    chatName: ChatState.search.name,
+    avatarSeed: ChatState.search.seed!,
+    project: ChatState.search.project,
+    title: 'Search: empty state',
+  );
+
+  /// Cadernos's turn, which ended: an output for you.
+  static final cadernosFinished = Call(
+    id: 44,
+    item: CallItem(CallType.finished, ChatState.cadernos.id),
+    at: at,
+    showAs: CallShow.notification,
+    chatName: ChatState.cadernos.name,
+    avatarSeed: ChatState.cadernos.seed!,
+    project: ChatState.cadernos.project,
+    title: ChatState.cadernos.latest,
+  );
+}
+
+/// [call] as the server shows it [as].
+Call shownAs(Call call, CallShow as) => Call(
+  id: call.id,
+  item: call.item,
+  at: call.at,
+  showAs: as,
+  chatName: call.chatName,
+  avatarSeed: call.avatarSeed,
+  project: call.project,
+  decisionKind: call.decisionKind,
+  title: call.title,
+);
+
+/// A backend with the decisions page's chats and decisions.
+FakeBackend callsBackend({List<Decision>? decisions}) =>
+    DecisionsPage.backend(decisions: decisions);
+
+/// Windows' notifications as a test stands them in: each one shown and
+/// taken down stays on record, and a test opens one as a click would.
+class FakeNotifications implements SystemNotifications {
+  /// Each call shown, in order.
+  final shown = <Call>[];
+
+  /// Each call taken down, in order.
+  final removed = <Call>[];
+
+  final _opened = StreamController<OpenedCall>.broadcast();
+
+  @override
+  Future<void> show(Call call) async => shown.add(call);
+
+  @override
+  Future<void> remove(Call call) async => removed.add(call);
+
+  @override
+  Stream<OpenedCall> get opened => _opened.stream;
+
+  /// Opens [call]'s notification, by its Open or a click on it.
+  void open(Call call) => _opened.add((call: call.id, item: call.item));
+}
+
+/// The PC's presence as a test sets it: how long since its last input, and
+/// whether its screen is locked.
+class FakePresence implements PcPresence {
+  FakePresence({this.idle = Duration.zero});
+
+  @override
+  Duration idle;
+
+  @override
+  bool locked = false;
+}
+
+/// The phone's push as a test stands it in: FCM's token, its refreshes,
+/// Android's permission, the notifications showing, and each tap on one.
+class FakePush implements Push {
+  FakePush({this.first});
+
+  /// The token FCM has for the phone at its start, or none.
+  final String? first;
+
+  /// How many times the app asked Android for its permission to notify.
+  var asked = 0;
+
+  /// The calls' notifications showing now, as Android has them.
+  final notifications = <PushedCall>[];
+
+  /// Each notification taken down, by its id, in order.
+  final removed = <int>[];
+
+  final _tokens = StreamController<String>.broadcast();
+  final _tapped = StreamController<CallItem>.broadcast();
+
+  @override
+  Future<String?> token() async => first;
+
+  @override
+  Stream<String> get tokens => _tokens.stream;
+
+  /// Gives the phone [token], as FCM does when it changes one.
+  void refresh(String token) => _tokens.add(token);
+
+  @override
+  Future<void> askPermission() async => asked++;
+
+  @override
+  Stream<CallItem> get tapped => _tapped.stream;
+
+  /// Taps the notification of [item].
+  void tap(CallItem item) => _tapped.add(item);
+
+  @override
+  Future<List<PushedCall>> showing() async => [...notifications];
+
+  @override
+  Future<void> remove(PushedCall call) async {
+    removed.add(call.id);
+    notifications.remove(call);
+  }
+}
+
+/// The toast's text, its words as the window draws them.
+Finder onToast(Finder finder) =>
+    find.descendant(of: find.byType(CallToastLayer), matching: finder);
+
+/// The container the app was started in, for a test that reads a provider.
+ProviderContainer containerOf(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(RuddrApp)));

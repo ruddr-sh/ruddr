@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
@@ -107,6 +108,16 @@ Future<void> showChat(WidgetTester tester, ChatId chat) async {
   await tester.pump();
 }
 
+/// A desktop window snapped to half of a 1920 px screen: narrower than the
+/// side panel needs beside the chat (`WindowBody.besideFrom`), so that a
+/// decision docked there takes the chat's place.
+const halfScreenWindow = Size(960, 800);
+
+/// What the chat area draws of [text], such as its chat's name in its
+/// header.
+Finder inChatArea(String text) =>
+    find.descendant(of: find.byType(ChatArea), matching: find.text(text));
+
 /// Opens [project] in the rail's Projects, on [page], its Overview unless
 /// given, as its name in a chat's header and its views do, and lets the
 /// opening end.
@@ -177,18 +188,23 @@ Future<void> tapPlus(WidgetTester tester) async {
 Finder findGlyph(GlyphData data) =>
     find.byWidgetPredicate((widget) => widget is Glyph && widget.data == data);
 
-/// What the title bar can ask of the window.
-enum FrameCall { startDragging, minimize, toggleMaximized, close }
+/// What the title bar, or a notification's Open, can ask of the window.
+enum FrameCall { startDragging, minimize, toggleMaximized, bringForward, close }
 
 /// A desktop window frame that records what the title bar asked of it,
-/// [maximized] as the test sets it.
+/// [maximized] and [focused] as the test sets them.
 class FakeFrame implements WindowFrame {
-  FakeFrame({bool maximized = false}) : maximized = ValueNotifier(maximized);
+  FakeFrame({bool maximized = false, bool focused = true})
+    : maximized = ValueNotifier(maximized),
+      focused = ValueNotifier(focused);
 
   final calls = <FrameCall>[];
 
   @override
   final ValueNotifier<bool> maximized;
+
+  @override
+  final ValueNotifier<bool> focused;
 
   @override
   void startDragging() => calls.add(FrameCall.startDragging);
@@ -198,6 +214,9 @@ class FakeFrame implements WindowFrame {
 
   @override
   Future<void> toggleMaximized() async => calls.add(FrameCall.toggleMaximized);
+
+  @override
+  Future<void> bringForward() async => calls.add(FrameCall.bringForward);
 
   @override
   void close() => calls.add(FrameCall.close);

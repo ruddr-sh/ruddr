@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'phone/phone_shell.dart';
 import 'shell.dart';
+import 'shell/calls.dart';
 import 'shell/window_frame.dart';
 import 'theme/form_factor.dart';
 import 'theme/motion.dart';
@@ -38,16 +39,19 @@ class RuddrApp extends StatelessWidget {
 
 /// The frame of the window's form factor: the phone's, with Home, under the
 /// phone's width, and the desktop's from it, which a phone turned sideways
-/// gets too. Android's bars over either take the theme's contrast.
+/// gets too, with the calls over either. Android's bars over either take
+/// the theme's contrast.
 class _Frame extends StatelessWidget {
   const _Frame();
 
   @override
   Widget build(BuildContext context) => SystemBars(
-    child: switch (FormFactor.of(context)) {
-      FormFactor.phone => const PhoneShell(),
-      FormFactor.desktop => const Shell(),
-    },
+    child: Calls(
+      child: switch (FormFactor.of(context)) {
+        FormFactor.phone => const PhoneShell(),
+        FormFactor.desktop => const Shell(),
+      },
+    ),
   );
 }
 

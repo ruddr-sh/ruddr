@@ -64,6 +64,18 @@ class WindowBody extends HookConsumerWidget {
   /// panel beside the chat.
   static const besideFrom = 1216.0;
 
+  /// Whether [context]'s window is [besideFrom] wide or wider, so that the
+  /// panel sits beside the chat rather than in its place. It reads the same
+  /// anywhere under the app's zoom, over the shell as in it.
+  static bool besideIn(BuildContext context) {
+    // The shell sets the body between Android's bars (BetweenBars), and
+    // leaves what the widgets under it know of the screen as it was.
+    final room =
+        MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    return room * Zoom.factorOf(context) >= besideFrom;
+  }
+
   /// How tall the panel's head is (app.css's `.panel-h`).
   static const panelHead = 40.0;
 
@@ -112,11 +124,7 @@ class WindowBody extends HookConsumerWidget {
     final expanded = _useCurved(expanding);
     final opened = _useStatus(opening);
     final whole = _useStatus(expanding).isCompleted;
-    // The shell sets the body between Android's bars (BetweenBars).
-    final room =
-        MediaQuery.sizeOf(context).width -
-        MediaQuery.paddingOf(context).horizontal;
-    final beside = room * Zoom.factorOf(context) >= besideFrom;
+    final beside = besideIn(context);
     final panelShows = shown.decision != null && !opened.isDismissed;
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final overhang = useValueNotifier(0.0);

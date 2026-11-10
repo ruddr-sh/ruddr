@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "call_notifications.h"
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -25,6 +26,8 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  call_notifications_ =
+      CallNotificationsChannel(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   // The window stays hidden until the app has put it where it opens, inside
@@ -35,6 +38,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  call_notifications_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

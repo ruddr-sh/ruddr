@@ -1,5 +1,6 @@
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
@@ -654,3 +655,72 @@ String refusalOf(wire.AgentException error) => switch (error.kind) {
   wire.AgentErrorKind.notFound => 'The server has no such chat',
   _ => 'The server said: ${error.message}',
 };
+
+/// [view] as the app shows it: null for a kind of call the app doesn't
+/// know, which shows nothing (calls.md, *A42's answers*), and no way to
+/// show it for one the app doesn't know either.
+Call? callOf(wire.CallView view) {
+  final type = callTypeOf(view.type);
+  if (type == null) return null;
+  return Call(
+    id: view.id,
+    item: CallItem(
+      type,
+      ChatId(view.chatId),
+      decision: switch (view.decisionId) {
+        final id? => DecisionId(id),
+        null => null,
+      },
+      approval: view.approvalId,
+    ),
+    at: view.at,
+    showAs: switch (view.showAs) {
+      wire.CallShow.toast => CallShow.toast,
+      wire.CallShow.notification => CallShow.notification,
+      _ => null,
+    },
+    chatName: view.chatName,
+    avatarSeed: view.avatarSeed,
+    project: view.projectName,
+    decisionKind: switch (view.decisionKind) {
+      wire.DecisionKind.one => DecisionKind.one,
+      wire.DecisionKind.several => DecisionKind.several,
+      wire.DecisionKind.check => DecisionKind.check,
+      _ => null,
+    },
+    title: view.title,
+  );
+}
+
+/// [type] as the app knows it, or null for one it doesn't.
+CallType? callTypeOf(wire.CallType type) => switch (type) {
+  wire.CallType.decision => CallType.decision,
+  wire.CallType.finished => CallType.finished,
+  wire.CallType.approval => CallType.approval,
+  wire.CallType.stopped => CallType.stopped,
+  wire.CallType.reply => CallType.reply,
+  wire.CallType.review => CallType.review,
+  wire.CallType.github => CallType.github,
+  _ => null,
+};
+
+/// [type] as the server names it.
+wire.CallType wireCallTypeOf(CallType type) => switch (type) {
+  CallType.decision => wire.CallType.decision,
+  CallType.finished => wire.CallType.finished,
+  CallType.approval => wire.CallType.approval,
+  CallType.stopped => wire.CallType.stopped,
+  CallType.reply => wire.CallType.reply,
+  CallType.review => wire.CallType.review,
+  CallType.github => wire.CallType.github,
+};
+
+/// [place] as the server takes it.
+wire.AppPlace appPlaceOf(AppPlace place) => wire.AppPlace(
+  platform: switch (place.platform) {
+    AppPlatform.windows => wire.DevicePlatform.windows,
+    AppPlatform.android => wire.DevicePlatform.android,
+  },
+  front: place.front,
+  chatId: place.chat?.value,
+);
