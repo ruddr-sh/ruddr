@@ -101,6 +101,12 @@ final class LaunchRecipe {
   /// The label that carries the version an agent was launched under.
   static const versionLabel = 'ruddr.launch';
 
+  /// The labels Claude's status line puts on its terminal at once when its
+  /// model or effort changes (S48; hooks/statusline.sh): its input's
+  /// `model.id` and `effort.level`, none for a model that takes no effort.
+  static const modelLabel = 'ruddr.model';
+  static const effortLabel = 'ruddr.effort';
+
   /// The version a terminal with [labels] was launched under: its label's,
   /// else, from before the label, 1 when its launch gave it a token
   /// ([hasToken]: its chat keeps the token's hash), else 0.

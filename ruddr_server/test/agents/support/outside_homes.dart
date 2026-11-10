@@ -30,13 +30,19 @@ final class OutsideHomes {
 
   /// Writes Claude's transcript of [id] under the directory Claude names
   /// [directoryOf] by, as run in [cwd], whose first message is
-  /// [firstMessage], last written at [at].
+  /// [firstMessage], last written at [at]. Its reply names the [model] it
+  /// answered on, the [requestedModel] it asked for and its [effort], and a
+  /// line after it its [permissionMode], each only when given.
   Future<String> claudeSession(
     String id, {
     required String cwd,
     String? directoryOf,
     String? firstMessage = 'Check the build',
     DateTime? at,
+    String? model,
+    String? requestedModel,
+    String? effort,
+    String? permissionMode,
   }) async {
     final directory = Directory(
       '$claude/projects/${(directoryOf ?? cwd).replaceAll(RegExp('[^A-Za-z0-9]'), '-')}',
@@ -66,14 +72,23 @@ final class OutsideHomes {
           'timestamp': '2026-11-07T08:00:02.000Z',
           'cwd': cwd,
           'sessionId': id,
+          'requestedModel': ?requestedModel,
+          'effort': ?effort,
           'message': {
             'id': 'msg-$id',
             'role': 'assistant',
+            'model': ?model,
             'content': [
               {'type': 'text', 'text': 'Done.'},
             ],
           },
         }),
+        if (permissionMode != null)
+          jsonEncode({
+            'type': 'permission-mode',
+            'permissionMode': permissionMode,
+            'sessionId': id,
+          }),
       ].map((line) => '$line\n').join(),
     );
     if (at != null) await file.setLastModified(at);
@@ -81,12 +96,14 @@ final class OutsideHomes {
   }
 
   /// Writes Codex's rollout of thread [id], run in [cwd], whose first
-  /// message is [firstMessage], last written at [at].
+  /// message is [firstMessage], last written at [at]; with [turn], its
+  /// turn's context names that model, effort and approval policy.
   Future<String> codexRollout(
     String id, {
     required String cwd,
     String firstMessage = 'Look around',
     DateTime? at,
+    ({String model, String effort, String approvalPolicy})? turn,
   }) async {
     final directory = Directory('$codex/sessions/2026/11/07');
     await directory.create(recursive: true);
@@ -111,6 +128,18 @@ final class OutsideHomes {
             ],
           },
         }),
+        if (turn != null)
+          jsonEncode({
+            'timestamp': '2026-11-07T08:00:01.000Z',
+            'type': 'turn_context',
+            'payload': {
+              'cwd': cwd,
+              'approval_policy': turn.approvalPolicy,
+              'model': turn.model,
+              'effort': turn.effort,
+              'summary': 'none',
+            },
+          }),
         jsonEncode({
           'timestamp': '2026-11-07T08:00:01.000Z',
           'type': 'event_msg',
@@ -165,19 +194,36 @@ final class OutsideHomes {
 final class OutsideProcess {
   OutsideProcess._(this._process);
 
-  /// Starts it; with [ignoringTerm], it ignores SIGTERM.
-  static Future<OutsideProcess> start({bool ignoringTerm = false}) async {
+  /// Starts it; with [ignoringTerm], it ignores SIGTERM. Its command line
+  /// ends with [arguments], as a Claude launched with them shows its own.
+  /// With [appendOnTerm], it appends that text to its scratch transcript
+  /// before exiting, to exercise a read after the outside process stops.
+  static Future<OutsideProcess> start({
+    bool ignoringTerm = false,
+    List<String> arguments = const [],
+    ({String path, String text})? appendOnTerm,
+  }) async {
     final process = await Process.start('/usr/bin/python3', [
       '-c',
       '''
 import signal
+import sys
 
-signal.signal(signal.SIGTERM, ${ignoringTerm ? 'signal.SIG_IGN' : 'signal.SIG_DFL'})
+def end(signum, frame):
+    ${appendOnTerm == null ? 'pass' : 'with open(${jsonEncode(appendOnTerm.path)}, "a") as transcript:\n        transcript.write(${jsonEncode(appendOnTerm.text)})'}
+    sys.exit(0)
+
+signal.signal(signal.SIGTERM, ${ignoringTerm
+          ? 'signal.SIG_IGN'
+          : appendOnTerm == null
+          ? 'signal.SIG_DFL'
+          : 'end'})
 print('ready', flush=True)
 
 while True:
     signal.pause()
 ''',
+      ...arguments,
     ]);
     final outside = OutsideProcess._(process);
     unawaited(process.exitCode.then((code) => outside.exitCode = code));

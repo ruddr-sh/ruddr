@@ -18,8 +18,9 @@ import 'support/relaunch_fixtures.dart';
 /// Agents follow the launch (SPEC §8.6): a live agent launched under an
 /// older launch than the server's is relaunched under this one at its next
 /// idle moment, its turn ended and nothing it started still running, and
-/// comes back as it ran (§8.5): the same chat and session, with the same
-/// model, effort and permission mode, and a token of its own. No pause
+/// comes back as it ran (§8.5): the same chat and session, with the model,
+/// effort and permission mode its session last ran with (S48), and a token
+/// of its own. No pause
 /// shows in its chat, a coordinator goes once its members did, and a
 /// relaunch hc doesn't take is resumed once hc is back.
 void main() {
@@ -74,7 +75,7 @@ void main() {
     });
 
     group(
-      'Given Claude launched before the token with --model opus --effort max, reporting session "s39-old", its turn ended, '
+      'Given Claude launched before the token with --model opus --effort max, reporting session "s39-old", its turn ended, its reply by claude-opus-5-5, '
       'and Claude launched under the launch now, its turn ended,',
       () {
         late PauseWorld before;
@@ -88,6 +89,7 @@ void main() {
             session: 's39-old',
             model: 'opus',
             effort: 'max',
+            replyModel: 'claude-opus-5-5',
             state: 'done',
           );
           current = await claudeIn(before, session: 's39-now', state: 'done');
@@ -122,13 +124,13 @@ void main() {
           });
 
           test(
-            'then its agent comes back on its session, with the model opus and the effort max.',
+            'then its agent comes back on its session, on the claude-opus-5-5 it ran with and its launch\'s effort max.',
             () {
               expect(
                 resumed,
                 containsAllInOrder([
                   '--model',
-                  'opus',
+                  'claude-opus-5-5',
                   '--effort',
                   'max',
                   '--resume',
@@ -168,11 +170,11 @@ void main() {
           });
 
           test(
-            'then its chat keeps the model opus and the effort max, and its mark is gone.',
+            'then its chat keeps the model claude-opus-5-5 and the effort max, and its mark is gone.',
             () {
               expect(
                 (row.model, row.effort, row.launchKept, row.relaunching),
-                ('opus', 'max', true, false),
+                ('claude-opus-5-5', 'max', true, false),
               );
             },
           );

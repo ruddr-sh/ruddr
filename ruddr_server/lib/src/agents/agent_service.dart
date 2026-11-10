@@ -14,6 +14,7 @@ import '../hc/terminal.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';
 import '../transcripts/adapter.dart' show skillsNote;
+import '../transcripts/launch_reads.dart';
 import 'agent_views.dart';
 import 'codex_skills.dart';
 import 'launch_recipe.dart';
@@ -186,11 +187,11 @@ final class AgentService {
   /// live tail matches.
   Future<ChatPage> Function(int chatId, {String? before})? readTranscript;
 
-  /// The model and effort chat `chatId`'s transcript names its agent ran
-  /// with, for a chat paused before the chat kept its launch's (§8.5);
-  /// without it, such a chat resumes on your defaults.
-  Future<({String? model, String? effort})> Function(int chatId)?
-  launchInTranscript;
+  /// The model, effort and permission mode chat `chatId`'s transcript
+  /// names its agent last ran with (§8.5, S48): read at each handover, and
+  /// for a chat paused before the chat kept its launch's; without it, the
+  /// labels alone are read, and such a chat resumes on your defaults.
+  Future<LaunchChoices> Function(int chatId)? launchInTranscript;
 
   /// The skills a Codex agent is taught (S45), read from the hooks' folder:
   /// in a new session's developer instructions, else typed in once its
@@ -1039,6 +1040,11 @@ final class AgentService {
     _chats[chat.id!] = chat;
     _launching.add(chat.id!);
     final running = fresh?.run;
+    // Its process's command line, read while it runs (S48).
+    final commandLine = switch (running?.pid) {
+      final pid? => _commandLineOf(request.kind, pid),
+      null => null,
+    };
     if (running != null) {
       // The chat exists from the request on, while its session stops.
       _announce(chat);
@@ -1050,13 +1056,17 @@ final class AgentService {
         throw _agentError(error) ?? error;
       }
     }
+    if (fresh != null) {
+      await _keepSessionChoices(chat.id!, fresh.found.path, commandLine);
+    }
+    final kept = _chats[chat.id!]!;
     final recipe = LaunchRecipe.forAgent(
       kind: request.kind,
       chatId: chat.id!,
       hooksDirectory: hooksDirectory,
-      model: chat.model,
-      effort: chat.effort,
-      permissionMode: chat.permissionMode,
+      model: kept.model,
+      effort: kept.effort,
+      permissionMode: kept.permissionMode,
       session: session,
       instructions: chat.roleBody,
       token: token,
@@ -2318,7 +2328,7 @@ final class AgentService {
     final chat = _chats[chatId];
     final read = launchInTranscript;
     if (chat == null || chat.launchKept || read == null) return;
-    ({String? model, String? effort}) named;
+    LaunchChoices named;
     try {
       named = await read(chatId);
     } on Object catch (error) {
@@ -2329,8 +2339,115 @@ final class AgentService {
       chatId,
       model: named.model,
       effort: named.effort,
-      permissionMode: null,
+      permissionMode: named.permissionMode,
     );
+  }
+
+  /// Keeps on [chatId]'s row what its agent last ran with (S48), read at a
+  /// handover, once its turn has ended: Claude's model and effort from its
+  /// terminal's status line labels while hc keeps the terminal, else from
+  /// its transcript's latest reply; the permission mode, and all three of
+  /// Codex's, from its transcript. A choice no source names stays as kept.
+  /// A failed read is logged, and what was read is kept.
+  Future<void> _keepChoices(int chatId) async {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    final labels = gateway.terminals[chat.hcAddress]?.labels ?? const {};
+    LaunchChoices read = (model: null, effort: null, permissionMode: null);
+    if (launchInTranscript case final named?) {
+      try {
+        read = await named(chatId);
+      } on Object catch (error) {
+        _log(
+          'could not read chat $chatId\'s choices from its transcript: '
+          '$error',
+        );
+      }
+    }
+    final claude = chat.agentKind == AgentKind.claude;
+    await _keepChosen(
+      chatId,
+      model: (claude ? labels[LaunchRecipe.modelLabel] : null) ?? read.model,
+      effort: (claude ? labels[LaunchRecipe.effortLabel] : null) ?? read.effort,
+      permissionMode: read.permissionMode,
+    );
+  }
+
+  /// Keeps on [chatId]'s row, a session brought in, what that session ran
+  /// with (S48), read once its process stopped, just before its resume:
+  /// the model, effort and permission mode its transcript at [path] names,
+  /// Claude's effort else from [commandLine], its stopped process's. What
+  /// the bring-in named, on the row already, wins; a choice nothing names
+  /// takes your default.
+  Future<void> _keepSessionChoices(
+    int chatId,
+    String path,
+    LaunchChoices? commandLine,
+  ) async {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    LaunchChoices read = (model: null, effort: null, permissionMode: null);
+    try {
+      read = await launchNamedIn(chat.agentKind, path);
+    } on Object catch (error) {
+      _log('could not read the choices of chat $chatId\'s session: $error');
+    }
+    final now = _chats[chatId]!;
+    await _keepChosen(
+      chatId,
+      model: now.model ?? read.model,
+      effort: now.effort ?? read.effort ?? commandLine?.effort,
+      permissionMode: now.permissionMode ?? read.permissionMode,
+    );
+  }
+
+  /// The choices the command line of process [pid], a [kind] agent running
+  /// outside the app, names (LaunchRecipe.choicesIn); null when it can't
+  /// be read, as once it ended.
+  static LaunchChoices? _commandLineOf(AgentKind kind, int pid) {
+    try {
+      final raw = File('/proc/$pid/cmdline').readAsStringSync();
+      return LaunchRecipe.choicesIn(kind, raw.split('\x00'));
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Keeps [model], [effort] and [permissionMode] on [chatId]'s row, each
+  /// one that is null staying as kept: in memory now, then on disk, the
+  /// write awaited, and a failed one logged.
+  Future<void> _keepChosen(
+    int chatId, {
+    required String? model,
+    required String? effort,
+    required String? permissionMode,
+  }) async {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    final kept = chat.copyWith(
+      model: model ?? chat.model,
+      effort: effort ?? chat.effort,
+      permissionMode: permissionMode ?? chat.permissionMode,
+      launchKept: true,
+    );
+    if (chat.launchKept &&
+        kept.model == chat.model &&
+        kept.effort == chat.effort &&
+        kept.permissionMode == chat.permissionMode) {
+      return;
+    }
+    _chats[chatId] = kept;
+    try {
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          kept,
+          columns: (t) => [t.model, t.effort, t.permissionMode, t.launchKept],
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not keep chat $chatId\'s choices: $error');
+    }
   }
 
   /// Keeps on [chatId]'s row the model, effort and permission mode its
@@ -2388,6 +2505,17 @@ final class AgentService {
   /// Ends [chatId]'s agent, marked pausing, as Stop ends it (§21): its
   /// terminal's end pauses the chat. Completes once the chat is paused.
   Future<void> endForPause(int chatId) async {
+    // What it ran with, its turn ended and nothing more typed, before its
+    // terminal ends: its resume passes it (S48).
+    final ending = agentOf(chatId)?.id;
+    await _keepChoices(chatId);
+    // Finished by something else while that was read, as a reconnect's
+    // recovery ends a relaunch that stands: its end, and an agent back
+    // since, are that one's, and this goes no further.
+    if (agentOf(chatId)?.id != ending || !(_chats[chatId]?.pausing ?? false)) {
+      if (_endWrites[chatId] case final pausing?) await pausing;
+      return;
+    }
     if (agentOf(chatId) case final agent? when agent.live) {
       await stop(agent.id);
     }
@@ -3882,6 +4010,9 @@ final class AgentService {
               ? await _newestSession(chatId!)
               : null;
           if (session != null) {
+            // Gone on its own, with no handover: what it ran with, from
+            // its transcript, before it shows paused (S48).
+            if (!chat.pausing) await _keepChoices(chatId!);
             await _pausedAt(chatId!, session, at);
             return;
           }

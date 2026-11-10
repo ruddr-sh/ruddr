@@ -7,13 +7,15 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
-import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
+import 'support/compaction_world.dart'
+    show claudePermissionMode, claudeReply, claudeTurnEnd;
 import 'support/pause_world.dart';
 
-/// A resume comes back as its chat's agent ran (SPEC §8.5): with the model
-/// and effort its launch kept, or, for a chat paused before chats kept
+/// A resume comes back as its chat's agent ran (SPEC §8.5): with what its
+/// session last ran with, read at its pause (S48), each choice no source
+/// names as its launch kept it, or, for a chat paused before chats kept
 /// them, what its transcript names: for Claude, its latest reply's model;
-/// for Codex, its latest turn's model and effort.
+/// for Codex, its latest turn's model, effort and approval policy.
 void main() {
   withServerpod('Resuming as the chat ran', (builder, _) {
     /// A folder of its own for a chat, gone after the test or group.
@@ -70,7 +72,7 @@ void main() {
     });
 
     group(
-      'Given a Claude chat launched with --model haiku --effort low, reporting session "k-haiku", paused,',
+      'Given a Claude chat launched with --model haiku --effort low, reporting session "k-haiku", its reply by claude-haiku-5-5, naming no effort, paused,',
       () {
         late PauseWorld world;
         late AgentView paused;
@@ -91,7 +93,13 @@ void main() {
           );
           final path = '${(await scratchFolder()).path}/k-haiku.jsonl';
           await writeLines(path, [
-            claudeReply('reply', 'Ready.', at, tokens: 40000),
+            claudeReply(
+              'reply',
+              'Ready.',
+              at,
+              tokens: 40000,
+              model: 'claude-haiku-5-5',
+            ),
             claudeTurnEnd('end', at),
           ]);
           await world.labelSession(paused.id, sessionId: 'k-haiku', path: path);
@@ -108,11 +116,11 @@ void main() {
           });
 
           test(
-            'then hc runs Claude with --model haiku --effort low on its session.',
+            'then hc runs Claude on the claude-haiku-5-5 it ran with, at its launch\'s --effort low, on its session.',
             () {
               expect(argv.sublist(10), [
                 '--model',
-                'haiku',
+                'claude-haiku-5-5',
                 '--effort',
                 'low',
                 '--resume',
@@ -126,7 +134,7 @@ void main() {
 
     group(
       'Given a Claude chat paused before chats kept their launch, to resume session "k-old", '
-      'its transcript\'s replies by claude-opus-5-5, then claude-haiku-5-5, then one Claude made up,',
+      'its transcript\'s replies by claude-opus-5-5, then claude-haiku-5-5, then one Claude made up, in plan permission mode,',
       () {
         late PauseWorld world;
         late Chat paused;
@@ -137,6 +145,7 @@ void main() {
           );
           final path = '${(await scratchFolder()).path}/k-old.jsonl';
           await writeLines(path, [
+            claudePermissionMode('plan'),
             claudeReply(
               'first',
               'Hello.',
@@ -184,30 +193,35 @@ void main() {
           });
 
           test(
-            'then hc runs Claude with --model claude-haiku-5-5 on its session.',
+            'then hc runs Claude with --model claude-haiku-5-5 in plan mode on its session.',
             () {
               expect(argv.sublist(10), [
                 '--model',
                 'claude-haiku-5-5',
+                '--permission-mode',
+                'plan',
                 '--resume',
                 'k-old',
               ]);
             },
           );
 
-          test('then its chat keeps that model as its launch\'s.', () {
-            expect(
-              (row.model, row.effort, row.launchKept),
-              ('claude-haiku-5-5', null, true),
-            );
-          });
+          test(
+            'then its chat keeps that model and permission mode as its launch\'s.',
+            () {
+              expect(
+                (row.model, row.effort, row.permissionMode, row.launchKept),
+                ('claude-haiku-5-5', null, 'plan', true),
+              );
+            },
+          );
         });
       },
     );
 
     group(
       'Given a Codex chat paused before chats kept their launch, to resume thread "k-codex", '
-      'its rollout\'s turns by gpt-6 at medium, then gpt-6-luna at high,',
+      'its rollout\'s turns by gpt-6 at medium, then gpt-6-luna at high, both on on-request,',
       () {
         late PauseWorld world;
         late Chat paused;
@@ -239,13 +253,15 @@ void main() {
           });
 
           test(
-            'then hc runs Codex with -m gpt-6-luna at effort high on its thread.',
+            'then hc runs Codex with -m gpt-6-luna at effort high, on on-request, on its thread.',
             () {
               expect(argv.sublist(7), [
                 '-m',
                 'gpt-6-luna',
                 '-c',
                 'model_reasoning_effort=high',
+                '-a',
+                'on-request',
                 'resume',
                 'k-codex',
               ]);

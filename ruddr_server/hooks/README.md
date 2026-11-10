@@ -39,10 +39,14 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   in an agent the server launched, it labels its terminal `ruddr.limits`
   with the input's usage windows, `{at, five_hour, seven_day,
   model_scoped}`, at most once a minute (a stamp per terminal in
-  `XDG_RUNTIME_DIR`), and runs your own status line with the same input,
+  `XDG_RUNTIME_DIR`); `ruddr.model` and `ruddr.effort` with the input's
+  `model.id` and `effort.level` at once when either changed (S48: Claude
+  runs it at once on `/model` and `/effort`), an empty effort removing its
+  label; and runs your own status line with the same input,
   the one Claude would pick (the project's local settings', the
   project's, then yours), so the TUI looks as before. The server takes the
-  newest label among its Claude terminals for the machine's Remaining.
+  newest label among its Claude terminals for the machine's Remaining, and
+  a chat's model and effort from its terminal's at each pause or relaunch.
 - Codex reads hooks from `~/.codex/hooks.json` only:
   `dart run bin/install_codex_hooks.dart` adds the `SessionStart` entry there.
   Run it only with the owner's OK. The entry runs `on-session-start.sh` from

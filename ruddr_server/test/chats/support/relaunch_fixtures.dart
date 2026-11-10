@@ -11,12 +11,13 @@ import 'pause_world.dart';
 
 /// Launches Claude with [model] and [effort] in a folder of its own,
 /// reporting [session], its transcript's [lines] after one turn that
-/// ended, hc saying [state]; returns its agent.
+/// ended, its reply by [replyModel], hc saying [state]; returns its agent.
 Future<AgentView> claudeIn(
   PauseWorld world, {
   required String session,
   String? model,
   String? effort,
+  String replyModel = 'claude-haiku-5-5',
   required String state,
   List<String> lines = const [],
 }) async {
@@ -34,7 +35,13 @@ Future<AgentView> claudeIn(
   final path = '${(await scratchFolder()).path}/$session.jsonl';
   final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
   await writeLines(path, [
-    claudeReply('reply-$session', 'Ready.', at, tokens: 40000),
+    claudeReply(
+      'reply-$session',
+      'Ready.',
+      at,
+      tokens: 40000,
+      model: replyModel,
+    ),
     claudeTurnEnd('end-$session', at),
     ...lines,
   ]);

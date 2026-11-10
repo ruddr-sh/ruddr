@@ -144,14 +144,15 @@ final class TranscriptService {
     return rows.values.toList()..sort(_order);
   }
 
-  /// The model and effort chat [chatId]'s newest transcript names its
-  /// agent ran with (§8.5): for Claude, its latest reply's model; for
-  /// Codex, its latest turn's model and effort. Nones for a chat with no
-  /// transcript, or one that names none.
-  Future<({String? model, String? effort})> launchIn(int chatId) async {
+  /// The model, effort and permission mode chat [chatId]'s newest
+  /// transcript names its agent last ran with (§8.5, S48; launchNamedIn).
+  /// Nones for a chat with no transcript, or one that names none.
+  Future<LaunchChoices> launchIn(int chatId) async {
     final chat = chatOf(chatId);
     final transcripts = await transcriptsOf(chatId);
-    if (chat == null || transcripts.isEmpty) return (model: null, effort: null);
+    if (chat == null || transcripts.isEmpty) {
+      return (model: null, effort: null, permissionMode: null);
+    }
     return launchNamedIn(chat.agentKind, transcripts.last.path);
   }
 

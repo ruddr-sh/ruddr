@@ -4,11 +4,12 @@ import 'package:test/test.dart';
 
 import 'support/status_line.dart';
 
-/// Claude's status line (S47; SPEC §23; machine.md, S47's answers): in an
-/// agent the server launched, `hooks/statusline.sh` labels its terminal
-/// `ruddr.limits` with its input's windows alone, at most once a minute,
-/// and runs your own status line, as your settings pick it, with the same
-/// input.
+/// Claude's status line (S47, S48; SPEC §23; machine.md, S47's and S48's
+/// answers): in an agent the server launched, `hooks/statusline.sh` labels
+/// its terminal `ruddr.limits` with its input's windows alone, at most once
+/// a minute, and `ruddr.model` and `ruddr.effort` at once when either
+/// changed, and runs your own status line, as your settings pick it, with
+/// the same input.
 void main() {
   /// Claude's input with its five hours [fiveHours]% used and its week
   /// [week]%, Fable's own week 29%, and a field the windows aren't, in the
@@ -37,6 +38,21 @@ void main() {
   };
 
   const yours = r'cat > "$PROBE_ROOT/yours"; echo your line';
+
+  /// Claude's input on [model] at [effort], none for a model that takes
+  /// none, in the project [project], before its first answer: no rate
+  /// limits yet.
+  Map<String, Object?> onModel(
+    String project, {
+    required String model,
+    required String? effort,
+  }) => {
+    'cwd': project,
+    'workspace': {'project_dir': project},
+    'model': {'id': model, 'display_name': model},
+    'effort': effort == null ? null : {'level': effort},
+    'rate_limits': null,
+  };
 
   group(
     'Given the status line of an agent the server launched, with yours in your settings,',
@@ -310,6 +326,109 @@ void main() {
             [run.limits.length, run.output, run.exitCode],
             [1, '', 0],
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the status line of an agent the server launched, with yours in your settings,',
+    () {
+      late StatusLine statusLine;
+
+      setUp(() async {
+        statusLine = await StatusLine.create(yours: yours);
+      });
+
+      test(
+        'when Claude first runs it on claude-haiku-5-5 at low, '
+        'then it labels its terminal with that model and effort.',
+        () async {
+          final run = await statusLine.run(
+            onModel(
+              statusLine.project,
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+            ),
+            now: 1000,
+          );
+
+          expect(run.choices, [
+            ['t7', 'ruddr.model', 'claude-haiku-5-5'],
+            ['t7', 'ruddr.effort', 'low'],
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the status line of an agent the server launched, which labelled claude-haiku-5-5 at low at second 1000,',
+    () {
+      late StatusLine statusLine;
+
+      setUp(() async {
+        statusLine = await StatusLine.create(yours: yours);
+        await statusLine.run(
+          onModel(statusLine.project, model: 'claude-haiku-5-5', effort: 'low'),
+          now: 1000,
+        );
+      });
+
+      test(
+        'when Claude runs it at second 1001 at effort medium, as after /effort medium, '
+        'then it labels that model and medium at once.',
+        () async {
+          final run = await statusLine.run(
+            onModel(
+              statusLine.project,
+              model: 'claude-haiku-5-5',
+              effort: 'medium',
+            ),
+            now: 1001,
+          );
+
+          expect(run.choices, [
+            ['t7', 'ruddr.model', 'claude-haiku-5-5'],
+            ['t7', 'ruddr.effort', 'medium'],
+          ]);
+        },
+      );
+
+      test(
+        'when Claude runs it at second 1001 on claude-haiku-4-5, which takes no effort, as after /model, '
+        'then it labels that model, and an empty effort, which removes its label.',
+        () async {
+          final run = await statusLine.run(
+            onModel(
+              statusLine.project,
+              model: 'claude-haiku-4-5',
+              effort: null,
+            ),
+            now: 1001,
+          );
+
+          expect(run.choices, [
+            ['t7', 'ruddr.model', 'claude-haiku-4-5'],
+            ['t7', 'ruddr.effort', ''],
+          ]);
+        },
+      );
+
+      test(
+        'when Claude runs it at second 1001 on claude-haiku-5-5 at low again, '
+        'then it labels nothing, and still prints your line.',
+        () async {
+          final run = await statusLine.run(
+            onModel(
+              statusLine.project,
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+            ),
+            now: 1001,
+          );
+
+          expect([run.calls, run.output], [<Object?>[], 'your line\n']);
         },
       );
     },

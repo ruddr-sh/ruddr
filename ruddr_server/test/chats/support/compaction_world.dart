@@ -206,17 +206,23 @@ String claudePrompt(String id, String text, DateTime at) => jsonEncode({
 });
 
 /// Claude's reply [text], whose request read a context of [tokens] on
-/// [model]: input, cache creation and cache read tokens together.
+/// [model]: input, cache creation and cache read tokens together. With
+/// [requestedModel] and [effort], the reply names the model it asked for
+/// and its effort, as Claude Code 2.1.322's do (S48's probe).
 String claudeReply(
   String id,
   String text,
   DateTime at, {
   required int tokens,
   String model = 'claude-haiku-5-5',
+  String? requestedModel,
+  String? effort,
 }) => jsonEncode({
   'type': 'assistant',
   'uuid': id,
   'timestamp': at.toUtc().toIso8601String(),
+  'requestedModel': ?requestedModel,
+  'effort': ?effort,
   'message': {
     'model': model,
     'id': 'msg_$id',
@@ -230,6 +236,11 @@ String claudeReply(
     },
   },
 });
+
+/// Claude's line of its permission mode now, [mode], as it writes one
+/// with each turn (S48's probe).
+String claudePermissionMode(String mode) =>
+    jsonEncode({'type': 'permission-mode', 'permissionMode': mode});
 
 /// The end of Claude's turn.
 String claudeTurnEnd(String id, DateTime at) => jsonEncode({

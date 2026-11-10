@@ -1,0 +1,87 @@
+import 'dart:async';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/compaction_world.dart' show claudePermissionMode;
+import 'support/pause_world.dart';
+import 'support/relaunch_fixtures.dart';
+
+void main() {
+  withServerpod(
+    'Relaunch choice reads across reconnect',
+    (builder, _) {
+      group(
+        'Given an idle Claude chat being relaunched with its first choices read still waiting on its transcript,',
+        () {
+          late PauseWorld world;
+          late AgentView old;
+          late Future<bool> relaunch;
+          final release = Completer<void>();
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            old = await claudeIn(
+              world,
+              session: 'choices-reconnect',
+              model: 'haiku',
+              effort: 'low',
+              state: 'idle',
+              replyModel: 'claude-sonnet-5-5',
+              lines: [claudePermissionMode('plan')],
+            );
+            final read = world.agents.launchInTranscript!;
+            final reading = Completer<void>();
+            var first = true;
+            world.agents.launchInTranscript = (chatId) async {
+              if (first) {
+                first = false;
+                reading.complete();
+                await release.future;
+              }
+              return read(chatId);
+            };
+            addTearDown(() {
+              if (!release.isCompleted) release.complete();
+            });
+            relaunch = world.agents.relaunch(old.chatId, ready: () => true);
+            await reading.future.timeout(const Duration(seconds: 5));
+          });
+
+          group(
+            'when hc reconnects and finishes the relaunch before the first read returns,',
+            () {
+              late AgentView? replacement;
+              late Chat stored;
+
+              setUpAll(() async {
+                for (final client in world.core.subscribers) {
+                  client.drop();
+                }
+                await until(() => world.resumedAgentOf(old) != null);
+                final resumed = world.resumedAgentOf(old)!;
+                await until(
+                  () => world.chatOf(old.chatId).hcAddress == resumed.id,
+                );
+                release.complete();
+                await relaunch;
+                replacement = world.agents.agentOf(old.chatId);
+                stored = (await Chat.db.findById(builder.build(), old.chatId))!;
+              });
+
+              test('then the replacement stays alive on the chat.', () {
+                expect(
+                  (replacement?.live, stored.endedAt == null),
+                  (true, true),
+                );
+              });
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

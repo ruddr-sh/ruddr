@@ -1,8 +1,10 @@
 #!/bin/sh
 # Claude's status line (SPEC §23): in an agent the server launched, records
 # its input's usage windows to its terminal's `ruddr.limits` label, at most
-# once a minute, while it runs your own status line, the one your settings
-# set, with the same input, so the TUI looks as before.
+# once a minute, and its model and effort to `ruddr.model` and
+# `ruddr.effort`, at once when either changed (S48), while it runs your own
+# status line, the one your settings set, with the same input, so the TUI
+# looks as before.
 # Its input byte for byte: a command substitution drops trailing newlines,
 # so one more character holds them, and goes.
 input=$(cat; printf .)
@@ -32,6 +34,16 @@ if [ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ];
       set -- "$@" "ruddr.limits=$limits"
       { printf '%s\n' "$now" > "$stamp"; } 2>/dev/null
     fi
+  fi
+  # Its model and effort, which the server reads at each handover: labelled
+  # at once when either differs from what it last labelled. A model that
+  # takes no effort names none, and its empty label goes.
+  model=$(printf '%s' "$input" | jq -r '.model.id // empty' 2>/dev/null)
+  effort=$(printf '%s' "$input" | jq -r '.effort.level // empty' 2>/dev/null)
+  chosen="${XDG_RUNTIME_DIR:-/tmp}/ruddr-choices.${HC_SESSION:-}.$HC_TERMINAL_ID"
+  if [ -n "$model" ] && [ "$model $effort" != "$(cat "$chosen" 2>/dev/null)" ]; then
+    set -- "$@" "ruddr.model=$model" "ruddr.effort=$effort"
+    { printf '%s\n' "$model $effort" > "$chosen"; } 2>/dev/null
   fi
 fi
 if [ $# -gt 0 ]; then

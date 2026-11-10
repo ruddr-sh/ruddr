@@ -153,6 +153,21 @@ final class StatusLineRun {
   /// The input your own status line got, if it ran and kept it.
   final String? yours;
 
+  /// The `ruddr.model` and `ruddr.effort` labels it set, in order, each as
+  /// its terminal, its key and its value; an empty value removes the label.
+  List<List<String>> get choices => [
+    for (final call in calls)
+      if (call.first == 'label')
+        for (final argument in call.skip(2))
+          if (argument.startsWith('ruddr.model=') ||
+              argument.startsWith('ruddr.effort='))
+            [
+              call[1],
+              argument.substring(0, argument.indexOf('=')),
+              argument.substring(argument.indexOf('=') + 1),
+            ],
+  ];
+
   /// The `ruddr.limits` labels it set, each as its terminal and its value
   /// decoded.
   List<List<Object?>> get limits => [

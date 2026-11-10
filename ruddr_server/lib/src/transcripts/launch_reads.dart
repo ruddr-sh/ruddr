@@ -5,58 +5,85 @@ import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'pager.dart';
 
-/// The model and effort the transcript at [path], of a [kind] agent, names
-/// its agent ran with, read back from its end (SPEC §8.5): for Claude, its
-/// latest reply's model (its effort it doesn't name); for Codex, its
-/// latest turn's model and effort. Nones for a file that names none.
-Future<({String? model, String? effort})> launchNamedIn(
-  AgentKind kind,
-  String path,
-) async {
+/// The model, effort and permission mode an agent ran with, as its
+/// transcript names them; null for one it names none of.
+typedef LaunchChoices = ({
+  String? model,
+  String? effort,
+  String? permissionMode,
+});
+
+/// The choices the transcript at [path], of a [kind] agent, names its agent
+/// last ran with, read back from its end (SPEC §8.5; S48's probe on Claude
+/// Code 2.1.322 and Codex 0.167): for Claude, its latest reply's model, as
+/// asked (`requestedModel`), else as it answered (`message.model`), and
+/// that reply's `effort`, then its latest `permission-mode` line's mode;
+/// for Codex, its latest turn context's model, effort and approval policy.
+/// Nones for a file that names none.
+Future<LaunchChoices> launchNamedIn(AgentKind kind, String path) async {
+  const none = (model: null, effort: null, permissionMode: null);
   final file = File(path);
-  if (!await file.exists()) return (model: null, effort: null);
+  if (kind == AgentKind.unknown || !await file.exists()) return none;
   final raf = await file.open();
   try {
+    ({String? model, String? effort})? reply;
+    String? mode;
     await for (final (offset: _, :text) in linesBefore(
       raf,
       await raf.length(),
     )) {
       if (text == null) continue;
-      if (_launchIn(kind, text) case final named?) return named;
+      if (kind == AgentKind.codex) {
+        if (_codexTurn(text) case final turn?) return turn;
+        continue;
+      }
+      reply ??= _claudeReply(text);
+      mode ??= _claudeMode(text);
+      if (reply != null && mode != null) break;
     }
+    return (model: reply?.model, effort: reply?.effort, permissionMode: mode);
   } finally {
     await raf.close();
   }
-  return (model: null, effort: null);
 }
 
-/// What [line] names of its agent's launch, or null for a line that names
-/// none: Claude's reply's model, one Claude made up for a line of its own
-/// (`<synthetic>`) aside, or Codex's turn context.
-({String? model, String? effort})? _launchIn(AgentKind kind, String line) {
-  switch (kind) {
-    case AgentKind.claude:
-      if (!line.contains('"assistant"')) return null;
-      final json = jsonObject(line);
-      final message = json?['message'];
-      if (json?['type'] != 'assistant' || message is! Map) return null;
-      final model = stringOf(message['model']);
-      if (model == null || model.isEmpty || model.startsWith('<')) {
-        return null;
-      }
-      return (model: model, effort: null);
-    case AgentKind.codex:
-      if (!line.contains('"turn_context"')) return null;
-      final json = jsonObject(line);
-      final payload = json?['payload'];
-      if (json?['type'] != 'turn_context' || payload is! Map) return null;
-      return (
-        model: stringOf(payload['model']),
-        effort: stringOf(payload['effort']),
-      );
-    case AgentKind.unknown:
-      return null;
+/// What Claude's reply [line] names of its model and effort, or null for a
+/// line that is no reply, or one Claude made up for a line of its own
+/// (`<synthetic>`).
+({String? model, String? effort})? _claudeReply(String line) {
+  if (!line.contains('"assistant"')) return null;
+  final json = jsonObject(line);
+  final message = json?['message'];
+  if (json?['type'] != 'assistant' || message is! Map) return null;
+  final answered = stringOf(message['model']);
+  if (answered == null || answered.isEmpty || answered.startsWith('<')) {
+    return null;
   }
+  return (
+    model: stringOf(json?['requestedModel']) ?? answered,
+    effort: stringOf(json?['effort']),
+  );
+}
+
+/// The permission mode Claude's `permission-mode` [line] names, or null.
+String? _claudeMode(String line) {
+  if (!line.contains('"permission-mode"')) return null;
+  final json = jsonObject(line);
+  if (json?['type'] != 'permission-mode') return null;
+  return stringOf(json?['permissionMode']);
+}
+
+/// What Codex's turn context [line] names, or null for another line.
+LaunchChoices? _codexTurn(String line) {
+  if (!line.contains('"turn_context"')) return null;
+  final json = jsonObject(line);
+  final payload = json?['payload'];
+  if (json?['type'] != 'turn_context' || payload is! Map) return null;
+  return (
+    model: stringOf(payload['model']),
+    effort: stringOf(payload['effort']),
+    permissionMode: stringOf(payload['approval_policy']),
+  );
 }
 
 /// The background tasks a Claude agent started that haven't ended, as its

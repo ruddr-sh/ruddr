@@ -274,9 +274,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   int draftVersion;
 
   /// The model its agent runs on (SPEC §8.5): what its launch passed,
-  /// Claude's `--model` or Codex's `-m`, and every resume, replay and
-  /// relaunch passes again, so the session comes back as it ran; null for
-  /// none, your default then.
+  /// Claude's `--model` or Codex's `-m`, then what its session last ran
+  /// with, read at each pause, relaunch or bring-in (S48), which every
+  /// resume, replay and relaunch passes again, so the session comes back
+  /// as it ran; null for none, your default then.
   String? model;
 
   /// Its reasoning effort, kept and passed again alike: Claude's
@@ -285,13 +286,14 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   /// Its permission mode, kept and passed again alike: Claude's
   /// `--permission-mode`, Codex's approval policy (`-a`); null for none,
-  /// as no launch of the app's names one yet.
+  /// as for a launch that names none and a session not yet read.
   String? permissionMode;
 
   /// Whether [model], [effort] and [permissionMode] hold its launch's: set
-  /// by every launch since the chat keeps them, and once read from a live
-  /// agent's own command line. A chat paused before then has them from
-  /// its transcript, where it names them, at its resume.
+  /// by every launch since the chat keeps them, at each handover that reads
+  /// them (S48), and once read from a live agent's own command line. A
+  /// chat paused before then has them from its transcript, where it names
+  /// them, at its resume.
   bool launchKept;
 
   /// Whether its agent is being relaunched under the launch as it is now
@@ -1018,9 +1020,10 @@ class ChatTable extends _is.Table<int?> {
   late final _is.ColumnInt draftVersion;
 
   /// The model its agent runs on (SPEC §8.5): what its launch passed,
-  /// Claude's `--model` or Codex's `-m`, and every resume, replay and
-  /// relaunch passes again, so the session comes back as it ran; null for
-  /// none, your default then.
+  /// Claude's `--model` or Codex's `-m`, then what its session last ran
+  /// with, read at each pause, relaunch or bring-in (S48), which every
+  /// resume, replay and relaunch passes again, so the session comes back
+  /// as it ran; null for none, your default then.
   late final _is.ColumnString model;
 
   /// Its reasoning effort, kept and passed again alike: Claude's
@@ -1029,13 +1032,14 @@ class ChatTable extends _is.Table<int?> {
 
   /// Its permission mode, kept and passed again alike: Claude's
   /// `--permission-mode`, Codex's approval policy (`-a`); null for none,
-  /// as no launch of the app's names one yet.
+  /// as for a launch that names none and a session not yet read.
   late final _is.ColumnString permissionMode;
 
   /// Whether [model], [effort] and [permissionMode] hold its launch's: set
-  /// by every launch since the chat keeps them, and once read from a live
-  /// agent's own command line. A chat paused before then has them from
-  /// its transcript, where it names them, at its resume.
+  /// by every launch since the chat keeps them, at each handover that reads
+  /// them (S48), and once read from a live agent's own command line. A
+  /// chat paused before then has them from its transcript, where it names
+  /// them, at its resume.
   late final _is.ColumnBool launchKept;
 
   /// Whether its agent is being relaunched under the launch as it is now
