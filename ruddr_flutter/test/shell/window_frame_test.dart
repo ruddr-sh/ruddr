@@ -38,7 +38,50 @@ void answerScreens(WidgetTester tester) {
   addTearDown(() => messenger.setMockMethodCallHandler(screenChannel, null));
 }
 
+/// Answers window_manager as a window at rest would, no to whatever it is
+/// asked, until the test ends.
+void answerWindow(WidgetTester tester) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(windowChannel, (call) async => false);
+  addTearDown(() => messenger.setMockMethodCallHandler(windowChannel, null));
+}
+
+/// Has window_manager tell its listeners of [event], as the window does.
+Future<void> reportWindow(WidgetTester tester, String event) =>
+    tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      windowChannel.name,
+      windowChannel.codec.encodeMethodCall(
+        MethodCall('onEvent', {'eventName': event}),
+      ),
+      (_) {},
+    );
+
 void main() {
+  testWidgets('Given a desktop window that opened restored, '
+      'when it maximizes, '
+      'then its frame tells it is maximized.', (tester) async {
+    answerWindow(tester);
+    answerScreens(tester);
+    final frame = await DesktopFrame.start();
+
+    await reportWindow(tester, 'maximize');
+
+    expect(frame.maximized.value, isTrue);
+  });
+
+  testWidgets('Given a desktop window that maximized, '
+      'when it restores, '
+      'then its frame tells it is not maximized.', (tester) async {
+    answerWindow(tester);
+    answerScreens(tester);
+    final frame = await DesktopFrame.start();
+    await reportWindow(tester, 'maximize');
+
+    await reportWindow(tester, 'unmaximize');
+
+    expect(frame.maximized.value, isFalse);
+  });
+
   testWidgets('Given a desktop window that answers slowly, '
       'when maximize is toggled twice before its first answer, '
       'then the window ends restored, as it began.', (tester) async {

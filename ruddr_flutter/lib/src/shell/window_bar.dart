@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import '../model/chat.dart';
 import '../theme/palette.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/whole_pixels.dart';
 import 'needs_you.dart';
 import 'window_frame.dart';
 
@@ -42,7 +44,10 @@ class LiveMark extends ConsumerWidget {
 }
 
 /// The window's buttons, Minimize, Maximize and Close, each 46 px wide as
-/// on Windows and as tall as the row they end.
+/// on Windows and as tall as the row they end. They answer the pointer as
+/// Windows' own do: Minimize and Maximize on the page's hover ground for
+/// what they stand on, Close on Windows' red with its glyph in white, and
+/// each darker while pressed, with Windows' tips.
 class WindowButtons extends StatelessWidget {
   const WindowButtons({super.key, required this.frame});
 
@@ -51,33 +56,161 @@ class WindowButtons extends StatelessWidget {
   /// How wide the three are.
   static const width = 3 * _WindowButton.width;
 
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      _WindowButton(Glyphs.minimize, onTap: frame.minimize),
-      _WindowButton(Glyphs.maximize, onTap: frame.toggleMaximized),
-      _WindowButton(Glyphs.close, onTap: frame.close),
-    ],
-  );
-}
-
-class _WindowButton extends StatelessWidget {
-  const _WindowButton(this.glyph, {required this.onTap});
-
-  static const width = 46.0;
-
-  final GlyphData glyph;
-  final VoidCallback onTap;
+  /// Windows' own Close under the pointer.
+  static const _closeGround = Color(0xFFC42B1C);
+  static const _closeGlyph = Color(0xFFFFFFFF);
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        width: width,
-        child: Center(child: Glyph(glyph, color: Palette.of(context).ink2)),
+    final palette = Palette.of(context);
+    // Over the window's body, they stand on the chat's header row, on the
+    // page, until the side panel's head, on the surface, comes under them;
+    // the title bar is on the surface.
+    final corner = WindowCorner._maybeOf(context);
+    final surface = corner?.open ?? kAlwaysCompleteAnimation;
+    // Over the body, the bottom line of the row they end is under them, and
+    // stays drawn under their ground, a whole pixel of the screen thick
+    // where it lands on them; the title bar's line is under its row already.
+    final ratio = lineRatioOf(context);
+    final line = switch ((corner, ratio)) {
+      (null, _) => 0.0,
+      (_, null) => 1.0,
+      (_, final ratio?) => math.max(1, ratio.floorToDouble()) / ratio,
+    };
+    return AnimatedBuilder(
+      animation: surface,
+      builder: (context, _) {
+        final hover = Color.lerp(
+          palette.hover,
+          palette.hoverRaised,
+          surface.value,
+        )!;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _WindowButton(
+              Glyphs.minimize,
+              tip: 'Minimize',
+              ground: hover,
+              line: line,
+              onTap: frame.minimize,
+            ),
+            ValueListenableBuilder(
+              valueListenable: frame.maximized,
+              builder: (context, maximized, _) => _WindowButton(
+                Glyphs.maximize,
+                tip: maximized ? 'Restore down' : 'Maximize',
+                ground: hover,
+                line: line,
+                onTap: frame.toggleMaximized,
+              ),
+            ),
+            _WindowButton(
+              Glyphs.close,
+              tip: 'Close',
+              ground: _closeGround,
+              glyph: _closeGlyph,
+              line: line,
+              onTap: frame.close,
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _WindowButton extends StatefulWidget {
+  const _WindowButton(
+    this.data, {
+    required this.tip,
+    required this.ground,
+    this.glyph,
+    required this.line,
+    required this.onTap,
+  });
+
+  static const width = 46.0;
+
+  final GlyphData data;
+
+  /// What Windows' own button's tip says.
+  final String tip;
+
+  /// Its ground under the pointer.
+  final Color ground;
+
+  /// Its glyph's colour under the pointer, when it changes there.
+  final Color? glyph;
+
+  /// How thick the line under its ground is.
+  final double line;
+
+  final VoidCallback onTap;
+
+  @override
+  State<_WindowButton> createState() => _WindowButtonState();
+}
+
+class _WindowButtonState extends State<_WindowButton> {
+  var _hovered = false;
+  var _pressed = false;
+
+  /// How much of black a press mixes into the ground.
+  static const _darker = .12;
+
+  void _pressing(bool pressed) => setState(() => _pressed = pressed);
+
+  @override
+  Widget build(BuildContext context) {
+    final rest = Palette.of(context).ink2;
+    final ground = widget.ground;
+    final pressed = Color.alphaBlend(
+      const Color(0xFF000000).withValues(alpha: _darker),
+      ground,
+    );
+    return Tooltip(
+      message: widget.tip,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => _pressing(true),
+          onTapUp: (_) => _pressing(false),
+          onTapCancel: () => _pressing(false),
+          onTap: widget.onTap,
+          // A touch lights it as the pointer does.
+          child: StateFade(
+            on: _hovered || _pressed,
+            builder: (context, lit, _) => StateFade(
+              on: _pressed,
+              builder: (context, press, _) {
+                final under = Color.lerp(ground, pressed, press)!;
+                return SizedBox(
+                  width: _WindowButton.width,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(bottom: widget.line),
+                        child: ColoredBox(
+                          color: under.withValues(alpha: under.a * lit),
+                        ),
+                      ),
+                      Center(
+                        child: Glyph(
+                          widget.data,
+                          color: Color.lerp(rest, widget.glyph ?? rest, lit),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
       ),
     );
   }

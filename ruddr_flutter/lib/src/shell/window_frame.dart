@@ -18,6 +18,10 @@ abstract interface class WindowFrame {
   /// Maximizes the window, or restores it once maximized.
   Future<void> toggleMaximized();
 
+  /// Whether the window is maximized, as it changes, which Maximize's tip
+  /// tells.
+  ValueListenable<bool> get maximized;
+
   void close();
 }
 
@@ -30,7 +34,8 @@ final windowFrameProvider = Provider<WindowFrame?>((ref) => null);
 /// [PlaceFile] as it moves, resizes, maximizes and restores, inside its
 /// screen's work area ([placeOf]).
 class DesktopFrame with WindowListener implements WindowFrame {
-  DesktopFrame._(this._places, this._place);
+  DesktopFrame._(this._places, this._place)
+    : _maximized = ValueNotifier(_place.maximized);
 
   final PlaceFile? _places;
 
@@ -103,11 +108,19 @@ class DesktopFrame with WindowListener implements WindowFrame {
   @override
   void onWindowResized() => _keep();
 
+  // A maximized window that was minimized and comes back maximizes again,
+  // and one that wasn't restores: maximized changes with these two alone.
   @override
-  void onWindowMaximize() => _keep();
+  void onWindowMaximize() {
+    _maximized.value = true;
+    _keep();
+  }
 
   @override
-  void onWindowUnmaximize() => _keep();
+  void onWindowUnmaximize() {
+    _maximized.value = false;
+    _keep();
+  }
 
   @override
   void onWindowRestore() => _keep();
@@ -169,6 +182,13 @@ class DesktopFrame with WindowListener implements WindowFrame {
     _toggling = toggle.then((_) {}, onError: (Object _) {});
     return toggle;
   }
+
+  /// Whether it opened maximized, then as window_manager reports it
+  /// maximizing and restoring.
+  final ValueNotifier<bool> _maximized;
+
+  @override
+  ValueListenable<bool> get maximized => _maximized;
 
   @override
   void close() => windowManager.close();

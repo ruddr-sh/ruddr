@@ -177,9 +177,15 @@ Finder findGlyph(GlyphData data) =>
 /// What the title bar can ask of the window.
 enum FrameCall { startDragging, minimize, toggleMaximized, close }
 
-/// A desktop window frame that records what the title bar asked of it.
+/// A desktop window frame that records what the title bar asked of it,
+/// [maximized] as the test sets it.
 class FakeFrame implements WindowFrame {
+  FakeFrame({bool maximized = false}) : maximized = ValueNotifier(maximized);
+
   final calls = <FrameCall>[];
+
+  @override
+  final ValueNotifier<bool> maximized;
 
   @override
   void startDragging() => calls.add(FrameCall.startDragging);
