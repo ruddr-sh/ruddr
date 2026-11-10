@@ -12,6 +12,8 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import 'copy_test.dart' show aMouse, click;
+import 'team_lines_test.dart' show clipboardOf;
 
 /// A backend with every chat at rest and herdr's three notes.
 FakeBackend herdrsNotes() => FakeBackend(
@@ -78,6 +80,24 @@ Finder titleField(Finder card) =>
 Finder textField(Finder card) =>
     find.descendant(of: card, matching: find.byType(EditableText)).last;
 
+/// The Copy, then the Delete, of the note [card] finds, by their tips.
+Finder copyIn(Finder card) =>
+    find.descendant(of: card, matching: find.byTooltip('Copy'));
+Finder deleteIn(Finder card) =>
+    find.descendant(of: card, matching: find.byTooltip('Delete'));
+
+/// The day the note [card] finds shows, which reads [day].
+Finder dayIn(Finder card, String day) =>
+    find.descendant(of: card, matching: find.text(day));
+
+/// How much of [card]'s Copy, of its Delete and of its day, which reads
+/// [day], shows, through their fades.
+List<double> actionsShown(WidgetTester tester, Finder card, String day) => [
+  opacityOf(tester, copyIn(card)),
+  opacityOf(tester, deleteIn(card)),
+  opacityOf(tester, dayIn(card, day)),
+];
+
 /// How much of [card] shows as it opens in or folds away.
 double cardShown(WidgetTester tester, Finder card) => tester
     .getSize(
@@ -131,6 +151,21 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('when its Notes opens, '
+        'then no note shows its Copy or Delete.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+
+      expect([
+        for (final note in NotesState.notes) ...[
+          opacityOf(tester, copyIn(noteCard(note.title))),
+          opacityOf(tester, deleteIn(noteCard(note.title))),
+        ],
+      ], everyElement(0));
     });
   });
 
@@ -248,8 +283,203 @@ void main() {
       expect(backend.savedNotes, isEmpty);
     });
 
+    testWidgets('when the pointer rests over the second note, '
+        'then its Copy and Delete show in its day\'s place.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Where the reviews page goes');
+      final mouse = await aMouse(tester);
+
+      await mouse.moveTo(tester.getCenter(note));
+      await settle(tester);
+
+      expect(actionsShown(tester, note, 'Nov 5'), [1, 1, 0]);
+    });
+
+    testWidgets('when the pointer rests over the second note, '
+        'then its title and day stay where they were.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Where the reviews page goes');
+      final mouse = await aMouse(tester);
+      final before = [
+        tester.getRect(titleField(note)),
+        tester.getRect(dayIn(note, 'Nov 5')),
+      ];
+
+      await mouse.moveTo(tester.getCenter(note));
+      await settle(tester);
+
+      expect([
+        tester.getRect(titleField(note)),
+        tester.getRect(dayIn(note, 'Nov 5')),
+      ], before);
+    });
+
+    testWidgets('when the pointer leaves the second note, '
+        'then its day shows again in place of its Copy and Delete.', (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Where the reviews page goes');
+      final mouse = await aMouse(tester);
+
+      await mouse.moveTo(tester.getCenter(note));
+      await settle(tester);
+      await mouse.moveTo(Offset.zero);
+      await settle(tester);
+
+      expect(actionsShown(tester, note, 'Nov 5'), [0, 0, 1]);
+    });
+
+    testWidgets('when the pointer comes over the second note, '
+        'then midway its Copy and Delete are fading in.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Where the reviews page goes');
+      final mouse = await aMouse(tester);
+
+      await mouse.moveTo(tester.getCenter(note));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(
+        actionsShown(tester, note, 'Nov 5').take(2),
+        everyElement(inExclusiveRange(0, 1)),
+      );
+    });
+
+    testWidgets('when the pointer comes over the second note, '
+        'then its Copy and Delete show whole within the limit.', (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Where the reviews page goes');
+      final mouse = await aMouse(tester);
+
+      await mouse.moveTo(tester.getCenter(note));
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(actionsShown(tester, note, 'Nov 5').take(2), [1, 1]);
+    });
+
+    testWidgets(
+      'when you touch the second note where its Delete shows under the pointer, '
+      'then the note opens, its title taking the focus.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: herdrsNotes());
+        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        final note = noteCard('Where the reviews page goes');
+
+        await tester.tapAt(tester.getCenter(deleteIn(note)));
+        await settle(tester);
+
+        expect(
+          tester.widget<EditableText>(titleField(note)).focusNode.hasFocus,
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets(
+      'when the pointer rests over the first note and you click its Copy, '
+      'then the clipboard holds its title, a blank line and its text.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: herdrsNotes());
+        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        final note = noteCard('Native fidelity through the emulator');
+        final copied = clipboardOf(tester);
+        final mouse = await aMouse(tester);
+
+        await mouse.moveTo(tester.getCenter(note));
+        await settle(tester);
+        await click(tester, mouse, copyIn(note));
+        await settle(tester);
+
+        expect(copied, [
+          'Native fidelity through the emulator\n'
+              '\n'
+              'If Flutter web falls short on a real Larch screen, show the '
+              "Android emulator's own screen stream instead. It needs gigabytes "
+              'of RAM.',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when the pointer rests over the second note and you click its Copy, '
+      'then the note stays closed, its title without the focus.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: herdrsNotes());
+        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        final note = noteCard('Where the reviews page goes');
+        clipboardOf(tester);
+        final mouse = await aMouse(tester);
+
+        await mouse.moveTo(tester.getCenter(note));
+        await settle(tester);
+        await click(tester, mouse, copyIn(note));
+        await settle(tester);
+
+        expect(
+          tester.widget<EditableText>(titleField(note)).focusNode.hasFocus,
+          isFalse,
+        );
+      },
+    );
+
+    testWidgets(
+      'when the pointer rests over the second note and you click its Delete, '
+      'then the server forgets it.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        final backend = herdrsNotes();
+        await pumpApp(tester, backend: backend);
+        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        final note = noteCard('Where the reviews page goes');
+        final mouse = await aMouse(tester);
+
+        await mouse.moveTo(tester.getCenter(note));
+        await settle(tester);
+        await click(tester, mouse, deleteIn(note));
+        await settle(tester);
+
+        expect(backend.deletedNotes, [NotesState.reviews.id]);
+      },
+    );
+
+    testWidgets('when you click + Note, write its title and click its Copy, '
+        'then the clipboard holds its title alone.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: herdrsNotes());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final copied = clipboardOf(tester);
+
+      await tester.tap(find.text('Note'));
+      await settle(tester);
+      final note = find.byType(NoteCard).first;
+      await tester.enterText(titleField(note), 'Archive old chats');
+      await tester.pump();
+      await tester.tap(copyIn(note));
+      await settle(tester);
+
+      expect(copied, ['Archive old chats']);
+    });
+
     testWidgets('when you open the first note, '
-        'then Delete shows under its text.', (tester) async {
+        'then its Copy and Delete show in its day\'s place.', (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: herdrsNotes());
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
@@ -258,26 +488,24 @@ void main() {
       await tester.tap(textField(note));
       await settle(tester);
 
-      expect(
-        tester.getRect(find.text('Delete')).top,
-        greaterThanOrEqualTo(tester.getRect(textField(note)).bottom),
-      );
+      expect(actionsShown(tester, note, 'Nov 6'), [1, 1, 0]);
     });
 
     testWidgets('when you open the first note and press Escape, '
-        'then it closes, Delete going with it.', (tester) async {
+        'then it closes, its day back in place of its Copy and Delete.', (
+      tester,
+    ) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: herdrsNotes());
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Native fidelity through the emulator');
 
-      await tester.tap(
-        textField(noteCard('Native fidelity through the emulator')),
-      );
+      await tester.tap(textField(note));
       await settle(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(tester);
 
-      expect(find.text('Delete'), findsNothing);
+      expect(actionsShown(tester, note, 'Nov 6'), [0, 0, 1]);
     });
 
     testWidgets('when you change the first note\'s text and click away, '
@@ -348,7 +576,7 @@ void main() {
       await tester.tap(textField(note));
       await settle(tester);
       final open = cardShown(tester, note);
-      await tester.tap(find.text('Delete'));
+      await tester.tap(deleteIn(note));
       await tester.pump();
       await tester.pump(midMotion);
       final folding = cardShown(tester, note);
@@ -364,12 +592,11 @@ void main() {
       final backend = herdrsNotes();
       await pumpApp(tester, backend: backend);
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Native fidelity through the emulator');
 
-      await tester.tap(
-        textField(noteCard('Native fidelity through the emulator')),
-      );
+      await tester.tap(textField(note));
       await settle(tester);
-      await tester.tap(find.text('Delete'));
+      await tester.tap(deleteIn(note));
       await settle(tester);
 
       expect(backend.deletedNotes, [NotesState.emulator.id]);
@@ -380,12 +607,11 @@ void main() {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: herdrsNotes());
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      final note = noteCard('Native fidelity through the emulator');
 
-      await tester.tap(
-        textField(noteCard('Native fidelity through the emulator')),
-      );
+      await tester.tap(textField(note));
       await settle(tester);
-      await tester.tap(find.text('Delete'));
+      await tester.tap(deleteIn(note));
       await settle(tester);
 
       expect(notesCount(tester), '2');

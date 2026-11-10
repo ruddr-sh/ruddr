@@ -19,10 +19,12 @@ const copiedFor = Duration(milliseconds: 1500);
 /// Copy, which puts [text] on the clipboard and shows a check for a moment
 /// ([copiedFor]), the two glyphs cross-fading (motion.md). It is the chat
 /// page's `.cpy`, its glyph alone in ink-3, and in ink on the raised ground
-/// under the pointer; or, as a [chip], `.btn.sm.cpy-chip`, its glyph and its
-/// word on the raised ground, as the phone shows it beside a message's time.
-/// It fades in while [shown] and out while not, taking no taps then, and
-/// screen readers find it either way, by its [label].
+/// under the pointer; as a [chip], `.btn.sm.cpy-chip`, its glyph and its
+/// word on the raised ground, as the phone shows it beside a message's time;
+/// or, as a [ghost], `.btn.sm.icon.ghost`, its glyph in ink-2 on the raised
+/// ground under the pointer, as an item's actions are (shell.md). It fades in
+/// while [shown] and out while not, taking no taps then, and screen readers
+/// find it either way, by its [label].
 class CopyButton extends StatefulWidget {
   const CopyButton({
     super.key,
@@ -30,6 +32,7 @@ class CopyButton extends StatefulWidget {
     required this.label,
     this.shown = true,
     this.chip = false,
+    this.ghost = false,
     this.group,
     this.onHover,
     this.ground,
@@ -48,6 +51,10 @@ class CopyButton extends StatefulWidget {
   /// Whether it is the phone's chip, with its word, instead of its glyph
   /// alone.
   final bool chip;
+
+  /// Whether its glyph keeps ink-2 under the pointer, as a ghost icon
+  /// button's does, instead of going from ink-3 to ink.
+  final bool ghost;
 
   /// The [TapRegion.groupId] of what it copies, so that a tap on it, or near
   /// it on the phone, is no tap outside that.
@@ -173,7 +180,11 @@ class _CopyButtonState extends State<CopyButton>
                     ),
                     borderRadius: corners,
                   ),
-                  child: glyphs(Color.lerp(palette.ink3, palette.ink, t)),
+                  child: glyphs(
+                    widget.ghost
+                        ? palette.ink2
+                        : Color.lerp(palette.ink3, palette.ink, t),
+                  ),
                 ),
         ),
       ),

@@ -12,15 +12,17 @@ import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
-import '../widgets/fold.dart';
+import '../theme/form_factor.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'context_donut.dart';
+import 'copy_button.dart';
 import 'input_while_shown.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
@@ -647,9 +649,9 @@ class _Hang extends CustomPainter {
 /// A project's Notes (the shell page, notes): the last updated first, each
 /// a title and some text with the day it was last updated, and + Note,
 /// which opens a new one at the top. A note opens where it sits as you tap
-/// it, its title and text written in place, and Delete under them; it is
-/// saved a moment after you stop writing, and as you leave it. A new note
-/// opens in at its place, and one that goes folds away (motion.md).
+/// it, its title and text written in place; it is saved a moment after you
+/// stop writing, and as you leave it. A new note opens in at its place, and
+/// one that goes folds away (motion.md).
 class ProjectNotes extends ConsumerWidget {
   const ProjectNotes({super.key, required this.project});
 
@@ -730,8 +732,11 @@ class ProjectNotes extends ConsumerWidget {
 
 /// A note (app.css's `.note`): its title and the day it was last updated,
 /// then its text, muted. Tapping it opens it, on the surface, its title and
-/// text written where they are, with Delete under them; Escape, or a tap
-/// anywhere else, leaves it.
+/// text written where they are; Escape, or a tap anywhere else, leaves it.
+/// Under the pointer, and while it is open, Copy and Delete show in its
+/// day's place, as icons with their tips (shell.md, *An item's actions are
+/// icons*), the day fading out as they fade in; a click on either does that
+/// alone, opening nothing.
 class NoteCard extends HookConsumerWidget {
   const NoteCard({
     super.key,
@@ -833,6 +838,46 @@ class NoteCard extends HookConsumerWidget {
       leadingDistribution: TextLeadingDistribution.even,
       color: palette.ink3,
     );
+    // Copy and Delete, in the day's place: they float there, centred on the
+    // title's first line, so that nothing moves as they come.
+    final acting = hovered.value || open;
+    final desktop = FormFactor.of(context) != FormFactor.phone;
+    Widget tipped(String tip, Widget button) =>
+        desktop ? Tooltip(message: tip, child: button) : button;
+    final titleLine =
+        MediaQuery.textScalerOf(context).scale(FontSizes.m) * Fonts.height;
+    final actions = PositionedDirectional(
+      top: _padding.top + (titleLine - _action) / 2,
+      end: _padding.end,
+      child: ShownFade(
+        shown: acting,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            tipped(
+              'Copy',
+              CopyButton(
+                text: [
+                  for (final part in [note.title, note.text])
+                    if (part.trim().isNotEmpty) part,
+                ].join('\n\n'),
+                label: 'Copy',
+                ghost: true,
+              ),
+            ),
+            const SizedBox(width: _actionsGap),
+            tipped(
+              'Delete',
+              IconButtonGhost(
+                glyph: Glyphs.trash,
+                label: 'Delete',
+                onPressed: () => notifier.delete(note.id),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return TapRegion(
       // Its fields share the text fields' group, so that moving between
       // them, or to another note's, is no tap outside it. A tap outside
@@ -870,72 +915,73 @@ class NoteCard extends HookConsumerWidget {
               onTap: open ? null : titleFocus.requestFocus,
               child: StateFade(
                 on: hovered.value && !open,
-                builder: (context, t, content) => Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
+                builder: (context, t, content) => DecoratedBox(
                   decoration: BoxDecoration(
                     color: palette.hover.withValues(alpha: palette.hover.a * t),
                     borderRadius: BorderRadius.circular(Radii.card),
                   ),
                   child: content,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Stack(
+                  fit: StackFit.passthrough,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Expanded(
-                          child: field(
-                            controller: title,
-                            focusNode: titleFocus,
-                            style: titleStyle,
-                            hint: 'Title',
-                            action: TextInputAction.next,
-                            onDone: textFocus.requestFocus,
-                            onChanged: (value) =>
-                                notifier.write(note.id, title: value),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          updatedAt == null ? '' : dayLabel(updatedAt, now),
-                          style: TextStyle(
-                            fontSize: FontSizes.xs,
-                            color: palette.ink3,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    field(
-                      controller: text,
-                      focusNode: textFocus,
-                      style: textStyle,
-                      hint: 'Note',
-                      onChanged: (value) =>
-                          notifier.write(note.id, text: value),
-                    ),
-                    Fold(
-                      child: open
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Row(
-                                children: [
-                                  Button(
-                                    label: 'Delete',
-                                    look: ButtonLook.danger,
-                                    small: true,
-                                    onPressed: () => notifier.delete(note.id),
-                                  ),
-                                ],
+                    Padding(
+                      padding: _padding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Expanded(
+                                child: field(
+                                  controller: title,
+                                  focusNode: titleFocus,
+                                  style: titleStyle,
+                                  hint: 'Title',
+                                  action: TextInputAction.next,
+                                  onDone: textFocus.requestFocus,
+                                  onChanged: (value) =>
+                                      notifier.write(note.id, title: value),
+                                ),
                               ),
-                            )
-                          : null,
+                              const SizedBox(width: 12),
+                              // The day's place keeps the room Copy and Delete
+                              // take there, the day at its end.
+                              Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: 2 * _action + _actionsGap,
+                                ),
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: ShownFade(
+                                  shown: !acting,
+                                  child: Text(
+                                    updatedAt == null
+                                        ? ''
+                                        : dayLabel(updatedAt, now),
+                                    style: TextStyle(
+                                      fontSize: FontSizes.xs,
+                                      color: palette.ink3,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          field(
+                            controller: text,
+                            focusNode: textFocus,
+                            style: textStyle,
+                            hint: 'Note',
+                            onChanged: (value) =>
+                                notifier.write(note.id, text: value),
+                          ),
+                        ],
+                      ),
                     ),
+                    actions,
                   ],
                 ),
               ),
@@ -945,4 +991,15 @@ class NoteCard extends HookConsumerWidget {
       ),
     );
   }
+
+  /// The room around a note's words (`.note`'s padding).
+  static const _padding = EdgeInsetsDirectional.symmetric(
+    horizontal: 12,
+    vertical: 10,
+  );
+
+  /// How wide and tall Copy and Delete are (`.btn.sm.icon`), and the gap
+  /// between them (`.rail-h`'s).
+  static const _action = 24.0;
+  static const _actionsGap = 2.0;
 }

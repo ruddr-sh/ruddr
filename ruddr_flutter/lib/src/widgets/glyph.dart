@@ -198,6 +198,20 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// Delete, a can under its lid. No page draws one, so it is drawn as the
+  /// set's are, on their grid, for a note's Delete (shell.md, *An item's
+  /// actions are icons*).
+  static const trash = GlyphData([
+    PathMark('M2.6 4.4h10.8', stroke: 1.4, cap: StrokeCap.round),
+    PathMark(
+      'M6.2 4.4V3c0-.44.36-.8.8-.8h2c.44 0 .8.36.8.8v1.4'
+      'M4.1 4.4l.7 8.5c.05.62.57 1.1 1.2 1.1h4c.63 0 1.15-.48 1.2-1.1l.7-8.5',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chevd`: what opens downward.
   static const chevronDown = GlyphData([
     PathMark(
