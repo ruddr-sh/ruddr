@@ -102,28 +102,30 @@ class _RenderWholePixelAlign extends RenderPositionedBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     if ((child, _screenRatio) case (final child?, final screenRatio?)) {
-      (child.parentData! as BoxParentData).offset = _onScreenPixels(
+      (child.parentData! as BoxParentData).offset = onScreenPixels(
+        this,
         _aligned,
         screenRatio,
       );
     }
     super.paint(context, offset);
   }
+}
 
-  /// [at], in its own box, moved to the nearest whole pixel of a screen that
-  /// draws [screenRatio] pixels a point of the window.
-  Offset _onScreenPixels(Offset at, double screenRatio) {
-    final toWindow = getTransformTo(null);
-    final scale = toWindow.getMaxScaleOnAxis() * screenRatio;
-    if (!scale.isFinite || scale == 0) return at;
-    final onScreen = MatrixUtils.transformPoint(toWindow, at) * screenRatio;
-    return at +
-        Offset(
-              onScreen.dx.roundToDouble() - onScreen.dx,
-              onScreen.dy.roundToDouble() - onScreen.dy,
-            ) /
-            scale;
-  }
+/// [at], in [object]'s own coordinates, moved to the nearest whole pixel of a
+/// screen that draws [screenRatio] pixels a point of the window, from where
+/// [object] stands in the window.
+Offset onScreenPixels(RenderObject object, Offset at, double screenRatio) {
+  final toWindow = object.getTransformTo(null);
+  final scale = toWindow.getMaxScaleOnAxis() * screenRatio;
+  if (!scale.isFinite || scale == 0) return at;
+  final onScreen = MatrixUtils.transformPoint(toWindow, at) * screenRatio;
+  return at +
+      Offset(
+            onScreen.dx.roundToDouble() - onScreen.dx,
+            onScreen.dy.roundToDouble() - onScreen.dy,
+          ) /
+          scale;
 }
 
 /// What it holds, widened to the next whole pixel of the screen within the
