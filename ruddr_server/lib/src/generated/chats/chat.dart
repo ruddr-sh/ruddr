@@ -51,6 +51,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.permissionMode,
     bool? launchKept,
     bool? relaunching,
+    this.skillsHash,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -91,6 +92,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? permissionMode,
     bool? launchKept,
     bool? relaunching,
+    String? skillsHash,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -154,6 +156,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       relaunching: jsonSerialization['relaunching'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['relaunching']),
+      skillsHash: jsonSerialization['skillsHash'] as String?,
     );
   }
 
@@ -298,6 +301,14 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// never leaving it paused. Its end records no pause.
   bool relaunching;
 
+  /// A Codex chat's: the hash of the skills' text its session holds (S45;
+  /// CodexSkills.hashOf), set at a fresh launch, which gives them in its
+  /// developer instructions, and once hc takes them typed in. A session
+  /// whose hash isn't the skills' now is owed them, typed once its agent is
+  /// ready, as Codex's resume keeps a session's first instructions. Null
+  /// for none, and for Claude's, whose plugins load at every launch.
+  String? skillsHash;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -337,6 +348,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? permissionMode,
     bool? launchKept,
     bool? relaunching,
+    String? skillsHash,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -374,6 +386,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (permissionMode != null) 'permissionMode': permissionMode,
       'launchKept': launchKept,
       'relaunching': relaunching,
+      if (skillsHash != null) 'skillsHash': skillsHash,
     };
   }
 
@@ -407,6 +420,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (permissionMode != null) 'permissionMode': permissionMode,
       'launchKept': launchKept,
       'relaunching': relaunching,
+      if (skillsHash != null) 'skillsHash': skillsHash,
     };
   }
 
@@ -473,6 +487,7 @@ class _ChatImpl extends Chat {
     String? permissionMode,
     bool? launchKept,
     bool? relaunching,
+    String? skillsHash,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -505,6 +520,7 @@ class _ChatImpl extends Chat {
          permissionMode: permissionMode,
          launchKept: launchKept,
          relaunching: relaunching,
+         skillsHash: skillsHash,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -544,6 +560,7 @@ class _ChatImpl extends Chat {
     Object? permissionMode = _Undefined,
     bool? launchKept,
     bool? relaunching,
+    Object? skillsHash = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -583,6 +600,7 @@ class _ChatImpl extends Chat {
           : this.permissionMode,
       launchKept: launchKept ?? this.launchKept,
       relaunching: relaunching ?? this.relaunching,
+      skillsHash: skillsHash is String? ? skillsHash : this.skillsHash,
     );
   }
 }
@@ -747,6 +765,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.relaunching,
     value,
   );
+
+  _is.ColumnValue<String, String> skillsHash(String? value) => _is.ColumnValue(
+    table.skillsHash,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -879,6 +902,10 @@ class ChatTable extends _is.Table<int?> {
       'relaunching',
       this,
       hasDefault: true,
+    );
+    skillsHash = _is.ColumnString(
+      'skillsHash',
+      this,
     );
   }
 
@@ -1018,6 +1045,14 @@ class ChatTable extends _is.Table<int?> {
   /// never leaving it paused. Its end records no pause.
   late final _is.ColumnBool relaunching;
 
+  /// A Codex chat's: the hash of the skills' text its session holds (S45;
+  /// CodexSkills.hashOf), set at a fresh launch, which gives them in its
+  /// developer instructions, and once hc takes them typed in. A session
+  /// whose hash isn't the skills' now is owed them, typed once its agent is
+  /// ready, as Codex's resume keeps a session's first instructions. Null
+  /// for none, and for Claude's, whose plugins load at every launch.
+  late final _is.ColumnString skillsHash;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1051,6 +1086,7 @@ class ChatTable extends _is.Table<int?> {
     permissionMode,
     launchKept,
     relaunching,
+    skillsHash,
   ];
 }
 

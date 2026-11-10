@@ -107,3 +107,10 @@ fields:
   ### loses the resume resumes it at the next start or when hc is back,
   ### never leaving it paused. Its end records no pause.
   relaunching: bool, default=false
+  ### A Codex chat's: the hash of the skills' text its session holds (S45;
+  ### CodexSkills.hashOf), set at a fresh launch, which gives them in its
+  ### developer instructions, and once hc takes them typed in. A session
+  ### whose hash isn't the skills' now is owed them, typed once its agent is
+  ### ready, as Codex's resume keeps a session's first instructions. Null
+  ### for none, and for Claude's, whose plugins load at every launch.
+  skillsHash: String?

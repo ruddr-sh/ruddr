@@ -44,6 +44,7 @@ abstract class Chat
     this.permissionMode,
     bool? launchKept,
     bool? relaunching,
+    this.skillsHash,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -79,6 +80,7 @@ abstract class Chat
     String? permissionMode,
     bool? launchKept,
     bool? relaunching,
+    String? skillsHash,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -133,6 +135,7 @@ abstract class Chat
       relaunching: jsonSerialization['relaunching'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['relaunching']),
+      skillsHash: jsonSerialization['skillsHash'] as String?,
     );
   }
 
@@ -251,6 +254,14 @@ abstract class Chat
   /// never leaving it paused. Its end records no pause.
   bool relaunching;
 
+  /// A Codex chat's: the hash of the skills' text its session holds (S45;
+  /// CodexSkills.hashOf), set at a fresh launch, which gives them in its
+  /// developer instructions, and once hc takes them typed in. A session
+  /// whose hash isn't the skills' now is owed them, typed once its agent is
+  /// ready, as Codex's resume keeps a session's first instructions. Null
+  /// for none, and for Claude's, whose plugins load at every launch.
+  String? skillsHash;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -281,6 +292,7 @@ abstract class Chat
     String? permissionMode,
     bool? launchKept,
     bool? relaunching,
+    String? skillsHash,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -312,6 +324,7 @@ abstract class Chat
       if (permissionMode != null) 'permissionMode': permissionMode,
       'launchKept': launchKept,
       'relaunching': relaunching,
+      if (skillsHash != null) 'skillsHash': skillsHash,
     };
   }
 
@@ -345,6 +358,7 @@ abstract class Chat
       if (permissionMode != null) 'permissionMode': permissionMode,
       'launchKept': launchKept,
       'relaunching': relaunching,
+      if (skillsHash != null) 'skillsHash': skillsHash,
     };
   }
 
@@ -384,6 +398,7 @@ class _ChatImpl extends Chat {
     String? permissionMode,
     bool? launchKept,
     bool? relaunching,
+    String? skillsHash,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -411,6 +426,7 @@ class _ChatImpl extends Chat {
          permissionMode: permissionMode,
          launchKept: launchKept,
          relaunching: relaunching,
+         skillsHash: skillsHash,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -444,6 +460,7 @@ class _ChatImpl extends Chat {
     Object? permissionMode = _Undefined,
     bool? launchKept,
     bool? relaunching,
+    Object? skillsHash = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -476,6 +493,7 @@ class _ChatImpl extends Chat {
           : this.permissionMode,
       launchKept: launchKept ?? this.launchKept,
       relaunching: relaunching ?? this.relaunching,
+      skillsHash: skillsHash is String? ? skillsHash : this.skillsHash,
     );
   }
 }

@@ -20,7 +20,9 @@ final class LaunchRecipe {
   /// Codex thread id, the [instructions] it gets as its own (§19), a role's
   /// body: Claude's appended system prompt, Codex's developer instructions,
   /// and the [token] its calls of the agents' CLI carry, in RUDDR_TOKEN
-  /// (§20). Its terminal is labelled with the recipe's [version] (§8.6).
+  /// (§20); Codex's [codexSkills], the skills' text (CodexSkills), go in its
+  /// developer instructions after the role's body, as it has no plugins.
+  /// Its terminal is labelled with the recipe's [version] (§8.6).
   /// Throws [ArgumentError] for an unknown kind.
   ///
   /// A launch's first task isn't in argv: it is typed once the agent is
@@ -37,7 +39,9 @@ final class LaunchRecipe {
     String? instructions,
     String? token,
     bool quiet = false,
+    String? codexSkills,
   }) {
+    final developer = [?instructions, ?codexSkills].join('\n\n');
     final program = switch (kind) {
       AgentKind.claude => [
         'claude',
@@ -60,9 +64,9 @@ final class LaunchRecipe {
         if (model != null) ...['-m', model],
         if (effort != null) ...['-c', 'model_reasoning_effort=$effort'],
         if (permissionMode != null) ...['-a', permissionMode],
-        if (instructions != null) ...[
+        if (developer.isNotEmpty) ...[
           '-c',
-          'developer_instructions=${tomlString(instructions)}',
+          'developer_instructions=${tomlString(developer)}',
         ],
         if (session != null) ...['resume', session],
       ],

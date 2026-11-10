@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
+import 'src/agents/codex_skills.dart';
 import 'src/agents/outside_sessions.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/chats/chat_list.dart';
@@ -86,6 +87,18 @@ Future<Serverpod> run(List<String> args) async {
           ),
     log: (message) => stderr.writeln('agents: $message'),
   );
+  // What a Codex agent is taught: Claude's plugins' text (S45), from the
+  // hooks beside the roles; a server without them teaches Codex nothing.
+  try {
+    agents.codexSkills = await CodexSkills.read(
+      '${pod.serverDirectory.path}/hooks',
+    );
+  } on FileSystemException catch (error) {
+    stderr.writeln(
+      'agents: no skills for Codex agents: ${error.message}, '
+      '${error.path}',
+    );
+  }
   final team = RuddrServices.team = TeamService(agents: agents);
   // In the data directory, beside the roles: the service's own folder, or
   // the checkout's for a development run (README).

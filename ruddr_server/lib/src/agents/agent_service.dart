@@ -13,7 +13,9 @@ import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';
+import '../transcripts/adapter.dart' show skillsNote;
 import 'agent_views.dart';
+import 'codex_skills.dart';
 import 'launch_recipe.dart';
 import 'outside_sessions.dart';
 import 'screen_keys.dart';
@@ -189,6 +191,17 @@ final class AgentService {
   /// without it, such a chat resumes on your defaults.
   Future<({String? model, String? effort})> Function(int chatId)?
   launchInTranscript;
+
+  /// The skills a Codex agent is taught (S45), read from the hooks' folder:
+  /// in a new session's developer instructions, else typed in once its
+  /// agent is ready. Set once read; without it, a Codex agent gets none.
+  CodexSkills? codexSkills;
+
+  /// The chats whose skills go into their agent typed, until hc answers.
+  final _teaching = <int>{};
+
+  /// The chats whose agent was ready again while their skills went in.
+  final _readyWhileTaught = <int>{};
   final _liveLines = StreamController<LiveLine>.broadcast(sync: true);
   final _lanesAnswered = StreamController<String>.broadcast(sync: true);
   final _readyChats = StreamController<int>.broadcast(sync: true);
@@ -985,6 +998,8 @@ final class AgentService {
     // chat's secret, which the row keeps from here; and the token's hash.
     final secret = newTokenSecret(_secure);
     final token = newToken(_secure, secret);
+    // A new Codex session holds its skills from its developer instructions.
+    final skills = _skillsFor(request.kind, member?.coordinatorChatId);
     final Chat chat;
     try {
       final projectId = await _projectFor(cwd, member?.coordinatorChatId);
@@ -1012,6 +1027,9 @@ final class AgentService {
             model: model,
             effort: effort,
             launchKept: true,
+            skillsHash: session == null && skills != null
+                ? CodexSkills.hashOf(skills)
+                : null,
           ),
         ),
       );
@@ -1044,6 +1062,7 @@ final class AgentService {
       token: token,
       // The quiet skill for the agent you talk to, never a member.
       quiet: chat.coordinatorChatId == null,
+      codexSkills: skills,
     );
     // The first task goes in once the agent is ready, not in argv (§8.3),
     // kept on disk until then (§6).
@@ -1407,6 +1426,7 @@ final class AgentService {
       instructions: chat.roleBody,
       token: token,
       quiet: chat.coordinatorChatId == null,
+      codexSkills: _skillsFor(chat.agentKind, chat.coordinatorChatId),
     );
     final HcTerminal terminal;
     try {
@@ -2020,8 +2040,75 @@ final class AgentService {
   Stream<int> get readyChats => _readyChats.stream;
 
   /// Tells [readyChats] [chatId] when its agent takes typing now.
+  /// Its skills go first, if its session lacks them (S45), ahead of what
+  /// the decisions and the state type for it then.
   void _tellReady(int chatId) {
-    if (!_readyChats.isClosed && takesTyping(chatId)) _readyChats.add(chatId);
+    if (!takesTyping(chatId)) return;
+    if (_owesSkills(chatId)) unawaited(_teachSkills(chatId));
+    if (!_readyChats.isClosed) _readyChats.add(chatId);
+  }
+
+  /// The skills' text an agent of [kind] gets in its developer instructions
+  /// (S45): Codex's alone, the quiet skill's for a chat's own agent, whose
+  /// [coordinatorChatId] is null; null for Claude's, whose plugins teach it.
+  String? _skillsFor(AgentKind kind, int? coordinatorChatId) =>
+      kind == AgentKind.codex
+      ? codexSkills?.textFor(quiet: coordinatorChatId == null)
+      : null;
+
+  /// Whether [chatId]'s session lacks its skills as they are now: a Codex
+  /// chat whose hash isn't theirs.
+  bool _owesSkills(int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null) return false;
+    final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
+    return skills != null && chat.skillsHash != CodexSkills.hashOf(skills);
+  }
+
+  /// Types into [chatId]'s agent the skills its session lacks (S45), in
+  /// one message ([skillsNote]), as a note is typed ([typeFor]): at once
+  /// and through its lane, never resuming a paused agent. Once hc takes
+  /// them, the chat keeps their hash; what hc doesn't take stays owed, and
+  /// goes in once its agent is ready again, as it may have been meanwhile.
+  Future<void> _teachSkills(int chatId) async {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    if (!_teaching.add(chatId)) {
+      _readyWhileTaught.add(chatId);
+      return;
+    }
+    try {
+      final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId)!;
+      final bool taken;
+      try {
+        taken = await typeFor(chatId, skillsNote(skills));
+      } on Object catch (error) {
+        _log('chat $chatId\'s agent didn\'t take its skills: $error');
+        return;
+      }
+      if (!taken) return;
+      final hash = CodexSkills.hashOf(skills);
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          chat.copyWith(skillsHash: hash),
+          columns: (t) => [t.skillsHash],
+        ),
+      );
+      // Only the hash: any other write may have changed the row meanwhile.
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = current.copyWith(skillsHash: hash);
+      }
+    } on Object catch (error) {
+      _log('could not keep chat $chatId\'s skills: $error');
+    } finally {
+      _teaching.remove(chatId);
+      if (_readyWhileTaught.remove(chatId) &&
+          takesTyping(chatId) &&
+          _owesSkills(chatId)) {
+        unawaited(_teachSkills(chatId));
+      }
+    }
   }
 
   /// [chatId]'s live agent, the chat's own, or null.
@@ -2448,6 +2535,9 @@ final class AgentService {
       instructions: chat.roleBody,
       token: token,
       quiet: chat.coordinatorChatId == null,
+      // Which a resumed Codex session doesn't take: it holds its first
+      // instructions, and is typed the skills it lacks once ready.
+      codexSkills: _skillsFor(chat.agentKind, chat.coordinatorChatId),
     );
     _log('resuming chat $chatId\'s session $session');
     final HcTerminal terminal;

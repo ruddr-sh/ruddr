@@ -221,6 +221,25 @@ final _typedNote = RegExp(
 /// block. One that goes on after it, or holds a second block, stays yours.
 bool isTypedNote(String text) => _typedNote.hasMatch(text);
 
+/// The server's typed skills (S45): the skills' text a Codex agent's
+/// session lacks (CodexSkills), typed in once as one message,
+/// `<ruddr-skills>`, then the text, then `</ruddr-skills>`, each on a line
+/// of its own.
+String skillsNote(String text) => '<ruddr-skills>\n$text\n</ruddr-skills>';
+
+/// [skillsNote]'s block, the whole message, with no such tag inside it.
+final _skillsNote = RegExp(
+  r'^<ruddr-skills>\n(?:(?!</?ruddr-skills>)[\s\S])*\n</ruddr-skills>$',
+);
+
+/// Whether [text] is the server's typed skills ([skillsNote]): one whole
+/// block. One that goes on after it, or holds a second block, stays yours.
+bool isSkillsNote(String text) => _skillsNote.hasMatch(text);
+
+/// The line the server's typed skills read as in their chat: an
+/// information line, never your bubble.
+const skillsLine = "Ruddr's skills, taught at its relaunch";
+
 /// The entry of a message that went into the agent, [text] as it was sent:
 /// none for the server's typed note, which draws no bubble of yours, since
 /// the decision's lines in the chat stand for it ([isTypedNote]); else its
@@ -236,12 +255,22 @@ TranscriptEntry messageEntry({
 /// The item of a message that went into the agent, [text] as it was sent:
 /// one from another agent ([ChatItemKind.fromAgent], SPEC §9.4), its text
 /// inside hc's wrapper; hc's own notice, an information line
-/// ([ChatItemKind.notice]) with the text inside; else yours, as written.
+/// ([ChatItemKind.notice]) with the text inside; the server's typed
+/// skills ([skillsNote]), an information line saying so ([skillsLine]);
+/// else yours, as written.
 ChatItem messageItem({
   required String id,
   required DateTime at,
   required String text,
 }) {
+  if (isSkillsNote(text)) {
+    return chatItem(
+      id: id,
+      kind: ChatItemKind.notice,
+      at: at,
+      text: skillsLine,
+    );
+  }
   if (hcNoticeIn(text) case final notice?) {
     return chatItem(id: id, kind: ChatItemKind.notice, at: at, text: notice);
   }

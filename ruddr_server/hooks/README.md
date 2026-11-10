@@ -20,6 +20,12 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   in a chat, and never for a member, whose coordinator's state holds its
   work. Its `quiet/skills/quiet/SKILL.md` is quiet.md's text in full, which a
   test keeps equal; a change to it bumps the launch too.
+- Codex has no plugins: the server reads both skills' text from here and
+  gives it a new Codex session in its developer instructions, after its
+  role's body, the quiet skill to a chat's own agent only. A session that
+  holds none, or older ones, is typed them once its agent is ready, in a
+  `<ruddr-skills>` message, as Codex's resume keeps a session's first
+  instructions; its chat keeps their hash.
 - `on-session-start.sh` publishes the session's transcript to hc as labels:
   `ruddr.session`, `ruddr.transcript`, `ruddr.source` and one
   `ruddr.s.<session id>` per session (SPEC §7.4, §9.1).
