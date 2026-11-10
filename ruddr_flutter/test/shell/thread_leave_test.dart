@@ -263,6 +263,23 @@ void main() {
   );
 
   testWidgets(
+    'Given Search open with the agent\'s reply between two of its calls, '
+    'when the live tail takes the reply away, '
+    'then the later call keeps its place as the reply folds away.',
+    (tester) async {
+      final backend = searchWith([ask, call, reply, later]);
+      await openSearch(tester, backend);
+      final before = topOf(tester, later.summary!);
+
+      backend.write(ChatState.search.id, const [], gone: [reply.id]);
+      await deliver(tester);
+      await tester.pump(midMotion);
+
+      expect(topOf(tester, later.summary!), moreOrLessEquals(before));
+    },
+  );
+
+  testWidgets(
     'Given Search open with a call between your message and the agent\'s reply, '
     'when its stream starts over onto a newest page that doesn\'t reach them, '
     'then the call starts folding away.',

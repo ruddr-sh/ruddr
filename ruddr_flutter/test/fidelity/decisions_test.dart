@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -203,12 +204,47 @@ final p8PatchedSinceV1 = DecisionsPage.p8.copyWith(
   seenVersion: 1,
 );
 
-/// P8 settled on A, its v2 seen.
+/// P8 settled on A, its v2 seen, its row naming A as chosen.
 final p8Settled = DecisionsPage.p8.copyWith(
   state: DecisionState.settled,
   latestVersion: 2,
   seenVersion: 2,
+  chosen: const [TitledOption('A', 'Docked, with Expand')],
 );
+
+/// A backend with P8 settled on your answer of A, v1 kept, and Design pages'
+/// thread as the settled state has it.
+FakeBackend p8SettledBackend() => DecisionsPage.backend(
+  decisions: DecisionsPage.decisionsWith(p8Settled),
+  views: {DecisionsPage.p8.id: DecisionsPage.p8Settled},
+  versions: DecisionsPage.p8Versions,
+  threads: {
+    DecisionsPage.designPages.id: DecisionsPage.designPagesSettledThread,
+  },
+);
+
+/// Opens Design pages' run where P8's card stood, which rests on the
+/// coordinator's words on the settle, then shows it in full, as the settled
+/// drawing lists its lines, and waits out what each moves.
+Future<void> openSettledRun(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(ThreadView),
+      matching: find.text(
+        "Settled P8 on A. B's captures are gone, and the implementer builds "
+        'A next.',
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.tap(
+    find.descendant(of: find.byType(ThreadView), matching: find.text('1 more')),
+  );
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
 
 void main() {
   testWidgets('Given the card drawing in the light theme, '
@@ -452,6 +488,88 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    'Given the settled drawing in the light theme, the run where its card stood open in full, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.light,
+        backend: p8SettledBackend(),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+      );
+      await scrollPanelToThread(tester);
+      await openSettledRun(tester);
+
+      final size = await captureWindow(tester, 'settled-run.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the settled drawing in the dark theme, the run where its card stood open in full, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.dark,
+        backend: p8SettledBackend(),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+      );
+      await scrollPanelToThread(tester);
+      await openSettledRun(tester);
+
+      final size = await captureWindow(tester, 'settled-run.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P8's history once it settled on your answer of A, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.light,
+        backend: p8SettledBackend(),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+      );
+      await clickHistory(tester);
+
+      final size = await captureWindow(tester, 'history-settled.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P8's history once it settled on your answer of A, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.dark,
+        backend: p8SettledBackend(),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+      );
+      await clickHistory(tester);
+
+      final size = await captureWindow(tester, 'history-settled.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets('Given the thread drawing in the light theme, '
       'when the window is captured, '

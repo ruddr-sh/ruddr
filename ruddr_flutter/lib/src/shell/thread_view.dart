@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/decision.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -147,6 +149,19 @@ class ThreadView extends HookConsumerWidget {
         chat.underway != null && chat.state != AgentState.stopped;
     final underway = useRef(underwayOf(chat));
     if (atEnd()) underway.value = underwayOf(chat);
+    // The decisions opened here that settled, whose cards are lines of their
+    // runs (decisions.md, *The agent settles, on your answer*). Another
+    // chat's decision changing rebuilds nothing here.
+    final settledHere = ref
+        .watch(
+          decisionsProvider.select(
+            (decisions) => _Settled({
+              for (final decision in decisions.value ?? const <Decision>[])
+                if (decision.chat == chat.id && !decision.open) decision.id,
+            }),
+          ),
+        )
+        .ids;
     // A turn whose start is on a page not read yet waits for it, undrawn,
     // while the thread reads on (K2); and the call the agent runs shows on
     // that line alone until it ends, whether the thread or the agent's state
@@ -159,6 +174,7 @@ class ThreadView extends HookConsumerWidget {
       waitsForStart: thread.waitsForStart,
       command: chat.command,
       commandSince: chat.commandSince,
+      settled: settledHere,
     );
 
     // What arrived and has opened in, so it doesn't open again when it is
@@ -177,7 +193,9 @@ class ThreadView extends HookConsumerWidget {
     // reread splits a piece, as a reply read anew between two of a run's
     // calls does, its last part keeps the key, at the piece's foot, and each
     // part above it takes a key of its own, drawn as it was, without opening
-    // in.
+    // in. When pieces join, as two runs do once what stood between them goes,
+    // the joined piece keeps the key of the one at its foot, and those above
+    // it fold away.
     final keys = useMemoized(() => <String, String>{});
     final claimed = <String>{};
     // A new piece is known by its first item, unless that key is or was
@@ -199,7 +217,7 @@ class ThreadView extends HookConsumerWidget {
       };
       final knowns = entry.items.map(known).nonNulls;
       final key =
-          knowns.where((each) => !claimed.contains(each)).firstOrNull ??
+          knowns.where((each) => !claimed.contains(each)).lastOrNull ??
           newKey(entry, split: knowns.isNotEmpty);
       claimed.add(key);
       for (final item in entry.items) {
@@ -240,10 +258,27 @@ class ThreadView extends HookConsumerWidget {
       for (final (key, _) in named.take(math.max(0, nowAt))) key,
     };
     hadNow.value = nowAt >= 0;
+    // A card shown as its decision settles folds away where it stood as its
+    // line opens in there (motion.md, *Cards*), when the line starts a run;
+    // one settled before the chat showed is just its line.
+    final settling = useMemoized(() => <String>{});
+    for (final (key, entry) in drawn.value) {
+      if (entry case DecisionCardPiece(
+        :final item,
+      ) when settledHere.contains(item.decision) && built.containsKey(key)) {
+        settling.add(SettledCard.idOf(item));
+      }
+    }
     final (keyed, leaving) = _withLeaving(
       named.reversed.toList(),
       drawn: drawn.value,
-      held: {for (final item in thread.items) item.id},
+      held: {
+        for (final item in thread.items)
+          // A settled decision's card leaves its piece, which folds away
+          // where it stood as its line takes its place (motion.md, *Cards*).
+          if (item is! DecisionCard || !settledHere.contains(item.decision))
+            item.id,
+      },
       built: built.containsKey,
       folded: folded,
     );
@@ -579,13 +614,16 @@ class ThreadView extends HookConsumerWidget {
                               (context, place) {
                                 final (key, entry) = keyed[last - place];
                                 // A message the agent took from your queue opens
-                                // in if its queued one arrived and never did.
+                                // in if its queued one arrived and never did. A
+                                // settled decision's line that starts a run opens
+                                // in as its card folds away.
                                 final came = arrivedAs(entry.id);
-                                final arrived = entry is NowLine
-                                    ? opened.add(key)
-                                    : thread.arrived.contains(came) &&
-                                          !settled.contains(came) &&
-                                          opened.add(key);
+                                final comes =
+                                    entry is NowLine ||
+                                    settling.contains(entry.id) ||
+                                    thread.arrived.contains(came) &&
+                                        !settled.contains(came);
+                                final arrived = comes && opened.add(key);
                                 return _Entry(
                                   key: ValueKey(key),
                                   entry: entry,
@@ -637,6 +675,22 @@ class ThreadView extends HookConsumerWidget {
   }
 }
 
+/// The decisions opened in a chat that settled, equal while their [ids]
+/// are, so that a listing that leaves them as they were rebuilds no thread.
+@immutable
+class _Settled {
+  const _Settled(this.ids);
+
+  final Set<DecisionId> ids;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Settled && setEquals(other.ids, ids);
+
+  @override
+  int get hashCode => Object.hashAllUnordered(ids);
+}
+
 /// Whether [entry] is a message you queued, or one on its way behind them,
 /// which waits at the thread's foot.
 bool _waits(ThreadEntry entry) => entry is Bubble && entry.waits;
@@ -652,11 +706,13 @@ bool _callsYou(ThreadItem item) => switch (item) {
   _ => false,
 };
 
-/// [keyed] with each piece [drawn] showed whose items have all left the
-/// thread since, none of them [held] now, kept where it was, after the piece
-/// it followed, until it has [folded] away; and the keys of those it keeps.
-/// One that isn't [built] now, scrolled far off, goes at once, and so does
-/// one whose items another piece took in, as when two runs join.
+/// [keyed] with each piece [drawn] showed that has left the thread since,
+/// kept where it was, after the piece it followed, until it has [folded]
+/// away; and the keys of those it keeps. A piece leaves once each of its
+/// items has left the thread, none of them [held] now, or joined a piece
+/// shown, as a run's do when it joins the run below it. One that isn't
+/// [built] now, scrolled far off, goes at once, and so does one whose items
+/// the thread holds but no piece shows, as before a turn's start.
 (List<(String, ThreadEntry)>, Set<String>) _withLeaving(
   List<(String, ThreadEntry)> keyed, {
   required List<(String, ThreadEntry)> drawn,
@@ -665,6 +721,10 @@ bool _callsYou(ThreadItem item) => switch (item) {
   required Set<String> folded,
 }) {
   final shown = {for (final (key, _) in keyed) key};
+  final joined = {
+    for (final (_, entry) in keyed)
+      for (final item in entry.items) item.id,
+  };
   final kept = <String?, List<(String, ThreadEntry)>>{};
   final leaving = <String>{};
   String? after;
@@ -673,7 +733,9 @@ bool _callsYou(ThreadItem item) => switch (item) {
       after = key;
     } else if (built(key) &&
         !folded.contains(key) &&
-        !entry.items.any((item) => held.contains(item.id))) {
+        entry.items.every(
+          (item) => !held.contains(item.id) || joined.contains(item.id),
+        )) {
       leaving.add(key);
       (kept[after] ??= []).add((key, entry));
     }

@@ -298,8 +298,9 @@ class _PatchLine extends StatelessWidget {
 }
 
 /// A line of the history (the history state's `.hrow`): what it is, as
-/// `v2` or `note`, what happened, its time, and under them [under]. A line
-/// over it sets it off from the one before.
+/// `v2` or `note`, on one line in a column that holds `answer` and `settle`
+/// whole, what happened, its time, and under them [under]. A line over it
+/// sets it off from the one before.
 class _Line extends StatelessWidget {
   const _Line({
     super.key,
@@ -316,8 +317,14 @@ class _Line extends StatelessWidget {
   final DateTime now;
   final List<Widget> under;
 
+  /// How wide its label's column is: six letters of its type.
+  static const _column = 44.0;
+
+  /// How far apart its label, what happened and its time are.
+  static const _gap = 10.0;
+
   /// How far what's under it stands in: past its label's column.
-  static const _indent = 44.0;
+  static const _indent = _column + _gap;
 
   @override
   Widget build(BuildContext context) {
@@ -337,9 +344,11 @@ class _Line extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               SizedBox(
-                width: 34,
+                width: _column,
                 child: Text(
                   label,
+                  maxLines: 1,
+                  softWrap: false,
                   style: TextStyle(
                     fontFamily: Fonts.mono,
                     fontSize: 11.5,
@@ -349,7 +358,7 @@ class _Line extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: _gap),
               Expanded(
                 child: Text(
                   what,
@@ -357,7 +366,7 @@ class _Line extends StatelessWidget {
                 ),
               ),
               if (at != null) ...[
-                const SizedBox(width: 10),
+                const SizedBox(width: _gap),
                 Text(
                   stampLabel(at, now),
                   style: TextStyle(

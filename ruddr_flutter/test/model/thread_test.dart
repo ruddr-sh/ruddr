@@ -1087,6 +1087,58 @@ void main() {
   );
 
   test(
+    'Given a member\'s mail that starts a turn, a call, P8\'s card and another call, P8 settled, '
+    'when the thread is drawn from the chat\'s start, '
+    'then the card is a line of one run with both calls, where it stood, under an id of its own.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 31);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'Both presets are captured.',
+          terminal: 't5',
+        ),
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ls captures'),
+        DecisionCard(id: 'decision:8', at: at, decision: const DecisionId(8)),
+        ToolCall(id: 'send', at: at, name: 'Bash', summary: 'ruddr agent send'),
+      ];
+
+      final entries = entriesOf(
+        items,
+        fromStart: true,
+        settled: {const DecisionId(8)},
+      );
+
+      expect(entries.map(shapeOf), ['run: mail ls decision:8 settled send']);
+    },
+  );
+
+  test(
+    'Given your message, the agent\'s words, P8\'s card, P5 settled, '
+    'when the thread is drawn, '
+    'then P8\'s card stands alone, as only its own decision\'s settle makes it a line.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 31);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Where does the window go?'),
+        AgentMessage(id: 'two-places', at: at, text: 'Two places for it.'),
+        DecisionCard(id: 'decision:8', at: at, decision: const DecisionId(8)),
+      ];
+
+      final entries = entriesOf(items, settled: {const DecisionId(5)});
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'agent: two-places',
+        'card: decision:8',
+      ]);
+    },
+  );
+
+  test(
     'Given a page that begins inside a turn, with a call, the agent\'s words, the line for your note on P8 and the agent\'s words after it, '
     'when the thread is drawn waiting for a turn\'s start, '
     'then it starts at your note\'s line, a run with the words after it.',

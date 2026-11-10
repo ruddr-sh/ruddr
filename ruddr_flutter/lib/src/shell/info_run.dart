@@ -367,19 +367,28 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       AgentMessage() => _wordsLine(item),
       TeamCall() => _teamLine(item),
       DecisionLine() => DecisionLineView(line: item, resting: widget.resting),
+      SettledCard() => SettledCardLine(line: item, resting: widget.resting),
       _ => InfoLineRow(
         glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(item),
         what: _whatOf(item),
         detail: _detailOf(item, widget.chat.folder),
       ),
     };
-    // A member's start opens its chat in place, once the server tells which.
-    final started = switch (item) {
-      TeamCall(kind: TeamCallKind.started, refusal: null, :final toChat?) =>
-        toChat,
+    // A member's start opens its chat in place, once the server tells which,
+    // and a settled decision's line opens the decision, as its card's Open
+    // decision did.
+    final VoidCallback? open = switch (item) {
+      TeamCall(kind: TeamCallKind.started, refusal: null, :final toChat?)
+          when words == null =>
+        () => ref.read(openChatIdProvider.notifier).open(toChat),
+      SettledCard(:final card) => () => openDecisionFromChat(
+        context,
+        ref,
+        card.decision,
+      ),
       _ => null,
     };
-    if (started != null && words == null) {
+    if (open != null) {
       final opens = !widget.resting && !widget.passing;
       return TouchTarget(
         active: opens,
@@ -387,9 +396,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
           cursor: opens ? SystemMouseCursors.click : MouseCursor.defer,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: opens
-                ? () => ref.read(openChatIdProvider.notifier).open(started)
-                : null,
+            onTap: opens ? open : null,
             child: line,
           ),
         ),
@@ -602,7 +609,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     ApprovalLine(:final end) => end.label,
     Stopped() => 'Stopped',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
-    DecisionCard() || DecisionLine() => '',
+    // Each draws its own line.
+    DecisionCard() || DecisionLine() || SettledCard() => '',
     // A change to the chat's state names its block as the page does,
     // Updated S24, and the headline, which is never dropped, as the
     // headline (quiet.md).

@@ -213,16 +213,19 @@ abstract final class DecisionsPage {
     entry: p8Answer,
   );
 
+  /// The coordinator's word to the prototyper in Design pages, before P8.
+  static final toPrototyper = TeamCall(
+    id: 'to-prototyper',
+    at: DateTime(2026, 11, 6, 14, 22),
+    kind: TeamCallKind.sent,
+    text: 'Both options, both presets, both screens, light and dark.',
+    toName: 'prototyper',
+  );
+
   /// Design pages' thread as the page's card state draws it: the
   /// coordinator's word to the prototyper, its message, and P8's card.
   static final designPagesCardThread = <ThreadItem>[
-    TeamCall(
-      id: 'to-prototyper',
-      at: DateTime(2026, 11, 6, 14, 22),
-      kind: TeamCallKind.sent,
-      text: 'Both options, both presets, both screens, light and dark.',
-      toName: 'prototyper',
-    ),
+    toPrototyper,
     AgentMessage(
       id: 'two-places',
       at: DateTime(2026, 11, 6, 14, 31),
@@ -237,6 +240,16 @@ abstract final class DecisionsPage {
   /// state's, and the lines for your note and the patch.
   static final designPagesThread = <ThreadItem>[
     ...designPagesCardThread,
+    p8NoteLine,
+    p8PatchLine,
+  ];
+
+  /// Design pages' thread with P8's card between two runs: the
+  /// coordinator's word to the prototyper above it, with no message after
+  /// it, and the lines for your note and the patch below it.
+  static final designPagesRunsThread = <ThreadItem>[
+    toPrototyper,
+    p8Card,
     p8NoteLine,
     p8PatchLine,
   ];

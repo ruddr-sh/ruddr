@@ -824,6 +824,36 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Given P8 settled on A at 14:44, after your answer, '
+    'when you click History, '
+    "then the settle's label and your answer's each keep one line, as v1's does.",
+    (tester) async {
+      await showDecision(
+        tester,
+        DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            p8AtV2.copyWith(state: DecisionState.settled),
+          ),
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Settled},
+          versions: {(DecisionsPage.p8.id, 1): DecisionsPage.p8View},
+        ),
+        DecisionsPage.p8.id,
+      );
+
+      await clickHistory(tester);
+
+      final oneLine = tester.getSize(inHistory(find.text('v1'))).height;
+      expect(
+        [
+          tester.getSize(inHistory(find.text('settle'))).height,
+          tester.getSize(inHistory(find.text('answer'))).height,
+        ],
+        [oneLine, oneLine],
+      );
+    },
+  );
+
   testWidgets('Given P8 at v1 in the side panel, '
       'when you click History, '
       'then its one line is v1, opened at 14:31.', (tester) async {

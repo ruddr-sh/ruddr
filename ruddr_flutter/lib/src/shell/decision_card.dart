@@ -25,17 +25,26 @@ import 'info_run.dart';
 import 'phone_decision.dart';
 import 'time.dart';
 
+/// Opens decision [id] from its chat, as its card's Open decision does: on
+/// its own screen over the chat on the phone (decisions-app.md, A39's
+/// answers), and in the side panel on the desktop.
+void openDecisionFromChat(BuildContext context, WidgetRef ref, DecisionId id) =>
+    FormFactor.of(context) == FormFactor.phone
+    ? ref.read(phoneDecisionProvider.notifier).open(id)
+    : ref.read(sidePanelProvider.notifier).open(id);
+
 /// A decision's card in the chat whose agent opened it (app.css's `.card`;
 /// the decisions page's From the card, Embeds, Not blocking and Settled;
 /// quiet.md's check): its kind, its topic and code, and when it opened or
 /// what its agent goes on with meanwhile; its question; a check's context;
 /// its options, each with how many captures it has; and Open decision, or,
 /// for a check, Done and Note. It is kept current from the decision, as its
-/// patches and its settle come: settled, its foot says on what, beside Open
-/// decision, and any height it gains or loses glides (motion.md, *Cards*).
-/// Try it waits for a project's harness. On the phone, Open decision opens
-/// the decision on its own screen over the chat (decisions-app.md, A39's
-/// answers). Until the window has read the decision, it draws nothing.
+/// patches and its settle come, and any height it gains or loses glides
+/// (motion.md, *Cards*): settled, its foot says on what as it folds away into
+/// its line ([SettledCardLine]). Try it waits for a project's harness. On the
+/// phone, Open decision opens the decision on its own screen over the chat
+/// ([openDecisionFromChat]). Until the window has read the decision, it draws
+/// nothing.
 class DecisionCardView extends ConsumerWidget {
   const DecisionCardView({super.key, required this.card, required this.now});
 
@@ -55,7 +64,6 @@ class DecisionCardView extends ConsumerWidget {
     if (decision == null || view == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
     final motion = Motion.of(context);
-    final phone = FormFactor.of(context) == FormFactor.phone;
     final check = decision.kind == DecisionKind.check;
     final settled =
         decision.state == DecisionState.settled ||
@@ -67,9 +75,7 @@ class DecisionCardView extends ConsumerWidget {
       color: palette.ink3,
     );
 
-    void open() => phone
-        ? ref.read(phoneDecisionProvider.notifier).open(id)
-        : ref.read(sidePanelProvider.notifier).open(id);
+    void open() => openDecisionFromChat(context, ref, id);
     void note() {
       open();
       ref.read(decisionFieldProvider(id).notifier).askForKeys();
@@ -333,6 +339,57 @@ class _CardOption extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A settled decision's line in its chat, where its card stood (decisions.md,
+/// *The agent settles, on your answer*; the decisions page's settled state,
+/// 4): Settled and its code, then the option chosen, as `A · Docked, with
+/// Expand`, several by their numbers, or none; Built once a commit of it is
+/// on main; and a check's Done, with its question. It is a line of its run,
+/// which opens the decision as the card's Open decision did ([InfoLine]).
+class SettledCardLine extends ConsumerWidget {
+  const SettledCardLine({super.key, required this.line, this.resting = false});
+
+  final SettledCard line;
+
+  /// Whether it stands for its whole run, which it opens: a chevron takes
+  /// its icon's place.
+  final bool resting;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = line.card.decision;
+    final decision = ref.watch(
+      decisionsProvider.select(
+        (decisions) =>
+            decisions.value?.where((each) => each.id == id).firstOrNull,
+      ),
+    );
+    if (decision == null) return const SizedBox.shrink();
+    final glyph = resting ? Glyphs.chevronRight : Glyphs.decide;
+    if (decision.kind == DecisionKind.check) {
+      final question = decision.question;
+      return InfoLineRow(
+        glyph: glyph,
+        what: 'Done',
+        detail: question.isEmpty ? null : InfoDetail.plain(question),
+      );
+    }
+    return InfoLineRow(
+      glyph: glyph,
+      what:
+          '${decision.state == DecisionState.built ? 'Built' : 'Settled'} '
+          '${decision.codeLabel}',
+      detail: switch (decision.chosen) {
+        null => null,
+        [] => InfoDetail.plain('none'),
+        [final option] => InfoDetail.plain('${option.id} · ${option.title}'),
+        final options => InfoDetail.plain(
+          [for (final option in options) option.id].join(', '),
+        ),
+      },
     );
   }
 }
