@@ -1,0 +1,673 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/page.dart';
+import '../model/page_changes.dart';
+import 'page_script.dart';
+
+// The web side of a page in the app (decisions.md, *A page in the app*;
+// pages.md, *K4's results*): the app serves each version over 127.0.0.1
+// from the server's copy, shows it in WebView2 with its script in the
+// page's world, and renders versions off the window to compare them. Behind
+// one seam, so that the window's tests run on a stand-in.
+
+/// What a page tells the app, through its script.
+@immutable
+sealed class PageEvent {
+  const PageEvent();
+}
+
+/// The page loaded and its script is ready, at [address], its state named
+/// [name] by its tab, when it has one.
+final class PageReady extends PageEvent {
+  const PageReady({required this.address, this.name});
+
+  final String address;
+  final String? name;
+}
+
+/// You clicked an element to note it, with note mode on or Alt held: its
+/// path, tag and text, where it is in the page's window, which is
+/// [viewport] big, the page's address and state's name then, and the
+/// question whose element holds it, if one does.
+final class PageNoteClick extends PageEvent {
+  const PageNoteClick({
+    required this.path,
+    required this.tag,
+    required this.text,
+    required this.rect,
+    required this.viewport,
+    required this.address,
+    this.name,
+    this.question,
+  });
+
+  final String path;
+  final String tag;
+  final String text;
+  final Rect rect;
+  final Size viewport;
+  final String address;
+  final String? name;
+
+  /// The id of the question the note goes to, its element holding the one
+  /// clicked (pages.md, *S52's rule review*).
+  final String? question;
+}
+
+/// The page went to [address], as its own links and tabs take it.
+final class PageAt extends PageEvent {
+  const PageAt({required this.address, this.name});
+
+  final String address;
+  final String? name;
+}
+
+/// Where the element the app floats something over is now, in the page's
+/// window, which is [viewport] big; null while it doesn't show.
+final class PageRect extends PageEvent {
+  const PageRect({required this.rect, required this.viewport});
+
+  final Rect? rect;
+  final Size viewport;
+}
+
+/// What the layer finds changed as the page did, as a state its script
+/// builds anew, or an element it took away: each note's place and each
+/// question's, as the layer finds them now.
+final class PageFound extends PageEvent {
+  const PageFound(this.found);
+
+  final LayerFound found;
+}
+
+/// You clicked a note's dot or a question's marker on the page.
+final class PagePick extends PageEvent {
+  const PagePick({required this.question, required this.id});
+
+  /// Whether it is a question's marker, rather than a note's dot.
+  final bool question;
+
+  /// The note's number, as `n3`, or the question's decision's id.
+  final String id;
+}
+
+/// A note as the layer pins it: its dot on its element, found again by its
+/// text first, then its path.
+@immutable
+class LayerNote {
+  const LayerNote({
+    required this.id,
+    required this.path,
+    required this.text,
+    required this.open,
+    this.title = '',
+  });
+
+  final String id;
+  final String path;
+  final String text;
+  final bool open;
+
+  /// What the dot says as you hover it.
+  final String title;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'path': path,
+    'text': text,
+    'open': open,
+    'title': title,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is LayerNote &&
+      other.id == id &&
+      other.path == path &&
+      other.text == text &&
+      other.open == open &&
+      other.title == title;
+
+  @override
+  int get hashCode => Object.hash(id, path, text, open, title);
+}
+
+/// A question as the layer marks it: its code on the element it decides.
+@immutable
+class LayerQuestion {
+  const LayerQuestion({required this.id, required this.code, this.on});
+
+  /// Its decision's id.
+  final String id;
+
+  /// Its code as its marker says it, as `P9`.
+  final String code;
+
+  /// The element it decides, by its selector.
+  final String? on;
+
+  Map<String, Object?> toJson() => {'id': id, 'code': code, 'on': on};
+
+  @override
+  bool operator ==(Object other) =>
+      other is LayerQuestion &&
+      other.id == id &&
+      other.code == code &&
+      other.on == on;
+
+  @override
+  int get hashCode => Object.hash(id, code, on);
+}
+
+/// The app's layer on a page as it puts it: each note's dot, each
+/// question's marker, the outlines of what changed since you last looked,
+/// by their paths as rendered, and the ring on the element of what you
+/// have open, by its path and text.
+@immutable
+class PageLayer {
+  const PageLayer({
+    this.notes = const [],
+    this.questions = const [],
+    this.changes = const [],
+    this.ring,
+  });
+
+  final List<LayerNote> notes;
+  final List<LayerQuestion> questions;
+  final List<String> changes;
+  final ({String path, String text})? ring;
+
+  Map<String, Object?> toJson() => {
+    'notes': [for (final note in notes) note.toJson()],
+    'questions': [for (final question in questions) question.toJson()],
+    'changes': changes,
+    'ring': switch (ring) {
+      (:final path, :final text) => {'path': path, 'text': text},
+      null => null,
+    },
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageLayer &&
+      listEquals(other.notes, notes) &&
+      listEquals(other.questions, questions) &&
+      listEquals(other.changes, changes) &&
+      other.ring == ring;
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(notes),
+    Object.hashAll(questions),
+    Object.hashAll(changes),
+    ring,
+  );
+}
+
+/// What the layer found on the page: each note's place in it by its number,
+/// null for one whose element is gone; each question's, null for one whose
+/// element the page hasn't; and how many changes it outlined.
+@immutable
+class LayerFound {
+  const LayerFound({
+    this.notes = const {},
+    this.questions = const {},
+    this.changes = 0,
+  });
+
+  /// [json], as the script's `layer` gives it.
+  factory LayerFound.fromJson(Map<String, dynamic> json) {
+    int? place(Object? value) => switch (value) {
+      {'order': final num order} => order.toInt(),
+      _ => null,
+    };
+    return LayerFound(
+      notes: {
+        for (final MapEntry(:key, :value)
+            in ((json['notes'] as Map?) ?? const {}).entries)
+          key as String: place(value),
+      },
+      questions: {
+        for (final MapEntry(:key, :value)
+            in ((json['questions'] as Map?) ?? const {}).entries)
+          key as String: place(value),
+      },
+      changes: (json['changes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final Map<String, int?> notes;
+  final Map<String, int?> questions;
+  final int changes;
+}
+
+/// What shows a page's version and the app's layer on it, in the panel.
+abstract class PageSurface {
+  /// The surface itself.
+  Widget build(BuildContext context);
+
+  /// What the page tells, as it comes.
+  Stream<PageEvent> get events;
+
+  /// Loads [url], and completes once the page's script is ready.
+  Future<void> load(Uri url);
+
+  /// Turns note mode on or off: on, a click pins a note.
+  Future<void> noting(bool on);
+
+  /// Tells the page Alt is held in the window, or let go: held, a click
+  /// pins a note, as it does with note mode on.
+  Future<void> alt(bool held);
+
+  /// The layer's colours, by their names in the script: the app's own.
+  Future<void> theme(Map<String, String> colors);
+
+  /// Puts [layer] on the page, in place of the one before.
+  Future<LayerFound> layer(PageLayer layer);
+
+  /// Takes the page to [address], as its own links do, then the element at
+  /// [path] with [text] to the window's middle. Whether it found it.
+  Future<bool> go(String? address, {String? path, String? text});
+
+  /// Brings the first change outlined to the window's middle.
+  Future<void> firstChange();
+
+  /// Follows the element at [path] with [text], telling where it is as it
+  /// moves ([PageRect]); none stops.
+  Future<void> anchor(String? path, {String? text});
+
+  /// The names of the states at [addresses], by the page's tabs for them.
+  Future<Map<String, String?>> names(List<String> addresses);
+
+  /// How far down the page is scrolled.
+  Future<double> scrollY();
+
+  /// Scrolls the page to [y].
+  Future<void> scrollTo(double y);
+
+  void dispose();
+}
+
+/// The web side of pages: where each version is served, a surface to show
+/// one, and a version rendered off the window.
+abstract class PageWeb {
+  /// Where [version] of page [page] is served, its file [file] at
+  /// [address].
+  Future<Uri> urlOf(PageId page, int version, String file, {String address});
+
+  /// A new surface, which the panel shows while it holds a page.
+  PageSurface surface();
+
+  /// The page at [url] as rendered, its own script run, off the window.
+  Future<List<RenderedElement>> render(Uri url);
+
+  void dispose();
+}
+
+/// The web side of pages the window uses: WebView2 on Windows, and each
+/// version served from the server's copy.
+final pageWebProvider = Provider<PageWeb>((ref) {
+  final web = WebPageWeb(ref.watch(backendProvider));
+  ref.onDispose(web.dispose);
+  return web;
+});
+
+/// Pages on WebView2 through flutter_inappwebview (SPEC D9): served over
+/// 127.0.0.1 at a free port, started with the first page, from the
+/// server's copy of each version, with WebView2's data in the app's own
+/// folder.
+class WebPageWeb implements PageWeb {
+  WebPageWeb(this.backend);
+
+  final Backend backend;
+
+  Future<HttpServer>? _server;
+  Future<WebViewEnvironment?>? _environment;
+
+  /// One render at a time, as each takes its own renderer.
+  Future<void> _rendering = Future.value();
+
+  @override
+  Future<Uri> urlOf(
+    PageId page,
+    int version,
+    String file, {
+    String address = '',
+  }) async {
+    final server = await (_server ??= _serve());
+    final path = [
+      for (final part in file.split('/'))
+        if (part.isNotEmpty) Uri.encodeComponent(part),
+    ].join('/');
+    return Uri.parse(
+      'http://127.0.0.1:${server.port}/p${page.value}/v$version/$path'
+      '$address',
+    );
+  }
+
+  Future<HttpServer> _serve() async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) => unawaited(_answer(request)));
+    return server;
+  }
+
+  /// Answers [request] for `/p<page>/v<version>/<path>` with the file the
+  /// server keeps, or 404.
+  Future<void> _answer(HttpRequest request) async {
+    final response = request.response;
+    try {
+      final segments = request.uri.pathSegments;
+      final page = segments.isNotEmpty && segments[0].startsWith('p')
+          ? int.tryParse(segments[0].substring(1))
+          : null;
+      final version = segments.length > 1 && segments[1].startsWith('v')
+          ? int.tryParse(segments[1].substring(1))
+          : null;
+      final path = segments.length > 2 ? segments.skip(2).join('/') : '';
+      if (request.method != 'GET' ||
+          page == null ||
+          version == null ||
+          path.isEmpty ||
+          segments.contains('..')) {
+        response.statusCode = HttpStatus.notFound;
+        return;
+      }
+      final bytes = await backend.agentPageFile(PageId(page), version, path);
+      response.headers.contentType = contentTypeOf(path);
+      response.add(bytes);
+    } on Refused {
+      response.statusCode = HttpStatus.notFound;
+    } catch (_) {
+      response.statusCode = HttpStatus.badGateway;
+    } finally {
+      await response.close();
+    }
+  }
+
+  /// WebView2's environment, its data in the app's own folder; none away
+  /// from Windows.
+  Future<WebViewEnvironment?> environment() =>
+      _environment ??= Platform.isWindows
+      ? WebViewEnvironment.create(
+          settings: WebViewEnvironmentSettings(
+            userDataFolder: [
+              Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path,
+              'ruddr',
+              'webview2',
+            ].join(r'\'),
+          ),
+        )
+      : Future.value();
+
+  @override
+  PageSurface surface() => _WebSurface(environment());
+
+  @override
+  Future<List<RenderedElement>> render(Uri url) {
+    final rendered = _rendering.then((_) => _render(url));
+    _rendering = rendered.then<void>((_) {}, onError: (_) {});
+    return rendered;
+  }
+
+  Future<List<RenderedElement>> _render(Uri url) async {
+    final ready = Completer<void>();
+    final headless = HeadlessInAppWebView(
+      webViewEnvironment: await environment(),
+      initialSize: const Size(1280, 800),
+      initialUrlRequest: URLRequest(url: WebUri.uri(url)),
+      initialUserScripts: UnmodifiableListView([
+        UserScript(
+          source: pageScript,
+          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        ),
+      ]),
+      onWebViewCreated: (controller) => controller.addJavaScriptHandler(
+        handlerName: 'ruddrReady',
+        callback: (_) {
+          if (!ready.isCompleted) ready.complete();
+        },
+      ),
+    );
+    try {
+      await headless.run();
+      await ready.future.timeout(const Duration(seconds: 30));
+      final json = await headless.webViewController!.evaluateJavascript(
+        source: 'JSON.stringify(__ruddr.rendered())',
+      );
+      return [
+        for (final element in jsonDecode(json as String) as List)
+          RenderedElement.fromJson(element as List<dynamic>),
+      ];
+    } finally {
+      await headless.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_server?.then((server) => server.close(force: true)));
+  }
+}
+
+/// The content type of a page's file at [path], by its extension.
+ContentType contentTypeOf(String path) {
+  final dot = path.lastIndexOf('.');
+  final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
+  return switch (extension) {
+    'html' || 'htm' => ContentType.html,
+    'css' => ContentType('text', 'css', charset: 'utf-8'),
+    'js' || 'mjs' => ContentType('text', 'javascript', charset: 'utf-8'),
+    'json' => ContentType.json,
+    'svg' => ContentType('image', 'svg+xml'),
+    'png' => ContentType('image', 'png'),
+    'jpg' || 'jpeg' => ContentType('image', 'jpeg'),
+    'gif' => ContentType('image', 'gif'),
+    'webp' => ContentType('image', 'webp'),
+    'ico' => ContentType('image', 'x-icon'),
+    'woff' => ContentType('font', 'woff'),
+    'woff2' => ContentType('font', 'woff2'),
+    'ttf' => ContentType('font', 'ttf'),
+    'otf' => ContentType('font', 'otf'),
+    'txt' || 'md' => ContentType.text,
+    _ => ContentType.binary,
+  };
+}
+
+/// A page on WebView2, its script in the page's world.
+class _WebSurface implements PageSurface {
+  _WebSurface(this._environment);
+
+  final Future<WebViewEnvironment?> _environment;
+  final _events = StreamController<PageEvent>.broadcast();
+  final _controller = Completer<InAppWebViewController>();
+  Completer<void>? _ready;
+
+  @override
+  Stream<PageEvent> get events => _events.stream;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<WebViewEnvironment?>(
+    future: _environment,
+    builder: (context, environment) {
+      if (environment.connectionState != ConnectionState.done) {
+        return const SizedBox.expand();
+      }
+      return InAppWebView(
+        webViewEnvironment: environment.data,
+        initialUserScripts: UnmodifiableListView([
+          UserScript(
+            source: pageScript,
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+          ),
+        ]),
+        initialSettings: InAppWebViewSettings(isInspectable: kDebugMode),
+        onWebViewCreated: (controller) {
+          _listen(controller);
+          if (!_controller.isCompleted) _controller.complete(controller);
+        },
+      );
+    },
+  );
+
+  void _listen(InAppWebViewController controller) {
+    Map<String, dynamic> first(List<dynamic> args) =>
+        args.isNotEmpty && args.first is Map
+        ? Map<String, dynamic>.from(args.first as Map)
+        : const {};
+    void on(String name, PageEvent? Function(Map<String, dynamic>) event) =>
+        controller.addJavaScriptHandler(
+          handlerName: name,
+          callback: (args) {
+            final told = event(first(args));
+            if (told != null && !_events.isClosed) _events.add(told);
+            return null;
+          },
+        );
+    on('ruddrReady', (json) {
+      final ready = _ready;
+      if (ready != null && !ready.isCompleted) ready.complete();
+      return PageReady(
+        address: json['address'] as String? ?? '',
+        name: json['name'] as String?,
+      );
+    });
+    on(
+      'ruddrNote',
+      (json) => PageNoteClick(
+        path: json['path'] as String? ?? '',
+        tag: json['tag'] as String? ?? '',
+        text: json['text'] as String? ?? '',
+        rect: _rectOf(json['rect']) ?? Rect.zero,
+        viewport: _sizeOf(json['viewport']),
+        address: json['address'] as String? ?? '',
+        name: json['name'] as String?,
+        question: switch (json['question']) {
+          null => null,
+          final id => '$id',
+        },
+      ),
+    );
+    on(
+      'ruddrAddress',
+      (json) => PageAt(
+        address: json['address'] as String? ?? '',
+        name: json['name'] as String?,
+      ),
+    );
+    on(
+      'ruddrRect',
+      (json) => PageRect(
+        rect: _rectOf(json['rect']),
+        viewport: _sizeOf(json['viewport']),
+      ),
+    );
+    on('ruddrFound', (json) => PageFound(LayerFound.fromJson(json)));
+    on(
+      'ruddrPick',
+      (json) =>
+          PagePick(question: json['kind'] == 'question', id: '${json['id']}'),
+    );
+  }
+
+  static Rect? _rectOf(Object? json) => switch (json) {
+    [final num x, final num y, final num w, final num h] => Rect.fromLTWH(
+      x.toDouble(),
+      y.toDouble(),
+      w.toDouble(),
+      h.toDouble(),
+    ),
+    _ => null,
+  };
+
+  static Size _sizeOf(Object? json) => switch (json) {
+    [final num w, final num h] => Size(w.toDouble(), h.toDouble()),
+    _ => Size.zero,
+  };
+
+  /// Calls `__ruddr.<body>` with [arguments], once the page has its script.
+  Future<Object?> _call(
+    String body, [
+    Map<String, Object?> arguments = const {},
+  ]) async {
+    final controller = await _controller.future;
+    final result = await controller.callAsyncJavaScript(
+      functionBody: 'return window.__ruddr ? await __ruddr.$body : null;',
+      arguments: arguments,
+    );
+    if (result?.error case final error?) throw StateError('page: $error');
+    return result?.value;
+  }
+
+  @override
+  Future<void> load(Uri url) async {
+    final controller = await _controller.future;
+    final ready = _ready = Completer<void>();
+    await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
+    await ready.future.timeout(const Duration(seconds: 30));
+  }
+
+  @override
+  Future<void> noting(bool on) => _call('noting(on)', {'on': on});
+
+  @override
+  Future<void> alt(bool held) => _call('alt(held)', {'held': held});
+
+  @override
+  Future<void> theme(Map<String, String> colors) =>
+      _call('theme(colors)', {'colors': colors});
+
+  @override
+  Future<LayerFound> layer(PageLayer layer) async {
+    final found = await _call('layer(spec)', {'spec': layer.toJson()});
+    return found is Map
+        ? LayerFound.fromJson(Map<String, dynamic>.from(found))
+        : const LayerFound();
+  }
+
+  @override
+  Future<bool> go(String? address, {String? path, String? text}) async {
+    final went = await _call('go(address, path, text)', {
+      'address': address,
+      'path': path,
+      'text': text,
+    });
+    return went is Map && went['found'] == true;
+  }
+
+  @override
+  Future<void> firstChange() => _call('firstChange()');
+
+  @override
+  Future<void> anchor(String? path, {String? text}) =>
+      _call('anchor(path, text)', {'path': path, 'text': text});
+
+  @override
+  Future<Map<String, String?>> names(List<String> addresses) async {
+    final names = await _call('names(addresses)', {'addresses': addresses});
+    return names is Map
+        ? {
+            for (final MapEntry(:key, :value) in names.entries)
+              key as String: value as String?,
+          }
+        : const {};
+  }
+
+  @override
+  Future<double> scrollY() async =>
+      ((await _call('scrollY()')) as num?)?.toDouble() ?? 0;
+
+  @override
+  Future<void> scrollTo(double y) => _call('scrollTo(y)', {'y': y});
+
+  @override
+  void dispose() => unawaited(_events.close());
+}

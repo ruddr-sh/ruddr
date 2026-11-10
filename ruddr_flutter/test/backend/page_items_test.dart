@@ -1,38 +1,169 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
-import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
-import '../support/fake_api.dart';
-import '../support/fixtures.dart';
 import '../support/wire_fixtures.dart';
 
-/// A page's card and lines (S52) come in a chat's pages before the app
-/// draws them (A43): the page loads, with nothing for them yet.
+/// A page's card and lines (S52; decisions.md, A page in the app) in a
+/// chat's items, and a page's question among the decisions.
 void main() {
-  test(
-    "Given Search's newest page on the server, holding a page's card and a page's line, "
-    'when the app reads it, '
-    "then it has the page's other items, and nothing yet for the page's card and line.",
-    () async {
-      final api = FakeApi()
-        ..pages[(2, null)] = wire.ChatPage(
-          items: [
-            itemOfKind(wire.ChatItemKind.assistantText, text: 'Opened.'),
-            itemOfKind(wire.ChatItemKind.pageCard),
-            itemOfKind(wire.ChatItemKind.pageLine),
-          ],
-          before: 'c-1',
+  group("Given Design pages' thread from the server,", () {
+    test("when it holds the decisions page's card, "
+        "then the card is the page's, at its time.", () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.pageCard,
+        ).copyWith(id: 'page:1', pageId: 1),
+      );
+
+      expect(item, isA<PageCard>());
+      item as PageCard;
+      expect(
+        (item.id, item.page, item.at),
+        ('page:1', const PageId(1), DateTime.utc(2026, 11, 6, 14, 29)),
+      );
+    });
+
+    test('when it holds a page card with no page, '
+        'then it draws nothing for it.', () {
+      final item = itemOf(itemOfKind(wire.ChatItemKind.pageCard));
+
+      expect(item, isNull);
+    });
+
+    test("when it holds the line for your note on the decisions page's rule, "
+        "then the line is the page's, with your note on itself.", () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.pageLine).copyWith(
+          id: 'page:1:n1',
+          pageId: 1,
+          pageEntry: wire.PageEntry(
+            id: 'n1',
+            kind: wire.PageEntryKind.note,
+            at: DateTime.utc(2026, 11, 6, 14, 2),
+            version: 1,
+            path: '#rules > li:nth-child(3)',
+            element: 'Try it opens that option in the App tab.',
+            address: '#d-card',
+            text: 'Could Try it open an overlay instead?',
+          ),
+        ),
+      );
+
+      expect(item, isA<PageLine>());
+      item as PageLine;
+      expect(
+        (item.page, item.entry.kind, item.entry.note, item.entry.words),
+        (
+          const PageId(1),
+          PageEntryKind.note,
+          'n1',
+          'Could Try it open an overlay instead?',
+        ),
+      );
+    });
+
+    test('when it holds the line for your words in n1, '
+        "then the line is the page's, for your words in n1.", () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.pageLine).copyWith(
+          id: 'page:1:n2',
+          pageId: 1,
+          pageEntry: wire.PageEntry(
+            id: 'n2',
+            kind: wire.PageEntryKind.write,
+            at: DateTime.utc(2026, 11, 6, 14, 31),
+            note: 'n1',
+            text: 'And on the phone?',
+          ),
+        ),
+      );
+
+      expect(item, isA<PageLine>());
+      item as PageLine;
+      expect(
+        (item.entry.kind, item.entry.note, item.entry.words),
+        (PageEntryKind.write, 'n1', 'And on the phone?'),
+      );
+    });
+
+    test("when it holds the line for the decisions page's v2, "
+        "then the line is the page's, for v2.", () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.pageLine).copyWith(
+          id: 'page:1:v2',
+          pageId: 1,
+          pageEntry: wire.PageEntry(
+            kind: wire.PageEntryKind.version,
+            at: DateTime.utc(2026, 11, 6, 14, 20),
+            version: 2,
+            answers: ['n1'],
+          ),
+        ),
+      );
+
+      expect(item, isA<PageLine>());
+      item as PageLine;
+      expect((item.entry.kind, item.entry.version), (PageEntryKind.version, 2));
+    });
+
+    test(
+      "when it holds a line for the agent's reply, which the chat's own words say, "
+      'then it draws nothing for it.',
+      () {
+        final item = itemOf(
+          itemOfKind(wire.ChatItemKind.pageLine).copyWith(
+            id: 'page:1:n2',
+            pageId: 1,
+            pageEntry: wire.PageEntry(
+              id: 'n2',
+              kind: wire.PageEntryKind.reply,
+              at: DateTime.utc(2026, 11, 6, 14, 10),
+              note: 'n1',
+              text: 'An overlay, then, in v2.',
+            ),
+          ),
         );
 
-      final page = await ServerBackend(
-        api,
-        wait: (_) => Duration.zero,
-      ).page(ChatState.search.id);
+        expect(item, isNull);
+      },
+    );
+  });
 
-      expect(page.items.map((item) => (item as AgentMessage).text), [
-        'Opened.',
-      ]);
+  test(
+    "Given P9's row, a question of the decisions page at the card's state, on the card, started by your note n1, "
+    'when the app maps it, '
+    'then the decision is on the page, with its state, its element and its note.',
+    () {
+      final decision = decisionOf(
+        wire.Decision(
+          id: 9,
+          projectId: 3,
+          topic: 'decisions-page',
+          code: 'p9',
+          chatId: 3,
+          state: wire.DecisionState.waiting,
+          kind: wire.DecisionKind.one,
+          latestVersion: 1,
+          folder: 'decisions/3/decisions-page/p9',
+          openedAt: DateTime.utc(2026, 11, 6, 14, 20),
+          pageAt: '#d-card',
+          pageOn: '#dvCard',
+          fromNote: 'n1',
+        ),
+      );
+
+      expect(
+        (
+          decision?.onPage,
+          decision?.pageAt,
+          decision?.pageOn,
+          decision?.fromNote,
+        ),
+        (true, '#d-card', '#dvCard', 'n1'),
+      );
     },
   );
 }

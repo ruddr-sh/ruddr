@@ -1,12 +1,13 @@
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
 /// agent's, a run of information lines, a compaction or pause line, an
-/// Allow? or a stop, a decision's card, or what the agent does now, and
-/// whether it thinks.
+/// Allow? or a stop, a decision's card, a page's, or what the agent does
+/// now, and whether it thinks.
 String shapeOf(ThreadEntry entry) => switch (entry) {
   Bubble(yours: true, :final blocks) => 'yours: ${idsOf(blocks)}',
   Bubble(:final blocks) => 'agent: ${idsOf(blocks)}',
@@ -15,6 +16,7 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   PauseLine(:final item) => 'pause: ${item.id}',
   Attention(:final item) => 'attention: ${item.id}',
   DecisionCardPiece(:final item) => 'card: ${item.id}',
+  PageCardPiece(:final item) => 'page card: ${item.id}',
   NowLine(thinking: true) => 'now: thinking',
   NowLine() => 'now',
 };
@@ -1195,7 +1197,98 @@ void main() {
       expect(entries.map(shapeOf), isEmpty);
     },
   );
+
+  test(
+    'Given a member\'s mail that starts a turn, the agent\'s words, the line for your note on its page and the agent\'s words after it, '
+    'when the thread is drawn from the chat\'s start, '
+    'then your note\'s line and the words after it are lines of the mail\'s run, as your note starts a turn you didn\'t start.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 2);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'The rules are drawn.',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'a', at: at, text: 'The page is open.'),
+        pageNoteLineOn(at),
+        AgentMessage(id: 'b', at: at, text: 'An overlay keeps the App tab.'),
+      ];
+
+      final entries = entriesOf(items, fromStart: true);
+
+      expect(entries.map(shapeOf), ['run: mail a page:1:n1:0 b']);
+    },
+  );
+
+  test('Given the agent\'s words and its page\'s card after them, '
+      'when the thread is drawn, '
+      'then the card is drawn on its own, after the words\' bubble.', () {
+    final at = DateTime(2026, 11, 6, 13, 58);
+
+    final items = [
+      AgentMessage(id: 'a', at: at, text: 'The page is open.'),
+      PageCard(id: 'page-card:1', at: at, page: const PageId(1)),
+    ];
+
+    final entries = entriesOf(items);
+
+    expect(entries.map(shapeOf), ['agent: a', 'page card: page-card:1']);
+  });
+
+  test(
+    'Given a page that begins inside a turn, with a call, the line for the page\'s v2 and the agent\'s words, '
+    'when the thread is drawn waiting for a turn\'s start, '
+    'then nothing is drawn yet, as a version\'s line starts no turn.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 20);
+
+      final items = [
+        ToolCall(
+          id: 'publish',
+          at: at,
+          name: 'Bash',
+          summary: 'ruddr page publish',
+        ),
+        PageLine(
+          id: 'page:1:v2:3',
+          at: at,
+          page: const PageId(1),
+          entry: PageEntry(
+            kind: PageEntryKind.version,
+            at: at,
+            version: 2,
+            answers: const ['n1'],
+          ),
+        ),
+        AgentMessage(id: 'b', at: at, text: 'v2 answers your note.'),
+      ];
+
+      final entries = entriesOf(items, waitsForStart: true);
+
+      expect(entries.map(shapeOf), isEmpty);
+    },
+  );
 }
+
+/// The line for your note n1 on page 1's Try it rule, at [at].
+PageLine pageNoteLineOn(DateTime at) => PageLine(
+  id: 'page:1:n1:0',
+  at: at,
+  page: const PageId(1),
+  entry: PageEntry(
+    kind: PageEntryKind.note,
+    at: at,
+    note: 'n1',
+    words: 'Too hard for real projects?',
+    version: 1,
+    path: '#rules > li:nth-child(3)',
+    text: 'Try it opens that option in the App tab.',
+    address: '#d-card',
+  ),
+);
 
 /// The line for your note on P8's A, n1, at [at].
 DecisionLine noteLineOn(DateTime at) => DecisionLine(

@@ -40,8 +40,10 @@ import 'time.dart';
 /// id. With a [version], it is that older version, which Show opens from the
 /// history, read-only (the history state, How it behaves 3): its words as
 /// they were, nothing to pick, no captures, thread or field, and Back to the
-/// history in its header. The panel gives it what it shows of the decision
-/// whole, so that it stays as it was as the panel slides out.
+/// history in its header. [onPage], it is a page's question in the column
+/// beside the drawing, with Back to the page's list. The panel gives it what
+/// it shows of the decision whole, so that it stays as it was as the panel
+/// slides out.
 class DecisionPane extends HookConsumerWidget {
   const DecisionPane({
     super.key,
@@ -50,6 +52,8 @@ class DecisionPane extends HookConsumerWidget {
     this.version,
     this.threadOpen = false,
     this.seenAtOpen,
+    this.onPage = false,
+    this.threadFrom,
   });
 
   final DecisionId id;
@@ -66,6 +70,15 @@ class DecisionPane extends HookConsumerWidget {
   /// panel keeps it: what a patch after it changed stays marked. Null while
   /// the window didn't know.
   final int? seenAtOpen;
+
+  /// Whether it is a page's question beside the drawing (the decisions
+  /// page's next version state): Back to the page's questions and notes in
+  /// its header, which has nothing after its pill.
+  final bool onPage;
+
+  /// The line its thread starts with, as a page's question has the note it
+  /// came from.
+  final Widget? threadFrom;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -170,6 +183,7 @@ class DecisionPane extends HookConsumerWidget {
       view: view,
       write: decision.open,
       ruled: !expanded,
+      from: threadFrom,
     );
     return ColoredBox(
       color: palette.page,
@@ -188,8 +202,16 @@ class DecisionPane extends HookConsumerWidget {
             DecisionHeader(
               decision: decision,
               expanded: expanded,
+              back: onPage
+                  ? BackButtonGhost(
+                      label: "The page's questions and notes",
+                      onPressed: () => ref
+                          .read(sidePanelProvider.notifier)
+                          .showOnPage(const PageList()),
+                    )
+                  : null,
               actions: [
-                if (expanded)
+                if (expanded && !onPage)
                   Button(
                     label: 'Thread · ${view.talk}',
                     look: ButtonLook.ghost,
@@ -198,9 +220,9 @@ class DecisionPane extends HookConsumerWidget {
                         .read(sidePanelProvider.notifier)
                         .toggleThread,
                   ),
-                const HistoryButton(),
+                if (!onPage) const HistoryButton(),
                 // The page's expanded header has no More.
-                if (!expanded) CopyIdButton(decision: decision),
+                if (!expanded && !onPage) CopyIdButton(decision: decision),
               ],
             ),
           Expanded(
@@ -719,13 +741,17 @@ class CopyIdButton extends StatelessWidget {
   );
 }
 
-/// Back, before a header's code: to the decision from its history, and to
-/// the history from one of its versions.
+/// Back, before a header's code: to the decision from its history, to the
+/// history from one of its versions, and to a page's questions and notes
+/// from one of its questions.
 class BackButtonGhost extends ConsumerWidget {
-  const BackButtonGhost({super.key, required this.label});
+  const BackButtonGhost({super.key, required this.label, this.onPressed});
 
   /// Where it goes back to, for screen readers and its tip.
   final String label;
+
+  /// What it does; the panel's Back when none is given.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Tooltip(
@@ -733,7 +759,7 @@ class BackButtonGhost extends ConsumerWidget {
     child: IconButtonGhost(
       glyph: Glyphs.back,
       label: label,
-      onPressed: ref.read(sidePanelProvider.notifier).back,
+      onPressed: onPressed ?? ref.read(sidePanelProvider.notifier).back,
     ),
   );
 }

@@ -12,6 +12,7 @@ import 'call_toast.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
+import 'pages_state.dart';
 import 'pc_presence.dart';
 import 'rail_state.dart';
 import 'system_notifications.dart';
@@ -50,9 +51,13 @@ class CallToast extends Notifier<Call?> {
 
 /// The chat shown on top in a window that shows decisions as [shows] says,
 /// as the calls' place tells the server (calls.md, A42's corrections): the
-/// chat of the decision over the chat ([decisionOverChatProvider]); else
-/// the open chat, but for a new chat or a project's view.
+/// chat of the decision over the chat ([decisionOverChatProvider]), or of
+/// the page ([pageOverChatProvider]); else the open chat, but for a new chat
+/// or a project's view.
 final shownChatProvider = Provider.family<ChatId?, DecisionShows>((ref, shows) {
+  if (ref.watch(pageOverChatProvider(shows)) case final over?) {
+    return ref.watch(agentPageProvider(over))?.chat;
+  }
   if (ref.watch(decisionOverChatProvider(shows)) case final over?) {
     return ref
         .watch(decisionsProvider)

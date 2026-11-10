@@ -77,6 +77,9 @@ class Decision {
     this.commits,
     this.settledAt,
     this.linkedAt,
+    this.pageAt,
+    this.pageOn,
+    this.fromNote,
   });
 
   final DecisionId id;
@@ -145,6 +148,23 @@ class Decision {
   /// When its agent last linked commits to it; null while none are.
   final DateTime? linkedAt;
 
+  /// A page's question (decisions.md, *Questions as decisions on the
+  /// page*): the page's address with the state it decides, as `#d-card`;
+  /// null for a decision on no page.
+  final String? pageAt;
+
+  /// A page's question: the element it decides, by its selector, as
+  /// `#dvHerdr`; null for a decision on no page.
+  final String? pageOn;
+
+  /// A page's question: the note of yours that started its thread, as
+  /// `n3`; null for one no note started.
+  final String? fromNote;
+
+  /// Whether it is a page's question, pinned to the page of its project and
+  /// topic.
+  bool get onPage => pageAt != null || pageOn != null;
+
   /// Whether it is open: its agent waits for it, or goes on meanwhile.
   bool get open =>
       state == DecisionState.waiting || state == DecisionState.notBlocking;
@@ -201,6 +221,9 @@ class Decision {
     commits: commits ?? this.commits,
     settledAt: settledAt ?? this.settledAt,
     linkedAt: linkedAt ?? this.linkedAt,
+    pageAt: pageAt,
+    pageOn: pageOn,
+    fromNote: fromNote,
   );
 
   @override
@@ -224,7 +247,10 @@ class Decision {
       listEquals(other.chosen, chosen) &&
       other.commits == commits &&
       other.settledAt == settledAt &&
-      other.linkedAt == linkedAt;
+      other.linkedAt == linkedAt &&
+      other.pageAt == pageAt &&
+      other.pageOn == pageOn &&
+      other.fromNote == fromNote;
 
   @override
   int get hashCode => Object.hash(
@@ -247,6 +273,7 @@ class Decision {
     commits,
     settledAt,
     linkedAt,
+    Object.hash(pageAt, pageOn, fromNote),
   );
 
   @override

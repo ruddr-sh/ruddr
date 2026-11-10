@@ -23,6 +23,7 @@ import '../widgets/middle_cut.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'decision_card.dart';
+import 'page_card.dart';
 import 'file_place.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
@@ -368,6 +369,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       TeamCall() => _teamLine(item),
       DecisionLine() => DecisionLineView(line: item, resting: widget.resting),
       SettledCard() => SettledCardLine(line: item, resting: widget.resting),
+      PageLine() => PageLineView(line: item, resting: widget.resting),
       _ => InfoLineRow(
         glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(item),
         what: _whatOf(item),
@@ -610,7 +612,11 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Stopped() => 'Stopped',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
     // Each draws its own line.
-    DecisionCard() || DecisionLine() || SettledCard() => '',
+    DecisionCard() ||
+    DecisionLine() ||
+    SettledCard() ||
+    PageCard() ||
+    PageLine() => '',
     // A change to the chat's state names its block as the page does,
     // Updated S24, and the headline, which is never dropped, as the
     // headline (quiet.md).
@@ -893,6 +899,7 @@ class InfoLineRow extends StatelessWidget {
     required this.what,
     this.detail,
     this.when,
+    this.trailing,
     this.warn = false,
   });
 
@@ -909,6 +916,11 @@ class InfoLineRow extends StatelessWidget {
 
   /// When it happened, after the detail.
   final String? when;
+
+  /// What follows the line's words, 8 px after them and kept whole while
+  /// the detail is cut short, as a page's version line has its Show (the
+  /// decisions page's `.try`).
+  final Widget? trailing;
 
   /// Whether it is a line about something that needed you (app.css's
   /// `.info.warn`): its icon on the accent, and what happened darker.
@@ -990,6 +1002,11 @@ class InfoLineRow extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: Text(time),
+                ),
+              if (trailing case final trailing?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: trailing,
                 ),
             ],
           ),

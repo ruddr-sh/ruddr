@@ -8,6 +8,7 @@ import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
+import '../model/page.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -38,6 +39,9 @@ class FakeBackend implements Backend {
     Map<(String, ProjectId?), List<DecisionMatch>> decisionFinds = const {},
     Map<(DecisionId, String), Uint8List> captures = const {},
     Map<ChatId, StateView> states = const {},
+    List<AgentPage> pages = const [],
+    Map<PageId, AgentPageView> pageViews = const {},
+    Map<(PageId, int, String), Uint8List> pageFiles = const {},
     this._machine = const Machine(),
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
@@ -47,6 +51,9 @@ class FakeBackend implements Backend {
        _versions = {...decisionVersions},
        _finds = {...decisionFinds},
        _captures = {...captures},
+       _pages = List.unmodifiable(pages),
+       _pageViews = {...pageViews},
+       _pageFiles = {...pageFiles},
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
@@ -1081,6 +1088,203 @@ class FakeBackend implements Backend {
     if (!_decisions.any((each) => each.id == id && changes(each))) return;
     decisions = [
       for (final each in _decisions)
+        each.id == id
+            ? each.copyWith(
+                replyUnseen: false,
+                seenVersion: math.max(version ?? 0, each.seenVersion),
+              )
+            : each,
+    ];
+  }
+
+  /// The pages as the server lists them now, in the order they were opened.
+  List<AgentPage> _pages;
+  final _pageChanges = StreamController<List<AgentPage>>.broadcast();
+
+  @override
+  Stream<List<AgentPage>> watchAgentPages() => Stream.multi((listener) {
+    listener.add(_pages);
+    final changes = _pageChanges.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// The pages as the server lists them now.
+  List<AgentPage> get agentPages => _pages;
+
+  /// Replaces the pages, as the server tells each change to their rows.
+  set agentPages(List<AgentPage> pages) {
+    _pages = List.unmodifiable(pages);
+    _pageChanges.add(_pages);
+  }
+
+  /// Each page's latest version's view as the server has it now.
+  final Map<PageId, AgentPageView> _pageViews;
+  final _pageViewChanges =
+      StreamController<(PageId, AgentPageView)>.broadcast();
+
+  /// Each page whose view was watched, in order, as often as it was.
+  final watchedPages = <PageId>[];
+
+  /// A page this backend has no view of ends its watch with an error, as
+  /// one the server refuses does.
+  @override
+  Stream<AgentPageView> watchAgentPage(PageId id) => Stream.multi((listener) {
+    watchedPages.add(id);
+    final view = _pageViews[id];
+    if (view == null) {
+      listener
+        ..addError(StateError('no page ${id.value}'))
+        ..closeSync();
+      return;
+    }
+    listener.add(view);
+    final changes = _pageViewChanges.stream
+        .where((change) => change.$1 == id)
+        .listen((change) => listener.add(change.$2));
+    listener.onCancel = changes.cancel;
+  });
+
+  /// Page [id]'s view as the server has it now.
+  AgentPageView? pageViewOf(PageId id) => _pageViews[id];
+
+  /// Tells each watch of page [id] its [view], as the server tells a new
+  /// entry of its thread.
+  void tellPage(PageId id, AgentPageView view) {
+    _pageViews[id] = view;
+    _pageViewChanges.add((id, view));
+  }
+
+  /// Publishes [view], page [id]'s next version, as the server does: its
+  /// row names it as its latest, and a later watch reads it.
+  void publishPage(PageId id, AgentPageView view) {
+    _pageViews[id] = view;
+    agentPages = [
+      for (final page in _pages)
+        page.id == id ? page.copyWith(latestVersion: view.version) : page,
+    ];
+  }
+
+  /// Each page's files, by its id, the version and their paths in it.
+  final Map<(PageId, int, String), Uint8List> _pageFiles;
+
+  /// Each file read, by its page, version and path, in order.
+  final pageFilesRead = <(PageId, int, String)>[];
+
+  @override
+  Future<Uint8List> agentPageFile(PageId id, int version, String path) async {
+    pageFilesRead.add((id, version, path));
+    return _pageFiles[(id, version, path)] ??
+        (throw Refused('no $path in v$version of page ${id.value}'));
+  }
+
+  /// Puts [bytes] as the file at [path] in [version] of page [id].
+  void setPageFile(PageId id, int version, String path, Uint8List bytes) =>
+      _pageFiles[(id, version, path)] = bytes;
+
+  /// Each note and words in one the server took, in order: its page and the
+  /// entry it made.
+  final pageNotes = <(PageId, PageEntry)>[];
+
+  /// Why the server refuses your notes on each page, in its words; none is
+  /// refused unless named.
+  final pageRefusals = <PageId, String>{};
+
+  /// What your notes wait for before the server takes them, when set, as
+  /// over a slow connection.
+  Future<void>? notedAfter;
+
+  @override
+  Future<PageEntry> noteOnPage(
+    PageId id, {
+    required int version,
+    required String path,
+    required String text,
+    required String address,
+    required String words,
+  }) => _takeOnPage(
+    id,
+    (number) => PageEntry(
+      kind: PageEntryKind.note,
+      at: _clock.now(),
+      id: 'n$number',
+      note: 'n$number',
+      words: words.trim(),
+      version: version,
+      path: path,
+      text: text,
+      address: address,
+    ),
+  );
+
+  @override
+  Future<PageEntry> writeInPageNote(PageId id, String note, String words) =>
+      _takeOnPage(
+        id,
+        (number) => PageEntry(
+          kind: PageEntryKind.write,
+          at: _clock.now(),
+          id: 'n$number',
+          note: note,
+          words: words.trim(),
+        ),
+      );
+
+  /// Takes the entry [made] makes as the server does, once [notedAfter]
+  /// lets it, numbered after page [id]'s notes, writes and replies: its
+  /// view's thread gains it, and its chat a line for it. One [pageRefusals]
+  /// names is refused.
+  Future<PageEntry> _takeOnPage(
+    PageId id,
+    PageEntry Function(int number) made,
+  ) async {
+    await notedAfter;
+    if (pageRefusals[id] case final reason?) throw Refused(reason);
+    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final view = _pageViews[id];
+    if (page == null || view == null) throw Refused('no page ${id.value}');
+    final entry = made(
+      view.thread.fold(
+            0,
+            (last, each) => math.max(last, entryNumberOf(each.id)),
+          ) +
+          1,
+    );
+    pageNotes.add((id, entry));
+    tellPage(
+      id,
+      AgentPageView(
+        page: view.page,
+        version: view.version,
+        file: view.file,
+        missing: view.missing,
+        thread: List.unmodifiable([...view.thread, entry]),
+      ),
+    );
+    write(page.chat, [
+      PageLine(
+        id: 'page:${id.value}:${entry.note}:${view.thread.length}',
+        at: entry.at,
+        page: id,
+        entry: entry,
+      ),
+    ]);
+    return entry;
+  }
+
+  /// Each page the window told it you saw, in order, with Seen's version
+  /// when it said.
+  final pagesSeen = <(PageId, int?)>[];
+
+  /// Clears the mark on its row, and keeps the newest version you saw, as
+  /// the server does.
+  @override
+  Future<void> seeAgentPage(PageId id, {int? version}) async {
+    pagesSeen.add((id, version));
+    bool changes(AgentPage each) =>
+        each.replyUnseen || (version ?? 0) > each.seenVersion;
+    if (!_pages.any((each) => each.id == id && changes(each))) return;
+    agentPages = [
+      for (final each in _pages)
         each.id == id
             ? each.copyWith(
                 replyUnseen: false,

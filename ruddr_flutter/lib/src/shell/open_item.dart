@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/page.dart';
 import '../theme/form_factor.dart';
 import 'decisions_state.dart';
 import 'open_chat.dart';
@@ -29,13 +30,28 @@ enum DecisionShows {
 
 /// The decision over the chat, in a window that shows decisions as [shows]
 /// says: on the phone, the one on its own screen; on a desktop's, the side
-/// panel's, expanded over the window, or docked in the chat's place.
+/// panel's while its tab shows, expanded over the window, or docked in the
+/// chat's place.
 final decisionOverChatProvider = Provider.family<DecisionId?, DecisionShows>(
   (ref, shows) => switch (shows) {
     DecisionShows.ownScreen => ref.watch(phoneDecisionProvider),
-    DecisionShows.inChatsPlace => ref.watch(sidePanelProvider).decision,
+    DecisionShows.inChatsPlace => ref.watch(sidePanelProvider).decisionShown,
     DecisionShows.besideChat => switch (ref.watch(sidePanelProvider)) {
-      SidePanel(expanded: true, :final decision) => decision,
+      SidePanel(expanded: true, :final decisionShown) => decisionShown,
+      _ => null,
+    },
+  },
+);
+
+/// The page over the chat, in a window that shows decisions as [shows]
+/// says: the side panel's while its tab shows, given the window, or docked
+/// in the chat's place; none on the phone, which draws no page.
+final pageOverChatProvider = Provider.family<PageId?, DecisionShows>(
+  (ref, shows) => switch (shows) {
+    DecisionShows.ownScreen => null,
+    DecisionShows.inChatsPlace => ref.watch(sidePanelProvider).pageShown,
+    DecisionShows.besideChat => switch (ref.watch(sidePanelProvider)) {
+      SidePanel(expanded: true, :final pageShown) => pageShown,
       _ => null,
     },
   },
@@ -50,7 +66,9 @@ final decisionOverChatProvider = Provider.family<DecisionId?, DecisionShows>(
 ///
 /// Whatever it names shows (calls.md, A42's corrections): a chat's item
 /// closes the decision over the chat, on its own screen on the phone, and
-/// in the side panel on the desktop, expanded or docked in the chat's place.
+/// in the side panel on the desktop, expanded or docked in the chat's place,
+/// and so the page over it. A page's question opens its page, the question
+/// beside it, on the desktop ([SidePanelNotifier.open]).
 void openItem(
   WidgetRef ref,
   ChatId chat, {
@@ -68,7 +86,8 @@ void openItem(
   final panel = ref.read(sidePanelProvider.notifier);
   if (decision != null) {
     panel.open(decision);
-  } else if (ref.read(decisionOverChatProvider(shows)) != null) {
+  } else if (ref.read(decisionOverChatProvider(shows)) != null ||
+      ref.read(pageOverChatProvider(shows)) != null) {
     panel.close();
   }
 }

@@ -29,6 +29,7 @@ import 'attention.dart';
 import 'compaction_marker.dart';
 import 'composer.dart';
 import 'decision_card.dart';
+import 'page_card.dart';
 import 'info_run.dart';
 import 'jump_button.dart';
 import 'live_line.dart';
@@ -701,7 +702,7 @@ bool _waits(ThreadEntry entry) => entry is Bubble && entry.waits;
 /// working agent's calls and thinking, its notices and the stream's end,
 /// don't call you back.
 bool _callsYou(ThreadItem item) => switch (item) {
-  AgentMessage() || FromAgent() || DecisionCard() => true,
+  AgentMessage() || FromAgent() || DecisionCard() || PageCard() => true,
   Asked() || Stopped(went: false) => true,
   _ => false,
 };
@@ -940,6 +941,11 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             ),
           // The decision its agent opened here, kept current.
           DecisionCardPiece(:final item) => DecisionCardView(
+            card: item,
+            now: widget.now,
+          ),
+          // The page its agent put here, kept current.
+          PageCardPiece(:final item) => PageCardView(
             card: item,
             now: widget.now,
           ),

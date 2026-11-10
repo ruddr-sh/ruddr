@@ -1,0 +1,223 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/decision.dart';
+import '../model/page.dart';
+import '../model/page_changes.dart';
+import 'page_web.dart';
+
+// What the window keeps of the pages agents draw (decisions.md, *A page in
+// the app*): each one's row and view, its questions, what it read of each
+// as it showed it, and what changed between its versions as rendered.
+
+/// Page [id]'s row as the server lists it now; null while it lists none.
+final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>(
+  (ref, id) => ref.watch(
+    agentPagesProvider.select(
+      (pages) => pages.value?.where((page) => page.id == id).firstOrNull,
+    ),
+  ),
+);
+
+/// Page [id]'s latest version as its panel shows it, with its thread, read
+/// again when its row tells of a new version, which comes only on a new
+/// watch: until it comes, the last one stays. A page the server refuses
+/// fails it, and it stays failed.
+final pageViewProvider = StreamProvider.autoDispose
+    .family<AgentPageView, PageId>((ref, id) {
+      ref.watch(agentPageProvider(id).select((page) => page?.latestVersion));
+      return ref.watch(backendProvider).watchAgentPage(id);
+    }, retry: (_, _) => null);
+
+/// The page [decision] is a question of: its project's page of its topic;
+/// null for a decision on no page, or one whose page the window hasn't.
+AgentPage? pageOfQuestion(List<AgentPage> pages, Decision decision) =>
+    decision.onPage
+    ? pages
+          .where(
+            (page) =>
+                page.project == decision.project &&
+                page.topic == decision.topic,
+          )
+          .firstOrNull
+    : null;
+
+/// Page [id]'s open questions (decisions.md, *Questions as decisions on the
+/// page*): its project's decisions of its topic pinned to it, waiting or
+/// not blocking, in the order they were opened.
+final pageQuestionsProvider = Provider.autoDispose
+    .family<List<Decision>, PageId>((ref, id) {
+      final page = ref.watch(agentPageProvider(id));
+      if (page == null) return const [];
+      final decisions =
+          ref.watch(decisionsProvider).value ?? const <Decision>[];
+      return [
+        for (final decision in decisions)
+          if (decision.open &&
+              decision.onPage &&
+              decision.project == page.project &&
+              decision.topic == page.topic)
+            decision,
+      ];
+    });
+
+/// What the window read of a page as it showed it (decisions.md, *Notes on
+/// elements and states*): the names of its states by their addresses, and
+/// where each note and question stands in the page, in its order; a note
+/// whose element the version removed stands nowhere, as gone.
+@immutable
+class PageReading {
+  const PageReading({
+    this.names = const {},
+    this.notes = const {},
+    this.questions = const {},
+  });
+
+  /// Each state's name by its address, as `{'#d-card': 'From the card'}`.
+  final Map<String, String> names;
+
+  /// Each note's place in the page by its number, as the page last showed:
+  /// null for one whose element is gone.
+  final Map<String, int?> notes;
+
+  /// Each question's place in the page: null for one whose element the
+  /// page hasn't.
+  final Map<DecisionId, int?> questions;
+
+  /// The name of the state at [address], as the page last read it, or the
+  /// address itself while it hasn't.
+  String nameOf(String address) =>
+      names[address] ?? (address.isEmpty ? 'its start' : address);
+
+  /// Whether note [note]'s element is gone, as the page last showed.
+  bool gone(String note) => notes.containsKey(note) && notes[note] == null;
+
+  PageReading copyWith({
+    Map<String, String>? names,
+    Map<String, int?>? notes,
+    Map<DecisionId, int?>? questions,
+  }) => PageReading(
+    names: names ?? this.names,
+    notes: notes ?? this.notes,
+    questions: questions ?? this.questions,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageReading &&
+      mapEquals(other.names, names) &&
+      mapEquals(other.notes, notes) &&
+      mapEquals(other.questions, questions);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(names.entries.map((e) => (e.key, e.value))),
+    Object.hashAllUnordered(notes.entries.map((e) => (e.key, e.value))),
+    Object.hashAllUnordered(questions.entries.map((e) => (e.key, e.value))),
+  );
+}
+
+/// What the window read of page [id], kept while the window runs.
+final pageReadingProvider =
+    NotifierProvider.family<PageReadingNotifier, PageReading, PageId>(
+      PageReadingNotifier.new,
+    );
+
+class PageReadingNotifier extends Notifier<PageReading> {
+  PageReadingNotifier(this.page);
+
+  final PageId page;
+
+  @override
+  PageReading build() => const PageReading();
+
+  /// Keeps [names], each state's name by its address; an address the page
+  /// has no tab for keeps the name it had.
+  void named(Map<String, String?> names) {
+    final kept = {...state.names};
+    for (final MapEntry(key: address, value: name) in names.entries) {
+      if (name != null && name.isNotEmpty) kept[address] = name;
+    }
+    if (!mapEquals(kept, state.names)) state = state.copyWith(names: kept);
+  }
+
+  /// Keeps where each note and question stands, as the page showed them.
+  void placed({
+    required Map<String, int?> notes,
+    required Map<DecisionId, int?> questions,
+  }) {
+    final next = state.copyWith(notes: notes, questions: questions);
+    if (next != state) state = next;
+  }
+}
+
+/// [notes] as the page's list shows them (the decisions page's *A note on
+/// the page*, How it behaves 4; *Its thread*, 4): the open ones in page
+/// order, then the resolved ones, then those whose element is gone, each
+/// kind by its place, and one the page hasn't placed yet after those it
+/// has, in the order written.
+List<PageNote> notesInPageOrder(List<PageNote> notes, PageReading reading) {
+  int rank(PageNote note) => reading.gone(note.id)
+      ? 2
+      : note.open
+      ? 0
+      : 1;
+  final indexed = notes.indexed.toList()
+    ..sort((a, b) {
+      final byRank = rank(a.$2).compareTo(rank(b.$2));
+      if (byRank != 0) return byRank;
+      final placeA = reading.notes[a.$2.id], placeB = reading.notes[b.$2.id];
+      return switch ((placeA, placeB)) {
+        (final x?, final y?) when x != y => x.compareTo(y),
+        (_?, null) => -1,
+        (null, _?) => 1,
+        _ => a.$1.compareTo(b.$1),
+      };
+    });
+  return [for (final (_, note) in indexed) note];
+}
+
+/// [questions] in page order, by their elements' places in the page; one
+/// the page hasn't placed after those it has, by its code's number.
+List<Decision> questionsInPageOrder(
+  List<Decision> questions,
+  PageReading reading,
+) {
+  int number(Decision decision) =>
+      int.tryParse(decision.code.replaceAll(RegExp('[^0-9]'), '')) ?? 0;
+  return [...questions]..sort((a, b) {
+    final placeA = reading.questions[a.id], placeB = reading.questions[b.id];
+    return switch ((placeA, placeB)) {
+      (final x?, final y?) when x != y => x.compareTo(y),
+      (_?, null) => -1,
+      (null, _?) => 1,
+      _ => number(a).compareTo(number(b)),
+    };
+  });
+}
+
+/// [version] of page [key].$1, as rendered, its own script run (pages.md,
+/// *K4's results*): read once, off the window, and kept.
+final renderedPageProvider =
+    FutureProvider.family<List<RenderedElement>, (PageId, int)>((
+      ref,
+      key,
+    ) async {
+      final (id, version) = key;
+      final page = ref.read(agentPageProvider(id));
+      if (page == null) throw StateError('no page ${id.value}');
+      final web = ref.watch(pageWebProvider);
+      return web.render(await web.urlOf(id, version, page.file));
+    }, retry: (_, _) => null);
+
+/// What changed in page [key].$1 from version [key].$2 to [key].$3, both as
+/// rendered: none when they differ too much to compare.
+final pageChangesProvider =
+    FutureProvider.family<PageChanges, (PageId, int, int)>((ref, key) async {
+      final (id, from, to) = key;
+      if (from == to) return PageChanges.none;
+      final older = await ref.watch(renderedPageProvider((id, from)).future);
+      final newer = await ref.watch(renderedPageProvider((id, to)).future);
+      return changesOf(older, newer) ?? PageChanges.none;
+    }, retry: (_, _) => null);

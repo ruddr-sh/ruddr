@@ -31,10 +31,18 @@ class DecisionThread extends HookConsumerWidget {
     required this.view,
     required this.write,
     this.ruled = true,
+    this.from,
   });
 
   final Decision decision;
   final DecisionView view;
+
+  /// The line it starts with, before its entries, counted with them: a
+  /// page's question's note it came from (the decisions page's next version
+  /// state). The server copies that note into the thread as its first
+  /// note, n1 (S52's `--from`), which this line draws instead, so that the
+  /// note counts once.
+  final Widget? from;
 
   /// Whether the decision's field shows, where you write in it.
   final bool write;
@@ -46,9 +54,19 @@ class DecisionThread extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final from = this.from;
+    final copied = from == null
+        ? null
+        : view.thread
+              .where(
+                (entry) =>
+                    entry.kind == DecisionEntryKind.note && entry.id == 'n1',
+              )
+              .firstOrNull;
     final entries = [
       for (final (index, entry) in view.thread.indexed)
-        if (entry.kind != DecisionEntryKind.link) (index, entry),
+        if (entry.kind != DecisionEntryKind.link && !identical(entry, copied))
+          (index, entry),
     ];
     final now = useTime(ref.watch(clockProvider), (now) {
       DateTime? soonest;
@@ -66,7 +84,8 @@ class DecisionThread extends HookConsumerWidget {
             chats.value?.where((each) => each.id == decision.chat).firstOrNull,
       ),
     );
-    final talk = view.talk;
+    // The note it came from counts once, copied or not.
+    final talk = view.talk + (from != null && copied == null ? 1 : 0);
     final column = GlideColumn(
       gap: 12,
       children: [
@@ -99,7 +118,9 @@ class DecisionThread extends HookConsumerWidget {
             ],
           ),
         ),
-        if (entries.isEmpty)
+        if (from != null)
+          KeyedSubtree(key: const ValueKey('from'), child: from),
+        if (entries.isEmpty && from == null)
           Text(
             write
                 ? 'No notes yet. Pin one to an option, a capture or the '
@@ -159,8 +180,8 @@ class _EntryOf extends StatelessWidget {
       _ => null,
     };
     return switch (entry.kind) {
-      DecisionEntryKind.note => _Talk(
-        who: const _You(),
+      DecisionEntryKind.note => ThreadTalk(
+        who: const YouDisc(),
         name: 'you',
         at: stampLabel(entry.at, now),
         chip: PinChip(label: pinnedLabel(entry.pin ?? 'q'), pinned: true),
@@ -168,8 +189,8 @@ class _EntryOf extends StatelessWidget {
         words: entry.text,
         yours: true,
       ),
-      DecisionEntryKind.answer => _Talk(
-        who: const _You(),
+      DecisionEntryKind.answer => ThreadTalk(
+        who: const YouDisc(),
         name: 'you',
         at: stampLabel(entry.at, now),
         chip: PinChip(label: answeredLabel(decision, entry.options)),
@@ -177,8 +198,8 @@ class _EntryOf extends StatelessWidget {
         words: entry.text,
         yours: true,
       ),
-      DecisionEntryKind.reply => _Talk(
-        who: _Agent(chat: chat),
+      DecisionEntryKind.reply => ThreadTalk(
+        who: AgentDisc(chat: chat),
         name: switch (chat) {
           final chat? => chat.memberName ?? chat.name,
           null => '',
@@ -234,13 +255,14 @@ String blockLabel(String? block) => switch (block) {
   null => 'a block',
 };
 
-/// Your words or the agent's in the thread (the decisions page's `.tn`):
-/// who, 20 px, beside a line with their name, when, and what a note is
-/// pinned to or an answer picked, and then the words: yours in a bubble of
-/// your colour, drawn as your messages are, a table too, and the agent's on
-/// the page, as the decision's own words are.
-class _Talk extends StatelessWidget {
-  const _Talk({
+/// Your words or the agent's in a decision's thread or a page's note's (the
+/// decisions page's `.tn`): who, 20 px, beside a line with their name,
+/// when, and what a note is pinned to or an answer picked, and then the
+/// words: yours in a bubble of your colour, drawn as your messages are, a
+/// table too, and the agent's on the page, as the decision's own words are.
+class ThreadTalk extends StatelessWidget {
+  const ThreadTalk({
+    super.key,
     required this.who,
     required this.name,
     required this.at,
@@ -331,8 +353,8 @@ class _Talk extends StatelessWidget {
 }
 
 /// You, as your words in the thread are led (the decisions page's `.you`).
-class _You extends StatelessWidget {
-  const _You();
+class YouDisc extends StatelessWidget {
+  const YouDisc({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -347,10 +369,10 @@ class _You extends StatelessWidget {
   }
 }
 
-/// The decision's agent, as its replies are led: its chat's avatar, or a
-/// plain disc while the window doesn't know the chat.
-class _Agent extends StatelessWidget {
-  const _Agent({required this.chat});
+/// The decision's or the page's agent, as its replies are led: its chat's
+/// avatar, or a plain disc while the window doesn't know the chat.
+class AgentDisc extends StatelessWidget {
+  const AgentDisc({super.key, required this.chat});
 
   final Chat? chat;
 

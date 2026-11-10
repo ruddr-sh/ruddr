@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
+import '../model/page.dart';
 import '../model/project.dart';
 
 // What the window keeps of the decisions (decisions.md): each one's view,
@@ -95,12 +96,66 @@ final decisionVersionProvider = StreamProvider.autoDispose
 /// opens from the history, read-only.
 enum PanelPage { decision, history, version }
 
+/// The side panel's tabs (app.css's `.panel-h .tabs`): Artifacts, for a
+/// page its agent draws, and Decisions. App waits for the app under
+/// development (SPEC §28).
+enum PanelTab { artifacts, decisions }
+
+/// What a page's column shows beside it (the decisions page's *A page in the
+/// app*): its open questions and notes, a note's thread, or a question.
+@immutable
+sealed class PageShows {
+  const PageShows();
+}
+
+/// The page's open questions in page order, then its notes.
+final class PageList extends PageShows {
+  const PageList();
+
+  @override
+  bool operator ==(Object other) => other is PageList;
+
+  @override
+  int get hashCode => (PageList).hashCode;
+}
+
+/// One of the page's notes, by its number, as `n3`, with its thread.
+final class PageNoteShows extends PageShows {
+  const PageNoteShows(this.note);
+
+  final String note;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageNoteShows && other.note == note;
+
+  @override
+  int get hashCode => note.hashCode;
+}
+
+/// One of the page's questions, answered beside the drawing.
+final class PageQuestionShows extends PageShows {
+  const PageQuestionShows(this.question);
+
+  final DecisionId question;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageQuestionShows && other.question == question;
+
+  @override
+  int get hashCode => question.hashCode;
+}
+
 /// What the side panel shows (shell.md, *One side panel*): a decision, in
-/// its Decisions tab, or nothing while it is closed; whether Expand gave it
-/// the whole window; whether, expanded, its thread shows as a column on its
-/// right (the decisions page's expanded state, How it behaves 5); the
-/// newest version of it you had seen as it opened; and whether it shows the
-/// decision, its history or one of its versions.
+/// its Decisions tab, a page its agent draws, in its Artifacts tab, or
+/// nothing while it is closed; which of them shows, while it holds both;
+/// whether Expand gave it the whole window, as a page always opens;
+/// whether, expanded, the decision's thread shows as a column on its right
+/// (the decisions page's expanded state, How it behaves 5); the newest
+/// version of the decision you had seen as it opened; whether it shows the
+/// decision, its history or one of its versions; and what the page's column
+/// shows, and how many times you picked where the page goes.
 @immutable
 class SidePanel {
   const SidePanel({
@@ -110,9 +165,13 @@ class SidePanel {
     this.seenAtOpen,
     this.page = PanelPage.decision,
     this.version,
+    this.agentPage,
+    this.tab = PanelTab.decisions,
+    this.pageShows = const PageList(),
+    this.pageGoes = 0,
   });
 
-  /// The decision it shows, or null while it is closed.
+  /// The decision it holds, or null while it holds none.
   final DecisionId? decision;
 
   final bool expanded;
@@ -133,6 +192,37 @@ class SidePanel {
   /// The version Show opened, while [page] is [PanelPage.version].
   final int? version;
 
+  /// The page it holds, or null while it holds none.
+  final PageId? agentPage;
+
+  /// The tab you chose, of those it has something for.
+  final PanelTab tab;
+
+  /// What [agentPage]'s column shows.
+  final PageShows pageShows;
+
+  /// How many times you picked where the page goes: each pick, of a row, a
+  /// dot or a marker, takes the page to its element again.
+  final int pageGoes;
+
+  /// Whether it is open: it holds a decision or a page.
+  bool get open => decision != null || agentPage != null;
+
+  /// The tab that shows: the one chosen, while it has something, else the
+  /// other.
+  PanelTab get shows => switch (tab) {
+    PanelTab.artifacts when agentPage != null => PanelTab.artifacts,
+    PanelTab.decisions when decision != null => PanelTab.decisions,
+    _ => agentPage != null ? PanelTab.artifacts : PanelTab.decisions,
+  };
+
+  /// The page that shows, while its tab does.
+  PageId? get pageShown => shows == PanelTab.artifacts ? agentPage : null;
+
+  /// The decision that shows, while its tab does.
+  DecisionId? get decisionShown =>
+      shows == PanelTab.decisions ? decision : null;
+
   @override
   bool operator ==(Object other) =>
       other is SidePanel &&
@@ -141,11 +231,25 @@ class SidePanel {
       other.thread == thread &&
       other.seenAtOpen == seenAtOpen &&
       other.page == page &&
-      other.version == version;
+      other.version == version &&
+      other.agentPage == agentPage &&
+      other.tab == tab &&
+      other.pageShows == pageShows &&
+      other.pageGoes == pageGoes;
 
   @override
-  int get hashCode =>
-      Object.hash(decision, expanded, thread, seenAtOpen, page, version);
+  int get hashCode => Object.hash(
+    decision,
+    expanded,
+    thread,
+    seenAtOpen,
+    page,
+    version,
+    agentPage,
+    tab,
+    pageShows,
+    pageGoes,
+  );
 }
 
 /// The side panel, closed at launch. It stays open as other chats open,
@@ -160,27 +264,79 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Shows [decision] itself, beside the chat or, expanded, still over the
   /// window, its thread's column as it was. One it shows already keeps what
-  /// you had seen of it as it opened.
-  void open(DecisionId decision) => state = SidePanel(
-    decision: decision,
-    expanded: state.expanded,
-    thread: state.thread,
-    seenAtOpen: decision == state.decision
-        ? state.seenAtOpen
-        : ref
-              .read(decisionsProvider)
-              .value
-              ?.where((each) => each.id == decision)
-              .firstOrNull
-              ?.seenVersion,
-  );
+  /// you had seen of it as it opened. A page's question opens its page
+  /// instead, the question beside the drawing (decisions.md, *Questions as
+  /// decisions on the page*).
+  void open(DecisionId decision) {
+    final row = ref
+        .read(decisionsProvider)
+        .value
+        ?.where((each) => each.id == decision)
+        .firstOrNull;
+    if (row != null && row.onPage) {
+      final page = ref
+          .read(agentPagesProvider)
+          .value
+          ?.where(
+            (each) => each.project == row.project && each.topic == row.topic,
+          )
+          .firstOrNull;
+      if (page != null) {
+        return openPage(page.id, shows: PageQuestionShows(decision));
+      }
+    }
+    state = SidePanel(
+      decision: decision,
+      expanded: state.expanded,
+      thread: state.thread,
+      seenAtOpen: decision == state.decision
+          ? state.seenAtOpen
+          : row?.seenVersion,
+      agentPage: state.agentPage,
+      pageShows: state.pageShows,
+      pageGoes: state.pageGoes,
+    );
+  }
+
+  /// Opens page [page] in the Artifacts tab, given the window (decisions.md,
+  /// *The file*), its column showing [shows], and the page going to its
+  /// element when that is a note or a question.
+  void openPage(PageId page, {PageShows shows = const PageList()}) =>
+      state = SidePanel(
+        decision: state.decision,
+        expanded: true,
+        thread: state.thread,
+        seenAtOpen: state.seenAtOpen,
+        page: state.page,
+        version: state.version,
+        agentPage: page,
+        tab: PanelTab.artifacts,
+        pageShows: shows,
+        pageGoes: state.pageGoes + 1,
+      );
+
+  /// Shows what [shows] names in the page's column: the page's list, or a
+  /// note or a question, which gives the page the window again and takes it
+  /// to its element.
+  void showOnPage(PageShows shows) {
+    final page = state.agentPage;
+    if (page == null) return;
+    if (shows is PageList) {
+      state = _showing(pageShows: shows);
+      return;
+    }
+    openPage(page, shows: shows);
+  }
+
+  /// Shows [tab]'s, while it has something.
+  void choose(PanelTab tab) => state = _showing(tab: tab);
 
   /// Closes the panel, docked again for the next one it shows.
   void close() => state = const SidePanel();
 
   /// Gives the panel the whole window.
   void expand() {
-    if (state.decision == null) return;
+    if (!state.open) return;
     state = _showing(expanded: true);
   }
 
@@ -228,6 +384,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     bool? thread,
     PanelPage? page,
     int? version,
+    PanelTab? tab,
+    PageShows? pageShows,
   }) {
     final shown = page ?? state.page;
     return SidePanel(
@@ -237,6 +395,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       seenAtOpen: state.seenAtOpen,
       page: shown,
       version: shown == PanelPage.version ? version ?? state.version : null,
+      agentPage: state.agentPage,
+      tab: tab ?? state.tab,
+      pageShows: pageShows ?? state.pageShows,
+      pageGoes: state.pageGoes,
     );
   }
 }

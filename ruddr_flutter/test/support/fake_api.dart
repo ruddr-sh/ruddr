@@ -324,6 +324,105 @@ class FakeApi implements ServerApi {
   Future<void> seen(int decisionId, {int? version}) async =>
       calls.add(['seen', decisionId, version]);
 
+  /// Each opening of the pages' stream, in order.
+  final pageLists = <StreamController<wire.PageEvent>>[];
+
+  /// Each opening of each page's stream, by its row's id, in order.
+  final pageViews = <int, List<StreamController<wire.PageViewEvent>>>{};
+
+  /// Each version asked of each page's stream as it opened, by its row's
+  /// id, in order: null for its latest.
+  final pageVersionsAsked = <(int, int?)>[];
+
+  /// Each page's files, by its row's id, the version and their paths,
+  /// which [pageFile] reads.
+  final pageFiles = <(int, int, String), ByteData>{};
+
+  @override
+  Stream<wire.PageEvent> watchPages() {
+    final stream = StreamController<wire.PageEvent>();
+    pageLists.add(stream);
+    final opened = _pagesOpened;
+    _pagesOpened = null;
+    opened?.complete();
+    return stream.stream;
+  }
+
+  /// The next opening of the pages' stream, as the backend opens it again
+  /// after a drop.
+  Future<void> get pagesOpened => (_pagesOpened ??= Completer()).future;
+  Completer<void>? _pagesOpened;
+
+  @override
+  Stream<wire.PageViewEvent> watchPage(int pageId, {int? version}) {
+    final stream = StreamController<wire.PageViewEvent>();
+    pageVersionsAsked.add((pageId, version));
+    (pageViews[pageId] ??= []).add(stream);
+    final opened = _pageOpened;
+    _pageOpened = null;
+    opened?.complete();
+    return stream.stream;
+  }
+
+  /// The next opening of a page's stream, as the backend opens it again
+  /// after a drop.
+  Future<void> get pageOpened => (_pageOpened ??= Completer()).future;
+  Completer<void>? _pageOpened;
+
+  @override
+  Future<ByteData> pageFile(int pageId, int version, String path) async {
+    calls.add(['pageFile', pageId, version, path]);
+    return pageFiles[(pageId, version, path)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'v$version keeps no file $path',
+        ));
+  }
+
+  /// What [notePage] and [writePage] answer when set, as the server
+  /// refusing them; else the entry each makes.
+  Object? pageRefusal;
+
+  @override
+  Future<wire.PageEntry> notePage(
+    int pageId,
+    int version,
+    String path,
+    String element,
+    String? address,
+    String text,
+  ) async {
+    calls.add(['notePage', pageId, version, path, element, address, text]);
+    if (pageRefusal case final refusal?) throw refusal;
+    return wire.PageEntry(
+      id: 'n3',
+      kind: wire.PageEntryKind.note,
+      at: DateTime.utc(2026, 11, 10, 15, 2),
+      version: version,
+      path: path,
+      element: element,
+      address: address,
+      text: text,
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> writePage(int pageId, String note, String text) async {
+    calls.add(['writePage', pageId, note, text]);
+    if (pageRefusal case final refusal?) throw refusal;
+    return wire.PageEntry(
+      id: 'n4',
+      kind: wire.PageEntryKind.write,
+      at: DateTime.utc(2026, 11, 10, 15, 6),
+      note: note,
+      text: text,
+    );
+  }
+
+  @override
+  Future<void> seenPage(int pageId, {int? version}) async =>
+      calls.add(['seenPage', pageId, version]);
+
   /// Each opening of each chat's state's stream, by its chat's id, in
   /// order.
   final states = <int, List<StreamController<wire.StateEvent>>>{};
@@ -480,6 +579,8 @@ class FakeApi implements ServerApi {
       for (final each in chats.values) ...each,
       ...decisionLists,
       for (final each in decisionViews.values) ...each,
+      ...pageLists,
+      for (final each in pageViews.values) ...each,
       for (final each in states.values) ...each,
       ...machines,
       for (final watch in callWatches) watch.stream,

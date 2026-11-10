@@ -4,6 +4,7 @@ import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
+import '../model/page.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -213,6 +214,9 @@ Decision? decisionOf(wire.Decision row) {
     commits: row.commits,
     settledAt: row.settledAt,
     linkedAt: row.linkedAt,
+    pageAt: row.pageAt,
+    pageOn: row.pageOn,
+    fromNote: row.fromNote,
   );
 }
 
@@ -302,6 +306,65 @@ DecisionEntry? decisionEntryOf(wire.DecisionEntry entry) {
     options: List.unmodifiable(entry.options ?? const <String>[]),
     block: entry.block,
     commits: List.unmodifiable(entry.commits ?? const <String>[]),
+  );
+}
+
+/// [row] as the app lists the page it points at, or null for a row with no
+/// id.
+AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
+  final id? => AgentPage(
+    id: PageId(id),
+    project: ProjectId(row.projectId),
+    topic: row.topic,
+    chat: ChatId(row.chatId),
+    file: row.file,
+    latestVersion: row.latestVersion,
+    openedAt: row.openedAt,
+    seenVersion: row.seenVersion,
+    replyUnseen: row.replyUnseen,
+  ),
+  null => null,
+};
+
+/// [version] as the page's panel shows it, with [thread], the page's
+/// thread, of which it keeps the entries it knows.
+AgentPageView agentPageViewOf(
+  wire.PageVersion version,
+  List<wire.PageEntry> thread,
+) => AgentPageView(
+  page: PageId(version.pageId),
+  version: version.version,
+  file: version.file,
+  missing: List.unmodifiable(version.missing),
+  thread: List.unmodifiable([for (final entry in thread) ?pageEntryOf(entry)]),
+);
+
+/// [entry] as the page's thread keeps it, or null for one of a kind the app
+/// doesn't know yet, as one the server adds later. A note is on itself: the
+/// server names the note only of the entries in its thread after it.
+PageEntry? pageEntryOf(wire.PageEntry entry) {
+  final kind = switch (entry.kind) {
+    wire.PageEntryKind.note => PageEntryKind.note,
+    wire.PageEntryKind.write => PageEntryKind.write,
+    wire.PageEntryKind.reply => PageEntryKind.reply,
+    wire.PageEntryKind.resolve => PageEntryKind.resolve,
+    wire.PageEntryKind.version => PageEntryKind.version,
+    _ => null,
+  };
+  if (kind == null) return null;
+  return PageEntry(
+    kind: kind,
+    at: entry.at,
+    id: entry.id,
+    note: kind == PageEntryKind.note ? entry.note ?? entry.id : entry.note,
+    words: entry.text,
+    version: entry.version,
+    path: entry.path,
+    text: entry.element,
+    address: entry.address,
+    answers: List.unmodifiable(entry.answers ?? const <String>[]),
+    opened: List.unmodifiable(entry.questions ?? const <String>[]),
+    upTo: entry.upTo,
   );
 }
 
@@ -559,9 +622,32 @@ ThreadItem? itemOf(wire.ChatItem item) {
         ),
       _ => null,
     },
-    // A page's card and its lines (S52) read as kinds the app doesn't
-    // know, until A43 draws them.
-    wire.ChatItemKind.pageCard || wire.ChatItemKind.pageLine => null,
+    // A page's card, which the window keeps current from the page, and the
+    // lines for your notes and writes and for its versions, from the page's
+    // thread.
+    wire.ChatItemKind.pageCard => switch (item.pageId) {
+      final page? => PageCard(id: id, at: at, page: PageId(page)),
+      null => null,
+    },
+    wire.ChatItemKind.pageLine => switch ((
+      item.pageId,
+      switch (item.pageEntry) {
+        final entry? => pageEntryOf(entry),
+        null => null,
+      },
+    )) {
+      (
+        final page?,
+        final entry? &&
+            PageEntry(
+              kind: PageEntryKind.note ||
+                  PageEntryKind.write ||
+                  PageEntryKind.version,
+            ),
+      ) =>
+        PageLine(id: id, at: at, page: PageId(page), entry: entry),
+      _ => null,
+    },
     // The agent's changes to its chat's state, each one line in place of
     // its call of the agents' CLI (quiet.md).
     wire.ChatItemKind.stateUpdated ||

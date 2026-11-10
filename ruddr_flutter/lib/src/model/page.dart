@@ -1,0 +1,403 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import 'chat.dart';
+import 'decision.dart' show topicLabelOf;
+import 'project.dart';
+
+/// A page's id: its row's on the server.
+extension type const PageId(int value) {}
+
+/// A page its agent draws (decisions.md, *The agent's pages live in the
+/// repo*): a file in its project's repository that `ruddr page open` put on
+/// its chat, with its versions and notes in the server's data directory
+/// (pages.md, *S52's rule* 1). A page is its project and topic.
+@immutable
+class AgentPage {
+  const AgentPage({
+    required this.id,
+    required this.project,
+    required this.topic,
+    required this.chat,
+    required this.file,
+    required this.latestVersion,
+    this.openedAt,
+    this.seenVersion = 0,
+    this.replyUnseen = false,
+  });
+
+  final PageId id;
+
+  /// The project of the chat that opened it.
+  final ProjectId project;
+
+  /// Its topic, as its agent named it, as `decisions-page`: its questions
+  /// are its project's decisions of this topic.
+  final String topic;
+
+  /// The chat whose agent draws it, and answers its notes.
+  final ChatId chat;
+
+  /// Its file, by its path from its chat's folder, as
+  /// `design/decisions/index.html`.
+  final String file;
+
+  /// Its latest version's number: 1 as opened, one more each publish.
+  final int latestVersion;
+
+  /// When its agent opened it; null for one opened before the server kept
+  /// it.
+  final DateTime? openedAt;
+
+  /// The newest of its versions the window has shown you, on any device,
+  /// up to Seen: 0 for none. It never moves back; what changed after it is
+  /// outlined.
+  final int seenVersion;
+
+  /// Whether its agent replied in one of its notes since the window last
+  /// showed the page to you.
+  final bool replyUnseen;
+
+  /// Its topic as its bar and its card say it, as `Decisions page`.
+  String get topicLabel => topicLabelOf(topic);
+
+  AgentPage copyWith({
+    ChatId? chat,
+    int? latestVersion,
+    int? seenVersion,
+    bool? replyUnseen,
+  }) => AgentPage(
+    id: id,
+    project: project,
+    topic: topic,
+    chat: chat ?? this.chat,
+    file: file,
+    latestVersion: latestVersion ?? this.latestVersion,
+    openedAt: openedAt,
+    seenVersion: seenVersion ?? this.seenVersion,
+    replyUnseen: replyUnseen ?? this.replyUnseen,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentPage &&
+      other.id == id &&
+      other.project == project &&
+      other.topic == topic &&
+      other.chat == chat &&
+      other.file == file &&
+      other.latestVersion == latestVersion &&
+      other.openedAt == openedAt &&
+      other.seenVersion == seenVersion &&
+      other.replyUnseen == replyUnseen;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    project,
+    topic,
+    chat,
+    file,
+    latestVersion,
+    openedAt,
+    seenVersion,
+    replyUnseen,
+  );
+
+  @override
+  String toString() => 'AgentPage(${id.value}, $topic, v$latestVersion)';
+}
+
+/// What an entry of a page's thread is (pages.md, *S52's rule* 3 and 4).
+enum PageEntryKind {
+  /// Your note on an element of the page, which starts its thread.
+  note,
+
+  /// Your words in a note's thread, which open it again once resolved, as
+  /// far as its agent wasn't given them yet.
+  write,
+
+  /// The agent's reply in a note's thread.
+  reply,
+
+  /// The agent's resolve of a note with no change.
+  resolve,
+
+  /// A version the agent published, which resolves the notes it answers.
+  version,
+}
+
+/// One entry of a page's thread, in the order the server took it.
+@immutable
+class PageEntry {
+  const PageEntry({
+    required this.kind,
+    required this.at,
+    this.id,
+    this.note,
+    this.words,
+    this.version,
+    this.path,
+    this.text,
+    this.address,
+    this.answers = const [],
+    this.opened = const [],
+    this.upTo,
+  });
+
+  final PageEntryKind kind;
+
+  /// When the server took it.
+  final DateTime at;
+
+  /// A note's, a write's or a reply's own id on the page, as `n7`, numbered
+  /// in the order they came; none for a resolve's or a version's.
+  final String? id;
+
+  /// The note it is on, by its number on the page, as `n3`; none for a
+  /// version's.
+  final String? note;
+
+  /// Your words, in a note or a write, or the agent's reply, Markdown.
+  final String? words;
+
+  /// The version a note was written on, or the one a version's entry made.
+  final int? version;
+
+  /// A note's element, by its path as the app's script writes it.
+  final String? path;
+
+  /// A note's element's text as it was, its first 300 characters.
+  final String? text;
+
+  /// The page's address as a note was written, with its state, as
+  /// `#d-card`.
+  final String? address;
+
+  /// A version's: the notes it answers, which it resolves.
+  final List<String> answers;
+
+  /// A version's: the questions its agent opened since the version before,
+  /// by their codes, as `p9`.
+  final List<String> opened;
+
+  /// A resolve's or a version's: the number of the latest of your notes and
+  /// writes its agent had been given then, as 7 for `n7`. It closes a note
+  /// only up to that: your words after it leave the note open.
+  final int? upTo;
+
+  /// Whether it is your words, a note or a write: typed into the agent,
+  /// as a message of yours is.
+  bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageEntry &&
+      other.kind == kind &&
+      other.at == at &&
+      other.id == id &&
+      other.note == note &&
+      other.words == words &&
+      other.version == version &&
+      other.path == path &&
+      other.text == text &&
+      other.address == address &&
+      listEquals(other.answers, answers) &&
+      listEquals(other.opened, opened) &&
+      other.upTo == upTo;
+
+  @override
+  int get hashCode => Object.hash(
+    kind,
+    at,
+    id,
+    note,
+    words,
+    version,
+    path,
+    text,
+    address,
+    Object.hashAll(answers),
+    Object.hashAll(opened),
+    upTo,
+  );
+
+  @override
+  String toString() => 'PageEntry(${kind.name}, ${id ?? note ?? 'v$version'})';
+}
+
+/// A page's version as its panel shows it (pages.md, *S52's rule* 7): the
+/// file it opens with, what it names that wasn't there, and the page's
+/// thread as it is now.
+@immutable
+class AgentPageView {
+  const AgentPageView({
+    required this.page,
+    required this.version,
+    required this.file,
+    this.missing = const [],
+    this.thread = const [],
+  });
+
+  final PageId page;
+  final int version;
+
+  /// The file the version opens with, by its path in the version, which is
+  /// its path from the chat's folder.
+  final String file;
+
+  /// The files the page names by a relative address that weren't there as
+  /// the version was made.
+  final List<String> missing;
+
+  /// The page's thread, oldest first.
+  final List<PageEntry> thread;
+
+  /// The page's notes, as [pageNotesOf] reads them from its thread.
+  List<PageNote> get notes => pageNotesOf(thread);
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentPageView &&
+      other.page == page &&
+      other.version == version &&
+      other.file == file &&
+      listEquals(other.missing, missing) &&
+      listEquals(other.thread, thread);
+
+  @override
+  int get hashCode => Object.hash(
+    page,
+    version,
+    file,
+    Object.hashAll(missing),
+    Object.hashAll(thread),
+  );
+}
+
+/// A note on a page (the decisions page's *Its thread*): the element it
+/// pins, its words, and its thread, which a version answering it resolves,
+/// as a resolve does, and your words in it open again.
+@immutable
+class PageNote {
+  const PageNote({
+    required this.id,
+    required this.first,
+    required this.thread,
+    this.resolvedIn,
+  });
+
+  /// Its number on the page, as `n3`.
+  final String id;
+
+  /// The note that starts it.
+  final PageEntry first;
+
+  /// Its thread: the note, then each write, reply, resolve and version
+  /// that names it, in order.
+  final List<PageEntry> thread;
+
+  /// What resolved it last, while it stays resolved: the version that
+  /// answers it, or 0 for a resolve with no change. Null while it is open.
+  final int? resolvedIn;
+
+  bool get open => resolvedIn == null;
+
+  /// Its element, by its path as the app's script writes it.
+  String get path => first.path ?? '';
+
+  /// Its element's text as it was.
+  String get text => first.text ?? '';
+
+  /// The page's address as it was written, with its state.
+  String get address => first.address ?? '';
+
+  /// Your words, as the note has them.
+  String get words => first.words ?? '';
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageNote &&
+      other.id == id &&
+      other.first == first &&
+      listEquals(other.thread, thread) &&
+      other.resolvedIn == resolvedIn;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, first, Object.hashAll(thread), resolvedIn);
+}
+
+/// The notes [thread] holds, in the order they were written, each with its
+/// own thread: a version's entry joins each note it answers, and a resolve
+/// its note. Each closes its note up to its `upTo`, the latest of your
+/// notes and writes its agent had been given, so a note stays open while
+/// words of yours in it, its note or a write, came after the last it was
+/// closed up to (pages.md, *S52's rule* 3 and 4; S52's `_isOpen`).
+List<PageNote> pageNotesOf(List<PageEntry> thread) {
+  final firsts = <String, PageEntry>{};
+  final threads = <String, List<PageEntry>>{};
+  // Per note: the number of your latest words in it, how far it was closed
+  // up to, and what closed it last: a version, or 0 for a resolve.
+  final yours = <String, int>{};
+  final closedUpTo = <String, int>{};
+  final closedBy = <String, int>{};
+  void close(String id, PageEntry entry, int by) {
+    threads[id]!.add(entry);
+    closedBy[id] = by;
+    final upTo = entry.upTo ?? 0;
+    if (upTo > closedUpTo[id]!) closedUpTo[id] = upTo;
+  }
+
+  for (final entry in thread) {
+    switch (entry.kind) {
+      case PageEntryKind.note:
+        final id = entry.note ?? entry.id;
+        if (id == null || firsts.containsKey(id)) continue;
+        firsts[id] = entry;
+        threads[id] = [entry];
+        yours[id] = entryNumberOf(entry.id ?? id);
+        closedUpTo[id] = 0;
+      case PageEntryKind.version:
+        for (final id in entry.answers) {
+          if (!firsts.containsKey(id)) continue;
+          close(id, entry, entry.version ?? 0);
+        }
+      case PageEntryKind.resolve:
+        final id = entry.note;
+        if (id == null || !firsts.containsKey(id)) continue;
+        close(id, entry, 0);
+      case PageEntryKind.write || PageEntryKind.reply:
+        final id = entry.note;
+        if (id == null || !firsts.containsKey(id)) continue;
+        threads[id]!.add(entry);
+        if (entry.kind == PageEntryKind.write) {
+          yours[id] = math.max(yours[id]!, entryNumberOf(entry.id));
+        }
+    }
+  }
+  return [
+    for (final MapEntry(key: id, value: first) in firsts.entries)
+      PageNote(
+        id: id,
+        first: first,
+        thread: List.unmodifiable(threads[id]!),
+        resolvedIn: yours[id]! > closedUpTo[id]! ? null : closedBy[id],
+      ),
+  ];
+}
+
+/// The number of a note's, a write's or a reply's [id] on its page, as 7
+/// for `n7`; 0 for none.
+int entryNumberOf(String? id) =>
+    int.tryParse(RegExp(r'^n(\d+)$').firstMatch(id ?? '')?.group(1) ?? '') ?? 0;
+
+/// The tag of the element [path] ends on, as the app's script writes paths:
+/// `#desktop > div:nth-child(3) > button:nth-child(2)` ends on a button.
+String tagOfPath(String path) {
+  final last = path.split('>').last.trim();
+  final end = last.indexOf(':');
+  final tag = end < 0 ? last : last.substring(0, end);
+  return tag.startsWith('#') ? '' : tag;
+}

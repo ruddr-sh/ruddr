@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../app.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/page.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -236,8 +237,11 @@ class _ChatsView extends ConsumerWidget {
     final chats = ref.watch(chatsProvider).value;
     if (chats == null) return const SizedBox.shrink();
     final decisions = ref.watch(listedDecisionsProvider);
-    final needs = needsOf(chats, decisions);
-    final notBlocking = notBlockingOf(chats, decisions);
+    // A page's questions are one row, the page's (decisions.md, *Questions
+    // as decisions on the page*).
+    final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
+    final needs = needsOf(chats, decisions, pages);
+    final notBlocking = notBlockingOf(chats, decisions, pages);
     return LayoutBuilder(
       builder: (context, rail) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

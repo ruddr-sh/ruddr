@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -8,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/page.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/buttons.dart';
@@ -21,6 +23,8 @@ import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'page_pane.dart';
+import 'pages_state.dart';
 import 'rail.dart';
 import 'reopen.dart';
 import 'team.dart';
@@ -32,7 +36,7 @@ import 'window_frame.dart';
 const _railLeast = 120.0;
 
 /// The window's body (shell.md, *One side panel*): the rail, the chat area
-/// and the side panel, which shows a decision. The panel slides in from the
+/// and the side panel, which shows a decision or a page. The panel slides in from the
 /// right as the chat narrows, and out as it closes; under [besideFrom] wide
 /// it takes the chat's place instead, the rail kept (decisions-app.md,
 /// A36's answer 4). Expand grows it from its place to the whole body, and
@@ -84,16 +88,17 @@ class WindowBody extends HookConsumerWidget {
     final panel = ref.watch(sidePanelProvider);
     final frame = ref.watch(windowFrameProvider);
     final motion = Motion.of(context);
-    final shows = panel.decision;
+    final showing = panel.open;
     // What it shows, kept whole as it slides out once closed: the last of
-    // it that showed, its decision, page, version, layout and thread, and
-    // what you had seen of it, so that nothing of it changes on its way.
+    // it that showed, its decision, page, version, layout and thread, the
+    // agent's page and its column, and what you had seen of it, so that
+    // nothing of it changes on its way.
     final last = useRef(panel);
-    if (shows != null) last.value = panel;
+    if (showing) last.value = panel;
     final shown = last.value;
     final opening = useAnimationController(
       duration: motion.long,
-      initialValue: shows == null ? 0 : 1,
+      initialValue: showing ? 1 : 0,
     );
     final expanding = useAnimationController(
       duration: motion.long,
@@ -102,15 +107,15 @@ class WindowBody extends HookConsumerWidget {
     opening.duration = motion.long;
     expanding.duration = motion.long;
     useEffect(() {
-      shows == null ? opening.reverse() : opening.forward();
+      showing ? opening.forward() : opening.reverse();
       return null;
-    }, [shows == null]);
+    }, [showing]);
     // Closed, it keeps its layout as it slides out.
     useEffect(() {
-      if (shows == null) return null;
+      if (!showing) return null;
       shown.expanded ? expanding.forward() : expanding.reverse();
       return null;
-    }, [shown.expanded, shows == null]);
+    }, [shown.expanded, showing]);
     // Once it is out, it is docked again for the next one it shows.
     useEffect(() {
       void out(AnimationStatus status) {
@@ -125,7 +130,7 @@ class WindowBody extends HookConsumerWidget {
     final opened = _useStatus(opening);
     final whole = _useStatus(expanding).isCompleted;
     final beside = besideIn(context);
-    final panelShows = shown.decision != null && !opened.isDismissed;
+    final panelShows = shown.open && !opened.isDismissed;
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final overhang = useValueNotifier(0.0);
     // Reopen opens in before the window's buttons once another build is
@@ -179,7 +184,7 @@ class WindowBody extends HookConsumerWidget {
               id: _Part.panel,
               child: SidePanelView(
                 shown: shown,
-                leaving: shows == null,
+                leaving: !showing,
                 edge: !whole,
               ),
             ),
@@ -344,11 +349,13 @@ class _Covered extends StatelessWidget {
 }
 
 /// The side panel (app.css's `.side`): its head, with its tabs, where what
-/// it shows comes from, Expand or Collapse, and ✕, over a decision, its
-/// history, or one of its versions. On the surface, set off by a line on
-/// its left while it is docked. Another decision, the other layout, the
+/// it shows comes from, Expand or Collapse, and ✕, over what its tab shows:
+/// a decision, its history, or one of its versions, in Decisions; a page its
+/// agent draws, in Artifacts. On the surface, set off by a line on its left
+/// while it is docked. Another tab, another decision, the other layout, the
 /// history, a version and back each cross-fade in (motion.md, *Side panel*;
-/// decisions-app.md, A38's answer 9).
+/// decisions-app.md, A38's answer 9). A page stays as it was while the
+/// other tab shows, until the panel closes.
 /// While it shows a decision, a reply you hadn't seen there is seen, as it
 /// comes too, and so is each version it shows you newer than the newest you
 /// had seen (decisions-app.md, A37's answers): not while its history or an
@@ -366,7 +373,8 @@ class SidePanelView extends HookConsumerWidget {
   /// What it shows, whole: its decision, which it has, what of it shows,
   /// whether it has the whole window, with the options side by side, and
   /// its thread's column there, and the newest version you had seen as it
-  /// opened.
+  /// opened; its page, and what the page's column shows; and which tab
+  /// shows.
   final SidePanel shown;
 
   /// Whether it is sliding out, closed, as it was.
@@ -378,17 +386,9 @@ class SidePanelView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final motion = Motion.of(context);
-    final decision = shown.decision!;
-    final SidePanel(:expanded, :page, :version) = shown;
-    // Only the decision itself shows its replies and its latest version,
-    // and nothing is seen on its way out.
-    useDecisionSeen(
-      ref,
-      decision,
-      versions: true,
-      showing: !leaving && page == PanelPage.decision,
-    );
+    final tab = shown.shows;
+    final agentPage = shown.agentPage;
+    final decision = shown.decision;
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
@@ -402,31 +402,38 @@ class SidePanelView extends HookConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _PanelHead(decision: decision, expanded: expanded),
+            _PanelHead(shown: shown),
             Expanded(
-              child: AnimatedSwitcher(
-                duration: motion.medium,
-                switchInCurve: Motion.curve,
-                switchOutCurve: Motion.reverseCurve,
-                layoutBuilder: (current, previous) => Stack(
-                  fit: StackFit.expand,
-                  children: [...previous, ?current],
-                ),
-                child: switch (page) {
-                  PanelPage.history => DecisionHistory(
-                    key: ValueKey((decision, expanded, page)),
-                    id: decision,
-                    expanded: expanded,
-                  ),
-                  PanelPage.decision || PanelPage.version => DecisionPane(
-                    key: ValueKey((decision, expanded, page, version)),
-                    id: decision,
-                    expanded: expanded,
-                    version: page == PanelPage.version ? version : null,
-                    threadOpen: shown.thread,
-                    seenAtOpen: shown.seenAtOpen,
-                  ),
-                },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Each tab keeps its own fade, whichever came first.
+                  if (agentPage != null)
+                    _TabShows(
+                      key: const ValueKey(PanelTab.artifacts),
+                      on: tab == PanelTab.artifacts,
+                      fadesIn: decision != null,
+                      child: PagePane(
+                        key: ValueKey(agentPage),
+                        page: agentPage,
+                        expanded: shown.expanded,
+                        shows: shown.pageShows,
+                        goes: shown.pageGoes,
+                        active: !leaving && tab == PanelTab.artifacts,
+                      ),
+                    ),
+                  if (decision != null)
+                    _TabShows(
+                      key: const ValueKey(PanelTab.decisions),
+                      on: tab == PanelTab.decisions,
+                      fadesIn: agentPage != null,
+                      child: _DecisionShows(
+                        decision: decision,
+                        shown: shown,
+                        showing: !leaving && tab == PanelTab.decisions,
+                      ),
+                    ),
+                ],
               ),
             ),
           ],
@@ -436,21 +443,137 @@ class SidePanelView extends HookConsumerWidget {
   }
 }
 
-/// The panel's head (app.css's `.panel-h`): its tabs, Decisions alone until
-/// App and Artifacts come, then the decision's project and chat, Expand or
+/// [child], one tab's, which cross-fades in as its tab comes to show, and
+/// out as the other does, kept as it is meanwhile (motion.md, *Side
+/// panel*): hidden, it takes no taps, keys or screen reader, and nothing in
+/// it moves.
+class _TabShows extends StatefulWidget {
+  const _TabShows({
+    super.key,
+    required this.on,
+    required this.fadesIn,
+    required this.child,
+  });
+
+  final bool on;
+
+  /// Whether it fades in as it first comes, over the other tab's, rather
+  /// than coming whole with the panel.
+  final bool fadesIn;
+
+  final Widget child;
+
+  @override
+  State<_TabShows> createState() => _TabShowsState();
+}
+
+class _TabShowsState extends State<_TabShows>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shown = AnimationController(
+    vsync: this,
+    value: widget.on && !widget.fadesIn ? 1 : 0,
+  );
+  late final CurvedAnimation _fade = Motion.curved(_shown);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _shown.duration = Motion.of(context).medium;
+    if (widget.on && _shown.isDismissed) unawaited(_shown.forward());
+  }
+
+  @override
+  void didUpdateWidget(_TabShows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.on == oldWidget.on) return;
+    unawaited(widget.on ? _shown.forward() : _shown.reverse());
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    _shown.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _fade,
+    child: _Covered(covered: !widget.on, child: widget.child),
+  );
+}
+
+/// What the Decisions tab shows of [decision]: the decision itself, its
+/// history, or one of its versions, as [shown] says, each cross-fading in;
+/// its replies and versions seen while it is [showing] the decision itself.
+class _DecisionShows extends HookConsumerWidget {
+  const _DecisionShows({
+    required this.decision,
+    required this.shown,
+    required this.showing,
+  });
+
+  final DecisionId decision;
+  final SidePanel shown;
+  final bool showing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final motion = Motion.of(context);
+    final SidePanel(:expanded, :page, :version) = shown;
+    // Only the decision itself shows its replies and its latest version,
+    // and nothing is seen on its way out.
+    useDecisionSeen(
+      ref,
+      decision,
+      versions: true,
+      showing: showing && page == PanelPage.decision,
+    );
+    return AnimatedSwitcher(
+      duration: motion.medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: switch (page) {
+        PanelPage.history => DecisionHistory(
+          key: ValueKey((decision, expanded, page)),
+          id: decision,
+          expanded: expanded,
+        ),
+        PanelPage.decision || PanelPage.version => DecisionPane(
+          key: ValueKey((decision, expanded, page, version)),
+          id: decision,
+          expanded: expanded,
+          version: page == PanelPage.version ? version : null,
+          threadOpen: shown.thread,
+          seenAtOpen: shown.seenAtOpen,
+        ),
+      },
+    );
+  }
+}
+
+/// The panel's head (app.css's `.panel-h`): its tabs, Artifacts while it
+/// holds a page and Decisions while it holds a decision, App to come; then
+/// where what its tab shows comes from, its project and chat, Expand or
 /// Collapse, and ✕, which closes it, then the window's buttons on a
 /// desktop's window, whose bar it is then a row of.
 class _PanelHead extends ConsumerWidget {
-  const _PanelHead({required this.decision, required this.expanded});
+  const _PanelHead({required this.shown});
 
-  final DecisionId decision;
-  final bool expanded;
+  final SidePanel shown;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
-    final from = ref.watch(_fromProvider(decision));
+    final tab = shown.shows;
+    final from = switch ((shown.pageShown, shown.decisionShown)) {
+      (final page?, _) => ref.watch(_pageFromProvider(page)),
+      (_, final decision?) => ref.watch(_fromProvider(decision)),
+      _ => '',
+    };
     return WindowDrag(
       child: Container(
         height: WindowBody.panelHead,
@@ -468,10 +591,16 @@ class _PanelHead extends ConsumerWidget {
               spacing: 8,
               children: [
                 Tabs(
-                  values: const ['Decisions'],
-                  chosen: 'Decisions',
-                  labelOf: (tab) => tab,
-                  onChosen: (_) {},
+                  values: [
+                    if (shown.agentPage != null) PanelTab.artifacts,
+                    if (shown.decision != null) PanelTab.decisions,
+                  ],
+                  chosen: tab,
+                  labelOf: (tab) => switch (tab) {
+                    PanelTab.artifacts => 'Artifacts',
+                    PanelTab.decisions => 'Decisions',
+                  },
+                  onChosen: panel.choose,
                 ),
                 Expanded(
                   child: Text(
@@ -482,7 +611,7 @@ class _PanelHead extends ConsumerWidget {
                     style: TextStyle(fontSize: 12, color: palette.ink3),
                   ),
                 ),
-                if (expanded)
+                if (shown.expanded)
                   IconButtonGhost(
                     glyph: Glyphs.collapse,
                     label: 'Collapse',
@@ -521,6 +650,19 @@ final _fromProvider = Provider.autoDispose.family<String, DecisionId>((
       .firstOrNull;
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final chat = chats.where((chat) => chat.id == decision?.chat).firstOrNull;
+  if (chat == null) return '';
+  return '${chat.project} · ${listedChatOf(chat, chats).name}';
+});
+
+/// Where page [id] comes from, as the panel's head says it: its project
+/// and the chat that lists its agent's.
+final _pageFromProvider = Provider.autoDispose.family<String, PageId>((
+  ref,
+  id,
+) {
+  final page = ref.watch(agentPageProvider(id));
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final chat = chats.where((chat) => chat.id == page?.chat).firstOrNull;
   if (chat == null) return '';
   return '${chat.project} · ${listedChatOf(chat, chats).name}';
 });

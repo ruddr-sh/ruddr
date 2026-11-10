@@ -7,6 +7,7 @@ import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
+import '../model/page.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -571,6 +572,120 @@ final class ServerBackend implements Backend {
   Future<void> seeDecision(DecisionId id, {int? version}) =>
       _api.seen(id.value, version: version);
 
+  @override
+  Stream<List<AgentPage>> watchAgentPages() => Stream.multi((listener) {
+    // By their row's id, in the order they were opened: a changed row keeps
+    // its place, and a new one comes last.
+    final rows = <int, AgentPage>{};
+    final changes = reconnecting(_api.watchPages, wait: wait).listen((event) {
+      switch (event.kind) {
+        case wire.PageEventKind.snapshot:
+          rows
+            ..clear()
+            ..addAll({
+              for (final page in [
+                for (final row in event.pages ?? const <wire.Page>[])
+                  ?agentPageOf(row),
+              ])
+                page.id.value: page,
+            });
+        case wire.PageEventKind.changed:
+          final page = switch (event.page) {
+            final row? => agentPageOf(row),
+            null => null,
+          };
+          if (page == null) return;
+          rows[page.id.value] = page;
+        // A kind the server adds later, which the app doesn't know yet.
+        default:
+          return;
+      }
+      listener.add(List.unmodifiable(rows.values));
+    }, onError: listener.addError);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// After a drop, the server's snapshot gives the view again, whole. A
+  /// version published comes on a later watch, which the page's row tells
+  /// of, so the stream's own word of it changes nothing. The server's answer
+  /// that ends it, such as that it has no such page, comes as its error.
+  @override
+  Stream<AgentPageView> watchAgentPage(PageId id) {
+    AgentPageView? view;
+    return reconnecting(() => _api.watchPage(id.value), wait: wait).expand((
+      event,
+    ) {
+      final shown = view;
+      switch (event.kind) {
+        case wire.PageViewEventKind.snapshot:
+          final version = event.version;
+          if (version == null) return const <AgentPageView>[];
+          view = agentPageViewOf(version, event.thread ?? const []);
+        case wire.PageViewEventKind.entry:
+          final entry = switch (event.entry) {
+            final entry? => pageEntryOf(entry),
+            null => null,
+          };
+          if (shown == null || entry == null) return const <AgentPageView>[];
+          view = AgentPageView(
+            page: shown.page,
+            version: shown.version,
+            file: shown.file,
+            missing: shown.missing,
+            thread: List.unmodifiable([...shown.thread, entry]),
+          );
+        // A version, and a kind the server adds later, which the app
+        // doesn't know yet.
+        default:
+          return const <AgentPageView>[];
+      }
+      return [view!];
+    });
+  }
+
+  /// A file the version doesn't keep comes as [Refused], in the server's
+  /// words.
+  @override
+  Future<Uint8List> agentPageFile(PageId id, int version, String path) async {
+    final ByteData bytes;
+    try {
+      bytes = await _api.pageFile(id.value, version, path);
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  }
+
+  /// The server's refusal comes as [Refused], in its words. An [address]
+  /// that is empty is none.
+  @override
+  Future<PageEntry> noteOnPage(
+    PageId id, {
+    required int version,
+    required String path,
+    required String text,
+    required String address,
+    required String words,
+  }) => _takenOnPage(
+    () => _api.notePage(
+      id.value,
+      version,
+      path,
+      text,
+      address.isEmpty ? null : address,
+      words,
+    ),
+  );
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> writeInPageNote(PageId id, String note, String words) =>
+      _takenOnPage(() => _api.writePage(id.value, note, words));
+
+  @override
+  Future<void> seeAgentPage(PageId id, {int? version}) =>
+      _api.seenPage(id.value, version: version);
+
   /// After a drop, the server's snapshot gives the state again, whole. A
   /// kind the server adds later changes nothing.
   @override
@@ -722,6 +837,21 @@ final class ServerBackend implements Backend {
       throw Refused(error.message);
     }
     return decisionEntryOf(entry) ??
+        (throw StateError('the server made an entry the app has no kind for'));
+  }
+
+  /// The page's entry [call] makes, or the server's refusal of it, as
+  /// [Refused].
+  static Future<PageEntry> _takenOnPage(
+    Future<wire.PageEntry> Function() call,
+  ) async {
+    final wire.PageEntry entry;
+    try {
+      entry = await call();
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+    return pageEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));
   }
 }

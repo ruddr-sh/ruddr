@@ -1,0 +1,1244 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/calls.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/open_item.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+
+import '../support/app.dart';
+import '../support/decision_fixtures.dart';
+import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import '../support/system.dart';
+
+/// The page telling the window you clicked P7's rule to note it, at the
+/// card's state, its element in the page's window at [rect], reading
+/// [text].
+PageNoteClick ruleClicked({
+  Rect rect = const Rect.fromLTWH(160, 300, 600, 22),
+  String text = PagesPage.ruleText,
+  String? question,
+}) => PageNoteClick(
+  path: PagesPage.rulePath,
+  tag: 'li',
+  text: text,
+  rect: rect,
+  viewport: const Size(904, 720),
+  address: '#d-card',
+  name: 'From the card',
+  question: question,
+);
+
+/// The composer's field and its Send, in the page's pane.
+Finder get pageWords => inPage(find.byType(EditableText));
+Finder get pageSend => inPage(find.widgetWithText(Button, 'Send'));
+
+/// What the window's providers hold now.
+ProviderContainer containerOf(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(RuddrApp)));
+
+/// A rule too long for the composer's head to hold whole.
+const _longRule =
+    'Try it opens that option in the App tab, beside the decision it '
+    'belongs to, with its own chat, its own state, and every note pinned '
+    'on it kept for the next round.';
+
+/// Your second note, still open, on the page's first rule: n4, after your
+/// note's reply and your Add it.
+final secondNote = PageEntry(
+  kind: PageEntryKind.note,
+  at: DateTime(2026, 11, 6, 14, 22),
+  id: 'n4',
+  note: 'n4',
+  words: 'Should the card say who opened it?',
+  version: 2,
+  path: '#rules > li:nth-child(1)',
+  text: "A decision opens from its chat's card.",
+  address: '#d-card',
+);
+
+/// Your third note, n5, on a row v2 took away.
+final thirdNote = PageEntry(
+  kind: PageEntryKind.note,
+  at: DateTime(2026, 11, 6, 14, 23),
+  id: 'n5',
+  note: 'n5',
+  words: 'Is this row still needed?',
+  version: 2,
+  path: '#built > li:nth-child(4)',
+  text: 'Gone row',
+  address: '#d-tryit',
+);
+
+/// [css], a colour as the page's layer takes it, `#rrggbb` or
+/// `rgba(r, g, b, a)`, as a colour.
+Color cssColor(String css) {
+  if (css.startsWith('#')) {
+    return Color(0xFF000000 | int.parse(css.substring(1), radix: 16));
+  }
+  final parts = css
+      .substring(css.indexOf('(') + 1, css.indexOf(')'))
+      .split(',')
+      .map((part) => num.parse(part.trim()))
+      .toList();
+  return Color.fromARGB(
+    (parts[3] * 255).round(),
+    parts[0].toInt(),
+    parts[1].toInt(),
+    parts[2].toInt(),
+  );
+}
+
+void main() {
+  group('Given a page its agent opened, never seen, and its card in the chat,', () {
+    late FakeBackend backend;
+    late FakePageWeb web;
+
+    setUp(() {
+      backend = PagesPage.backend();
+      web = FakePageWeb();
+    });
+
+    testWidgets('when Open page is clicked, '
+        'then the panel gives the page the window, in its Artifacts tab.', (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, web);
+
+      await tester.tap(find.widgetWithText(Button, 'Open page'));
+      await letPageSettle(tester);
+
+      expect(
+        tester.getRect(find.byType(PagePane)).width,
+        tester.getRect(find.byType(WindowBody)).width,
+      );
+      expect(find.text('Artifacts'), findsOneWidget);
+    });
+
+    testWidgets('when Open page is clicked, '
+        "then the page loads its v1 at the page's own start.", (tester) async {
+      await startWithPage(tester, backend, web);
+
+      await tester.tap(find.widgetWithText(Button, 'Open page'));
+      await letPageSettle(tester);
+
+      expect(web.shown.loads, [
+        Uri.parse('http://page.test/p1/v1/${PagesPage.file}'),
+      ]);
+    });
+
+    testWidgets('when Open page is clicked, '
+        'then the bar shows its topic, its file and the version it shows.', (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, web);
+
+      await tester.tap(find.widgetWithText(Button, 'Open page'));
+      await letPageSettle(tester);
+
+      expect(inPage(find.text('Decisions page')), findsOneWidget);
+      expect(inPage(find.text(PagesPage.file)), findsOneWidget);
+      expect(inPage(find.text('v1')), findsOneWidget);
+    });
+
+    testWidgets('when Open page is clicked, '
+        'then the server is told you saw its v1.', (tester) async {
+      await startWithPage(tester, backend, web);
+
+      await tester.tap(find.widgetWithText(Button, 'Open page'));
+      await letPageSettle(tester);
+
+      expect(backend.pagesSeen, [(PagesPage.id, 1)]);
+    });
+
+    testWidgets(
+      'when the page opens in the light theme, '
+      "then the page's layer takes the theme's colours, its line as translucent as the theme has it.",
+      (tester) async {
+        await startWithPage(tester, backend, web);
+
+        await openPageIn(tester);
+
+        final palette = Palette.light;
+        expect(
+          web.shown.themes.last.map(
+            (name, css) => MapEntry(name, cssColor(css).toARGB32()),
+          ),
+          {
+            'accent': palette.accent.toARGB32(),
+            'ink': palette.ink.toARGB32(),
+            'ink2': palette.ink2.toARGB32(),
+            'surface': palette.surface.toARGB32(),
+            'line2': palette.line2.toARGB32(),
+          },
+        );
+      },
+    );
+
+    testWidgets('when the window turns to the dark theme while the page shows, '
+        "then the page's layer takes the dark theme's colours.", (
+      tester,
+    ) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      setSystemBrightness(tester, Brightness.dark);
+      await letPageSettle(tester);
+
+      final palette = Palette.dark;
+      expect(
+        web.shown.themes.last.map(
+          (name, css) => MapEntry(name, cssColor(css).toARGB32()),
+        ),
+        {
+          'accent': palette.accent.toARGB32(),
+          'ink': palette.ink.toARGB32(),
+          'ink2': palette.ink2.toARGB32(),
+          'surface': palette.surface.toARGB32(),
+          'line2': palette.line2.toARGB32(),
+        },
+      );
+    });
+
+    testWidgets(
+      'when the page opens, '
+      'then its column says how to pin a note, with Note on or with Alt+click.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+
+        await openPageIn(tester);
+
+        expect(
+          inPage(
+            find.text(
+              'Turn Note on and click anything on the page to pin a note to '
+              'it, or Alt+click it.',
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('when Note is clicked, '
+        "then the page's note mode is on.", (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      await tester.tap(inPage(find.widgetWithText(Button, 'Note')));
+      await letPageSettle(tester);
+
+      expect(web.shown.notings, [false, true]);
+    });
+
+    testWidgets('when Alt is held, '
+        'then the page is told so, as it may not hear it.', (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+
+      expect(web.shown.alts, [true]);
+    });
+
+    testWidgets('when Alt is held and let go, '
+        'then the page is told both.', (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+
+      expect(web.shown.alts, [true, false]);
+    });
+
+    testWidgets('when the page tells a click to note the rule, '
+        'then the composer names the rule, its state and who it goes to.', (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      web.shown.tell(ruleClicked());
+      await letPageSettle(tester);
+
+      expect(
+        inPage(find.text('Note on ${PagesPage.ruleText}')),
+        findsOneWidget,
+      );
+      expect(inPage(find.text('· From the card')), findsOneWidget);
+      expect(inPage(find.text("To Design pages' coordinator")), findsOneWidget);
+    });
+
+    testWidgets(
+      'when the page tells a click to note a rule longer than the composer, '
+      "then the composer cuts the rule's words and keeps its state's name whole.",
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+
+        web.shown.tell(ruleClicked(text: _longRule));
+        await letPageSettle(tester);
+
+        final rule = tester.renderObject<RenderParagraph>(
+          inPage(find.text('Note on $_longRule')),
+        );
+        final name = tester.renderObject<RenderParagraph>(
+          inPage(find.text('· From the card')),
+        );
+        expect((rule.didExceedMaxLines, name.didExceedMaxLines), (true, false));
+      },
+    );
+
+    testWidgets('when the page tells a click to note the rule, '
+        'then the composer grows in within the motion limit.', (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      web.shown.tell(ruleClicked());
+      // A frame for the page's word to land, and one for the composer to
+      // start.
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(midMotion);
+      final growing = opacityOf(tester, pageWords);
+      await tester.pump(motionLimit - midMotion);
+
+      expect(growing, inExclusiveRange(0, 1));
+      expect(opacityOf(tester, pageWords), 1);
+    });
+
+    testWidgets('when the page tells a click to note the rule, '
+        'then the page follows the rule for the composer.', (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      web.shown.tell(ruleClicked());
+      await letPageSettle(tester);
+
+      expect(web.shown.anchors, [PagesPage.rulePath]);
+    });
+
+    testWidgets('when the rule is clicked to note at the page window\'s top, '
+        'then the composer opens under it.', (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      web.shown.tell(ruleClicked(rect: const Rect.fromLTWH(160, 10, 600, 22)));
+      await letPageSettle(tester);
+
+      final rule = tester.getTopLeft(find.byType(PagePane)).dy + 40 + 32;
+      expect(tester.getTopLeft(pageWords).dy, greaterThan(rule));
+    });
+  });
+
+  group('Given the composer open on the rule,', () {
+    late FakeBackend backend;
+    late FakePageWeb web;
+
+    setUp(() {
+      backend = PagesPage.backend();
+      web = FakePageWeb();
+    });
+
+    Future<void> compose(WidgetTester tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+      web.shown.tell(ruleClicked());
+      await letPageSettle(tester);
+    }
+
+    testWidgets(
+      'when words are written and sent, '
+      'then the server takes your note on the rule, at its state and version.',
+      (tester) async {
+        await compose(tester);
+
+        await tester.enterText(pageWords, 'Too hard for real projects?');
+        await tester.tap(pageSend);
+        await letPageSettle(tester);
+
+        final (page, entry) = backend.pageNotes.single;
+        expect(page, PagesPage.id);
+        expect(
+          (entry.kind, entry.path, entry.text, entry.address, entry.version),
+          (
+            PageEntryKind.note,
+            PagesPage.rulePath,
+            PagesPage.ruleText,
+            '#d-card',
+            1,
+          ),
+        );
+        expect(entry.words, 'Too hard for real projects?');
+      },
+    );
+
+    testWidgets('when words are written and sent, '
+        "then the column shows the note's thread.", (tester) async {
+      await compose(tester);
+
+      await tester.enterText(pageWords, 'Too hard for real projects?');
+      await tester.tap(pageSend);
+      await letPageSettle(tester);
+
+      expect(
+        inPage(find.text('Note on ${PagesPage.ruleText}')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when Escape is pressed, '
+        'then the composer folds away within the motion limit.', (
+      tester,
+    ) async {
+      await compose(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final folding = opacityOf(tester, pageWords);
+      await tester.pump(motionLimit);
+
+      expect(folding, inExclusiveRange(0, 1));
+      expect(pageWords, findsNothing);
+    });
+
+    testWidgets('when Escape is pressed, '
+        'then the page stops following the rule.', (tester) async {
+      await compose(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await letPageSettle(tester);
+
+      expect(web.shown.anchors, [PagesPage.rulePath, null]);
+    });
+
+    testWidgets('when the server refuses the note, '
+        'then the composer says why and keeps your words.', (tester) async {
+      backend.pageRefusals[PagesPage.id] = 'the page moved to another chat';
+      await compose(tester);
+
+      await tester.enterText(pageWords, 'Too hard for real projects?');
+      await tester.tap(pageSend);
+      await letPageSettle(tester);
+
+      expect(
+        inPage(find.text('Not sent: the page moved to another chat')),
+        findsOneWidget,
+      );
+      expect(inPage(find.text('Too hard for real projects?')), findsOneWidget);
+    });
+
+    testWidgets('when v2 is published, '
+        'then the page waits for the composer before it loads v2.', (
+      tester,
+    ) async {
+      await compose(tester);
+
+      backend.publishPage(PagesPage.id, PagesPage.v2);
+      await letPageSettle(tester);
+
+      expect(web.shown.loads, hasLength(1));
+    });
+
+    testWidgets('when v2 is published and the composer is closed, '
+        "then the page loads v2 at the page's start, where it was.", (
+      tester,
+    ) async {
+      await compose(tester);
+      backend.publishPage(PagesPage.id, PagesPage.v2);
+      await letPageSettle(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await letPageSettle(tester);
+
+      expect(
+        web.shown.loads.last,
+        Uri.parse('http://page.test/p1/v2/${PagesPage.file}'),
+      );
+    });
+  });
+
+  group("Given P9's element clicked to note,", () {
+    late FakeBackend backend;
+    late FakePageWeb web;
+
+    setUp(() {
+      backend = PagesPage.backend(
+        row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+        view: PagesPage.v2,
+        questions: [PagesPage.p9],
+      );
+      web = FakePageWeb();
+    });
+
+    testWidgets(
+      'when words are sent, '
+      'then they go to P9 as a note on its question, and the column shows P9.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+        web.shown.tell(ruleClicked(question: '9'));
+        await letPageSettle(tester);
+
+        await tester.enterText(pageWords, 'The overlay, yes');
+        await tester.tap(pageSend);
+        await letPageSettle(tester);
+
+        final (decision, entry) = backend.decided.single;
+        expect(
+          (decision, entry.pin, entry.text),
+          (PagesPage.p9.id, 'q', 'The overlay, yes'),
+        );
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is DecisionPane && widget.onPage,
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  });
+
+  group(
+    'Given the page seen at v1, open at the card\'s state, 340 px down,',
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.page.copyWith(seenVersion: 1),
+          view: PagesPage.v1Talked,
+          questions: [PagesPage.p9],
+        );
+        web = FakePageWeb();
+      });
+
+      Future<void> publishV2(WidgetTester tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+        web.shown
+          ..y = 340
+          ..tell(const PageAt(address: '#d-card', name: 'From the card'));
+        await letPageSettle(tester);
+        backend.publishPage(PagesPage.id, PagesPage.v2);
+        await letPageSettle(tester);
+      }
+
+      testWidgets('when v2 is published, '
+          'then the page loads v2 where you were, as far down.', (
+        tester,
+      ) async {
+        await publishV2(tester);
+
+        expect(
+          web.shown.loads.last,
+          Uri.parse('http://page.test/p1/v2/${PagesPage.file}#d-card'),
+        );
+        expect(web.shown.scrolledTo, [340]);
+      });
+
+      testWidgets('when v2 is published, '
+          'then the bar counts what changed since you looked, with Seen.', (
+        tester,
+      ) async {
+        await publishV2(tester);
+
+        expect(inPage(find.text('3 changes since you looked')), findsOneWidget);
+        expect(inPage(find.widgetWithText(Button, 'Seen')), findsOneWidget);
+      });
+
+      testWidgets('when v2 is published, '
+          'then the page outlines what changed.', (tester) async {
+        await publishV2(tester);
+
+        expect(web.shown.layers.last.changes, [
+          'html>body:2>main:1>section:2>ol:2>li:3',
+          'html>body:2>main:1>section:2>ol:2>li:4',
+          'html>body:2>main:1>section:3>ul:2>li:4',
+        ]);
+      });
+
+      testWidgets('when v2 is published and Seen is clicked, '
+          'then the server is told you saw v2.', (tester) async {
+        await publishV2(tester);
+
+        await tester.tap(inPage(find.widgetWithText(Button, 'Seen')));
+        await letPageSettle(tester);
+
+        expect(backend.pagesSeen.last, (PagesPage.id, 2));
+      });
+
+      testWidgets('when v2 is published and Seen is clicked, '
+          'then the page outlines nothing, and the bar counts nothing.', (
+        tester,
+      ) async {
+        await publishV2(tester);
+
+        await tester.tap(inPage(find.widgetWithText(Button, 'Seen')));
+        await letPageSettle(tester);
+
+        expect(web.shown.layers.last.changes, isEmpty);
+        expect(inPage(find.textContaining('since you looked')), findsNothing);
+      });
+    },
+  );
+
+  group(
+    'Given v2 with P9 and P10 open on it, and your notes: one it answered, one open, and one whose row it took away,',
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+          view: AgentPageView(
+            page: PagesPage.id,
+            version: 2,
+            file: PagesPage.file,
+            thread: [...PagesPage.v2.thread, secondNote, thirdNote],
+          ),
+          questions: [PagesPage.p10, PagesPage.p9],
+        );
+        web = FakePageWeb();
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        web.goneNotes.add('n5');
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+      }
+
+      testWidgets(
+        'when the page shows, '
+        'then the list holds the questions in page order, and after them the open note, the answered one and the gone one.',
+        (tester) async {
+          await show(tester);
+
+          double top(String text) =>
+              tester.getTopLeft(inPage(find.text(text))).dy;
+          final tops = [
+            top(PagesPage.p10Question),
+            top(PagesPage.p9Question),
+            top(secondNote.words!),
+            top(PagesPage.noteWords),
+            top(thirdNote.words!),
+          ];
+          expect(tops, orderedEquals([...tops]..sort()));
+        },
+      );
+
+      testWidgets('when the page shows, '
+          'then the gone note is marked Gone, and the answered one Resolved.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        expect(inPage(find.text('Gone')), findsOneWidget);
+        expect(inPage(find.text('Resolved')), findsOneWidget);
+      });
+
+      testWidgets(
+        "when the page changes and its layer finds the gone note's row again, "
+        'then the note is no longer marked Gone.',
+        (tester) async {
+          await show(tester);
+
+          web.shown.tell(
+            const PageFound(
+              LayerFound(
+                notes: {'n1': 3, 'n4': 1, 'n5': 4},
+                questions: {'10': 0, '9': 2},
+              ),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(inPage(find.text('Gone')), findsNothing);
+        },
+      );
+
+      testWidgets('when the page shows, '
+          "then it pins each note's dot and each question's marker.", (
+        tester,
+      ) async {
+        await show(tester);
+
+        final layer = web.shown.layers.last;
+        expect(
+          [for (final note in layer.notes) (note.id, note.open)],
+          [('n1', false), ('n4', true), ('n5', true)],
+        );
+        expect(
+          [for (final question in layer.questions) question.code],
+          ['P10', 'P9'],
+        );
+      });
+
+      testWidgets(
+        "when the open note's row is picked, "
+        'then the column shows its thread, and the page goes to its state and element.',
+        (tester) async {
+          await show(tester);
+
+          await tester.tap(inPage(find.text(secondNote.words!)));
+          await letPageSettle(tester);
+
+          expect(
+            inPage(find.text("Note on A decision opens from its chat's card.")),
+            findsOneWidget,
+          );
+          expect(web.shown.wentTo.last, (
+            address: '#d-card',
+            path: secondNote.path,
+            text: secondNote.text,
+          ));
+        },
+      );
+
+      testWidgets(
+        "when the open note's row is picked, "
+        'then the list cross-fades into its thread within the motion limit.',
+        (tester) async {
+          await show(tester);
+          final thread = inPage(
+            find.text("Note on A decision opens from its chat's card."),
+          );
+
+          await tester.tap(inPage(find.text(secondNote.words!)));
+          await tester.pump();
+          await tester.pump(midMotion);
+          final coming = opacityOf(tester, thread);
+          final going = opacityOf(
+            tester,
+            inPage(find.text(PagesPage.p9Question)),
+          );
+          await tester.pump(motionLimit - midMotion);
+          final came = opacityOf(tester, thread);
+
+          expect(coming, inExclusiveRange(0, 1));
+          expect(going, inExclusiveRange(0, 1));
+          expect(came, 1);
+          expect(inPage(find.text(PagesPage.p9Question)), findsNothing);
+        },
+      );
+
+      testWidgets("when P9's marker is clicked on the page, "
+          'then the column shows P9, with Back to the list.', (tester) async {
+        await show(tester);
+
+        web.shown.tell(const PagePick(question: true, id: '9'));
+        await letPageSettle(tester);
+
+        final pane = tester.widget<DecisionPane>(find.byType(DecisionPane));
+        expect((pane.id, pane.onPage), (PagesPage.p9.id, true));
+        expect(
+          find.bySemanticsLabel("The page's questions and notes"),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets("when P9's marker is clicked on the page, "
+          "then the page rings P9's element.", (tester) async {
+        await show(tester);
+
+        web.shown.tell(const PagePick(question: true, id: '9'));
+        await letPageSettle(tester);
+
+        expect(web.shown.layers.last.ring, (path: '#rule-tryit', text: ''));
+      });
+    },
+  );
+
+  group("Given the answered note's thread open on v2,", () {
+    late FakeBackend backend;
+    late FakePageWeb web;
+
+    setUp(() {
+      backend = PagesPage.backend(
+        row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+        view: PagesPage.v2,
+        questions: [PagesPage.p9],
+      );
+      web = FakePageWeb();
+    });
+
+    Future<void> show(WidgetTester tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester, shows: const PageNoteShows('n1'));
+    }
+
+    testWidgets('when it shows, '
+        "then it holds your note, the agent's reply and yours.", (
+      tester,
+    ) async {
+      await show(tester);
+
+      expect(
+        inPage(find.text(PagesPage.noteWords, findRichText: true)),
+        findsOneWidget,
+      );
+      expect(
+        inPage(find.text(PagesPage.reply.words!, findRichText: true)),
+        findsOneWidget,
+      );
+      expect(inPage(find.text('Add it', findRichText: true)), findsOneWidget);
+    });
+
+    testWidgets(
+      'when it shows, '
+      "then v2's entry counts what v2 changed and the question it opened, and it is resolved in v2.",
+      (tester) async {
+        await show(tester);
+
+        expect(inPage(find.text('3 changes · P9 opened')), findsOneWidget);
+        expect(inPage(find.text('Resolved in v2')), findsOneWidget);
+      },
+    );
+
+    testWidgets('when it shows, '
+        "then v2's Show follows its line's words, not the column's end.", (
+      tester,
+    ) async {
+      await show(tester);
+
+      final words = tester.getRect(inPage(find.text('3 changes · P9 opened')));
+      final link = tester.getRect(inPage(find.text('Show v2')));
+      expect(link.left, greaterThan(words.right));
+      expect(link.left - words.right, lessThan(link.width));
+    });
+
+    testWidgets('when Show v2 is clicked, '
+        'then the column shows P9, the question v2 opened.', (tester) async {
+      await show(tester);
+
+      await tester.tap(inPage(find.text('Show v2')));
+      await letPageSettle(tester);
+
+      expect(
+        tester.widget<DecisionPane>(find.byType(DecisionPane)).id,
+        PagesPage.p9.id,
+      );
+    });
+
+    testWidgets('when words are written in its field and sent, '
+        'then the server takes them in the note, which they open again.', (
+      tester,
+    ) async {
+      await show(tester);
+
+      await tester.enterText(pageWords, 'Keep the App tab as it is');
+      await tester.pump();
+      await tester.tap(pageSend);
+      await letPageSettle(tester);
+
+      final (_, entry) = backend.pageNotes.single;
+      expect(
+        (entry.kind, entry.note, entry.words),
+        (PageEntryKind.write, 'n1', 'Keep the App tab as it is'),
+      );
+    });
+
+    testWidgets("when it shows, "
+        'then its field says your words open the note again.', (tester) async {
+      await show(tester);
+
+      expect(
+        inPage(find.text('Write here and the note opens again')),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('Given the page given the window,', () {
+    late FakeBackend backend;
+    late FakePageWeb web;
+
+    setUp(() {
+      backend = PagesPage.backend(
+        row: PagesPage.page.copyWith(seenVersion: 1),
+        view: PagesPage.v1,
+      );
+      web = FakePageWeb();
+    });
+
+    testWidgets('when Collapse is clicked, '
+        'then the column shows alone beside the chat, and the page is kept.', (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      await tester.tap(find.bySemanticsLabel('Collapse'));
+      await letPageSettle(tester);
+
+      expect(
+        tester.getRect(find.byType(SidePanelView)).width,
+        WindowBody.panelWidth,
+      );
+      expect((web.surfaces.length, web.shown.disposed), (1, false));
+    });
+
+    testWidgets("when Collapse is clicked and the note's row is picked, "
+        'then the page has the window again.', (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+      await tester.tap(find.bySemanticsLabel('Collapse'));
+      await letPageSettle(tester);
+
+      await tester.tap(inPage(find.text(PagesPage.noteWords)));
+      await letPageSettle(tester);
+
+      expect(
+        tester.getRect(find.byType(PagePane)).width,
+        tester.getRect(find.byType(WindowBody)).width,
+      );
+    });
+
+    testWidgets(
+      'when a decision is opened, '
+      'then the decision fades in over the page as the page fades out, within the motion limit.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+
+        openDecision(tester, DecisionsPage.p8.id);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final coming = opacityOf(tester, find.byType(DecisionPane));
+        final going = opacityOf(tester, find.byType(PagePane));
+        await tester.pump(motionLimit - midMotion);
+
+        expect(coming, inExclusiveRange(0, 1));
+        expect(going, inExclusiveRange(0, 1));
+        expect(opacityOf(tester, find.byType(DecisionPane)), 1);
+        expect(opacityOf(tester, find.byType(PagePane)), 0);
+      },
+    );
+
+    testWidgets(
+      'when a decision is opened and the Artifacts tab is chosen again, '
+      'then the page fades back in as the decision fades out, within the motion limit.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+        openDecision(tester, DecisionsPage.p8.id);
+        await letPageSettle(tester);
+
+        await tester.tap(find.text('Artifacts'));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final coming = opacityOf(tester, find.byType(PagePane));
+        final going = opacityOf(tester, find.byType(DecisionPane));
+        await tester.pump(motionLimit - midMotion);
+
+        expect(coming, inExclusiveRange(0, 1));
+        expect(going, inExclusiveRange(0, 1));
+        expect(opacityOf(tester, find.byType(PagePane)), 1);
+        expect(opacityOf(tester, find.byType(DecisionPane)), 0);
+      },
+    );
+
+    testWidgets(
+      'when a decision is opened and the Artifacts tab is chosen again, '
+      'then the page shows as it was, on the one surface.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+        openDecision(tester, DecisionsPage.p8.id);
+        await letPageSettle(tester);
+
+        await tester.tap(find.text('Artifacts'));
+        await letPageSettle(tester);
+
+        expect(
+          containerOf(tester).read(sidePanelProvider).shows,
+          PanelTab.artifacts,
+        );
+        expect(web.surfaces, hasLength(1));
+      },
+    );
+
+    testWidgets('when the panel is closed, '
+        "then the page's surface is closed with it.", (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      await tester.tap(find.bySemanticsLabel('Close the panel'));
+      await settle(tester);
+
+      expect(web.shown.disposed, isTrue);
+    });
+
+    testWidgets('when the window reads the chat it shows on top, '
+        "then it is the page's chat.", (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+
+      expect(
+        containerOf(tester).read(shownChatProvider(DecisionShows.besideChat)),
+        PagesPage.chat.id,
+      );
+    });
+  });
+
+  testWidgets("Given your note's line in the chat, "
+      'when it is clicked, '
+      "then the page opens with the note's thread beside it.", (tester) async {
+    final backend = PagesPage.backend(
+      row: PagesPage.page.copyWith(seenVersion: 1),
+      view: PagesPage.v1,
+      lines: [
+        PageLine(
+          id: 'page:1:n1:0',
+          at: PagesPage.note.at,
+          page: PagesPage.id,
+          entry: PagesPage.note,
+        ),
+      ],
+    );
+    await startWithPage(tester, backend, FakePageWeb());
+
+    await tester.tap(find.text('Your note on Decisions page'));
+    await letPageSettle(tester);
+
+    expect(inPage(find.text('Note on ${PagesPage.ruleText}')), findsOneWidget);
+  });
+
+  group(
+    'Given P9, which v2 opened from your note, its thread holding that note as the server copies it, beside the page,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+          view: PagesPage.v2,
+          questions: [PagesPage.p9],
+        );
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPageIn(tester, shows: const PageQuestionShows(DecisionId(9)));
+      }
+
+      testWidgets('when it shows, '
+          'then its thread counts the note it came from once, drawn once.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        expect(inPage(find.text('· 1')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: inPage(find.byType(DecisionThread)),
+            matching: find.text(PagesPage.noteWords, findRichText: true),
+          ),
+          findsNothing,
+        );
+        expect(inPage(find.textContaining('No notes yet')), findsNothing);
+      });
+
+      testWidgets(
+        'when it shows, '
+        'then its thread starts with your note, its state and the version that resolved it kept whole.',
+        (tester) async {
+          await show(tester);
+
+          expect(
+            inPage(find.text('From your note on ${PagesPage.ruleText}')),
+            findsOneWidget,
+          );
+          final resolved = tester.renderObject<RenderParagraph>(
+            inPage(find.text('From the card · resolved in v2')),
+          );
+          expect(resolved.didExceedMaxLines, isFalse);
+        },
+      );
+
+      testWidgets('when it shows, '
+          "then its field's hint reads on one line, cut short.", (
+        tester,
+      ) async {
+        await show(tester);
+
+        final hint = tester.renderObject<RenderParagraph>(
+          inPage(find.text('Write a note, or pick an option to answer')),
+        );
+        expect(
+          hint.size.height,
+          moreOrLessEquals(
+            hint.getFullHeightForCaret(const TextPosition(offset: 0)),
+            epsilon: .5,
+          ),
+        );
+        expect(hint.didExceedMaxLines, isTrue);
+      });
+    },
+  );
+
+  testWidgets('Given the page showing and reduced motion, '
+      'when the page tells a click to note the rule, '
+      'then the composer shows whole as it comes.', (tester) async {
+    setReducedMotion(tester);
+    final web = FakePageWeb();
+    await startWithPage(tester, PagesPage.backend(), web);
+    await openPageIn(tester);
+
+    web.shown.tell(ruleClicked());
+    // A frame for the page's word to land, and one for the composer.
+    await tester.pump();
+    await tester.pump();
+
+    expect(opacityOf(tester, pageWords), 1);
+  });
+
+  testWidgets("Given the page's list showing your note, and reduced motion, "
+      "when the note's row is picked, "
+      'then one frame shows its thread whole.', (tester) async {
+    setReducedMotion(tester);
+    await startWithPage(
+      tester,
+      PagesPage.backend(view: PagesPage.v1),
+      FakePageWeb(),
+    );
+    await openPageIn(tester);
+
+    await tester.tap(inPage(find.text(PagesPage.noteWords)));
+    await tester.pump();
+
+    expect(
+      opacityOf(tester, inPage(find.text('Note on ${PagesPage.ruleText}'))),
+      1,
+    );
+  });
+
+  testWidgets(
+    'Given a decision in the panel, given the window, before any page opened, '
+    'when the first page opens in Artifacts, '
+    'then the page fades in over the decision as the decision fades out, within the motion limit.',
+    (tester) async {
+      await startWithPage(tester, PagesPage.backend(), FakePageWeb());
+      openDecision(tester, DecisionsPage.p8.id, expanded: true);
+      await letPageSettle(tester);
+
+      containerOf(
+        tester,
+      ).read(sidePanelProvider.notifier).openPage(PagesPage.id);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final coming = opacityOf(tester, find.byType(PagePane));
+      final going = opacityOf(tester, find.byType(DecisionPane));
+      await tester.pump(motionLimit - midMotion);
+
+      expect(coming, inExclusiveRange(0, 1));
+      expect(going, inExclusiveRange(0, 1));
+      expect(opacityOf(tester, find.byType(PagePane)), 1);
+      expect(opacityOf(tester, find.byType(DecisionPane)), 0);
+    },
+  );
+
+  testWidgets(
+    'Given a decision in the panel before any page opened, and reduced motion, '
+    'when the first page opens in Artifacts, '
+    'then one frame shows the page whole, and the decision hidden.',
+    (tester) async {
+      setReducedMotion(tester);
+      await startWithPage(tester, PagesPage.backend(), FakePageWeb());
+      openDecision(tester, DecisionsPage.p8.id, expanded: true);
+      await letPageSettle(tester);
+
+      containerOf(
+        tester,
+      ).read(sidePanelProvider.notifier).openPage(PagesPage.id);
+      await tester.pump();
+
+      expect(opacityOf(tester, find.byType(PagePane)), 1);
+      expect(opacityOf(tester, find.byType(DecisionPane)), 0);
+    },
+  );
+
+  testWidgets('Given the page in the panel and reduced motion, '
+      'when a decision is opened, '
+      'then one frame shows the decision whole, and the page hidden.', (
+    tester,
+  ) async {
+    setReducedMotion(tester);
+    await startWithPage(tester, PagesPage.backend(), FakePageWeb());
+    await openPageIn(tester);
+
+    openDecision(tester, DecisionsPage.p8.id);
+    await tester.pump();
+
+    expect(opacityOf(tester, find.byType(DecisionPane)), 1);
+    expect(opacityOf(tester, find.byType(PagePane)), 0);
+  });
+
+  testWidgets("Given P9 waiting on the page, and its card's question opened, "
+      'when the panel opens it, '
+      'then it opens the page with P9 beside it.', (tester) async {
+    final backend = PagesPage.backend(
+      row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+      view: PagesPage.v2,
+      questions: [PagesPage.p9],
+    );
+    await startWithPage(tester, backend, FakePageWeb());
+
+    openDecision(tester, PagesPage.p9.id);
+    await letPageSettle(tester);
+
+    expect(
+      containerOf(tester).read(sidePanelProvider).pageShows,
+      const PageQuestionShows(DecisionId(9)),
+    );
+    expect(
+      tester.getRect(find.byType(PagePane)).width,
+      tester.getRect(find.byType(WindowBody)).width,
+    );
+  });
+
+  testWidgets('Given a page the server lists but has no view of, '
+      'when it opens, '
+      'then its page loads nothing.', (tester) async {
+    final backend = PagesPage.backend();
+    final web = FakePageWeb();
+    backend.agentPages = [
+      PagesPage.page,
+      AgentPage(
+        id: const PageId(7),
+        project: PagesPage.page.project,
+        topic: 'shell-page',
+        chat: PagesPage.chat.id,
+        file: 'design/shell/index.html',
+        latestVersion: 1,
+      ),
+    ];
+    await startWithPage(tester, backend, web);
+
+    await openPageIn(tester, id: const PageId(7));
+
+    expect(web.shown.loads, isEmpty);
+  });
+}

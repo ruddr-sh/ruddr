@@ -357,6 +357,8 @@ class DecisionWords extends StatelessWidget {
                 border: InputBorder.none,
                 floatingLabelBehavior: FloatingLabelBehavior.never,
                 hintText: hint,
+                // A hint longer than its field is cut short on one line.
+                hintMaxLines: 1,
                 hintStyle: TextStyle(color: palette.ink3),
                 hintFadeDuration: Duration.zero,
               ),

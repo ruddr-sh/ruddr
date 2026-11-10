@@ -1,0 +1,407 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' show Color, Rect;
+
+import 'package:clock/clock.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/page_changes.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+
+import 'decision_fixtures.dart';
+import 'fixtures.dart';
+import 'pngs.dart';
+
+/// A page in the app, as the decisions page's group 4 draws it: Design
+/// pages' agent's page of the decisions page, a note of yours on its seventh
+/// rule, the agent's reply and yours, and v2, which answers the note and
+/// opens P9. The page itself is a small one of the fixture's own, with tabs
+/// for its states and a list its script builds, in two versions: no file
+/// of the repository is read.
+abstract final class PagesPage {
+  static const id = PageId(1);
+
+  static const file = 'design/decisions/index.html';
+
+  /// Design pages, whose agent draws the page.
+  static final chat = DecisionsPage.designPages;
+
+  /// The page as its agent opened it, never seen.
+  static final page = AgentPage(
+    id: id,
+    project: Projects.herdr.id,
+    topic: 'decisions-page',
+    chat: chat.id,
+    file: file,
+    latestVersion: 1,
+    openedAt: DateTime(2026, 11, 6, 13, 58),
+  );
+
+  /// The rule your note is on, in v1, and where it stands.
+  static const ruleText =
+      "Try it opens that option in the App tab, at the bar's state, screen "
+      'and theme.';
+  static const rulePath = '#rules > li:nth-child(3)';
+
+  /// Your note on the rule, at the card's state.
+  static const noteWords =
+      "Can't this integration be too hard for real projects? I would expect "
+      'the app tab to hold the current application, and a "Try it" like '
+      'this one open an overlay.';
+
+  static final note = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 14, 2),
+    id: 'n1',
+    note: 'n1',
+    words: noteWords,
+    version: 1,
+    path: rulePath,
+    text: ruleText,
+    address: '#d-card',
+  );
+
+  static final reply = PageEntry(
+    kind: PageEntryKind.reply,
+    at: DateTime(2026, 11, 6, 14, 3),
+    id: 'n2',
+    note: 'n1',
+    words:
+        "Fair worry. An overlay with its own instance keeps the App tab as "
+        "it is. Should I add it as a question, with the overlay as my lean?",
+  );
+
+  static final addIt = PageEntry(
+    kind: PageEntryKind.write,
+    at: DateTime(2026, 11, 6, 14, 5),
+    id: 'n3',
+    note: 'n1',
+    words: 'Add it',
+  );
+
+  /// v2's entry: it answers your note, its agent given your words up to
+  /// your Add it, and opens P9.
+  static final v2Entry = PageEntry(
+    kind: PageEntryKind.version,
+    at: DateTime(2026, 11, 6, 14, 20),
+    version: 2,
+    answers: const ['n1'],
+    opened: const ['p9'],
+    upTo: 3,
+  );
+
+  /// v1 with no notes yet.
+  static const v1Bare = AgentPageView(page: id, version: 1, file: file);
+
+  /// v1 with your note on it.
+  static final v1 = AgentPageView(
+    page: id,
+    version: 1,
+    file: file,
+    thread: [note],
+  );
+
+  /// v1 with your note, the agent's reply and yours.
+  static final v1Talked = AgentPageView(
+    page: id,
+    version: 1,
+    file: file,
+    thread: [note, reply, addIt],
+  );
+
+  /// v2, which answered your note.
+  static final v2 = AgentPageView(
+    page: id,
+    version: 2,
+    file: file,
+    thread: [note, reply, addIt, v2Entry],
+  );
+
+  /// P9, which v2 opened on the page, at the Try it rule.
+  static final p9 = Decision(
+    id: const DecisionId(9),
+    project: Projects.herdr.id,
+    topic: 'decisions-page',
+    code: 'p9',
+    chat: chat.id,
+    state: DecisionState.waiting,
+    kind: DecisionKind.one,
+    latestVersion: 1,
+    openedAt: DateTime(2026, 11, 6, 14, 20),
+    pageAt: '#d-card',
+    pageOn: '#rule-tryit',
+    fromNote: 'n1',
+  );
+
+  static const p9Question = 'Where does Try it open?';
+
+  /// P9's view: its question, its context and two options, and the note it
+  /// came from, which the server copied into its thread as its first note,
+  /// n1, pinned to the question (S52's `--from`).
+  static final p9View = DecisionView(
+    version: 1,
+    thread: [
+      DecisionEntry(
+        kind: DecisionEntryKind.note,
+        at: note.at,
+        id: 'n1',
+        pin: 'q',
+        version: 1,
+        text: note.words,
+      ),
+    ],
+    blocks: const [
+      DecisionBlock(id: 'q', text: p9Question),
+      DecisionBlock(
+        id: 'ctx',
+        text:
+            "Try it runs the project's harness, a build of its own. In the "
+            "App tab it would hide the application you're running.",
+      ),
+      DecisionBlock(
+        id: 'A',
+        title: 'An overlay with its own instance',
+        text: "It floats over the window and closes back to where you were.",
+        recommended: true,
+      ),
+      DecisionBlock(
+        id: 'B',
+        title: 'In the App tab',
+        text: "One instance, but the option's build replaces what's running.",
+      ),
+    ],
+  );
+
+  /// P10, a second question v2 opened, at the page's Try it state.
+  static final p10 = Decision(
+    id: const DecisionId(209),
+    project: Projects.herdr.id,
+    topic: 'decisions-page',
+    code: 'p10',
+    chat: chat.id,
+    state: DecisionState.waiting,
+    kind: DecisionKind.one,
+    latestVersion: 1,
+    openedAt: DateTime(2026, 11, 6, 14, 21),
+    pageAt: '#d-tryit',
+    pageOn: '#built',
+  );
+
+  static const p10Question = 'What does the built list show?';
+
+  static final p10View = DecisionView(
+    version: 1,
+    blocks: const [
+      DecisionBlock(id: 'q', text: p10Question),
+      DecisionBlock(id: 'A', title: 'Every built decision'),
+      DecisionBlock(id: 'B', title: 'The last week'),
+    ],
+  );
+
+  /// The page's card in Design pages' chat.
+  static final card = PageCard(
+    id: 'page-card:1',
+    at: DateTime(2026, 11, 6, 13, 58),
+    page: id,
+  );
+
+  /// The page's v1, as its file is served: tabs for its states, its rules,
+  /// and a list its script builds.
+  static const v1Html = '''
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Decisions page</title>
+<style>
+body { margin: 0; font: 13px/1.45 system-ui, sans-serif; background: #fff; color: #18181b; }
+main { width: 640px; margin: 0 auto; padding: 18px 24px; }
+[role=tablist] { display: flex; gap: 6px; margin-bottom: 12px; }
+[role=tab] { padding: 3px 9px; border-radius: 999px; background: #f1f1f4; cursor: pointer; }
+[role=tab][aria-selected=true] { background: #18181b; color: #fff; }
+section { display: none; } section.on { display: block; }
+h2 { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #71717a; }
+</style></head>
+<body><main>
+<nav role="tablist">
+<span role="tab" data-go="d-card" aria-selected="true">From the card</span>
+<span role="tab" data-go="d-tryit">Try it</span>
+</nav>
+<section id="s-d-card" class="on"><h2>How it behaves</h2>
+<ol id="rules">
+<li>A decision opens from its chat's card.</li>
+<li>Expand gives it the whole window, its options side by side.</li>
+<li>Try it opens that option in the App tab, at the bar's state, screen and theme.</li>
+</ol></section>
+<section id="s-d-tryit"><h2>Built</h2><ul id="built"></ul></section>
+</main>
+<script>
+for (const row of ['Find', 'Built', 'Decisions view']) {
+  const li = document.createElement('li');
+  li.textContent = row;
+  document.getElementById('built').appendChild(li);
+}
+function show() {
+  const at = (location.hash || '#d-card').slice(1);
+  for (const tab of document.querySelectorAll('[role=tab]')) {
+    tab.setAttribute('aria-selected', String(tab.dataset.go === at));
+  }
+  for (const s of document.querySelectorAll('section')) s.classList.toggle('on', s.id === 's-' + at);
+}
+for (const tab of document.querySelectorAll('[role=tab]')) {
+  tab.addEventListener('click', () => { location.hash = tab.dataset.go; });
+}
+addEventListener('hashchange', show);
+show();
+</script></body></html>
+''';
+
+  /// v2: the Try it rule rewritten, as P9's element, a rule added, and a
+  /// row more in the built list.
+  static final v2Html = v1Html
+      .replaceFirst(
+        "<li>Try it opens that option in the App tab, at the bar's state, "
+            'screen and theme.</li>',
+        '<li id="rule-tryit">Try it opens over the window, in an overlay '
+            "with the option's own build (P9).</li>\n"
+            "<li>The App tab keeps the current application.</li>",
+      )
+      .replaceFirst("'Decisions view']", "'Decisions view', 'Try it']");
+
+  /// The page's files, each version's.
+  static final files = {
+    (id, 1, file): Uint8List.fromList(utf8.encode(v1Html)),
+    (id, 2, file): Uint8List.fromList(utf8.encode(v2Html)),
+  };
+
+  /// v1 as rendered: its tabs, its rules and its built list's rows.
+  static final v1Rendered = renderedOf(const [
+    (0, 'html', ''),
+    (1, 'head', ''),
+    (1, 'body', ''),
+    (2, 'main', ''),
+    (3, 'nav', ''),
+    (4, 'span', 'From the card'),
+    (4, 'span', 'Try it'),
+    (3, 'section', ''),
+    (4, 'h2', 'How it behaves'),
+    (4, 'ol', ''),
+    (5, 'li', "A decision opens from its chat's card."),
+    (5, 'li', 'Expand gives it the whole window, its options side by side.'),
+    (5, 'li', ruleText),
+    (3, 'section', ''),
+    (4, 'h2', 'Built'),
+    (4, 'ul', ''),
+    (5, 'li', 'Find'),
+    (5, 'li', 'Built'),
+    (5, 'li', 'Decisions view'),
+    (2, 'script', ''),
+  ]);
+
+  /// v2 as rendered: the rule rewritten, a rule and a row come, 3 changes.
+  static final v2Rendered = renderedOf(const [
+    (0, 'html', ''),
+    (1, 'head', ''),
+    (1, 'body', ''),
+    (2, 'main', ''),
+    (3, 'nav', ''),
+    (4, 'span', 'From the card'),
+    (4, 'span', 'Try it'),
+    (3, 'section', ''),
+    (4, 'h2', 'How it behaves'),
+    (4, 'ol', ''),
+    (5, 'li', "A decision opens from its chat's card."),
+    (5, 'li', 'Expand gives it the whole window, its options side by side.'),
+    (
+      5,
+      'li',
+      "Try it opens over the window, in an overlay with the option's own "
+          'build (P9).',
+    ),
+    (5, 'li', 'The App tab keeps the current application.'),
+    (3, 'section', ''),
+    (4, 'h2', 'Built'),
+    (4, 'ul', ''),
+    (5, 'li', 'Find'),
+    (5, 'li', 'Built'),
+    (5, 'li', 'Decisions view'),
+    (5, 'li', 'Try it'),
+    (2, 'script', ''),
+  ]);
+
+  /// Each version as rendered.
+  static final rendered = {(id, 1): v1Rendered, (id, 2): v2Rendered};
+
+  /// A backend with the card state's chats and decisions, [questions] on
+  /// the page, the page's [row] and [view], its card in Design pages' chat
+  /// with [lines] after it, and its files, telling the time by [clock].
+  static FakeBackend backend({
+    AgentPage? row,
+    AgentPageView? view,
+    List<Decision> questions = const [],
+    List<ThreadItem> lines = const [],
+    Clock? clock,
+  }) => FakeBackend(
+    chats: DecisionsPage.chats,
+    projects: Projects.all,
+    threads: {
+      chat.id: [card, ...lines],
+    },
+    decisions: [...DecisionsPage.decisions, ...questions],
+    decisionViews: {...DecisionsPage.views, p9.id: p9View, p10.id: p10View},
+    pages: [row ?? page],
+    pageViews: {id: view ?? v1Bare},
+    pageFiles: files,
+    clock: clock,
+  );
+}
+
+/// Elements as rendered from [elements], each its depth, tag and own text
+/// in document order, their paths as the app's script reads them.
+List<RenderedElement> renderedOf(List<(int, String, String)> elements) {
+  final paths = <int, String>{};
+  final counts = <int, int>{};
+  return [
+    for (final (depth, tag, text) in elements)
+      () {
+        final place = counts[depth] = (counts[depth] ?? 0) + 1;
+        counts.removeWhere((each, _) => each > depth);
+        final path = depth == 0 ? tag : '${paths[depth - 1]}>$tag:$place';
+        paths[depth] = path;
+        return RenderedElement(
+          depth: depth,
+          path: path,
+          tag: tag,
+          attributes: '',
+          ownText: text,
+          textStart: text,
+        );
+      }(),
+  ];
+}
+
+/// A still of the page's [version], where the page goes in the window's
+/// tests and captures, as the WebView isn't drawn there: the page's light
+/// sheet, its tabs, its rules, one more in v2, painted in shapes only.
+Uint8List pageStill(int version, {int width = 904, int height = 720}) {
+  const ground = Color(0xFFFFFFFF);
+  const tab = Color(0xFFF1F1F4);
+  const on = Color(0xFF18181B);
+  const ink = Color(0xFFD4D4D8);
+  const soft = Color(0xFFE4E4E7);
+  final left = (width - 640) / 2 + 24;
+  final pixels = Pixels(width, height)
+    ..fill(Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), ground)
+    ..fill(Rect.fromLTWH(left, 18, 96, 22), on, radius: 11)
+    ..fill(Rect.fromLTWH(left + 102, 18, 56, 22), tab, radius: 11)
+    ..fill(Rect.fromLTWH(left, 62, 110, 8), soft, radius: 4);
+  final rules = version == 1 ? 3 : 4;
+  for (var i = 0; i < rules; i++) {
+    pixels
+      ..fill(Rect.fromLTWH(left, 86.0 + 26 * i, 16, 16), soft, radius: 8)
+      ..fill(
+        Rect.fromLTWH(left + 26, 90.0 + 26 * i, 300.0 + 70 * (i % 3), 9),
+        ink,
+        radius: 4,
+      );
+  }
+  return pixels.png;
+}

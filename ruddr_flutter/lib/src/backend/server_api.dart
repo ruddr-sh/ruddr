@@ -104,6 +104,33 @@ abstract interface class ServerApi {
   /// `decisions.seen(decisionId, version:)`.
   Future<void> seen(int decisionId, {int? version});
 
+  /// `pages.watch()`: every page's row, then each change.
+  Stream<wire.PageEvent> watchPages();
+
+  /// `pages.get(pageId, version)`: [version], else its latest, and its
+  /// thread, then each new entry and each version published.
+  Stream<wire.PageViewEvent> watchPage(int pageId, {int? version});
+
+  /// `pages.file(pageId, version, path)`.
+  Future<ByteData> pageFile(int pageId, int version, String path);
+
+  /// `pages.note(pageId, version, path, element, address, text)`: its
+  /// entry.
+  Future<wire.PageEntry> notePage(
+    int pageId,
+    int version,
+    String path,
+    String element,
+    String? address,
+    String text,
+  );
+
+  /// `pages.write(pageId, note, text)`: its entry.
+  Future<wire.PageEntry> writePage(int pageId, String note, String text);
+
+  /// `pages.seen(pageId, version:)`.
+  Future<void> seenPage(int pageId, {int? version});
+
   /// `state.watch(chatId)`: a snapshot of the chat's blocks and the mark,
   /// then each change.
   Stream<wire.StateEvent> watchState(int chatId);
@@ -257,6 +284,35 @@ class ClientApi implements ServerApi {
   @override
   Future<void> seen(int decisionId, {int? version}) =>
       client.decisions.seen(decisionId, version: version);
+
+  @override
+  Stream<wire.PageEvent> watchPages() => client.pages.watch();
+
+  @override
+  Stream<wire.PageViewEvent> watchPage(int pageId, {int? version}) =>
+      client.pages.get(pageId, version);
+
+  @override
+  Future<ByteData> pageFile(int pageId, int version, String path) =>
+      client.pages.file(pageId, version, path);
+
+  @override
+  Future<wire.PageEntry> notePage(
+    int pageId,
+    int version,
+    String path,
+    String element,
+    String? address,
+    String text,
+  ) => client.pages.note(pageId, version, path, element, address, text);
+
+  @override
+  Future<wire.PageEntry> writePage(int pageId, String note, String text) =>
+      client.pages.write(pageId, note, text);
+
+  @override
+  Future<void> seenPage(int pageId, {int? version}) =>
+      client.pages.seen(pageId, version: version);
 
   @override
   Stream<wire.StateEvent> watchState(int chatId) => client.state.watch(chatId);

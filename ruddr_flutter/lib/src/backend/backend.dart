@@ -7,6 +7,7 @@ import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
+import '../model/page.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -173,6 +174,44 @@ abstract interface class Backend {
   /// shows, keeps the newest you've seen on its row, never moved back.
   Future<void> seeDecision(DecisionId id, {int? version});
 
+  /// Every page agents put on their chats (pages.md, *S52's rule* 1 and 7),
+  /// in the order they were opened: the list now, then the list again after
+  /// each change, such as a new version, a reply, or Seen.
+  Stream<List<AgentPage>> watchAgentPages();
+
+  /// Page [id]'s latest version as its panel shows it, with the page's
+  /// thread, then the view again after each new entry of the thread. A
+  /// later version comes on a later watch.
+  Stream<AgentPageView> watchAgentPage(PageId id);
+
+  /// The bytes of the file at [path] in [version] of page [id], as the
+  /// version keeps it: the page's file or one it names. One the version
+  /// hasn't is [Refused].
+  Future<Uint8List> agentPageFile(PageId id, int version, String path);
+
+  /// Your note [words] on page [id]'s element at [path], whose text was
+  /// [text], written on [version] at [address], the page's state (pages.md,
+  /// *S52's rule* 4). Returns its entry, which the page's thread gains too,
+  /// as its chat gains a line for it; the server types it in to the page's
+  /// agent once. One the server refuses is [Refused].
+  Future<PageEntry> noteOnPage(
+    PageId id, {
+    required int version,
+    required String path,
+    required String text,
+    required String address,
+    required String words,
+  });
+
+  /// Your [words] in page [id]'s note [note], as `n3`, which open it again
+  /// once resolved. Returns its entry. One the server refuses is [Refused].
+  Future<PageEntry> writeInPageNote(PageId id, String note, String words);
+
+  /// Clears page [id]'s mark for a reply you haven't seen, and with
+  /// [version], Seen's, keeps it as the newest you've seen, never moved
+  /// back.
+  Future<void> seeAgentPage(PageId id, {int? version});
+
   /// Chat [chat]'s state (quiet.md, *The state*): its blocks and when you
   /// last looked, as they are now, then again after each change: a block
   /// written, dropped or gone, a question or an answer on one, or the mark
@@ -282,4 +321,10 @@ final projectsProvider = StreamProvider<List<Project>>(
 /// list arrives there are none to show.
 final decisionsProvider = StreamProvider<List<Decision>>(
   (ref) => ref.watch(backendProvider).watchDecisions(),
+);
+
+/// Every page agents put on their chats, in the order they were opened.
+/// Until the first list arrives there are none to show.
+final agentPagesProvider = StreamProvider<List<AgentPage>>(
+  (ref) => ref.watch(backendProvider).watchAgentPages(),
 );

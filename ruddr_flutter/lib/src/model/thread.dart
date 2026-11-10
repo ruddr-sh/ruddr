@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
 import 'decision.dart';
+import 'page.dart';
 
 /// An item of a chat's thread: what one line of its agent's transcript draws
 /// (SPEC §9.4, §9.5).
@@ -438,6 +439,38 @@ final class DecisionLine extends ThreadItem {
       entry.kind == DecisionEntryKind.answer;
 }
 
+/// A page its agent put on this chat (decisions.md, *A page in the app*), at
+/// the time it did, from the server's records: its card, which the window
+/// keeps current from the page itself.
+final class PageCard extends ThreadItem {
+  const PageCard({required super.id, required super.at, required this.page});
+
+  final PageId page;
+}
+
+/// A line for one of your notes on this chat's page, for your words in one
+/// of them, or for a version its agent published, at its time, from the
+/// page's thread (pages.md, *S52's rule* 8): never a copy of the talk, which
+/// the note's thread holds.
+final class PageLine extends ThreadItem {
+  const PageLine({
+    required super.id,
+    required super.at,
+    required this.page,
+    required this.entry,
+  });
+
+  final PageId page;
+
+  /// The note, the words in one, or the version it stands for.
+  final PageEntry entry;
+
+  /// Whether it stands for words of yours. Typed in after the agent's
+  /// words, it starts a turn you didn't start, as a decision's note does
+  /// ([entriesOf]).
+  bool get yours => entry.yours;
+}
+
 /// A change the agent made to its chat's state through the agents' CLI
 /// (quiet.md, *Only your words and the agent's replies to them are
 /// bubbles*), drawn as one information line in place of its tool call:
@@ -644,6 +677,16 @@ final class DecisionCardPiece extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// A page's card, which stands alone, as a decision's does.
+final class PageCardPiece extends ThreadEntry {
+  const PageCardPiece(this.item);
+
+  final PageCard item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// An Allow? or a stop of the agent: a card, then a line of its own, which
 /// for an Allow? is its [ApprovalLine].
 final class Attention extends ThreadEntry {
@@ -815,18 +858,28 @@ List<ThreadEntry> entriesOf(
         addLine(SettledCard(item));
       case DecisionCard():
         entries.add(DecisionCardPiece(item));
+      case PageCard():
+        entries.add(PageCardPiece(item));
       case Thinking():
         break;
       // A user line that isn't yours: one only the live tail brings, such as
       // a key you pressed, is the window's own, and none. Your note or your
-      // answer on a decision, which the server types in once the agent's
-      // words end its turn, starts a turn you didn't start, as a member's
-      // mail does; one the agent waited for in a call stays in its turn.
-      case FromAgent() || Notice(live: false) || DecisionLine(yours: true):
+      // answer on a decision, or your note on a page, which the server types
+      // in once the agent's words end its turn, starts a turn you didn't
+      // start, as a member's mail does; one the agent waited for in a call
+      // stays in its turn.
+      case FromAgent() ||
+          Notice(live: false) ||
+          DecisionLine(yours: true) ||
+          PageLine(yours: true):
         if (turnEnded) yours = false;
         turnEnded = false;
         addLine(item);
-      case Notice() || TooLarge() || DecisionLine() || SettledCard():
+      case Notice() ||
+          TooLarge() ||
+          DecisionLine() ||
+          SettledCard() ||
+          PageLine():
         addLine(item);
       case ToolCall() || Artifact() || TeamCall() || StateChange():
         if (!running.contains(item.id)) addLine(item);
@@ -863,9 +916,10 @@ List<ThreadEntry> entriesOf(
 /// Where the first turn starts whose start [items] tell, as [entriesOf]
 /// reads turns: your first message that went in, or the first mail from
 /// another agent, notice of the transcript's, or note or answer of yours on
-/// a decision right after the agent's words, past thinking, compactions,
-/// pauses, cards, patches' lines and the window's own lines. Null when they
-/// tell none, as when they begin in a turn and hold no message of yours.
+/// a decision or note of yours on a page right after the agent's words, past
+/// thinking, compactions, pauses, cards, patches' and versions' lines and the
+/// window's own lines. Null when they tell none, as when they begin in a turn
+/// and hold no message of yours.
 int? turnStartIn(List<ThreadItem> items) {
   var turnEnded = false;
   for (final (index, item) in items.indexed) {
@@ -874,7 +928,10 @@ int? turnStartIn(List<ThreadItem> items) {
         break;
       case YourMessage():
         return index;
-      case FromAgent() || Notice(live: false) || DecisionLine(yours: true):
+      case FromAgent() ||
+          Notice(live: false) ||
+          DecisionLine(yours: true) ||
+          PageLine(yours: true):
         if (turnEnded) return index;
       case AgentMessage():
         turnEnded = true;
@@ -890,7 +947,9 @@ int? turnStartIn(List<ThreadItem> items) {
           TooLarge() ||
           DecisionCard() ||
           SettledCard() ||
-          DecisionLine():
+          DecisionLine() ||
+          PageCard() ||
+          PageLine():
         break;
     }
   }

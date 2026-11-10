@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/page.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
@@ -18,40 +19,72 @@ import 'chat_avatar.dart';
 import 'chat_list.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
+import 'pages_state.dart';
 import 'team.dart';
 import 'time.dart';
 
-/// What waits on you: an agent's stop, one of its Allow?s, or a decision of
-/// its, waiting for your answer or not blocking it.
+/// What waits on you: an agent's stop, one of its Allow?s, a decision of
+/// its, waiting for your answer or not blocking it, or a page of its with
+/// questions of one or the other.
 @immutable
 class Need {
-  const Need(this.chat, [this.approval]) : decision = null;
+  const Need(this.chat, [this.approval])
+    : decision = null,
+      page = null,
+      questions = const [];
 
   /// [listed], a decision of [chat]'s agent.
   const Need.decision(this.chat, ListedDecision listed)
     : decision = listed,
+      approval = null,
+      page = null,
+      questions = const [];
+
+  /// [page], with [questions], its questions that wait alike, of [chat]'s
+  /// agent: one row however many (decisions.md, *Questions as decisions on
+  /// the page*).
+  const Need.page(this.chat, AgentPage this.page, this.questions)
+    : decision = null,
       approval = null;
 
   final Chat chat;
 
-  /// The Allow? it is, or null for the agent's stop or a decision.
+  /// The Allow? it is, or null for the agent's stop, a decision or a page.
   final Approval? approval;
 
-  /// The decision it is, or null for the agent's stop or an Allow?.
+  /// The decision it is, or null for the agent's stop, an Allow? or a page.
   final ListedDecision? decision;
 
+  /// The page it is, or null for anything else.
+  final AgentPage? page;
+
+  /// The page's questions it stands for, in the order they were opened.
+  final List<ListedDecision> questions;
+
   /// What it is known by while it lasts, which its row keeps.
-  String get id => switch ((approval, decision)) {
-    (final approval?, _) => 'ask:${approval.id}',
-    (_, final listed?) => 'decision:${listed.decision.id.value}',
+  String get id => switch ((approval, decision, page)) {
+    (final approval?, _, _) => 'ask:${approval.id}',
+    (_, final listed?, _) => 'decision:${listed.decision.id.value}',
+    (_, _, final page?) =>
+      'page:${page.id.value}:${questions.first.decision.state.name}',
     _ => 'stop:${chat.id.value}',
   };
 
   /// Since when it has waited on you, when that is known: a decision's,
-  /// since its agent opened it, which a wait keeps.
-  DateTime? get since => switch (decision) {
-    final listed? => listed.decision.openedAt,
-    null => approval?.requestedAt ?? chat.since,
+  /// since its agent opened it, which a wait keeps; a page's, since its
+  /// first question was opened.
+  DateTime? get since => switch ((decision, page)) {
+    (final listed?, _) => listed.decision.openedAt,
+    (_, _?) =>
+      questions
+          .map((listed) => listed.decision.openedAt)
+          .nonNulls
+          .fold(
+            null,
+            (DateTime? first, at) =>
+                first == null || at.isBefore(first) ? at : first,
+          ),
+    _ => approval?.requestedAt ?? chat.since,
   };
 }
 
@@ -59,10 +92,12 @@ class Need {
 /// agent, then each Allow?, then each decision its agent waits for, each
 /// kind oldest first. Claude's own dialog is an Allow?, which stands for the
 /// stop it caused. A decision is listed as [decisions] have it, once its
-/// question is read, and while [chats] have its chat.
+/// question is read, and while [chats] have its chat. With [pages], as on
+/// the desktop, a page's questions are one row, the page's.
 List<Need> needsOf(
   List<Chat> chats, [
   List<ListedDecision> decisions = const [],
+  List<AgentPage>? pages,
 ]) => [
   ..._sorted([
     for (final chat in chats)
@@ -73,31 +108,49 @@ List<Need> needsOf(
       for (final approval in chat.approvals) Need(chat, approval),
   ], _oldestFirst),
   ..._sorted(
-    _decisionNeeds(chats, decisions, DecisionState.waiting),
+    _decisionNeeds(chats, decisions, DecisionState.waiting, pages),
     _oldestFirst,
   ),
 ];
 
 /// What Not blocking lists (shell.md, *Needs you is what blocks*): each
-/// decision and check its agent goes on without, the newest first.
-List<Need> notBlockingOf(List<Chat> chats, List<ListedDecision> decisions) =>
-    _sorted(
-      _decisionNeeds(chats, decisions, DecisionState.notBlocking),
-      _newestFirst,
-    );
+/// decision and check its agent goes on without, the newest first; with
+/// [pages], a page's questions as one row, the page's.
+List<Need> notBlockingOf(
+  List<Chat> chats,
+  List<ListedDecision> decisions, [
+  List<AgentPage>? pages,
+]) => _sorted(
+  _decisionNeeds(chats, decisions, DecisionState.notBlocking, pages),
+  _newestFirst,
+);
 
-/// [decisions] in [state], each with its chat as [chats] have it.
+/// [decisions] in [state], each with its chat as [chats] have it; with
+/// [pages], those on a page of theirs as one, the page's.
 List<Need> _decisionNeeds(
   List<Chat> chats,
   List<ListedDecision> decisions,
   DecisionState state,
+  List<AgentPage>? pages,
 ) {
   final byId = {for (final chat in chats) chat.id: chat};
+  final needs = <Need>[];
+  final onPages = <PageId, (AgentPage, Chat, List<ListedDecision>)>{};
+  for (final listed in decisions) {
+    if (listed.decision.state != state) continue;
+    final chat = byId[listed.decision.chat];
+    if (chat == null) continue;
+    final page = pages == null ? null : pageOfQuestion(pages, listed.decision);
+    if (page == null) {
+      needs.add(Need.decision(chat, listed));
+    } else {
+      onPages.putIfAbsent(page.id, () => (page, chat, [])).$3.add(listed);
+    }
+  }
   return [
-    for (final listed in decisions)
-      if (listed.decision.state == state)
-        if (byId[listed.decision.chat] case final chat?)
-          Need.decision(chat, listed),
+    ...needs,
+    for (final (page, chat, questions) in onPages.values)
+      Need.page(chat, page, questions),
   ];
 }
 
@@ -250,7 +303,13 @@ class NeedRow extends HookConsumerWidget {
     );
     final approval = need.approval;
     final decision = need.decision?.decision;
+    final page = need.page;
     final (what, kind) = switch ((approval, need.decision)) {
+      _ when page != null => (
+        page.topicLabel,
+        'Page · ${need.questions.length} '
+            '${need.questions.length == 1 ? 'question' : 'questions'}',
+      ),
       (_, final listed?) => (
         listed.question,
         switch (listed.decision.kind) {
@@ -285,8 +344,18 @@ class NeedRow extends HookConsumerWidget {
         onExit: (_) => hovered.value = false,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () =>
-              openItem(ref, chat.id, decision: decision?.id, shows: shows),
+          onTap: () => openItem(
+            ref,
+            chat.id,
+            decision: switch (page) {
+              // A page's opens it at its first question, in page order.
+              final page? => questionsInPageOrder([
+                for (final listed in need.questions) listed.decision,
+              ], ref.read(pageReadingProvider(page.id))).first.id,
+              null => decision?.id,
+            },
+            shows: shows,
+          ),
           child: StateFade(
             on: hovered.value,
             builder: (context, t, row) => Container(
