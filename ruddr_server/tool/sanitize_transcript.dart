@@ -54,6 +54,8 @@ const claudeDrawn = {
   'message.content[].content[].text',
   'toolUseResult.url',
   'toolUseResult.title',
+  'toolUseResult.success',
+  'toolUseResult.message',
   'attachment.type',
   'attachment.commandMode',
   'attachment.delivery_id',
@@ -64,6 +66,10 @@ const claudeDrawn = {
   'compactMetadata.preTokens',
   'compactMetadata.postTokens',
   'origin.kind',
+  'origin.name',
+  'origin.from',
+  'origin.verifiedPeerPid',
+  'origin.body',
 };
 
 /// The fields the Claude adapter reads to skip a line.

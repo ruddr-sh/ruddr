@@ -42,6 +42,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final id = json['uuid'];
     final message = json['message'];
     if (id is! String || message is! Map) return const Skipped();
+    // Another Claude session's message, which Claude marks as its own.
+    if (_originKind(json) == _peer) return _peerMessage(id, json, at);
     // The compaction's summary is the agent's, never your message; the
     // compact_boundary before it draws the compaction line.
     if (json['isMeta'] == true || json['isCompactSummary'] == true) {
@@ -113,7 +115,12 @@ final class ClaudeAdapter implements TranscriptAdapter {
       if (structured['url'] case final String value) url = value;
       if (structured['title'] case final String value) title = value;
     }
-    final text = toolText(_resultText(block['content']));
+    final text = toolText(switch (structured) {
+      // SendMessage's refusal, as the agents' CLI words one (S49).
+      {'success': false, 'message': final String message} =>
+        'not sent: ${oneLine(message)}',
+      _ => _resultText(block['content']),
+    });
     return ItemEntry(
       chatItem(
         id: id,
@@ -147,44 +154,46 @@ final class ClaudeAdapter implements TranscriptAdapter {
         item(ChatItemKind.thinking, text: '${block['thinking'] ?? ''}'),
       ),
       'redacted_thinking' => ItemEntry(item(ChatItemKind.thinking, text: '')),
-      'tool_use' => switch ((_teamCall(block), _stateCall(block))) {
-        (final call?, _) => ItemEntry(
-          chatItem(
-            id: id,
-            kind: call.kind,
-            at: at,
-            messageId: messageId,
-            toolName: stringOf(block['name']),
-            toolCallId: stringOf(block['id']),
-            text: call.text,
-            toName: call.toName,
-          ),
-        ),
-        (_, final call?) => ItemEntry(
-          chatItem(
-            id: id,
-            kind: call.kind,
-            at: at,
-            messageId: messageId,
-            toolName: stringOf(block['name']),
-            toolCallId: stringOf(block['id']),
-            text: call.line,
-            stateBlock: call.block,
-          ),
-        ),
-        _ => ItemEntry(
-          chatItem(
-            id: id,
-            kind: ChatItemKind.toolCall,
-            at: at,
-            messageId: messageId,
-            toolName: stringOf(block['name']),
-            toolCallId: stringOf(block['id']),
-            toolSummary: toolSummary(block['name'], block['input']),
-            running: true,
-          ),
-        ),
-      },
+      'tool_use' =>
+        _peerSend(block, id, at, messageId) ??
+            switch ((_teamCall(block), _stateCall(block))) {
+              (final call?, _) => ItemEntry(
+                chatItem(
+                  id: id,
+                  kind: call.kind,
+                  at: at,
+                  messageId: messageId,
+                  toolName: stringOf(block['name']),
+                  toolCallId: stringOf(block['id']),
+                  text: call.text,
+                  toName: call.toName,
+                ),
+              ),
+              (_, final call?) => ItemEntry(
+                chatItem(
+                  id: id,
+                  kind: call.kind,
+                  at: at,
+                  messageId: messageId,
+                  toolName: stringOf(block['name']),
+                  toolCallId: stringOf(block['id']),
+                  text: call.line,
+                  stateBlock: call.block,
+                ),
+              ),
+              _ => ItemEntry(
+                chatItem(
+                  id: id,
+                  kind: ChatItemKind.toolCall,
+                  at: at,
+                  messageId: messageId,
+                  toolName: stringOf(block['name']),
+                  toolCallId: stringOf(block['id']),
+                  toolSummary: toolSummary(block['name'], block['input']),
+                  running: true,
+                ),
+              ),
+            },
       'server_tool_use' => ItemEntry(
         chatItem(
           id: id,
@@ -235,10 +244,11 @@ final class ClaudeAdapter implements TranscriptAdapter {
       model: stringOf(message['model']),
     );
     return switch (entry) {
-      ItemEntry(:final item, :final transient) => ItemEntry(
+      ItemEntry(:final item, :final transient, :final peer) => ItemEntry(
         item,
         transient: transient,
         context: reading,
+        peer: peer,
       ),
       Skipped() => ContextEntry(reading),
       _ => entry,
@@ -288,7 +298,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         return Enqueued(
           text: text,
           at: at,
-          fromAgent: hcMessageIn(text) != null,
+          fromAgent: hcMessageIn(text) != null || peerMessageIn(text) != null,
           // Its enqueue names no origin: only its text tells it.
           notice: _wholeNotification.hasMatch(text) || hcNoticeIn(text) != null,
           typedNote: isTypedNote(text),
@@ -388,6 +398,81 @@ final class ClaudeAdapter implements TranscriptAdapter {
     r'(?:(?!</?task-notification>)[\s\S])*'
     r'</task-notification>$',
   );
+
+  /// What Claude Code names another session's message by: its user line's
+  /// `origin.kind` (2.1.322, S49's probe).
+  static const _peer = 'peer';
+
+  /// The SendMessage tool, which messages another Claude session.
+  static const sendMessage = 'SendMessage';
+
+  /// Another Claude session's message (S49): from another agent, its text
+  /// `origin.body` (else its wrapper's), its sender's name `origin.name`,
+  /// and its process `origin.verifiedPeerPid` (else its socket's), for the
+  /// server to find its chat.
+  static TranscriptEntry _peerMessage(
+    String id,
+    Map<String, Object?> json,
+    DateTime at,
+  ) {
+    final origin = json['origin']! as Map;
+    final message = json['message'];
+    final content = message is Map ? stringOf(message['content']) : null;
+    final start = content?.indexOf('<cross-session-message') ?? -1;
+    const close = '</cross-session-message>';
+    final end = start < 0 ? -1 : content!.indexOf(close, start);
+    final wrapped = start < 0 || end < 0
+        ? null
+        : peerMessageIn(content!.substring(start, end + close.length));
+    final socket = stringOf(origin['from']) ?? wrapped?.socket;
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.fromAgent,
+        at: at,
+        text: (stringOf(origin['body']) ?? wrapped?.text ?? '').trim(),
+        fromName: stringOf(origin['name']) ?? wrapped?.name,
+      ),
+      peer: (
+        pid: switch (origin['verifiedPeerPid']) {
+          final int pid => pid,
+          _ => peerPidOf(socket),
+        },
+        socket: socket,
+      ),
+    );
+  }
+
+  /// This agent's own message to another Claude session (S49): a line to
+  /// it, in place of its tool's card, naming it as the call did when that
+  /// was a name; a reply to a socket names its session for the server to
+  /// find. Null for any other call.
+  static ItemEntry? _peerSend(
+    Map<dynamic, dynamic> block,
+    String id,
+    DateTime at,
+    String? messageId,
+  ) {
+    if (block['name'] != sendMessage) return null;
+    final input = block['input'];
+    if (input is! Map) return null;
+    final to = stringOf(input['to']) ?? stringOf(input['recipient']);
+    if (to == null) return null;
+    final socket = to.startsWith('uds:') ? to : null;
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.toAgent,
+        at: at,
+        messageId: messageId,
+        toolName: sendMessage,
+        toolCallId: stringOf(block['id']),
+        text: stringOf(input['message']) ?? stringOf(input['content']) ?? '',
+        toName: socket == null ? to : null,
+      ),
+      peer: socket == null ? null : (pid: peerPidOf(socket), socket: socket),
+    );
+  }
 
   static String? _originKind(Map<String, Object?> json) =>
       switch (json['origin']) {

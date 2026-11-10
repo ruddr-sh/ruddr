@@ -9,6 +9,7 @@ import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import 'adapter.dart';
 import 'chat_tail.dart';
+import 'claude_adapter.dart';
 import 'entry.dart';
 import 'launch_reads.dart';
 import 'pager.dart';
@@ -113,6 +114,11 @@ final class TranscriptService {
 
   /// Each chat's background tasks, as its current transcript tells.
   final _background = <int, BackgroundTasks>{};
+
+  /// The names other Claude sessions' messages gave their sockets in each
+  /// chat's transcripts, as any of its reads found them (S49): a name holds
+  /// for the whole transcript, whatever read finds a reply to its socket.
+  final _peerNames = <int, Map<String, String>>{};
   StreamSubscription<HcChange>? _changes;
 
   /// Follows hc. Call it before the gateway starts, so the first snapshot
@@ -269,7 +275,29 @@ final class TranscriptService {
       );
     }
     final senderChat = this.senderChat;
-    return senderChat == null ? adapter : _WithSenderChats(adapter, senderChat);
+    return senderChat == null
+        ? adapter
+        : _WithSenderChats(
+            adapter,
+            senderChat,
+            _peerTerminal,
+            _peerNames[chat.id!] ??= {},
+          );
+  }
+
+  /// The terminal of Claude session [pid] when it wrote at [at] (S49): the
+  /// one hc ran it in, then running; null for none, as for a session the
+  /// app didn't launch, or one whose terminal went.
+  String? _peerTerminal(int pid, DateTime at) {
+    final ms = at.millisecondsSinceEpoch;
+    for (final terminal in gateway.terminals.values) {
+      if (terminal.pid != pid || terminal.createdMs > ms) continue;
+      if (terminal.finishedMs case final finished? when finished < ms) {
+        continue;
+      }
+      return terminal.address;
+    }
+    return null;
   }
 
   /// Whether [chatId]'s agent's own queue is empty now, as its live tails
@@ -621,10 +649,13 @@ final class _WithTeamTargets implements TranscriptAdapter {
     return out;
   }
 
+  /// A line of the agents' CLI that names its member; never a message to
+  /// another Claude session, whose chat its session tells ([_WithSenderChats]).
   static bool _isTeamLine(ChatItem item) =>
       (item.kind == ChatItemKind.startedAgent ||
           item.kind == ChatItemKind.toAgent) &&
-      item.toName != null;
+      item.toName != null &&
+      item.toolName != ClaudeAdapter.sendMessage;
 
   /// The result of call [callId] read, printing [printed]: a tail gives
   /// the line that waited for it to each of the chat's tails.
@@ -753,19 +784,44 @@ final class _WithCompactions implements TranscriptAdapter {
 
 /// [inner], with each message from another agent naming its sender's chat.
 final class _WithSenderChats implements TranscriptAdapter {
-  const _WithSenderChats(this.inner, this.senderChat);
+  _WithSenderChats(this.inner, this.senderChat, this.peerTerminal, this._names);
 
   final TranscriptAdapter inner;
   final int? Function(String terminal, DateTime at) senderChat;
+
+  /// The terminal of the Claude session of a pid, when it wrote at a time.
+  final String? Function(int pid, DateTime at) peerTerminal;
+
+  /// The names other sessions' messages gave their sockets in the chat's
+  /// transcripts, this read's and every other's.
+  final Map<String, String> _names;
+
+  /// This read's messages to a socket it had no name for yet, by item id.
+  final _unnamed = <String, String>{};
 
   @override
   List<String> get queueHints => inner.queueHints;
 
   @override
-  List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);
+  List<ChatItem> settle(List<ChatItem> items) => [
+    for (final item in inner.settle(items))
+      switch (_unnamed[item.id]) {
+        final socket? when _names.containsKey(socket) => item.copyWith(
+          toName: _names[socket],
+        ),
+        _ => item,
+      },
+  ];
 
   @override
   TranscriptEntry parse(String line) => switch (inner.parse(line)) {
+    ItemEntry(:final item, :final transient, :final context, :final peer?) =>
+      ItemEntry(
+        _withPeer(item, peer),
+        transient: transient,
+        context: context,
+        peer: peer,
+      ),
     ItemEntry(:final item, :final transient, :final context)
         when item.kind == ChatItemKind.fromAgent && item.fromTerminal != null =>
       ItemEntry(
@@ -775,4 +831,26 @@ final class _WithSenderChats implements TranscriptAdapter {
       ),
     final entry => entry,
   };
+
+  /// [item], a message from or to another Claude session (S49), with the
+  /// app's chat that session ran in when it was one, its terminal for a
+  /// message from it; a message to a socket with the name a message from
+  /// it gave in any read of the chat's, now or once this read settles.
+  ChatItem _withPeer(ChatItem item, PeerSession peer) {
+    final terminal = switch (peer.pid) {
+      final pid? => peerTerminal(pid, item.at),
+      null => null,
+    };
+    final chat = terminal == null ? null : senderChat(terminal, item.at);
+    if (item.kind == ChatItemKind.fromAgent) {
+      if ((peer.socket, item.fromName) case (final socket?, final name?)) {
+        _names[socket] = name;
+      }
+      return item.copyWith(fromTerminal: terminal, fromChatId: chat);
+    }
+    final socket = peer.socket;
+    final name = item.toName ?? (socket == null ? null : _names[socket]);
+    if (name == null && socket != null) _unnamed[item.id] = socket;
+    return item.copyWith(toName: name, toChatId: chat);
+  }
 }

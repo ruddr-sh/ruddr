@@ -126,6 +126,49 @@ HcMessage? hcMessageIn(String text) {
   return (terminal: match[1]!, name: match[2], text: match[4]!);
 }
 
+/// A message another Claude session sent this one with its SendMessage
+/// tool (S49): its sender's socket and name, as its wrapper names them, and
+/// the text inside.
+typedef PeerMessage = ({String? socket, String? name, String text});
+
+/// The wrapper Claude puts around another session's message, the whole
+/// message, as its enqueue holds it: `<cross-session-message …>` with its
+/// sender's socket in `from` and its name in `from-name`, the text on
+/// lines of its own, then `</cross-session-message>`.
+final _peerWrapper = RegExp(
+  r'^<cross-session-message((?: [a-z-]+="[^"]*")*)>\n?([\s\S]*?)\n?'
+  r'</cross-session-message>$',
+);
+
+final _peerAttribute = RegExp(r' ([a-z-]+)="([^"]*)"');
+
+/// [text] as another Claude session's message, when it is one whole
+/// wrapper; else null.
+PeerMessage? peerMessageIn(String text) {
+  final match = _peerWrapper.firstMatch(text.trim());
+  if (match == null) return null;
+  final attributes = {
+    for (final attribute in _peerAttribute.allMatches(match[1]!))
+      attribute[1]!: attribute[2]!,
+  };
+  return (
+    socket: attributes['from'],
+    name: attributes['from-name'],
+    text: match[2]!,
+  );
+}
+
+/// The process of the Claude session at [socket], as its name tells it:
+/// `uds:…/cc-socks/1803501.sock`.
+int? peerPidOf(String? socket) => switch (socket) {
+  final String path => int.tryParse(
+    _peerSocket.firstMatch(path)?[1] ?? '',
+  ),
+  null => null,
+};
+
+final _peerSocket = RegExp(r'/cc-socks/(\d+)\.sock$');
+
 /// hc's own notice, which it types into a terminal with no sender (SPEC
 /// §9.4), the whole message: `<hc>t4 reviewer hit an error: …</hc>`, with
 /// no hc tag inside it. One that goes on after `</hc>`, or holds a second

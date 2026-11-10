@@ -13,9 +13,19 @@ final class Skipped extends TranscriptEntry {
 
 /// A line drawn as [item].
 final class ItemEntry extends TranscriptEntry {
-  const ItemEntry(this.item, {this.transient = false, this.context});
+  const ItemEntry(
+    this.item, {
+    this.transient = false,
+    this.context,
+    this.peer,
+  });
 
   final ChatItem item;
+
+  /// The other Claude session a message from it, or a message to it,
+  /// names (S49): its process, and its socket, for the server to find its
+  /// chat.
+  final PeerSession? peer;
 
   /// Drawn only until its call ends ([CallEnded] with its `toolCallId`):
   /// Codex's call lines, whose CommandExecution item carries the result.
@@ -24,6 +34,10 @@ final class ItemEntry extends TranscriptEntry {
   /// The agent's context the line tells, as Claude's assistant lines do.
   final ContextReading? context;
 }
+
+/// Another Claude session, as a peer message names it: its process and its
+/// socket.
+typedef PeerSession = ({int? pid, String? socket});
 
 /// The agent's context as a line tells it (SPEC §22): its size in
 /// [tokens], and, when the line names them, the [model] it ran on and the

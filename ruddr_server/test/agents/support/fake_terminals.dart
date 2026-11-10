@@ -18,6 +18,10 @@ final class FakeTerminals {
   /// The error kind `terminal.run` answers with, such as `spawn_failed`.
   String? refuseRun;
 
+  /// The process the next `terminal.run` gives its terminal, once; else
+  /// the record's own.
+  int? nextPid;
+
   /// Runs after the created event and before `terminal.run` answers.
   void Function(String terminal)? onRun;
 
@@ -105,7 +109,9 @@ final class FakeTerminals {
           'argv': params['argv'],
           'cwd': params['cwd'],
           'created_ms': DateTime.now().millisecondsSinceEpoch,
+          'pid': ?nextPid,
         };
+        nextPid = null;
         records[address] = record;
         core.terminals = records.values.toList();
         push(address, 'created', record);

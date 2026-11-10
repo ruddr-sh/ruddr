@@ -32,8 +32,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are ten of them.', () {
-      expect(fixtures.length, 10);
+        'then there are twelve of them.', () {
+      expect(fixtures.length, 12);
     });
 
     test(
@@ -131,6 +131,8 @@ void main() {
           'message.content[].content[].text',
           'toolUseResult.url',
           'toolUseResult.title',
+          'toolUseResult.success',
+          'toolUseResult.message',
           'toolUseResult.backgroundTaskId',
           'toolUseResult.task_id',
           'attachment.type',
@@ -143,6 +145,10 @@ void main() {
           'compactMetadata.preTokens',
           'compactMetadata.postTokens',
           'origin.kind',
+          'origin.name',
+          'origin.from',
+          'origin.verifiedPeerPid',
+          'origin.body',
         };
         const codex = {
           'timestamp',
