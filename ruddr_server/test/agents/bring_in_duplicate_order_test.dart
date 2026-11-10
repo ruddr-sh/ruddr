@@ -27,7 +27,7 @@ void main() {
           codexHome: homes.codex,
         ),
         withSession: <T>(action) async {
-          if (world.nextWrite case final release?) {
+          if (world.nextWrite case final release? when T == Chat) {
             world.nextWrite = null;
             world.writeEntered.complete();
             await release.future;
@@ -223,8 +223,17 @@ void main() {
             ),
           );
           world = await start(homes);
+          // The database's other chats, which this core never ran, end as
+          // the server starts (§12.3): their ends are written before the
+          // replay runs.
+          await until(
+            () => world.agents.chats.values.every(
+              (other) => other.endedAt != null || other.pausedAt != null,
+            ),
+          );
           writing = Completer<void>();
-          world.nextWrite = writing;
+          // The first chat write after the replay's run: its revival.
+          world.terminals.onRun = (_) => world.nextWrite = writing;
           replay = world.agents.bringIn(
             LaunchRequest(
               kind: AgentKind.claude,
@@ -282,6 +291,8 @@ final class _World {
   final FakeHcCore core;
   final FakeTerminals terminals;
   late final AgentService agents;
+
+  /// Holds the next chat write until it completes, once set.
   Completer<void>? nextWrite;
   final writeEntered = Completer<void>();
 
