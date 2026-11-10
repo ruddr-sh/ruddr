@@ -57,6 +57,13 @@ fields:
   ### its turn's end, its compaction and its terminal's end, until it is
   ### paused. A pause that can't finish leaves it as it was.
   pausing: bool?
+  ### When a `/compact` the server typed went in (SPEC §22), whatever its
+  ### cause (idle, yours, a pause's), until its compaction line, its
+  ### agent's status back to idle or done after it worked on it, its
+  ### terminal's end or its pause's; null otherwise, as for one typed in
+  ### the terminal. With pausing and its status, it tells a pause's steps
+  ### apart (S50): its turn ending, compacting, then stopping.
+  compactingSince: DateTime?
   ### Whether its agent is resuming now (SPEC §21): from Resume's mark until
   ### a terminal joins the chat.
   resuming: bool?

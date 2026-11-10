@@ -50,6 +50,7 @@ abstract class ChatListRow
     this.projectId,
     this.pausedAt,
     this.pausing,
+    this.compactingSince,
     this.resuming,
     this.headline,
     this.headlineAt,
@@ -83,6 +84,7 @@ abstract class ChatListRow
     int? projectId,
     DateTime? pausedAt,
     bool? pausing,
+    DateTime? compactingSince,
     bool? resuming,
     String? headline,
     DateTime? headlineAt,
@@ -166,6 +168,11 @@ abstract class ChatListRow
       pausing: jsonSerialization['pausing'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['pausing']),
+      compactingSince: jsonSerialization['compactingSince'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['compactingSince'],
+            ),
       resuming: jsonSerialization['resuming'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['resuming']),
@@ -260,6 +267,14 @@ abstract class ChatListRow
   /// paused. A pause that can't finish leaves it as it was.
   bool? pausing;
 
+  /// When a `/compact` the server typed went in (SPEC §22), whatever its
+  /// cause (idle, yours, a pause's), until its compaction line, its
+  /// agent's status back to idle or done after it worked on it, its
+  /// terminal's end or its pause's; null otherwise, as for one typed in
+  /// the terminal. With pausing and its status, it tells a pause's steps
+  /// apart (S50): its turn ending, compacting, then stopping.
+  DateTime? compactingSince;
+
   /// Whether its agent is resuming now (SPEC §21): from Resume's mark until
   /// a terminal joins the chat.
   bool? resuming;
@@ -304,6 +319,7 @@ abstract class ChatListRow
     int? projectId,
     DateTime? pausedAt = const _isc.$UndefinedDateTime(),
     bool? pausing,
+    DateTime? compactingSince = const _isc.$UndefinedDateTime(),
     bool? resuming,
     String? headline,
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
@@ -342,6 +358,7 @@ abstract class ChatListRow
       if (projectId != null) 'projectId': projectId,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
       if (pausing != null) 'pausing': pausing,
+      if (compactingSince != null) 'compactingSince': compactingSince?.toJson(),
       if (resuming != null) 'resuming': resuming,
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
@@ -382,6 +399,7 @@ abstract class ChatListRow
       if (projectId != null) 'projectId': projectId,
       if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
       if (pausing != null) 'pausing': pausing,
+      if (compactingSince != null) 'compactingSince': compactingSince?.toJson(),
       if (resuming != null) 'resuming': resuming,
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
@@ -430,6 +448,7 @@ class _ChatListRowImpl extends ChatListRow {
     int? projectId,
     DateTime? pausedAt,
     bool? pausing,
+    DateTime? compactingSince,
     bool? resuming,
     String? headline,
     DateTime? headlineAt,
@@ -461,6 +480,7 @@ class _ChatListRowImpl extends ChatListRow {
          projectId: projectId,
          pausedAt: pausedAt,
          pausing: pausing,
+         compactingSince: compactingSince,
          resuming: resuming,
          headline: headline,
          headlineAt: headlineAt,
@@ -499,6 +519,7 @@ class _ChatListRowImpl extends ChatListRow {
     Object? projectId = _Undefined,
     DateTime? pausedAt = const _isc.$UndefinedDateTime(),
     Object? pausing = _Undefined,
+    DateTime? compactingSince = const _isc.$UndefinedDateTime(),
     Object? resuming = _Undefined,
     Object? headline = _Undefined,
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
@@ -555,6 +576,9 @@ class _ChatListRowImpl extends ChatListRow {
       projectId: projectId is int? ? projectId : this.projectId,
       pausedAt: pausedAt is _isc.UndefinedSentinel ? this.pausedAt : pausedAt,
       pausing: pausing is bool? ? pausing : this.pausing,
+      compactingSince: compactingSince is _isc.UndefinedSentinel
+          ? this.compactingSince
+          : compactingSince,
       resuming: resuming is bool? ? resuming : this.resuming,
       headline: headline is String? ? headline : this.headline,
       headlineAt: headlineAt is _isc.UndefinedSentinel

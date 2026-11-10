@@ -72,6 +72,11 @@ final class ChatList {
 
   /// Each chat's agent's context, from its transcripts (§22).
   final _context = <int, _Context>{};
+
+  /// The chats whose agent worked on the `/compact` the server typed, its
+  /// row's compactingSince, since it went in (S50).
+  final _compactWorked = <int>{};
+
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
 
   /// The changes still to tell while one is being told (_emit).
@@ -311,6 +316,7 @@ final class ChatList {
         status: agent?.status,
         stopped: agent == null ? _stopWithoutAgent(chat) : _stopOf(chat, agent),
         pendingApprovals: agent?.pendingApprovals ?? [],
+        compactingSince: _compactingWith(chatId, row.compactingSince, agent),
       ),
       announce: announce,
     );
@@ -365,6 +371,12 @@ final class ChatList {
                 at: item.at,
               );
               next = _withContext(chatId, next);
+              // Its line ends the `/compact` the server typed before it.
+              if (next.compactingSince case final since?
+                  when !item.at.isBefore(since)) {
+                _compactWorked.remove(chatId);
+                next = next.copyWith(compactingSince: null);
+              }
             case ChatItemKind.userText || ChatItemKind.assistantText
                 when !item.queued:
               next = next.copyWith(
@@ -545,6 +557,39 @@ final class ChatList {
     final row = _rows[chatId];
     if (row == null) return;
     _update(chatId, row.copyWith(compactsAt: at));
+  }
+
+  /// Puts on [chatId]'s row that a `/compact` the server typed went in
+  /// at [at] (Compactor; S50), whatever its cause, until its compaction
+  /// line, its agent's status back to idle or done after it worked on it,
+  /// or its terminal's end, as a pause's end is.
+  void compactingFrom(int chatId, DateTime at) {
+    final row = _rows[chatId];
+    if (row == null) return;
+    _compactWorked.remove(chatId);
+    _update(
+      chatId,
+      row.copyWith(
+        compactingSince: _compactingWith(chatId, at, agents.agentOf(chatId)),
+      ),
+    );
+  }
+
+  /// [chatId]'s compactingSince with [agent] now: [since], the `/compact`
+  /// that went in then still under way; null once its terminal ended, or
+  /// once its status came back to idle or done after it worked. hc may tell
+  /// it working before the server hears that it went in.
+  DateTime? _compactingWith(int chatId, DateTime? since, AgentView? agent) {
+    if (since == null) return null;
+    if (agent == null || !agent.live) {
+      _compactWorked.remove(chatId);
+      return null;
+    }
+    if (!AgentService.turnEnded(agent.status?.state)) {
+      _compactWorked.add(chatId);
+      return since;
+    }
+    return _compactWorked.remove(chatId) ? null : since;
   }
 
   void _update(int chatId, ChatListRow next, {bool announce = true}) {

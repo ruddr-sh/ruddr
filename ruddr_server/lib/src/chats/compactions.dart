@@ -368,6 +368,8 @@ final class Compactor {
           if (record case final row?) await log.forget(row);
         },
       );
+      // Its row says so until it ends (S50).
+      if (typed) list.compactingFrom(chatId, record?.at ?? _now().toUtc());
       if (typed && cause == CompactionCause.you) _asked.remove(chatId);
       if (!typed && idleFrom != null) await _dropped(chatId, idleFrom);
       return typed;
