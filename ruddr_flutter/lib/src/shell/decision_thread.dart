@@ -10,6 +10,7 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/whole_pixels.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'info_run.dart';
@@ -124,7 +125,7 @@ class DecisionThread extends HookConsumerWidget {
     return Container(
       padding: const EdgeInsets.only(top: 12),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: palette.line)),
+        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
       ),
       child: column,
     );

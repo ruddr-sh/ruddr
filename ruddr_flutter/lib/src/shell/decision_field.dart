@@ -16,6 +16,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'composer_text.dart';
 import 'decisions_state.dart';
 
@@ -200,7 +201,7 @@ class DecisionFoot extends HookConsumerWidget {
           : const EdgeInsets.fromLTRB(12, 10, 12, 12),
       decoration: BoxDecoration(
         color: palette.page,
-        border: Border(top: BorderSide(color: palette.line)),
+        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -500,7 +501,7 @@ class PinChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.page,
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: palette.line2),
+        border: PixelBorder.allOf(context, color: palette.line2),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

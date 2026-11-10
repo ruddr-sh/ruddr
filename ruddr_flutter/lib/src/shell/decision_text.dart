@@ -250,8 +250,9 @@ class DecisionTable extends StatelessWidget {
           child: Table(
             defaultColumnWidth: const _WordsShare(),
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            border: TableBorder(
-              horizontalInside: BorderSide(color: palette.line),
+            border: _RowTops(
+              BorderSide(color: palette.line),
+              ratio: MediaQuery.devicePixelRatioOf(context),
             ),
             children: [
               TableRow(
@@ -285,6 +286,56 @@ class DecisionTable extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A table's lines between its rows, each along the top of the row under
+/// it, as the decisions page draws a cell's `border-top` (`.etbl td`): on
+/// whole pixels of a screen that draws [ratio] pixels a point, in the
+/// line's full colour, where [TableBorder] centres them on the boundary, so
+/// that each draws across two rows of pixels, paler.
+@immutable
+class _RowTops extends TableBorder {
+  const _RowTops(this.line, {required this.ratio})
+    : super(horizontalInside: line);
+
+  final BorderSide line;
+
+  /// The screen's pixels a point.
+  final double ratio;
+
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    required Iterable<double> rows,
+    required Iterable<double> columns,
+  }) {
+    final thick = lineOnWholePixels(line.width, ratio);
+    // Not smoothed, so the rasterizer fills whole pixels of the screen in the
+    // line's full colour wherever the table sits, as a message's table draws
+    // its lines: the table's place moves with the panel's scroll.
+    final paint = Paint()
+      ..color = line.color
+      ..isAntiAlias = false;
+    for (final top in rows) {
+      canvas.drawRect(
+        Rect.fromLTRB(
+          rect.left,
+          rect.top + top,
+          rect.right,
+          rect.top + top + thick,
+        ),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RowTops && other.line == line && other.ratio == ratio;
+
+  @override
+  int get hashCode => Object.hash(line, ratio);
 }
 
 /// A column as wide as its widest cell needs, and the room the table has

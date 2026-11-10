@@ -14,6 +14,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
@@ -160,7 +161,10 @@ class DecisionCardView extends ConsumerWidget {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: palette.line)),
+                    border: PixelBorder.of(
+                      context,
+                      bottom: BorderSide(color: palette.line),
+                    ),
                   ),
                   child: Row(
                     children: [

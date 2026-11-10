@@ -15,6 +15,12 @@ import '../theme/form_factor.dart';
 double onWholePixels(double offset, double ratio) =>
     (offset * ratio).roundToDouble() / ratio;
 
+/// A line [width] thick, as thick as the whole pixels it covers of a screen
+/// that draws [ratio] pixels a point, one at least, as a browser snaps a
+/// border's width.
+double lineOnWholePixels(double width, double ratio) =>
+    math.max(1, (width * ratio).floorToDouble()) / ratio;
+
 /// [Align], with what it holds on [onWholePixels] of its own box, so that a
 /// box it centres starts on a whole pixel wherever it does. On the desktop,
 /// it lands on a whole pixel of the screen ([screenRatioOf]), where its own
@@ -128,6 +134,164 @@ Offset onScreenPixels(RenderObject object, Offset at, double screenRatio) {
           scale;
 }
 
+/// [DecoratedBox], on whole pixels of the screen, as a browser snaps a box's
+/// edges to paint it: as it paints, each edge of its box moves to the
+/// nearest whole pixel of the screen, where its [decoration] draws, and what
+/// it holds is centred in that, clipped to its corners when [clip]. On the
+/// desktop ([screenRatioOf]), whose zoom makes a point a pixel and a tenth,
+/// so that a ring or a circle would stand between pixels and draw softer on
+/// one side; on the phone it draws as [DecoratedBox] does.
+class WholePixelBox extends SingleChildRenderObjectWidget {
+  const WholePixelBox({
+    super.key,
+    required this.decoration,
+    this.clip = false,
+    super.child,
+  });
+
+  final BoxDecoration decoration;
+
+  /// Whether what it holds is clipped to its box on whole pixels, rounded
+  /// as [decoration] rounds it.
+  final bool clip;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWholePixelBox(
+    decoration: decoration,
+    clip: clip,
+    screenRatio: screenRatioOf(context),
+    configuration: createLocalImageConfiguration(context),
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderWholePixelBox)
+      ..decoration = decoration
+      ..clip = clip
+      ..screenRatio = screenRatioOf(context)
+      ..configuration = createLocalImageConfiguration(context);
+  }
+}
+
+class _RenderWholePixelBox extends RenderShiftedBox {
+  _RenderWholePixelBox({
+    required this._decoration,
+    required this._clip,
+    required this._screenRatio,
+    required this._configuration,
+  }) : super(null);
+
+  BoxDecoration _decoration;
+  set decoration(BoxDecoration value) {
+    if (value == _decoration) return;
+    _painter?.dispose();
+    _painter = null;
+    _decoration = value;
+    markNeedsPaint();
+  }
+
+  bool _clip;
+  set clip(bool value) {
+    if (value == _clip) return;
+    _clip = value;
+    markNeedsPaint();
+  }
+
+  double? _screenRatio;
+
+  /// The screen's pixels a point of the window, where its box lands on the
+  /// screen's whole pixels.
+  set screenRatio(double? value) {
+    if (value == _screenRatio) return;
+    _screenRatio = value;
+    markNeedsPaint();
+  }
+
+  ImageConfiguration _configuration;
+  set configuration(ImageConfiguration value) {
+    if (value == _configuration) return;
+    _configuration = value;
+    markNeedsPaint();
+  }
+
+  BoxPainter? _painter;
+  final _clipLayer = LayerHandle<ClipRRectLayer>();
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      child?.getDryLayout(constraints) ?? constraints.smallest;
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    size = child.size;
+  }
+
+  /// Its box, in its own measure, each edge on the nearest whole pixel of
+  /// the screen from where it stands in the window.
+  Rect _onScreenPixels() => switch (_screenRatio) {
+    final ratio? => Rect.fromPoints(
+      onScreenPixels(this, Offset.zero, ratio),
+      onScreenPixels(this, size.bottomRight(Offset.zero), ratio),
+    ),
+    null => Offset.zero & size,
+  };
+
+  /// Draws its decoration on whole pixels of the screen, and what it holds
+  /// centred there. Its taps follow it.
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final box = _onScreenPixels();
+    _painter ??= _decoration.createBoxPainter(markNeedsPaint);
+    _painter!.paint(
+      context.canvas,
+      offset + box.topLeft,
+      _configuration.copyWith(size: box.size),
+    );
+    final child = this.child;
+    if (child == null) {
+      _clipLayer.layer = null;
+      return;
+    }
+    (child.parentData! as BoxParentData).offset =
+        box.center - child.size.center(Offset.zero);
+    if (!_clip) {
+      _clipLayer.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    final corners =
+        _decoration.borderRadius?.resolve(_configuration.textDirection) ??
+        BorderRadius.zero;
+    _clipLayer.layer = context.pushClipRRect(
+      needsCompositing,
+      offset,
+      box,
+      corners.toRRect(box),
+      super.paint,
+      oldLayer: _clipLayer.layer,
+    );
+  }
+
+  @override
+  void detach() {
+    _painter?.dispose();
+    _painter = null;
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _clipLayer.layer = null;
+    super.dispose();
+  }
+}
+
 /// What it holds, widened to the next whole pixel of the screen within the
 /// room it has, so that a box as wide as what it holds, started on a whole
 /// pixel, ends on one too, as a browser snaps a box's edges: an edge between
@@ -210,8 +374,10 @@ double? lineRatioOf(BuildContext context) => switch (FormFactor.of(context)) {
 /// pixels a point, as a browser draws a box's border at any zoom: each side
 /// as thick as the whole pixels it covers, one at least, filling them in its
 /// full colour wherever the box stands, with its rounded corners smoothed
-/// between them as [Border] smooths them. A circle, or a line outside its
-/// box, draws as [Border] draws it.
+/// between them as [Border] smooths them. A circle's line is as thick as
+/// the whole pixels it covers too, smoothed all round, which lands on the
+/// screen's pixels with its box ([WholePixelBox]); a line outside its box
+/// draws as [Border] draws it.
 @immutable
 class PixelBorder extends Border {
   const PixelBorder({
@@ -275,9 +441,16 @@ class PixelBorder extends Border {
     ];
     if (drawn.isEmpty) return;
     final rounds = borderRadius != null && borderRadius != BorderRadius.zero;
-    if (shape != BoxShape.rectangle ||
-        drawn.any((side) => side.strokeAlign != BorderSide.strokeAlignInside) ||
-        (rounds && !isUniform)) {
+    final inside = drawn.every(
+      (side) => side.strokeAlign == BorderSide.strokeAlignInside,
+    );
+    if (shape == BoxShape.circle && inside && isUniform) {
+      Border.fromBorderSide(
+        top.copyWith(width: _thick(top)),
+      ).paint(canvas, rect, shape: shape);
+      return;
+    }
+    if (shape != BoxShape.rectangle || !inside || (rounds && !isUniform)) {
       super.paint(
         canvas,
         rect,
@@ -372,9 +545,8 @@ class PixelBorder extends Border {
 
   /// [side] as thick as the whole pixels of the screen it covers, one at
   /// least, or none.
-  double _thick(BorderSide side) => side.style == BorderStyle.none
-      ? 0
-      : math.max(1, (side.width * ratio).floorToDouble()) / ratio;
+  double _thick(BorderSide side) =>
+      side.style == BorderStyle.none ? 0 : lineOnWholePixels(side.width, ratio);
 
   /// [radius], if it rounds its corner.
   static Radius _rounding(Radius radius) =>

@@ -328,7 +328,7 @@ class _ThreadColumn extends StatelessWidget {
       height: double.infinity,
       decoration: BoxDecoration(
         color: palette.page,
-        border: Border(left: BorderSide(color: palette.line)),
+        border: PixelBorder.of(context, left: BorderSide(color: palette.line)),
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
@@ -672,9 +672,9 @@ class DecisionPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
         children: [
-          Container(
-            width: 7,
-            height: 7,
+          // On the screen's pixels, as a browser snaps its box; the ring
+          // keeps its 1.5, as the page's inset shadow does.
+          WholePixelBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: dot,
@@ -682,6 +682,7 @@ class DecisionPill extends StatelessWidget {
                   ? Border.all(color: palette.ink3, width: 1.5)
                   : null,
             ),
+            child: const SizedBox.square(dimension: 7),
           ),
           Text(
             words,
@@ -1267,14 +1268,17 @@ class _Choice extends StatelessWidget {
     final palette = Palette.of(context);
     return StateFade(
       on: picked,
-      builder: (context, t, _) => DecoratedBox(
+      // On the screen's pixels, its ring as thick as the whole pixels it
+      // covers, as a browser snaps the page's 1.5 px border.
+      builder: (context, t, _) => WholePixelBox(
         decoration: BoxDecoration(
           color: several
               ? Color.lerp(palette.page, palette.accent, t)
               : palette.page,
           shape: several ? BoxShape.rectangle : BoxShape.circle,
           borderRadius: several ? BorderRadius.circular(4) : null,
-          border: Border.all(
+          border: PixelBorder.allOf(
+            context,
             color: Color.lerp(palette.ink4, palette.accent, t)!,
             width: 1.5,
           ),
@@ -1462,52 +1466,53 @@ class _CaptureWell extends StatelessWidget {
     final motion = Motion.of(context);
     final bytes = this.bytes;
     final size = bytes == null ? shape : _pngSizeOf(bytes) ?? shape;
+    final ratio = lineRatioOf(context);
     return Semantics(
       container: true,
       image: true,
       label: name == null ? '$label, missing' : label,
       excludeSemantics: true,
-      child: Container(
+      // On the screen's pixels, and its ring around it a whole pixel of the
+      // screen, as a browser draws the page's `box-shadow: 0 0 0 1px`.
+      child: WholePixelBox(
+        clip: true,
         decoration: BoxDecoration(
           color: palette.well,
           borderRadius: BorderRadius.circular(6),
-          boxShadow: [BoxShadow(color: palette.line2, spreadRadius: 1)],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: AspectRatio(
-            aspectRatio: size.width / size.height,
-            child: AnimatedSwitcher(
-              duration: motion.medium,
-              switchInCurve: Motion.curve,
-              switchOutCurve: Motion.reverseCurve,
-              layoutBuilder: (current, previous) => Stack(
-                fit: StackFit.expand,
-                children: [...previous, ?current],
-              ),
-              child: switch ((name, bytes)) {
-                (null, _) => Center(
-                  key: const ValueKey('missing'),
-                  child: Text(
-                    'Missing',
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      color: palette.ink3,
-                    ),
-                  ),
-                ),
-                (final name?, final bytes?) => Image.memory(
-                  bytes,
-                  key: ValueKey((name, read)),
-                  fit: BoxFit.fill,
-                  gaplessPlayback: true,
-                  semanticLabel: name,
-                ),
-                (final name?, null) => SizedBox.expand(
-                  key: ValueKey(('reading', name, read)),
-                ),
-              },
+          boxShadow: [
+            BoxShadow(
+              color: palette.line2,
+              spreadRadius: ratio == null ? 1 : lineOnWholePixels(1, ratio),
             ),
+          ],
+        ),
+        child: AspectRatio(
+          aspectRatio: size.width / size.height,
+          child: AnimatedSwitcher(
+            duration: motion.medium,
+            switchInCurve: Motion.curve,
+            switchOutCurve: Motion.reverseCurve,
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            child: switch ((name, bytes)) {
+              (null, _) => Center(
+                key: const ValueKey('missing'),
+                child: Text(
+                  'Missing',
+                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+                ),
+              ),
+              (final name?, final bytes?) => Image.memory(
+                bytes,
+                key: ValueKey((name, read)),
+                fit: BoxFit.fill,
+                gaplessPlayback: true,
+                semanticLabel: name,
+              ),
+              (final name?, null) => SizedBox.expand(
+                key: ValueKey(('reading', name, read)),
+              ),
+            },
           ),
         ),
       ),
