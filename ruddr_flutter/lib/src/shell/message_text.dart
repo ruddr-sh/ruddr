@@ -19,11 +19,38 @@ import 'copy_button.dart';
 
 /// What a message's Markdown parses to, which a bubble draws (shell.md,
 /// *Formatted messages*): GitHub's flavour of Markdown, its HTML kept as
-/// written.
-List<md.Node> _parseMessage(String text) => md.Document(
-  extensionSet: md.ExtensionSet.gitHubFlavored,
-  encodeHtml: false,
-).parseLines(const LineSplitter().convert(text));
+/// written, and each @ naming one of [names] a [_Mention].
+List<md.Node> _parseMessage(String text, {Set<String> names = const {}}) =>
+    md.Document(
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      encodeHtml: false,
+      inlineSyntaxes: [if (names.isNotEmpty) _Mention(names)],
+    ).parseLines(const LineSplitter().convert(text));
+
+/// An @ naming one of the chat's team (SPEC §20, *Names*), which the
+/// Markdown parser reads among its own syntaxes, so that one in code or in a
+/// link's address stays as written. It reads an @ as the server does: not
+/// after a letter, a digit, `_`, `-` or another @, nor before one, so that an
+/// address or a longer name names no one. It parses to bold's element, which
+/// the bubble draws semibold, as app.css's `.bubble .mention` has it, and in
+/// a link, a heading or a quote as it draws bold there.
+class _Mention extends md.InlineSyntax {
+  _Mention(Set<String> names)
+    : super(
+        '(?<![A-Za-z0-9_@-])@(?:${names.map(RegExp.escape).join('|')})'
+        '(?![A-Za-z0-9_-])',
+        startCharacter: _at,
+      );
+
+  /// The code unit of the @ it starts with.
+  static const _at = 0x40;
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    parser.addNode(md.Element.text('strong', match[0]!));
+    return true;
+  }
+}
 
 /// The first line of a message's words as its Markdown reads them, with no
 /// marks: those of its first block that has any, such as a paragraph, a
@@ -114,13 +141,25 @@ LaunchMode linkMode(TargetPlatform platform) => switch (platform) {
 /// agent writes on the page*): each block is as wide as what it holds, up to
 /// the room it has, and a code block or a table stands on the surface ground
 /// (the chat page's `.b-c` rules).
+///
+/// With [names], an @ naming one of them is semibold (the shell page,
+/// pauseone), and every other @ stays as it was written.
 class MessageText extends ConsumerStatefulWidget {
-  const MessageText(this.text, {super.key, this.onPage = false});
+  const MessageText(
+    this.text, {
+    super.key,
+    this.onPage = false,
+    this.names = const {},
+  });
 
   final String text;
 
   /// Whether it is drawn on the page rather than in a bubble.
   final bool onPage;
+
+  /// The names an @ in it can name: those of its chat's team, in your
+  /// bubble (SPEC §20, *Names*).
+  final Set<String> names;
 
   /// The room between blocks (app.css's `.bubble > * + *`).
   static const blockGap = 8.0;
@@ -135,9 +174,11 @@ class _MessageTextState extends ConsumerState<MessageText>
   final _links = <GestureRecognizer>[];
 
   /// The blocks drawn, and what they were drawn from: the screen's pixels a
-  /// point, and the lines' (lineRatioOf), last.
+  /// point, and the lines' (lineRatioOf), last; and the names, apart, which
+  /// match by what they hold.
   List<Widget>? _blocks;
   (String, bool, TextStyle, Palette, double, double?)? _drawnFrom;
+  Set<String>? _drawnNames;
 
   @override
   void dispose() {
@@ -158,10 +199,13 @@ class _MessageTextState extends ConsumerState<MessageText>
       ratio,
       lineRatioOf(context),
     );
-    if (_blocks == null || _drawnFrom != from) {
+    if (_blocks == null ||
+        _drawnFrom != from ||
+        !setEquals(_drawnNames, widget.names)) {
       _forgetLinks();
       _blocks = _draw(text, palette, ratio);
       _drawnFrom = from;
+      _drawnNames = widget.names;
     }
     // CSS sets a line's extra height evenly above and below its glyphs, and
     // the package holds each block's lines to its type's height.
@@ -202,7 +246,9 @@ class _MessageTextState extends ConsumerState<MessageText>
     // Each block on its own, so that blocks sit a gap apart while a list's
     // items sit closer.
     final blocks = <Widget>[];
-    for (final node in _shown(_parseMessage(widget.text))) {
+    for (final node in _shown(
+      _parseMessage(widget.text, names: widget.names),
+    )) {
       final tag = node is md.Element ? node.tag : null;
       for (final block in builder.build([node])) {
         if (blocks.isNotEmpty) {
