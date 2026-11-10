@@ -16,6 +16,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'open_chat.dart';
+import 'rail_state.dart';
 import 'time.dart';
 
 // A coordinator's team (SPEC §19, §20; the shell page's team state): the
@@ -120,28 +121,32 @@ bool hasEnded(Chat member) =>
     !member.pausing &&
     (member.hadTerminal || member.latest != null);
 
-/// Which strips are open, by the chat of the coordinator they show.
-final teamStripsProvider = NotifierProvider<TeamStrips, Set<ChatId>>(
-  TeamStrips.new,
+/// The chat of the coordinator whose team's strip shows open under its
+/// header, if any: one at a time, closed as its chat's view is left, as the
+/// chat's state is (quiet.md, *One under the header at a time*).
+final openTeamStripProvider = NotifierProvider<OpenTeamStrip, ChatId?>(
+  OpenTeamStrip.new,
 );
 
-class TeamStrips extends Notifier<Set<ChatId>> {
+class OpenTeamStrip extends Notifier<ChatId?> {
   @override
-  Set<ChatId> build() => const {};
+  ChatId? build() {
+    // Leaving its chat's view closes it: for another chat or a new one, a
+    // member's from its rows included, or for a project's view in its place.
+    ref
+      ..listen(openChatIdProvider, (_, _) => state = null)
+      ..listen(railProvider.select((rail) => rail.page), (_, page) {
+        if (page != null) state = null;
+      });
+    return null;
+  }
 
   /// Opens [chat]'s strip, or closes it while it's open.
-  void toggle(ChatId chat) => state = state.contains(chat)
-      ? {
-          for (final each in state)
-            if (each != chat) each,
-        }
-      : {...state, chat};
+  void toggle(ChatId chat) => state = state == chat ? null : chat;
 
-  /// Closes [chat]'s strip, as the chat's state opens, which shares its
-  /// place (quiet.md, *One under the header at a time*).
-  void close(ChatId chat) {
-    if (state.contains(chat)) toggle(chat);
-  }
+  /// Closes it, as the chat's state opens, which shares its place, or on
+  /// Escape or a click in the thread.
+  void close() => state = null;
 }
 
 /// A team's avatars, 16 px across, each over the one before by 4 px and

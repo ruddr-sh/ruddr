@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,6 +16,7 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import 'from_agents_test.dart' show foldOf;
 import 'new_chat_test.dart' as fresh;
+import 'projects_rail_test.dart' show viewLink;
 import 'queue_test.dart' as queue;
 
 /// The list's row of [chat].
@@ -488,6 +490,94 @@ void main() {
     expect(find.byType(TeamStrip), findsNothing);
   });
 
+  testWidgets('Given Search open with full motion, '
+      'when its team button is tapped, '
+      'then its strip slides down into its place under the header, '
+      'above it a frame later and there once open.', (tester) async {
+    await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+    await queue.showChat(tester, TeamState.search.id);
+
+    await tester.tap(find.byType(TeamButton));
+    await tester.pump();
+    final starting = tester.getRect(find.byType(TeamStrip)).top;
+    final placeStarting = tester.getRect(foldOf(find.byType(TeamStrip))).top;
+    await settle(tester);
+    final open = tester.getRect(find.byType(TeamStrip)).top;
+    final place = tester.getRect(foldOf(find.byType(TeamStrip))).top;
+
+    expect(starting, lessThan(placeStarting));
+    expect(open, place);
+  });
+
+  testWidgets("Given Search's strip open, "
+      'when its team button is tapped again, '
+      'then midway the strip slides up under the header, above its place.', (
+    tester,
+  ) async {
+    await openStrip(
+      tester,
+      TeamState.search.id,
+      backend: FakeBackend(chats: TeamState.atRest),
+    );
+    final open = tester.getRect(find.byType(TeamStrip));
+
+    await tester.tap(find.byType(TeamButton));
+    await tester.pump();
+    await tester.pump(midMotion);
+
+    expect(
+      tester.getRect(find.byType(TeamStrip)).top,
+      inExclusiveRange(open.top - open.height, open.top),
+    );
+  });
+
+  testWidgets("Given Search's strip open, "
+      'when you click its thread, '
+      'then the strip folds away.', (tester) async {
+    await openStrip(
+      tester,
+      TeamState.search.id,
+      backend: FakeBackend(chats: TeamState.atRest),
+    );
+
+    await tester.tap(find.byType(ThreadView));
+    await settle(tester);
+
+    expect(find.byType(TeamStrip), findsNothing);
+  });
+
+  testWidgets("Given Search's strip open, "
+      'when you press Escape, '
+      'then the strip folds away.', (tester) async {
+    await openStrip(
+      tester,
+      TeamState.search.id,
+      backend: FakeBackend(chats: TeamState.atRest),
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+
+    expect(find.byType(TeamStrip), findsNothing);
+  });
+
+  testWidgets("Given Search's strip open, "
+      'when you open Projects and come back to Chats, '
+      'then its strip shows closed.', (tester) async {
+    await openStrip(
+      tester,
+      TeamState.search.id,
+      backend: FakeBackend(chats: TeamState.atRest),
+    );
+
+    await tester.tap(viewLink('Projects'));
+    await settle(tester);
+    await tester.tap(viewLink('Chats'));
+    await settle(tester);
+
+    expect(find.byType(TeamStrip), findsNothing);
+  });
+
   testWidgets(
     "Given Search's strip open, "
     'when the window shows it, '
@@ -716,7 +806,9 @@ void main() {
 
   testWidgets("Given the reviewer's chat opened from Search's strip, "
       'when Back is tapped, '
-      "then Search's chat shows again, its strip open.", (tester) async {
+      "then Search's chat shows again, its strip closed, as you left it.", (
+    tester,
+  ) async {
     await openStrip(
       tester,
       TeamState.search.id,
@@ -729,7 +821,7 @@ void main() {
     await settle(tester);
 
     expect(find.byType(TeamButton), findsOneWidget);
-    expect(find.byType(StripRow), findsNWidgets(3));
+    expect(find.byType(TeamStrip), findsNothing);
   });
 
   testWidgets("Given the reviewer's chat open, "

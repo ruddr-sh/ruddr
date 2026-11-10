@@ -9,20 +9,21 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 
-/// Opens Search as the pauseone state draws it: its strip open under its
-/// header, the reviewer paused in it, and its run of team lines open over
-/// the reviewer's pause and your message for it. Its prototyper works and
-/// its avatar never comes to rest, so each step waits out the rest's motion.
+/// Opens Search as the pauseone state draws it: its run of team lines open
+/// over the reviewer's pause and your message for it, and then its strip
+/// open under its header, the reviewer paused in it, which a click in the
+/// thread would close. Its prototyper works and its avatar never comes to
+/// rest, so each step waits out the rest's motion.
 Future<void> openPauseOne(WidgetTester tester) async {
   openChat(tester, PauseOneState.search.id);
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
-  await tester.tap(find.byType(TeamButton));
+  await tester.tap(find.text('From reviewer'));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
-  await tester.tap(find.text('From reviewer'));
+  await tester.tap(find.byType(TeamButton));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();

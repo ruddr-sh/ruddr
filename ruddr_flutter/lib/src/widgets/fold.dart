@@ -9,13 +9,25 @@ import '../theme/motion.dart';
 /// away. It keeps its top as it opens or folds, or its foot under a
 /// [RestsOnFoot], so that what it shows stays where it is either way; across
 /// a row, as [axis] has it, it keeps its start, and what follows glides.
+/// One that [slides] brings what it shows down instead.
 class Fold extends StatefulWidget {
-  const Fold({super.key, this.child, this.axis = Axis.vertical});
+  const Fold({
+    super.key,
+    this.child,
+    this.axis = Axis.vertical,
+    this.slides = false,
+  });
 
   final Widget? child;
 
   /// The way it opens and folds: down, or across a row.
   final Axis axis;
+
+  /// Whether what it shows slides down from under what's above it as it
+  /// opens, its foot first, and slides back up under it as it folds, rather
+  /// than showing in its place as it opens (motion.md, *The state and the
+  /// team strip*). Down only.
+  final bool slides;
 
   @override
   State<Fold> createState() => _FoldState();
@@ -90,6 +102,8 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
       sizeFactor: _size,
       axis: widget.axis,
       alignment: switch (widget.axis) {
+        // Its foot at the fold's, which brings what's above it down.
+        Axis.vertical when widget.slides => Alignment.bottomLeft,
         Axis.vertical => RestsOnFoot.alignmentOf(context),
         Axis.horizontal => AlignmentDirectional.centerStart,
       },

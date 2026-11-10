@@ -9,19 +9,20 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 
-/// Opens Search as the team state draws it: its strip open under its
-/// header, and its run of team lines open. Its agents work and their
-/// avatars never come to rest, so each step waits out the rest's motion.
+/// Opens Search as the team state draws it: its run of team lines open, and
+/// then its strip open under its header, which a click in the thread would
+/// close. Its agents work and their avatars never come to rest, so each step
+/// waits out the rest's motion.
 Future<void> openTeam(WidgetTester tester) async {
   openChat(tester, TeamState.search.id);
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
-  await tester.tap(find.byType(TeamButton));
+  await tester.tap(find.text('From reviewer'));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
-  await tester.tap(find.text('From reviewer'));
+  await tester.tap(find.byType(TeamButton));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();

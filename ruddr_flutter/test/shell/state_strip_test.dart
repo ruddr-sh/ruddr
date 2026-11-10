@@ -212,6 +212,23 @@ void main() {
     );
 
     testWidgets('when you click its strip, '
+        'then its state slides down into its place under the strip, '
+        'above it a frame later and there once open.', (tester) async {
+      await showRound2(tester, backend);
+      await tellRound2(tester, backend, QuietPage.atRest);
+
+      await tester.tap(stateStrip);
+      await tester.pump();
+      final starting = tester.getRect(find.byType(StatePanel)).top;
+      final placeStarting = tester.getRect(statePlace).top;
+      await letMotionEnd(tester);
+      final open = tester.getRect(find.byType(StatePanel)).top;
+
+      expect(starting, lessThan(placeStarting));
+      expect(open, moreOrLessEquals(tester.getRect(stateStrip).bottom));
+    });
+
+    testWidgets('when you click its strip, '
         'then midway its count is folding away.', (tester) async {
       await showRound2(tester, backend);
       await tellRound2(tester, backend, QuietPage.atRest);
@@ -315,6 +332,24 @@ void main() {
       await tester.pump(midMotion);
 
       expect(stateHeight(tester), inExclusiveRange(0, open));
+    });
+
+    testWidgets('when you click its strip again, '
+        'then midway the state slides up under the strip, above its place.', (
+      tester,
+    ) async {
+      await showRound2(tester, backend);
+      await openState(tester);
+      final open = tester.getRect(find.byType(StatePanel));
+
+      await tester.tap(stateStrip);
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(
+        tester.getRect(find.byType(StatePanel)).top,
+        inExclusiveRange(open.top - open.height, open.top),
+      );
     });
 
     testWidgets('when you press Escape, '

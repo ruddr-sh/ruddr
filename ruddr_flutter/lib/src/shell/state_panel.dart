@@ -28,10 +28,12 @@ import 'time.dart';
 
 /// [child], a chat's thread, with the chat's state over its top while it's
 /// open (quiet.md, *The state under the header*; the quiet page's
-/// `.st-panel`): it grows down from the strip over the thread, and the chat
-/// stays where it was, and it folds back into the strip as it closes, on the
-/// strip, Escape, or a tap on the thread. Taller than the thread, it
-/// scrolls.
+/// `.st-panel`): it slides down from under the strip over the thread, its
+/// content on it, and the chat stays where it was, and it slides back up
+/// under the strip as it closes (motion.md, *The state and the team strip*),
+/// on the strip, Escape, or a tap on the thread. Taller than the thread, it
+/// scrolls. Escape and a tap on the thread close the team's strip too
+/// (quiet.md, *One under the header at a time*).
 class StateOverThread extends HookConsumerWidget {
   const StateOverThread({super.key, required this.chat, required this.child});
 
@@ -41,6 +43,13 @@ class StateOverThread extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final open = ref.watch(openStateProvider) == chat.id;
+    // Whether this chat's state or its team's strip shows under its header.
+    final under = open || ref.watch(openTeamStripProvider) == chat.id;
+    void close() {
+      ref.read(openStateProvider.notifier).close();
+      ref.read(openTeamStripProvider.notifier).close();
+    }
+
     final state = ref.watch(stateViewProvider(chat.id));
     final shows = open && state != null && !state.isEmpty;
     final duration = Motion.of(context).medium;
@@ -68,26 +77,24 @@ class StateOverThread extends HookConsumerWidget {
     if (shows) last.value = state;
     final shown = !shows && status.value.isDismissed ? null : last.value;
     useEffect(() {
-      if (!open) return null;
+      if (!under) return null;
       bool escape(KeyEvent event) {
         if (event is! KeyDownEvent ||
             event.logicalKey != LogicalKeyboardKey.escape) {
           return false;
         }
-        ref.read(openStateProvider.notifier).close();
+        close();
         return true;
       }
 
       HardwareKeyboard.instance.addHandler(escape);
       return () => HardwareKeyboard.instance.removeHandler(escape);
-    }, [open]);
+    }, [under]);
     return Stack(
       children: [
         Positioned.fill(
           child: Listener(
-            onPointerDown: open
-                ? (_) => ref.read(openStateProvider.notifier).close()
-                : null,
+            onPointerDown: under ? (_) => close() : null,
             child: child,
           ),
         ),
@@ -95,9 +102,10 @@ class StateOverThread extends HookConsumerWidget {
           Positioned.fill(
             child: Align(
               alignment: Alignment.topCenter,
+              // Its foot at the fold's, which brings the state down.
               child: SizeTransition(
                 sizeFactor: growth,
-                alignment: Alignment.topCenter,
+                alignment: Alignment.bottomCenter,
                 child: StatePanel(chat: chat, state: shown, open: shows),
               ),
             ),

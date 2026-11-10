@@ -132,17 +132,17 @@ Finder dotOf(String title) => find.descendant(
   matching: find.byType(Container),
 );
 
-/// How tall the state shows over the thread, as it grows and folds.
-double stateHeight(WidgetTester tester) => tester
-    .getSize(
-      find
-          .ancestor(
-            of: find.byType(StatePanel),
-            matching: find.byType(SizeTransition),
-          )
-          .first,
+/// The state's place over the thread, under the strip, as tall as it shows
+/// as it opens and closes.
+Finder get statePlace => find
+    .ancestor(
+      of: find.byType(StatePanel),
+      matching: find.byType(SizeTransition),
     )
-    .height;
+    .first;
+
+/// How tall the state shows over the thread, as it grows and folds.
+double stateHeight(WidgetTester tester) => tester.getSize(statePlace).height;
 
 /// How far what [finder] finds has opened in, from nothing to whole: as far
 /// as each fold it sits in has.

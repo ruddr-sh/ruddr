@@ -81,11 +81,12 @@ class OpenState extends Notifier<ChatId?> {
       state = null;
       return;
     }
-    ref.read(teamStripsProvider.notifier).close(chat);
+    ref.read(openTeamStripProvider.notifier).close();
     state = chat;
   }
 
-  /// Closes it, as the team's strip opens in its place, or Escape.
+  /// Closes it, as the team's strip opens in its place, or on Escape or a
+  /// click in the thread.
   void close() => state = null;
 }
 

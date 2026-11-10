@@ -267,9 +267,7 @@ class _ChatView extends ConsumerWidget {
       null => null,
     };
     final members = membersOf(chat, chats);
-    final strip = ref.watch(
-      teamStripsProvider.select((open) => open.contains(chat.id)),
-    );
+    final strip = ref.watch(openTeamStripProvider) == chat.id;
     // Nothing typed or clicked reaches its chat once it leaves: for another
     // chat or a new one, for its agent's screen, as its chat goes from the
     // list, or as its view takes its new chat's key.
@@ -325,7 +323,9 @@ class _ChatView extends ConsumerWidget {
                     TeamButton(
                       members: members,
                       onTap: () {
-                        ref.read(teamStripsProvider.notifier).toggle(chat.id);
+                        ref
+                            .read(openTeamStripProvider.notifier)
+                            .toggle(chat.id);
                         // The team's strip and the chat's state share the
                         // place under the header (quiet.md, One under the
                         // header at a time).
@@ -341,7 +341,10 @@ class _ChatView extends ConsumerWidget {
               ),
             ),
           ),
+          // It slides down from under the header, and back up as it closes
+          // (motion.md, The state and the team strip).
           Fold(
+            slides: true,
             child: strip && members.isNotEmpty
                 ? TeamStrip(coordinator: chat, members: members)
                 : null,
