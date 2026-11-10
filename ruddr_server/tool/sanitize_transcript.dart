@@ -125,6 +125,18 @@ const codexDrawn = {
   'payload.info.model_context_window',
 };
 
+/// The fields that tell a Codex agent's commands left running past their
+/// exec call, read whatever the line (CodexCommands, S58): the call's
+/// output, which names the session its script printed, and the
+/// CommandExecution's process, that session.
+const codexCommands = {
+  'payload.output',
+  'payload.output[]',
+  'payload.output[].type',
+  'payload.output[].text',
+  'payload.item.process_id',
+};
+
 /// The fields the Codex adapter reads to skip a line.
 const codexClassified = {
   'timestamp',
@@ -169,8 +181,8 @@ String sanitizeLine(AgentKind kind, String line) {
     project(
       json,
       switch ((codex, drawn)) {
-        (true, true) => codexDrawn,
-        (true, false) => codexClassified,
+        (true, true) => {...codexDrawn, ...codexCommands},
+        (true, false) => {...codexClassified, ...codexCommands},
         (false, true) => {...claudeDrawn, ...claudeTasks},
         (false, false) => {...claudeClassified, ...claudeTasks},
       },

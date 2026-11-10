@@ -32,8 +32,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are fifteen of them.', () {
-      expect(fixtures.length, 15);
+        'then there are twenty of them.', () {
+      expect(fixtures.length, 20);
     });
 
     test(
@@ -95,7 +95,7 @@ void main() {
 
     test(
       'when every field in them is read, '
-      'then each is one the adapters read to classify or draw a line, or one that tells a background task.',
+      'then each is one the adapters read to classify or draw a line, or one that tells a background task or command.',
       () {
         // Paths: `.` between keys, `[]` for a list's elements, `.*` for
         // anything below (a tool call's input, which its card reads).
@@ -174,6 +174,10 @@ void main() {
           'payload.item.command',
           'payload.item.command[]',
           'payload.item.aggregated_output',
+          'payload.item.process_id',
+          'payload.output',
+          'payload.output[].type',
+          'payload.output[].text',
           'payload.info.last_token_usage.input_tokens',
           'payload.info.model_context_window',
         };

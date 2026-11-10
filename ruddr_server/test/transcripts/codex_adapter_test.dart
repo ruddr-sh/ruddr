@@ -215,5 +215,102 @@ void main() {
         );
       },
     );
+
+    test(
+      'when an exec call whose script names its cmd in single quotes is read, '
+      'then its card shows the command.',
+      () {
+        final entry = adapter.parse(
+          line('response_item', {
+            'type': 'custom_tool_call',
+            'call_id': 'call_1',
+            'name': 'exec',
+            'input':
+                "const r = await tools.exec_command({cmd: 'sleep 10', yield_time_ms: 1000});",
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            ItemEntry(:final item) => item.toolSummary,
+            _ => null,
+          },
+          'sleep 10',
+        );
+      },
+    );
+
+    test(
+      'when an exec call whose script names its cmd in backticks is read, '
+      'then its card shows the command.',
+      () {
+        final entry = adapter.parse(
+          line('response_item', {
+            'type': 'custom_tool_call',
+            'call_id': 'call_1',
+            'name': 'exec',
+            'input':
+                r'''const r = await tools.exec_command({cmd: `echo "it\'s done"`});''',
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            ItemEntry(:final item) => item.toolSummary,
+            _ => null,
+          },
+          'echo "it\'s done"',
+        );
+      },
+    );
+
+    test(
+      'when an exec call whose script fills its cmd in from a template is read, '
+      'then its card shows the script\'s first line.',
+      () {
+        final entry = adapter.parse(
+          line('response_item', {
+            'type': 'custom_tool_call',
+            'call_id': 'call_1',
+            'name': 'exec',
+            'input':
+                r'const r = await tools.exec_command({cmd: `sleep ${n}`});',
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            ItemEntry(:final item) => item.toolSummary,
+            _ => null,
+          },
+          r'const r = await tools.exec_command({cmd: `sleep ${n}`});',
+        );
+      },
+    );
+
+    test(
+      'when an exec call whose script names its cmd through a variable is read, '
+      'then its card shows the script\'s first line.',
+      () {
+        final entry = adapter.parse(
+          line('response_item', {
+            'type': 'custom_tool_call',
+            'call_id': 'call_1',
+            'name': 'exec',
+            'input':
+                'const command = "sleep 10";\n'
+                'await tools.exec_command({cmd: command});',
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            ItemEntry(:final item) => item.toolSummary,
+            _ => null,
+          },
+          'const command = "sleep 10";',
+        );
+      },
+    );
   });
 }

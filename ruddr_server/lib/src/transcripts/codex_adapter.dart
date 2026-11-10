@@ -180,24 +180,51 @@ final class CodexAdapter implements TranscriptAdapter {
         at: at,
         toolName: stringOf(payload['name']),
         toolCallId: callId,
-        toolSummary: oneLine(_callSummary(payload)),
+        toolSummary: oneLine(callSummary(payload)),
         running: true,
       ),
       transient: true,
+      runsNoCommand: pollsOnly(payload),
     );
   }
 
-  static String _callSummary(Map<dynamic, dynamic> payload) {
+  /// What [payload], a call, shows: the command it runs ([_execCommand]),
+  /// else its input.
+  static String callSummary(Map<dynamic, dynamic> payload) =>
+      _execCommand(payload) ??
+      switch (payload['input'] ?? payload['arguments']) {
+        final String input => input,
+        _ => '',
+      };
+
+  /// Whether [payload], a call, only polls a command already running (S58):
+  /// a write_stdin call, or an `exec` script that calls write_stdin and no
+  /// exec_command.
+  static bool pollsOnly(Map<dynamic, dynamic> payload) {
     final input = payload['input'] ?? payload['arguments'];
-    if (input is! String) return '';
-    // Codex 0.167's `exec` tool takes a script that calls exec_command.
-    final cmd = RegExp(r'''cmd:\s*"((?:[^"\\]|\\.)*)"''').firstMatch(input);
-    if (cmd != null) {
-      try {
-        return jsonDecode('"${cmd.group(1)}"') as String;
-      } on FormatException {
-        return cmd.group(1)!;
-      }
+    return switch (payload['name']) {
+      'write_stdin' => true,
+      'exec' =>
+        input is String &&
+            input.contains('write_stdin') &&
+            !input.contains('exec_command'),
+      _ => false,
+    };
+  }
+
+  /// The command [payload], an exec call, runs: its script's first `cmd`,
+  /// in double or single quotes or backticks (Codex 0.167's `exec` tool
+  /// takes a script that calls exec_command), else its arguments' command;
+  /// null for a call that runs none, or whose command the script builds,
+  /// as through a variable.
+  static String? _execCommand(Map<dynamic, dynamic> payload) {
+    final input = payload['input'] ?? payload['arguments'];
+    if (input is! String) return null;
+    if (_cmd.firstMatch(input) case final cmd?) {
+      final text = cmd[1] ?? cmd[2] ?? cmd[3]!;
+      // A template that fills itself in names no command of its own.
+      if (cmd[3] != null && text.contains(r'${')) return null;
+      return _unescaped(text);
     }
     try {
       final arguments = jsonDecode(input);
@@ -206,10 +233,29 @@ final class CodexAdapter implements TranscriptAdapter {
         if (command != null) return _command(command);
       }
     } on FormatException {
-      // Not JSON: the script itself.
+      // Not JSON: a script whose command, if any, it builds.
     }
-    return input;
+    return null;
   }
+
+  static final _cmd = RegExp(
+    r"""cmd:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`)""",
+    dotAll: true,
+  );
+
+  /// [text], a script's string, with its escapes read.
+  static String _unescaped(String text) => text.replaceAllMapped(
+    RegExp(r'\\(u[0-9a-fA-F]{4}|.)', dotAll: true),
+    (escape) => switch (escape[1]!) {
+      'n' => '\n',
+      't' => '\t',
+      'r' => '\r',
+      final unicode when unicode.length == 5 => String.fromCharCode(
+        int.parse(unicode.substring(1), radix: 16),
+      ),
+      final other => other,
+    },
+  );
 
   /// A command line from Codex's argv, without its `bash -lc` wrapper.
   static String _command(Object? command) => switch (command) {

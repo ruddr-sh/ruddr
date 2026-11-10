@@ -52,9 +52,10 @@ final class TranscriptSummary {
 /// end, or has read [maxScan] bytes.
 ///
 /// The running call is the newest call with no result since the turn's
-/// last end, whatever ended after it. Every byte read counts against
-/// [maxScan], growing windows included: a line that doesn't fit in what's
-/// left reads as too large, without its text.
+/// last end, whatever ended after it, but one that runs no command (S58).
+/// Every byte read counts against [maxScan], growing windows included: a
+/// line that doesn't fit in what's left reads as too large, without its
+/// text.
 Future<TranscriptSummary> summarize(
   List<TranscriptFile> files,
   TranscriptAdapter adapter, {
@@ -92,7 +93,7 @@ Future<TranscriptSummary> summarize(
             summary._read(reading);
           case CallEnded(:final callId):
             ended.add(callId);
-          case ItemEntry(:final item, :final context):
+          case ItemEntry(:final item, :final context, :final runsNoCommand):
             if (item.kind == ChatItemKind.compaction && !summary.contextRead) {
               summary.contextTokens = item.contextAfter;
               summary.contextAt = item.at;
@@ -107,6 +108,7 @@ Future<TranscriptSummary> summarize(
                 ended.add(item.toolCallId!);
               case ChatItemKind.toolCall
                   when item.running &&
+                      !runsNoCommand &&
                       !turnEnded &&
                       summary.runningCall == null &&
                       !ended.contains(item.toolCallId):

@@ -18,9 +18,15 @@ final class ItemEntry extends TranscriptEntry {
     this.transient = false,
     this.context,
     this.peer,
+    this.runsNoCommand = false,
   });
 
   final ChatItem item;
+
+  /// A call that runs no command of its own, as a Codex `exec` script that
+  /// polls a running one with write_stdin (S58): drawn running as any call,
+  /// but never the row's running call, which keeps the command it waits on.
+  final bool runsNoCommand;
 
   /// The other Claude session a message from it, or a message to it,
   /// names (S49): its process, and its socket, for the server to find its

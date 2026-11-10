@@ -1,0 +1,56 @@
+{"timestamp":"2026-11-10T21:06:15.284Z","type":"session_meta"}
+{"timestamp":"2026-11-10T21:06:15.285Z","type":"event_msg","payload":{"type":"task_started"}}
+{"timestamp":"2026-11-10T21:06:15.991Z","type":"response_item","payload":{"type":"additional_tools"}}
+{"timestamp":"2026-11-10T21:06:15.992Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:15.992Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:15.992Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:15.992Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:15.992Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:15.997Z","type":"world_state"}
+{"timestamp":"2026-11-10T21:06:16.000Z","type":"turn_context"}
+{"timestamp":"2026-11-10T21:06:16.000Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
+{"timestamp":"2026-11-10T21:06:16.051Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:16.053Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"01a1c748-7173-7640-ad58-18b6dd8aa8e6","content":[{"text":"Start the shell command `sleep 15; echo probe-done` with your exec_command tool, with yield_time_ms set to 1000, so that it returns while the command still runs. Do not wait for it, do not poll it and do not stop it. Then reply with the one word started."}]}}}
+{"timestamp":"2026-11-10T21:06:18.395Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","id":"rs_00a42adabc3932a3016af3874a6e9c87d2be77c2b299691d71","summary_text":[],"raw_content":[]}}}
+{"timestamp":"2026-11-10T21:06:18.398Z","type":"response_item","payload":{"type":"reasoning"}}
+{"timestamp":"2026-11-10T21:06:18.928Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"msg_00a42adabc3932a3016af3874a8a3487d2a6036680094d5083","content":[{"text":"Starting the requested shell command now."}]}}}
+{"timestamp":"2026-11-10T21:06:18.930Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:19.486Z","type":"response_item","payload":{"type":"custom_tool_call","call_id":"call_a007d8021d1c4145ad166d0e5ba29613","name":"exec","input":"const r = await tools.exec_command({cmd: \"sleep 15; echo probe-done\", yield_time_ms: 1000});\ntext(JSON.stringify(r));\n"}}
+{"timestamp":"2026-11-10T21:06:19.506Z","type":"token_usage_record"}
+{"timestamp":"2026-11-10T21:06:20.710Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_a007d8021d1c4145ad166d0e5ba29613","output":[{"type":"input_text","text":"Script completed\nWall time 1.2 seconds\nOutput:\n"},{"type":"input_text","text":"{\"chunk_id\":\"fe1d19\",\"wall_time_seconds\":1.001261235,\"session_id\":81943,\"original_token_count\":0,\"output\":\"\"}"}]}}
+{"timestamp":"2026-11-10T21:06:20.712Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":23473},"model_context_window":258400}}}
+{"timestamp":"2026-11-10T21:06:21.631Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","id":"rs_00a42adabc3932a3016af3874dabcc87d282b8c09d7996bde4","summary_text":[],"raw_content":[]}}}
+{"timestamp":"2026-11-10T21:06:21.634Z","type":"response_item","payload":{"type":"reasoning"}}
+{"timestamp":"2026-11-10T21:06:21.849Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"msg_00a42adabc3932a3016af3874dc74c87d28bbf32dde77ccb9b","content":[{"text":"started"}]}}}
+{"timestamp":"2026-11-10T21:06:21.853Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:21.856Z","type":"token_usage_record"}
+{"timestamp":"2026-11-10T21:06:21.859Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":23641},"model_context_window":258400}}}
+{"timestamp":"2026-11-10T21:06:21.898Z","type":"event_msg","payload":{"type":"task_complete","duration_ms":6628}}
+{"timestamp":"2026-11-10T21:06:34.619Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-f8bea8b8-62e2-4286-b662-327ce39a5048","process_id":"81943","command":["/bin/bash","-lc","sleep 15; echo probe-done"],"aggregated_output":"probe-done\n"}}}
+{"timestamp":"2026-11-10T21:06:45.644Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
+{"timestamp":"2026-11-10T21:06:45.654Z","type":"event_msg","payload":{"type":"task_started"}}
+{"timestamp":"2026-11-10T21:06:45.675Z","type":"turn_context"}
+{"timestamp":"2026-11-10T21:06:45.694Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:45.702Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"01a1c748-e53e-72a2-a6dc-0071f680a3c1","content":[{"text":"Run the shell command `sleep 10; echo waited` with your exec_command tool and wait until it has finished, polling it with write_stdin if it returns before then. Then reply with the one word waited."}]}}}
+{"timestamp":"2026-11-10T21:06:48.625Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","id":"rs_00a42adabc3932a3016af38768a45887d2894be0c02b56be6c","summary_text":[],"raw_content":[]}}}
+{"timestamp":"2026-11-10T21:06:48.627Z","type":"response_item","payload":{"type":"reasoning"}}
+{"timestamp":"2026-11-10T21:06:49.292Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"msg_00a42adabc3932a3016af38768c47887d28d5c30ebd7db8f6b","content":[{"text":"Starting `sleep 10; echo waited` and I’ll wait for its completion."}]}}}
+{"timestamp":"2026-11-10T21:06:49.295Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:06:49.846Z","type":"response_item","payload":{"type":"custom_tool_call","call_id":"call_58dfd6bb0c8f4717b8687dc01676d7f8","name":"exec","input":"const r = await tools.exec_command({cmd: \"sleep 10; echo waited\", yield_time_ms: 1000});\ntext(JSON.stringify(r));\n"}}
+{"timestamp":"2026-11-10T21:06:49.865Z","type":"token_usage_record"}
+{"timestamp":"2026-11-10T21:06:51.037Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_58dfd6bb0c8f4717b8687dc01676d7f8","output":[{"type":"input_text","text":"Script completed\nWall time 1.2 seconds\nOutput:\n"},{"type":"input_text","text":"{\"chunk_id\":\"bbdc0a\",\"wall_time_seconds\":1.001238309,\"session_id\":9292,\"original_token_count\":0,\"output\":\"\"}"}]}}
+{"timestamp":"2026-11-10T21:06:51.039Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":23708},"model_context_window":258400}}}
+{"timestamp":"2026-11-10T21:06:52.807Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","id":"rs_00a42adabc3932a3016af3876cd7c087d284a220b62d0563bb","summary_text":[],"raw_content":[]}}}
+{"timestamp":"2026-11-10T21:06:52.810Z","type":"response_item","payload":{"type":"reasoning"}}
+{"timestamp":"2026-11-10T21:06:53.567Z","type":"response_item","payload":{"type":"custom_tool_call","call_id":"call_54b03d5297bd43f1a482c53df0164abf","name":"exec","input":"const r = await tools.write_stdin({session_id: 9292, yield_time_ms: 15000});\ntext(JSON.stringify(r));\n"}}
+{"timestamp":"2026-11-10T21:06:53.592Z","type":"token_usage_record"}
+{"timestamp":"2026-11-10T21:06:59.947Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-ba64d924-2c18-446f-ac10-58584b705047","process_id":"9292","command":["/bin/bash","-lc","sleep 10; echo waited"],"aggregated_output":"waited\n"}}}
+{"timestamp":"2026-11-10T21:06:59.961Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_54b03d5297bd43f1a482c53df0164abf","output":[{"type":"input_text","text":"Script completed\nWall time 6.4 seconds\nOutput:\n"},{"type":"input_text","text":"{\"chunk_id\":\"9829eb\",\"wall_time_seconds\":6.36169587,\"exit_code\":0,\"original_token_count\":2,\"output\":\"waited\\n\"}"}]}}
+{"timestamp":"2026-11-10T21:06:59.964Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":23895},"model_context_window":258400}}}
+{"timestamp":"2026-11-10T21:07:01.031Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","id":"rs_00a42adabc3932a3016af38775127c87d2b32860d4457e43f8","summary_text":[],"raw_content":[]}}}
+{"timestamp":"2026-11-10T21:07:01.033Z","type":"response_item","payload":{"type":"reasoning"}}
+{"timestamp":"2026-11-10T21:07:01.219Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"msg_00a42adabc3932a3016af3877529bc87d2a158789947a23001","content":[{"text":"waited"}]}}}
+{"timestamp":"2026-11-10T21:07:01.221Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-11-10T21:07:01.238Z","type":"token_usage_record"}
+{"timestamp":"2026-11-10T21:07:01.241Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":24017},"model_context_window":258400}}}
+{"timestamp":"2026-11-10T21:07:01.273Z","type":"event_msg","payload":{"type":"task_complete","duration_ms":15619}}

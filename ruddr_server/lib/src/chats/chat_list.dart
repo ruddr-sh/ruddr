@@ -8,6 +8,7 @@ import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tail.dart';
+import '../transcripts/launch_reads.dart' show BackgroundCommand;
 import '../transcripts/pager.dart';
 import '../transcripts/summary.dart';
 import '../transcripts/transcript_service.dart';
@@ -53,6 +54,14 @@ final class ChatList {
   final void Function(String message) _log;
   final _rows = <int, ChatListRow>{};
   final _running = <int, Map<String, ChatItem>>{};
+
+  /// The commands each chat's agent left running in the background that
+  /// haven't reported back (S58), oldest first.
+  final _background = <int, List<BackgroundCommand>>{};
+
+  /// Each chat's read of its background commands under way, the next one
+  /// after it.
+  final _backgroundReads = <int, Future<void>>{};
   final _tails = <int, ChatTail>{};
 
   /// The chats whose pause is under way, from its request (§21).
@@ -345,6 +354,7 @@ final class ChatList {
     } else {
       unawaited(_tails.remove(chatId)?.close());
       _running.remove(chatId);
+      _background.remove(chatId);
       _setRunning(chatId, announce: announce);
     }
   }
@@ -392,6 +402,8 @@ final class ChatList {
             if (identical(_tails[chatId], tail)) _tails.remove(chatId);
           },
         );
+        // What it left running before, a restart's included.
+        _readBackground(chatId);
       } finally {
         _opening.remove(chatId);
       }
@@ -406,7 +418,7 @@ final class ChatList {
     }
     final running = _running[chatId] ??= {};
     switch (event) {
-      case TailItems(:final items, :final removedIds):
+      case TailItems(:final items, :final removedIds, :final noCommandIds):
         // What the server held for the agent goes once its transcript
         // holds it (§21).
         agents.transcriptHolds(chatId, items);
@@ -432,7 +444,9 @@ final class ChatList {
                 latestMessage: item.text,
                 latestMessageAt: item.at,
               );
-            case ChatItemKind.toolCall when item.running:
+            // A poll shows the command it waits on, not itself (S58).
+            case ChatItemKind.toolCall
+                when item.running && !noCommandIds.contains(item.id):
               running[item.toolCallId ?? item.id] = item;
             case ChatItemKind.toolResult:
               running.remove(item.toolCallId);
@@ -449,7 +463,10 @@ final class ChatList {
         _setRunning(chatId);
       case TailSwitched():
         running.clear();
+        // The last transcript's go with it.
+        _background.remove(chatId);
         _setRunning(chatId);
+        _readBackground(chatId);
       case TailContext(:final reading):
         (_context[chatId] ??= _Context()).take(
           tokens: reading.tokens,
@@ -464,6 +481,7 @@ final class ChatList {
         _update(chatId, row.copyWith(name: _nameOf(chatId)));
       case TailWrote(:final at):
         _update(chatId, row.copyWith(latestLineAt: at));
+        _readBackground(chatId);
       // The queue's moves come as items.
       case TailDequeued():
     }
@@ -487,17 +505,52 @@ final class ChatList {
     );
   }
 
-  /// Shows the newest call running in [chatId], or none.
+  /// Shows the newest call running in [chatId], or none: one in its turn,
+  /// or a command its agent left running in the background (S58).
   void _setRunning(int chatId, {bool announce = true}) {
     final row = _rows[chatId];
     if (row == null) return;
-    final calls = _running[chatId]?.values.toList() ?? [];
-    calls.sort((a, b) => a.at.compareTo(b.at));
-    final call = calls.lastOrNull;
+    final running = [
+      for (final call in _running[chatId]?.values ?? <ChatItem>[])
+        if (_commandOf(call) case final command?)
+          (command: command, since: call.at),
+      ...?_background[chatId],
+    ];
+    running.sort((a, b) => a.since.compareTo(b.since));
+    final newest = running.lastOrNull;
     _update(
       chatId,
-      row.copyWith(runningCommand: _commandOf(call), runningSince: call?.at),
+      row.copyWith(
+        runningCommand: newest?.command,
+        runningSince: newest?.since,
+      ),
       announce: announce,
+    );
+  }
+
+  /// Reads again what [chatId]'s agent left running in the background
+  /// (S58), after the read under way, and shows its newest if it's the
+  /// newest running.
+  void _readBackground(int chatId) {
+    final read = (_backgroundReads[chatId] ?? Future<void>.value()).then((
+      _,
+    ) async {
+      if (_closed || !_tails.containsKey(chatId)) return;
+      final commands = await transcripts.backgroundCommands(chatId);
+      // Its agent may have ended, or its transcript moved, meanwhile.
+      if (_closed || !_tails.containsKey(chatId)) return;
+      _background[chatId] = commands;
+      _setRunning(chatId);
+    });
+    final tracked = _backgroundReads[chatId] = read.catchError((Object error) {
+      _log('could not read chat $chatId\'s background commands: $error');
+    });
+    unawaited(
+      tracked.whenComplete(() {
+        if (identical(_backgroundReads[chatId], tracked)) {
+          _backgroundReads.remove(chatId);
+        }
+      }),
     );
   }
 

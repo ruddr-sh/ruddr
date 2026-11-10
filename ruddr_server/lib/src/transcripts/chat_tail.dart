@@ -15,13 +15,21 @@ sealed class TailEvent {
 /// New items, oldest first, and the ids of items that went: queued messages
 /// the agent took, Esc put back or Up pulled back, and Codex calls that
 /// ended. [pulledIds] names again those Up pulled back into Claude's input
-/// (`popAll`, S57), which no line draws.
+/// (`popAll`, S57), which no line draws. [noCommandIds] names the calls
+/// among [items] that run no command of their own, as a Codex write_stdin
+/// poll (S58), which the row's running call skips.
 final class TailItems extends TailEvent {
-  const TailItems(this.items, this.removedIds, {this.pulledIds = const []});
+  const TailItems(
+    this.items,
+    this.removedIds, {
+    this.pulledIds = const [],
+    this.noCommandIds = const [],
+  });
 
   final List<ChatItem> items;
   final List<String> removedIds;
   final List<String> pulledIds;
+  final List<String> noCommandIds;
 }
 
 /// A message left the agent's own queue: taken, or with [pulled], pulled
@@ -293,6 +301,7 @@ final class ChatTail {
     final items = <ChatItem>[];
     final removed = <String>[];
     final pulled = <String>[];
+    final noCommand = <String>[];
     // The newest context reading the lines told.
     ContextReading? reading;
     void flush() {
@@ -302,11 +311,13 @@ final class ChatTail {
             adapter.settle(List.of(items)),
             List.of(removed),
             pulledIds: List.of(pulled),
+            noCommandIds: List.of(noCommand),
           ),
         );
         items.clear();
         removed.clear();
         pulled.clear();
+        noCommand.clear();
       }
       if (reading case final reading?) _events.add(TailContext(reading));
       reading = null;
@@ -325,8 +336,9 @@ final class ChatTail {
         continue;
       }
       switch (adapter.parse(text)) {
-        case ItemEntry(:final item, :final context):
+        case ItemEntry(:final item, :final context, :final runsNoCommand):
           items.add(item);
+          if (runsNoCommand) noCommand.add(item.id);
           if (context != null) reading = context;
         case ContextEntry(reading: final read):
           reading = read;

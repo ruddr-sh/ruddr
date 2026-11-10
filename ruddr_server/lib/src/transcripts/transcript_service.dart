@@ -112,8 +112,9 @@ final class TranscriptService {
   /// Each chat's tails' lines to send again, as their output came.
   final _resends = <int, Set<_Resends>>{};
 
-  /// Each chat's background tasks, as its current transcript tells.
-  final _background = <int, BackgroundTasks>{};
+  /// Each chat's commands left running in the background, as its current
+  /// transcript tells.
+  final _background = <int, BackgroundReader>{};
 
   /// The names other Claude sessions' messages gave their sockets in each
   /// chat's transcripts, as any of its reads found them (S49): a name holds
@@ -159,18 +160,40 @@ final class TranscriptService {
   /// Whether a background task chat [chatId]'s live agent started still
   /// runs (§8.6): for Claude, one whose `<task-notification>` its current
   /// transcript doesn't hold yet (BackgroundTasks); never for Codex, whose
-  /// commands end with its turn.
+  /// commands left running keep hc saying working (S58's probe), so its
+  /// agent isn't idle meanwhile.
   Future<bool> backgroundRunning(int chatId) async {
+    if (chatOf(chatId)?.agentKind != AgentKind.claude) return false;
+    return await _backgroundOf(chatId)?.anyRunning() ?? false;
+  }
+
+  /// The commands chat [chatId]'s live agent left running in the
+  /// background that haven't reported back, oldest first, as its current
+  /// transcript tells (S58): Claude's background tasks (BackgroundTasks),
+  /// Codex's commands that outlived their exec call (CodexCommands). None
+  /// with no live agent, or one with no transcript yet.
+  Future<List<BackgroundCommand>> backgroundCommands(int chatId) async =>
+      await _backgroundOf(chatId)?.running() ?? const [];
+
+  /// The reader of chat [chatId]'s current transcript's background
+  /// commands; a new one for a new transcript, as a `/clear` or a resume
+  /// starts, so the last one's go with it.
+  BackgroundReader? _backgroundOf(int chatId) {
     final chat = chatOf(chatId);
     final path = _terminalOf(
       chatId,
       gateway.terminals,
     )?.labels['ruddr.transcript'];
-    if (chat?.agentKind != AgentKind.claude || path == null) return false;
-    final tasks = _background[chatId]?.path == path
-        ? _background[chatId]!
-        : _background[chatId] = BackgroundTasks(path);
-    return tasks.anyRunning();
+    if (chat == null || path == null) {
+      _background.remove(chatId);
+      return null;
+    }
+    if (_background[chatId] case final reader? when reader.path == path) {
+      return reader;
+    }
+    final reader = BackgroundReader.of(chat.agentKind, path);
+    if (reader == null) return null;
+    return _background[chatId] = reader;
   }
 
   /// The page of [chatId]'s history ending at the cursor [before], or its

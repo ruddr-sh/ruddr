@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/transcripts/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
@@ -70,6 +71,32 @@ void main() {
           final summary = await summarize(files, const ClaudeAdapter());
 
           expect(summary.runningCall?.toolCallId, 'running');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given S58\'s Codex probe up to its write_stdin poll of `sleep 10; echo waited`, in its turn (codex/background_commands.jsonl, lines 1 to 45),',
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        final path = '${(await scratchFolder()).path}/polling.jsonl';
+        await writeLines(
+          path,
+          fixtureLines('codex/background_commands.jsonl').sublist(0, 45),
+        );
+        files = [TranscriptFile(key: 'polling', path: path)];
+      });
+
+      test(
+        'when the rail rebuilds its summary, '
+        'then no call runs: the poll runs no command of its own.',
+        () async {
+          final summary = await summarize(files, const CodexAdapter());
+
+          expect(summary.runningCall, isNull);
         },
       );
     },
