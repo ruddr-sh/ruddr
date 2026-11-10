@@ -370,6 +370,48 @@ abstract final class Glyphs {
     CircleMark(8, 8, 2.5, stroke: 1.4),
     PathMark('M1.6 8h3.9M10.5 8h3.9', stroke: 1.4, cap: StrokeCap.round),
   ]);
+
+  /// `#i-msg`: words of yours on their way, as a note's line in a chat.
+  static const message = GlyphData([
+    PathMark(
+      'M2.5 8h9M8.2 4.6L11.6 8l-3.4 3.4',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-hist`: a version, as a patch made one.
+  static const history = GlyphData([
+    PathMark(
+      'M3.1 8.2a4.9 4.9 0 1 0 1.5-3.7M3 2.6v2.8h2.8',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+    PathMark(
+      'M8 5.3v2.9l2 1.3',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-pin`: what a note is pinned to.
+  static const pin = GlyphData([
+    PathMark(
+      'M5.8 2.4h4.4l-.7 4.1 2.3 2.4H4.2l2.3-2.4zM8 8.9v4.7',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-user`: you, as your notes in a decision's thread are led.
+  static const user = GlyphData([
+    CircleMark(8, 5.6, 2.8),
+    PathMark('M2.8 14a5.2 5.2 0 0 1 10.4 0z'),
+  ]);
 }
 
 /// Draws [data] at [size], in [color] or, as CSS's `currentColor`, in the

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show Theme;
@@ -10,25 +11,29 @@ import '../model/decision.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
+import 'decision_field.dart';
 import 'decision_text.dart';
+import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'team.dart';
 import 'time.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
-/// several, embeds, goes, settled and built states): its header, with its
-/// code, topic and version and where it stands, then a band for an agent
-/// that goes on meanwhile or a settle, its question, its context, the
-/// capture bar, its options and, once settled, its commits. [expanded], it
-/// has the whole window, with its options side by side, a column each, the
-/// bar above them (the expanded state). Nothing can be picked yet, and it
-/// has no thread or field (decisions-app.md, A37). Its captures are read as
-/// it opens, so that the bar switches them all at once.
+/// several, embeds, thread, goes, settled and built states): its header,
+/// with its code, topic and version and where it stands, then a band for an
+/// agent that goes on meanwhile or a settle, its question, its context, the
+/// capture bar, its options, which you pick while it is open, once settled
+/// its commits, and its thread; and at its foot, while it is open, its one
+/// field. [expanded], it has the whole window, with its options side by
+/// side, a column each, the bar above them, and its thread as a column on
+/// its right that its header's Thread opens (the expanded state). Its
+/// captures are read as it opens, so that the bar switches them all at once.
 class DecisionPane extends HookConsumerWidget {
   const DecisionPane({super.key, required this.id, this.expanded = false});
 
@@ -82,6 +87,30 @@ class DecisionPane extends HookConsumerWidget {
           ...read.values,
         ].map(_pngSizeOf).nonNulls.firstOrNull ??
         const Size(16, 10);
+    final field = ref.read(decisionFieldProvider(id).notifier);
+    final picked = ref.watch(
+      decisionFieldProvider(id).select((field) => field.picked),
+    );
+    // Its options take a pick while it is open, and a check has none.
+    final picks = decision.open && decision.kind != DecisionKind.check;
+    // The version each block's newest patch made, once the blocks shown are
+    // that version's: the server tells of a patch in the thread before the
+    // version it made comes, read again (decisions.get). And the blocks a
+    // patch changed since the newest version you had seen as it opened.
+    final patched = {
+      for (final entry in view.thread)
+        if (entry case DecisionEntry(
+          kind: DecisionEntryKind.patch,
+          :final block?,
+          :final version?,
+        ) when version <= view.version)
+          block: version,
+    };
+    final seenAtOpen = ref.watch(
+      sidePanelProvider.select(
+        (panel) => panel.decision == id ? panel.seenAtOpen : null,
+      ),
+    );
     final look = _Look(
       decision: decision,
       view: view,
@@ -90,149 +119,176 @@ class DecisionPane extends HookConsumerWidget {
       shown: shown,
       read: read,
       shape: shape,
+      picked: picks ? picked : const [],
+      onPick: picks
+          ? (option) => field.pick(
+              option.id,
+              several: decision.kind == DecisionKind.several,
+            )
+          : null,
+      patched: patched,
+      changed: {
+        if (seenAtOpen != null)
+          for (final MapEntry(key: block, value: version) in patched.entries)
+            if (version > seenAtOpen) block,
+      },
     );
     final sides = expanded ? 28.0 : 16.0;
     final band = _Band.of(look);
+    // The field goes as the decision settles: a settled one takes no answer
+    // (the decisions page's settled state).
+    final foot = Fold(
+      child: decision.open
+          ? DecisionFoot(
+              decision: decision,
+              view: view,
+              chat: chat,
+              shown: shown,
+              expanded: expanded,
+            )
+          : null,
+    );
+    final thread = DecisionThread(
+      decision: decision,
+      view: view,
+      write: decision.open,
+      ruled: !expanded,
+    );
+    final threadShown = ref.watch(
+      sidePanelProvider.select((panel) => panel.thread),
+    );
     return ColoredBox(
       color: palette.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Header(decision: decision, expanded: expanded),
+          DecisionHeader(
+            decision: decision,
+            expanded: expanded,
+            thread: expanded
+                ? Button(
+                    label: 'Thread · ${view.talk}',
+                    look: ButtonLook.ghost,
+                    small: true,
+                    onPressed: ref
+                        .read(sidePanelProvider.notifier)
+                        .toggleThread,
+                  )
+                : null,
+          ),
           Expanded(
-            child: SingleChildScrollView(
-              child: expanded
-                  ? Column(
+            child: expanded
+                ? LayoutBuilder(
+                    builder: (context, room) => Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(sides, 16, sides, 10),
-                          // The band opens in over the question as the
-                          // decision settles (motion.md); each keeps its
-                          // own width.
-                          child: GlideColumn(
-                            gap: 4,
-                            children: [
-                              if (band != null)
-                                Padding(
-                                  key: const ValueKey('band'),
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: band,
-                                ),
-                              Align(
-                                key: const ValueKey('question'),
-                                alignment: AlignmentDirectional.topStart,
-                                child: _Question(view.question),
-                              ),
-                              if (view.context.isNotEmpty)
-                                Align(
-                                  key: const ValueKey('context'),
-                                  alignment: AlignmentDirectional.topStart,
-                                  child: _Context(
-                                    view.context,
-                                    code: view.codeIn('ctx'),
-                                    measure: true,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (_switches(parts))
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: sides),
-                            child: _CaptureBar(
-                              id: id,
-                              parts: parts,
-                              shown: shown!,
-                            ),
-                          ),
-                        if (options.isNotEmpty)
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(sides, 12, sides, 14),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 16,
+                        Expanded(
+                          child: _LeastWidth(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                for (final option in options)
-                                  Expanded(
-                                    child: _Option(
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    child: _Sides(
                                       look: look,
-                                      option: option,
-                                      column: true,
+                                      band: band,
+                                      parts: parts,
+                                      sides: sides,
                                     ),
                                   ),
+                                ),
+                                foot,
                               ],
                             ),
                           ),
-                        // The commits open in as the decision settles.
+                        ),
+                        // The thread slides in from the window's right edge
+                        // as the columns narrow, and back out (motion.md).
                         Fold(
-                          child: _settled(decision)
-                              ? Padding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    sides,
-                                    0,
-                                    sides,
-                                    18,
-                                  ),
-                                  child: _Commits(view.commits),
+                          axis: Axis.horizontal,
+                          child: threadShown
+                              ? _ThreadColumn(
+                                  room: room.maxWidth,
+                                  child: thread,
                                 )
                               : null,
                         ),
                       ],
-                    )
-                  : Padding(
-                      padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
-                      // As the decision settles, its band opens in over the
-                      // question and its commits at the end, while the rest
-                      // glides aside (motion.md).
-                      child: GlideColumn(
-                        gap: 12,
-                        children: [
-                          if (band != null)
-                            KeyedSubtree(
-                              key: const ValueKey('band'),
-                              child: band,
-                            ),
-                          KeyedSubtree(
-                            key: const ValueKey('question'),
-                            child: _Question(view.question),
-                          ),
-                          if (view.context.isNotEmpty)
-                            KeyedSubtree(
-                              key: const ValueKey('context'),
-                              child: _Context(
-                                view.context,
-                                code: view.codeIn('ctx'),
-                              ),
-                            ),
-                          if (_switches(parts))
-                            KeyedSubtree(
-                              key: const ValueKey('bar'),
-                              child: _CaptureBar(
-                                id: id,
-                                parts: parts,
-                                shown: shown!,
-                              ),
-                            ),
-                          if (options.isNotEmpty)
-                            Column(
-                              key: const ValueKey('options'),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 8,
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
+                            // As the decision settles, its band opens in over
+                            // the question and its commits after the options,
+                            // while the rest glides aside (motion.md).
+                            child: GlideColumn(
+                              gap: 12,
                               children: [
-                                for (final option in options)
-                                  _Option(look: look, option: option),
+                                if (band != null)
+                                  KeyedSubtree(
+                                    key: const ValueKey('band'),
+                                    child: band,
+                                  ),
+                                KeyedSubtree(
+                                  key: const ValueKey('question'),
+                                  child: _PatchFlash(
+                                    patched: look.patched['q'],
+                                    child: _Question(view.question),
+                                  ),
+                                ),
+                                if (view.context.isNotEmpty)
+                                  KeyedSubtree(
+                                    key: const ValueKey('context'),
+                                    child: _PatchFlash(
+                                      patched: look.patched['ctx'],
+                                      child: _Context(
+                                        view.context,
+                                        code: view.codeIn('ctx'),
+                                      ),
+                                    ),
+                                  ),
+                                if (_switches(parts))
+                                  KeyedSubtree(
+                                    key: const ValueKey('bar'),
+                                    child: _CaptureBar(
+                                      id: id,
+                                      parts: parts,
+                                      shown: shown!,
+                                    ),
+                                  ),
+                                if (options.isNotEmpty)
+                                  Column(
+                                    key: const ValueKey('options'),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    spacing: 8,
+                                    children: [
+                                      for (final option in options)
+                                        _Option(look: look, option: option),
+                                    ],
+                                  ),
+                                if (_settled(decision))
+                                  KeyedSubtree(
+                                    key: const ValueKey('commits'),
+                                    child: _Commits(view.commits),
+                                  ),
+                                KeyedSubtree(
+                                  key: const ValueKey('thread'),
+                                  child: thread,
+                                ),
                               ],
                             ),
-                          if (_settled(decision))
-                            KeyedSubtree(
-                              key: const ValueKey('commits'),
-                              child: _Commits(view.commits),
-                            ),
-                        ],
+                          ),
+                        ),
                       ),
-                    ),
-            ),
+                      foot,
+                    ],
+                  ),
           ),
         ],
       ),
@@ -246,6 +302,165 @@ class DecisionPane extends HookConsumerWidget {
       parts.states.length > 1 ||
       parts.widths.length > 1 ||
       parts.themes.length > 1;
+}
+
+/// The expanded decision's thread, as a column on its right (the expanded
+/// state, How it behaves 5): set off by a line on its left, it scrolls on
+/// its own, beside the captures, [widest] wide or as wide as the room it
+/// has, when less.
+class _ThreadColumn extends StatelessWidget {
+  const _ThreadColumn({required this.room, required this.child});
+
+  /// The width of the room it is in, the decision's and its.
+  final double room;
+
+  final Widget child;
+
+  /// Its width (`.dx-thr`).
+  static const widest = 360.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      width: math.min(widest, room),
+      // The decision's whole height, its thread from the top.
+      height: double.infinity,
+      decoration: BoxDecoration(
+        color: palette.page,
+        border: Border(left: BorderSide(color: palette.line)),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The expanded decision beside its thread's column, laid out [least] wide
+/// at the least, and cut where the column covers it: in a window too narrow
+/// for both, and while the panel grows to the window, so that nothing in it
+/// is squeezed past its room.
+class _LeastWidth extends StatelessWidget {
+  const _LeastWidth({required this.child});
+
+  /// The least width its capture bar, its option columns and its field
+  /// take.
+  static const least = 480.0;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      final width = math.max(least, room.maxWidth);
+      return ClipRect(
+        clipBehavior: width > room.maxWidth ? Clip.hardEdge : Clip.none,
+        child: OverflowBox(
+          alignment: AlignmentDirectional.topStart,
+          minWidth: width,
+          maxWidth: width,
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// The expanded decision's question, context, bar, option columns and
+/// commits, the window's width less its [sides].
+class _Sides extends StatelessWidget {
+  const _Sides({
+    required this.look,
+    required this.band,
+    required this.parts,
+    required this.sides,
+  });
+
+  final _Look look;
+  final Widget? band;
+  final CaptureParts parts;
+  final double sides;
+
+  @override
+  Widget build(BuildContext context) {
+    final view = look.view;
+    final decision = look.decision;
+    final options = view.options;
+    final band = this.band;
+    final shown = look.shown;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(sides, 16, sides, 10),
+          // The band opens in over the question as the decision settles
+          // (motion.md); each keeps its own width.
+          child: GlideColumn(
+            gap: 4,
+            children: [
+              if (band != null)
+                Padding(
+                  key: const ValueKey('band'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: band,
+                ),
+              Align(
+                key: const ValueKey('question'),
+                alignment: AlignmentDirectional.topStart,
+                child: _PatchFlash(
+                  patched: look.patched['q'],
+                  child: _Question(view.question),
+                ),
+              ),
+              if (view.context.isNotEmpty)
+                Align(
+                  key: const ValueKey('context'),
+                  alignment: AlignmentDirectional.topStart,
+                  child: _PatchFlash(
+                    patched: look.patched['ctx'],
+                    child: _Context(
+                      view.context,
+                      code: view.codeIn('ctx'),
+                      measure: true,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (DecisionPane._switches(parts))
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: sides),
+            child: _CaptureBar(id: decision.id, parts: parts, shown: shown!),
+          ),
+        if (options.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(sides, 12, sides, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 16,
+              children: [
+                for (final option in options)
+                  Expanded(
+                    child: _Option(look: look, option: option, column: true),
+                  ),
+              ],
+            ),
+          ),
+        // The commits open in as the decision settles.
+        Fold(
+          child: _settled(decision)
+              ? Padding(
+                  padding: EdgeInsets.fromLTRB(sides, 0, sides, 18),
+                  child: _Commits(view.commits),
+                )
+              : null,
+        ),
+      ],
+    );
+  }
 }
 
 /// Whether [decision] is settled, built or not.
@@ -264,10 +479,28 @@ class _Look {
     required this.shown,
     required this.read,
     required this.shape,
+    this.picked = const [],
+    this.onPick,
+    this.patched = const {},
+    this.changed = const {},
   });
 
   final Decision decision;
   final DecisionView view;
+
+  /// The version each patched block's newest patch made, by the block's id:
+  /// a newer one flashes the block.
+  final Map<String, int> patched;
+
+  /// The blocks a patch changed since the newest version you had seen as
+  /// the decision opened, by id, each marked as changed until you leave it.
+  final Set<String> changed;
+
+  /// The options you picked, by id.
+  final List<String> picked;
+
+  /// Picks an option, or unpicks it; null while none can be picked.
+  final ValueChanged<DecisionBlock>? onPick;
 
   /// The name of the chat that lists its agent's.
   final String chat;
@@ -297,31 +530,46 @@ class _Look {
 }
 
 /// The decision's header (the decisions page's `.dec-h`): its code, its
-/// topic and its version, then where it stands, as a pill.
-class _Header extends StatelessWidget {
-  const _Header({required this.decision, required this.expanded});
+/// topic and its version, then where it stands, as a pill, and, expanded,
+/// Thread, with how much talk it holds, which opens its column.
+class DecisionHeader extends StatelessWidget {
+  const DecisionHeader({
+    super.key,
+    required this.decision,
+    required this.expanded,
+    this.thread,
+  });
 
   final Decision decision;
   final bool expanded;
+
+  /// What opens the thread's column, after the pill.
+  final Widget? thread;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final (words, look) = switch (decision) {
-      Decision(state: DecisionState.waiting) => ('Waiting', _Stands.waits),
+      Decision(state: DecisionState.waiting) => (
+        'Waiting',
+        DecisionStands.waits,
+      ),
       Decision(state: DecisionState.notBlocking, :final goesOnWith?)
           when decision.kind != DecisionKind.check =>
-        ('Goes on with $goesOnWith', _Stands.goes),
+        ('Goes on with $goesOnWith', DecisionStands.goes),
       Decision(state: DecisionState.notBlocking) => (
         'Not blocking',
-        _Stands.goes,
+        DecisionStands.goes,
       ),
       Decision(state: DecisionState.settled, kind: DecisionKind.check) => (
         'Done',
-        _Stands.done,
+        DecisionStands.done,
       ),
-      Decision(state: DecisionState.settled) => ('Settled', _Stands.done),
-      Decision(state: DecisionState.built) => ('Built', _Stands.done),
+      Decision(state: DecisionState.settled) => (
+        'Settled',
+        DecisionStands.done,
+      ),
+      Decision(state: DecisionState.built) => ('Built', DecisionStands.done),
     };
     return Container(
       height: 40,
@@ -376,7 +624,8 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
-          _Pill(words: words, look: look),
+          DecisionPill(words: words, look: look),
+          ?thread,
         ],
       ),
     );
@@ -384,7 +633,7 @@ class _Header extends StatelessWidget {
 }
 
 /// How a decision's pill looks for where it stands.
-enum _Stands {
+enum DecisionStands {
   /// Its agent waits for it: on the accent.
   waits,
 
@@ -395,21 +644,21 @@ enum _Stands {
   done,
 }
 
-/// Where a decision stands, as its header's pill shows it (the decisions
-/// page's `.dst`): its words after a dot.
-class _Pill extends StatelessWidget {
-  const _Pill({required this.words, required this.look});
+/// Where a decision stands, as its header's pill shows it, and its card's
+/// once it settled (the decisions page's `.dst`): its words after a dot.
+class DecisionPill extends StatelessWidget {
+  const DecisionPill({super.key, required this.words, required this.look});
 
   final String words;
-  final _Stands look;
+  final DecisionStands look;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final (ground, dot, ring) = switch (look) {
-      _Stands.waits => (palette.accentSoft, palette.accent, null),
-      _Stands.done => (palette.positiveSoft, palette.positive, null),
-      _Stands.goes => (null, null, palette.line2),
+      DecisionStands.waits => (palette.accentSoft, palette.accent, null),
+      DecisionStands.done => (palette.positiveSoft, palette.positive, null),
+      DecisionStands.goes => (null, null, palette.line2),
     };
     return Container(
       height: 22,
@@ -771,9 +1020,11 @@ class _Switch<T> extends StatelessWidget {
 /// a radio button, a checkbox, or, once settled, a tick for the chosen one;
 /// its letter or number, its title with Recommended as a tag, its words, its
 /// capture at the bar's choice, and what it has: its captures, kept or
-/// deleted at the settle, and whether its agent goes on with it. Nothing
-/// picks it yet (decisions-app.md, A37).
-class _Option extends StatelessWidget {
+/// deleted at the settle, whether its agent goes on with it, and the notes
+/// pinned to it or to its captures. While the decision is open, a click
+/// anywhere on it picks it, or unpicks it: its ground takes the accent's
+/// tint as its radio button or checkbox fills (motion.md, *A decision*).
+class _Option extends StatefulWidget {
   const _Option({
     required this.look,
     required this.option,
@@ -787,8 +1038,18 @@ class _Option extends StatelessWidget {
   final bool column;
 
   @override
+  State<_Option> createState() => _OptionState();
+}
+
+class _OptionState extends State<_Option> {
+  var _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final look = widget.look;
+    final option = widget.option;
+    final column = widget.column;
     final decision = look.decision;
     // It turns settled once the thread has the settle, which names the
     // choice, however the decision's row and its thread come in.
@@ -797,7 +1058,10 @@ class _Option extends StatelessWidget {
     // Once settled, every other option keeps its words, muted, and its
     // captures are deleted.
     final gone = settled && !chosen;
+    final onPick = look.onPick;
+    final picked = look.picked.contains(option.id);
     final had = look.capturesOf(option);
+    final notes = look.view.notesOn(option);
     final shown = look.shown;
     final capture = shown == null || gone ? null : shown.nameOf(option.id);
     final hasCaptures = look.captures.isNotEmpty;
@@ -810,6 +1074,7 @@ class _Option extends StatelessWidget {
       else if (had > 0)
         '$had ${had == 1 ? 'capture' : 'captures'}${settled ? ', frozen' : ''}',
       if (goesOn) '${look.chat} goes on with this one',
+      if (notes > 0) '$notes ${notes == 1 ? 'note' : 'notes'}',
     ];
     final ink = gone ? palette.ink3 : palette.ink;
     final mark = Padding(
@@ -819,7 +1084,10 @@ class _Option extends StatelessWidget {
         child: switch ((settled, chosen)) {
           (_, true) => Glyph(Glyphs.check, size: 14, color: palette.positive),
           (true, false) => null,
-          _ => _Unpicked(several: decision.kind == DecisionKind.several),
+          _ => _Choice(
+            several: decision.kind == DecisionKind.several,
+            picked: picked,
+          ),
         },
       ),
     );
@@ -863,6 +1131,7 @@ class _Option extends StatelessWidget {
                 ),
               ),
               if (option.recommended) const _Recommended(),
+              if (look.changed.contains(option.id)) _Changed(picked: picked),
             ],
           ),
         ),
@@ -870,104 +1139,261 @@ class _Option extends StatelessWidget {
     );
     // Under its title, in a column across its whole width.
     final indent = EdgeInsets.only(left: column ? 0 : 46);
-    // A radio button or a checkbox, which nothing picks yet, and once
-    // settled, the choice made, with what it holds read after it.
+    // Its capture folds away in place as the decision settles on another
+    // (motion.md).
+    final body = GlideColumn(
+      gap: column ? 8 : 5,
+      children: [
+        KeyedSubtree(key: const ValueKey('head'), child: head),
+        if (option.text.isNotEmpty)
+          Padding(
+            key: const ValueKey('words'),
+            padding: indent,
+            child: DefaultTextStyle.merge(
+              style: TextStyle(
+                fontSize: column ? FontSizes.m : FontSizes.s,
+                height: 1.45,
+                color: gone ? palette.ink3 : palette.ink2,
+              ),
+              child: DecisionText(
+                option.text,
+                code: look.view.codeIn(option.id),
+              ),
+            ),
+          ),
+        if (capture != null)
+          Padding(
+            key: const ValueKey('capture'),
+            padding: indent,
+            child: _CaptureWell(
+              name: look.view.captures.contains(capture) ? capture : null,
+              label:
+                  '${option.id}, ${shown!.state}, ${shown.width}, '
+                  '${shown.theme}',
+              bytes: look.read[capture],
+              read: look.view.capturesReading,
+              shape: look.shape,
+            ),
+          ),
+        if (what.isNotEmpty)
+          Padding(
+            key: const ValueKey('what'),
+            padding: indent,
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                for (final words in what)
+                  Text(
+                    words,
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: palette.ink3,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+    final radius = BorderRadius.circular(column ? Radii.float : Radii.card);
+    final padding = column
+        ? const EdgeInsets.fromLTRB(16, 14, 16, 16)
+        : const EdgeInsets.fromLTRB(12, 10, 12, 11);
+    void pick() => onPick?.call(option);
+    // A radio button or a checkbox, picked or not, and once settled, the
+    // choice made, with what it holds read after it.
     return Semantics(
       container: true,
       explicitChildNodes: true,
       label: '${option.id}. ${option.title ?? ''}',
-      checked: chosen,
+      checked: chosen || picked,
       inMutuallyExclusiveGroup: decision.kind == DecisionKind.one,
-      enabled: false,
-      child: Container(
-        padding: column
-            ? const EdgeInsets.fromLTRB(16, 14, 16, 16)
-            : const EdgeInsets.fromLTRB(12, 10, 12, 11),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(
-            column ? Radii.float : Radii.card,
+      enabled: onPick != null,
+      onTap: onPick == null ? null : pick,
+      child: MouseRegion(
+        cursor: onPick == null ? MouseCursor.defer : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPick == null ? null : pick,
+          // Its ground takes the raised hover's tint while the pointer is
+          // on one that takes a pick, and the accent's once it is picked
+          // (the page's `.dopt:hover` and `.dopt.on`), each as a small change
+          // of state.
+          child: _PatchFlash(
+            patched: look.patched[option.id],
+            radius: radius,
+            child: StateFade(
+              on: _hovered && onPick != null,
+              builder: (context, hover, body) => StateFade(
+                on: picked,
+                builder: (context, on, body) => Container(
+                  padding: padding,
+                  decoration: BoxDecoration(
+                    color: Color.lerp(
+                      Color.lerp(palette.surface, palette.hoverRaised, hover),
+                      palette.accentSoft,
+                      on,
+                    ),
+                    borderRadius: radius,
+                  ),
+                  child: body,
+                ),
+                child: body,
+              ),
+              child: body,
+            ),
           ),
-        ),
-        // Its capture folds away in place as the decision settles on
-        // another (motion.md).
-        child: GlideColumn(
-          gap: column ? 8 : 5,
-          children: [
-            KeyedSubtree(key: const ValueKey('head'), child: head),
-            if (option.text.isNotEmpty)
-              Padding(
-                key: const ValueKey('words'),
-                padding: indent,
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(
-                    fontSize: column ? FontSizes.m : FontSizes.s,
-                    height: 1.45,
-                    color: gone ? palette.ink3 : palette.ink2,
-                  ),
-                  child: DecisionText(
-                    option.text,
-                    code: look.view.codeIn(option.id),
-                  ),
-                ),
-              ),
-            if (capture != null)
-              Padding(
-                key: const ValueKey('capture'),
-                padding: indent,
-                child: _CaptureWell(
-                  name: look.view.captures.contains(capture) ? capture : null,
-                  label:
-                      '${option.id}, ${shown!.state}, ${shown.width}, '
-                      '${shown.theme}',
-                  bytes: look.read[capture],
-                  read: look.view.capturesReading,
-                  shape: look.shape,
-                ),
-              ),
-            if (what.isNotEmpty)
-              Padding(
-                key: const ValueKey('what'),
-                padding: indent,
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    for (final words in what)
-                      Text(
-                        words,
-                        style: TextStyle(
-                          fontSize: FontSizes.xs,
-                          color: palette.ink3,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
         ),
       ),
     );
   }
 }
 
-/// An option's radio button, or its checkbox with [several], with nothing
-/// picked (app.css's `input.ui`).
-class _Unpicked extends StatelessWidget {
-  const _Unpicked({required this.several});
+/// An option's radio button, or its checkbox with [several] (app.css's
+/// `input.ui`). Picked, its ring takes the accent and it fills, with the
+/// accent's dot, or with the tick on the accent (`:checked`), as a choice
+/// fills (motion.md, *A decision*).
+class _Choice extends StatelessWidget {
+  const _Choice({required this.several, required this.picked});
 
   final bool several;
+  final bool picked;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette.page,
-        shape: several ? BoxShape.rectangle : BoxShape.circle,
-        borderRadius: several ? BorderRadius.circular(4) : null,
-        border: Border.all(color: palette.ink4, width: 1.5),
+    return StateFade(
+      on: picked,
+      builder: (context, t, _) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: several
+              ? Color.lerp(palette.page, palette.accent, t)
+              : palette.page,
+          shape: several ? BoxShape.rectangle : BoxShape.circle,
+          borderRadius: several ? BorderRadius.circular(4) : null,
+          border: Border.all(
+            color: Color.lerp(palette.ink4, palette.accent, t)!,
+            width: 1.5,
+          ),
+        ),
+        child: Center(
+          child: several
+              ? Opacity(
+                  opacity: t,
+                  child: Glyph(Glyphs.check, size: 12, color: palette.onAccent),
+                )
+              : Container(
+                  width: 7 * t,
+                  height: 7 * t,
+                  decoration: BoxDecoration(
+                    color: palette.accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+        ),
       ),
+    );
+  }
+}
+
+/// What a patch changed since the newest version you had seen as the
+/// decision opened, as an option's tag (the decisions page's `.chg`), until
+/// you leave the decision. On a picked option it takes the page's ground.
+class _Changed extends StatelessWidget {
+  const _Changed({required this.picked});
+
+  final bool picked;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return StateFade(
+      on: picked,
+      builder: (context, on, _) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: BoxDecoration(
+          color: Color.lerp(palette.hoverRaised, palette.page, on),
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: Text(
+          'changed',
+          style: TextStyle(
+            fontFamily: Fonts.mono,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w500,
+            height: 1,
+            color: palette.ink2,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A block a patch changes, which flashes once as the patch lands while you
+/// look, and settles (motion.md, *A decision*: `--flash`); a block shown
+/// patched already doesn't.
+class _PatchFlash extends StatefulWidget {
+  const _PatchFlash({
+    required this.patched,
+    this.radius = const BorderRadius.all(Radius.circular(4)),
+    required this.child,
+  });
+
+  /// The version its newest patch made, if any: a newer one flashes it.
+  final int? patched;
+
+  final BorderRadius radius;
+  final Widget child;
+
+  @override
+  State<_PatchFlash> createState() => _PatchFlashState();
+}
+
+class _PatchFlashState extends State<_PatchFlash>
+    with SingleTickerProviderStateMixin {
+  // At rest it has settled, the flash gone.
+  late final _settle = AnimationController(vsync: this, value: 1);
+  late final _settling = Motion.curved(_settle);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _settle.duration = Motion.of(context).long;
+  }
+
+  @override
+  void didUpdateWidget(_PatchFlash oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((widget.patched ?? 0) > (oldWidget.patched ?? 0)) {
+      _settle.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _settling.dispose();
+    _settle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final flash = Palette.of(context).flash;
+    return AnimatedBuilder(
+      animation: _settling,
+      builder: (context, child) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          color: flash.withValues(alpha: flash.a * (1 - _settling.value)),
+          borderRadius: widget.radius,
+        ),
+        child: child,
+      ),
+      child: widget.child,
     );
   }
 }

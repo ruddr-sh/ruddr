@@ -1,9 +1,11 @@
 import 'dart:typed_data';
 import 'dart:ui' show Color, Rect;
 
+import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 
 import 'fixtures.dart';
 import 'pngs.dart';
@@ -130,7 +132,41 @@ abstract final class DecisionsPage {
     ],
   );
 
-  /// P8 settled on A at 14:44: only A's captures stay.
+  /// Your note on P8's A, as you wrote it at 14:36 on v1.
+  static DecisionEntry get p8Note => p8Patched.thread[0];
+
+  /// P8's patch of A at 14:38, which made v2.
+  static DecisionEntry get p8Patch => p8Patched.thread[1];
+
+  /// The coordinator's reply to your note, at 14:38, as the page's thread
+  /// state draws it.
+  static final p8Reply = DecisionEntry(
+    id: 'n2',
+    kind: DecisionEntryKind.reply,
+    at: DateTime(2026, 11, 6, 14, 38),
+    text:
+        'Expand covers it, so A drops Pop out. Docked, the live app scales to '
+        'fit the panel; Expand gives it the whole window, at real size when '
+        'it fits, and your 2560 × 1080 screen fits the 1280 × 800 preset. '
+        'Collapse docks it again.',
+  );
+
+  /// P8's v2 with its thread as the page's thread state draws it: your
+  /// note on A, the patch it brought, and the coordinator's reply.
+  static final p8Thread = p8Patched.copyWith(
+    thread: [...p8Patched.thread, p8Reply],
+  );
+
+  /// Your answer of A at 14:44, with no words.
+  static final p8Answer = DecisionEntry(
+    id: 'n3',
+    kind: DecisionEntryKind.answer,
+    at: DateTime(2026, 11, 6, 14, 44),
+    version: 2,
+    options: const ['A'],
+  );
+
+  /// P8 settled on A at 14:44, on your answer: only A's captures stay.
   static final p8Settled = DecisionView(
     version: 2,
     blocks: p8Patched.blocks,
@@ -139,14 +175,8 @@ abstract final class DecisionsPage {
         if (name.startsWith('a.')) name,
     ],
     thread: [
-      ...p8Patched.thread,
-      DecisionEntry(
-        id: 'n2',
-        kind: DecisionEntryKind.answer,
-        at: DateTime(2026, 11, 6, 14, 44),
-        version: 2,
-        options: const ['A'],
-      ),
+      ...p8Thread.thread,
+      p8Answer,
       DecisionEntry(
         kind: DecisionEntryKind.settle,
         at: DateTime(2026, 11, 6, 14, 44),
@@ -154,6 +184,101 @@ abstract final class DecisionsPage {
       ),
     ],
   );
+
+  /// P8's card in Design pages, at its open time.
+  static final p8Card = DecisionCard(
+    id: 'decision:8',
+    at: DateTime(2026, 11, 6, 14, 31),
+    decision: p8.id,
+  );
+
+  /// The lines Design pages' thread gets for your note, P8's patch and your
+  /// answer.
+  static final p8NoteLine = DecisionLine(
+    id: 'decision:8:n1',
+    at: p8Note.at,
+    decision: p8.id,
+    entry: p8Note,
+  );
+  static final p8PatchLine = DecisionLine(
+    id: 'decision:8:v2',
+    at: p8Patch.at,
+    decision: p8.id,
+    entry: p8Patch,
+  );
+  static final p8AnswerLine = DecisionLine(
+    id: 'decision:8:n3',
+    at: p8Answer.at,
+    decision: p8.id,
+    entry: p8Answer,
+  );
+
+  /// Design pages' thread as the page's card state draws it: the
+  /// coordinator's word to the prototyper, its message, and P8's card.
+  static final designPagesCardThread = <ThreadItem>[
+    TeamCall(
+      id: 'to-prototyper',
+      at: DateTime(2026, 11, 6, 14, 22),
+      kind: TeamCallKind.sent,
+      text: 'Both options, both presets, both screens, light and dark.',
+      toName: 'prototyper',
+    ),
+    AgentMessage(
+      id: 'two-places',
+      at: DateTime(2026, 11, 6, 14, 31),
+      text:
+          "Two places for the live app's window, captured with both presets "
+          'on both of your screens, light and dark. I recommend A.',
+    ),
+    p8Card,
+  ];
+
+  /// Design pages' thread as the page's thread state draws it: the card
+  /// state's, and the lines for your note and the patch.
+  static final designPagesThread = <ThreadItem>[
+    ...designPagesCardThread,
+    p8NoteLine,
+    p8PatchLine,
+  ];
+
+  /// Design pages' thread once P8 settled: your answer's line, then the
+  /// coordinator's word on it.
+  static final designPagesSettledThread = <ThreadItem>[
+    ...designPagesThread,
+    p8AnswerLine,
+    AgentMessage(
+      id: 'settled-p8',
+      at: DateTime(2026, 11, 6, 14, 44),
+      text:
+          "Settled P8 on A. B's captures are gone, and the implementer "
+          'builds A next.',
+    ),
+  ];
+
+  /// Observações's list's card in its chat, at 14:06.
+  static final listCheckCard = DecisionCard(
+    id: 'decision:31',
+    at: DateTime(2026, 11, 6, 14, 6),
+    decision: listCheck.id,
+  );
+
+  /// Brief's thread as the page's several state draws it: the coordinator's
+  /// message, and P3's card, at 10:24.
+  static final briefThread = <ThreadItem>[
+    AgentMessage(
+      id: 'prototypes-in',
+      at: DateTime(2026, 11, 6, 10, 24),
+      text:
+          'PROTOTYPES.md is in: what prototypes cost today, the three kinds '
+          'side by side, and a pick for each project. Its next steps can '
+          'start in any mix.',
+    ),
+    DecisionCard(
+      id: 'decision:3',
+      at: DateTime(2026, 11, 6, 10, 24),
+      decision: p3.id,
+    ),
+  ];
 
   /// Prototypes P3, in Brief: several choices, waiting since 10:24, with a
   /// reference to PROTOTYPES.md's lines.
@@ -513,16 +638,21 @@ abstract final class DecisionsPage {
 
   /// A backend with the card state's chats and [decisions], the card
   /// state's unless given, and each one's view, as [views] has it or else
-  /// as the card state does, every capture painted.
+  /// as the card state does, every capture painted, and the chats'
+  /// [threads], telling the time of what it takes by [clock] when given.
   static FakeBackend backend({
     List<Decision>? decisions,
     Map<DecisionId, DecisionView> views = const {},
+    Map<ChatId, List<ThreadItem>> threads = const {},
+    Clock? clock,
   }) => FakeBackend(
     chats: chats,
     projects: Projects.all,
+    threads: threads,
     decisions: decisions ?? DecisionsPage.decisions,
     decisionViews: {...DecisionsPage.views, ...views},
     captures: {...capturesOf(p8.id, p8View), ...capturesOf(rows.id, rowsView)},
+    clock: clock,
   );
 
   /// The card state's decisions with [decision] in its own's place, or

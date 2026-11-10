@@ -99,4 +99,72 @@ void main() {
       'then none does.', () {
     expect(waitsIn({const ChatId(4)}, [decisionOn('shell')]), isFalse);
   });
+
+  test(
+    "Given P8's thread with your note on A, its patch, the agent's reply, your answer of A, its settle and a commit linked, "
+    'when its heading counts the talk, '
+    'then it counts the note, the reply and the answer.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 36);
+      final view = viewWith([
+        DecisionEntry(kind: DecisionEntryKind.note, at: at, pin: 'A'),
+        DecisionEntry(kind: DecisionEntryKind.patch, at: at, block: 'A'),
+        DecisionEntry(kind: DecisionEntryKind.reply, at: at),
+        DecisionEntry(
+          kind: DecisionEntryKind.answer,
+          at: at,
+          options: const ['A'],
+        ),
+        DecisionEntry(
+          kind: DecisionEntryKind.settle,
+          at: at,
+          options: const ['A'],
+        ),
+        DecisionEntry(kind: DecisionEntryKind.link, at: at),
+      ]);
+
+      final talk = view.talk;
+
+      expect(talk, 3);
+    },
+  );
+
+  test(
+    "Given P8's notes on A, on A's capture a.desktop.2560.light.png, on B and on the question, and your answer of A, "
+    "when A's notes are counted, "
+    'then they are the one on A and the one on its capture.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 36);
+      final view = viewWith([
+        DecisionEntry(kind: DecisionEntryKind.note, at: at, pin: 'A'),
+        DecisionEntry(
+          kind: DecisionEntryKind.note,
+          at: at,
+          pin: 'a.desktop.2560.light.png',
+        ),
+        DecisionEntry(kind: DecisionEntryKind.note, at: at, pin: 'B'),
+        DecisionEntry(kind: DecisionEntryKind.note, at: at, pin: 'q'),
+        DecisionEntry(
+          kind: DecisionEntryKind.answer,
+          at: at,
+          options: const ['A'],
+        ),
+      ]);
+
+      final notes = view.notesOn(view.options.first);
+
+      expect(notes, 2);
+    },
+  );
 }
+
+/// P8's v1, its options A and B, with [thread].
+DecisionView viewWith(List<DecisionEntry> thread) => DecisionView(
+  version: 1,
+  blocks: const [
+    DecisionBlock(id: 'q', text: "Where does the live app's window go?"),
+    DecisionBlock(id: 'A', title: 'Docked, with Pop out'),
+    DecisionBlock(id: 'B', title: 'Always its own window'),
+  ],
+  thread: thread,
+);

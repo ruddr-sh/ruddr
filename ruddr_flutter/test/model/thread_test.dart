@@ -1,10 +1,12 @@
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
 /// agent's, a run of information lines, a compaction or pause line, an
-/// Allow? or a stop, or what the agent does now, and whether it thinks.
+/// Allow? or a stop, a decision's card or line, or what the agent does now,
+/// and whether it thinks.
 String shapeOf(ThreadEntry entry) => switch (entry) {
   Bubble(yours: true, :final blocks) => 'yours: ${idsOf(blocks)}',
   Bubble(:final blocks) => 'agent: ${idsOf(blocks)}',
@@ -12,6 +14,8 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   CompactionLine(:final item) => 'compaction: ${item.id}',
   PauseLine(:final item) => 'pause: ${item.id}',
   Attention(:final item) => 'attention: ${item.id}',
+  DecisionCardPiece(:final item) => 'card: ${item.id}',
+  DecisionLinePiece(:final item) => 'line: ${item.id}',
   NowLine(thinking: true) => 'now: thinking',
   NowLine() => 'now',
 };
@@ -910,4 +914,158 @@ void main() {
       expect(entries.map(shapeOf), ['attention: ask:push', 'yours: later']);
     },
   );
+
+  test(
+    'Given a member\'s mail that starts a turn, the agent\'s words, the line for your note on P8 and the agent\'s words after it, '
+    'when the thread is drawn from the chat\'s start, '
+    'then the words after your note\'s line are a bubble, as a reply to you.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 36);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'Both presets are captured.',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'a', at: at, text: 'Two places for the window.'),
+        noteLineOn(at),
+        AgentMessage(id: 'b', at: at, text: 'Expand covers it.'),
+      ];
+
+      final entries = entriesOf(items, fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'run: mail a',
+        'line: decision:8:n1',
+        'agent: b',
+      ]);
+    },
+  );
+
+  test(
+    'Given a member\'s mail that starts a turn, the agent\'s words, the line for P8\'s patch and the agent\'s words after it, '
+    'when the thread is drawn from the chat\'s start, '
+    'then the words after the patch\'s line are a line of the turn\'s run.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 38);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'Both presets are captured.',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'a', at: at, text: 'Two places for the window.'),
+        patchLineOn(at),
+        AgentMessage(id: 'b', at: at, text: 'A drops Pop out.'),
+      ];
+
+      final entries = entriesOf(items, fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'run: mail a',
+        'line: decision:8:v2',
+        'run: b',
+      ]);
+    },
+  );
+
+  test(
+    'Given a member\'s mail that starts a turn, a call, P8\'s card and another call, '
+    'when the thread is drawn from the chat\'s start, '
+    'then the card stands alone between two runs.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 31);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'Both presets are captured.',
+          terminal: 't5',
+        ),
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ls captures'),
+        DecisionCard(id: 'decision:8', at: at, decision: const DecisionId(8)),
+        ToolCall(id: 'send', at: at, name: 'Bash', summary: 'ruddr agent send'),
+      ];
+
+      final entries = entriesOf(items, fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'run: mail ls',
+        'card: decision:8',
+        'run: send',
+      ]);
+    },
+  );
+
+  test(
+    'Given a page that begins inside a turn, with a call, the agent\'s words, the line for your note on P8 and the agent\'s words after it, '
+    'when the thread is drawn waiting for a turn\'s start, '
+    'then it starts at your note\'s line.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 36);
+
+      final items = [
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ls captures'),
+        AgentMessage(id: 'a', at: at, text: 'Two places for the window.'),
+        noteLineOn(at),
+        AgentMessage(id: 'b', at: at, text: 'Expand covers it.'),
+      ];
+
+      final entries = entriesOf(items, waitsForStart: true);
+
+      expect(entries.map(shapeOf), ['line: decision:8:n1', 'agent: b']);
+    },
+  );
+
+  test(
+    'Given a page that begins inside a turn, with a call, the line for P8\'s patch and the agent\'s words, '
+    'when the thread is drawn waiting for a turn\'s start, '
+    'then nothing is drawn yet, as a patch\'s line starts no turn.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 38);
+
+      final items = [
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ls captures'),
+        patchLineOn(at),
+        AgentMessage(id: 'b', at: at, text: 'A drops Pop out.'),
+      ];
+
+      final entries = entriesOf(items, waitsForStart: true);
+
+      expect(entries.map(shapeOf), isEmpty);
+    },
+  );
 }
+
+/// The line for your note on P8's A, n1, at [at].
+DecisionLine noteLineOn(DateTime at) => DecisionLine(
+  id: 'decision:8:n1',
+  at: at,
+  decision: const DecisionId(8),
+  entry: DecisionEntry(
+    id: 'n1',
+    kind: DecisionEntryKind.note,
+    at: at,
+    pin: 'A',
+    version: 1,
+    text: 'Pop-out or the expand button that we have already added',
+  ),
+);
+
+/// The line for P8's patch of A, v2, at [at].
+DecisionLine patchLineOn(DateTime at) => DecisionLine(
+  id: 'decision:8:v2',
+  at: at,
+  decision: const DecisionId(8),
+  entry: DecisionEntry(
+    kind: DecisionEntryKind.patch,
+    at: at,
+    version: 2,
+    block: 'A',
+  ),
+);

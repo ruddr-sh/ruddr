@@ -1,6 +1,4 @@
-import 'dart:typed_data';
-
-import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -81,25 +79,44 @@ final listedDecisionsProvider = Provider<List<ListedDecision>>((ref) {
 });
 
 /// What the side panel shows (shell.md, *One side panel*): a decision, in
-/// its Decisions tab, or nothing while it is closed; and whether Expand gave
-/// it the whole window.
+/// its Decisions tab, or nothing while it is closed; whether Expand gave it
+/// the whole window; whether, expanded, its thread shows as a column on its
+/// right (the decisions page's expanded state, How it behaves 5); and the
+/// newest version of it you had seen as it opened.
 @immutable
 class SidePanel {
-  const SidePanel({this.decision, this.expanded = false});
+  const SidePanel({
+    this.decision,
+    this.expanded = false,
+    this.thread = false,
+    this.seenAtOpen,
+  });
 
   /// The decision it shows, or null while it is closed.
   final DecisionId? decision;
 
   final bool expanded;
 
+  /// Whether the expanded decision's thread column is open.
+  final bool thread;
+
+  /// The newest version of [decision] you had seen as it opened, its row's
+  /// then: what a patch after it changed stays marked as changed until you
+  /// leave the decision, though the window tells the server you saw the
+  /// rest (decisions-app.md, A37's answer 1). Null while the window didn't
+  /// know.
+  final int? seenAtOpen;
+
   @override
   bool operator ==(Object other) =>
       other is SidePanel &&
       other.decision == decision &&
-      other.expanded == expanded;
+      other.expanded == expanded &&
+      other.thread == thread &&
+      other.seenAtOpen == seenAtOpen;
 
   @override
-  int get hashCode => Object.hash(decision, expanded);
+  int get hashCode => Object.hash(decision, expanded, thread, seenAtOpen);
 }
 
 /// The side panel, closed at launch. It stays open as other chats open,
@@ -112,9 +129,22 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   @override
   SidePanel build() => const SidePanel();
 
-  /// Shows [decision], beside the chat or, expanded, still over the window.
-  void open(DecisionId decision) =>
-      state = SidePanel(decision: decision, expanded: state.expanded);
+  /// Shows [decision], beside the chat or, expanded, still over the window,
+  /// its thread's column as it was. One it shows already keeps what you had
+  /// seen of it as it opened.
+  void open(DecisionId decision) => state = SidePanel(
+    decision: decision,
+    expanded: state.expanded,
+    thread: state.thread,
+    seenAtOpen: decision == state.decision
+        ? state.seenAtOpen
+        : ref
+              .read(decisionsProvider)
+              .value
+              ?.where((each) => each.id == decision)
+              .firstOrNull
+              ?.seenVersion,
+  );
 
   /// Closes the panel, docked again for the next one it shows.
   void close() => state = const SidePanel();
@@ -122,11 +152,240 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Gives the panel the whole window.
   void expand() {
     if (state.decision == null) return;
-    state = SidePanel(decision: state.decision, expanded: true);
+    state = SidePanel(
+      decision: state.decision,
+      expanded: true,
+      thread: state.thread,
+      seenAtOpen: state.seenAtOpen,
+    );
   }
 
   /// Docks the panel beside the chat again.
-  void collapse() => state = SidePanel(decision: state.decision);
+  void collapse() => state = SidePanel(
+    decision: state.decision,
+    thread: state.thread,
+    seenAtOpen: state.seenAtOpen,
+  );
+
+  /// Opens the expanded decision's thread column, or closes it.
+  void toggleThread() => state = SidePanel(
+    decision: state.decision,
+    expanded: state.expanded,
+    thread: !state.thread,
+    seenAtOpen: state.seenAtOpen,
+  );
+}
+
+/// What you're about to give a decision from its field (the decisions
+/// page's `.dbar`; decisions-app.md, A37's answers): the options you
+/// picked, your words, what a note pins to, and why the last didn't go.
+@immutable
+class DecisionField {
+  const DecisionField({
+    this.picked = const [],
+    this.words = '',
+    this.pin = 'q',
+    this.refusal,
+  });
+
+  /// The options picked, by id, in the order you picked them.
+  final List<String> picked;
+
+  /// What you wrote, as you wrote it.
+  final String words;
+
+  /// What a note pins to: `q` for the question, an option's id, or a
+  /// capture's name.
+  final String pin;
+
+  /// What the server said as it refused the last you gave, until you write,
+  /// pick or give again.
+  final String? refusal;
+
+  DecisionField copyWith({
+    List<String>? picked,
+    String? words,
+    String? pin,
+    String? refusal,
+  }) => DecisionField(
+    picked: picked ?? this.picked,
+    words: words ?? this.words,
+    pin: pin ?? this.pin,
+    refusal: refusal,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is DecisionField &&
+      listEquals(other.picked, picked) &&
+      other.words == words &&
+      other.pin == pin &&
+      other.refusal == refusal;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(picked), words, pin, refusal);
+}
+
+/// What you're about to give decision [id], which each decision keeps while
+/// the window runs, its panel closed or showing another too.
+final decisionFieldProvider =
+    NotifierProvider.family<DecisionFieldNotifier, DecisionField, DecisionId>(
+      DecisionFieldNotifier.new,
+    );
+
+class DecisionFieldNotifier extends Notifier<DecisionField> {
+  DecisionFieldNotifier(this.id);
+
+  final DecisionId id;
+
+  /// Whether the field asks for the keys the next time it shows, as a
+  /// check's card's Note asks it to.
+  var _keysAsked = false;
+
+  @override
+  DecisionField build() => const DecisionField();
+
+  /// Picks [option], or unpicks it: of several, ticks or unticks it; of one,
+  /// picks it in place of another, and a second pick unpicks it, so that the
+  /// field can send a note again.
+  void pick(String option, {required bool several}) {
+    final picked = state.picked;
+    state = state.copyWith(
+      picked: picked.contains(option)
+          ? [
+              for (final each in picked)
+                if (each != option) each,
+            ]
+          : several
+          ? [...picked, option]
+          : [option],
+    );
+  }
+
+  /// Keeps [words] as what you wrote.
+  void write(String words) {
+    if (words == state.words) return;
+    state = state.copyWith(words: words);
+  }
+
+  /// Pins the next note to [pin].
+  void pinTo(String pin) => state = state.copyWith(pin: pin);
+
+  /// Asks the field for the keys, now if it shows, else as it next does.
+  void askForKeys() {
+    _keysAsked = true;
+    ref.notifyListeners();
+  }
+
+  /// Whether the field was asked for the keys since it last took them, which
+  /// it takes now.
+  bool takeKeys() {
+    final asked = _keysAsked;
+    _keysAsked = false;
+    return asked;
+  }
+
+  /// Gives [decision] at [view], the version you see, what [givingOf] says
+  /// the field holds: it clears at once, and comes back with the server's
+  /// reason if it refuses.
+  Future<void> give(
+    Decision decision,
+    DecisionView view, {
+    bool done = false,
+  }) async {
+    final giving = givingOf(state, decision, view, done: done);
+    if (giving == null) return;
+    final given = state;
+    state = const DecisionField();
+    final backend = ref.read(backendProvider);
+    try {
+      await switch (giving) {
+        DecisionGiving(note: true) => backend.noteDecision(
+          id,
+          version: view.version,
+          pin: giving.pin,
+          text: giving.words,
+        ),
+        _ => backend.answerDecision(
+          id,
+          version: view.version,
+          options: giving.options,
+          note: giving.words.isEmpty ? null : giving.words,
+        ),
+      };
+    } on Refused catch (refused) {
+      if (ref.mounted) _giveBack(given, refused.reason);
+    } catch (error, stack) {
+      if (ref.mounted) _giveBack(given, "the server didn't take it");
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription('while giving a decision your words'),
+        ),
+      );
+    }
+  }
+
+  /// Puts back [given], what didn't go, with [reason]: its words ahead of
+  /// what you wrote since, with a blank line between, and its pick and pin
+  /// unless you made others since.
+  void _giveBack(DecisionField given, String reason) {
+    final since = state;
+    state = DecisionField(
+      picked: since.picked.isEmpty ? given.picked : since.picked,
+      words: since.words.isEmpty
+          ? given.words
+          : '${given.words}\n\n${since.words}',
+      pin: since.pin == 'q' ? given.pin : since.pin,
+      refusal: reason,
+    );
+  }
+}
+
+/// What [field] gives [decision] at [view], as its button says it: an answer
+/// of what you picked, your words going with it, a note of your words alone,
+/// or, of several, an answer of none with neither; for a check, [done]
+/// answers it, your words as its note. Null when there's nothing to give.
+DecisionGiving? givingOf(
+  DecisionField field,
+  Decision decision,
+  DecisionView view, {
+  bool done = false,
+}) {
+  final words = field.words.trim();
+  // In the decision's order, however they were picked.
+  final picked = [
+    for (final option in view.options)
+      if (field.picked.contains(option.id)) option.id,
+  ];
+  return switch (decision.kind) {
+    DecisionKind.check when done => DecisionGiving.answer(const [], words),
+    DecisionKind.one || DecisionKind.several when picked.isNotEmpty =>
+      DecisionGiving.answer(picked, words),
+    _ when words.isNotEmpty => DecisionGiving.note(field.pin, words),
+    DecisionKind.several => const DecisionGiving.answer([], ''),
+    _ => null,
+  };
+}
+
+/// What a decision's field gives: a note on [pin], or an answer of
+/// [options], with [words], trimmed, which may be none for an answer.
+@immutable
+class DecisionGiving {
+  const DecisionGiving.note(this.pin, this.words)
+    : note = true,
+      options = const [];
+
+  const DecisionGiving.answer(this.options, this.words)
+    : note = false,
+      pin = 'q';
+
+  final bool note;
+  final String pin;
+  final List<String> options;
+  final String words;
 }
 
 /// The bytes of a capture: of decision [key].$1, by its name, [key].$2, at

@@ -260,6 +260,52 @@ class FakeApi implements ServerApi {
         ));
   }
 
+  /// What [note] and [answerDecision] answer when set, as the server
+  /// refusing them; else the entry each makes.
+  Object? decisionRefusal;
+
+  @override
+  Future<wire.DecisionEntry> note(
+    int decisionId,
+    int version,
+    String pin,
+    String text,
+  ) async {
+    calls.add(['note', decisionId, version, pin, text]);
+    if (decisionRefusal case final refusal?) throw refusal;
+    return wire.DecisionEntry(
+      id: 'n1',
+      kind: wire.DecisionEntryKind.note,
+      at: DateTime.utc(2026, 11, 6, 17, 36),
+      pin: pin,
+      version: version,
+      text: text,
+    );
+  }
+
+  @override
+  Future<wire.DecisionEntry> answerDecision(
+    int decisionId,
+    int version,
+    List<String> options,
+    String? note,
+  ) async {
+    calls.add(['answer', decisionId, version, options, note]);
+    if (decisionRefusal case final refusal?) throw refusal;
+    return wire.DecisionEntry(
+      id: 'n2',
+      kind: wire.DecisionEntryKind.answer,
+      at: DateTime.utc(2026, 11, 6, 17, 44),
+      version: version,
+      options: options,
+      text: note,
+    );
+  }
+
+  @override
+  Future<void> seen(int decisionId, {int? version}) async =>
+      calls.add(['seen', decisionId, version]);
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     send(event);

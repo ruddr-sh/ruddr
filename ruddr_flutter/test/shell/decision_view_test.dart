@@ -1,4 +1,3 @@
-import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -7,41 +6,11 @@ import 'package:ruddr_flutter/src/shell/decision_text.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 
 import '../support/app.dart';
-import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
+import '../support/decision_panel.dart';
 import '../support/motion.dart';
 import '../support/pngs.dart';
 import '../support/system.dart';
-
-/// Starts the app as a desktop drawing on [backend], telling the time by
-/// [clock] when given, and opens [decision] in the side panel, expanded
-/// when asked.
-Future<void> showDecision(
-  WidgetTester tester,
-  FakeBackend backend,
-  DecisionId decision, {
-  bool expanded = false,
-  Clock? clock,
-}) async {
-  setDesktopDrawingSize(tester);
-  await pumpApp(tester, backend: backend, clock: clock);
-  await readDecisions(tester);
-  openDecision(tester, decision, expanded: expanded);
-  await tester.pump();
-  await settle(tester);
-}
-
-/// What [finder] finds in the side panel's decision.
-Finder inPanel(Finder finder) =>
-    find.descendant(of: find.byType(DecisionPane), matching: finder);
-
-/// The option of the panel's decision whose letter or number and title
-/// read [label], as `A. Docked, with Pop out`.
-Finder optionOf(String label) => inPanel(find.bySemanticsLabel(label));
-
-/// [words] in the option [label].
-Finder inOption(String label, String words) =>
-    find.descendant(of: optionOf(label), matching: find.text(words));
 
 /// The words of what [finder] finds in the panel, in order.
 List<String?> textsIn(WidgetTester tester, Finder finder) => [
@@ -91,42 +60,6 @@ FakeBackend p8Settled() => DecisionsPage.backend(
   ),
   views: {DecisionsPage.p8.id: DecisionsPage.p8Settled},
 );
-
-/// Tells, as the server does when P8's agent settles it on A at 14:44, its
-/// thread's settle with B's captures deleted, then its row, settled.
-void agentSettlesP8OnA(FakeBackend backend) {
-  backend
-    ..tellView(
-      DecisionsPage.p8.id,
-      DecisionsPage.p8View.copyWith(
-        captures: [
-          for (final name in DecisionsPage.p8Captures)
-            if (name.startsWith('a.')) name,
-        ],
-        thread: [
-          ...DecisionsPage.p8View.thread,
-          DecisionEntry(
-            kind: DecisionEntryKind.settle,
-            at: DateTime(2026, 11, 6, 14, 44),
-            options: const ['A'],
-          ),
-        ],
-      ),
-    )
-    ..decisions = DecisionsPage.decisionsWith(
-      DecisionsPage.p8.copyWith(state: DecisionState.settled),
-    );
-}
-
-/// How much shows of the fold around what [finder] finds, as it opens or
-/// folds.
-double foldShown(WidgetTester tester, Finder finder) => tester
-    .getSize(
-      find
-          .ancestor(of: finder, matching: find.bySubtype<SizeTransition>())
-          .first,
-    )
-    .height;
 
 /// Search's P2, built by 3 commits.
 FakeBackend rowsBuilt() => DecisionsPage.backend(
@@ -208,7 +141,13 @@ void main() {
       DecisionsPage.listCheck.id,
     );
 
-    expect(inPanel(find.text('Not blocking')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(DecisionHeader),
+        matching: find.text('Not blocking'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Given P8 settled on A at 14:44, '
@@ -569,19 +508,23 @@ void main() {
     );
   });
 
-  testWidgets('Given P8 in the side panel, '
+  testWidgets('Given P8 in the side panel, nothing picked, '
       'when A is clicked, '
-      'then A stays unpicked, since nothing picks an option yet.', (
-    tester,
-  ) async {
+      'then A is picked and B is not.', (tester) async {
     await showDecision(tester, DecisionsPage.backend(), DecisionsPage.p8.id);
 
     await tester.tap(inPanel(find.text('Docked, with Pop out')));
     await tester.pump();
 
     expect(
-      tester.getSemantics(optionOf('A. Docked, with Pop out')),
-      isSemantics(isChecked: false),
+      [
+        for (final label in [
+          'A. Docked, with Pop out',
+          'B. Always its own window',
+        ])
+          tester.getSemantics(optionOf(label)),
+      ],
+      [isSemantics(isChecked: true), isSemantics(isChecked: false)],
     );
   });
 
@@ -789,7 +732,13 @@ void main() {
 
     expect(
       (
-        inPanel(find.text('v2')).evaluate().length,
+        find
+            .descendant(
+              of: find.byType(DecisionHeader),
+              matching: find.text('v2'),
+            )
+            .evaluate()
+            .length,
         inPanel(find.text('Docked, with Expand')).evaluate().length,
       ),
       (1, 1),

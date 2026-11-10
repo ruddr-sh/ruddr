@@ -1,0 +1,374 @@
+import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/decision.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/avatar.dart';
+import '../widgets/beam.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import 'decision_field.dart';
+import 'decision_text.dart';
+import 'info_run.dart';
+import 'message_text.dart';
+import 'time.dart';
+
+/// A decision's thread (the decisions page's `.dthr`, *Thread and patch*):
+/// its heading, with how much talk it holds, then, in its order, your notes,
+/// each with what it is pinned to, your answers, with what they picked, its
+/// agent's replies under its chat's avatar and name, a line for each patch,
+/// with the version it made, and one for the settle. Links show only under
+/// Commits. With nothing yet, it says so, and, while you can [write], where a
+/// note goes. What arrives opens in at its end (motion.md).
+class DecisionThread extends HookConsumerWidget {
+  const DecisionThread({
+    super.key,
+    required this.decision,
+    required this.view,
+    required this.write,
+    this.ruled = true,
+  });
+
+  final Decision decision;
+  final DecisionView view;
+
+  /// Whether the decision's field shows, where you write in it.
+  final bool write;
+
+  /// Whether a line sets it off from what's above it, as in the docked
+  /// panel; the expanded decision's column stands apart by its own edge.
+  final bool ruled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final entries = [
+      for (final (index, entry) in view.thread.indexed)
+        if (entry.kind != DecisionEntryKind.link) (index, entry),
+    ];
+    final now = useTime(ref.watch(clockProvider), (now) {
+      DateTime? soonest;
+      for (final (_, entry) in entries) {
+        final next = stampLabelChanges(entry.at, now);
+        if (next != null && (soonest == null || next.isBefore(soonest))) {
+          soonest = next;
+        }
+      }
+      return soonest;
+    });
+    final chat = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == decision.chat).firstOrNull,
+      ),
+    );
+    final talk = view.talk;
+    final column = GlideColumn(
+      gap: 12,
+      children: [
+        KeyedSubtree(
+          key: const ValueKey('heading'),
+          child: Row(
+            spacing: 8,
+            children: [
+              Text(
+                'THREAD',
+                style: TextStyle(
+                  fontSize: FontSizes.xs,
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                  letterSpacing: .08 * FontSizes.xs,
+                  color: palette.ink3,
+                ),
+              ),
+              if (talk > 0)
+                Text(
+                  '· $talk',
+                  style: TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    height: 1,
+                    color: palette.ink3,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (entries.isEmpty)
+          Text(
+            write
+                ? 'No notes yet. Pin one to an option, a capture or the '
+                      'question.'
+                : 'No notes yet.',
+            key: const ValueKey('none'),
+            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          ),
+        for (final (index, entry) in entries)
+          KeyedSubtree(
+            key: ValueKey(entry.id ?? '${entry.kind.name}:$index'),
+            child: _EntryOf(
+              decision: decision,
+              view: view,
+              entry: entry,
+              chat: chat,
+              now: now,
+            ),
+          ),
+      ],
+    );
+    if (!ruled) return column;
+    return Container(
+      padding: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: palette.line)),
+      ),
+      child: column,
+    );
+  }
+}
+
+/// One entry of the thread, as its kind draws it.
+class _EntryOf extends StatelessWidget {
+  const _EntryOf({
+    required this.decision,
+    required this.view,
+    required this.entry,
+    required this.chat,
+    required this.now,
+  });
+
+  final Decision decision;
+  final DecisionView view;
+  final DecisionEntry entry;
+
+  /// The decision's chat, whose agent replies.
+  final Chat? chat;
+
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    // What your note or answer saw, when a patch came since.
+    final saw = switch (entry.version) {
+      final version? when version < view.version => 'at v$version',
+      _ => null,
+    };
+    return switch (entry.kind) {
+      DecisionEntryKind.note => _Talk(
+        who: const _You(),
+        name: 'you',
+        at: stampLabel(entry.at, now),
+        chip: PinChip(label: pinnedLabel(entry.pin ?? 'q'), pinned: true),
+        saw: saw,
+        words: entry.text,
+        yours: true,
+      ),
+      DecisionEntryKind.answer => _Talk(
+        who: const _You(),
+        name: 'you',
+        at: stampLabel(entry.at, now),
+        chip: PinChip(label: answeredLabel(decision, entry.options)),
+        saw: saw,
+        words: entry.text,
+        yours: true,
+      ),
+      DecisionEntryKind.reply => _Talk(
+        who: _Agent(chat: chat),
+        name: switch (chat) {
+          final chat? => chat.memberName ?? chat.name,
+          null => '',
+        },
+        at: stampLabel(entry.at, now),
+        words: entry.text,
+      ),
+      DecisionEntryKind.patch => Padding(
+        padding: const EdgeInsets.only(left: 2),
+        child: InfoLineRow(
+          glyph: Glyphs.history,
+          what: 'v${entry.version}',
+          detail: InfoDetail.plain('Patched ${blockLabel(entry.block)}'),
+        ),
+      ),
+      DecisionEntryKind.settle => Padding(
+        padding: const EdgeInsets.only(left: 2),
+        child: InfoLineRow(
+          glyph: Glyphs.check,
+          what: settledLabel(decision, entry.options),
+        ),
+      ),
+      DecisionEntryKind.link => const SizedBox.shrink(),
+    };
+  }
+}
+
+/// What a note is pinned to, as its chip in the thread says it: `on A`,
+/// `on the question`, or the capture's name.
+String pinnedLabel(String pin) =>
+    pin == 'q' ? 'on the question' : 'on ${pinLabel(pin)}';
+
+/// What an answer of [options] picked, as its chip says it: `answered A`,
+/// `answered 1, 2`, `answered none`, or a check's `Done`.
+String answeredLabel(Decision decision, List<String> options) =>
+    decision.kind == DecisionKind.check
+    ? 'Done'
+    : 'answered ${options.isEmpty ? 'none' : options.join(', ')}';
+
+/// What a settle on [options] says: `Settled on A`, `Settled on none`, or a
+/// check's `Done`.
+String settledLabel(Decision decision, List<String> options) =>
+    decision.kind == DecisionKind.check
+    ? 'Done'
+    : 'Settled on ${options.isEmpty ? 'none' : options.join(', ')}';
+
+/// A block as a patch's line names it: the question, the context, or an
+/// option by its letter or number.
+String blockLabel(String? block) => switch (block) {
+  'q' => 'the question',
+  'ctx' => 'the context',
+  final block? => block,
+  null => 'a block',
+};
+
+/// Your words or the agent's in the thread (the decisions page's `.tn`):
+/// who, 20 px, beside a line with their name, when, and what a note is
+/// pinned to or an answer picked, and then the words: yours in a bubble of
+/// your colour, drawn as your messages are, a table too, and the agent's on
+/// the page, as the decision's own words are.
+class _Talk extends StatelessWidget {
+  const _Talk({
+    required this.who,
+    required this.name,
+    required this.at,
+    this.chip,
+    this.saw,
+    this.words,
+    this.yours = false,
+  });
+
+  final Widget who;
+  final String name;
+  final String at;
+  final Widget? chip;
+
+  /// The version your words saw, when a patch came since.
+  final String? saw;
+
+  /// The words, Markdown; none for an answer with no note.
+  final String? words;
+
+  final bool yours;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final meta = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final words = this.words;
+    final text = words == null || words.trim().isEmpty
+        ? null
+        : DefaultTextStyle.merge(
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              height: 1.5,
+              color: palette.ink,
+            ),
+            // Your bubble is as wide as your words, as your message's is,
+            // which MessageText can tell and a decision's table can't.
+            child: yours ? MessageText(words) : DecisionText(words),
+          );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        SizedBox.square(dimension: 20, child: who),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 3,
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    name,
+                    style: meta.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: palette.ink2,
+                    ),
+                  ),
+                  Text(at, style: meta),
+                  ?chip,
+                  if (saw case final saw?) Text(saw, style: meta),
+                ],
+              ),
+              if (text != null)
+                yours
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.me,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        // As wide as your words are, as your messages' are.
+                        child: IntrinsicWidth(child: text),
+                      )
+                    : text,
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// You, as your words in the thread are led (the decisions page's `.you`).
+class _You extends StatelessWidget {
+  const _You();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.hoverRaised,
+        shape: BoxShape.circle,
+      ),
+      child: Center(child: Glyph(Glyphs.user, size: 11, color: palette.ink3)),
+    );
+  }
+}
+
+/// The decision's agent, as its replies are led: its chat's avatar, or a
+/// plain disc while the window doesn't know the chat.
+class _Agent extends StatelessWidget {
+  const _Agent({required this.chat});
+
+  final Chat? chat;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return switch (chat) {
+      final chat? => Avatar(
+        seed: chat.avatarSeed,
+        colors: AvatarPalettes.of(chat.palette),
+        size: 20,
+        ring: palette.page,
+      ),
+      null => DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.hoverRaised,
+          shape: BoxShape.circle,
+        ),
+      ),
+    };
+  }
+}

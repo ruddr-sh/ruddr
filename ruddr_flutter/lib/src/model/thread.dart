@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
+import 'decision.dart';
 
 /// An item of a chat's thread: what one line of its agent's transcript draws
 /// (SPEC §9.4, §9.5).
@@ -382,6 +383,43 @@ final class Stopped extends ThreadItem {
   final bool went;
 }
 
+/// A decision its agent opened in this chat, at its open time, from the
+/// server's records: its card, which the window keeps current from the
+/// decision itself (the decisions page's *From the card*, and *Thread and
+/// patch*, How it behaves 3).
+final class DecisionCard extends ThreadItem {
+  const DecisionCard({
+    required super.id,
+    required super.at,
+    required this.decision,
+  });
+
+  final DecisionId decision;
+}
+
+/// A line for one of your notes or answers on this chat's decision, or for
+/// one of its patches, at its time, from the decision's thread: never a copy
+/// of the talk (the decisions page's *Thread and patch*, How it behaves 5).
+final class DecisionLine extends ThreadItem {
+  const DecisionLine({
+    required super.id,
+    required super.at,
+    required this.decision,
+    required this.entry,
+  });
+
+  final DecisionId decision;
+
+  /// The note, the answer or the patch it stands for.
+  final DecisionEntry entry;
+
+  /// Whether it stands for words of yours, a note or an answer, which the
+  /// agent's words after it answer as they answer a message of yours.
+  bool get yours =>
+      entry.kind == DecisionEntryKind.note ||
+      entry.kind == DecisionEntryKind.answer;
+}
+
 /// What a chat's thread gains and loses at once (SPEC §12.4).
 @immutable
 class ThreadChange {
@@ -544,6 +582,29 @@ final class PauseLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// A decision's card, which stands alone, as an Allow?'s does, and never
+/// folds into a run (quiet.md, *A check is a decision whose one answer is
+/// Done*: it sits where it was raised).
+final class DecisionCardPiece extends ThreadEntry {
+  const DecisionCardPiece(this.item);
+
+  final DecisionCard item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
+/// A line for your note, your answer or a patch, which stands alone, as a
+/// pause does, and never folds into a run.
+final class DecisionLinePiece extends ThreadEntry {
+  const DecisionLinePiece(this.item);
+
+  final DecisionLine item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// An Allow? or a stop of the agent: a card, then a line of its own.
 final class Attention extends ThreadEntry {
   const Attention(this.item);
@@ -580,7 +641,9 @@ final class NowLine extends ThreadEntry {
 /// [items], the oldest first, as the thread draws them: each of your messages
 /// a bubble, the blocks of one agent message one bubble, the information
 /// lines between them runs, a message from another agent among them, and
-/// each compaction, pause, Allow? and stop a piece of its own. Your queued
+/// each compaction, pause, Allow?, stop, decision card and decision line a
+/// piece of its own. The line of your note or answer on a decision is words
+/// of yours, as your message is, for whose turn it is. Your queued
 /// messages, and those the server keeps, wait at the end, as the agent's
 /// queue does, and so does one on its way behind them, where it will land.
 /// While the agent is [working], what it does now ends the rest,
@@ -696,6 +759,16 @@ List<ThreadEntry> entriesOf(
         entries.add(PauseLine(item));
       case Asked() || Stopped():
         entries.add(Attention(item));
+      case DecisionCard():
+        entries.add(DecisionCardPiece(item));
+      // Your note or your answer, typed in or watched for, is words of yours
+      // to the agent, as a message is: the rest of the turn answers you.
+      case DecisionLine(yours: true):
+        entries.add(DecisionLinePiece(item));
+        yours = true;
+        turnEnded = false;
+      case DecisionLine():
+        entries.add(DecisionLinePiece(item));
       case Thinking():
         break;
       // A user line that isn't yours: one only the live tail brings, such as
@@ -737,18 +810,18 @@ List<ThreadEntry> entriesOf(
 }
 
 /// Where the first turn starts whose start [items] tell, as [entriesOf]
-/// reads turns: your first message that went in, or the first mail from
-/// another agent or notice of the transcript's right after the agent's
-/// words, past thinking, compactions, pauses, cards and the window's own
-/// lines. Null when they tell none, as when they begin in a turn and hold no
-/// message of yours.
+/// reads turns: your first message that went in, or note or answer on a
+/// decision, or the first mail from another agent or notice of the
+/// transcript's right after the agent's words, past thinking, compactions,
+/// pauses, cards, patches' lines and the window's own lines. Null when they
+/// tell none, as when they begin in a turn and hold no message of yours.
 int? turnStartIn(List<ThreadItem> items) {
   var turnEnded = false;
   for (final (index, item) in items.indexed) {
     switch (item) {
       case YourMessage(queued: true) || YourMessage(sending: _?):
         break;
-      case YourMessage():
+      case YourMessage() || DecisionLine(yours: true):
         return index;
       case FromAgent() || Notice(live: false):
         if (turnEnded) return index;
@@ -762,7 +835,9 @@ int? turnStartIn(List<ThreadItem> items) {
           Asked() ||
           Stopped() ||
           Notice() ||
-          TooLarge():
+          TooLarge() ||
+          DecisionCard() ||
+          DecisionLine():
         break;
     }
   }

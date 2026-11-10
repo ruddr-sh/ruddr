@@ -866,6 +866,113 @@ class FakeBackend implements Backend {
   void setCapture(DecisionId id, String name, Uint8List bytes) =>
       _captures[(id, name)] = bytes;
 
+  /// Your notes and answers as the server took them, in order: each one's
+  /// decision and the entry it made.
+  final decided = <(DecisionId, DecisionEntry)>[];
+
+  /// What your notes and answers wait for before the server takes them,
+  /// when set, as over a slow connection.
+  Future<void>? decidedAfter;
+
+  /// Why the server refuses what you give each decision, in its words, as it
+  /// refuses an answer to one settled meanwhile; none is refused unless
+  /// named.
+  final refusals = <DecisionId, String>{};
+
+  /// Each decision the window told it you saw, in order, with the version
+  /// it showed, when it said.
+  final seen = <(DecisionId, int?)>[];
+
+  @override
+  Future<DecisionEntry> noteDecision(
+    DecisionId id, {
+    required int version,
+    required String pin,
+    required String text,
+  }) => _take(
+    id,
+    (number) => DecisionEntry(
+      id: 'n$number',
+      kind: DecisionEntryKind.note,
+      at: _clock.now(),
+      pin: pin,
+      version: version,
+      text: text.trim(),
+    ),
+  );
+
+  @override
+  Future<DecisionEntry> answerDecision(
+    DecisionId id, {
+    required int version,
+    required List<String> options,
+    String? note,
+  }) => _take(
+    id,
+    (number) => DecisionEntry(
+      id: 'n$number',
+      kind: DecisionEntryKind.answer,
+      at: _clock.now(),
+      version: version,
+      options: List.unmodifiable(options),
+      text: switch (note?.trim()) {
+        final words? when words.isNotEmpty => words,
+        _ => null,
+      },
+    ),
+  );
+
+  /// Takes the entry [made] makes as the server does, once [decidedAfter]
+  /// lets it, numbered after the talk of decision [id]'s thread: its view's
+  /// thread gains it, and its chat a line for it. One [refusals] names is
+  /// refused.
+  Future<DecisionEntry> _take(
+    DecisionId id,
+    DecisionEntry Function(int number) made,
+  ) async {
+    await decidedAfter;
+    if (refusals[id] case final reason?) throw Refused(reason);
+    final decision = _decisions.where((each) => each.id == id).firstOrNull;
+    final view = _views[id];
+    if (decision == null || view == null) {
+      throw Refused('no decision ${id.value}');
+    }
+    final entry = made(view.talk + 1);
+    decided.add((id, entry));
+    tellView(
+      id,
+      view.copyWith(thread: List.unmodifiable([...view.thread, entry])),
+    );
+    write(decision.chat, [
+      DecisionLine(
+        id: 'decision:${id.value}:${entry.id}',
+        at: entry.at,
+        decision: id,
+        entry: entry,
+      ),
+    ]);
+    return entry;
+  }
+
+  /// Clears the mark on its row, and keeps the newest version you saw, as
+  /// the server does.
+  @override
+  Future<void> seeDecision(DecisionId id, {int? version}) async {
+    seen.add((id, version));
+    bool changes(Decision each) =>
+        each.replyUnseen || (version ?? 0) > each.seenVersion;
+    if (!_decisions.any((each) => each.id == id && changes(each))) return;
+    decisions = [
+      for (final each in _decisions)
+        each.id == id
+            ? each.copyWith(
+                replyUnseen: false,
+                seenVersion: math.max(version ?? 0, each.seenVersion),
+              )
+            : each,
+    ];
+  }
+
   /// The paused member of [to]'s team an @ in [text] names, if any.
   Chat? _pausedNamedIn(Chat to, String text) {
     for (final member in to.members) {

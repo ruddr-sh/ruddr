@@ -77,6 +77,25 @@ abstract interface class ServerApi {
 
   /// `decisions.capture(decisionId, name)`.
   Future<ByteData> capture(int decisionId, String name);
+
+  /// `decisions.note(decisionId, version, pin, text)`: its entry.
+  Future<wire.DecisionEntry> note(
+    int decisionId,
+    int version,
+    String pin,
+    String text,
+  );
+
+  /// `decisions.answer(decisionId, version, options, note)`: its entry.
+  Future<wire.DecisionEntry> answerDecision(
+    int decisionId,
+    int version,
+    List<String> options,
+    String? note,
+  );
+
+  /// `decisions.seen(decisionId, version:)`.
+  Future<void> seen(int decisionId, {int? version});
 }
 
 /// The server's endpoints through its generated client.
@@ -174,4 +193,24 @@ class ClientApi implements ServerApi {
   @override
   Future<ByteData> capture(int decisionId, String name) =>
       client.decisions.capture(decisionId, name);
+
+  @override
+  Future<wire.DecisionEntry> note(
+    int decisionId,
+    int version,
+    String pin,
+    String text,
+  ) => client.decisions.note(decisionId, version, pin, text);
+
+  @override
+  Future<wire.DecisionEntry> answerDecision(
+    int decisionId,
+    int version,
+    List<String> options,
+    String? note,
+  ) => client.decisions.answer(decisionId, version, options, note);
+
+  @override
+  Future<void> seen(int decisionId, {int? version}) =>
+      client.decisions.seen(decisionId, version: version);
 }

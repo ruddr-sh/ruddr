@@ -128,6 +128,46 @@ abstract interface class Backend {
   /// The bytes of decision [id]'s capture [name], a PNG, one of the names
   /// its view gives.
   Future<Uint8List> capture(DecisionId id, String name);
+
+  /// Your note on decision [id], written on [version], the one you saw, and
+  /// pinned to [pin]: `q` for its question, an option's id, or a capture's
+  /// name (decisions.md, *One thread, each note pinned*). Returns its entry,
+  /// which the decision's view gains too, as its chat gains a line for it.
+  /// One the server refuses, as on a pin that version hasn't, is [Refused].
+  Future<DecisionEntry> noteDecision(
+    DecisionId id, {
+    required int version,
+    required String pin,
+    required String text,
+  });
+
+  /// Your answer to decision [id]: [options] of [version], the one you saw,
+  /// as its kind takes them (one of one choice; any of several, none
+  /// included; none for a check's Done), with [note] or none. Returns its
+  /// entry; another before its agent settles stands in its place. One the
+  /// server refuses, as for a decision settled meanwhile, is [Refused].
+  Future<DecisionEntry> answerDecision(
+    DecisionId id, {
+    required int version,
+    required List<String> options,
+    String? note,
+  });
+
+  /// Clears decision [id]'s mark for a reply you haven't seen, as the window
+  /// does once it shows you the decision, and with [version], the version it
+  /// shows, keeps the newest you've seen on its row, never moved back.
+  Future<void> seeDecision(DecisionId id, {int? version});
+}
+
+/// A call the server refused, and why, in its own words, which the window
+/// shows where you made it.
+class Refused implements Exception {
+  const Refused(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => 'Refused: $reason';
 }
 
 /// The keys that aren't characters, by the name [Backend.keys] takes.

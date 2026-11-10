@@ -33,6 +33,8 @@ class Decision {
     required this.latestVersion,
     this.goesOnWith,
     this.openedAt,
+    this.replyUnseen = false,
+    this.seenVersion = 0,
   });
 
   final DecisionId id;
@@ -66,6 +68,15 @@ class Decision {
   /// it.
   final DateTime? openedAt;
 
+  /// Whether its agent replied in its thread since the window last showed
+  /// it to you: every reply marks it, until the window says it was seen.
+  final bool replyUnseen;
+
+  /// The newest of its versions the window has shown you, on any device: 0
+  /// for none. It never moves back; what a patch after it changed is marked
+  /// as changed (decisions-app.md, A37's answer 1).
+  final int seenVersion;
+
   /// Whether it is open: its agent waits for it, or goes on meanwhile.
   bool get open =>
       state == DecisionState.waiting || state == DecisionState.notBlocking;
@@ -86,6 +97,8 @@ class Decision {
     DecisionState? state,
     int? latestVersion,
     String? goesOnWith,
+    bool? replyUnseen,
+    int? seenVersion,
   }) => Decision(
     id: id,
     project: project,
@@ -97,6 +110,8 @@ class Decision {
     latestVersion: latestVersion ?? this.latestVersion,
     goesOnWith: goesOnWith ?? this.goesOnWith,
     openedAt: openedAt,
+    replyUnseen: replyUnseen ?? this.replyUnseen,
+    seenVersion: seenVersion ?? this.seenVersion,
   );
 
   @override
@@ -111,7 +126,9 @@ class Decision {
       other.kind == kind &&
       other.latestVersion == latestVersion &&
       other.goesOnWith == goesOnWith &&
-      other.openedAt == openedAt;
+      other.openedAt == openedAt &&
+      other.replyUnseen == replyUnseen &&
+      other.seenVersion == seenVersion;
 
   @override
   int get hashCode => Object.hash(
@@ -125,6 +142,8 @@ class Decision {
     latestVersion,
     goesOnWith,
     openedAt,
+    replyUnseen,
+    seenVersion,
   );
 
   @override
@@ -240,6 +259,17 @@ class DecisionEntry {
 
   /// A link's commits.
   final List<String> commits;
+
+  /// Whether it is talk, as a thread counts it: your note or answer, or its
+  /// agent's reply.
+  bool get talk => switch (kind) {
+    DecisionEntryKind.note ||
+    DecisionEntryKind.answer ||
+    DecisionEntryKind.reply => true,
+    DecisionEntryKind.patch ||
+    DecisionEntryKind.settle ||
+    DecisionEntryKind.link => false,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -397,6 +427,26 @@ class DecisionView {
   DecisionEntry? get settle => thread
       .where((entry) => entry.kind == DecisionEntryKind.settle)
       .lastOrNull;
+
+  /// How much of its thread is talk, your notes and answers and its agent's
+  /// replies, as the thread's heading counts it.
+  int get talk => thread.where((entry) => entry.talk).length;
+
+  /// How many of your notes are pinned to [option] or to one of its
+  /// captures, as the option counts them (decisions.md, *One thread, each
+  /// note pinned*).
+  int notesOn(DecisionBlock option) => thread
+      .where(
+        (entry) =>
+            entry.kind == DecisionEntryKind.note &&
+            switch (entry.pin) {
+              final pin? =>
+                pin == option.id ||
+                    Capture.of(pin)?.option == option.id.toLowerCase(),
+              null => false,
+            },
+      )
+      .length;
 
   /// The lines the server read of [block]'s code references.
   List<DecisionCode> codeIn(String block) => [

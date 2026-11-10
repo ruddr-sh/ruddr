@@ -7,11 +7,15 @@ import '../theme/motion.dart';
 /// What arrives opens in place, and what leaves folds away in place, while
 /// what's below glides (motion.md). A child opens; null folds the last one
 /// away. It keeps its top as it opens or folds, or its foot under a
-/// [RestsOnFoot], so that what it shows stays where it is either way.
+/// [RestsOnFoot], so that what it shows stays where it is either way; across
+/// a row, as [axis] has it, it keeps its start, and what follows glides.
 class Fold extends StatefulWidget {
-  const Fold({super.key, this.child});
+  const Fold({super.key, this.child, this.axis = Axis.vertical});
 
   final Widget? child;
+
+  /// The way it opens and folds: down, or across a row.
+  final Axis axis;
 
   @override
   State<Fold> createState() => _FoldState();
@@ -84,7 +88,11 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
     if (shown == null) return const SizedBox.shrink();
     return SizeTransition(
       sizeFactor: _size,
-      alignment: RestsOnFoot.alignmentOf(context),
+      axis: widget.axis,
+      alignment: switch (widget.axis) {
+        Axis.vertical => RestsOnFoot.alignmentOf(context),
+        Axis.horizontal => AlignmentDirectional.centerStart,
+      },
       child: shown,
     );
   }

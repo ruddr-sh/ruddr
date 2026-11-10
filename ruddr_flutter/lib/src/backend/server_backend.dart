@@ -524,4 +524,41 @@ final class ServerBackend implements Backend {
     final bytes = await _api.capture(id.value, name);
     return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<DecisionEntry> noteDecision(
+    DecisionId id, {
+    required int version,
+    required String pin,
+    required String text,
+  }) => _taken(() => _api.note(id.value, version, pin, text));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<DecisionEntry> answerDecision(
+    DecisionId id, {
+    required int version,
+    required List<String> options,
+    String? note,
+  }) => _taken(() => _api.answerDecision(id.value, version, options, note));
+
+  @override
+  Future<void> seeDecision(DecisionId id, {int? version}) =>
+      _api.seen(id.value, version: version);
+
+  /// The entry [call] made, as the decision's thread keeps it; what the
+  /// server refused, as [Refused].
+  static Future<DecisionEntry> _taken(
+    Future<wire.DecisionEntry> Function() call,
+  ) async {
+    final wire.DecisionEntry entry;
+    try {
+      entry = await call();
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+    return decisionEntryOf(entry) ??
+        (throw StateError('the server made an entry the app has no kind for'));
+  }
 }

@@ -183,6 +183,8 @@ Decision? decisionOf(wire.Decision row) {
     latestVersion: row.latestVersion,
     goesOnWith: row.goesOnWith,
     openedAt: row.openedAt,
+    replyUnseen: row.replyUnseen,
+    seenVersion: row.seenVersion,
   );
 }
 
@@ -268,8 +270,8 @@ Role roleOf(wire.AgentRole role) =>
     Role(name: role.name, agent: kindOf(role.agent));
 
 /// [item] as the thread draws it, or null for what it doesn't: a call's
-/// result, which ends the call it names, a decision's card or line, which
-/// the thread doesn't draw yet, and a kind the app doesn't know.
+/// result, which ends the call it names, and a kind the app doesn't know,
+/// a decision's line for an entry of such a kind too.
 ThreadItem? itemOf(wire.ChatItem item) {
   final wire.ChatItem(:id, :at, :text) = item;
   return switch (item.kind) {
@@ -388,10 +390,42 @@ ThreadItem? itemOf(wire.ChatItem item) {
           null => null,
         },
       ),
-    wire.ChatItemKind.toolResult ||
-    wire.ChatItemKind.decisionCard ||
-    wire.ChatItemKind.decisionLine ||
-    wire.ChatItemKind.unknown => null,
+    // A decision's card, which the window keeps current from the decision,
+    // and the lines for your notes and answers and for its patches, from the
+    // decision's records.
+    wire.ChatItemKind.decisionCard => switch (item.decisionId) {
+      final decision? => DecisionCard(
+        id: id,
+        at: at,
+        decision: DecisionId(decision),
+      ),
+      null => null,
+    },
+    wire.ChatItemKind.decisionLine => switch ((
+      item.decisionId,
+      switch (item.entry) {
+        final entry? => decisionEntryOf(entry),
+        null => null,
+      },
+    )) {
+      (
+        final decision?,
+        final entry? &&
+            DecisionEntry(
+              kind: DecisionEntryKind.note ||
+                  DecisionEntryKind.answer ||
+                  DecisionEntryKind.patch,
+            ),
+      ) =>
+        DecisionLine(
+          id: id,
+          at: at,
+          decision: DecisionId(decision),
+          entry: entry,
+        ),
+      _ => null,
+    },
+    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
   };
 }
 

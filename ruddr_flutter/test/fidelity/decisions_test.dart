@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/shell/decision_field.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 
 import '../support/app.dart';
@@ -85,13 +87,75 @@ Future<void> scrollPanelToItsEnd(WidgetTester tester) async {
   await tester.pump(motionLimit);
 }
 
-/// P8 patched to v2, as the expanded and settled states have it.
-final p8Patched = DecisionsPage.p8.copyWith(latestVersion: 2);
+/// Scrolls the side panel's decision to its thread, as the page's thread
+/// and settled drawings rest there, and waits out what it moves.
+Future<void> scrollPanelToThread(WidgetTester tester) async {
+  await tester.ensureVisible(
+    find.descendant(
+      of: find.byType(DecisionPane),
+      matching: find.byType(DecisionThread),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
 
-/// P8 settled on A.
+/// Ticks P3's 1 and 2 and writes your words in its field, as the page's
+/// several drawing has them, and waits out what they move.
+Future<void> tickOneAndTwoWithWords(WidgetTester tester) async {
+  Finder inPane(Finder finder) =>
+      find.descendant(of: find.byType(DecisionPane), matching: finder);
+  await tester.tap(inPane(find.text('Captures and the live view in the app')));
+  await tester.tap(inPane(find.text('The B harness in Larch')));
+  await tester.enterText(
+    find.descendant(
+      of: find.byType(DecisionFoot),
+      matching: find.byType(EditableText),
+    ),
+    'Not yet for the rfw spike.',
+  );
+  // The field gives up its cursor, as the page draws it.
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// Draws [chat] in [brightness], as a desktop drawing at the card state's
+/// time, on [backend], with nothing in the side panel.
+Future<void> drawChat(
+  WidgetTester tester,
+  Brightness brightness, {
+  required FakeBackend backend,
+  required ChatId chat,
+}) async {
+  setDesktopDrawingSize(tester);
+  setSystemBrightness(tester, brightness);
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    clock: drawingClock(DecisionsPage.drawnAt),
+  );
+  await readDecisions(tester);
+  await showChat(tester, chat);
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// P8 patched to v2, which you had seen, as the expanded state has it.
+final p8Patched = DecisionsPage.p8.copyWith(latestVersion: 2, seenVersion: 2);
+
+/// P8 patched to v2 since the v1 you had seen, as the thread state has it.
+final p8PatchedSinceV1 = DecisionsPage.p8.copyWith(
+  latestVersion: 2,
+  seenVersion: 1,
+);
+
+/// P8 settled on A, its v2 seen.
 final p8Settled = DecisionsPage.p8.copyWith(
   state: DecisionState.settled,
   latestVersion: 2,
+  seenVersion: 2,
 );
 
 void main() {
@@ -101,7 +165,11 @@ void main() {
     await drawDecision(
       tester,
       Brightness.light,
-      backend: DecisionsPage.backend(),
+      backend: DecisionsPage.backend(
+        threads: {
+          DecisionsPage.designPages.id: DecisionsPage.designPagesCardThread,
+        },
+      ),
       chat: DecisionsPage.designPages.id,
       decision: DecisionsPage.p8.id,
     );
@@ -117,7 +185,11 @@ void main() {
     await drawDecision(
       tester,
       Brightness.dark,
-      backend: DecisionsPage.backend(),
+      backend: DecisionsPage.backend(
+        threads: {
+          DecisionsPage.designPages.id: DecisionsPage.designPagesCardThread,
+        },
+      ),
       chat: DecisionsPage.designPages.id,
       decision: DecisionsPage.p8.id,
     );
@@ -135,7 +207,10 @@ void main() {
       Brightness.light,
       backend: DecisionsPage.backend(
         decisions: DecisionsPage.decisionsWith(p8Patched),
-        views: {DecisionsPage.p8.id: DecisionsPage.p8Patched},
+        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+        threads: {
+          DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+        },
       ),
       chat: DecisionsPage.designPages.id,
       decision: DecisionsPage.p8.id,
@@ -155,7 +230,10 @@ void main() {
       Brightness.dark,
       backend: DecisionsPage.backend(
         decisions: DecisionsPage.decisionsWith(p8Patched),
-        views: {DecisionsPage.p8.id: DecisionsPage.p8Patched},
+        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+        threads: {
+          DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+        },
       ),
       chat: DecisionsPage.designPages.id,
       decision: DecisionsPage.p8.id,
@@ -173,10 +251,13 @@ void main() {
     await drawDecision(
       tester,
       Brightness.light,
-      backend: DecisionsPage.backend(),
+      backend: DecisionsPage.backend(
+        threads: {DecisionsPage.brief.id: DecisionsPage.briefThread},
+      ),
       chat: DecisionsPage.brief.id,
       decision: DecisionsPage.p3.id,
     );
+    await tickOneAndTwoWithWords(tester);
 
     final size = await captureWindow(tester, 'several.light');
 
@@ -189,10 +270,13 @@ void main() {
     await drawDecision(
       tester,
       Brightness.dark,
-      backend: DecisionsPage.backend(),
+      backend: DecisionsPage.backend(
+        threads: {DecisionsPage.brief.id: DecisionsPage.briefThread},
+      ),
       chat: DecisionsPage.brief.id,
       decision: DecisionsPage.p3.id,
     );
+    await tickOneAndTwoWithWords(tester);
 
     final size = await captureWindow(tester, 'several.dark');
 
@@ -280,10 +364,14 @@ void main() {
       backend: DecisionsPage.backend(
         decisions: DecisionsPage.decisionsWith(p8Settled),
         views: {DecisionsPage.p8.id: DecisionsPage.p8Settled},
+        threads: {
+          DecisionsPage.designPages.id: DecisionsPage.designPagesSettledThread,
+        },
       ),
       chat: DecisionsPage.designPages.id,
       decision: DecisionsPage.p8.id,
     );
+    await scrollPanelToThread(tester);
 
     final size = await captureWindow(tester, 'settled.light');
 
@@ -299,12 +387,202 @@ void main() {
       backend: DecisionsPage.backend(
         decisions: DecisionsPage.decisionsWith(p8Settled),
         views: {DecisionsPage.p8.id: DecisionsPage.p8Settled},
+        threads: {
+          DecisionsPage.designPages.id: DecisionsPage.designPagesSettledThread,
+        },
       ),
       chat: DecisionsPage.designPages.id,
       decision: DecisionsPage.p8.id,
     );
+    await scrollPanelToThread(tester);
 
     final size = await captureWindow(tester, 'settled.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the thread drawing in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDecision(
+      tester,
+      Brightness.light,
+      backend: DecisionsPage.backend(
+        decisions: DecisionsPage.decisionsWith(p8PatchedSinceV1),
+        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+        threads: {
+          DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+        },
+      ),
+      chat: DecisionsPage.designPages.id,
+      decision: DecisionsPage.p8.id,
+    );
+    await scrollPanelToThread(tester);
+
+    final size = await captureWindow(tester, 'thread.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the thread drawing in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDecision(
+      tester,
+      Brightness.dark,
+      backend: DecisionsPage.backend(
+        decisions: DecisionsPage.decisionsWith(p8PatchedSinceV1),
+        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+        threads: {
+          DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+        },
+      ),
+      chat: DecisionsPage.designPages.id,
+      decision: DecisionsPage.p8.id,
+    );
+    await scrollPanelToThread(tester);
+
+    final size = await captureWindow(tester, 'thread.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets(
+    'Given the thread drawing at the top of its decision, A marked changed, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.light,
+        backend: DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(p8PatchedSinceV1),
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+          threads: {
+            DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+          },
+        ),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+      );
+
+      final size = await captureWindow(tester, 'thread-top.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the thread drawing at the top of its decision, A marked changed, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.dark,
+        backend: DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(p8PatchedSinceV1),
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+          threads: {
+            DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+          },
+        ),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+      );
+
+      final size = await captureWindow(tester, 'thread-top.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the expanded drawing with its thread shown, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.light,
+        backend: DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(p8Patched),
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+        ),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+        expanded: true,
+      );
+      await tester.tap(find.text('Thread · 2'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      final size = await captureWindow(tester, 'expanded-thread.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the expanded drawing with its thread shown, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.dark,
+        backend: DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(p8Patched),
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+        ),
+        chat: DecisionsPage.designPages.id,
+        decision: DecisionsPage.p8.id,
+        expanded: true,
+      );
+      await tester.tap(find.text('Thread · 2'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      final size = await captureWindow(tester, 'expanded-thread.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets("Given Observações's check card drawing in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawChat(
+      tester,
+      Brightness.light,
+      backend: DecisionsPage.backend(
+        threads: {
+          ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+        },
+      ),
+      chat: ChatState.observacoes.id,
+    );
+
+    final size = await captureWindow(tester, 'check.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given Observações's check card drawing in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawChat(
+      tester,
+      Brightness.dark,
+      backend: DecisionsPage.backend(
+        threads: {
+          ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+        },
+      ),
+      chat: ChatState.observacoes.id,
+    );
+
+    final size = await captureWindow(tester, 'check.dark');
 
     expect(size, desktopDrawing);
   });

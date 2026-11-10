@@ -198,9 +198,10 @@ class _CardOrLine extends StatelessWidget {
   }
 }
 
-/// A kind of card, in capitals after its dot (app.css's `.kind`).
-class _Kind extends StatelessWidget {
-  const _Kind({required this.label, required this.dot});
+/// A kind of card, in capitals after its dot (app.css's `.kind`), as an
+/// Allow?'s or a decision's card names it.
+class KindTag extends StatelessWidget {
+  const KindTag({super.key, required this.label, required this.dot});
 
   final String label;
   final Color dot;
@@ -273,7 +274,7 @@ class _AskCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    _Kind(label: 'Allow?', dot: palette.kind3),
+                    KindTag(label: 'Allow?', dot: palette.kind3),
                     if (approval.tool case final tool?) ...[
                       const SizedBox(width: 8),
                       Text(

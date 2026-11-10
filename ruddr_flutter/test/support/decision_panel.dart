@@ -1,0 +1,136 @@
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/shell/decision_field.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+
+import 'app.dart';
+import 'captures.dart';
+import 'decision_fixtures.dart';
+import 'motion.dart';
+
+// The side panel's decision, as its tests open it, find its parts and give
+// it your words.
+
+/// Starts the app as a desktop drawing on [backend], telling the time by
+/// [clock] when given, and opens [decision] in the side panel, expanded
+/// when asked.
+Future<void> showDecision(
+  WidgetTester tester,
+  FakeBackend backend,
+  DecisionId decision, {
+  bool expanded = false,
+  Clock? clock,
+}) async {
+  setDesktopDrawingSize(tester);
+  await pumpApp(tester, backend: backend, clock: clock);
+  await readDecisions(tester);
+  openDecision(tester, decision, expanded: expanded);
+  await tester.pump();
+  await settle(tester);
+}
+
+/// What [finder] finds in the side panel's decision.
+Finder inPanel(Finder finder) =>
+    find.descendant(of: find.byType(DecisionPane), matching: finder);
+
+/// The option of the panel's decision whose letter or number and title
+/// read [label], as `A. Docked, with Pop out`.
+Finder optionOf(String label) => inPanel(find.bySemanticsLabel(label));
+
+/// [words] in the option [label].
+Finder inOption(String label, String words) =>
+    find.descendant(of: optionOf(label), matching: find.text(words));
+
+/// How much shows of the fold around what [finder] finds, as it opens or
+/// folds.
+double foldShown(WidgetTester tester, Finder finder) => tester
+    .getSize(
+      find
+          .ancestor(of: finder, matching: find.bySubtype<SizeTransition>())
+          .first,
+    )
+    .height;
+
+/// How much shows across of the fold around what [finder] finds, as it
+/// opens or folds across a row.
+double foldShownAcross(WidgetTester tester, Finder finder) => tester
+    .getSize(
+      find
+          .ancestor(of: finder, matching: find.bySubtype<SizeTransition>())
+          .first,
+    )
+    .width;
+
+/// The words drawn in what [finder] finds, in reading order, one for each
+/// run of text: each label, each paragraph of Markdown, each button's.
+List<String> wordsIn(WidgetTester tester, Finder finder) => [
+  for (final text in tester.widgetList<RichText>(
+    find.descendant(of: finder, matching: find.byType(RichText)),
+  ))
+    if (text.text.toPlainText() case final words when words.isNotEmpty) words,
+];
+
+/// Tells, as the server does when P8's agent settles it on A at 14:44, its
+/// thread's settle with B's captures deleted, then its row, settled.
+void agentSettlesP8OnA(FakeBackend backend) {
+  backend
+    ..tellView(
+      DecisionsPage.p8.id,
+      DecisionsPage.p8View.copyWith(
+        captures: [
+          for (final name in DecisionsPage.p8Captures)
+            if (name.startsWith('a.')) name,
+        ],
+        thread: [
+          ...DecisionsPage.p8View.thread,
+          DecisionEntry(
+            kind: DecisionEntryKind.settle,
+            at: DateTime(2026, 11, 6, 14, 44),
+            options: const ['A'],
+          ),
+        ],
+      ),
+    )
+    ..decisions = DecisionsPage.decisionsWith(
+      DecisionsPage.p8.copyWith(state: DecisionState.settled),
+    );
+}
+
+/// The field at the foot of the panel's decision, the docked one's or the
+/// expanded one's.
+Finder get decisionFoot => inPanel(find.byType(DecisionFoot));
+
+/// What [finder] finds in the field at the panel decision's foot.
+Finder inFoot(Finder finder) =>
+    find.descendant(of: decisionFoot, matching: finder);
+
+/// Where you write in the field at the panel decision's foot.
+Finder get decisionWords => inFoot(find.byType(EditableText));
+
+/// The field's button that reads [label], as `Send` or `Answer A`.
+Finder footButton(String label) => inFoot(find.widgetWithText(Button, label));
+
+/// The field's chip, which says what a note pins to.
+Finder get pinChip => inFoot(find.bySemanticsLabel(RegExp('^Pinned to ')));
+
+/// Writes [words] in the field at the panel decision's foot.
+Future<void> writeInDecision(WidgetTester tester, String words) async {
+  await tester.enterText(decisionWords, words);
+  await tester.pump();
+}
+
+/// Clicks the field's button that reads [label], and lets what it gives
+/// reach the server and come back.
+Future<void> clickFoot(WidgetTester tester, String label) async {
+  await tester.tap(footButton(label));
+  await deliver(tester);
+}
+
+/// What [finder] finds in the panel decision's thread.
+Finder inThread(Finder finder) =>
+    find.descendant(of: inPanel(find.byType(DecisionThread)), matching: finder);

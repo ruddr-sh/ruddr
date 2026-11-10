@@ -584,6 +584,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Asked() => 'Allow? sent to you',
     Stopped() => 'Stopped',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
+    DecisionCard() || DecisionLine() => '',
   };
 
   /// The path of the file [item] names, when it is a call of a tool that
