@@ -136,6 +136,90 @@ final class TeamService {
     }
   }
 
+  /// Brings [session], of [kind], in as a member of the caller's team
+  /// (S54), named [name] and recorded in [role]: it resumes in its own
+  /// folder, as its transcript names it, with no first message, and with
+  /// [stop] a Claude session that runs is stopped there first. Again, as
+  /// often as it's asked: the caller's member [name] holding [session] is
+  /// already in, or replayed when its launch got stuck. Returns what it
+  /// did, the member's name and its chat.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a member as caller, a name that isn't an hc name,
+  /// `coordinator`, or a name taken in the team, or a role that isn't
+  /// lowercase letters, digits and `-`; `notFound` for a session whose
+  /// transcript names no folder; and what a bring-in throws.
+  Future<({BringInOutcome outcome, String name, int chatId})> bringInMember(
+    String token, {
+    required String role,
+    required String name,
+    required String session,
+    required AgentKind kind,
+    bool stop = false,
+  }) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('a member brings in no members: ask your coordinator');
+    }
+    if (!_role.hasMatch(role)) {
+      throw _invalid('a role is lowercase letters, digits and -, not $role');
+    }
+    _checkName(name);
+    final team = caller.chat.id!;
+    if (_closed.contains(team)) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'you are pausing: you bring in no more members',
+      );
+    }
+    final holder = agents.chats.values
+        .where((chat) => chat.sessionId == session)
+        .firstOrNull;
+    final again =
+        holder?.coordinatorChatId == team && holder?.memberName == name;
+    // From here to the reservation nothing is awaited: two bring-ins with
+    // one name make one member.
+    if (!again && _takenIn(team).contains(name)) {
+      throw _invalid('$name is taken in your team: name another');
+    }
+    final starting = _starting[team] ??= {};
+    starting.add(name);
+    try {
+      final folder =
+          holder?.cwd ?? await agents.outside?.folderOf(kind, session);
+      if (folder == null) {
+        throw _notFound(
+          name,
+          why:
+              'no ${kind.name} session $session whose transcript names its '
+              'folder',
+        );
+      }
+      final brought = await agents.bringInMember(
+        LaunchRequest(kind: kind, cwd: folder, session: session, stop: stop),
+        coordinatorChatId: team,
+        name: name,
+        role: role,
+        parent: caller.agent.id,
+      );
+      return (
+        outcome: brought.outcome,
+        name: name,
+        chatId: brought.agent.chatId,
+      );
+    } finally {
+      starting.remove(name);
+      if (starting.isEmpty) {
+        _starting.remove(team);
+        _settled.remove(team)?.complete();
+      }
+    }
+  }
+
+  /// A role a session comes in recorded in: lowercase letters, digits and
+  /// `-`.
+  static final _role = RegExp(r'^[a-z0-9][a-z0-9-]*$');
+
   /// Types [text] into the agent of the caller's team member [name], as
   /// from the caller's terminal, so hc wraps it as from there (§9.4).
   /// A paused one resumes for it, and it waits on disk until that one is

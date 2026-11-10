@@ -6,6 +6,7 @@
 // one prints why and exits 1.
 //
 //   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
+//   ruddr agent start <role> --name <name> --session <id> [--codex] [--stop]
 //   ruddr agent send <name> <<'MD'
 //   ruddr agent ls
 //   ruddr agent stop <name>
@@ -48,6 +49,13 @@ Usage:
       and prints its name and chat: `started <name>, chat <id>`. Its name is
       --name, else the role, numbered when taken. With --worktree, it runs
       in that branch's worktree, made if missing.
+  $cliName agent start <role> --name <name> --session <id> [--codex] [--stop]
+      Brings a session from outside Ruddr in as a member of your team, named
+      <name> in <role>: Claude's, or Codex's with --codex. It resumes in its
+      own folder with its own model, effort and context, and no first
+      message. With --stop, a Claude session that runs is stopped there once
+      it's idle, then comes in. Prints `brought in <name>, chat <id>`; a
+      session it brought in already prints `<name> is in already, chat <id>`.
   $cliName agent send <name> <<'MD'
       Sends the member the message you pipe in, and prints
       `sent to <name>, chat <id>`. A member names its coordinator
@@ -160,13 +168,39 @@ Future<int> ruddr(
     return 1;
   }
   final server = environment['RUDDR_SERVER'] ?? 'http://localhost:8740/';
-  final client = Client(server.endsWith('/') ? server : '$server/');
+  final client = Client(
+    server.endsWith('/') ? server : '$server/',
+    // A session comes in once its launch is answered, and, stopped first,
+    // once its turn outside ends, as bring_in.dart waits.
+    connectionTimeout: switch (call) {
+      _BringIn(stop: true) => const Duration(hours: 24),
+      _BringIn() => const Duration(minutes: 2),
+      _ => null,
+    },
+  );
   try {
     switch (call) {
       case _Start(:final role, :final name, :final worktree):
         final task = await _piped(input);
         stdout.writeln(
           await client.team.start(token, role, name, worktree, task),
+        );
+      case _BringIn(
+        :final role,
+        :final name,
+        :final session,
+        :final codex,
+        :final stop,
+      ):
+        stdout.writeln(
+          await client.team.bringIn(
+            token,
+            role,
+            name,
+            session,
+            codex ? AgentKind.codex : AgentKind.claude,
+            stop,
+          ),
         );
       case _Send(:final name):
         stdout.writeln(
@@ -287,6 +321,9 @@ sealed class _Call {
   const _Call();
 
   static _Call? parse(List<String> args) => switch (args) {
+    ['agent', 'start', final role, ...final flags]
+        when flags.contains('--session') =>
+      _BringIn.parse(role, flags),
     ['agent', 'start', final role, ...final flags] => _Start.parse(role, flags),
     ['agent', 'send', final name] => _Send(name),
     ['agent', 'ls'] => const _List(),
@@ -348,6 +385,50 @@ final class _Start extends _Call {
       }
     }
     return _Start(role, name: name, worktree: worktree);
+  }
+}
+
+final class _BringIn extends _Call {
+  const _BringIn(
+    this.role,
+    this.name,
+    this.session, {
+    required this.codex,
+    required this.stop,
+  });
+
+  final String role;
+  final String name;
+  final String session;
+  final bool codex;
+  final bool stop;
+
+  /// The call of [flags], or null for a flag that's unknown, given twice
+  /// or missing its value, or no --name or --session.
+  static _BringIn? parse(String role, List<String> flags) {
+    String? name;
+    String? session;
+    final switches = <String>{};
+    for (var i = 0; i < flags.length; i++) {
+      switch (flags[i]) {
+        case '--name' when name == null && i + 1 < flags.length:
+          name = flags[++i];
+        case '--session' when session == null && i + 1 < flags.length:
+          session = flags[++i];
+        case '--codex' || '--stop':
+          if (!switches.add(flags[i])) return null;
+        default:
+          return null;
+      }
+    }
+    if (name == null || session == null) return null;
+    return _BringIn(
+      role,
+      name,
+      session,
+      codex: switches.contains('--codex'),
+      stop: switches.contains('--stop'),
+    );
   }
 }
 

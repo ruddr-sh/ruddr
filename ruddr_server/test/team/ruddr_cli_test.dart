@@ -1047,4 +1047,104 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given a coordinator the server launched, and a Claude session of the folder "server-work" in the server\'s home, run nowhere,',
+    () {
+      late String token;
+      late String session;
+      var sessions = 0;
+
+      setUp(() async {
+        token = await launchedToken();
+        final folder = await Directory.systemTemp.createTemp('server-work.');
+        addTearDown(() => folder.delete(recursive: true));
+        session = '5e55e540-c11c-4a1a-8a1a-${'${++sessions}'.padLeft(12, '0')}';
+        final projects = Directory(
+          '${server.home}/.claude/projects/'
+          '${folder.path.replaceAll(RegExp('[^A-Za-z0-9]'), '-')}',
+        );
+        await projects.create(recursive: true);
+        await File('${projects.path}/$session.jsonl').writeAsString(
+          '${jsonEncode({
+            'type': 'user',
+            'uuid': '$session-u1',
+            'timestamp': '2026-11-10T08:00:01.000Z',
+            'cwd': folder.path,
+            'sessionId': session,
+            'message': {'role': 'user', 'content': 'Build the server'},
+          })}\n',
+        );
+        addTearDown(() => projects.delete(recursive: true));
+      });
+
+      test(
+        'when its agent runs `agent start implementer --name server-implementer --session <id>`, '
+        'then it prints that it brought in server-implementer, with its chat, and exits 0.',
+        () async {
+          final brought = await ruddr([
+            'agent',
+            'start',
+            'implementer',
+            '--name',
+            'server-implementer',
+            '--session',
+            session,
+          ], token: token);
+
+          expect(
+            (brought.stdout, brought.exitCode),
+            ('brought in server-implementer, chat ${lastLaunchedChat()}\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent brings the session in twice, '
+        'then the second prints that server-implementer is in already, and exits 0.',
+        () async {
+          final args = [
+            'agent',
+            'start',
+            'implementer',
+            '--name',
+            'server-implementer',
+            '--session',
+            session,
+          ];
+          await ruddr(args, token: token);
+          final chat = lastLaunchedChat();
+
+          final again = await ruddr(args, token: token);
+
+          expect(
+            (again.stdout, again.exitCode),
+            ('server-implementer is in already, chat $chat\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent brings the session in with no --name, '
+        'then it prints its usage, and exits 2.',
+        () async {
+          final brought = await ruddr([
+            'agent',
+            'start',
+            'implementer',
+            '--session',
+            session,
+          ], token: token);
+
+          expect(
+            (
+              brought.exitCode,
+              (brought.stderr as String).startsWith('Usage:'),
+            ),
+            (2, true),
+          );
+        },
+      );
+    },
+  );
 }

@@ -1595,6 +1595,54 @@ class Endpoints extends _is.EndpointDispatch {
                 params['task'],
               ),
         ),
+        'bringIn': _is.MethodConnector(
+          name: 'bringIn',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'role': _is.ParameterDescription(
+              name: 'role',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'sessionId': _is.ParameterDescription(
+              name: 'sessionId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'kind': _is.ParameterDescription(
+              name: 'kind',
+              type: _is.getType<_iz9qp2ye.AgentKind>(),
+              nullable: false,
+            ),
+            'stop': _is.ParameterDescription(
+              name: 'stop',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).bringIn(
+                session,
+                params['token'],
+                params['role'],
+                params['name'],
+                params['sessionId'],
+                params['kind'],
+                params['stop'],
+              ),
+        ),
         'send': _is.MethodConnector(
           name: 'send',
           params: {

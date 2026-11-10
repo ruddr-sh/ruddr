@@ -148,6 +148,10 @@ class StartedServer {
   /// The API's port, for a server that serves the API only.
   int get port => ports.single;
 
+  /// The scratch HOME it runs with, whose `.claude` and `.codex` it reads
+  /// the agents' sessions from (§8.5).
+  String get home => '${_directory.path}/home';
+
   /// What the server printed so far, for failure messages.
   String get output => _output.toString();
 

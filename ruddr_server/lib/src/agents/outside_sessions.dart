@@ -109,6 +109,46 @@ final class OutsideSessions {
     return _read(kind, folder, session, file);
   }
 
+  /// The folder [session] of [kind] ran in, as its own transcript names
+  /// it (S54): for Claude, the first `cwd` in its transcript, whichever of
+  /// `projects/`'s directories holds it; for Codex, its rollout's
+  /// `session_meta`. Null for none.
+  Future<String?> folderOf(AgentKind kind, String session) async {
+    if (!sessionIdPattern.hasMatch(session)) return null;
+    try {
+      switch (kind) {
+        case AgentKind.claude:
+          final projects = Directory('$claudeHome/projects');
+          if (!await projects.exists()) return null;
+          await for (final entry in projects.list(followLinks: false)) {
+            final file = File('${entry.path}/$session.jsonl');
+            if (entry is! Directory || !await file.exists()) continue;
+            await for (final line in _head(file)) {
+              if (jsonObject(line)?['cwd'] case final String cwd) return cwd;
+            }
+          }
+          return null;
+        case AgentKind.codex:
+          final file = await _rolloutOf(session);
+          if (file == null) return null;
+          await for (final line in _head(file)) {
+            final json = jsonObject(line);
+            return switch (json?['payload']) {
+              {'id': final String id, 'cwd': final String cwd}
+                  when json?['type'] == 'session_meta' && id == session =>
+                cwd,
+              _ => null,
+            };
+          }
+          return null;
+        case AgentKind.unknown:
+          return null;
+      }
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   /// The running state of each Claude session its records name.
   Future<ClaudeRuns> claudeRuns() async {
     final directory = Directory('$claudeHome/sessions');

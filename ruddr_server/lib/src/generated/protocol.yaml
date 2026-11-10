@@ -67,6 +67,7 @@ state:
   - seen:
 team:
   - start:
+  - bringIn:
   - send:
   - list:
   - stop:

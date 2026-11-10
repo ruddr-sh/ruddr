@@ -991,6 +991,31 @@ class EndpointTeam extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr agent start` with `--session`, `--name`, and `--codex` or
+  /// `--stop` when given: brings [sessionId], of [kind], in as a member of the
+  /// caller's team, named [name] in [role] (S54). Returns the CLI's line:
+  /// `brought in <name>, chat <id>`, `<name> is in already, chat <id>` or
+  /// `replayed <name>, chat <id>`.
+  _ida.Future<String> bringIn(
+    String token,
+    String role,
+    String name,
+    String sessionId,
+    _ik4xnqtv.AgentKind kind,
+    bool stop,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'bringIn',
+    {
+      'token': token,
+      'role': role,
+      'name': name,
+      'sessionId': sessionId,
+      'kind': kind,
+      'stop': stop,
+    },
+  );
+
   /// Types [text] into the agent of the team's [name], as from the caller.
   /// Returns the CLI's line, that name and its chat ([sentLine]).
   _ida.Future<String> send(

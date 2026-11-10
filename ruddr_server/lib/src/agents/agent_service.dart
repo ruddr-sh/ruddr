@@ -947,8 +947,45 @@ final class AgentService {
     required String parent,
   }) async => (await _launch(
     request,
-    member: (coordinatorChatId: coordinatorChatId, name: name, parent: parent),
+    member: (
+      coordinatorChatId: coordinatorChatId,
+      name: name,
+      parent: parent,
+      role: null,
+    ),
   )).agent;
+
+  /// Brings [request]'s session in as a member of [coordinatorChatId]'s
+  /// team (S54): named [name] there and recorded in [role], which gives it
+  /// nothing, its own instructions going on; a child of the coordinator's
+  /// terminal, [parent], that outlives it, and of which hc types no notes
+  /// into it. Otherwise as [bringIn]: brought in, already in or replayed,
+  /// again as often as it's asked; a session a chat holds that isn't that
+  /// team's member of that name is refused as invalid.
+  Future<BringInResult> bringInMember(
+    LaunchRequest request, {
+    required int coordinatorChatId,
+    required String name,
+    required String role,
+    required String parent,
+  }) async {
+    if (_given(request.session) == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'name the session to bring in',
+      );
+    }
+    final (:outcome, :agent) = await _launch(
+      request,
+      member: (
+        coordinatorChatId: coordinatorChatId,
+        name: name,
+        parent: parent,
+        role: role,
+      ),
+    );
+    return BringInResult(outcome: outcome, agent: agent);
+  }
 
   Future<({BringInOutcome outcome, AgentView agent})> _launch(
     LaunchRequest request, {
@@ -987,6 +1024,24 @@ final class AgentService {
     final coming = session == null
         ? null
         : await _toBringIn(request, cwd, session);
+    // A member's repeat is its own team's member of that name (S54).
+    final holder = switch (coming) {
+      _AlreadyIn(:final agent) => _chats[agent.chatId],
+      _Stuck(:final chat) => chat,
+      _ => null,
+    };
+    if (member != null &&
+        holder != null &&
+        (holder.coordinatorChatId != member.coordinatorChatId ||
+            holder.memberName != member.name)) {
+      _bringing.remove(session);
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message:
+            'session $session is chat ${holder.id}\'s'
+            '${holder.memberName == null ? '' : ', ${holder.memberName}'}',
+      );
+    }
     switch (coming) {
       case _AlreadyIn(:final agent):
         _bringing.remove(session);
@@ -1033,7 +1088,7 @@ final class AgentService {
             name: fresh?.found.firstMessage,
             // The hold on the session, on disk from here (§8.5).
             sessionId: session,
-            role: roleName,
+            role: roleName ?? member?.role,
             roleBody: roleBody,
             coordinatorChatId: member?.coordinatorChatId,
             memberName: member?.name,
@@ -1441,6 +1496,9 @@ final class AgentService {
     // As its launch ran (§8.5): what the chat kept, else what the repeat
     // names, for a chat from before it kept them.
     final kept = _chats[chatId]!;
+    // A member's, as a child of its coordinator's terminal (S54).
+    final coordinator = chat.coordinatorChatId;
+    final parent = coordinator == null ? null : agentOf(coordinator);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,
@@ -1464,6 +1522,9 @@ final class AgentService {
           cwd: chat.cwd,
           env: recipe.env,
           labels: recipe.labels,
+          parent: parent != null && parent.live ? parent.id : null,
+          outliveParent: coordinator != null,
+          noNotify: coordinator != null,
           timeout: runTimeout,
         ),
         revived: (chat, address) => chat.copyWith(
@@ -4214,8 +4275,14 @@ final class _Typing {
 }
 
 /// A member's place in its team (§19, §20): its coordinator's chat, its
-/// name there, and the coordinator's terminal it runs as a child of.
-typedef _Member = ({int coordinatorChatId, String name, String parent});
+/// name there, the coordinator's terminal it runs as a child of, and for a
+/// session brought in as one (S54), the role it's recorded in.
+typedef _Member = ({
+  int coordinatorChatId,
+  String name,
+  String parent,
+  String? role,
+});
 
 /// What a bring-in comes to (§8.5).
 sealed class _BringIn {}

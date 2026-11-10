@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -41,6 +42,7 @@ final class ChatWorld {
   /// [recordedLines] the lines its pages take from the server's records.
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
   /// An agent with no status [attentionAfter] after its launch has stopped.
+  /// With [outside], sessions come in from its homes (§8.5).
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -51,6 +53,7 @@ final class ChatWorld {
     ProjectService? projects,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
     Duration attentionAfter = const Duration(seconds: 20),
+    OutsideSessions? outside,
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -72,6 +75,7 @@ final class ChatWorld {
       runTimeout: runTimeout,
       projectOf: projects?.projectFor,
       attentionAfter: attentionAfter,
+      outside: outside,
     );
     final team = TeamService(
       agents: agents,

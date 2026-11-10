@@ -2367,6 +2367,49 @@ class _TeamEndpoint {
     });
   }
 
+  _ida.Future<String> bringIn(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String role,
+    String name,
+    String sessionId,
+    _iz9qp2ye.AgentKind kind,
+    bool stop,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'team',
+            method: 'bringIn',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'team',
+          methodName: 'bringIn',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'role': role,
+            'name': name,
+            'sessionId': sessionId,
+            'kind': kind,
+            'stop': stop,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> send(
     _ist.TestSessionBuilder sessionBuilder,
     String token,

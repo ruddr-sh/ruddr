@@ -30,6 +30,37 @@ class TeamEndpoint extends Endpoint {
     return startedLine(started.name, started.chatId);
   }
 
+  /// `ruddr agent start` with `--session`, `--name`, and `--codex` or
+  /// `--stop` when given: brings [sessionId], of [kind], in as a member of the
+  /// caller's team, named [name] in [role] (S54). Returns the CLI's line:
+  /// `brought in <name>, chat <id>`, `<name> is in already, chat <id>` or
+  /// `replayed <name>, chat <id>`.
+  Future<String> bringIn(
+    Session session,
+    String token,
+    String role,
+    String name,
+    String sessionId,
+    AgentKind kind,
+    bool stop,
+  ) async {
+    final brought = await RuddrServices.team.bringInMember(
+      token,
+      role: role,
+      name: name,
+      session: sessionId,
+      kind: kind,
+      stop: stop,
+    );
+    final (who, chat) = (brought.name, brought.chatId);
+    return switch (brought.outcome) {
+      BringInOutcome.alreadyIn => '$who is in already, chat $chat',
+      BringInOutcome.replayed => 'replayed $who, chat $chat',
+      BringInOutcome.broughtIn ||
+      BringInOutcome.unknown => 'brought in $who, chat $chat',
+    };
+  }
+
   /// Types [text] into the agent of the team's [name], as from the caller.
   /// Returns the CLI's line, that name and its chat ([sentLine]).
   Future<String> send(
