@@ -13,6 +13,8 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
+import '../widgets/whole_pixels.dart';
+import '../widgets/zoom.dart';
 import 'chat_area.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
@@ -43,7 +45,9 @@ class WindowBody extends HookConsumerWidget {
 
   /// How wide the window is at the least, between Android's bars, for the
   /// panel to sit beside the chat: the rail, the panel, and as much again
-  /// for the chat.
+  /// for the chat, as the page draws them. In the window's own pixels, under
+  /// the desktop's zoom too, so that a window as wide as a drawing keeps the
+  /// panel beside the chat.
   static const besideFrom = 1216.0;
 
   @override
@@ -80,14 +84,19 @@ class WindowBody extends HookConsumerWidget {
     final room =
         MediaQuery.sizeOf(context).width -
         MediaQuery.paddingOf(context).horizontal;
-    final beside = room >= besideFrom;
+    final beside = room * Zoom.factorOf(context) >= besideFrom;
     final decision = last.value;
     final panelShows = decision != null && !opened.isDismissed;
     return ClipRect(
       // What slides in from past the body's edge shows only within it.
       clipBehavior: panelShows ? Clip.hardEdge : Clip.none,
       child: CustomMultiChildLayout(
-        delegate: _BodyLayout(open: open, expanded: expanded, beside: beside),
+        delegate: _BodyLayout(
+          open: open,
+          expanded: expanded,
+          beside: beside,
+          ratio: MediaQuery.devicePixelRatioOf(context),
+        ),
         children: [
           LayoutId(
             id: _Part.rail,
@@ -150,17 +159,22 @@ enum _Part { rail, chat, panel }
 /// and grows [expanded] of the way: the rail at the left, as tall as the
 /// body; the chat beside it, narrowed by what the panel takes when it sits
 /// [beside] the chat; and the panel at the right, or over the chat's place,
-/// growing to the whole body.
+/// growing to the whole body. Docked beside the chat, it starts on a whole
+/// pixel of a screen that draws [ratio] pixels a point, as the chat does.
 class _BodyLayout extends MultiChildLayoutDelegate {
   _BodyLayout({
     required this.open,
     required this.expanded,
     required this.beside,
+    required this.ratio,
   }) : super(relayout: Listenable.merge([open, expanded]));
 
   final Animation<double> open;
   final Animation<double> expanded;
   final bool beside;
+
+  /// The screen's pixels a point.
+  final double ratio;
 
   @override
   void performLayout(Size size) {
@@ -169,7 +183,8 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       BoxConstraints.tightFor(height: size.height),
     ).width;
     final chat = size.width - rail;
-    final taken = beside ? WindowBody.panelWidth * open.value : 0.0;
+    final panelWidth = onWholePixels(WindowBody.panelWidth, ratio);
+    final taken = beside ? panelWidth * open.value : 0.0;
     layoutChild(
       _Part.chat,
       BoxConstraints.tightFor(
@@ -181,12 +196,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     positionChild(_Part.chat, Offset(rail, 0));
     if (!hasChild(_Part.panel)) return;
     final docked = beside
-        ? Rect.fromLTWH(
-            size.width - taken,
-            0,
-            WindowBody.panelWidth,
-            size.height,
-          )
+        ? Rect.fromLTWH(size.width - taken, 0, panelWidth, size.height)
         : Rect.fromLTWH(
             rail + chat * (1 - open.value),
             0,
@@ -202,7 +212,8 @@ class _BodyLayout extends MultiChildLayoutDelegate {
   bool shouldRelayout(_BodyLayout oldDelegate) =>
       oldDelegate.open != open ||
       oldDelegate.expanded != expanded ||
-      oldDelegate.beside != beside;
+      oldDelegate.beside != beside ||
+      oldDelegate.ratio != ratio;
 }
 
 /// [child], kept as it is under the side panel while [covered]: it takes no
@@ -253,7 +264,9 @@ class SidePanelView extends ConsumerWidget {
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
-        border: edge ? Border(left: BorderSide(color: palette.line)) : null,
+        border: edge
+            ? PixelBorder.of(context, left: BorderSide(color: palette.line))
+            : null,
       ),
       // Over what it covers, it takes every tap.
       child: GestureDetector(
@@ -304,7 +317,10 @@ class _PanelHead extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
       decoration: BoxDecoration(
         color: palette.surface,
-        border: Border(bottom: BorderSide(color: palette.line)),
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
       ),
       child: Row(
         spacing: 8,

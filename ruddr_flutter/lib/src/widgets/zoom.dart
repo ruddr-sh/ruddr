@@ -6,8 +6,10 @@ import 'package:flutter/widgets.dart';
 /// it, so that its type, rows, icons, spacing and corners all grow alike.
 ///
 /// What it knows of the screen is in its own measure too: the screen's size,
-/// the room of the system's bars and of the keyboard. So what keeps clear of
-/// the bars or stands on the keyboard does so on the screen, at their size.
+/// the room of the system's bars and of the keyboard, and the screen's pixels
+/// a point. So what keeps clear of the bars or stands on the keyboard does so
+/// on the screen, at their size, and what's drawn on whole pixels lands on
+/// the screen's.
 class Zoom extends StatelessWidget {
   const Zoom({super.key, required this.factor, required this.child});
 
@@ -15,6 +17,12 @@ class Zoom extends StatelessWidget {
   final double factor;
 
   final Widget child;
+
+  /// How many times its size what [context] is in is drawn, by every [Zoom]
+  /// over it: 1 under none. A size of the window's own, in its pixels, is
+  /// this many times as many of [context]'s points.
+  static double factorOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ZoomScope>()?.factor ?? 1;
 
   @override
   Widget build(BuildContext context) {
@@ -30,10 +38,20 @@ class Zoom extends StatelessWidget {
           viewInsets: media.viewInsets / factor,
           systemGestureInsets: media.systemGestureInsets / factor,
         ),
-        child: child,
+        child: _ZoomScope(factor: factorOf(context) * factor, child: child),
       ),
     );
   }
+}
+
+/// How many times its size everything under it is drawn, by every [Zoom].
+class _ZoomScope extends InheritedWidget {
+  const _ZoomScope({required this.factor, required super.child});
+
+  final double factor;
+
+  @override
+  bool updateShouldNotify(_ZoomScope oldWidget) => factor != oldWidget.factor;
 }
 
 class _ZoomBox extends SingleChildRenderObjectWidget {
@@ -120,6 +138,12 @@ class _RenderZoom extends RenderProxyBox {
     final child = this.child;
     if (child == null) {
       layer = null;
+      return;
+    }
+    // At its own size, it draws [child] as it is.
+    if (_factor == 1) {
+      layer = null;
+      context.paintChild(child, offset);
       return;
     }
     layer = context.pushTransform(

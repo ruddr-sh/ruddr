@@ -209,7 +209,8 @@ class Composer extends HookConsumerWidget {
               // over it as an inset shadow is, so it takes no room.
               foregroundDecoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
+                border: PixelBorder.allOf(
+                  context,
                   color: palette.line2.withValues(alpha: palette.line2.a * t),
                 ),
               ),
@@ -238,13 +239,19 @@ class Composer extends HookConsumerWidget {
                           null => null,
                         },
                       ),
-                      SendButton(
-                        onPressed: () => unawaited(send()),
-                        size: _send,
-                        // Out to the composer's edges beside and below it.
-                        reach: EdgeInsets.only(
-                          right: _padding.right,
-                          bottom: _padding.bottom,
+                      // On a whole pixel of the screen, as the composer
+                      // is, under the desktop's zoom too.
+                      WholePixelAlign(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: SendButton(
+                          onPressed: () => unawaited(send()),
+                          size: _send,
+                          // Out to the composer's edges beside and below it.
+                          reach: EdgeInsets.only(
+                            right: _padding.right,
+                            bottom: _padding.bottom,
+                          ),
                         ),
                       ),
                     ],

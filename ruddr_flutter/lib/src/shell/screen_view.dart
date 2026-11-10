@@ -13,6 +13,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
 import 'input_while_shown.dart';
@@ -231,7 +232,10 @@ class ScreenView extends HookConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             decoration: BoxDecoration(
               color: palette.page,
-              border: Border(bottom: BorderSide(color: palette.line)),
+              border: PixelBorder.of(
+                context,
+                bottom: BorderSide(color: palette.line),
+              ),
             ),
             child: Row(
               children: [
@@ -579,7 +583,7 @@ class ScreenTypeRow extends StatelessWidget {
                 // app.css's `.inp`: a line inside its edge.
                 foregroundDecoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(Radii.control),
-                  border: Border.all(color: palette.line),
+                  border: PixelBorder.allOf(context, color: palette.line),
                 ),
                 child: Material(
                   type: MaterialType.transparency,

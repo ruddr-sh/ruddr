@@ -20,6 +20,14 @@ import 'widgets/system_bars.dart';
 class Shell extends ConsumerWidget {
   const Shell({super.key});
 
+  /// How many times their sizes a desktop's window draws its widgets, the
+  /// title bar included: 10% bigger than first drawn (the owner,
+  /// 2026-11-09), as the phone draws its screens 7% bigger
+  /// ([PhoneShell.zoom]). The app's root zooms it once the window's width
+  /// has given the form factor ([AppRoot]), and the window's own sizes stay
+  /// the window's ([WindowBody.besideFrom]).
+  static const zoom = 1.1;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final frame = ref.watch(windowFrameProvider);

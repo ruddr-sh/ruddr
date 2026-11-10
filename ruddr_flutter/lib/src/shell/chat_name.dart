@@ -9,6 +9,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'kept_choices.dart';
 
 /// [name] as the server keeps a chat's name: its runs of whitespace one
@@ -113,7 +114,7 @@ class ChatName extends HookConsumerWidget {
           ),
           foregroundDecoration: BoxDecoration(
             borderRadius: BorderRadius.circular(Radii.control),
-            border: Border.all(color: palette.line),
+            border: PixelBorder.allOf(context, color: palette.line),
           ),
           child: Material(
             type: MaterialType.transparency,

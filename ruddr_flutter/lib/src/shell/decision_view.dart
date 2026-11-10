@@ -14,6 +14,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/whole_pixels.dart';
 import 'decision_text.dart';
 import 'decisions_state.dart';
 import 'team.dart';
@@ -329,7 +330,10 @@ class _Header extends StatelessWidget {
         right: expanded ? 28 : 16,
       ),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: palette.line)),
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
       ),
       child: Row(
         spacing: 8,
@@ -413,7 +417,7 @@ class _Pill extends StatelessWidget {
       decoration: BoxDecoration(
         color: ground,
         borderRadius: BorderRadius.circular(999),
-        border: ring == null ? null : Border.all(color: ring),
+        border: ring == null ? null : PixelBorder.allOf(context, color: ring),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

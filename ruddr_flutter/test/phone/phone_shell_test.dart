@@ -2,6 +2,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/title_bar.dart';
+import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -217,7 +218,9 @@ void main() {
     expect(find.byType(Rail), findsOneWidget);
     final widenedTitleBar = tester.getRect(find.byType(TitleBar));
     expect(widenedTitleBar.topLeft, titleBar.topLeft);
-    expect(widenedTitleBar.height, titleBar.height);
+    // The desktop's window draws it the zoom's times as tall, on a whole
+    // pixel.
+    expect(widenedTitleBar.height, closeTo(titleBar.height * Shell.zoom, .5));
     expect(tester.getRect(find.byType(Rail)).top, widenedTitleBar.bottom);
   });
 

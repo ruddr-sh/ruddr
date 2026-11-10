@@ -14,6 +14,7 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'open_chat.dart';
 import 'time.dart';
@@ -416,7 +417,10 @@ class TeamStrip extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
       decoration: BoxDecoration(
         color: palette.surface,
-        border: Border(bottom: BorderSide(color: palette.line)),
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -795,7 +799,7 @@ class StatusWord extends StatelessWidget {
         color: ground,
         borderRadius: BorderRadius.circular(4),
         border: look == WordLook.resting
-            ? Border.all(color: palette.line2)
+            ? PixelBorder.allOf(context, color: palette.line2)
             : null,
       ),
       child: Row(

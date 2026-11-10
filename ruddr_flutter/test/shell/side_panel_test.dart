@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
@@ -17,6 +18,10 @@ import '../support/system.dart';
 
 /// Where the side panel is drawn.
 Rect panelOf(WidgetTester tester) => tester.getRect(find.byType(SidePanelView));
+
+/// How wide a panel is drawn in a desktop's window, at one pixel a point:
+/// its width the zoom's times, out to a whole pixel.
+final drawnPanelWidth = (WindowBody.panelWidth * Shell.zoom).roundToDouble();
 
 /// What [finder] finds in the side panel.
 Finder inPanel(Finder finder) =>
@@ -65,12 +70,7 @@ void main() {
           panel.top,
           tester.getRect(find.byType(ChatArea)).right,
         ),
-        (
-          bodyOf(tester).right,
-          WindowBody.panelWidth,
-          bodyOf(tester).top,
-          panel.left,
-        ),
+        (bodyOf(tester).right, drawnPanelWidth, bodyOf(tester).top, panel.left),
       );
     },
   );
@@ -208,7 +208,7 @@ void main() {
 
       expect(
         (panelOf(tester).right, panelOf(tester).width),
-        (bodyOf(tester).right, WindowBody.panelWidth),
+        (bodyOf(tester).right, drawnPanelWidth),
       );
     },
   );
@@ -227,7 +227,7 @@ void main() {
 
     expect(
       panelOf(tester).left,
-      inExclusiveRange(right - WindowBody.panelWidth, right),
+      inExclusiveRange(right - drawnPanelWidth, right),
     );
   });
 
@@ -242,7 +242,7 @@ void main() {
 
     expect(
       (panelOf(tester).right, panelOf(tester).width),
-      (bodyOf(tester).right, WindowBody.panelWidth),
+      (bodyOf(tester).right, drawnPanelWidth),
     );
   });
 
@@ -261,7 +261,7 @@ void main() {
 
     expect(
       panelOf(tester).left,
-      inExclusiveRange(right - WindowBody.panelWidth, right),
+      inExclusiveRange(right - drawnPanelWidth, right),
     );
   });
 
@@ -333,7 +333,7 @@ void main() {
 
     expect(
       (panelOf(tester).right, panelOf(tester).width),
-      (bodyOf(tester).right, WindowBody.panelWidth),
+      (bodyOf(tester).right, drawnPanelWidth),
     );
     expect(tester.hasRunningAnimations, isFalse);
   });

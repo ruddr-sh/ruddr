@@ -5,12 +5,25 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../shell/copy_test.dart' show pressCopy;
-import '../shell/selection_drag_test.dart' show sixAnswers, startOf;
+import '../shell/selection_drag_test.dart'
+    show sixAnswers, startOf, threadScroll;
 import '../shell/team_lines_test.dart' show clipboardOf;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+
+/// Search's agent's forty steps through the morning, a minute apart from
+/// 10:01, each under its time: a thread that scrolls far.
+final fortySteps = <ThreadItem>[
+  for (var n = 1; n <= 40; n++)
+    AgentMessage(
+      id: 'step-$n',
+      at: DateTime(2026, 11, 6, 10, n),
+      messageId: 'step-$n',
+      text: 'Step $n of 40 is done.',
+    ),
+];
 
 /// Opens Search on [thread], at its end, on the phone.
 Future<void> openOnPhone(WidgetTester tester, List<ThreadItem> thread) async {
@@ -107,4 +120,35 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'Given Search scrolled up to the start of forty steps on the phone, '
+    'when you long-press the eighth\'s first word, drag on to the start of the sixth\'s words in one move before lifting, and copy, '
+    'then the clipboard holds the sixth\'s words, the seventh under its time and the eighth\'s time and first word.',
+    (tester) async {
+      await openOnPhone(tester, fortySteps);
+      final scroll = threadScroll(tester);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await settle(tester);
+      final copied = clipboardOf(tester);
+
+      final touch = await longPressAt(
+        tester,
+        startOf(tester, 'Step 8 of') + const Offset(8, 0),
+      );
+      await touch.moveTo(startOf(tester, 'Step 6 of'));
+      await tester.pump();
+      await touch.up();
+      await tester.pump();
+      await pressCopy(tester);
+
+      expect(copied, [
+        'Step 6 of 40 is done.\n'
+            '10:07\n'
+            'Step 7 of 40 is done.\n'
+            '10:08\n'
+            'Step',
+      ]);
+    },
+  );
 }

@@ -135,9 +135,9 @@ class _MessageTextState extends ConsumerState<MessageText>
   final _links = <GestureRecognizer>[];
 
   /// The blocks drawn, and what they were drawn from: the screen's pixels a
-  /// point last.
+  /// point, and the lines' (lineRatioOf), last.
   List<Widget>? _blocks;
-  (String, bool, TextStyle, Palette, double)? _drawnFrom;
+  (String, bool, TextStyle, Palette, double, double?)? _drawnFrom;
 
   @override
   void dispose() {
@@ -150,7 +150,14 @@ class _MessageTextState extends ConsumerState<MessageText>
     final text = DefaultTextStyle.of(context).style;
     final palette = Palette.of(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final from = (widget.text, widget.onPage, text, palette, ratio);
+    final from = (
+      widget.text,
+      widget.onPage,
+      text,
+      palette,
+      ratio,
+      lineRatioOf(context),
+    );
     if (_blocks == null || _drawnFrom != from) {
       _forgetLinks();
       _blocks = _draw(text, palette, ratio);
@@ -342,7 +349,10 @@ class _MessageTextState extends ConsumerState<MessageText>
       tableHeadCellsPadding: cell,
       blockquotePadding: const EdgeInsets.only(left: 10),
       blockquoteDecoration: BoxDecoration(
-        border: Border(left: BorderSide(color: palette.line2, width: 2)),
+        border: PixelBorder.of(
+          context,
+          left: BorderSide(color: palette.line2, width: 2),
+        ),
       ),
       // Its room inside, past the line around it, with room on its right for
       // its Copy.
@@ -350,9 +360,15 @@ class _MessageTextState extends ConsumerState<MessageText>
       codeblockDecoration: BoxDecoration(
         color: _codeGround(palette),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: palette.line, width: _codeLine),
+        border: PixelBorder.allOf(
+          context,
+          color: palette.line,
+          width: _codeLine,
+        ),
       ),
-      horizontalRuleDecoration: BoxDecoration(border: Border(top: line)),
+      horizontalRuleDecoration: BoxDecoration(
+        border: PixelBorder.of(context, top: line),
+      ),
     );
   }
 

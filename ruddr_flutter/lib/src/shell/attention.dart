@@ -10,6 +10,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/whole_pixels.dart';
 import 'info_run.dart';
 import 'open_chat.dart';
 import 'screen_view.dart';
@@ -265,7 +266,10 @@ class _AskCard extends StatelessWidget {
                   vertical: 9,
                 ),
                 decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: palette.line)),
+                  border: PixelBorder.of(
+                    context,
+                    bottom: BorderSide(color: palette.line),
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -346,7 +350,7 @@ class _ScreenCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: palette.surface,
             borderRadius: BorderRadius.circular(Radii.float),
-            border: Border.all(color: palette.negative),
+            border: PixelBorder.allOf(context, color: palette.negative),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

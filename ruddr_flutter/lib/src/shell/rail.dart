@@ -12,6 +12,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'chat_list.dart';
 import 'decisions_state.dart';
 import 'empty_states.dart';
@@ -51,11 +52,13 @@ class Rail extends HookConsumerWidget {
       RailView.projects => const ProjectsView(key: ValueKey(RailView.projects)),
     };
     return Container(
-      width: 272,
+      // Ending on a whole pixel of the screen, so that the chat starts on
+      // one under the desktop's zoom.
+      width: onWholePixels(272, MediaQuery.devicePixelRatioOf(context)),
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
       decoration: BoxDecoration(
         color: palette.surface,
-        border: Border(right: BorderSide(color: palette.line)),
+        border: PixelBorder.of(context, right: BorderSide(color: palette.line)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

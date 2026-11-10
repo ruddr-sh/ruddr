@@ -276,7 +276,10 @@ class _ChatView extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             decoration: BoxDecoration(
               color: palette.page,
-              border: Border(bottom: BorderSide(color: palette.line)),
+              border: PixelBorder.of(
+                context,
+                bottom: BorderSide(color: palette.line),
+              ),
             ),
             child: Row(
               children: [
@@ -1003,7 +1006,7 @@ class _PathField extends HookWidget {
         ),
         foregroundDecoration: BoxDecoration(
           borderRadius: BorderRadius.circular(Radii.control),
-          border: Border.all(color: palette.line),
+          border: PixelBorder.allOf(context, color: palette.line),
         ),
         child: Material(
           type: MaterialType.transparency,

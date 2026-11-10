@@ -9,6 +9,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/whole_pixels.dart';
 import 'empty_states.dart';
 import 'needs_you.dart';
 import 'new_chat.dart';
@@ -41,10 +42,15 @@ class TitleBar extends ConsumerWidget {
       ),
     );
     return Container(
-      height: 32,
+      // Ending on a whole pixel of the screen, so that what's under it
+      // starts on one under the desktop's zoom.
+      height: onWholePixels(32, MediaQuery.devicePixelRatioOf(context)),
       decoration: BoxDecoration(
         color: palette.surface,
-        border: Border(bottom: BorderSide(color: palette.line)),
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
       ),
       child: DefaultTextStyle.merge(
         style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),

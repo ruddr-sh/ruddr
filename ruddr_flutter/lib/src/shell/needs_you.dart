@@ -13,6 +13,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_list.dart';
@@ -187,7 +188,7 @@ class NeedsYou extends StatelessWidget {
           ),
         ),
         gap,
-        Container(height: 1, margin: sizes.divider, color: palette.line),
+        PixelLine(margin: sizes.divider, color: palette.line),
         gap,
       ],
     );

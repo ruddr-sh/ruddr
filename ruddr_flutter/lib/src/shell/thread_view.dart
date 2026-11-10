@@ -18,6 +18,7 @@ import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
@@ -500,88 +501,94 @@ class ThreadView extends HookConsumerWidget {
                 controller: scroll,
                 reverse: true,
                 slivers: [
-                  SliverPadding(
-                    padding: padding.copyWith(left: left, right: right),
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        // Under everything, what you queued and the cards too,
-                        // what the server said as it ended the chat's stream.
-                        SliverToBoxAdapter(
-                          child: Fold(
-                            child: switch (ended.value) {
-                              final said? => Padding(
-                                padding: EdgeInsets.only(top: sizes.threadGap),
-                                child: InfoLineRow(
-                                  glyph: Glyphs.alert,
-                                  what: said,
-                                ),
-                              ),
-                              null => null,
-                            },
-                          ),
-                        ),
-                        // Above it, the day Claude starts deleting the chat's
-                        // history, from 15 days before (SPEC §9.1): there with
-                        // the newest page, it opens in or folds away as the day
-                        // comes near or moves off.
-                        if (thread.loaded)
+                  // What you drag over selected where it's drawn, as the
+                  // window draws it bigger.
+                  ScrolledSelection(
+                    sliver: SliverPadding(
+                      padding: padding.copyWith(left: left, right: right),
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          // Under everything, what you queued and the cards too,
+                          // what the server said as it ended the chat's stream.
                           SliverToBoxAdapter(
                             child: Fold(
-                              child: switch (notice.value) {
-                                final words? => Padding(
+                              child: switch (ended.value) {
+                                final said? => Padding(
                                   padding: EdgeInsets.only(
                                     top: sizes.threadGap,
                                   ),
                                   child: InfoLineRow(
                                     glyph: Glyphs.alert,
-                                    what: words,
+                                    what: said,
                                   ),
                                 ),
                                 null => null,
                               },
                             ),
                           ),
-                        // positioned_sliver_list's list, which keeps the
-                        // scroll bar steady as older pages come in, and can
-                        // jump to a piece, built or not (chat.md, *Fixes you
-                        // asked for*, 2).
-                        SuperSliverList(
-                          listController: list,
-                          delegate: SliverChildBuilderDelegate(
-                            (context, place) {
-                              final (key, entry) = keyed[last - place];
-                              // A message the agent took from your queue opens
-                              // in if its queued one arrived and never did.
-                              final came = arrivedAs(entry.id);
-                              final arrived = entry is NowLine
-                                  ? opened.add(key)
-                                  : thread.arrived.contains(came) &&
-                                        !settled.contains(came) &&
-                                        opened.add(key);
-                              return _Entry(
-                                key: ValueKey(key),
-                                entry: entry,
-                                arrived: arrived,
-                                leaving: leaving.contains(key),
-                                built: built,
-                                first: place == last,
-                                live: last - place == live,
-                                now: now,
-                                arrivals: thread.arrived,
-                                chat: chat,
-                                onInterrupt: () => pressStopKey(ref, chat.id),
-                                onLeft: () {
-                                  folded.add(key);
-                                  refold.value++;
+                          // Above it, the day Claude starts deleting the chat's
+                          // history, from 15 days before (SPEC §9.1): there with
+                          // the newest page, it opens in or folds away as the day
+                          // comes near or moves off.
+                          if (thread.loaded)
+                            SliverToBoxAdapter(
+                              child: Fold(
+                                child: switch (notice.value) {
+                                  final words? => Padding(
+                                    padding: EdgeInsets.only(
+                                      top: sizes.threadGap,
+                                    ),
+                                    child: InfoLineRow(
+                                      glyph: Glyphs.alert,
+                                      what: words,
+                                    ),
+                                  ),
+                                  null => null,
                                 },
-                              );
-                            },
-                            childCount: keyed.length,
-                            findChildIndexCallback: (key) =>
-                                places[(key as ValueKey<String>).value],
+                              ),
+                            ),
+                          // positioned_sliver_list's list, which keeps the
+                          // scroll bar steady as older pages come in, and can
+                          // jump to a piece, built or not (chat.md, *Fixes you
+                          // asked for*, 2).
+                          SuperSliverList(
+                            listController: list,
+                            delegate: SliverChildBuilderDelegate(
+                              (context, place) {
+                                final (key, entry) = keyed[last - place];
+                                // A message the agent took from your queue opens
+                                // in if its queued one arrived and never did.
+                                final came = arrivedAs(entry.id);
+                                final arrived = entry is NowLine
+                                    ? opened.add(key)
+                                    : thread.arrived.contains(came) &&
+                                          !settled.contains(came) &&
+                                          opened.add(key);
+                                return _Entry(
+                                  key: ValueKey(key),
+                                  entry: entry,
+                                  arrived: arrived,
+                                  leaving: leaving.contains(key),
+                                  built: built,
+                                  first: place == last,
+                                  live: last - place == live,
+                                  now: now,
+                                  arrivals: thread.arrived,
+                                  chat: chat,
+                                  onInterrupt: () => pressStopKey(ref, chat.id),
+                                  onLeft: () {
+                                    folded.add(key);
+                                    refold.value++;
+                                  },
+                                );
+                              },
+                              childCount: keyed.length,
+                              findChildIndexCallback: (key) =>
+                                  places[(key as ValueKey<String>).value],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],

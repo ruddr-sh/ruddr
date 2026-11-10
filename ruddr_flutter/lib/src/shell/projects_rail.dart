@@ -14,6 +14,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'chat_list.dart';
 import 'needs_you.dart';
 import 'rail_state.dart';
@@ -51,11 +52,7 @@ class ProjectsView extends ConsumerWidget {
     final project = ref.watch(openProjectProvider);
     final page = ref.watch(railProvider.select((rail) => rail.page));
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final divider = Container(
-      height: 1,
-      margin: sizes.divider,
-      color: palette.line,
-    );
+    final divider = PixelLine(margin: sizes.divider, color: palette.line);
     const gap = SizedBox(height: 2);
     // The page draws no scrollbar, for calm.
     final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);

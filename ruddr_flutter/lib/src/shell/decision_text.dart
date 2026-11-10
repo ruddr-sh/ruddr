@@ -6,6 +6,7 @@ import '../model/decision.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
+import '../widgets/whole_pixels.dart';
 import 'message_text.dart';
 
 /// A part of a decision's Markdown as its panel draws it (decisions.md,
@@ -331,7 +332,7 @@ class CodeReference extends StatelessWidget {
       // Its line rings the lines; the head's ground covers it.
       decoration: BoxDecoration(
         borderRadius: radius,
-        border: Border.all(color: palette.line),
+        border: PixelBorder.allOf(context, color: palette.line),
       ),
       child: ClipRRect(
         borderRadius: radius,

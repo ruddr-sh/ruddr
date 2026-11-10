@@ -18,6 +18,7 @@ import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/toggle_switch.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'kept_choices.dart';
 import 'time.dart';
 
@@ -561,7 +562,7 @@ class ContextMeter extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: palette.well,
                         borderRadius: BorderRadius.circular(3),
-                        border: Border.all(color: palette.line),
+                        border: PixelBorder.allOf(context, color: palette.line),
                       ),
                     ),
                   ),

@@ -16,6 +16,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'context_donut.dart';
@@ -77,7 +78,10 @@ class ProjectPageView extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               alignment: Alignment.centerLeft,
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: palette.line)),
+                border: PixelBorder.of(
+                  context,
+                  bottom: BorderSide(color: palette.line),
+                ),
               ),
               child: switch (page) {
                 ProjectPage.overview => _OverviewHeader(project: project),
@@ -218,9 +222,8 @@ class ProjectOverview extends ConsumerWidget {
               children: [
                 for (final (index, chat) in listed.indexed) ...[
                   if (index > 0)
-                    Container(
+                    PixelLine(
                       key: ValueKey(('line', chat.id)),
-                      height: 1,
                       margin: const EdgeInsets.symmetric(
                         horizontal: 6,
                         vertical: 7,
@@ -391,7 +394,10 @@ class TreeRow extends HookConsumerWidget {
                           width: 12,
                           bottom: 13,
                           child: CustomPaint(
-                            painter: _Hang(color: palette.line2),
+                            painter: _Hang(
+                              color: palette.line2,
+                              ratio: lineRatioOf(context),
+                            ),
                           ),
                         ),
                       Row(
@@ -508,15 +514,26 @@ class TreeRow extends HookConsumerWidget {
 }
 
 /// The line a member's row hangs from: down from above it, then along to
-/// it, with a rounded corner.
+/// it, with a rounded corner. Where it has a [ratio], on whole pixels of the
+/// screen, as [PixelBorder] draws a box's sides and corners.
 class _Hang extends CustomPainter {
-  const _Hang({required this.color});
+  const _Hang({required this.color, required this.ratio});
 
   final Color color;
 
+  /// The screen's pixels a point, where its line lands on whole pixels of
+  /// the screen (lineRatioOf).
+  final double? ratio;
+
+  static const _radius = 4.0;
+
   @override
   void paint(Canvas canvas, Size size) {
-    const radius = 4.0;
+    if (ratio case final ratio?) {
+      _paintOnPixels(canvas, size, ratio);
+      return;
+    }
+    const radius = _radius;
     final path = Path()
       ..moveTo(.5, 0)
       ..lineTo(.5, size.height - radius)
@@ -535,8 +552,49 @@ class _Hang extends CustomPainter {
     );
   }
 
+  /// Down and along not smoothed, a whole pixel of a screen that draws
+  /// [ratio] pixels a point thick, so that the rasterizer fills whole pixels
+  /// in the line's full colour, and the corner smoothed between them, within
+  /// its own square.
+  void _paintOnPixels(Canvas canvas, Size size, double ratio) {
+    final thick = math.max(1, ratio.floorToDouble()) / ratio;
+    final sharp = Paint()
+      ..color = color
+      ..isAntiAlias = false;
+    canvas
+      ..drawRect(Rect.fromLTRB(0, 0, thick, size.height - _radius), sharp)
+      ..drawRect(
+        Rect.fromLTRB(_radius, size.height - thick, size.width, size.height),
+        sharp,
+      );
+    final corner = Rect.fromLTRB(
+      0,
+      size.height - _radius,
+      _radius,
+      size.height,
+    );
+    canvas
+      ..save()
+      ..clipRect(corner, doAntiAlias: false)
+      ..drawPath(
+        Path()
+          ..moveTo(thick / 2, corner.top)
+          ..arcToPoint(
+            Offset(corner.right, size.height - thick / 2),
+            radius: Radius.circular(_radius - thick / 2),
+            clockwise: false,
+          ),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = thick,
+      )
+      ..restore();
+  }
+
   @override
-  bool shouldRepaint(_Hang oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(_Hang oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.ratio != ratio;
 }
 
 /// A project's Notes (the shell page, notes): the last updated first, each

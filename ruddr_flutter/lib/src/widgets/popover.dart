@@ -15,6 +15,7 @@ import 'glyph.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
+import 'whole_pixels.dart';
 
 /// What floats under the control that opened it, such as a chip's menu,
 /// kept above the keyboard and the system's bar at the screen's foot. It
@@ -960,7 +961,7 @@ class MenuPanel extends StatelessWidget {
         borderRadius: sheet != null
             ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
             : BorderRadius.circular(Radii.float),
-        border: Border.all(color: palette.line, width: _line),
+        border: PixelBorder.allOf(context, color: palette.line, width: _line),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
       child: DefaultTextStyle.merge(
@@ -1024,7 +1025,7 @@ class PopPanel extends StatelessWidget {
         borderRadius: sheet != null
             ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
             : BorderRadius.circular(Radii.float),
-        border: Border.all(color: palette.line, width: _line),
+        border: PixelBorder.allOf(context, color: palette.line, width: _line),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
       child: DefaultTextStyle.merge(
@@ -1133,8 +1134,7 @@ class MenuDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 1,
+    return PixelLine(
       margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
       color: Palette.of(context).line,
     );
