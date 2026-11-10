@@ -327,24 +327,32 @@ void main() {
   );
 
   test(
-    "Given Search's newest page on the server, holding the line of an Allow? that went, "
+    "Given Search's newest page on the server, holding the line of the push's Allow? that you allowed, "
     'when the app reads it, '
-    "then it has the page's other items, and nothing yet for the Allow?'s line.",
+    "then it has the page's items in its order, the Allow?'s line among them.",
     () async {
       final api = FakeApi()
         ..pages[(2, null)] = wire.ChatPage(
           items: [
+            pushLine(end: wire.ApprovalEnd.allowed),
             itemOfKind(wire.ChatItemKind.assistantText, text: 'Pushed.'),
-            itemOfKind(wire.ChatItemKind.approval),
           ],
           before: 'c-1',
         );
 
       final page = await backendOver(api).page(ChatState.search.id);
 
-      expect(page.items.map((item) => (item as AgentMessage).text), [
-        'Pushed.',
-      ]);
+      expect(
+        [
+          for (final item in page.items)
+            switch (item) {
+              ApprovalLine(:final id, :final end) => (id, end.label),
+              AgentMessage(:final id, :final text) => (id, text),
+              _ => (item.id, null),
+            },
+        ],
+        [('approval:push', 'Allowed'), ('i-1', 'Pushed.')],
+      );
     },
   );
 
@@ -381,6 +389,48 @@ void main() {
         [(1, false, false)],
       );
     });
+
+    test("when the push's Allow? goes and the stream brings its line, "
+        'then the thread takes that line.', () async {
+      await api.tell(
+        2,
+        wire.ChatEvent(
+          kind: wire.ChatEventKind.approvalResolved,
+          items: [pushLine(end: wire.ApprovalEnd.denied)],
+        ),
+      );
+
+      expect(
+        [
+          for (final change in changes)
+            for (final item in change.items)
+              if (item case ApprovalLine(:final id, :final end)) (id, end),
+        ],
+        [('approval:push', ApprovalEnd.denied)],
+      );
+    });
+
+    test(
+      "when its stream starts with the lines of its Allow?s that went, the push's among them, "
+      'then the thread takes them to place among what it holds.',
+      () async {
+        await api.tell(
+          2,
+          wire.ChatEvent(
+            kind: wire.ChatEventKind.resync,
+            approvalLines: [pushLine(end: wire.ApprovalEnd.noAnswer)],
+          ),
+        );
+
+        expect(
+          [
+            for (final change in changes)
+              for (final line in change.lines) (line.id, line.end),
+          ],
+          [('approval:push', ApprovalEnd.noAnswer)],
+        );
+      },
+    );
 
     test('when the agent takes your queued message, '
         'then the thread loses it.', () async {

@@ -599,6 +599,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     YourMessage(:final text) || AgentMessage(:final text) => text,
     // Never in a run: each is a piece of its own.
     Asked() => 'Allow? sent to you',
+    ApprovalLine(:final end) => end.label,
     Stopped() => 'Stopped',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
     DecisionCard() || DecisionLine() => '',

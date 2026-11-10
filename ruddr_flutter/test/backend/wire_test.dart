@@ -447,6 +447,65 @@ void main() {
       expect(item, isNull);
     });
 
+    test(
+      "when the app maps the line of the push's Allow? that you allowed, "
+      'then it is that line, with what the card showed, Allowed, at the time the server first listed it.',
+      () {
+        final item = itemOf(pushLine(end: wire.ApprovalEnd.allowed));
+
+        expect(
+          switch (item) {
+            ApprovalLine(:final id, :final at, :final approval, :final end) => (
+              id,
+              at,
+              approval.id,
+              approval.tool,
+              approval.summary,
+              approval.requestedAt,
+              end,
+            ),
+            _ => item,
+          },
+          (
+            'approval:push',
+            DateTime.utc(2026, 11, 6, 14, 30, 1),
+            'push',
+            'Bash',
+            'git push origin fix/sync-retry',
+            DateTime.utc(2026, 11, 6, 14, 30),
+            ApprovalEnd.allowed,
+          ),
+        );
+      },
+    );
+
+    test("when the app maps the line of the push's Allow? that you denied, "
+        'then it says Denied.', () {
+      final item = itemOf(pushLine(end: wire.ApprovalEnd.denied));
+
+      expect((item as ApprovalLine).end, ApprovalEnd.denied);
+    });
+
+    test(
+      "when the app maps the line of the push's Allow? that went with no answer, "
+      'then it says No answer.',
+      () {
+        final item = itemOf(pushLine(end: wire.ApprovalEnd.noAnswer));
+
+        expect((item as ApprovalLine).end, ApprovalEnd.noAnswer);
+      },
+    );
+
+    test(
+      "when the app maps the line of the push's Allow? with an end it doesn't know, "
+      'then it says No answer.',
+      () {
+        final item = itemOf(pushLine(end: wire.ApprovalEnd.unknown));
+
+        expect((item as ApprovalLine).end, ApprovalEnd.noAnswer);
+      },
+    );
+
     test('when the app maps an update of a block of its chat\'s state, '
         'then the thread draws nothing for it yet.', () {
       final item = itemOf(itemOfKind(wire.ChatItemKind.stateUpdated));

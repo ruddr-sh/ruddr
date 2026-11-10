@@ -63,6 +63,21 @@ wire.ApprovalRequest pushRequest({
   requestedAt: DateTime.utc(2026, 11, 6, 14, 30),
 );
 
+/// The line of the push's Allow? once it went with [end], as the server
+/// pages it (S31): at 14:30:01, when the server first listed it pending, a
+/// second after its hook asked, and gone a minute later.
+wire.ChatItem pushLine({required wire.ApprovalEnd? end}) => wire.ChatItem(
+  id: 'approval:push',
+  kind: wire.ChatItemKind.approval,
+  truncated: false,
+  running: false,
+  queued: false,
+  approval: pushRequest(),
+  approvalEnd: end,
+  wentAt: DateTime.utc(2026, 11, 6, 14, 31),
+  at: DateTime.utc(2026, 11, 6, 14, 30, 1),
+);
+
 /// A transcript item of [kind], as the server pages it.
 wire.ChatItem itemOfKind(
   wire.ChatItemKind kind, {

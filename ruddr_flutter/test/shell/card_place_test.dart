@@ -12,12 +12,13 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import 'attention_test.dart' as attention;
 
-/// The Bash call Retry fix's Allow? asks about, whose line Claude wrote
-/// after the card came, with a later time, as the walk saw
+/// The Bash call Retry fix's Allow? asks about, which Claude wrote 50 ms
+/// before its hook asked, stamped with its message's time (SPEC §10), and
+/// which the chat hears of after the card came, as the walk saw
 /// (`.fidelity/r1/walk/9-attention.png`).
 final pushCall = ToolCall(
   id: 'push-call',
-  at: DateTime(2026, 11, 6, 14, 30, 4),
+  at: DateTime(2026, 11, 6, 14, 29, 59, 950),
   name: 'Bash',
   summary: 'Push the retry fix to its PR branch',
 );
@@ -91,7 +92,7 @@ void main() {
 
     expect(attention.linesShown(tester), [
       'Bash | Push the retry fix to its PR branch',
-      'Allow? sent to you | git push origin fix/sync-retry | 14:30',
+      'Allowed | git push origin fix/sync-retry | 14:30',
     ]);
   });
 
@@ -130,7 +131,7 @@ void main() {
 
       expect(attention.linesShown(tester), [
         'Bash | Run the sync tests once more',
-        'Allow? sent to you | git push origin fix/sync-retry | 14:30',
+        'Allowed | git push origin fix/sync-retry | 14:30',
       ]);
     },
   );
@@ -171,7 +172,7 @@ void main() {
 
       const expected = [
         'Bash | Push the retry fix to its PR branch',
-        'Allow? sent to you | git push origin fix/sync-retry | 14:30',
+        'Allowed | git push origin fix/sync-retry | 14:30',
       ];
       expect([beforeRow, afterRow], [expected, expected]);
     },

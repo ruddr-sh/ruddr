@@ -280,6 +280,10 @@ final class ServerBackend implements Backend {
           answers: drawn.answers,
           resync: again,
           reread: again,
+          lines: [
+            for (final item in itemsOf(event.approvalLines))
+              if (item is ApprovalLine) item,
+          ],
           expiry: HistoryExpiry(event.historyExpiresAt),
           draft: switch (event.draft) {
             final draft? => draftOf(draft),
@@ -300,14 +304,18 @@ final class ServerBackend implements Backend {
           answers: drawn.answers,
           gone: event.removedIds ?? const [],
         );
+      // An Allow? that went brings its line (S31), which takes its card's
+      // place; its row lets it go apart.
+      case wire.ChatEventKind.approvalResolved:
+        final lines = itemsOf(event.items);
+        return lines.isEmpty ? null : ThreadChange(items: lines);
       case wire.ChatEventKind.approval || wire.ChatEventKind.needsAttention:
         if (event.screenText case final text?) _screen(chat, text);
         return null;
       case wire.ChatEventKind.transcriptSwitched:
         return const ThreadChange(reread: true);
-      // Its status and Allow?s come with the rail's rows; a turn's end, an
-      // Allow? that went, and a kind the app doesn't know yet change nothing
-      // in it.
+      // Its status and Allow?s come with the rail's rows; a turn's end and a
+      // kind the app doesn't know yet change nothing in it.
       default:
         return null;
     }

@@ -171,6 +171,11 @@ class ThreadNotifier extends Notifier<Thread> {
   /// to wait for its message, by id.
   final _landings = <String, Timer>{};
 
+  /// The lines of the chat's Allow?s that went, as the stream's start last
+  /// brought them, by id: each takes its place among what the thread holds,
+  /// by its time, as they come and as pages come in (SPEC §10).
+  final _lines = <String, ApprovalLine>{};
+
   /// Keeps the thread while a message of yours is on its way, so that it
   /// hears its message come, or says it didn't, while you're away from the
   /// chat, and keeps its words to send again.
@@ -182,6 +187,7 @@ class ThreadNotifier extends Notifier<Thread> {
     _older = null;
     _paired.clear();
     _answers.clear();
+    _lines.clear();
     final backend = ref.watch(backendProvider);
     final live = backend.watchThread(chat).listen(_arrive, onError: _failed);
     ref.onDispose(live.cancel);
@@ -199,11 +205,8 @@ class ThreadNotifier extends Notifier<Thread> {
       attentionsProvider.select((all) => all[chat] ?? const <ThreadItem>[]),
       (_, pieces) => _attend(pieces),
     );
-    // An Allow? of the chat's that goes takes the latest line the thread
-    // holds as it goes for its own, which the chat's row can lag behind.
     // Once nothing of yours is on its way, the thread goes with its chat.
     listenSelf((_, thread) {
-      _hear(thread.items);
       if (_kept != null && !thread.items.any(_onItsWay)) {
         _kept!.close();
         _kept = null;
@@ -220,46 +223,38 @@ class ThreadNotifier extends Notifier<Thread> {
     );
   }
 
-  /// Tells the window's Allow?s the time of the latest of [items].
-  void _hear(List<ThreadItem> items) {
-    if (items.isEmpty) return;
-    final latest = items
-        .map((item) => item.at)
-        .reduce((latest, at) => at.isAfter(latest) ? at : latest);
-    ref.read(attentionsProvider.notifier).heard(chat, latest);
-  }
-
   /// [items] with the window's own [pieces] in place of those they had. An
   /// Allow? that waits for your answer sits under everything, since what it
-  /// asks about can come after it, and once it went its line stays where the
-  /// card was; each other piece sits where its time puts it.
+  /// asks about can come after it, until its line comes, which takes its
+  /// place at once, whether or not its row still lists it; a stop sits where
+  /// its time puts it.
   static List<ThreadItem> _place(
     List<ThreadItem> items,
     List<ThreadItem> pieces,
-  ) => [
-    ..._merge(
-      [
-        for (final item in items)
-          if (item is! Asked && item is! Stopped) item,
-      ],
-      [
-        for (final piece in pieces)
-          if (piece is! Asked || piece.went) piece,
-      ]..sort((a, b) => _timeOf(a).compareTo(_timeOf(b))),
-    ),
-    for (final piece in pieces)
-      if (piece case Asked(went: false)) piece,
-  ];
-
-  /// When [item] comes among the transcript's items: an Allow? that went,
-  /// when its line does.
-  static DateTime _timeOf(ThreadItem item) => switch (item) {
-    Asked(:final lineAt?) => lineAt,
-    _ => item.at,
-  };
+  ) {
+    final lined = {
+      for (final item in items)
+        if (item is ApprovalLine) item.approval.id,
+    };
+    return [
+      ..._merge(
+        [
+          for (final item in items)
+            if (item is! Asked && item is! Stopped) item,
+        ],
+        [
+          for (final piece in pieces)
+            if (piece is Stopped) piece,
+        ]..sort((a, b) => a.at.compareTo(b.at)),
+      ),
+      for (final piece in pieces)
+        if (piece case Asked(:final approval) when !lined.contains(approval.id))
+          piece,
+    ];
+  }
 
   /// [items] in their order, and each of [others], in theirs, just before the
-  /// first of [items] later than it comes (see [_timeOf]).
+  /// first of [items] later than it comes.
   static List<ThreadItem> _merge(
     List<ThreadItem> items,
     List<ThreadItem> others,
@@ -267,12 +262,55 @@ class ThreadNotifier extends Notifier<Thread> {
     final merged = <ThreadItem>[];
     var next = 0;
     for (final item in items) {
-      while (next < others.length && _timeOf(others[next]).isBefore(item.at)) {
+      while (next < others.length && others[next].at.isBefore(item.at)) {
         merged.add(others[next++]);
       }
       merged.add(item);
     }
     return [...merged, ...others.skip(next)];
+  }
+
+  /// Takes [lines], the lines of the chat's Allow?s that went as its
+  /// stream's start brings them: each the thread holds the time of and
+  /// doesn't hold yet takes its place, and opens in, once the newest page is
+  /// in, so that one that went while the window couldn't hear comes back
+  /// where its card was.
+  void _takeLines(List<ApprovalLine> lines) {
+    _lines
+      ..clear()
+      ..addAll({for (final line in lines) line.id: line});
+    if (!state.loaded) return;
+    final known = {for (final item in state.items) item.id};
+    final items = _withLines(state.items, atStart: state.atStart);
+    if (items.length == known.length) return;
+    state = state.copyWith(
+      items: _place(items, ref.read(attentionsProvider)[chat] ?? const []),
+      arrived: {
+        ...state.arrived,
+        for (final item in items)
+          if (!known.contains(item.id)) item.id,
+      },
+    );
+  }
+
+  /// [items] with each of the stream's lines they don't hold whose time
+  /// they hold: from the oldest item a page brought, or from the chat's
+  /// start once they reach it ([atStart]). One older than that comes with
+  /// its page.
+  List<ThreadItem> _withLines(List<ThreadItem> items, {required bool atStart}) {
+    if (_lines.isEmpty) return items;
+    final held = {for (final item in items) item.id};
+    final from = items
+        .where((item) => !_liveOnly(item) && item is! Asked && item is! Stopped)
+        .firstOrNull
+        ?.at;
+    final placed = [
+      for (final line in _lines.values)
+        if (!held.contains(line.id) &&
+            (atStart || (from != null && !line.at.isBefore(from))))
+          line,
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    return placed.isEmpty ? items : _merge(items, placed);
   }
 
   /// Whether no page holds [item], so that only the thread keeps it: a
@@ -315,6 +353,7 @@ class ThreadNotifier extends Notifier<Thread> {
       return;
     }
     if (change.answers.isNotEmpty) _answer(change.answers);
+    if (change.lines.isNotEmpty) _takeLines(change.lines);
     if (change.resync) {
       _requeue(change.items);
     } else {
@@ -536,10 +575,13 @@ class ThreadNotifier extends Notifier<Thread> {
       );
     }
     if (!loaded || restarts) _before = page.before;
-    final items = _place([
-      ...older,
-      ..._merge(fresh, rest),
-    ], ref.read(attentionsProvider)[chat] ?? const []);
+    final atStart = loaded && reaches
+        ? state.atStart || page.before == null
+        : page.before == null;
+    final items = _place(
+      _withLines([...older, ..._merge(fresh, rest)], atStart: atStart),
+      ref.read(attentionsProvider)[chat] ?? const [],
+    );
     // Read again after a drop, it brings only what's newer: it counts no
     // page, unless the first turn's start the thread tells is its own.
     final start = _startOf(items);
@@ -558,9 +600,7 @@ class ThreadNotifier extends Notifier<Thread> {
       },
       fromQueue: {...state.fromQueue, ...landed},
       loaded: true,
-      atStart: loaded && reaches
-          ? state.atStart || page.before == null
-          : page.before == null,
+      atStart: atStart,
       loadingOlder: false,
       pages: state.pages + 1,
     );
@@ -600,6 +640,9 @@ class ThreadNotifier extends Notifier<Thread> {
     final held = {for (final item in state.items) item.id};
     final arrived = {...state.arrived};
     final fromQueue = {...state.fromQueue};
+    // The lines of Allow?s that went, new to the thread, which take their
+    // places by their time, where their cards were (SPEC §10).
+    final lines = <ThreadItem>[];
     for (final brought in change.items) {
       // A take of a call answered before reads as answered.
       final item = answeredBy(brought, _answers);
@@ -607,6 +650,8 @@ class ThreadNotifier extends Notifier<Thread> {
       final at = next.indexWhere((old) => old.id == item.id);
       if (at >= 0) {
         next[at] = item;
+      } else if (item is ApprovalLine) {
+        lines.add(item);
       } else {
         next.add(item);
       }
@@ -685,7 +730,12 @@ class ThreadNotifier extends Notifier<Thread> {
     state = state.copyWith(
       // What comes takes its time among the window's own pieces: an Allow?
       // that waits stays under it.
-      items: _place(next, ref.read(attentionsProvider)[chat] ?? const []),
+      items: _place(
+        lines.isEmpty
+            ? next
+            : _merge(next, lines..sort((a, b) => a.at.compareTo(b.at))),
+        ref.read(attentionsProvider)[chat] ?? const [],
+      ),
       arrived: arrived,
       fromQueue: fromQueue,
       taken: taken,
@@ -837,7 +887,8 @@ class ThreadNotifier extends Notifier<Thread> {
   /// order, each the thread holds as the thread has it, which the stream
   /// keeps fresh, and none the stream took away while the page was on its
   /// way. The lines no page holds that start the thread, kept as the newest
-  /// page started it again, take their time among the page's items. Each
+  /// page started it again, take their time among the page's items, and so
+  /// do the lines of Allow?s that went, wherever the thread held them. Each
   /// call, the page's and the thread's, takes what its result answered it,
   /// as the page's results or those the thread took before say it, but a
   /// take the stream brought meanwhile.
@@ -865,21 +916,35 @@ class ThreadNotifier extends Notifier<Thread> {
           item.id: heard.contains(item.id) ? item : answeredBy(item, _answers),
     };
     final held = {for (final item in page.items) item.id};
+    // The lines of Allow?s that went, which the thread holds and the page
+    // doesn't, take their places again by their time, among the page's
+    // items too: one the stream brought while the page was on its way
+    // belongs where its time puts it, whichever came first (SPEC §10).
+    final lines = [
+      for (final item in had.values)
+        if (item is ApprovalLine && !held.contains(item.id)) item,
+    ]..sort((a, b) => a.at.compareTo(b.at));
     final rest = [
       for (final item in had.values)
-        if (!held.contains(item.id)) item,
+        if (item is! ApprovalLine && !held.contains(item.id)) item,
     ];
     final strays = rest.takeWhile(_liveOnly).length;
-    final items = _place([
-      ..._merge([
-        for (final item in _once(page.items))
-          if (had[item.id] case final kept?)
-            kept
-          else if (!heard.contains(item.id))
-            answeredBy(item, _answers),
-      ], rest.sublist(0, strays)),
-      ...rest.skip(strays),
-    ], ref.read(attentionsProvider)[chat] ?? const []);
+    final items = _place(
+      _withLines(
+        _merge([
+          ..._merge([
+            for (final item in _once(page.items))
+              if (had[item.id] case final kept?)
+                kept
+              else if (!heard.contains(item.id))
+                answeredBy(item, _answers),
+          ], rest.sublist(0, strays)),
+          ...rest.skip(strays),
+        ], lines),
+        atStart: page.before == null,
+      ),
+      ref.read(attentionsProvider)[chat] ?? const [],
+    );
     state = state.copyWith(
       items: items,
       // A page that brings the first turn's start the thread tells ends the
@@ -932,9 +997,10 @@ class Answers extends Notifier<Set<(ChatId, String)>> {
 }
 
 /// The window's own pieces of each chat's thread: its Allow?s and its
-/// agent's stops, which the transcript doesn't hold (SPEC §10). Each lasts as
-/// long as the window, and one that went stays, as gone, so a chat you come
-/// back to still shows them.
+/// agent's stops, which the transcript doesn't hold (SPEC §10). An Allow?
+/// lasts while it waits, and the line the server keeps of it takes its place
+/// once it went (S31). A stop lasts as long as the window, and one that went
+/// stays, as gone, so a chat you come back to still shows it.
 final attentionsProvider =
     NotifierProvider<Attentions, Map<ChatId, List<ThreadItem>>>(Attentions.new);
 
@@ -980,23 +1046,14 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
 
   /// What a piece draws, as a value to compare.
   static Object _drawn(ThreadItem piece) => switch (piece) {
-    Asked(
-      :final approval,
-      :final went,
-      :final lineAt,
-      :final unansweredSince,
-    ) =>
-      (
-        approval.id,
-        approval.kind,
-        approval.tool,
-        approval.summary,
-        approval.screen,
-        approval.requestedAt,
-        went,
-        lineAt,
-        unansweredSince,
-      ),
+    Asked(:final approval) => (
+      approval.id,
+      approval.kind,
+      approval.tool,
+      approval.summary,
+      approval.screen,
+      approval.requestedAt,
+    ),
     Stopped(:final id, :final at, :final stop, :final screen, :final went) => (
       id,
       at,
@@ -1007,26 +1064,9 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
     _ => piece.id,
   };
 
-  /// The time of the latest line each chat's thread held, as it last held
-  /// them, which can be ahead of the chat's row.
-  final _heard = <ChatId, DateTime>{};
-
-  /// Takes [at] as the time of the latest line [chat]'s thread holds.
-  void heard(ChatId chat, DateTime at) => _heard[chat] = at;
-
-  /// When the line of [chat]'s Allow? for [approval] comes among its items
-  /// once it went: after all the chat had as it went, as far as its thread
-  /// or its row knows, however far the row lags, so that the line stays
-  /// under the call it asked about; and never before the card came.
-  DateTime _lineAt(Chat chat, Approval approval) => [
-    approval.requestedAt,
-    ?chat.latestAt,
-    ?_heard[chat.id],
-  ].reduce((latest, at) => at.isAfter(latest) ? at : latest);
-
   /// [items], [chat]'s pieces so far, with its Allow?s and stop as they are
-  /// now: each one that came follows the rest, and each one that went stays,
-  /// as gone.
+  /// now: each one that came follows the rest, an Allow? that went leaves,
+  /// as its line takes its place, and a stop that went stays, as gone.
   List<ThreadItem> _piecesOf(List<ThreadItem> items, Chat chat) {
     final now = ref.read(clockProvider).now();
     final asked = {
@@ -1035,20 +1075,13 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
     // Claude's own dialog stands for the stop it caused.
     final stopped = chat.stopNeedsYou;
     final stop = _stops[chat.id];
-    final next = [
+    final next = <ThreadItem>[
       for (final item in items)
-        switch (item) {
-          Asked(went: false, :final approval, :final unansweredSince) =>
-            switch (asked.remove(approval.id)) {
-              final asking? => Asked(asking, unansweredSince: unansweredSince),
-              // Its line stays where the card was.
-              null => Asked(
-                approval,
-                wentAt: now,
-                lineAt: _lineAt(chat, approval),
-                unansweredSince: unansweredSince,
-              ),
-            },
+        ?switch (item) {
+          Asked(:final approval) => switch (asked.remove(approval.id)) {
+            final asking? => Asked(asking),
+            null => null,
+          },
           Stopped(went: false) when item.id == stop =>
             stopped
                 ? Stopped(
@@ -1069,14 +1102,7 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
     ];
     if (!stopped) _stops.remove(chat.id);
     for (final approval in asked.values) {
-      next.add(
-        Asked(
-          approval,
-          unansweredSince: approval.kind == ApprovalKind.dialog
-              ? _unansweredSince(chat.id, next, now)
-              : null,
-        ),
-      );
+      next.add(Asked(approval));
     }
     if (stopped && !_stops.containsKey(chat.id)) {
       final id = 'stop:${_made++}';
@@ -1091,28 +1117,5 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
       );
     }
     return next;
-  }
-
-  /// When the hook's Allow? that Claude's own dialog follows was asked: the
-  /// chat's latest, which went within the minute before with no answer from
-  /// you, as the hook gives up and Claude shows its dialog (SPEC §10,
-  /// *Timeout*). Null when there is none, or when you answered it: a dialog
-  /// after your answer is an ask of its own.
-  DateTime? _unansweredSince(
-    ChatId chat,
-    List<ThreadItem> pieces,
-    DateTime now,
-  ) {
-    final hook = pieces.reversed
-        .whereType<Asked>()
-        .where((piece) => piece.approval.kind == ApprovalKind.hook)
-        .firstOrNull;
-    final wentAt = hook?.wentAt;
-    if (hook == null || wentAt == null) return null;
-    if (ref.read(answersProvider).contains((chat, hook.approval.id))) {
-      return null;
-    }
-    if (now.difference(wentAt) > const Duration(minutes: 1)) return null;
-    return hook.approval.requestedAt;
   }
 }

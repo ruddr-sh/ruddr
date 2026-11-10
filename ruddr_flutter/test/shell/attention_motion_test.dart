@@ -80,29 +80,31 @@ void main() {
     await deliver(tester);
 
     expect(inThread('Allow'), findsNothing);
-    expect(inThread('Allow? sent to you'), findsOneWidget);
+    expect(inThread('Allowed'), findsOneWidget);
     expect(find.byType(NeedRow), findsNothing);
     expect(tester.hasRunningAnimations, isFalse);
   });
 
-  testWidgets('Given reduced motion and a Claude dialog in the open chat, '
-      'when you deny it, '
-      'then its card disappears and its line remains without animation.', (
-    tester,
-  ) async {
-    setReducedMotion(tester);
-    final backend = FakeBackend(chats: [FailedState.blocked]);
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, ChatState.retryFix.id);
+  testWidgets(
+    'Given reduced motion and a Claude dialog in the open chat, '
+    'when you deny it, '
+    'then its card and the line above it give way to its line, Denied, without animation.',
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = FakeBackend(chats: [FailedState.blocked]);
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.retryFix.id);
 
-    await tester.tap(inThread('Deny'));
-    await deliver(tester);
+      await tester.tap(inThread('Deny'));
+      await deliver(tester);
 
-    expect(backend.answered, [('dialog', false)]);
-    expect(inThread("Blocked at Claude's own dialog"), findsNothing);
-    expect(inThread('Claude showed its own dialog'), findsOneWidget);
-    expect(tester.hasRunningAnimations, isFalse);
-  });
+      expect(backend.answered, [('dialog', false)]);
+      expect(inThread("Blocked at Claude's own dialog"), findsNothing);
+      expect(inThread('Claude showed its own dialog'), findsNothing);
+      expect(inThread('Denied'), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
 
   testWidgets('Given reduced motion and an agent stopped on an error, '
       'when it starts running again, '

@@ -14,6 +14,11 @@ import 'queue_test.dart' as queue;
 Finder foldOf(Finder content) =>
     find.ancestor(of: content, matching: find.byType(Fold)).first;
 
+/// The fold of the thread's piece holding [content], in which the piece
+/// opens in and folds away whole.
+Finder pieceOf(Finder content) =>
+    find.ancestor(of: content, matching: find.byType(FoldTransition)).first;
+
 void main() {
   testWidgets(
     'Given an open hook Allow? card in the thread, '
@@ -31,7 +36,7 @@ void main() {
       );
       await attention.showChat(tester, ChatState.retryFix.id);
       final allow = attention.inThread('Allow');
-      final fold = foldOf(allow);
+      final fold = pieceOf(allow);
       final full = tester.getSize(fold).height;
       final before = tester.getRect(allow).bottom - tester.getRect(fold).bottom;
 
@@ -46,7 +51,7 @@ void main() {
       expect(folding, inExclusiveRange(0, full));
       expect(during, moreOrLessEquals(before));
       expect(allow, findsNothing);
-      expect(attention.inThread('Allow? sent to you'), findsOneWidget);
+      expect(attention.inThread('Allowed'), findsOneWidget);
     },
   );
 

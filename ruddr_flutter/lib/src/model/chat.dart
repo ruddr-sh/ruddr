@@ -56,6 +56,24 @@ enum ApprovalKind {
   dialog,
 }
 
+/// What became of an Allow? that went (S31, SPEC §10).
+enum ApprovalEnd {
+  /// The agent took your Allow.
+  allowed('Allowed'),
+
+  /// The agent took your Deny.
+  denied('Denied'),
+
+  /// It went with no answer the agent took: its hook gave up, the agent moved
+  /// on, or its terminal ended.
+  noAnswer('No answer');
+
+  const ApprovalEnd(this.label);
+
+  /// What its line says became of the Allow?.
+  final String label;
+}
+
 /// An Allow?: the agent asks to run something and waits for your answer
 /// (SPEC §10).
 @immutable

@@ -118,9 +118,7 @@ void main() {
 
   testWidgets('Given a hook request that you allowed ten seconds ago, '
       'when a new Claude dialog arrives, '
-      'then its line does not claim that your answer never came.', (
-    tester,
-  ) async {
+      'then no line claims that your answer never came.', (tester) async {
     var now = FailedState.askedAt;
     final backend = FakeBackend(chats: [FailedState.asking]);
     await pumpApp(tester, backend: backend, clock: Clock(() => now));
@@ -147,7 +145,8 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
 
+    expect(threadText('Allowed'), findsOneWidget);
     expect(threadText('Claude showed its own dialog'), findsOneWidget);
-    expect(threadText('No answer in 1 min'), findsNothing);
+    expect(threadText('No answer'), findsNothing);
   });
 }

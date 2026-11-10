@@ -401,9 +401,8 @@ Role roleOf(wire.AgentRole role) =>
 
 /// [item] as the thread draws it, or null for what it doesn't: a call's
 /// result, which ends the call it names, a line of the chat's state, which
-/// the thread doesn't draw yet, an Allow?'s line, until A30 draws it, and a
-/// kind the app doesn't know, a decision's line for an entry of such a kind
-/// too.
+/// the thread doesn't draw yet, and a kind the app doesn't know, a
+/// decision's line for an entry of such a kind too.
 ThreadItem? itemOf(wire.ChatItem item) {
   final wire.ChatItem(:id, :at, :text) = item;
   return switch (item.kind) {
@@ -570,13 +569,30 @@ ThreadItem? itemOf(wire.ChatItem item) {
       ),
       null => null,
     },
-    // An Allow? that went (S31) reads as a kind the app doesn't know, until
-    // A30 draws its line.
-    wire.ChatItemKind.toolResult ||
-    wire.ChatItemKind.approval ||
-    wire.ChatItemKind.unknown => null,
+    // An Allow? that went, from the server's records (S31): its card's
+    // words, and what became of it.
+    wire.ChatItemKind.approval => switch (item.approval) {
+      final request? => ApprovalLine(
+        id: id,
+        at: at,
+        approval: approvalOf(request),
+        end: approvalEndOf(item.approvalEnd),
+      ),
+      null => null,
+    },
+    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
   };
 }
+
+/// What [end] says became of an Allow?: an end the app doesn't know, or
+/// none, reads No answer.
+ApprovalEnd approvalEndOf(wire.ApprovalEnd? end) => switch (end) {
+  wire.ApprovalEnd.allowed => ApprovalEnd.allowed,
+  wire.ApprovalEnd.denied => ApprovalEnd.denied,
+  wire.ApprovalEnd.noAnswer ||
+  wire.ApprovalEnd.unknown ||
+  null => ApprovalEnd.noAnswer,
+};
 
 /// The line in which the agents' CLI said, in [output], that it didn't do
 /// what it was asked: `refused: …`, `not sent: …` or `failed: …`. Null when

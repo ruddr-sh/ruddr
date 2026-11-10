@@ -335,31 +335,33 @@ final class Artifact extends ThreadItem {
   final String title;
 }
 
-/// An Allow? the agent waits on, drawn as its card at the end of the thread,
-/// and, once it [went], as its information line (motion.md, *Cards*). The
-/// transcript doesn't hold it: the window draws it from the chat's
-/// approvals, live only.
+/// An Allow? the agent waits on, drawn as its card at the end of the thread.
+/// The transcript doesn't hold it: the window draws it from the chat's
+/// approvals, live only, and once it went, its [ApprovalLine] takes its
+/// place (motion.md, *Cards*).
 final class Asked extends ThreadItem {
-  Asked(this.approval, {this.wentAt, this.lineAt, this.unansweredSince})
+  Asked(this.approval)
     : super(id: 'ask:${approval.id}', at: approval.requestedAt);
 
   final Approval approval;
+}
 
-  /// When it went, answered or expired, or null while it waits.
-  final DateTime? wentAt;
+/// An Allow? that went, from the server's records (S31): the line that takes
+/// its card's place, saying what became of it. It stands at the time the
+/// server first listed the Allow? pending, under the call it asked about
+/// (SPEC §10), so that it stays where its card was whenever the chat opens.
+final class ApprovalLine extends ThreadItem {
+  const ApprovalLine({
+    required super.id,
+    required super.at,
+    required this.approval,
+    required this.end,
+  });
 
-  /// Once it went, the time its line takes among the transcript's items:
-  /// that of the latest line the chat had as it went, as far as the window
-  /// knew, so that the line stays where its card was, under what it asked
-  /// about.
-  final DateTime? lineAt;
+  /// The Allow? as its card showed it.
+  final Approval approval;
 
-  /// Whether it went.
-  bool get went => wentAt != null;
-
-  /// For Claude's own dialog, when the Allow? its hook asked before it was
-  /// asked, which went without an answer.
-  final DateTime? unansweredSince;
+  final ApprovalEnd end;
 }
 
 /// A stop of the agent, drawn as its card at the end of the thread while it
@@ -454,6 +456,7 @@ class ThreadChange {
     this.gone = const [],
     this.resync = false,
     this.reread = false,
+    this.lines = const [],
     this.ended,
     this.expiry,
     this.draft,
@@ -461,6 +464,12 @@ class ThreadChange {
 
   /// Each new item, and each item that changed, oldest first.
   final List<ThreadItem> items;
+
+  /// The lines of the chat's Allow?s that went, its newest 200, oldest
+  /// first, as the stream's start brings them (S31): each takes its place by
+  /// its time among what the thread holds, so that one that went while the
+  /// window couldn't hear comes back where its card was.
+  final List<ApprovalLine> lines;
 
   /// What the change's results answered their calls with, by the call's id:
   /// each of those calls takes its answer, the thread's and those that come
@@ -620,11 +629,12 @@ final class DecisionCardPiece extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
-/// An Allow? or a stop of the agent: a card, then a line of its own.
+/// An Allow? or a stop of the agent: a card, then a line of its own, which
+/// for an Allow? is its [ApprovalLine].
 final class Attention extends ThreadEntry {
   const Attention(this.item);
 
-  /// An [Asked] or a [Stopped].
+  /// An [Asked], an [ApprovalLine] or a [Stopped].
   final ThreadItem item;
 
   @override
@@ -781,7 +791,7 @@ List<ThreadEntry> entriesOf(
         entries.add(CompactionLine(item));
       case Pause():
         entries.add(PauseLine(item));
-      case Asked() || Stopped():
+      case Asked() || ApprovalLine() || Stopped():
         entries.add(Attention(item));
       case DecisionCard():
         entries.add(DecisionCardPiece(item));
@@ -854,6 +864,7 @@ int? turnStartIn(List<ThreadItem> items) {
           Compaction() ||
           Pause() ||
           Asked() ||
+          ApprovalLine() ||
           Stopped() ||
           Notice() ||
           TooLarge() ||
@@ -869,6 +880,6 @@ int? turnStartIn(List<ThreadItem> items) {
 /// message queued, kept or on its way, or a card that waits for you.
 bool _waitsAtFoot(ThreadItem item) => switch (item) {
   YourMessage(:final queued, :final sending) => queued || sending != null,
-  Asked(went: false) || Stopped(went: false) => true,
+  Asked() || Stopped(went: false) => true,
   _ => false,
 };

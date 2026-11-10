@@ -64,6 +64,16 @@ double shownOf(WidgetTester tester, String text) => tester
     )
     .height;
 
+/// How much of the piece that holds [text] shows as it opens or folds, of
+/// all of it.
+double openedOf(WidgetTester tester, String text) {
+  final fold = find
+      .ancestor(of: inThread(text), matching: find.bySubtype<SizeTransition>())
+      .first;
+  final whole = find.descendant(of: fold, matching: find.byType(Container));
+  return tester.getSize(fold).height / tester.getSize(whole.first).height;
+}
+
 /// What the information lines of the open chat say, top to bottom, each as
 /// its parts.
 List<String> linesShown(WidgetTester tester) {
@@ -156,8 +166,10 @@ void main() {
   });
 
   testWidgets('Given Retry fix open while its hook\'s Allow? waits, '
-      'when it is answered, '
-      'then its card starts folding into its line.', (tester) async {
+      'when you allow it, '
+      'then midway its card is folding away as its line opens.', (
+    tester,
+  ) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.asking),
       threads: {ChatState.retryFix.id: FailedState.thread},
@@ -175,13 +187,13 @@ void main() {
     await tester.pump(midMotion);
 
     expect(shownOf(tester, '14:30 · in Needs you'), inExclusiveRange(0, open));
-    expect(shownOf(tester, 'Allow? sent to you'), greaterThan(0));
+    expect(openedOf(tester, 'Allowed'), inExclusiveRange(0, 1));
   });
 
   testWidgets(
     'Given Retry fix open while its hook\'s Allow? waits, '
-    'when it is answered, '
-    'then within motion.md\'s limit its line says Allow? sent to you, with the push and 14:30.',
+    'when you allow it, '
+    'then within motion.md\'s limit its card is gone, and its line says Allowed, the push and 14:30.',
     (tester) async {
       final backend = FakeBackend(
         chats: FailedState.atRest(FailedState.asking),
@@ -201,7 +213,7 @@ void main() {
       expect(moved, lessThanOrEqualTo(motionLimit));
       expect(inThread('14:30 · in Needs you'), findsNothing);
       expect(linesShown(tester), [
-        'Allow? sent to you | git push origin fix/sync-retry | 14:30',
+        'Allowed | git push origin fix/sync-retry | 14:30',
       ]);
     },
   );
@@ -278,7 +290,7 @@ void main() {
   testWidgets(
     'Given Retry fix open as its hook\'s Allow? goes unanswered for 58 minutes and Claude shows its own dialog, '
     'when the thread shows, '
-    'then its lines say the Allow? went to you, and had no answer in 58 min.',
+    'then its lines say the push had no answer, and that Claude showed its own dialog at 15:28.',
     (tester) async {
       final backend = FakeBackend(
         chats: FailedState.atRest(FailedState.asking),
@@ -295,8 +307,8 @@ void main() {
       await tester.pump();
 
       expect(linesShown(tester), [
-        'Allow? sent to you | git push origin fix/sync-retry | 14:30',
-        "No answer in 58 min | Claude showed its own dialog · 15:28",
+        'No answer | git push origin fix/sync-retry | 14:30',
+        'Claude showed its own dialog | 15:28',
       ]);
     },
   );
@@ -368,7 +380,7 @@ void main() {
   testWidgets(
     'Given Retry fix open as its hook\'s Allow? goes unanswered for 58 minutes and Claude shows its own dialog, '
     'when you tap Allow, '
-    'then within motion.md\'s limit its card has folded away under its line.',
+    'then within motion.md\'s limit its card and the line above it are gone, and its own line says Allowed at 15:28.',
     (tester) async {
       final backend = FakeBackend(
         chats: FailedState.atRest(FailedState.asking),
@@ -390,8 +402,8 @@ void main() {
       expect(moved, lessThanOrEqualTo(motionLimit));
       expect(inThread("Blocked at Claude's own dialog"), findsNothing);
       expect(linesShown(tester), [
-        'Allow? sent to you | git push origin fix/sync-retry | 14:30',
-        "No answer in 58 min | Claude showed its own dialog · 15:28",
+        'No answer | git push origin fix/sync-retry | 14:30',
+        'Allowed | git push origin fix/sync-retry | 15:28',
       ]);
     },
   );
@@ -424,8 +436,8 @@ void main() {
       await tester.pump();
 
       expect(linesShown(tester), [
-        'Allow? sent to you | git push origin fix/sync-retry | 14:30',
-        "No answer in 58 min | Claude showed its own dialog · 15:28",
+        'No answer | git push origin fix/sync-retry | 14:30',
+        'Claude showed its own dialog | 15:28',
       ]);
       expect(inThread("Blocked at Claude's own dialog"), findsOneWidget);
     },
@@ -462,7 +474,7 @@ void main() {
   testWidgets(
     'Given Retry fix\'s Allow? waiting while no chat is open, '
     'when its hook gives up, Claude shows its own dialog and you open Retry fix, '
-    'then its lines say the Allow? went to you, and had no answer in 58 min.',
+    'then its lines say the push had no answer, and that Claude showed its own dialog at 15:28.',
     (tester) async {
       var now = FailedState.askedAt;
       final backend = FakeBackend(
@@ -480,38 +492,39 @@ void main() {
       await tester.pump();
 
       expect(linesShown(tester), [
-        'Allow? sent to you | git push origin fix/sync-retry | 14:30',
-        'No answer in 58 min | Claude showed its own dialog · 15:28',
+        'No answer | git push origin fix/sync-retry | 14:30',
+        'Claude showed its own dialog | 15:28',
       ]);
     },
   );
 
-  testWidgets('Given Retry fix\'s Allow? that you allowed at 14:30, '
-      'when Claude shows its own dialog at 15:28, '
-      'then its line says only that Claude showed its own dialog.', (
-    tester,
-  ) async {
-    final backend = FakeBackend(
-      chats: FailedState.atRest(FailedState.asking),
-      threads: {ChatState.retryFix.id: FailedState.thread},
-    );
-    var now = FailedState.askedAt;
-    await pumpApp(tester, backend: backend, clock: Clock(() => now));
-    await showChat(tester, ChatState.retryFix.id);
-    await tester.tap(threadButton('Allow'));
-    await deliver(tester);
+  testWidgets(
+    'Given Retry fix\'s Allow? that you allowed at 14:30, '
+    'when Claude shows its own dialog at 15:28, '
+    'then its lines say the push was allowed at 14:30, and that Claude showed its own dialog at 15:28.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.asking),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      );
+      var now = FailedState.askedAt;
+      await pumpApp(tester, backend: backend, clock: Clock(() => now));
+      await showChat(tester, ChatState.retryFix.id);
+      await tester.tap(threadButton('Allow'));
+      await deliver(tester);
 
-    now = FailedState.drawnAt;
-    backend.chats = FailedState.atRest(FailedState.blocked);
-    await deliver(tester);
-    await tester.pump(motionLimit);
-    await tester.pump();
+      now = FailedState.drawnAt;
+      backend.chats = FailedState.atRest(FailedState.blocked);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
 
-    expect(linesShown(tester), [
-      'Allow? sent to you | git push origin fix/sync-retry | 14:30',
-      'Claude showed its own dialog | 15:28',
-    ]);
-  });
+      expect(linesShown(tester), [
+        'Allowed | git push origin fix/sync-retry | 14:30',
+        'Claude showed its own dialog | 15:28',
+      ]);
+    },
+  );
 
   testWidgets(
     'Given Retry fix\'s Allow? allowed, and the agent\'s reply after it, '
@@ -550,7 +563,7 @@ void main() {
       await tester.pump();
 
       expect(
-        tester.getTopLeft(inThread('Allow? sent to you')).dy,
+        tester.getTopLeft(inThread('Allowed')).dy,
         lessThan(
           tester.getTopLeft(inThread('Pushed. The PR is open as a draft.')).dy,
         ),

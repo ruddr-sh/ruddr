@@ -72,10 +72,11 @@ String tailOf(String screen, {int count = 12}) {
   return lines.skip(lines.length > count ? lines.length - count : 0).join('\n');
 }
 
-/// An Allow? or a stop in the thread: its card while it lasts, which folds
-/// into its information line once it went (motion.md, *Cards*). Claude's own
-/// dialog keeps its line above its card, as the page's failed state draws
-/// it, and its card folds away under it.
+/// An Allow? or a stop in the thread: its card while it lasts. A stop's
+/// folds into its information line once it went; an Allow?'s folds away as
+/// its [ApprovalLine] opens in its place (motion.md, *Cards*). Claude's own
+/// dialog keeps its line above its card while it waits, as the page's failed
+/// state draws it, and both go as the dialog's own line comes.
 class AttentionPiece extends StatelessWidget {
   const AttentionPiece({
     super.key,
@@ -84,7 +85,7 @@ class AttentionPiece extends StatelessWidget {
     required this.now,
   });
 
-  /// An [Asked] or a [Stopped].
+  /// An [Asked], an [ApprovalLine] or a [Stopped].
   final ThreadItem item;
 
   final Chat chat;
@@ -93,43 +94,47 @@ class AttentionPiece extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (item) {
-      Asked(:final approval, :final went, :final unansweredSince)
-          when approval.kind == ApprovalKind.dialog =>
+      Asked(:final approval) when approval.kind == ApprovalKind.dialog =>
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _dialogLine(approval.requestedAt, unansweredSince),
-            Fold(
-              child: went
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: _ScreenCard(
-                        title: stopReason(AgentStop.ownDialog, chat.kind),
-                        screen: switch (approval.screen) {
-                          final screen? => dialogOf(screen),
-                          null => null,
-                        },
-                        chat: chat,
-                        approval: approval,
-                        at: approval.requestedAt,
-                        now: now,
-                      ),
-                    ),
+            // The hook's Allow? before it says on its own line that it had
+            // no answer.
+            InfoLineRow(
+              glyph: Glyphs.alert,
+              warn: true,
+              what: 'Claude showed its own dialog',
+              when: stampLabel(approval.requestedAt, now),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _ScreenCard(
+                title: stopReason(AgentStop.ownDialog, chat.kind),
+                screen: switch (approval.screen) {
+                  final screen? => dialogOf(screen),
+                  null => null,
+                },
+                chat: chat,
+                approval: approval,
+                at: approval.requestedAt,
+                now: now,
+              ),
             ),
           ],
         ),
-      Asked(:final approval, :final went) => _CardOrLine(
-        card: went ? null : _AskCard(chat: chat, approval: approval, now: now),
-        line: went
-            ? InfoLineRow(
-                glyph: Glyphs.alert,
-                warn: true,
-                what: 'Allow? sent to you',
-                detail: InfoDetail.code(approval.summary),
-                when: stampLabel(approval.requestedAt, now),
-              )
-            : null,
+      Asked(:final approval) => _AskCard(
+        chat: chat,
+        approval: approval,
+        now: now,
+      ),
+      // What became of it: an Allowed reads plain, with a check, for calm;
+      // Denied and No answer warn, as lines about what needed you.
+      ApprovalLine(:final approval, :final end) => InfoLineRow(
+        glyph: end == ApprovalEnd.allowed ? Glyphs.check : Glyphs.alert,
+        warn: end != ApprovalEnd.allowed,
+        what: end.label,
+        detail: InfoDetail.code(approval.summary),
+        when: stampLabel(approval.requestedAt, now),
       ),
       Stopped(:final stop, :final screen, :final went, :final at) =>
         _CardOrLine(
@@ -156,26 +161,6 @@ class AttentionPiece extends StatelessWidget {
         ),
       _ => const SizedBox.shrink(),
     };
-  }
-
-  /// The line Claude's own dialog keeps: how long the hook's Allow? before it
-  /// went without an answer, when one did, and when the dialog showed.
-  Widget _dialogLine(DateTime at, DateTime? unansweredSince) {
-    final when = stampLabel(at, now);
-    if (unansweredSince == null) {
-      return InfoLineRow(
-        glyph: Glyphs.alert,
-        warn: true,
-        what: 'Claude showed its own dialog',
-        when: when,
-      );
-    }
-    return InfoLineRow(
-      glyph: Glyphs.alert,
-      warn: true,
-      what: 'No answer in ${spanLabel(at.difference(unansweredSince))}',
-      detail: InfoDetail.plain('Claude showed its own dialog · $when'),
-    );
   }
 }
 

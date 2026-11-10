@@ -635,7 +635,7 @@ bool _waits(ThreadEntry entry) => entry is Bubble && entry.waits;
 /// don't call you back.
 bool _callsYou(ThreadItem item) => switch (item) {
   AgentMessage() || FromAgent() || DecisionCard() => true,
-  Asked(went: false) || Stopped(went: false) => true,
+  Asked() || Stopped(went: false) => true,
   _ => false,
 };
 

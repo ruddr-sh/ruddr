@@ -133,17 +133,72 @@ class FakeBackend implements Backend {
   /// The chats as the server lists them now.
   List<Chat> get chats => _chats;
 
-  /// Replaces the chats, as the server reports a change.
+  /// Replaces the chats, as the server reports a change. Each Allow? that
+  /// leaves its chat gets its line, as the server keeps it ([endApproval]),
+  /// unless it has one: Allowed or Denied as [answer] took it, else No
+  /// answer.
   set chats(List<Chat> chats) {
+    _endGone(chats);
     _chats = List.unmodifiable(chats);
     _changes.add(_chats);
   }
 
   /// Replaces the chats, as the server lists them all again once it is
-  /// reached again after a dropped connection.
+  /// reached again after a dropped connection; each Allow? that left its
+  /// chat meanwhile gets its line, as [chats] gives it one.
   void relist(List<Chat> chats) {
+    _endGone(chats);
     _chats = List.unmodifiable(chats);
     _changes.add(ChatListing(_chats, resync: true));
+  }
+
+  /// The answers [answer] took, by the Allow?'s id, which its line says once
+  /// it goes.
+  final _answers = <String, ApprovalEnd>{};
+
+  /// The Allow?s whose lines were written, by their chat and id.
+  final _lined = <(ChatId, String)>{};
+
+  /// Ends each Allow? of the chats now that [chats] no longer lists.
+  void _endGone(List<Chat> chats) {
+    final listed = {
+      for (final chat in chats)
+        for (final approval in chat.approvals) (chat.id, approval.id),
+    };
+    for (final chat in _chats) {
+      for (final approval in chat.approvals) {
+        if (listed.contains((chat.id, approval.id))) continue;
+        endApproval(
+          chat.id,
+          approval,
+          end: _answers.remove(approval.id) ?? ApprovalEnd.noAnswer,
+        );
+      }
+    }
+  }
+
+  /// Writes the line of [chat]'s Allow? [approval], which went with [end], as
+  /// the server keeps it (S31): at its card's time, where the pages put it,
+  /// and to whoever watches the chat's thread, as the stream brings it. Its
+  /// chat's row lets it go apart, as [chats] tells. An Allow? gets one line.
+  void endApproval(ChatId chat, Approval approval, {required ApprovalEnd end}) {
+    if (!_lined.add((chat, approval.id))) return;
+    final line = ApprovalLine(
+      id: 'approval:${approval.id}',
+      at: approval.requestedAt,
+      approval: Approval(
+        id: approval.id,
+        summary: approval.summary,
+        requestedAt: approval.requestedAt,
+        kind: approval.kind,
+        tool: approval.tool,
+      ),
+      end: end,
+    );
+    final thread = _threads.putIfAbsent(chat, () => []);
+    final later = thread.indexWhere((item) => item.at.isAfter(line.at));
+    thread.insert(later < 0 ? thread.length : later, line);
+    _writes.add((chat, ThreadChange(items: [line])));
   }
 
   @override
@@ -330,8 +385,9 @@ class FakeBackend implements Backend {
     );
   }
 
-  /// Takes your answer as the agent does: the Allow? leaves its chat, and an
-  /// agent stopped at Claude's own dialog works again.
+  /// Takes your answer as the agent does: the Allow? leaves its chat, with
+  /// its line saying Allowed or Denied, and an agent stopped at Claude's own
+  /// dialog works again.
   @override
   Future<void> answer(
     ChatId chat,
@@ -339,6 +395,7 @@ class FakeBackend implements Backend {
     required bool allow,
   }) async {
     answered.add((approval.id, allow));
+    _answers[approval.id] = allow ? ApprovalEnd.allowed : ApprovalEnd.denied;
     chats = [
       for (final each in _chats)
         if (each.id != chat)
