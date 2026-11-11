@@ -276,8 +276,15 @@ abstract class PageSurface {
   Future<LayerFound> layer(PageLayer layer);
 
   /// Takes the page to [address], as its own links do, then the element at
-  /// [path] with [text] to the window's middle. Whether it found it.
-  Future<bool> go(String? address, {String? path, String? text});
+  /// [path] with [text] to the window's middle, or, with the share
+  /// [covered] of the window under a sheet at its foot, to the middle of
+  /// the room above it. Whether it found it.
+  Future<bool> go(
+    String? address, {
+    String? path,
+    String? text,
+    double covered = 0,
+  });
 
   /// Brings the first change outlined to the window's middle.
   Future<void> firstChange();
@@ -756,11 +763,17 @@ class _WebSurface implements PageSurface {
   }
 
   @override
-  Future<bool> go(String? address, {String? path, String? text}) async {
-    final went = await _call('go(address, path, text)', {
+  Future<bool> go(
+    String? address, {
+    String? path,
+    String? text,
+    double covered = 0,
+  }) async {
+    final went = await _call('go(address, path, text, covered)', {
       'address': address,
       'path': path,
       'text': text,
+      'covered': covered,
     });
     return went is Map && went['found'] == true;
   }

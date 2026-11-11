@@ -292,7 +292,40 @@ void main() {
       });
     },
   );
+
+  group('Given a page far taller than its window, a rule halfway down it,', () {
+    late ChromiumPage page;
+
+    setUp(() async => page = await chromium.show(farRule));
+
+    tearDown(() => page.close());
+
+    test(
+      'when the app takes it to the rule, the lower half of its window under '
+      "the app's sheet, "
+      'then the rule stands in the middle of the room above the sheet.',
+      () async {
+        await page.evaluate("__ruddr.go('', '#far', '', 0.5)");
+
+        final rule = await page.rectOf('#far');
+        final window = (await page.evaluate('innerHeight') as num).toDouble();
+        expect(rule.center.dy, closeTo(window / 4, 1));
+      },
+    );
+  });
 }
+
+/// A page far taller than its window, with a rule halfway down it.
+const farRule = '''
+<!doctype html>
+<html><head><meta charset="utf-8"><title>A far rule</title>
+<style>
+body { margin: 0; font: 13px/1.45 sans-serif; }
+.room { height: 2400px; }
+#far { margin: 0; height: 20px; }
+</style></head>
+<body><div class="room"></div><p id="far">A settled decision shrinks to its question and Settled, staying a card.</p><div class="room"></div></body></html>
+''';
 
 /// Where [rect] is, to the tenth of a CSS pixel the script tells it in.
 Matcher rectsNear(Rect rect) => predicate<Rect>(

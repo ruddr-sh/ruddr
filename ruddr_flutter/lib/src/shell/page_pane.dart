@@ -4,13 +4,13 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show ValueListenable, clampDouble, listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
-import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
@@ -39,7 +39,6 @@ import 'page_web.dart';
 import 'pages_state.dart';
 import 'queue_link.dart';
 import 'side_panel.dart';
-import 'team.dart';
 import 'time.dart';
 import 'window_bar.dart';
 
@@ -53,27 +52,32 @@ const pageColumnWidth = 376.0;
 /// Note, and back to its chat's list once picked from it (design page 9,
 /// *The chat's pages*); and the page itself, its latest version, with the
 /// app's layer on it. Docked beside the chat, the page is laid out at the
-/// panel's own width (L46), and Threads opens its questions and threads as
-/// a list over it, where a note's thread or a question opens too, as what's
-/// picked for it to show does. Given the window, a margin stands beside the
-/// page, coming in from the panel's end as it grows (design page 9, L47):
-/// each open question and note whose element shows at the page's state a
-/// card level with it, in page order, pushed down rather than overlapping,
-/// and moving with the page as it scrolls; the list over the page names
-/// them all. A note's card is its thread, one whole at a time: the focused
-/// one, else the newest open one. A click focuses a card, which draws a
-/// light line to its element, as the element takes the ring; a question's
-/// card opens the question in the margin.
+/// panel's own width (L46), and Threads brings its questions and threads up
+/// in a sheet over the page's lower half, the page in sight above it, where
+/// a note's thread opens too, as what's picked for it to show does, its
+/// element ringed above the sheet with the light line to it; a question
+/// opens over the whole page (design page 9, *Its threads*; L55). Given the
+/// window, a margin stands beside the page, coming in from the panel's end
+/// as it grows (design page 9, L47): each open question and note whose
+/// element shows at the page's state a card level with it, in page order,
+/// pushed down rather than overlapping, and moving with the page as it
+/// scrolls; the list over the page names them all. A note's card is its
+/// thread, one whole at a time: the focused one, else the newest open one.
+/// A click focuses a card, which draws a light line to its element, as the
+/// element takes the ring; a question's card opens the question in the
+/// margin.
 ///
 /// With Note on, a click on the page pins a note to what it clicks; with it
 /// off, a click works the page, and Ctrl+click still notes, the element
 /// under the pointer outlined while Ctrl is held alone: with another key,
-/// it is a shortcut, and the outline goes. A note's composer floats over the
-/// page, over its element, docked, and is a focused card in the margin,
-/// level with it, given the window. A new version reloads where you were,
-/// at your state and as far down, once a note you're writing is sent or
-/// closed, and outlines what changed since the version you saw, until Seen;
-/// the first you see outlines nothing, and is seen as it shows.
+/// it is a shortcut, and the outline goes. A new note comes up in the
+/// sheet, docked, its element ringed, and taken above the sheet once the
+/// sheet would cover it, and is a focused card in the margin, level with
+/// it, given the window; sent, it leaves the page where it was.
+/// A new version reloads where you were, at your state and as far down,
+/// once a note you're writing is sent or closed, and outlines what changed
+/// since the version you saw, until Seen; the first you see outlines
+/// nothing, and is seen as it shows.
 class PagePane extends ConsumerStatefulWidget {
   const PagePane({
     super.key,
@@ -157,8 +161,8 @@ class _PagePaneState extends ConsumerState<PagePane> {
   int? _sawVersion;
   bool _sawReply = false;
 
-  /// The click the composer notes, kept as it folds away, and whether it
-  /// is open.
+  /// The click a new note is on, kept as its card folds away given the
+  /// window, and whether it is being written.
   PageNoteClick? _note;
   bool _composing = false;
 
@@ -180,9 +184,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
   /// Where the margin last laid its cards out, by their keys.
   final _cards = ValueNotifier<Map<String, Rect>>(const {});
 
-  /// Whether the page's questions and notes show as a list over it: once
-  /// Threads opens it, or, docked, a note or a question is picked to show,
-  /// or as it was handed over.
+  /// Whether the page's questions and notes show: docked, in the sheet, or
+  /// a question over the whole page; given the window, as a list over it.
+  /// Once Threads opens them, or, docked, a note or a question is picked to
+  /// show, or as it was handed over.
   late bool _listOpen =
       _handed?.listOpen ?? (!widget.expanded && widget.shows is! PageList);
 
@@ -227,8 +232,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
       _ctrl = false;
       unawaited(_quietly(_surface.ctrl(false), 'while letting Ctrl go'));
     }
-    // What's picked for it to show opens over the page, docked; given the
-    // window, the margin shows it, and the list gives way to it.
+    // What's picked for it to show opens in the sheet, or a question over
+    // the page, docked; given the window, the margin shows it, and the list
+    // gives way to it.
     if (widget.goes != oldWidget.goes) {
       _listOpen = !widget.expanded && widget.shows is! PageList;
     } else if (widget.expanded && !oldWidget.expanded) {
@@ -412,15 +418,15 @@ class _PagePaneState extends ConsumerState<PagePane> {
 
   /// Tells the page Ctrl is held alone, or not, while it shows: the page
   /// itself may not hear it, under the window's keys. Another key with it
-  /// makes it a shortcut's, which notes nothing. Escape closes the list over
-  /// the page, or else lets the focused card go, wherever the focus is,
-  /// while no note is being written.
+  /// makes it a shortcut's, which notes nothing. Escape puts the sheet or
+  /// the list over the page away, or else lets the focused card go,
+  /// wherever the focus is, while no note is being written.
   bool _key(KeyEvent event) {
     if (!mounted) return false;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (event is! KeyDownEvent || !widget.active || _composing) return false;
       if (_listOpen) {
-        setState(() => _listOpen = false);
+        _putListAway();
         return true;
       }
       return _unfocus();
@@ -459,7 +465,22 @@ class _PagePaneState extends ConsumerState<PagePane> {
     if (!_composing) _unfocus();
   }
 
-  void _toggleList() => setState(() => _listOpen = !_listOpen);
+  void _toggleList() {
+    if (_listOpen) {
+      _putListAway();
+    } else {
+      setState(() => _listOpen = true);
+    }
+  }
+
+  /// Puts the sheet, or the list over the page, away. Docked, what it
+  /// showed goes with it: nothing stays focused, and the ring goes.
+  void _putListAway() {
+    setState(() => _listOpen = false);
+    if (!widget.expanded && widget.shows is! PageList) {
+      ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+    }
+  }
 
   void _toggleNoting() {
     setState(() => _noting = !_noting);
@@ -523,7 +544,8 @@ class _PagePaneState extends ConsumerState<PagePane> {
   }
 
   /// Takes the page to what [shows] names: its state, then its element in
-  /// the window's middle.
+  /// the window's middle, or, docked, a note's in the middle of the room
+  /// above the sheet its thread comes up in.
   Future<void> _go(PageShows shows) async {
     // The page's own start, from another state.
     String? to(String address) =>
@@ -537,6 +559,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
           to(found.address),
           path: found.path,
           text: found.text,
+          covered: widget.expanded ? 0 : _sheetShare,
         );
       case PageQuestionShows(:final question):
         final decision = _decision(question);
@@ -590,6 +613,22 @@ class _PagePaneState extends ConsumerState<PagePane> {
         'while following a note',
       ),
     );
+    // Docked, an element the sheet would cover is taken above it first, as
+    // a picked thread's is, so you see what you note as you write (L55).
+    if (!widget.expanded &&
+        click.rect.bottom > click.viewport.height * (1 - _sheetShare)) {
+      unawaited(
+        _quietly(
+          _surface.go(
+            null,
+            path: click.path,
+            text: click.text,
+            covered: _sheetShare,
+          ),
+          'while taking a page to a note',
+        ),
+      );
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _composing) _focus.requestFocus();
     });
@@ -600,6 +639,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
     setState(() {
       _composing = false;
       _refusal = null;
+      // Docked, the sheet keeps the note as it goes; given the window, its
+      // card folds away first.
+      if (!widget.expanded) _note = null;
     });
     unawaited(_quietly(_surface.anchor(null), 'while following a note'));
     if (ref.read(pageViewProvider(widget.page)).value case final latest?) {
@@ -628,7 +670,6 @@ class _PagePaneState extends ConsumerState<PagePane> {
       _refusal = null;
     });
     final backend = ref.read(backendProvider);
-    final panel = ref.read(sidePanelProvider.notifier);
     try {
       // A note on a question's element goes to that question (pages.md,
       // *S52's rule review*), with the element you clicked in it, as a
@@ -645,8 +686,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
           pageVersion: shown,
         );
         if (!mounted) return;
-        _closeComposer();
-        panel.showOnPage(PageQuestionShows(question.id));
+        _sent(PageQuestionShows(question.id));
       } else {
         final entry = await backend.noteOnPage(
           widget.page,
@@ -657,8 +697,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
           words: words,
         );
         if (!mounted) return;
-        _closeComposer();
-        if (entry.note case final note?) panel.showOnPage(PageNoteShows(note));
+        _sent(switch (entry.note) {
+          final note? => PageNoteShows(note),
+          null => null,
+        });
       }
     } on Refused catch (refused) {
       if (mounted) setState(() => _refusal = refused.reason);
@@ -667,6 +709,20 @@ class _PagePaneState extends ConsumerState<PagePane> {
       _report(error, stack, 'while sending a note on a page');
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  /// Closes the composer on the note just sent, which went to [to], and
+  /// leaves the page where it was (decisions.md, *A note is its thread*;
+  /// L55): docked, the sheet goes with it, and nothing stays focused;
+  /// given the window, what it went to is focused in the margin, where its
+  /// card stays.
+  void _sent(PageShows? to) {
+    _closeComposer();
+    if (!widget.expanded) {
+      _putListAway();
+    } else if (to != null) {
+      ref.read(sidePanelProvider.notifier).focusOnPage(to);
     }
   }
 
@@ -717,10 +773,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
             LayerQuestion(id: '${question.id.value}', on: question.pageOn),
       ],
       changes: changes?.outline ?? const [],
-      // Given the window, the element a new note is on takes the ring as
-      // its card is focused in the margin.
+      // The element a new note is on takes the ring, as its card is focused
+      // in the margin, or, docked, as it comes up in the sheet.
       ring: switch (widget.shows) {
-        _ when expanded && _composing && click != null => (
+        _ when _composing && click != null => (
           path: click.path,
           text: click.text,
         ),
@@ -809,36 +865,51 @@ class _PagePaneState extends ConsumerState<PagePane> {
                       );
                 final pageView = ColoredBox(
                   color: palette.well,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Listener(
-                        onPointerDown: _pageDown,
-                        child: _surface.build(context),
-                      ),
-                      if (!expanded && click != null && element != null)
-                        CustomSingleChildLayout(
-                          delegate: _NextToElement(element),
-                          child: _Grow(
-                            open: _composing,
-                            onGone: _composerGone,
-                            child: _Composer(
-                              page: page,
-                              click: click,
-                              name: click.name ?? reading.nameOf(click.address),
-                              onQuestion: _questionOf(click),
-                              controller: _words,
-                              focus: _focus,
-                              sending: _sending,
-                              refusal: _refusal,
-                              onSend: () => unawaited(_send()),
-                              onClose: _closeComposer,
-                            ),
-                          ),
-                        ),
-                    ],
+                  child: Listener(
+                    onPointerDown: _pageDown,
+                    child: _surface.build(context),
                   ),
                 );
+                // Docked, what the sheet holds: a new note, as it's
+                // written, else the list or a note's thread from Threads.
+                final Widget? sheet = expanded
+                    ? null
+                    : switch (widget.shows) {
+                        _ when _composing && click != null => _NewNoteCard(
+                          key: const ValueKey('note'),
+                          click: click,
+                          name: click.name ?? reading.nameOf(click.address),
+                          onQuestion: _questionOf(click),
+                          controller: _words,
+                          focus: _focus,
+                          sending: _sending,
+                          refusal: _refusal,
+                          onSend: () => unawaited(_send()),
+                          onClose: _closeComposer,
+                          boxed: false,
+                        ),
+                        _ when !_listOpen => null,
+                        PageList() => _PageList(
+                          key: const ValueKey(PageList()),
+                          page: widget.page,
+                          inSheet: true,
+                        ),
+                        PageNoteShows(:final note) => _SheetThread(
+                          key: ValueKey(widget.shows),
+                          page: widget.page,
+                          note: note,
+                          active: widget.active,
+                          onShowVersion: showVersion,
+                        ),
+                        PageQuestionShows() => null,
+                      };
+                // Docked, the thread the sheet holds draws its line.
+                final sheetThread = switch (widget.shows) {
+                  PageNoteShows(:final note)
+                      when !expanded && _listOpen && !_composing =>
+                    '$_noteKey$note',
+                  _ => null,
+                };
                 return Stack(
                   fit: StackFit.expand,
                   children: [
@@ -854,6 +925,23 @@ class _PagePaneState extends ConsumerState<PagePane> {
                           maxWidth: pageWidth,
                           child: pageView,
                         ),
+                      ),
+                    ),
+                    // Docked, the sheet over the page's lower half (design
+                    // page 9, *Its threads* and *A thread*; L55).
+                    Positioned.fill(
+                      child: _PageSheet(
+                        line: (sheetAt, moving) => PageThreadLine(
+                          card: sheetThread,
+                          cards: _cards,
+                          places: _places,
+                          element: null,
+                          pageWidth: pageWidth,
+                          marginLeft: marginLeft,
+                          sheet: sheetAt,
+                          moving: moving,
+                        ),
+                        child: sheet,
                       ),
                     ),
                     if (expanded)
@@ -878,7 +966,6 @@ class _PagePaneState extends ConsumerState<PagePane> {
                                   top: element.top,
                                   child: _Grow(
                                     open: _composing,
-                                    inPlace: true,
                                     onGone: _composerGone,
                                     child: _NewNoteCard(
                                       click: click,
@@ -910,10 +997,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
                           ),
                         ),
                       ),
-                    // The list over the page, from Threads at the bar's end
-                    // (design page 9, *Its threads*): docked, a note's
-                    // thread or a question opens in it too; given the
-                    // window, what's picked shows in the margin.
+                    // Given the window, the list over the page, from Threads
+                    // at the bar's end, what's picked from it showing in
+                    // the margin; docked, a question over the whole page.
                     Positioned(
                       left: 0,
                       top: 0,
@@ -935,19 +1021,22 @@ class _PagePaneState extends ConsumerState<PagePane> {
                             child: child,
                           ),
                         ),
-                        child: _listOpen
-                            ? _ListOver(
-                                key: const ValueKey('list'),
-                                child: expanded
-                                    ? _PageList(page: widget.page)
-                                    : _PageColumn(
-                                        page: widget.page,
-                                        shows: widget.shows,
-                                        active: widget.active,
-                                        onShowVersion: showVersion,
-                                      ),
-                              )
-                            : const SizedBox.shrink(),
+                        child: switch (widget.shows) {
+                          _ when !_listOpen => const SizedBox.shrink(),
+                          _ when expanded => _ListOver(
+                            key: const ValueKey('list'),
+                            child: _PageList(page: widget.page),
+                          ),
+                          PageQuestionShows(:final question) => _ListOver(
+                            key: ValueKey(widget.shows),
+                            child: _PageQuestion(
+                              page: widget.page,
+                              id: question,
+                              active: widget.active,
+                            ),
+                          ),
+                          _ => const SizedBox.shrink(),
+                        },
                       ),
                     ),
                   ],
@@ -987,8 +1076,9 @@ const _composerKey = 'composer';
 /// its file, and the version it shows, cut at its end in a narrow panel;
 /// once a version came since the one you saw, how many changes it outlines
 /// and Seen; then Threads, which counts the page's open questions and
-/// threads and opens them as a list over it, and closes it, its icon alone
-/// docked (`#d-docked`), and Note, which turns note mode on and off.
+/// threads and brings them up, in the sheet docked and as a list over the
+/// page given the window, and puts them away, its icon alone docked
+/// (`#d-docked`), and Note, which turns note mode on and off.
 class _PageBar extends StatelessWidget {
   const _PageBar({
     required this.page,
@@ -1018,7 +1108,7 @@ class _PageBar extends StatelessWidget {
   /// How many of the page's questions and threads are open.
   final int threads;
 
-  /// Whether the list shows over the page.
+  /// Whether the sheet, or the list over the page, shows.
   final bool listOpen;
 
   final VoidCallback? onSeen;
@@ -1318,62 +1408,15 @@ class _BarLayout extends MultiChildLayoutDelegate {
   bool shouldRelayout(_BarLayout oldDelegate) => oldDelegate.gap != gap;
 }
 
-/// Lays the composer over the element it notes, [element] in the page's
-/// room, a little in from its left and about as wide, or under it when the
-/// room over it is too little; always inside the page.
-class _NextToElement extends SingleChildLayoutDelegate {
-  const _NextToElement(this.element);
-
-  final Rect element;
-
-  static const _gap = 8.0;
-  static const _side = 12.0;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    final room = math.max(0.0, constraints.maxWidth - 2 * _side);
-    final width = math.min(room, (element.width - 4).clamp(320.0, 440.0));
-    return BoxConstraints(
-      minWidth: width,
-      maxWidth: width,
-      maxHeight: math.max(0, constraints.maxHeight - 2 * _side),
-    );
-  }
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final left = (element.left + 20)
-        .clamp(_side, math.max(_side, size.width - childSize.width - _side))
-        .toDouble();
-    final above = element.top - _gap - childSize.height;
-    final top = above >= _side
-        ? above
-        : math.min(element.bottom + _gap, size.height - childSize.height);
-    return Offset(left, math.max(0.0, top));
-  }
-
-  @override
-  bool shouldRelayout(_NextToElement oldDelegate) =>
-      oldDelegate.element != element;
-}
-
-/// [child], grown from its foot's left as it comes, and folded back there
-/// once not [open], then [onGone] (motion.md, *Sheets, menus and
-/// popovers*); or, [inPlace], opening down in its place as it comes, what's
-/// below gliding down, and folding away there (motion.md, *The rule*), as a
-/// new note's card in the margin does.
+/// [child], opening down in its place as it comes, what's below gliding
+/// down, and folding away there once not [open], then [onGone] (motion.md,
+/// *The rule*), as a new note's card in the margin does.
 class _Grow extends StatefulWidget {
-  const _Grow({
-    required this.open,
-    required this.onGone,
-    required this.child,
-    this.inPlace = false,
-  });
+  const _Grow({required this.open, required this.onGone, required this.child});
 
   final bool open;
   final VoidCallback onGone;
   final Widget child;
-  final bool inPlace;
 
   @override
   State<_Grow> createState() => _GrowState();
@@ -1418,154 +1461,13 @@ class _GrowState extends State<_Grow> with SingleTickerProviderStateMixin {
     ignoring: !widget.open,
     child: FadeTransition(
       opacity: _growing,
-      child: widget.inPlace
-          ? FoldTransition(
-              sizeFactor: _growing,
-              alignment: Alignment.topLeft,
-              child: widget.child,
-            )
-          : ScaleTransition(
-              scale: _growing,
-              alignment: Alignment.bottomLeft,
-              child: widget.child,
-            ),
+      child: FoldTransition(
+        sizeFactor: _growing,
+        alignment: Alignment.topLeft,
+        child: widget.child,
+      ),
     ),
   );
-}
-
-/// A note's composer, over its element (the decisions page's `.pg-pop`):
-/// what it notes and at which state, the field, and who it goes to, with
-/// Send; why the last didn't go, when it didn't. Enter sends on the
-/// desktop, as the decision's field does, and Escape closes it.
-class _Composer extends ConsumerWidget {
-  const _Composer({
-    required this.page,
-    required this.click,
-    required this.name,
-    required this.onQuestion,
-    required this.controller,
-    required this.focus,
-    required this.sending,
-    required this.refusal,
-    required this.onSend,
-    required this.onClose,
-  });
-
-  final AgentPage? page;
-  final PageNoteClick click;
-
-  /// The name of the state it notes at.
-  final String name;
-
-  /// The question its note goes to, its element holding the one clicked.
-  final Decision? onQuestion;
-
-  final TextEditingController controller;
-  final FocusNode focus;
-  final bool sending;
-  final String? refusal;
-  final VoidCallback onSend;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final chat = chats.where((each) => each.id == page?.chat).firstOrNull;
-    final meta = TextStyle(
-      fontSize: FontSizes.xs,
-      height: 1.35,
-      color: palette.ink3,
-    );
-    final question = onQuestion;
-    final title = elementTitleOf(click.text, click.path);
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(Radii.float),
-          border: PixelBorder.allOf(context, color: palette.line),
-          boxShadow: palette.shadow2,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            Row(
-              spacing: 6,
-              children: [
-                Glyph(Glyphs.pin, size: 12, color: palette.ink3),
-                // What it notes is cut short first, its state kept after it,
-                // as the note's thread heads it.
-                Flexible(
-                  child: Text(
-                    question == null
-                        ? 'Note on $title'
-                        : 'Note on ${question.codeLabel}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: meta,
-                  ),
-                ),
-                Text('· $name', maxLines: 1, style: meta),
-              ],
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: palette.page,
-                borderRadius: BorderRadius.circular(8),
-                border: PixelBorder.allOf(context, color: palette.line2),
-              ),
-              child: DecisionWords(
-                controller: controller,
-                focus: focus,
-                hint: 'Write a note',
-                fontSize: FontSizes.s,
-                onEnter: sending ? null : onSend,
-              ),
-            ),
-            Row(
-              spacing: 6,
-              children: [
-                Expanded(
-                  child: Text(
-                    switch (refusal) {
-                      final reason? => 'Not sent: $reason',
-                      null when question != null =>
-                        'To ${question.codeLabel}, as a note on it',
-                      null => toWhomOf(chat, chats),
-                    },
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: meta,
-                  ),
-                ),
-                Button(
-                  label: 'Send',
-                  look: ButtonLook.primary,
-                  small: true,
-                  onPressed: sending ? null : onSend,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Who a page's note goes to, as its composer says it: its chat's
-/// coordinator, as `To Design pages' coordinator`, or a member by its name.
-String toWhomOf(Chat? chat, List<Chat> chats) {
-  if (chat == null) return "To the page's agent";
-  if (chat.memberName case final member?) return 'To $member';
-  final name = listedChatOf(chat, chats).name;
-  return "To ${name.endsWith('s') ? "$name'" : "$name's"} coordinator";
 }
 
 /// What the element at [path] is called, as a note on it says it: as
@@ -1573,54 +1475,9 @@ String toWhomOf(Chat? chat, List<Chat> chats) {
 String elementTitleOf(String text, String path) =>
     elementNameOf(text, tagOfPath(path));
 
-/// The page's column (the decisions page's `.pg-side`), as the list over
-/// it holds it docked: its open questions and threads, a note's thread, or
-/// a question, each cross-fading in.
-class _PageColumn extends StatelessWidget {
-  const _PageColumn({
-    required this.page,
-    required this.shows,
-    required this.active,
-    required this.onShowVersion,
-  });
-
-  final PageId page;
-  final PageShows shows;
-  final bool active;
-  final VoidCallback onShowVersion;
-
-  @override
-  Widget build(BuildContext context) {
-    final motion = Motion.of(context);
-    return AnimatedSwitcher(
-      duration: motion.medium,
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.reverseCurve,
-      layoutBuilder: (current, previous) =>
-          Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      child: switch (shows) {
-        PageList() => _PageList(key: ValueKey(shows), page: page),
-        PageNoteShows(:final note) => _NoteThread(
-          key: ValueKey(shows),
-          page: page,
-          note: note,
-          active: active,
-          onShowVersion: onShowVersion,
-        ),
-        PageQuestionShows(:final question) => _PageQuestion(
-          key: ValueKey(shows),
-          page: page,
-          id: question,
-          active: active,
-        ),
-      },
-    );
-  }
-}
-
-/// What lies over the page from the bar's Threads (design page 9's
-/// `.dlist`): the page's whole room, raised over it, holding the list or,
-/// docked, what's picked from it.
+/// What lies over the page (design page 9's `.dlist`): the page's whole
+/// room, raised over it, holding the list from the bar's Threads given the
+/// window, or, docked, a question picked from the sheet.
 class _ListOver extends StatelessWidget {
   const _ListOver({super.key, required this.child});
 
@@ -1640,47 +1497,20 @@ class _ListOver extends StatelessWidget {
   }
 }
 
-/// The column's head (the decisions page's `.pg-sh`).
-class _ColumnHead extends StatelessWidget {
-  const _ColumnHead({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
-        ),
-      ),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        child: Row(spacing: 8, children: children),
-      ),
-    );
-  }
-}
-
-/// What's on the page, as the list over it (design page 9, *Its threads*):
-/// its open questions first, each with its code and its question, where it
-/// stands, and what it's on at which state; then its threads in page order,
-/// each with its first line, its replies, a dot before them while one is a
-/// reply you haven't read, and what it's on at which state, those whose
-/// element is gone last; then Resolved, folded to how many,
-/// which a click opens. Picking one shows it, and takes the page to it.
-/// With no threads, it says how to pin one.
+/// What's on the page, as the list over it, or [inSheet], docked, in the
+/// sheet, as tall as it is up to the sheet's room (design page 9, *Its
+/// threads*): its open questions first, each with its code and its
+/// question, where it stands, and what it's on at which state; then its
+/// threads in page order, each with its first line, its replies, a dot
+/// before them while one is a reply you haven't read, and what it's on at
+/// which state, those whose element is gone last; then Resolved, folded to
+/// how many, which a click opens. Picking one shows it, and takes the page
+/// to it. With no threads, it says how to pin one.
 class _PageList extends HookConsumerWidget {
-  const _PageList({super.key, required this.page});
+  const _PageList({super.key, required this.page, this.inSheet = false});
 
   final PageId page;
+  final bool inSheet;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1720,7 +1550,10 @@ class _PageList extends HookConsumerWidget {
       onTap: () => panel.showOnPage(PageNoteShows(note.id)),
     );
     return ListView(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      shrinkWrap: inSheet,
+      padding: inSheet
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(10, 8, 10, 8),
       children: [
         if (questions.isNotEmpty) ...[
           _Section(label: 'Questions', count: '${questions.length}'),
@@ -2070,14 +1903,305 @@ class _ResolvedRow extends StatelessWidget {
   }
 }
 
-/// A note's thread (the decisions page's *Its thread*): Back to the list,
-/// what it notes and at which state, where it stands; then your note and
-/// what you wrote since, its agent's replies, a dot before each you hadn't
-/// read as it showed, and each version that answered it, with what changed
-/// and, for the latest, Show; and a field, whose words open it again once
-/// resolved. Showing, its replies are read.
-class _NoteThread extends HookConsumerWidget {
-  const _NoteThread({
+/// The first question [entry]'s version opened on [page], when the window
+/// has it.
+DecisionId? _firstOpened(WidgetRef ref, AgentPage? page, PageEntry entry) {
+  if (page == null || entry.opened.isEmpty) return null;
+  final code = entry.opened.first.toLowerCase();
+  return ref
+      .read(decisionsProvider)
+      .value
+      ?.where(
+        (each) =>
+            each.project == page.project &&
+            each.topic == page.topic &&
+            each.code.toLowerCase() == code,
+      )
+      .firstOrNull
+      ?.id;
+}
+
+/// How much of the page's room the sheet takes at most, docked, from its
+/// foot (design page 9, *Its threads*): its lower half, above which a
+/// note's element is brought.
+const _sheetShare = .5;
+
+/// The sheet's insets (page 9's `.psheet`), its top's alone, the room its
+/// grab takes with what stands above and under it (`.grab`), and the gap
+/// between what it holds.
+const _sheetTop = 6.0;
+const _sheetInsets = EdgeInsets.fromLTRB(12, _sheetTop, 12, 16);
+const _grabRoom = 12.0;
+const _sheetGap = 4.0;
+
+/// A thread's head in the sheet (`.ps-nav`): its buttons' height, and the
+/// room under them.
+const _navHeight = 28.0;
+const _navUnder = 4.0;
+
+/// How far in a thread or a note stands on the sheet itself, with no box
+/// of its own (`.psheet .card`): its top's alone, and its sides'.
+const _onSheetTop = 2.0;
+const _onSheetSide = 2.0;
+
+/// How far down the sheet its thread's first line stands, at its middle
+/// (a card's `.on`), which the light line rises from.
+const _sheetFirstLine =
+    _sheetTop +
+    _grabRoom +
+    _sheetGap +
+    _navHeight +
+    _navUnder +
+    _sheetGap +
+    _onSheetTop +
+    FontSizes.xs * 1.35 / 2;
+
+/// The sheet a page's threads come up in, docked, over the page's lower
+/// half, the page in sight above it, as on the phone (design page 9, *Its
+/// threads* and *A thread*; L55): on the surface, raised, its top corners
+/// round, with its grab, holding [child], the list, a thread or a new
+/// note, as tall as it is up to [_sheetShare] of the room, one
+/// cross-fading into the next as the sheet glides to its height. It rises
+/// from the room's foot as it comes, and goes back down once [child] is
+/// null, holding what it held (motion.md, *Phone*). While it holds
+/// something, [line] draws the light line from it, told where the sheet
+/// stands in the room and what tells it moved.
+class _PageSheet extends StatefulWidget {
+  const _PageSheet({required this.child, required this.line});
+
+  final Widget? child;
+  final Widget Function(Rect? Function() sheet, Listenable moving) line;
+
+  @override
+  State<_PageSheet> createState() => _PageSheetState();
+}
+
+class _PageSheetState extends State<_PageSheet>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _rise = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      // Down, it lets what it held go.
+      if (status.isDismissed && mounted) setState(() {});
+    });
+  late final CurvedAnimation _rising = Motion.curved(_rise);
+  late final Animation<Offset> _slide = _rising.drive(
+    Tween(begin: const Offset(0, 1), end: Offset.zero),
+  );
+
+  /// What it holds, kept as it goes back down.
+  late Widget? _held = widget.child;
+
+  /// The sheet itself, and a tick each time it is laid out, as its height
+  /// glides.
+  final _panel = GlobalKey();
+  final _laidOut = ValueNotifier(0);
+  late final Listenable _moving = Listenable.merge([_rise, _laidOut]);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rise.duration = Motion.of(context).medium;
+    if (widget.child != null && _rise.isDismissed) unawaited(_rise.forward());
+  }
+
+  @override
+  void didUpdateWidget(_PageSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.child case final child?) {
+      _held = child;
+      if (!_rise.isForwardOrCompleted) unawaited(_rise.forward());
+    } else if (_rise.isForwardOrCompleted) {
+      unawaited(_rise.reverse());
+    }
+  }
+
+  @override
+  void dispose() {
+    _laidOut.dispose();
+    _rising.dispose();
+    _rise.dispose();
+    super.dispose();
+  }
+
+  /// Where the sheet stands in its room now, as it moves; null while it
+  /// isn't laid out.
+  Rect? _sheetAt() {
+    final panel = _panel.currentContext?.findRenderObject();
+    final room = context.findRenderObject();
+    if (panel is! RenderBox || room is! RenderBox || !panel.hasSize) {
+      return null;
+    }
+    return MatrixUtils.transformRect(
+      panel.getTransformTo(room),
+      Offset.zero & panel.size,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final held = widget.child ?? (_rise.isDismissed ? null : _held);
+    if (held == null) return const SizedBox.shrink();
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final content = AnimatedSwitcher(
+      duration: motion.medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topLeft,
+        children: [
+          for (final each in previous)
+            Positioned(left: 0, top: 0, right: 0, child: each),
+          ?current,
+        ],
+      ),
+      child: held,
+    );
+    return LayoutBuilder(
+      builder: (context, room) => Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            // Below the room's foot, it doesn't show.
+            child: ClipRect(
+              clipper: const _AboveFoot(),
+              child: SlideTransition(
+                position: _slide,
+                child: _LaidOut(
+                  onLaidOut: () => _laidOut.value++,
+                  child: ConstrainedBox(
+                    key: _panel,
+                    constraints: BoxConstraints(
+                      maxHeight: room.maxHeight * _sheetShare,
+                    ),
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      label: "The page's sheet",
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(16),
+                          ),
+                          boxShadow: palette.shadow2,
+                        ),
+                        // Over the page, it takes every tap on it.
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          child: Padding(
+                            padding: _sheetInsets,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const _Grab(),
+                                const SizedBox(height: _sheetGap),
+                                Flexible(
+                                  // Reduced motion takes its height at once:
+                                  // an AnimatedSize given no time lays itself
+                                  // out again as it lays out.
+                                  child: motion.medium == Duration.zero
+                                      ? content
+                                      : AnimatedSize(
+                                          duration: motion.medium,
+                                          curve: Motion.curve,
+                                          alignment: Alignment.topCenter,
+                                          child: content,
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(child: widget.line(_sheetAt, _moving)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Clips what stands below its foot, and nothing above or beside it, where
+/// a raised sheet's shadow falls.
+class _AboveFoot extends CustomClipper<Rect> {
+  const _AboveFoot();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-size.width, -size.height, 2 * size.width, size.height);
+
+  @override
+  bool shouldReclip(_AboveFoot oldClipper) => false;
+}
+
+/// The sheet's grab (page 9's `.grab`), in its room.
+class _Grab extends StatelessWidget {
+  const _Grab();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: _grabRoom,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Palette.of(context).line2,
+            borderRadius: BorderRadius.circular(2),
+          ),
+          child: const SizedBox(width: 36, height: 4),
+        ),
+      ),
+    ),
+  );
+}
+
+/// [child], telling [onLaidOut] each time it is laid out.
+class _LaidOut extends SingleChildRenderObjectWidget {
+  const _LaidOut({required this.onLaidOut, super.child});
+
+  final VoidCallback onLaidOut;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderLaidOut(onLaidOut);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLaidOut renderObject) {
+    renderObject.onLaidOut = onLaidOut;
+  }
+}
+
+class _RenderLaidOut extends RenderProxyBox {
+  _RenderLaidOut(this.onLaidOut);
+
+  VoidCallback onLaidOut;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onLaidOut();
+  }
+}
+
+/// A note's thread in the sheet, docked (design page 9, *A thread*): its
+/// head, then the thread on the sheet itself, as its card in the margin
+/// holds it but with no box of its own, and its field, the one box
+/// (decisions.md, *A note is its thread*). Showing, its replies are read.
+class _SheetThread extends HookConsumerWidget {
+  const _SheetThread({
     super.key,
     required this.page,
     required this.note,
@@ -2095,171 +2219,229 @@ class _NoteThread extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
-    final row = ref.watch(agentPageProvider(page));
     final view = ref.watch(pageViewProvider(page)).value;
     final reading = ref.watch(pageReadingProvider(page));
-    final found = view?.notes.where((each) => each.id == note).firstOrNull;
-    final entries = found?.thread ?? const <PageEntry>[];
+    final notes = view?.notes ?? const <PageNote>[];
+    final found = notes.where((each) => each.id == note).firstOrNull;
     final unread = _useReplies(ref, page, found, shows: true, active: active);
-    final now = useTime(ref.watch(clockProvider), (now) {
-      DateTime? soonest;
-      for (final entry in entries) {
-        final next = stampLabelChanges(entry.at, now);
-        if (next != null && (soonest == null || next.isBefore(soonest))) {
-          soonest = next;
-        }
-      }
-      return soonest;
-    });
-    final chat = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == row?.chat).firstOrNull,
-      ),
-    );
-    final back = BackButtonGhost(
-      label: "The page's questions and notes",
-      onPressed: () => panel.showOnPage(const PageList()),
-    );
-    if (found == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _ColumnHead(children: [back]),
-        ],
-      );
-    }
-    final title = elementTitleOf(found.text, found.path);
-    final gone = reading.gone(found.id);
-    final pill = switch (found.resolvedIn) {
-      _ when gone => const DecisionPill(
-        words: 'Gone',
-        look: DecisionStands.goes,
-      ),
-      null => null,
-      0 => const DecisionPill(words: 'Resolved', look: DecisionStands.done),
-      final version => DecisionPill(
-        words: 'Resolved in v$version',
-        look: DecisionStands.done,
-      ),
-    };
-    final latest = row?.latestVersion;
+    // The open threads in page order, as the list has them, which ‹ and ›
+    // step through.
+    final open = [
+      for (final each in notesInPageOrder(notes, reading))
+        if (each.open) each.id,
+    ];
+    final at = open.indexOf(note);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ColumnHead(
-          children: [
-            back,
-            // What it notes is cut short first, its state kept after it.
-            Expanded(
-              child: Row(
-                spacing: 8,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Note on $title',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: palette.ink,
-                      ),
-                    ),
-                  ),
-                  Text(reading.nameOf(found.address)),
-                ],
+        _SheetNav(
+          onBack: () => panel.showOnPage(const PageList()),
+          at: at < 0 ? null : (at, open.length),
+          resolved: switch (found?.resolvedIn) {
+            null => null,
+            0 => 'Resolved',
+            final version => 'Resolved in v$version',
+          },
+          onStep: (by) =>
+              panel.showOnPage(PageNoteShows(open[(at + by) % open.length])),
+        ),
+        const SizedBox(height: _sheetGap),
+        if (found != null) ...[
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                _onSheetSide,
+                _onSheetTop,
+                _onSheetSide,
+                0,
+              ),
+              child: Semantics(
+                container: true,
+                label: 'Your note on ${elementTitleOf(found.text, found.path)}',
+                child: _CardThread(
+                  page: page,
+                  note: found,
+                  unread: unread,
+                  onShowVersion: onShowVersion,
+                ),
               ),
             ),
-            ?pill,
-          ],
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-            children: [
-              for (final (index, entry) in entries.indexed)
-                Padding(
-                  key: ValueKey('${entry.kind.name}:$index'),
-                  padding: EdgeInsets.only(top: index == 0 ? 0 : 12),
-                  child: switch (entry.kind) {
-                    PageEntryKind.note => ThreadTalk(
-                      who: const YouDisc(),
-                      name: 'you',
-                      at: stampLabel(entry.at, now),
-                      chip: PinChip(label: _short(title), pinned: true),
-                      words: entry.words,
-                      yours: true,
-                    ),
-                    PageEntryKind.write => ThreadTalk(
-                      who: const YouDisc(),
-                      name: 'you',
-                      at: stampLabel(entry.at, now),
-                      words: entry.words,
-                      yours: true,
-                    ),
-                    PageEntryKind.reply => ThreadTalk(
-                      who: AgentDisc(chat: chat),
-                      name: switch (chat) {
-                        final chat? => chat.memberName ?? chat.name,
-                        null => '',
-                      },
-                      at: stampLabel(entry.at, now),
-                      words: entry.words,
-                      unread: unread.contains(entry.id),
-                    ),
-                    PageEntryKind.resolve => const Padding(
-                      padding: EdgeInsets.only(left: 2),
-                      child: InfoLineRow(glyph: Glyphs.check, what: 'Resolved'),
-                    ),
-                    // Your reads join no thread.
-                    PageEntryKind.read => const SizedBox.shrink(),
-                    PageEntryKind.version => _VersionEntry(
-                      page: page,
-                      entry: entry,
-                      latest: entry.version == latest,
-                      onShow: () {
-                        final opened = _firstOpened(ref, row, entry);
-                        if (opened != null) {
-                          panel.showOnPage(PageQuestionShows(opened));
-                        } else {
-                          onShowVersion();
-                        }
-                      },
-                    ),
-                  },
-                ),
-            ],
           ),
-        ),
-        _NoteField(page: page, note: found.id, open: found.open),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
+            child: _NoteField(page: page, note: found.id, open: found.open),
+          ),
+        ],
       ],
     );
   }
+}
 
-  /// [title] cut to what a chip holds.
-  static String _short(String title) =>
-      title.length <= 28 ? title : '${title.substring(0, 27)}…';
+/// A thread's head in the sheet (page 9's `.ps-nav`): ‹ Threads, back to
+/// the list; and, for an open thread, which it is of the open ones in page
+/// order, as `1 of 3`, with ‹ and › to the one before and the one after,
+/// round from the last to the first; for a resolved one, in their place,
+/// what resolved it.
+class _SheetNav extends StatelessWidget {
+  const _SheetNav({
+    required this.onBack,
+    required this.at,
+    required this.resolved,
+    required this.onStep,
+  });
 
-  /// The first question [entry]'s version opened on [page], when the
-  /// window has it.
-  static DecisionId? _firstOpened(
-    WidgetRef ref,
-    AgentPage? page,
-    PageEntry entry,
-  ) {
-    if (page == null || entry.opened.isEmpty) return null;
-    final code = entry.opened.first.toLowerCase();
-    return ref
-        .read(decisionsProvider)
-        .value
-        ?.where(
-          (each) =>
-              each.project == page.project &&
-              each.topic == page.topic &&
-              each.code.toLowerCase() == code,
-        )
-        .firstOrNull
-        ?.id;
+  final VoidCallback onBack;
+
+  /// Which it is, from 0, and of how many; null for one that isn't open.
+  final (int, int)? at;
+
+  /// What resolved it, as `Resolved in v2`; null while it is open.
+  final String? resolved;
+
+  /// Steps by one, back or on.
+  final ValueChanged<int> onStep;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, _navUnder),
+      child: SizedBox(
+        height: _navHeight,
+        child: Row(
+          spacing: 10,
+          children: [
+            _BackToThreads(onTap: onBack),
+            const Spacer(),
+            if (resolved case final resolved? when at == null)
+              Text(resolved, style: small),
+            if (at case (final index, final count)) ...[
+              Text('${index + 1} of $count', style: small),
+              _StepButton(
+                label: 'The thread before',
+                back: true,
+                onTap: () => onStep(-1),
+              ),
+              _StepButton(label: 'The thread after', onTap: () => onStep(1)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// ‹ Threads, back to the page's list in the sheet (page 9's
+/// `.ps-nav .bk`).
+class _BackToThreads extends StatelessWidget {
+  const _BackToThreads({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        label: 'Back to the threads',
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            // Its chevron stands a little out, as page 9 draws it.
+            child: Transform.translate(
+              offset: const Offset(-4, 0),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  Glyph(Glyphs.back, size: 13, color: palette.ink2),
+                  Text(
+                    'Threads',
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      fontWeight: FontWeight.w500,
+                      color: palette.ink2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ‹ or › in a thread's head in the sheet (page 9's `.ps-nav .ib`): its
+/// chevron on the raised ground, with its tip.
+class _StepButton extends HookWidget {
+  const _StepButton({
+    required this.label,
+    required this.onTap,
+    this.back = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  /// Whether it is ‹, its chevron turned back.
+  final bool back;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return Tooltip(
+      message: label,
+      child: TouchTarget(
+        child: Semantics(
+          button: true,
+          label: label,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => hovered.value = true,
+            onExit: (_) => hovered.value = false,
+            child: GestureDetector(
+              onTap: onTap,
+              child: StateFade(
+                on: hovered.value,
+                builder: (context, t, glyph) => Container(
+                  width: _navHeight,
+                  height: _navHeight,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Color.lerp(
+                      palette.hoverRaised,
+                      palette.accentSoft,
+                      t,
+                    ),
+                    borderRadius: BorderRadius.circular(Radii.control),
+                  ),
+                  child: glyph,
+                ),
+                child: RotatedBox(
+                  quarterTurns: back ? 2 : 0,
+                  child: Glyph(
+                    Glyphs.chevronRight,
+                    size: 13,
+                    color: palette.ink2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -2312,22 +2494,20 @@ class _VersionEntry extends ConsumerWidget {
   }
 }
 
-/// A note's field, at its thread's foot (the decisions page's `.dbar`), or
-/// [inCard], at its card's in the margin (design page 9's `.fld`): your
-/// words in it, which open it again once resolved; Enter sends on the
-/// desktop. Under it, why the last didn't go, when it didn't.
+/// A note's field, at its card's foot in the margin, or its thread's in the
+/// sheet (design page 9's `.fld`): your words in it, which open it again
+/// once resolved; Enter sends on the desktop. Under it, why the last didn't
+/// go, when it didn't.
 class _NoteField extends HookConsumerWidget {
   const _NoteField({
     required this.page,
     required this.note,
     required this.open,
-    this.inCard = false,
   });
 
   final PageId page;
   final String note;
   final bool open;
-  final bool inCard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2378,71 +2558,18 @@ class _NoteField extends HookConsumerWidget {
       ),
       null => null,
     };
-    if (inCard) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _CardWords(
-            controller: controller,
-            focus: focus,
-            hint: open ? 'Reply…' : 'Write here and the note opens again',
-            onSend: canSend ? () => unawaited(send()) : null,
-          ),
-          ?refused,
-        ],
-      );
-    }
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        color: palette.page,
-        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            constraints: const BoxConstraints(minHeight: 36),
-            padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
-            decoration: BoxDecoration(
-              color: palette.well,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 1),
-                    child: DecisionWords(
-                      controller: controller,
-                      focus: focus,
-                      hint: open
-                          ? 'Write in this note'
-                          : 'Write here and the note opens again',
-                      onEnter: canSend ? () => unawaited(send()) : null,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
-                  child: Button(
-                    label: 'Send',
-                    look: ButtonLook.primary,
-                    small: true,
-                    onPressed: canSend ? () => unawaited(send()) : null,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ?refused,
-        ],
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _CardWords(
+          controller: controller,
+          focus: focus,
+          hint: open ? 'Reply…' : 'Write here and the note opens again',
+          onSend: canSend ? () => unawaited(send()) : null,
+        ),
+        ?refused,
+      ],
     );
   }
 }
@@ -2452,7 +2579,6 @@ class _NoteField extends HookConsumerWidget {
 /// while it shows, as in the panel.
 class _PageQuestion extends HookConsumerWidget {
   const _PageQuestion({
-    super.key,
     required this.page,
     required this.id,
     required this.active,
@@ -2941,12 +3067,7 @@ class _NoteCard extends HookConsumerWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
-                child: _NoteField(
-                  page: page,
-                  note: note.id,
-                  open: note.open,
-                  inCard: true,
-                ),
+                child: _NoteField(page: page, note: note.id, open: note.open),
               ),
             ],
           )
@@ -3144,7 +3265,7 @@ class _CardThread extends HookConsumerWidget {
                 entry: entry,
                 latest: entry.version == latest,
                 onShow: () {
-                  final opened = _NoteThread._firstOpened(ref, row, entry);
+                  final opened = _firstOpened(ref, row, entry);
                   if (opened != null) {
                     panel.showOnPage(PageQuestionShows(opened));
                   } else {
@@ -3254,12 +3375,14 @@ class _CardWords extends StatelessWidget {
 }
 
 /// A new note's card in the margin, focused, level with what you clicked
-/// (design page 9, *A new note*): what it's on at which state, and the
-/// field, with Send; what the note goes to, when it goes to a question,
-/// and why the last didn't go, when it didn't. Enter sends on the desktop,
-/// as the decision's field does, and Escape closes it.
+/// (design page 9, *A new note*), or, not [boxed], the new note on the
+/// sheet itself, docked, its field the one box (L55): what it's on at which
+/// state, and the field, with Send; what the note goes to, when it goes to
+/// a question, and why the last didn't go, when it didn't. Enter sends on
+/// the desktop, as the decision's field does, and Escape closes it.
 class _NewNoteCard extends StatelessWidget {
   const _NewNoteCard({
+    super.key,
     required this.click,
     required this.name,
     required this.onQuestion,
@@ -3269,6 +3392,7 @@ class _NewNoteCard extends StatelessWidget {
     required this.refusal,
     required this.onSend,
     required this.onClose,
+    this.boxed = true,
   });
 
   final PageNoteClick click;
@@ -3286,6 +3410,9 @@ class _NewNoteCard extends StatelessWidget {
   final VoidCallback onSend;
   final VoidCallback onClose;
 
+  /// Whether it is a card, in the margin, rather than on the sheet.
+  final bool boxed;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -3295,50 +3422,56 @@ class _NewNoteCard extends StatelessWidget {
       null when question != null => 'To ${question.codeLabel}, as a note on it',
       null => null,
     };
+    final note = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        CardOn(element: elementTitleOf(click.text, click.path), rest: name),
+        ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => _CardWords(
+            controller: controller,
+            focus: focus,
+            hint: 'Write a note',
+            onSend: sending || controller.text.trim().isEmpty ? null : onSend,
+          ),
+        ),
+        if (meta != null)
+          Text(
+            meta,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: FontSizes.xs,
+              height: 1.35,
+              color: palette.ink3,
+            ),
+          ),
+      ],
+    );
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
       child: Semantics(
         container: true,
         label: 'A new note',
-        child: _CardGround(
-          focused: true,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                CardOn(
-                  element: elementTitleOf(click.text, click.path),
-                  rest: name,
+        child: boxed
+            ? _CardGround(
+                focused: true,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+                  child: note,
                 ),
-                ListenableBuilder(
-                  listenable: controller,
-                  builder: (context, _) => _CardWords(
-                    controller: controller,
-                    focus: focus,
-                    hint: 'Write a note',
-                    onSend: sending || controller.text.trim().isEmpty
-                        ? null
-                        : onSend,
-                  ),
+              )
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  _onSheetSide,
+                  _onSheetTop,
+                  _onSheetSide,
+                  0,
                 ),
-                if (meta != null)
-                  Text(
-                    meta,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      height: 1.35,
-                      color: palette.ink3,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
+                child: note,
+              ),
       ),
     );
   }
@@ -3430,12 +3563,15 @@ class _QuestionCard extends HookWidget {
 /// while it is focused (design page 9, *A thread focused*, How it behaves
 /// 1): from the card's edge at its first line to just past the ring on its
 /// element, curving there, as the margin lays the card out and as the page
-/// tells where the element is. It fades in and out; focusing another card
-/// glides it to that card's element over motion.md's medium time, rather
-/// than one going as the other comes. [card] is the focused card's key
-/// among [cards], or null for none; its element is its note's, as [places]
-/// has it, or [element], in the page's room, for a new note's. The page is
-/// laid out [pageWidth] wide, and the margin starts [marginLeft] in.
+/// tells where the element is. Docked, it rises from the [sheet]'s thread
+/// instead, at its first line by the sheet's edge, to the ring above the
+/// sheet (design page 9, *A thread*; L55). It fades in and out; focusing
+/// another card glides it to that card's element over motion.md's medium
+/// time, rather than one going as the other comes. [card] is the focused
+/// card's key among [cards], or the sheet's thread's, or null for none;
+/// its element is its note's, as [places] has it, or [element], in the
+/// page's room, for a new note's. The page is laid out [pageWidth] wide,
+/// and the margin starts [marginLeft] in.
 class PageThreadLine extends StatefulWidget {
   const PageThreadLine({
     super.key,
@@ -3445,6 +3581,8 @@ class PageThreadLine extends StatefulWidget {
     required this.element,
     required this.pageWidth,
     required this.marginLeft,
+    this.sheet,
+    this.moving,
   });
 
   final String? card;
@@ -3454,12 +3592,17 @@ class PageThreadLine extends StatefulWidget {
   final double pageWidth;
   final double marginLeft;
 
+  /// Docked, where the sheet stands now, in the line's room, as [moving]
+  /// tells it moves; null given the window.
+  final Rect? Function()? sheet;
+  final Listenable? moving;
+
   @override
   State<PageThreadLine> createState() => _PageThreadLineState();
 }
 
-/// Where a line goes from and to.
-typedef _Ends = ({Offset from, Offset to});
+/// Where a line goes from and to, and whether it rises from the sheet.
+typedef _Ends = ({Offset from, Offset to, bool rising});
 
 class _PageThreadLineState extends State<PageThreadLine>
     with TickerProviderStateMixin {
@@ -3522,20 +3665,25 @@ class _PageThreadLineState extends State<PageThreadLine>
     return (
       from: Offset.lerp(was.from, target.from, t)!,
       to: Offset.lerp(was.to, target.to, t)!,
+      rising: target.rising,
     );
   }
 
-  /// How far down a card its first line stands, and how far past its
-  /// element's sides the ring stands, in the page's pixels (the script's
-  /// ring).
+  /// How far down a card its first line stands, how far past its
+  /// element's sides the ring stands, and how far under it, in the page's
+  /// pixels (the script's ring).
   static const _firstLine = 16.0;
   static const _ring = 6.0;
+  static const _ringFoot = 4.0;
+
+  /// The room a line rising from the sheet keeps to turn to the ring
+  /// beside it, rather than rise to its foot.
+  static const _turn = 12.0;
 
   /// Where the line for [card] goes, as [line] lays it out: null while the
-  /// card or its element isn't laid out, or the element reaches the card.
+  /// card or its element isn't laid out, or the element reaches the card,
+  /// or, docked, stands under the sheet.
   static _Ends? _endsOf(String card, PageThreadLine line) {
-    final from = line.cards.value[card];
-    if (from == null) return null;
     final placed = line.places.value;
     final scale = placed != null && placed.viewport.width > 0
         ? line.pageWidth / placed.viewport.width
@@ -3555,13 +3703,32 @@ class _PageThreadLineState extends State<PageThreadLine>
       }
     }
     if (to == null) return null;
+    final level = to.top + math.min(to.height, 2 * _firstLine) / 2;
+    if (line.sheet case final sheetOf?) {
+      final sheet = sheetOf();
+      if (sheet == null) return null;
+      final start = Offset(
+        sheet.right - _sheetInsets.right,
+        sheet.top + _sheetFirstLine,
+      );
+      // Beside the ring, or, where the ring reaches the line's side, at
+      // its foot.
+      final beside = to.right + _ring * scale;
+      final end = beside < start.dx - _turn
+          ? Offset(beside, level)
+          : Offset(start.dx, to.bottom + _ringFoot * scale);
+      if (end.dy >= sheet.top) return null;
+      return (from: start, to: end, rising: true);
+    }
+    final from = line.cards.value[card];
+    if (from == null) return null;
     final start = Offset(line.marginLeft + from.left, from.top + _firstLine);
     final end = Offset(
       math.min(to.right + _ring * scale, line.marginLeft - 1),
-      to.top + math.min(to.height, 2 * _firstLine) / 2,
+      level,
     );
     if (end.dx >= start.dx) return null;
-    return (from: start, to: end);
+    return (from: start, to: end, rising: false);
   }
 
   @override
@@ -3570,7 +3737,13 @@ class _PageThreadLineState extends State<PageThreadLine>
     painter: _LinePainter(
       ends: () => _endsNow(widget),
       shown: _fade,
-      repaint: Listenable.merge([widget.cards, widget.places, _fade, _glide]),
+      repaint: Listenable.merge([
+        widget.cards,
+        widget.places,
+        _fade,
+        _glide,
+        ?widget.moving,
+      ]),
       color: Palette.of(context).line2,
     ),
   );
@@ -3593,13 +3766,26 @@ class _LinePainter extends CustomPainter {
     final opacity = shown.value;
     final line = ends();
     if (opacity <= 0 || line == null) return;
-    final (:from, :to) = line;
-    // Level at both ends, as page 9's path curves from the card to the
-    // element.
-    final across = from.dx - to.dx;
-    final path = Path()
-      ..moveTo(from.dx, from.dy)
-      ..cubicTo(
+    final (:from, :to, :rising) = line;
+    final path = Path()..moveTo(from.dx, from.dy);
+    if (rising) {
+      // Up from the sheet, then level into the ring beside it, as page 9's
+      // path curves; or straight up to its foot.
+      final rise = from.dy - to.dy;
+      final level = to.dx < from.dx;
+      path.cubicTo(
+        from.dx,
+        from.dy - rise / 2,
+        level ? from.dx : to.dx,
+        level ? to.dy : to.dy + rise / 2,
+        to.dx,
+        to.dy,
+      );
+    } else {
+      // Level at both ends, as page 9's path curves from the card to the
+      // element.
+      final across = from.dx - to.dx;
+      path.cubicTo(
         from.dx - across / 3,
         from.dy,
         to.dx + across / 3,
@@ -3607,6 +3793,7 @@ class _LinePainter extends CustomPainter {
         to.dx,
         to.dy,
       );
+    }
     final ink = color.withValues(alpha: color.a * opacity);
     canvas
       ..drawPath(

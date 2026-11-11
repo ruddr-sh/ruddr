@@ -269,11 +269,69 @@ Future<void> drawDocked(WidgetTester tester, Brightness brightness) => drawPage(
   docked: true,
 );
 
-/// The page docked, its questions and threads as a list over it, from
-/// Threads (design page 9, *Its threads*): P9 and P10, then Resolved.
+/// The page docked, its questions and threads in the sheet over its lower
+/// half, from Threads (design page 9, *Its threads*): P9 and P10, then
+/// Resolved.
 Future<void> drawDockedList(WidgetTester tester, Brightness brightness) async {
   await drawDocked(tester, brightness);
   await openThreads(tester);
+}
+
+/// Where the docked page's first rule is in its window [web] shows, as its
+/// still, as wide as the panel rests, draws it in its middle: n4 is on it.
+Rect dockedFirstRule(FakePageWeb web) =>
+    Rect.fromLTWH((web.shown.sizes.last.width - 472) / 2 + 24, 86, 326, 16);
+
+/// A thread docked, in the sheet (design page 9, *A thread*; L55): v1, your
+/// two notes each with its agent's reply, n4 picked from Threads, the
+/// second of the two, its rule ringed above the sheet with the light line.
+Future<void> drawDockedThread(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  final web = await drawPage(
+    tester,
+    brightness,
+    backend: repliedBackend(const {}),
+    docked: true,
+  );
+  web.shown
+    ..notePlaces['n4'] = dockedFirstRule(web)
+    ..tellPlaces();
+  await openThreads(tester);
+  await tester.tap(
+    inPage(find.text('On “${PagesPage.n4.text}” · From the card')),
+  );
+  await letPageSettle(tester);
+}
+
+/// A new note docked, in the sheet (design page 9, *The page*, How it
+/// behaves 3; L55): v1, a rule low in the page's window Ctrl+clicked, where
+/// the sheet would cover it, your words written. The page's stand-in
+/// neither scrolls nor rings: the page taken above the sheet is the
+/// pane's tests'.
+Future<void> drawDockedNote(WidgetTester tester, Brightness brightness) async {
+  final web = await drawPage(
+    tester,
+    brightness,
+    backend: PagesPage.backend(row: PagesPage.page.copyWith(seenVersion: 1)),
+    docked: true,
+  );
+  final window = web.shown.sizes.last;
+  web.shown.tell(
+    PageNoteClick(
+      path: PagesPage.n4.path!,
+      tag: 'li',
+      text: PagesPage.n4.text!,
+      rect: dockedFirstRule(web).translate(0, window.height - 200),
+      viewport: window,
+      address: '#d-card',
+      name: 'From the card',
+    ),
+  );
+  await letPageSettle(tester);
+  await tester.enterText(pageWords, PagesPage.n4.words!);
+  await tester.pump();
 }
 
 /// Design pages' Pages, listing herdr's pages in the side panel (design
@@ -686,6 +744,46 @@ void main() {
     await drawDockedList(tester, Brightness.dark);
 
     final size = await captureWindow(tester, 'pdock-list.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given a docked page's thread in the sheet in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDockedThread(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pdock-thread.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given a docked page's thread in the sheet in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDockedThread(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pdock-thread.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a new note docked in the sheet in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDockedNote(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pdock-note.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a new note docked in the sheet in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDockedNote(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pdock-note.dark');
 
     expect(size, desktopDrawing);
   });

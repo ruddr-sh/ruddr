@@ -12,6 +12,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
+import 'page_pane_test.dart' show sendNote;
 
 // A page's notes as threads in a margin beside it, given the window, each
 // a card level with its element, and its questions too (design page 9,
@@ -69,9 +70,6 @@ FakeBackend unreadBackend({
   ),
   questions: [PagesPage.p9],
 );
-
-/// The page itself, in its pane.
-Finder get thePage => inPage(find.bySemanticsLabel('The page'));
 
 /// Where [rect] in the page's window is in the app's.
 Rect onScreen(WidgetTester tester, Rect rect) =>
@@ -465,6 +463,32 @@ void main() {
         expect(inPage(find.text('Reply…')), findsNothing);
       });
     });
+
+    testWidgets(
+      'when the page tells a click to note the rule 200 points down and '
+      'words are sent, '
+      'then the page stays where it was.',
+      (tester) async {
+        await show(tester);
+        web.shown.tell(
+          PageNoteClick(
+            path: PagesPage.rulePath,
+            tag: 'li',
+            text: PagesPage.ruleText,
+            rect: const Rect.fromLTWH(98, 200, 592, 22),
+            viewport: web.shown.sizes.last,
+            address: '#d-card',
+            name: 'From the card',
+          ),
+        );
+        await letPageSettle(tester);
+
+        await sendNote(tester, 'Could it say who wrote it?');
+
+        expect(web.shown.wentTo, isEmpty);
+        expect(web.shown.scrolledTo, isEmpty);
+      },
+    );
 
     testWidgets('when Threads is clicked, '
         'then the list lies over the page, beside the margin.', (tester) async {

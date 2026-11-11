@@ -45,19 +45,29 @@ PageNoteClick ruleClicked({
   question: question,
 );
 
-/// The composer's field and its Send, in the page's pane.
+/// A note's field and its Send, in the page's pane: the new note's, or a
+/// thread's, Send showing once words are written in it.
 Finder get pageWords => inPage(find.byType(EditableText));
-Finder get pageSend => inPage(find.widgetWithText(Button, 'Send'));
+Finder get pageSend => inPage(find.bySemanticsLabel('Send'));
+
+/// The thread of your note on the element reading [text], in the page's
+/// pane.
+Finder threadOn(String text) => inPage(
+  find.bySemanticsLabel(RegExp('^Your note on ${RegExp.escape(text)}')),
+);
+
+/// Writes [words] in the page's note field and sends them, and waits out
+/// what that moves.
+Future<void> sendNote(WidgetTester tester, String words) async {
+  await tester.enterText(pageWords, words);
+  await tester.pump();
+  await tester.tap(pageSend);
+  await letPageSettle(tester);
+}
 
 /// What the window's providers hold now.
 ProviderContainer containerOf(WidgetTester tester) =>
     ProviderScope.containerOf(tester.element(find.byType(RuddrApp)));
-
-/// A rule too long for the composer's head to hold whole.
-const _longRule =
-    'Try it opens that option in the App tab, beside the decision it '
-    'belongs to, with its own chat, its own state, and every note pinned '
-    'on it kept for the next round.';
 
 /// Your second note, still open, on the page's first rule: n4, after your
 /// note's reply and your Add it.
@@ -305,7 +315,7 @@ void main() {
     );
 
     testWidgets('when the page tells a click to note the rule, '
-        'then the composer names the rule, its state and who it goes to.', (
+        'then the sheet comes up on a new note on the rule, at its state.', (
       tester,
     ) async {
       await startWithPage(tester, backend, web);
@@ -315,53 +325,52 @@ void main() {
       await letPageSettle(tester);
 
       expect(
-        inPage(find.text('Note on ${PagesPage.ruleText}')),
+        find.descendant(
+          of: theSheet,
+          matching: find.text('On “${PagesPage.ruleText}” · From the card'),
+        ),
         findsOneWidget,
       );
-      expect(inPage(find.text('· From the card')), findsOneWidget);
-      expect(inPage(find.text("To Design pages' coordinator")), findsOneWidget);
     });
 
-    testWidgets(
-      'when the page tells a click to note a rule longer than the composer, '
-      "then the composer cuts the rule's words and keeps its state's name whole.",
-      (tester) async {
-        await startWithPage(tester, backend, web);
-        await openPageIn(tester);
-
-        web.shown.tell(ruleClicked(text: _longRule));
-        await letPageSettle(tester);
-
-        final rule = tester.renderObject<RenderParagraph>(
-          inPage(find.text('Note on $_longRule')),
-        );
-        final name = tester.renderObject<RenderParagraph>(
-          inPage(find.text('· From the card')),
-        );
-        expect((rule.didExceedMaxLines, name.didExceedMaxLines), (true, false));
-      },
-    );
-
     testWidgets('when the page tells a click to note the rule, '
-        'then the composer grows in within the motion limit.', (tester) async {
+        'then the page rings the rule.', (tester) async {
       await startWithPage(tester, backend, web);
       await openPageIn(tester);
 
       web.shown.tell(ruleClicked());
-      // A frame for the page's word to land, and one for the composer to
+      await letPageSettle(tester);
+
+      expect(web.shown.layers.last.ring, (
+        path: PagesPage.rulePath,
+        text: PagesPage.ruleText,
+      ));
+    });
+
+    testWidgets('when the page tells a click to note the rule, '
+        "then the sheet rises from the page's foot within the motion limit.", (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+      final foot = tester.getBottomLeft(thePage).dy;
+
+      web.shown.tell(ruleClicked());
+      // A frame for the page's word to land, and one for the sheet to
       // start.
       await tester.pump();
       await tester.pump();
       await tester.pump(midMotion);
-      final growing = opacityOf(tester, pageWords);
+      final rising = tester.getTopLeft(theSheet).dy;
       await tester.pump(motionLimit - midMotion);
+      final risen = tester.getTopLeft(theSheet).dy;
 
-      expect(growing, inExclusiveRange(0, 1));
-      expect(opacityOf(tester, pageWords), 1);
+      expect(rising, inExclusiveRange(risen, foot));
+      expect(tester.getBottomLeft(theSheet).dy, foot);
     });
 
     testWidgets('when the page tells a click to note the rule, '
-        'then the page follows the rule for the composer.', (tester) async {
+        'then the page follows the rule for the note.', (tester) async {
       await startWithPage(tester, backend, web);
       await openPageIn(tester);
 
@@ -371,17 +380,46 @@ void main() {
       expect(web.shown.anchors, [PagesPage.rulePath]);
     });
 
-    testWidgets('when the rule is clicked to note at the page window\'s top, '
-        'then the composer opens under it.', (tester) async {
-      await startWithPage(tester, backend, web);
-      await openPageIn(tester);
+    testWidgets(
+      "when the page tells a click to note the rule 600 points down its "
+      '720-point window, where the sheet would cover it, '
+      'then the page brings the rule to the middle of the room above the '
+      'sheet, where it is.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
 
-      web.shown.tell(ruleClicked(rect: const Rect.fromLTWH(160, 10, 600, 22)));
-      await letPageSettle(tester);
+        web.shown.tell(
+          ruleClicked(rect: const Rect.fromLTWH(160, 600, 600, 22)),
+        );
+        await letPageSettle(tester);
 
-      final rule = tester.getTopLeft(find.byType(PagePane)).dy + 40 + 32;
-      expect(tester.getTopLeft(pageWords).dy, greaterThan(rule));
-    });
+        final went = web.shown.wentTo.single;
+        expect(
+          (went.address, went.path, went.text),
+          (null, PagesPage.rulePath, PagesPage.ruleText),
+        );
+        expect(
+          went.covered * tester.getSize(thePage).height,
+          greaterThanOrEqualTo(tester.getSize(theSheet).height),
+        );
+      },
+    );
+
+    testWidgets(
+      "when the page tells a click to note the rule 300 points down its "
+      '720-point window, above the sheet, '
+      'then the page stays where it was.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+
+        web.shown.tell(ruleClicked());
+        await letPageSettle(tester);
+
+        expect(web.shown.wentTo, isEmpty);
+      },
+    );
   });
 
   group('Given the composer open on the rule,', () {
@@ -406,9 +444,7 @@ void main() {
       (tester) async {
         await compose(tester);
 
-        await tester.enterText(pageWords, 'Too hard for real projects?');
-        await tester.tap(pageSend);
-        await letPageSettle(tester);
+        await sendNote(tester, 'Too hard for real projects?');
 
         final (page, entry) = backend.pageNotes.single;
         expect(page, PagesPage.id);
@@ -427,33 +463,51 @@ void main() {
     );
 
     testWidgets('when words are written and sent, '
-        "then the note's thread opens over the page.", (tester) async {
+        'then the sheet goes away.', (tester) async {
       await compose(tester);
 
-      await tester.enterText(pageWords, 'Too hard for real projects?');
-      await tester.tap(pageSend);
-      await letPageSettle(tester);
+      await sendNote(tester, 'Too hard for real projects?');
+
+      expect(theSheet, findsNothing);
+    });
+
+    testWidgets('when words are written and sent, '
+        'then the page stays where it was.', (tester) async {
+      await compose(tester);
+
+      await sendNote(tester, 'Too hard for real projects?');
+
+      expect(web.shown.wentTo, isEmpty);
+      expect(web.shown.scrolledTo, isEmpty);
+    });
+
+    testWidgets('when words are written and sent, '
+        'then Threads counts one more.', (tester) async {
+      await compose(tester);
+
+      await sendNote(tester, 'Too hard for real projects?');
 
       expect(
-        inPage(find.text('Note on ${PagesPage.ruleText}')),
+        find.descendant(of: threadsButton, matching: find.text('1')),
         findsOneWidget,
       );
     });
 
     testWidgets('when Escape is pressed, '
-        'then the composer folds away within the motion limit.', (
-      tester,
-    ) async {
+        "then the sheet goes back down to the page's foot within the motion "
+        'limit.', (tester) async {
       await compose(tester);
+      final risen = tester.getTopLeft(theSheet).dy;
+      final foot = tester.getBottomLeft(thePage).dy;
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await tester.pump(midMotion);
-      final folding = opacityOf(tester, pageWords);
+      final going = tester.getTopLeft(theSheet).dy;
       await tester.pump(motionLimit);
 
-      expect(folding, inExclusiveRange(0, 1));
-      expect(pageWords, findsNothing);
+      expect(going, inExclusiveRange(risen, foot));
+      expect(theSheet, findsNothing);
     });
 
     testWidgets('when Escape is pressed, '
@@ -467,16 +521,17 @@ void main() {
     });
 
     testWidgets('when the server refuses the note, '
-        'then the composer says why and keeps your words.', (tester) async {
+        'then the sheet says why and keeps your words.', (tester) async {
       backend.pageRefusals[PagesPage.id] = 'the page moved to another chat';
       await compose(tester);
 
-      await tester.enterText(pageWords, 'Too hard for real projects?');
-      await tester.tap(pageSend);
-      await letPageSettle(tester);
+      await sendNote(tester, 'Too hard for real projects?');
 
       expect(
-        inPage(find.text('Not sent: the page moved to another chat')),
+        find.descendant(
+          of: theSheet,
+          matching: find.text('Not sent: the page moved to another chat'),
+        ),
         findsOneWidget,
       );
       expect(inPage(find.text('Too hard for real projects?')), findsOneWidget);
@@ -525,32 +580,37 @@ void main() {
       web = FakePageWeb();
     });
 
-    testWidgets(
-      'when words are sent, '
-      'then they go to P9 as a note on its question, and P9 opens over the page.',
-      (tester) async {
-        await startWithPage(tester, backend, web);
-        await openPageIn(tester);
-        web.shown.tell(ruleClicked(question: '9'));
-        await letPageSettle(tester);
+    Future<void> click(WidgetTester tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+      web.shown.tell(ruleClicked(question: '9'));
+      await letPageSettle(tester);
+    }
 
-        await tester.enterText(pageWords, 'The overlay, yes');
-        await tester.tap(pageSend);
-        await letPageSettle(tester);
+    testWidgets('when words are sent, '
+        'then they go to P9 as a note on its question.', (tester) async {
+      await click(tester);
 
-        final (decision, entry) = backend.decided.single;
-        expect(
-          (decision, entry.pin, entry.text),
-          (PagesPage.p9.id, 'q', 'The overlay, yes'),
-        );
-        expect(
-          find.byWidgetPredicate(
-            (widget) => widget is DecisionPane && widget.onPage,
-          ),
-          findsOneWidget,
-        );
-      },
-    );
+      await sendNote(tester, 'The overlay, yes');
+
+      final (decision, entry) = backend.decided.single;
+      expect(
+        (decision, entry.pin, entry.text),
+        (PagesPage.p9.id, 'q', 'The overlay, yes'),
+      );
+    });
+
+    testWidgets('when words are sent, '
+        'then the sheet goes away, and no question covers the page.', (
+      tester,
+    ) async {
+      await click(tester);
+
+      await sendNote(tester, 'The overlay, yes');
+
+      expect(theSheet, findsNothing);
+      expect(find.byType(DecisionPane), findsNothing);
+    });
   });
 
   group(
@@ -768,24 +828,37 @@ void main() {
         );
       });
 
+      testWidgets("when the open note's row is picked, "
+          'then its thread shows in the sheet.', (tester) async {
+        await show(tester);
+
+        await tester.tap(inPage(find.text(secondNote.words!)));
+        await letPageSettle(tester);
+
+        expect(
+          find.descendant(of: theSheet, matching: threadOn(secondNote.text!)),
+          findsOneWidget,
+        );
+      });
+
       testWidgets(
         "when the open note's row is picked, "
-        'then its thread shows over the page, and the page goes to its state and element.',
+        'then the page goes to its state and element, which it brings above the sheet.',
         (tester) async {
           await show(tester);
 
           await tester.tap(inPage(find.text(secondNote.words!)));
           await letPageSettle(tester);
 
+          final went = web.shown.wentTo.last;
           expect(
-            inPage(find.text("Note on A decision opens from its chat's card.")),
-            findsOneWidget,
+            (went.address, went.path, went.text),
+            ('#d-card', secondNote.path, secondNote.text),
           );
-          expect(web.shown.wentTo.last, (
-            address: '#d-card',
-            path: secondNote.path,
-            text: secondNote.text,
-          ));
+          expect(
+            went.covered * tester.getSize(thePage).height,
+            greaterThanOrEqualTo(tester.getSize(theSheet).height),
+          );
         },
       );
 
@@ -794,9 +867,7 @@ void main() {
         'then the list cross-fades into its thread within the motion limit.',
         (tester) async {
           await show(tester);
-          final thread = inPage(
-            find.text("Note on A decision opens from its chat's card."),
-          );
+          final thread = threadOn(secondNote.text!);
 
           await tester.tap(inPage(find.text(secondNote.words!)));
           await tester.pump();
@@ -982,49 +1053,71 @@ void main() {
       });
 
       testWidgets('when Threads is clicked, '
-          'then its questions and threads show as a list over the page, '
+          'then its questions and threads show in the sheet, '
           'your note folded under Resolved.', (tester) async {
         await show(tester);
 
         await openThreads(tester);
 
-        expect(inPage(find.text(p9Row)), findsOneWidget);
-        expect(inPage(find.text('Resolved · 1')), findsOneWidget);
+        expect(
+          find.descendant(of: theSheet, matching: find.text(p9Row)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: theSheet, matching: find.text('Resolved · 1')),
+          findsOneWidget,
+        );
       });
 
       testWidgets('when Threads is clicked, '
-          'then the list grows in within the motion limit.', (tester) async {
+          "then the sheet stands over the page's lower half, the page in "
+          'sight above it.', (tester) async {
         await show(tester);
+
+        await openThreads(tester);
+
+        final page = tester.getRect(thePage);
+        final sheet = tester.getRect(theSheet);
+        expect(sheet.bottom, page.bottom);
+        expect(sheet.top, greaterThanOrEqualTo(page.center.dy));
+      });
+
+      testWidgets('when Threads is clicked, '
+          "then the sheet rises from the page's foot within the motion "
+          'limit.', (tester) async {
+        await show(tester);
+        final foot = tester.getBottomLeft(thePage).dy;
 
         await tester.tap(threadsButton);
         await tester.pump();
         await tester.pump(midMotion);
-        final growing = opacityOf(tester, inPage(find.text(p9Row)));
+        final rising = tester.getTopLeft(theSheet).dy;
         await tester.pump(motionLimit - midMotion);
+        final risen = tester.getTopLeft(theSheet).dy;
 
-        expect(growing, inExclusiveRange(0, 1));
-        expect(opacityOf(tester, inPage(find.text(p9Row))), 1);
+        expect(rising, inExclusiveRange(risen, foot));
+        expect(tester.getBottomLeft(theSheet).dy, foot);
       });
 
       testWidgets('when Threads is clicked twice, '
-          'then the list folds away.', (tester) async {
+          'then the sheet goes away.', (tester) async {
         await show(tester);
         await openThreads(tester);
 
         await openThreads(tester);
 
-        expect(inPage(find.text(p9Row)), findsNothing);
+        expect(theSheet, findsNothing);
       });
 
       testWidgets('when Threads is clicked and Escape is pressed, '
-          'then the list folds away.', (tester) async {
+          'then the sheet goes away.', (tester) async {
         await show(tester);
         await openThreads(tester);
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await letPageSettle(tester);
 
-        expect(inPage(find.text(p9Row)), findsNothing);
+        expect(theSheet, findsNothing);
       });
 
       testWidgets('when Expand is clicked, '
@@ -1050,7 +1143,9 @@ void main() {
 
   testWidgets('Given v2 docked beside the chat and reduced motion, '
       'when Threads is clicked, '
-      'then one frame shows the list whole.', (tester) async {
+      'then one frame shows the sheet risen, the list on it whole.', (
+    tester,
+  ) async {
     setReducedMotion(tester);
     await startWithPage(
       tester,
@@ -1066,6 +1161,7 @@ void main() {
     await tester.tap(threadsButton);
     await tester.pump();
 
+    expect(tester.getBottomLeft(theSheet).dy, tester.getBottomLeft(thePage).dy);
     expect(
       opacityOf(tester, inPage(find.text('P9 · ${PagesPage.p9Question}'))),
       1,
@@ -1132,7 +1228,7 @@ void main() {
     });
 
     testWidgets("when Collapse is clicked and the note's row is picked, "
-        'then the page stays docked, its thread over it.', (tester) async {
+        'then the page stays docked, its thread in the sheet.', (tester) async {
       await startWithPage(tester, backend, web);
       await openPageExpanded(tester);
       await tester.tap(find.bySemanticsLabel('Collapse'));
@@ -1147,7 +1243,7 @@ void main() {
         SideWidths.drawnPanel,
       );
       expect(
-        inPage(find.text('Note on ${PagesPage.ruleText}')),
+        find.descendant(of: theSheet, matching: threadOn(PagesPage.ruleText)),
         findsOneWidget,
       );
     });
@@ -1241,7 +1337,9 @@ void main() {
 
   testWidgets("Given your note's line in the chat, "
       'when it is clicked, '
-      "then the page opens with the note's thread beside it.", (tester) async {
+      "then the page opens with the note's thread in the sheet over it.", (
+    tester,
+  ) async {
     final backend = PagesPage.backend(
       row: PagesPage.page.copyWith(seenVersion: 1),
       view: PagesPage.v1,
@@ -1259,7 +1357,10 @@ void main() {
     await tester.tap(find.text('Your note on Decisions page'));
     await letPageSettle(tester);
 
-    expect(inPage(find.text('Note on ${PagesPage.ruleText}')), findsOneWidget);
+    expect(
+      find.descendant(of: theSheet, matching: threadOn(PagesPage.ruleText)),
+      findsOneWidget,
+    );
   });
 
   group(
@@ -1340,17 +1441,20 @@ void main() {
 
   testWidgets('Given the page showing and reduced motion, '
       'when the page tells a click to note the rule, '
-      'then the composer shows whole as it comes.', (tester) async {
+      'then the sheet stands risen as it comes, the new note on it whole.', (
+    tester,
+  ) async {
     setReducedMotion(tester);
     final web = FakePageWeb();
     await startWithPage(tester, PagesPage.backend(), web);
     await openPageIn(tester);
 
     web.shown.tell(ruleClicked());
-    // A frame for the page's word to land, and one for the composer.
+    // A frame for the page's word to land, and one for the sheet.
     await tester.pump();
     await tester.pump();
 
+    expect(tester.getBottomLeft(theSheet).dy, tester.getBottomLeft(thePage).dy);
     expect(opacityOf(tester, pageWords), 1);
   });
 
@@ -1369,10 +1473,7 @@ void main() {
     await tester.tap(inPage(find.text(PagesPage.noteWords)));
     await tester.pump();
 
-    expect(
-      opacityOf(tester, inPage(find.text('Note on ${PagesPage.ruleText}'))),
-      1,
-    );
+    expect(opacityOf(tester, threadOn(PagesPage.ruleText)), 1);
   });
 
   testWidgets(

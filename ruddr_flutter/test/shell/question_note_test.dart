@@ -6,7 +6,7 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
-import 'page_pane_test.dart' show pageSend, pageWords;
+import 'page_pane_test.dart' show sendNote;
 
 // A note on a page's question keeps where you clicked in its element (A53),
 // as a note on the page keeps its own.
@@ -52,9 +52,7 @@ void main() {
             ..tell(decisionsViewRowClicked);
           await letPageSettle(tester);
 
-          await tester.enterText(pageWords, 'What opens when clicking here?');
-          await tester.tap(pageSend);
-          await letPageSettle(tester);
+          await sendNote(tester, 'What opens when clicking here?');
 
           final (decision, entry) = backend.decided.single;
           expect(
@@ -79,7 +77,7 @@ void main() {
       );
 
       testWidgets(
-        'when words are sent, '
+        'when words are sent and P10 is opened from Threads, '
         "then P10's thread shows your note on the row, as a note's card does.",
         (tester) async {
           await startWithPage(tester, backend, web);
@@ -89,8 +87,9 @@ void main() {
             ..tell(decisionsViewRowClicked);
           await letPageSettle(tester);
 
-          await tester.enterText(pageWords, 'What opens when clicking here?');
-          await tester.tap(pageSend);
+          await sendNote(tester, 'What opens when clicking here?');
+          await openThreads(tester);
+          await tester.tap(inPage(find.text('P10 · ${PagesPage.p10Question}')));
           await letPageSettle(tester);
 
           expect(

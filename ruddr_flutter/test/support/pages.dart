@@ -58,7 +58,8 @@ class FakePageSurface implements PageSurface {
   final ctrls = <bool>[];
   final themes = <Map<String, String>>[];
   final layers = <PageLayer>[];
-  final wentTo = <({String? address, String? path, String? text})>[];
+  final wentTo =
+      <({String? address, String? path, String? text, double covered})>[];
   final anchors = <String?>[];
   final scrolledTo = <double>[];
   var firstChanges = 0;
@@ -164,8 +165,13 @@ class FakePageSurface implements PageSurface {
   }
 
   @override
-  Future<bool> go(String? address, {String? path, String? text}) async {
-    wentTo.add((address: address, path: path, text: text));
+  Future<bool> go(
+    String? address, {
+    String? path,
+    String? text,
+    double covered = 0,
+  }) async {
+    wentTo.add((address: address, path: path, text: text, covered: covered));
     if (address != null) tell(PageAt(address: address));
     return true;
   }
@@ -451,16 +457,23 @@ Future<void> openPageExpanded(
   await letPageSettle(tester);
 }
 
-/// The bar's Threads, which opens the page's questions and threads as a
-/// list over it: by its words given the window, by its tip docked, where
-/// it shows its icon alone.
+/// The bar's Threads, which opens the page's questions and threads, in a
+/// sheet docked and as a list over the page given the window: by its words
+/// given the window, by its tip docked, where it shows its icon alone, and
+/// a thread's ‹ Threads in the sheet stands after it.
 Finder get threadsButton => inPage(
   find.byWidgetPredicate(
     (widget) =>
         (widget is Tooltip && widget.message == 'Threads') ||
         (widget is Text && widget.data == 'Threads'),
   ),
-);
+).first;
+
+/// The sheet the page's threads and a new note come up in, docked.
+Finder get theSheet => inPage(find.bySemanticsLabel("The page's sheet"));
+
+/// The page itself, in its pane.
+Finder get thePage => inPage(find.bySemanticsLabel('The page'));
 
 /// The bar's Note, which turns note mode on and off.
 Finder get noteButton => inPage(find.text('Note'));

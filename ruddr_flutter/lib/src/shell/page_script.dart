@@ -511,15 +511,27 @@ const _script = r'''
       return out;
     },
     // Goes to [address], as the page's own links do, then brings the
-    // element at [path] with [text] to the window's middle.
-    async go(address, path, text) {
+    // element at [path] with [text] to the window's middle, or, with the
+    // share [covered] of the window under the app's sheet at its foot, to
+    // the middle of the room above it (L55), its top there once it is
+    // taller than that room.
+    async go(address, path, text, covered) {
       if (address && address !== location.hash) {
         location.hash = address;
         await new Promise((r) => setTimeout(r, 0));
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       }
       const el = path ? find(path, text) : null;
-      if (el && shows(el)) el.scrollIntoView({ block: 'center' });
+      if (el && shows(el)) {
+        if (covered > 0) {
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const r = el.getBoundingClientRect();
+          const room = innerHeight * (1 - covered);
+          scrollBy({ top: r.top - Math.max(0, (room - r.height) / 2), behavior: 'instant' });
+        } else {
+          el.scrollIntoView({ block: 'center' });
+        }
+      }
       await new Promise((r) => requestAnimationFrame(r));
       place();
       return { found: !!el, shows: shows(el) };
