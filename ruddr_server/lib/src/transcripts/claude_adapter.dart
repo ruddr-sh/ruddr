@@ -497,7 +497,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
       };
 
   /// The notice a background task's [text] draws: its summary, as
-  /// `Background command "…" completed (exit code 0)`, else its status.
+  /// `Background command "…" completed (exit code 0)`, else its status;
+  /// carrying the call that left its task running, its `<tool-use-id>`,
+  /// when it names one (S69; quiet.md, Whose turn it is).
   static ChatItem _notice(String id, DateTime at, String text) {
     String? tag(String name) => switch (RegExp(
       '<$name>([\\s\\S]*?)</$name>',
@@ -510,6 +512,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
       id: id,
       kind: ChatItemKind.notice,
       at: at,
+      toolCallId: tag('tool-use-id'),
       text:
           tag('summary') ??
           (status == null
