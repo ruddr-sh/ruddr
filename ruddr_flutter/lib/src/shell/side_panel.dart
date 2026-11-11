@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -133,6 +134,7 @@ class WindowBody extends HookConsumerWidget {
     final panelShows = shown.open && !opened.isDismissed;
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final overhang = useValueNotifier(0.0);
+    final wholeWidth = useValueNotifier(0.0);
     // Reopen opens in before the window's buttons once another build is
     // installed, as what ends the header rows glides aside.
     final renewed = ref.watch(newBuildProvider);
@@ -157,6 +159,7 @@ class WindowBody extends HookConsumerWidget {
           beside: beside,
           ratio: ratio,
           overhang: overhang,
+          wholeWidth: wholeWidth,
         ),
         children: [
           LayoutId(
@@ -182,10 +185,13 @@ class WindowBody extends HookConsumerWidget {
           if (panelShows)
             LayoutId(
               id: _Part.panel,
-              child: SidePanelView(
-                shown: shown,
-                leaving: !showing,
-                edge: !whole,
+              child: PanelWhole(
+                width: wholeWidth,
+                child: SidePanelView(
+                  shown: shown,
+                  leaving: !showing,
+                  edge: !whole,
+                ),
               ),
             ),
           // Over all of it, they keep their place as views come and go,
@@ -254,6 +260,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     required this.beside,
     required this.ratio,
     required this.overhang,
+    required this.wholeWidth,
   }) : super(relayout: Listenable.merge([open, expanded]));
 
   final Animation<double> open;
@@ -265,8 +272,13 @@ class _BodyLayout extends MultiChildLayoutDelegate {
 
   final ValueNotifier<double> overhang;
 
+  /// How wide the panel is once it has the whole body: the body's width.
+  final ValueNotifier<double> wholeWidth;
+
   @override
   void performLayout(Size size) {
+    // Read as the panel lays out, below.
+    wholeWidth.value = size.width;
     final rail = layoutChild(
       _Part.rail,
       BoxConstraints.tightFor(height: size.height),
@@ -324,7 +336,27 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.expanded != expanded ||
       oldDelegate.beside != beside ||
       oldDelegate.ratio != ratio ||
-      oldDelegate.overhang != overhang;
+      oldDelegate.overhang != overhang ||
+      oldDelegate.wholeWidth != wholeWidth;
+}
+
+/// How wide the side panel is once it has the whole window: the window
+/// body's [width], as the body lays out, before the panel does. What the
+/// panel lays out at its resting size from the start of its motion reads it
+/// as it lays out (L45: the agent's page, laid out once as the panel grows,
+/// not at each of its widths).
+class PanelWhole extends InheritedWidget {
+  const PanelWhole({super.key, required this.width, required super.child});
+
+  final ValueListenable<double> width;
+
+  /// The panel's whole width over [context], as its body last laid out, if
+  /// it is in a window's body.
+  static double? widthOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PanelWhole>()?.width.value;
+
+  @override
+  bool updateShouldNotify(PanelWhole oldWidget) => width != oldWidget.width;
 }
 
 /// [child], kept as it is under the side panel while [covered]: it takes no

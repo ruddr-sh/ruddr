@@ -901,6 +901,21 @@ void main() {
     });
 
     testWidgets("when Collapse is clicked and the note's row is picked, "
+        "then the page's view keeps its resting size as the panel grows "
+        'back to the window.', (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+      await tester.tap(find.bySemanticsLabel('Collapse'));
+      await letPageSettle(tester);
+
+      await tester.tap(inPage(find.text(PagesPage.noteWords)));
+      await settle(tester);
+
+      final resting = tester.getSize(inPage(find.bySemanticsLabel('The page')));
+      expect(web.shown.sizes.toSet(), {resting});
+    });
+
+    testWidgets("when Collapse is clicked and the note's row is picked, "
         'then the page has the window again.', (tester) async {
       await startWithPage(tester, backend, web);
       await openPageIn(tester);
@@ -1179,6 +1194,20 @@ void main() {
       expect(opacityOf(tester, find.byType(DecisionPane)), 0);
     },
   );
+
+  testWidgets("Given Design pages' chat, with its agent's page, "
+      'when the page opens in the side panel, '
+      "then the page's view is laid out at its resting size from the "
+      "motion's first frame to its last.", (tester) async {
+    final web = FakePageWeb();
+    await startWithPage(tester, PagesPage.backend(), web);
+
+    containerOf(tester).read(sidePanelProvider.notifier).openPage(PagesPage.id);
+    await settle(tester);
+
+    final resting = tester.getSize(inPage(find.bySemanticsLabel('The page')));
+    expect(web.shown.sizes.toSet(), {resting});
+  });
 
   testWidgets('Given the page in the panel and reduced motion, '
       'when a decision is opened, '

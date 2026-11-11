@@ -529,9 +529,46 @@ class _WebSurface implements PageSurface {
               _listen(controller);
               if (!_controller.isCompleted) _controller.complete(controller);
             },
+            onPan: _pan,
           );
         },
       );
+
+  /// A touchpad's pan not yet sent to the page, and where it is.
+  Offset _panning = Offset.zero;
+  Offset _panAt = Offset.zero;
+  bool _sendingPan = false;
+
+  /// Scrolls the page as a touchpad's fingers move [by] at [at], in the
+  /// page's points, as they come (L45): what comes while the page takes
+  /// the last goes with the next.
+  void _pan(Offset at, Offset by) {
+    _panning += by;
+    _panAt = at;
+    if (!_sendingPan) unawaited(_sendPans());
+  }
+
+  Future<void> _sendPans() async {
+    _sendingPan = true;
+    try {
+      while (_panning != Offset.zero) {
+        final by = _panning;
+        _panning = Offset.zero;
+        // The page follows the fingers: it scrolls against their move.
+        await _call('pan(x, y, dx, dy)', {
+          'x': _panAt.dx,
+          'y': _panAt.dy,
+          'dx': -by.dx,
+          'dy': -by.dy,
+        });
+      }
+    } catch (_) {
+      // A page that went or has no script scrolls by none.
+      _panning = Offset.zero;
+    } finally {
+      _sendingPan = false;
+    }
+  }
 
   void _listen(PlatformInAppWebViewController controller) {
     Map<String, dynamic> first(List<dynamic> args) =>
@@ -688,12 +725,20 @@ class _WebSurface implements PageSurface {
 }
 
 /// WebView2 in the window, its script in the page's world, made once for
-/// as long as it shows and disposed with it.
+/// as long as it shows and disposed with it. It draws the page at its own
+/// pixels under the app's zoom, unstretched as it resizes, and a wheel's
+/// notch scrolls it as far as Edge's (the plugin as the app forks it,
+/// L45); a touchpad's pans go to [onPan], in the page's points.
 class _WebView extends StatefulWidget {
-  const _WebView({required this.environment, required this.onCreated});
+  const _WebView({
+    required this.environment,
+    required this.onCreated,
+    required this.onPan,
+  });
 
   final PlatformWebViewEnvironment? environment;
   final void Function(PlatformInAppWebViewController controller) onCreated;
+  final void Function(Offset at, Offset by) onPan;
 
   @override
   State<_WebView> createState() => _WebViewState();
@@ -716,7 +761,11 @@ class _WebViewState extends State<_WebView> {
   );
 
   @override
-  Widget build(BuildContext context) => _view.build(context);
+  Widget build(BuildContext context) => Listener(
+    onPointerPanZoomUpdate: (event) =>
+        widget.onPan(event.localPosition, event.localPanDelta),
+    child: _view.build(context),
+  );
 
   @override
   void dispose() {

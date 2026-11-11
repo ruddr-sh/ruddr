@@ -54,16 +54,24 @@ class FakePageSurface implements PageSurface {
     if (!_events.isClosed) _events.add(event);
   }
 
+  /// Each size the page was laid out at, in turn.
+  final sizes = <Size>[];
+
   @override
-  Widget build(BuildContext context) => switch (still) {
-    final still? => Image.memory(
-      still,
-      fit: BoxFit.none,
-      alignment: Alignment.topCenter,
-      semanticLabel: 'The page',
-    ),
-    null => const SizedBox.expand(),
-  };
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      sizes.add(room.biggest);
+      return switch (still) {
+        final still? => Image.memory(
+          still,
+          fit: BoxFit.none,
+          alignment: Alignment.topCenter,
+          semanticLabel: 'The page',
+        ),
+        null => const SizedBox.expand(),
+      };
+    },
+  );
 
   @override
   Stream<PageEvent> get events => _events.stream;

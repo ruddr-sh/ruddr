@@ -30,6 +30,7 @@ import 'info_run.dart';
 import 'page_web.dart';
 import 'pages_state.dart';
 import 'queue_link.dart';
+import 'side_panel.dart';
 import 'team.dart';
 import 'time.dart';
 
@@ -691,18 +692,27 @@ class _PagePaneState extends ConsumerState<PagePane> {
               offstage: !expanded,
               child: TickerMode(
                 enabled: expanded,
-                // As the panel grows to the window, the page keeps a
-                // width it is drawn at, and shows as much of it as the
-                // room lets.
+                // The page is laid out at the width it has once the panel
+                // has the whole window, from the start of the panel's
+                // motion, and shows as much of it as the room lets: it
+                // lays out once as the panel grows, not at each of its
+                // widths, and the motion uncovers it (L45).
                 child: LayoutBuilder(
-                  builder: (context, room) => ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.topLeft,
-                      minWidth: math.max(room.maxWidth, _narrowest),
-                      maxWidth: math.max(room.maxWidth, _narrowest),
-                      child: main,
-                    ),
-                  ),
+                  builder: (context, room) {
+                    final whole = PanelWhole.widthOf(context);
+                    final width = math.max(
+                      whole == null ? room.maxWidth : whole - pageColumnWidth,
+                      _narrowest,
+                    );
+                    return ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.topLeft,
+                        minWidth: width,
+                        maxWidth: width,
+                        child: main,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),

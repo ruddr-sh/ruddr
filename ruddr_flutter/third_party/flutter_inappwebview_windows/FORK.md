@@ -1,0 +1,42 @@
+# flutter_inappwebview_windows, as Ruddr forks it
+
+The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
+LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
+change is marked `Ruddr (L45)` where it is. The example, the Dart tests, the
+README and the changelog are left out, and line endings are LF. Everything
+else is 0.6.0's.
+
+Why: the owner read the first design page in the app and found it "very
+poorly rendered", stretched as it opened, and its scroll "too gross; runs
+fast and with little control". A probe beside Edge found three causes, and
+each change answers one.
+
+1. **The page is drawn at its own pixels.** 0.6.0 sized WebView2 at the
+   window's pixels a point (`window.devicePixelRatio`). The app zooms
+   everything it draws by 1.1, so WebView2 drew a page a tenth smaller than
+   its view, and Flutter stretched it by nearest neighbour, doubling every
+   tenth row and column of pixels. The view now takes the pixels a point
+   where it is (`MediaQuery.devicePixelRatioOf`, under the zoom too). The
+   size is cut once, to whole pixels, rather than to whole points first, so
+   that the page lays out as many points wide as its view, as Edge's would.
+   `setPosition` no longer overwrites the scale that `setSurfaceSize` set,
+   which the pointer's position goes by.
+2. **No frame is stretched.** Flutter draws an external texture into its
+   box, whatever the texture's size, and only reads it again when a new
+   frame comes. As the view resized, each frame of the old size showed
+   stretched to the new size. Each frame is now copied 1:1 into the top
+   left of a canvas as big as the largest screen (`setCanvasSize`, rounded
+   up to 64 px). The rest of the canvas is clear, and the view draws the
+   canvas 1:1, clipped to itself. Until WebView2 draws a frame of the new size,
+   the last frame shows as it was. Only the GPU bridge does this: the
+   pixel-buffer fallback, for an engine with no D3D textures, ignores the
+   canvas.
+3. **A wheel's notch scrolls as far as Edge's.** 0.6.0 sent WebView2 six
+   times Flutter's points as wheel units. With Windows at five lines a
+   notch, one notch scrolled 8.3, and the horizontal wheel went the wrong
+   way. The view now undoes what Flutter's Windows embedder did
+   (`wheel.dart`), so a notch is 120 units again, with Windows' lines a
+   notch read from Windows (`getWheelScrollLines`), and WebView2 eases it in
+   as Edge does. A touchpad's pans are no longer sent as wheel units:
+   WebView2 eases each one in, and the page trailed the fingers. The app
+   scrolls the page by them itself, through its own script.

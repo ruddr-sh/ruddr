@@ -22,6 +22,9 @@
 ///   for it (`[role=tab]`), as design pages mark them.
 /// - **As rendered:** `rendered()`, each element in document order, for
 ///   comparing two versions.
+/// - **A touchpad's pans:** `pan(x, y, dx, dy)` scrolls what is under the
+///   fingers by their move at once, as Edge does (L45): WebView2 eases in
+///   each wheel event the app could send it instead.
 ///
 /// The page's own script sees all of it, and can call the handlers itself:
 /// what a note says comes from the page, not from a proven click.
@@ -355,6 +358,9 @@ const pageScript = r'''
     return a.sort().join('&');
   }
 
+  // What a touchpad's pan left of a pixel, by what it scrolled.
+  const panRests = new WeakMap();
+
   window.__ruddr = {
     // Note mode, which the bar's toggle sets.
     noting(on) {
@@ -442,6 +448,42 @@ const pageScript = r'''
     },
     scrollY() { return scrollY; },
     scrollTo(y) { scrollTo(0, y); return scrollY; },
+    // A touchpad's pan, as it comes: scrolls by [dx], [dy] the innermost
+    // element under [x], [y] that can still scroll that way, or the page,
+    // at once, as Edge follows the fingers. Where it lands on a whole
+    // pixel short of or past the move, the difference goes with the next.
+    pan(x, y, dx, dy) {
+      const by = (el, left, top) => {
+        const rest = panRests.get(el) || { left: 0, top: 0 };
+        const want = { left: el.scrollLeft + left + rest.left, top: el.scrollTop + top + rest.top };
+        el.scrollTo({ left: want.left, top: want.top, behavior: 'instant' });
+        // A pixel or more short is its end, not a pixel's part.
+        const keep = (d) => (Math.abs(d) < 1 ? d : 0);
+        panRests.set(el, { left: keep(want.left - el.scrollLeft), top: keep(want.top - el.scrollTop) });
+      };
+      const can = (el, across, d) => {
+        const style = getComputedStyle(el);
+        if (!/(auto|scroll|overlay)/.test(across ? style.overflowX : style.overflowY)) return false;
+        if (across) return d < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+        return d < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+      };
+      const scroller = (across, d) => {
+        for (let el = document.elementFromPoint(x, y); el && el !== document.body
+            && el !== document.documentElement; el = el.parentElement) {
+          if (can(el, across, d)) return el;
+        }
+        return document.scrollingElement;
+      };
+      const sx = dx ? scroller(true, dx) : null;
+      const sy = dy ? scroller(false, dy) : null;
+      if (sx && sx === sy) {
+        by(sx, dx, dy);
+      } else {
+        if (sx) by(sx, dx, 0);
+        if (sy) by(sy, 0, dy);
+      }
+      return true;
+    },
     rendered() {
       const out = [];
       const walk = (el, path, depth) => {

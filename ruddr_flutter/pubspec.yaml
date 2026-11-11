@@ -48,6 +48,14 @@ dependencies:
   flutter_inappwebview_platform_interface: 1.3.0+1
   flutter_inappwebview_windows: 0.6.0
 
+dependency_overrides:
+  # The Windows part as the app forks it (L45; its FORK.md): the page drawn
+  # at its own pixels under the app's zoom, never stretched as it resizes,
+  # and a wheel's notch scrolling as far as Edge's. In the repository, as
+  # agents publish nothing.
+  flutter_inappwebview_windows:
+    path: third_party/flutter_inappwebview_windows
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
