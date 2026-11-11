@@ -42,6 +42,12 @@
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
 // each agent it starts. The server is RUDDR_SERVER, else
 // http://localhost:8740/.
+//
+// `ruddr decision ask`, Claude's AskUserQuestion hook's own call
+// (ruddr_server/hooks/on-ask.sh), opens a decision for each question of
+// the call's input piped in and prints what the hook tells the agent, as
+// the server words it. It stays out of the usage, which the agents' skill
+// teaches whole: no agent calls it.
 import 'dart:convert';
 import 'dart:io';
 
@@ -340,6 +346,8 @@ Future<int> ruddr(
         stdout.writeln(
           await client.decisions.reply(token, id, note, await _piped(input)),
         );
+      case _Ask():
+        stdout.writeln(await client.decisions.ask(token, await _piped(input)));
       case _OpenPage(:final file, :final topic):
         stdout.writeln(
           await client.pages.open(token, File(file).absolute.path, topic),
@@ -434,6 +442,7 @@ sealed class _Call {
       _Link(id, commits),
     ['decision', 'watch'] => const _WatchNotes(),
     ['decision', 'reply', final id, final note] => _Reply(id, note),
+    ['decision', 'ask'] => const _Ask(),
     ['page', 'open', ...final flags] => _OpenPage.parse(flags),
     ['page', 'publish', final topic] => _Publish(topic, const []),
     ['page', 'publish', final topic, '--answers', ...final notes]
@@ -701,6 +710,11 @@ final class _Link extends _Call {
 
 final class _WatchNotes extends _Call {
   const _WatchNotes();
+}
+
+/// Claude's AskUserQuestion hook's call (S66), the call's input piped in.
+final class _Ask extends _Call {
+  const _Ask();
 }
 
 final class _Reply extends _Call {

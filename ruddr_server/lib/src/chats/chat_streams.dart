@@ -211,9 +211,9 @@ final class ChatStreams {
             }),
           );
         }
-        // The lines only the live tail brings: a key's goes to the chat its
-        // agent belongs to now. Then those of the server's records its pages
-        // hold too: its decisions' cards and lines, as each comes (§25).
+        // The lines only the live tail brings. Then those of the server's
+        // records its pages hold too: its decisions' cards and lines, as
+        // each comes (§25).
         List<StreamSubscription<Object?>> liveLines() => [
           agents.liveLines.where((live) => live.chatId == chatId).listen((
             live,

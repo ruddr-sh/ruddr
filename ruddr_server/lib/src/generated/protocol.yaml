@@ -32,6 +32,7 @@ chats:
   - setAutoCompact:
 decisions:
   - open:
+  - ask:
   - show:
   - patch:
   - addCaptures:

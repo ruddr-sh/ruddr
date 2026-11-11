@@ -527,6 +527,22 @@ class EndpointDecisions extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr decision ask`, from Claude's AskUserQuestion hook (S66): opens
+  /// a decision for each question of [input], the call's input as JSON,
+  /// each waiting for your answer, and returns what the hook tells the
+  /// agent as it denies the call, naming them.
+  _ida.Future<String> ask(
+    String token,
+    String input,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'ask',
+    {
+      'token': token,
+      'input': input,
+    },
+  );
+
   /// `ruddr decision show`: the caller's decision [id], as `shell/p8`, at
   /// [version], else its latest: a line, then the version's Markdown.
   _ida.Future<String> show(

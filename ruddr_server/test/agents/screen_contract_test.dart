@@ -14,91 +14,10 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 
 void main() {
   withServerpod('The screen contract', (sessionBuilder, endpoints) {
-    group('Given a watched chat and a clock fixed within one millisecond,', () {
+    group('Given a watched chat whose agent is live,', () {
       late ChatWorld world;
       late AgentView agent;
       late List<ChatEvent> events;
-      final now = DateTime.utc(2026, 11, 7, 12, 0, 0, 123);
-
-      setUpAll(() async {
-        world = await ChatWorld.start(sessionBuilder, now: () => now);
-        agent = await world.launch();
-        events = [];
-        final subscription = world.streams
-            .watch(agent.chatId)
-            .listen(events.add);
-        addTearDown(subscription.cancel);
-        await until(
-          () => events.any((event) => event.kind == ChatEventKind.resync),
-        );
-      });
-
-      group('when four key presses complete concurrently,', () {
-        late List<ChatItem> lines;
-        late List<ChatEvent> itemEvents;
-        late ChatPage page;
-        late ChatEvent reopened;
-
-        setUpAll(() async {
-          await Future.wait([
-            world.agents.keys(agent.id, 'esc'),
-            world.agents.keys(agent.id, 'y'),
-            world.agents.keys(agent.id, 'Y'),
-            world.agents.keys(agent.id, ' '),
-          ]);
-          await until(() => notices(events).length == 4);
-          lines = notices(events);
-          itemEvents = events
-              .where((event) => event.kind == ChatEventKind.items)
-              .toList();
-          page = await world.streams.page(agent.chatId);
-          reopened = await world.streams.watch(agent.chatId).first;
-        });
-
-        test(
-          'then each press has its own id even though all timestamps are equal.',
-          () {
-            expect(lines.map((line) => line.at), everyElement(now));
-            expect({for (final line in lines) line.id}, hasLength(4));
-          },
-        );
-
-        test('then one information line arrives per press.', () {
-          expect(itemEvents, hasLength(4));
-          expect(
-            itemEvents.map((event) => event.items!.length),
-            everyElement(1),
-          );
-          expect(
-            lines.map((line) => line.text),
-            unorderedEquals([
-              'You pressed Esc',
-              'You pressed "y"',
-              'You pressed "Y"',
-              'You pressed Space',
-            ]),
-          );
-          expect(lines.map((line) => line.queued), everyElement(isFalse));
-          expect(lines.map((line) => line.running), everyElement(isFalse));
-          expect(lines.map((line) => line.truncated), everyElement(isFalse));
-        });
-
-        test('then history contains none of the presses.', () {
-          expect(page.items, isEmpty);
-        });
-
-        test('then reopening the chat does not replay the presses.', () {
-          expect(reopened.kind, ChatEventKind.resync);
-          expect(reopened.items, isEmpty);
-        });
-      });
-    });
-
-    group('Given a watched chat with a live agent and an unsupported key,', () {
-      late ChatWorld world;
-      late AgentView agent;
-      late List<ChatEvent> events;
-      const key = '?';
 
       setUpAll(() async {
         world = await ChatWorld.start(sessionBuilder);
@@ -113,23 +32,85 @@ void main() {
         );
       });
 
-      group('when that key is attempted before Enter,', () {
-        late Object? failure;
-        late List<ChatItem> lines;
-        late List<Object?> sentKeys;
+      group(
+        'when four key presses complete concurrently, and its agent then works,',
+        () {
+          late List<ChatItem> lines;
+          late ChatPage page;
+          late ChatEvent reopened;
 
-        setUpAll(() async {
-          failure = await failureOf(() => world.agents.keys(agent.id, key));
+          setUpAll(() async {
+            await Future.wait([
+              world.agents.keys(agent.id, 'esc'),
+              world.agents.keys(agent.id, 'y'),
+              world.agents.keys(agent.id, 'Y'),
+              world.agents.keys(agent.id, ' '),
+            ]);
+            // The chat's events go out in order: its status after the presses.
+            world.terminals.status(agent.id, 'working');
+            await until(
+              () => events.any(
+                (event) =>
+                    event.kind == ChatEventKind.status &&
+                    event.status?.state == AgentState.working,
+              ),
+            );
+            lines = notices(events);
+            page = await world.streams.page(agent.chatId);
+            reopened = await world.streams.watch(agent.chatId).first;
+          });
+
+          test('then hc pressed each of them once.', () {
+            expect(
+              world.terminals.pressed,
+              unorderedEquals([
+                '${agent.id} esc',
+                '${agent.id} y',
+                '${agent.id} shift+y',
+                '${agent.id} space',
+              ]),
+            );
+          });
+
+          test('then the chat shows no line for them.', () {
+            expect(lines, isEmpty);
+          });
+
+          test('then history contains none of the presses.', () {
+            expect(page.items, isEmpty);
+          });
+
+          test('then reopening the chat does not replay the presses.', () {
+            expect(reopened.kind, ChatEventKind.resync);
+            expect(reopened.items, isEmpty);
+          });
+        },
+      );
+    });
+
+    group('Given a live agent and an unsupported key,', () {
+      late ChatWorld world;
+      late AgentView agent;
+      const key = '?';
+
+      setUpAll(() async {
+        world = await ChatWorld.start(sessionBuilder);
+        agent = await world.launch();
+      });
+
+      test(
+        'when that key is attempted before Enter, '
+        'then the unsupported key is invalid and never reaches hc.',
+        () async {
+          final failure = await failureOf(
+            () => world.agents.keys(agent.id, key),
+          );
           await world.agents.keys(agent.id, 'enter');
-          await until(() => notices(events).isNotEmpty);
-          lines = notices(events);
-          sentKeys = [
+          final sentKeys = [
             for (final (method, params) in world.core.calls)
               if (method == 'terminal.keys') params['keys'],
           ];
-        });
 
-        test('then the unsupported key is invalid and never reaches hc.', () {
           expect(
             failure,
             isA<AgentException>().having(
@@ -141,18 +122,13 @@ void main() {
           expect(sentKeys, [
             ['enter'],
           ]);
-        });
-
-        test('then only Enter produces an information line.', () {
-          expect(lines.map((line) => line.text), ['You pressed Enter']);
-        });
-      });
+        },
+      );
     });
 
-    group('Given a watched live agent whose core refuses Esc,', () {
+    group('Given a live agent whose core refuses Esc,', () {
       late ChatWorld world;
       late AgentView agent;
-      late List<ChatEvent> events;
 
       setUpAll(() async {
         world = await ChatWorld.start(sessionBuilder);
@@ -165,26 +141,16 @@ void main() {
           }
           return respond(method, params);
         };
-        events = [];
-        final subscription = world.streams
-            .watch(agent.chatId)
-            .listen(events.add);
-        addTearDown(subscription.cancel);
-        await until(
-          () => events.any((event) => event.kind == ChatEventKind.resync),
-        );
       });
 
       test(
         'when Esc is attempted before Enter, '
-        'then the error is returned and only the accepted press reaches the chat.',
+        'then the error is returned and only the accepted press reaches hc.',
         () async {
           final failure = await failureOf(
             () => world.agents.keys(agent.id, 'esc'),
           );
           await world.agents.keys(agent.id, 'enter');
-          await until(() => notices(events).isNotEmpty);
-          final lines = notices(events);
 
           expect(
             failure,
@@ -194,7 +160,6 @@ void main() {
               AgentErrorKind.invalid,
             ),
           );
-          expect(lines.map((line) => line.text), ['You pressed Enter']);
           expect(world.terminals.pressed, ['${agent.id} enter']);
         },
       );
@@ -276,40 +241,6 @@ void main() {
             world.core.calls.where((call) => call.$1 == 'terminal.keys'),
             isEmpty,
           );
-        },
-      );
-    });
-
-    group('Given a watched chat and another chat with a live agent,', () {
-      late ChatWorld world;
-      late AgentView watched;
-      late AgentView other;
-      late List<ChatEvent> events;
-
-      setUpAll(() async {
-        world = await ChatWorld.start(sessionBuilder);
-        watched = await world.launch();
-        other = await world.launch();
-        events = [];
-        final subscription = world.streams
-            .watch(watched.chatId)
-            .listen(events.add);
-        addTearDown(subscription.cancel);
-        await until(
-          () => events.any((event) => event.kind == ChatEventKind.resync),
-        );
-      });
-
-      test(
-        'when Enter is pressed in the other agent before Esc in the watched agent, '
-        'then the watched chat sees only its own press.',
-        () async {
-          await world.agents.keys(other.id, 'enter');
-          await world.agents.keys(watched.id, 'esc');
-          await until(() => notices(events).isNotEmpty);
-          final lines = notices(events);
-
-          expect(lines.map((line) => line.text), ['You pressed Esc']);
         },
       );
     });

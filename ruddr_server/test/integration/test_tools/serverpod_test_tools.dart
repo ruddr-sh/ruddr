@@ -1299,6 +1299,41 @@ class _DecisionsEndpoint {
     });
   }
 
+  _ida.Future<String> ask(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String input,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'decisions',
+            method: 'ask',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'decisions',
+          methodName: 'ask',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'input': input,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> show(
     _ist.TestSessionBuilder sessionBuilder,
     String token,

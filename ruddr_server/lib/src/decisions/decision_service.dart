@@ -10,6 +10,7 @@ import '../generated/protocol.dart';
 import '../team/member_asks.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show typedNote;
+import 'asked_questions.dart';
 import 'code_lines.dart';
 import 'decision_markdown.dart';
 
@@ -357,6 +358,41 @@ final class DecisionService {
     });
     final line = '${_idOf(row)} · ${_openedState(row)}';
     return kind == DecisionKind.check ? line : '$line · v${row.latestVersion}';
+  }
+
+  /// Opens the decisions Claude's AskUserQuestion call asks (S66; quiet.md,
+  /// Nothing in the state calls you), [input] being the call's input as the
+  /// chat's PreToolUse hook sends it ([askedDecisions]): each waits for your
+  /// answer, in Needs you, in the caller's project, as [open] opens one.
+  /// Returns what the hook tells the agent as it denies the call
+  /// ([askedReason]): the decisions, where their answers come, and that it
+  /// asks nothing again. None opens unless all can.
+  ///
+  /// Throws [AgentException] as [askedDecisions] and [open] do, each logged,
+  /// and the hook then lets Claude's own dialog through: a member's, among
+  /// them, which goes to its coordinator as its stop (S55).
+  Future<String> ask(String token, String input) async {
+    try {
+      final asked = askedDecisions(input);
+      final ids = <String>[];
+      for (final decision in asked) {
+        final line = await open(
+          token,
+          topic: decision.topic,
+          kind: decision.kind,
+          waits: true,
+          markdown: decision.markdown,
+        );
+        ids.add(line.split(' · ').first);
+      }
+      return askedReason(ids);
+    } on AgentException catch (error) {
+      _log(
+        'an AskUserQuestion left to its dialog, no decision opened: '
+        '${error.message}',
+      );
+      rethrow;
+    }
   }
 
   /// Runs [write] after the writes before it, in the order the server

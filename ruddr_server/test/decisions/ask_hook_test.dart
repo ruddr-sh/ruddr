@@ -1,0 +1,239 @@
+import 'dart:convert';
+
+import 'package:test/test.dart';
+
+import 'support/ask_hook.dart';
+
+/// The input of Claude's AskUserQuestion call asking "Should the button be
+/// red or blue?".
+const buttonColor = {
+  'questions': [
+    {
+      'question': 'Should the button be red or blue?',
+      'header': 'Button color',
+      'options': [
+        {
+          'label': 'Red',
+          'description': 'Warm, and it stands out.',
+          'preview': '+-----+\n| Red |\n+-----+',
+        },
+        {'label': 'Blue', 'description': 'Calm.'},
+      ],
+      'multiSelect': false,
+    },
+  ],
+};
+
+/// The words the server gives the hook once it opened button-color/p1.
+const opened =
+    'The owner answers in Ruddr: your question is the decision '
+    'button-color/p1, waiting in Needs you. Its answer comes through '
+    '`ruddr decision watch`. Ask nothing again, neither in prose nor with '
+    'AskUserQuestion.';
+
+/// Claude's PreToolUse hook on AskUserQuestion (S66; hooks/README.md), the
+/// real `on-ask.sh` run through its settings entry: in an agent the server
+/// launched, with its token, it sends the call's input to `ruddr decision
+/// ask` and denies the call with the server's words; with no token, or a
+/// refusal, Claude shows its own dialog.
+void main() {
+  test(
+    'Given Claude\'s settings for the agents the server launches, '
+    'when their PreToolUse hooks are read, '
+    'then AskUserQuestion\'s runs on-ask.sh from the launch\'s hooks folder, within a minute.',
+    () async {
+      final hook = await AskHook.withFakeCli(answer: opened);
+
+      final entries = hook.preToolUseIn();
+
+      expect(entries, [
+        {
+          'matcher': 'AskUserQuestion',
+          'hooks': [
+            {
+              'type': 'command',
+              'command': r'"${RUDDR_HOOKS:-$COMMAND_HOOKS}"/on-ask.sh',
+              'timeout': 60,
+            },
+          ],
+        },
+      ]);
+    },
+  );
+
+  group(
+    'Given the real AskUserQuestion hook in an agent the server launched with the token "tok-1", '
+    'and a server that opens button-color/p1 for its question,',
+    () {
+      late AskHook hook;
+
+      setUpAll(() async {
+        hook = await AskHook.withFakeCli(answer: opened);
+      });
+
+      group(
+        'when Claude runs it on a call asking "Should the button be red or blue?",',
+        () {
+          late AskHookRun run;
+
+          setUpAll(() async {
+            run = await hook.run(
+              buttonColor,
+              environment: {
+                'RUDDR_AGENT': '1',
+                'RUDDR_HOOKS': hook.hooks,
+                'RUDDR_TOKEN': 'tok-1',
+              },
+            );
+          });
+
+          test(
+            'then it sends the call\'s input to `ruddr decision ask`, once, with the chat\'s token.',
+            () {
+              expect(
+                [
+                  for (final call in run.calls)
+                    [call.args, jsonDecode(call.input), call.token],
+                ],
+                [
+                  [
+                    ['decision', 'ask'],
+                    buttonColor,
+                    'tok-1',
+                  ],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then it denies the call with the server\'s words, so Claude shows no dialog.',
+            () {
+              expect(run.exitCode, 0);
+              expect(jsonDecode(run.stdout), {
+                'hookSpecificOutput': {
+                  'hookEventName': 'PreToolUse',
+                  'permissionDecision': 'deny',
+                  'permissionDecisionReason': opened,
+                },
+              });
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the real AskUserQuestion hook in an agent the server launched with the token "tok-1", '
+    'and a server that refuses its question, as it refuses a member\'s,',
+    () {
+      late AskHook hook;
+
+      setUpAll(() async {
+        hook = await AskHook.withFakeCli(
+          answer:
+              'refused: a member opens no decisions: ask your coordinator '
+              '(ruddr agent send coordinator)',
+          exitCode: 1,
+        );
+      });
+
+      group(
+        'when Claude runs it on a call asking "Should the button be red or blue?",',
+        () {
+          late AskHookRun run;
+
+          setUpAll(() async {
+            run = await hook.run(
+              buttonColor,
+              environment: {
+                'RUDDR_AGENT': '1',
+                'RUDDR_HOOKS': hook.hooks,
+                'RUDDR_TOKEN': 'tok-1',
+              },
+            );
+          });
+
+          test(
+            'then it prints no decision and exits 0, so Claude shows its own dialog.',
+            () {
+              expect(run.exitCode, 0);
+              expect(run.stdout, isEmpty);
+            },
+          );
+
+          test('then the refusal goes to its stderr.', () {
+            expect(
+              run.stderr,
+              'refused: a member opens no decisions: ask your coordinator '
+              '(ruddr agent send coordinator)',
+            );
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the real AskUserQuestion hook in an agent the server launched with no token,',
+    () {
+      late AskHook hook;
+
+      setUpAll(() async {
+        hook = await AskHook.withFakeCli(answer: opened);
+      });
+
+      group(
+        'when Claude runs it on a call asking "Should the button be red or blue?",',
+        () {
+          late AskHookRun run;
+
+          setUpAll(() async {
+            run = await hook.run(
+              buttonColor,
+              environment: {'RUDDR_AGENT': '1', 'RUDDR_HOOKS': hook.hooks},
+            );
+          });
+
+          test('then it sends nothing to the server.', () {
+            expect(run.calls, isEmpty);
+          });
+
+          test(
+            'then it prints no decision and exits 0, so Claude shows its own dialog.',
+            () {
+              expect(run.exitCode, 0);
+              expect(run.stdout, isEmpty);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the real AskUserQuestion hook in a Claude session the server didn\'t launch, '
+    'which carries a token but no RUDDR_AGENT,',
+    () {
+      late AskHook hook;
+
+      setUpAll(() async {
+        hook = await AskHook.withFakeCli(answer: opened);
+      });
+
+      test(
+        'when Claude runs it on a call asking "Should the button be red or blue?", '
+        'then it sends nothing and prints no decision.',
+        () async {
+          final run = await hook.run(
+            buttonColor,
+            environment: {'RUDDR_HOOKS': hook.hooks, 'RUDDR_TOKEN': 'tok-1'},
+          );
+
+          expect([run.calls, run.stdout, run.exitCode], [isEmpty, isEmpty, 0]);
+        },
+      );
+    },
+  );
+}

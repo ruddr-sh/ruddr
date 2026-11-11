@@ -23,12 +23,12 @@ import 'launch_recipe.dart';
 import 'outside_sessions.dart';
 import 'screen_keys.dart';
 
-/// An information line that only the live tail brings, for the watchers of
-/// [chatId] (SPEC §12.3): a key pressed in [agentId]'s terminal, in the chat
-/// the agent belonged to then, or a session coming in that waits to stop
-/// where it runs (§8.5), with no agent yet.
-/// Its id starts with `live:`.
-typedef LiveLine = ({String? agentId, int chatId, ChatItem line});
+/// An item that only the live tail brings, for the watchers of [chatId]
+/// (SPEC §12.3): an information line, its id starting with `live:`, as a
+/// session coming in that waits to stop where it runs, or didn't come in
+/// (§8.5), or a second agent on a chat's session, stopped; or a message
+/// held for its agent (§21).
+typedef LiveLine = ({int chatId, ChatItem line});
 
 /// Runs [action] with a database session, and closes it if it opened one.
 typedef WithSession =
@@ -1026,9 +1026,8 @@ final class AgentService {
       _views.values.where((view) => view.chatId == chatId).firstOrNull;
 
   /// Each line only the live tail brings, since the transcript doesn't hold
-  /// it: a key the screen view pressed, as it went in (§12.3), and a
-  /// session coming in that waits to stop outside, or didn't come in
-  /// (§8.5).
+  /// it (§12.3): a session coming in that waits to stop outside, or didn't
+  /// come in (§8.5), and a second agent on a chat's session, stopped.
   Stream<LiveLine> get liveLines => _liveLines.stream;
 
   /// The line a chat bringing a session in shows in its `resync` (§8.5):
@@ -2191,7 +2190,6 @@ final class AgentService {
   Future<void> _stopOutside(int chatId, String session, ClaudeRun run) async {
     final outside = this.outside!;
     _waiting[chatId] = _tell(
-      null,
       chatId,
       'bring',
       run.state == SessionState.runningBusy
@@ -2259,7 +2257,7 @@ final class AgentService {
     _log('chat $chatId\'s session didn\'t come in: $reason');
     // Its line and the launch's failure come once the row says it ended.
     await _ended(chatId);
-    _tell(null, chatId, 'bring', 'The session didn\'t come in: $reason');
+    _tell(chatId, 'bring', 'The session didn\'t come in: $reason');
   }
 
   /// Whether hc refused a launch, so it ran nothing: an error answer, or a
@@ -2632,8 +2630,9 @@ final class AgentService {
 
   /// Presses one [key] in the agent's terminal (`terminal.keys`): a
   /// character, or `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`,
-  /// `down`, `left`, `right` or `ctrl+c` (SPEC §12.3). The watchers of the
-  /// chat the agent belongs to get it as an information line.
+  /// `down`, `left`, `right` or `ctrl+c` (SPEC §12.3). No line tells it
+  /// (the owner, 2026-11-11: "we should not log keypresses as info
+  /// lines").
   ///
   /// Throws [AgentException]: `notFound` for an agent this server doesn't
   /// have (`unavailable` before hc first told it its terminals), `stopped`
@@ -2654,8 +2653,7 @@ final class AgentService {
         message: '$agentId has finished',
       );
     }
-    await _hc(() => gateway.keys(agentId, [press.hc]));
-    _tell(agentId, agent.chatId, 'key', 'You pressed ${press.shown}');
+    await _hc(() => gateway.keys(agentId, [press]));
   }
 
   /// Presses [keys], by hc's names, in [agentId]'s terminal in one
@@ -2669,10 +2667,10 @@ final class AgentService {
     await _hc(() => gateway.keys(agentId, keys));
   }
 
-  /// Tells [chatId]'s watchers [text] about [agentId], as an information
-  /// line only the live tail brings (§12.3), its id `live:`, [what], and
-  /// when. Returns the line.
-  ChatItem _tell(String? agentId, int chatId, String what, String text) {
+  /// Tells [chatId]'s watchers [text], as an information line only the
+  /// live tail brings (§12.3), its id `live:`, [what], and when. Returns
+  /// the line.
+  ChatItem _tell(int chatId, String what, String text) {
     final now = _now().toUtc();
     final line = ChatItem(
       id: 'live:$what:${now.millisecondsSinceEpoch}:${_liveSequence++}',
@@ -2684,7 +2682,7 @@ final class AgentService {
       at: now,
     );
     if (!_liveLines.isClosed) {
-      _liveLines.add((agentId: agentId, chatId: chatId, line: line));
+      _liveLines.add((chatId: chatId, line: line));
     }
     return line;
   }
@@ -3433,7 +3431,6 @@ final class AgentService {
           );
     if (!_liveLines.isClosed) {
       _liveLines.add((
-        agentId: null,
         chatId: chatId,
         line: heldOf(chatId).lastWhere((item) => item.id == heldId(message)),
       ));
@@ -3806,7 +3803,6 @@ final class AgentService {
       'stopping it',
     );
     _tell(
-      null,
       chatId,
       'second',
       chatId == keeper
@@ -4759,7 +4755,7 @@ final class AgentService {
   void _tellPause(int chatId, ChatPause pause, {required bool resumed}) {
     if (_liveLines.isClosed) return;
     for (final (:chatId, :line) in _pauseLines(chatId, pause, resumed)) {
-      _liveLines.add((agentId: null, chatId: chatId, line: line));
+      _liveLines.add((chatId: chatId, line: line));
     }
   }
 

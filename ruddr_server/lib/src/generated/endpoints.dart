@@ -827,6 +827,31 @@ class Endpoints extends _is.EndpointDispatch {
                     fromNote: params['fromNote'],
                   ),
         ),
+        'ask': _is.MethodConnector(
+          name: 'ask',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'input': _is.ParameterDescription(
+              name: 'input',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['decisions'] as _inug42qn.DecisionsEndpoint).ask(
+                    session,
+                    params['token'],
+                    params['input'],
+                  ),
+        ),
         'show': _is.MethodConnector(
           name: 'show',
           params: {

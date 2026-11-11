@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
+import '../decisions/support/ask_hook.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
@@ -839,6 +840,105 @@ void main() {
           1,
           calls,
         ),
+      );
+    },
+  );
+
+  group(
+    'Given a chat the server launched, the token its agent got, '
+    'and its hooks with the agents\' CLI on their PATH,',
+    () {
+      late String token;
+      late AskHook hook;
+
+      setUpAll(() async {
+        token = await launchedToken();
+        hook = await AskHook.withCli([
+          Platform.resolvedExecutable,
+          '--packages=$client/.dart_tool/package_config.json',
+          '$client/bin/ruddr.dart',
+        ]);
+      });
+
+      group(
+        'when its Claude asks "Should the button be red or blue?", headed "Button color", '
+        'with AskUserQuestion,',
+        () {
+          late AskHookRun run;
+          late ProcessResult shown;
+
+          setUpAll(() async {
+            run = await hook.run(
+              {
+                'questions': [
+                  {
+                    'question': 'Should the button be red or blue?',
+                    'header': 'Button color',
+                    'options': [
+                      {
+                        'label': 'Red',
+                        'description': 'Warm, and it stands out.',
+                        'preview': '+-----+\n| Red |\n+-----+',
+                      },
+                      {'label': 'Blue', 'description': 'Calm.'},
+                    ],
+                    'multiSelect': false,
+                  },
+                ],
+              },
+              environment: {
+                'RUDDR_AGENT': '1',
+                'RUDDR_HOOKS': hook.hooks,
+                'RUDDR_TOKEN': token,
+                'RUDDR_SERVER': 'http://127.0.0.1:${server.port}/',
+              },
+            );
+            shown = await ruddr([
+              'decision',
+              'show',
+              'button-color/p1',
+            ], token: token);
+          });
+
+          test(
+            'then its hook denies the call with the server\'s words, naming button-color/p1.',
+            () {
+              expect(jsonDecode(run.stdout), {
+                'hookSpecificOutput': {
+                  'hookEventName': 'PreToolUse',
+                  'permissionDecision': 'deny',
+                  'permissionDecisionReason':
+                      'The owner answers in Ruddr: your question is the '
+                      'decision button-color/p1, waiting in Needs you. Its '
+                      'answer comes through `ruddr decision watch`. Ask '
+                      'nothing again, neither in prose nor with '
+                      'AskUserQuestion.',
+                },
+              });
+            },
+          );
+
+          test(
+            'then button-color/p1 waits for your answer, its question and options as Claude gave them.',
+            () {
+              expect(
+                shown.stdout,
+                'button-color/p1 · waiting · v1\n'
+                '# Should the button be red or blue?\n'
+                '## A. Red\n'
+                'Warm, and it stands out.\n'
+                '\n'
+                '```\n'
+                '+-----+\n'
+                '| Red |\n'
+                '+-----+\n'
+                '```\n'
+                '## B. Blue\n'
+                'Calm.\n',
+              );
+            },
+          );
+        },
       );
     },
   );

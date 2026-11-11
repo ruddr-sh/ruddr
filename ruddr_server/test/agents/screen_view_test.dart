@@ -79,56 +79,54 @@ void main() {
         await until(() => events.isNotEmpty);
       });
 
-      group('when Esc, y, Y and Space are pressed in order,', () {
-        late List<ChatItem> lines;
-        late ChatPage page;
+      group(
+        'when Esc, y, Y and Space are pressed in order, and its agent then works,',
+        () {
+          late List<ChatItem> lines;
+          late ChatPage page;
 
-        setUpAll(() async {
-          for (final key in ['esc', 'y', 'Y', ' ']) {
-            await world.agents.keys(agent.id, key);
-          }
-          List<ChatItem> notices() => [
-            for (final event in events)
-              for (final item in event.items ?? <ChatItem>[])
-                if (item.kind == ChatItemKind.notice) item,
-          ];
-          await until(() => notices().length == 4);
-          lines = notices();
-          page = await world.streams.page(agent.chatId);
-        });
+          setUpAll(() async {
+            for (final key in ['esc', 'y', 'Y', ' ']) {
+              await world.agents.keys(agent.id, key);
+            }
+            // The chat's events go out in order: its status after the presses.
+            world.terminals.status(agent.id, 'working');
+            await until(
+              () => events.any(
+                (event) =>
+                    event.kind == ChatEventKind.status &&
+                    event.status?.state == AgentState.working,
+              ),
+            );
+            lines = [
+              for (final event in events)
+                for (final item in event.items ?? <ChatItem>[])
+                  if (item.kind == ChatItemKind.notice) item,
+            ];
+            page = await world.streams.page(agent.chatId);
+          });
 
-        test(
-          'then hc pressed esc, y, shift+y and space in its terminal, in order.',
-          () {
-            expect(world.terminals.pressed, [
-              '${agent.id} esc',
-              '${agent.id} y',
-              '${agent.id} shift+y',
-              '${agent.id} space',
-            ]);
-          },
-        );
-
-        test('then the chat shows an information line for each press.', () {
-          expect(
-            [for (final line in lines) line.text],
-            [
-              'You pressed Esc',
-              'You pressed "y"',
-              'You pressed "Y"',
-              'You pressed Space',
-            ],
+          test(
+            'then hc pressed esc, y, shift+y and space in its terminal, in order.',
+            () {
+              expect(world.terminals.pressed, [
+                '${agent.id} esc',
+                '${agent.id} y',
+                '${agent.id} shift+y',
+                '${agent.id} space',
+              ]);
+            },
           );
-        });
 
-        test('then each line has an id of its own.', () {
-          expect({for (final line in lines) line.id}, hasLength(4));
-        });
+          test('then the chat shows no line for them.', () {
+            expect(lines, isEmpty);
+          });
 
-        test('then the chat\'s history doesn\'t hold them.', () {
-          expect(page.items, isEmpty);
-        });
-      });
+          test('then the chat\'s history doesn\'t hold them.', () {
+            expect(page.items, isEmpty);
+          });
+        },
+      );
     });
 
     group('Given a live Claude agent,', () {

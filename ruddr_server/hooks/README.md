@@ -35,6 +35,16 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   server's `ruddr.reply.<id>`, then sets `ruddr.ack.<id>` to the answer it
   took and clears both. After 3500 s (`RUDDR_APPROVAL_TIMEOUT`) it acks
   `expired` and gives no decision, so Claude shows its own dialog.
+- `on-ask.sh`, Claude's `PreToolUse` hook on AskUserQuestion (S66;
+  quiet.md, *Nothing in the state calls you*): it pipes the call's input
+  to `ruddr decision ask`, with the chat's token, and the server opens a
+  decision for each question, waiting in Needs you. The hook then denies
+  the call with the server's words, which name the decisions, say their
+  answers come through `ruddr decision watch` and that the agent asks
+  nothing again, so Claude shows no dialog. A chat without a token, or a
+  server that refuses, as it refuses a member, lets the dialog through
+  as before: the hook prints nothing, the CLI's words go to its stderr,
+  and the server logs its refusal.
 - `statusline.sh`, Claude's status line, which the settings set (SPEC §23):
   in an agent the server launched, it labels its terminal `ruddr.limits`
   with the input's usage windows, `{at, five_hour, seven_day,

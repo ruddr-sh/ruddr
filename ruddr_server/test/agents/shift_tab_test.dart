@@ -10,9 +10,9 @@ void main() {
   test(
     'Given Shift+Tab, which Claude\'s TUI cycles its modes with, '
     'when it is pressed, '
-    'then hc gets its own name for it and the chat line names it.',
+    'then hc gets its own name for it.',
     () {
-      expect(pressOf('shift+tab'), (hc: 'shift+tab', shown: 'Shift+Tab'));
+      expect(pressOf('shift+tab'), 'shift+tab');
     },
   );
 
@@ -33,26 +33,33 @@ void main() {
         await until(() => events.isNotEmpty);
       });
 
-      group('when you press Shift+Tab,', () {
+      group('when you press Shift+Tab, and its agent then works,', () {
         late List<String?> lines;
 
         setUpAll(() async {
           await world.agents.keys(agent.id, 'shift+tab');
-          List<String?> notices() => [
+          // The chat's events go out in order: its status after the press.
+          world.terminals.status(agent.id, 'working');
+          await until(
+            () => events.any(
+              (event) =>
+                  event.kind == ChatEventKind.status &&
+                  event.status?.state == AgentState.working,
+            ),
+          );
+          lines = [
             for (final event in events)
               for (final item in event.items ?? <ChatItem>[])
                 if (item.kind == ChatItemKind.notice) item.text,
           ];
-          await until(() => notices().isNotEmpty);
-          lines = notices();
         });
 
         test('then hc pressed shift+tab in its terminal.', () {
           expect(world.terminals.pressed, ['${agent.id} shift+tab']);
         });
 
-        test('then the chat shows "You pressed Shift+Tab".', () {
-          expect(lines, ['You pressed Shift+Tab']);
+        test('then the chat shows no line for the press.', () {
+          expect(lines, isEmpty);
         });
       });
     });
