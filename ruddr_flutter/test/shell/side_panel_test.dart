@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
@@ -24,7 +25,7 @@ Rect panelOf(WidgetTester tester) => tester.getRect(find.byType(SidePanelView));
 
 /// How wide a panel is drawn in a desktop's window, at one pixel a point:
 /// its width the zoom's times, out to a whole pixel.
-final drawnPanelWidth = (WindowBody.panelWidth * Shell.zoom).roundToDouble();
+final drawnPanelWidth = (SideWidths.drawnPanel * Shell.zoom).roundToDouble();
 
 /// What [finder] finds in the side panel.
 Finder inPanel(Finder finder) =>
@@ -34,10 +35,19 @@ Finder inPanel(Finder finder) =>
 Rect bodyOf(WidgetTester tester) => tester.getRect(find.byType(WindowBody));
 
 /// Starts the app in a desktop window [width] wide, as tall as a drawing,
-/// with the card state's chats and decisions, and Design pages open.
-Future<void> openDesignPages(WidgetTester tester, {double width = 1280}) async {
+/// on [frame] when given, with the card state's chats and decisions, and
+/// Design pages open.
+Future<void> openDesignPages(
+  WidgetTester tester, {
+  double width = 1280,
+  FakeFrame? frame,
+}) async {
   setWindowSize(tester, Size(width, desktopDrawing.height));
-  await pumpApp(tester, backend: DecisionsPage.backend(), frame: FakeFrame());
+  await pumpApp(
+    tester,
+    backend: DecisionsPage.backend(),
+    frame: frame ?? FakeFrame(),
+  );
   await readDecisions(tester);
   await showChat(tester, DecisionsPage.designPages.id);
 }
@@ -78,7 +88,7 @@ void main() {
     'when P8 opens in the side panel, '
     "then the panel takes the chat's place, from the rail's edge to the window's.",
     (tester) async {
-      await openDesignPages(tester, width: WindowBody.besideFrom - 1);
+      await openDesignPages(tester, width: const SideWidths().besideFrom - 1);
 
       await showP8(tester);
 
@@ -94,7 +104,7 @@ void main() {
     "when the window is clicked where the composer's field was, "
     'then the field takes no keys.',
     (tester) async {
-      await openDesignPages(tester, width: WindowBody.besideFrom - 1);
+      await openDesignPages(tester, width: const SideWidths().besideFrom - 1);
       final field = tester.getCenter(composerField);
       await showP8(tester);
 
@@ -113,7 +123,7 @@ void main() {
     "when P8 opens in the side panel, in the chat's place, "
     'then the field gives up its focus.',
     (tester) async {
-      await openDesignPages(tester, width: WindowBody.besideFrom - 1);
+      await openDesignPages(tester, width: const SideWidths().besideFrom - 1);
       await tester.tap(composerField, kind: PointerDeviceKind.mouse);
       await tester.pump();
 
@@ -274,7 +284,7 @@ void main() {
 
     expect(
       panelOf(tester).width,
-      inExclusiveRange(WindowBody.panelWidth, bodyOf(tester).width),
+      inExclusiveRange(SideWidths.drawnPanel, bodyOf(tester).width),
     );
   });
 
@@ -292,7 +302,7 @@ void main() {
 
     expect(
       panelOf(tester).width,
-      inExclusiveRange(WindowBody.panelWidth, bodyOf(tester).width),
+      inExclusiveRange(SideWidths.drawnPanel, bodyOf(tester).width),
     );
   });
 

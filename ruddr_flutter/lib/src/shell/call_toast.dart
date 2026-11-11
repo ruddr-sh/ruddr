@@ -155,6 +155,7 @@ class _Toast extends ConsumerWidget {
         ?.where((each) => each.id == call.chat)
         .firstOrNull;
     final title = call.title;
+    final shows = DecisionShows.of(context, ref);
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
       decoration: BoxDecoration(
@@ -229,7 +230,7 @@ class _Toast extends ConsumerWidget {
                 ref,
                 call.chat,
                 decision: call.item.decision,
-                shows: DecisionShows.of(context),
+                shows: shows,
               );
             },
           ),

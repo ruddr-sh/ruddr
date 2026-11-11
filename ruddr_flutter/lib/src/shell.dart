@@ -27,7 +27,7 @@ class Shell extends ConsumerWidget {
   /// 2026-11-09), as the phone draws its screens 7% bigger
   /// ([PhoneShell.zoom]). The app's root zooms it once the window's width
   /// has given the form factor ([AppRoot]), and the window's own sizes stay
-  /// the window's ([WindowBody.besideFrom]).
+  /// the window's ([WindowBody.besideIn]).
   static const zoom = 1.1;
 
   @override

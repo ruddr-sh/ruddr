@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
@@ -109,7 +110,7 @@ Future<void> showChat(WidgetTester tester, ChatId chat) async {
 }
 
 /// A desktop window snapped to half of a 1920 px screen: narrower than the
-/// side panel needs beside the chat (`WindowBody.besideFrom`), so that a
+/// side panel needs beside the chat (`SideWidths.besideFrom`), so that a
 /// decision docked there takes the chat's place.
 const halfScreenWindow = Size(960, 800);
 
@@ -192,13 +193,25 @@ Finder findGlyph(GlyphData data) =>
 enum FrameCall { startDragging, minimize, toggleMaximized, bringForward, close }
 
 /// A desktop window frame that records what the title bar asked of it,
-/// [maximized] and [focused] as the test sets them.
+/// [maximized] and [focused] as the test sets them, and that keeps the
+/// rail's and the panel's widths for the next app started on it, the drawn
+/// ones unless given.
 class FakeFrame implements WindowFrame {
-  FakeFrame({bool maximized = false, bool focused = true})
-    : maximized = ValueNotifier(maximized),
-      focused = ValueNotifier(focused);
+  FakeFrame({
+    bool maximized = false,
+    bool focused = true,
+    this.sideWidths = const SideWidths(),
+  }) : maximized = ValueNotifier(maximized),
+       focused = ValueNotifier(focused);
 
   final calls = <FrameCall>[];
+
+  /// The widths kept last, which the next app started on it opens with.
+  @override
+  SideWidths sideWidths;
+
+  @override
+  void keepSideWidths(SideWidths widths) => sideWidths = widths;
 
   @override
   final ValueNotifier<bool> maximized;

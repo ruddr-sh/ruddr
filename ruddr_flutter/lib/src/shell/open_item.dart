@@ -12,19 +12,23 @@ import 'side_panel.dart';
 
 /// Where a window shows a decision you open: on the phone, on its own
 /// screen (A39's answers); on a desktop's, in the side panel, beside the
-/// chat from [WindowBody.besideFrom] wide, and in the chat's place, the
-/// rail kept, under it (decisions-app.md, A36's answer 4).
+/// chat in a window that holds the rail, the panel and the chat's least
+/// ([WindowBody.besideIn]), and in the chat's place, the rail kept, in a
+/// narrower one (decisions-app.md, A36's answer 4).
 enum DecisionShows {
   ownScreen,
   besideChat,
   inChatsPlace;
 
-  /// Where [context]'s window shows a decision you open.
-  static DecisionShows of(BuildContext context) =>
+  /// Where [context]'s window shows a decision you open, at the rail's and
+  /// the panel's widths, which [ref] watches.
+  static DecisionShows of(BuildContext context, WidgetRef ref) =>
       switch (FormFactor.of(context)) {
         FormFactor.phone => ownScreen,
         FormFactor.desktop =>
-          WindowBody.besideIn(context) ? besideChat : inChatsPlace,
+          WindowBody.besideIn(context, ref.watch(sideWidthsProvider))
+              ? besideChat
+              : inChatsPlace,
       };
 }
 

@@ -117,7 +117,7 @@ class Calls extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final shows = DecisionShows.of(context);
+    final shows = DecisionShows.of(context, ref);
     final place = usePlace(ref, shows);
     final latest = useRef(place);
     latest.value = place;

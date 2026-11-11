@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'side_widths.dart';
 import 'window_place.dart';
 
 /// The desktop window around the app: what its title bar asks of it.
@@ -31,6 +32,14 @@ abstract interface class WindowFrame {
   Future<void> bringForward();
 
   void close();
+
+  /// The widths the rail and the side panel were left at, as the window
+  /// opened: kept between starts on this machine, and the drawn ones until
+  /// a drag sets them (shell.md, *One side panel*).
+  SideWidths get sideWidths;
+
+  /// Keeps [widths] for the window's next start.
+  void keepSideWidths(SideWidths widths);
 }
 
 /// The window frame, which `main` sets on a desktop. A phone has none, so the
@@ -40,9 +49,10 @@ final windowFrameProvider = Provider<WindowFrame?>((ref) => null);
 /// The window as window_manager drives it, with the system's title bar
 /// hidden so the app draws its own. It opens where it was left, kept in
 /// [PlaceFile] as it moves, resizes, maximizes and restores, inside its
-/// screen's work area ([placeOf]).
+/// screen's work area ([placeOf]), and with the rail and the side panel as
+/// wide as they were left, kept in [SideWidthsFile].
 class DesktopFrame with WindowListener implements WindowFrame {
-  DesktopFrame._(this._places, this._place)
+  DesktopFrame._(this._places, this._place, this._widths, this.sideWidths)
     : _maximized = ValueNotifier(_place.maximized);
 
   final PlaceFile? _places;
@@ -50,10 +60,19 @@ class DesktopFrame with WindowListener implements WindowFrame {
   /// Where the window stands, as last kept.
   WindowPlace _place;
 
+  final SideWidthsFile? _widths;
+
+  @override
+  final SideWidths sideWidths;
+
   /// Hides the system's title bar and puts the window where it opens, kept
-  /// in [places], before the app's first frame. The window stays hidden
-  /// until [show].
-  static Future<DesktopFrame> start({PlaceFile? places}) async {
+  /// in [places], and reads the rail's and the panel's widths kept in
+  /// [widths], before the app's first frame. The window stays hidden until
+  /// [show].
+  static Future<DesktopFrame> start({
+    PlaceFile? places,
+    SideWidthsFile? widths,
+  }) async {
     await windowManager.ensureInitialized();
     await windowManager.waitUntilReadyToShow(
       const WindowOptions(
@@ -62,9 +81,24 @@ class DesktopFrame with WindowListener implements WindowFrame {
       ),
     );
     final place = await _open(places);
-    final frame = DesktopFrame._(places, place ?? _unplaced);
+    final frame = DesktopFrame._(
+      places,
+      place ?? _unplaced,
+      widths,
+      await _keptWidths(widths),
+    );
     windowManager.addListener(frame);
     return frame;
+  }
+
+  /// The widths kept in [widths], or the drawn ones while none can be read.
+  static Future<SideWidths> _keptWidths(SideWidthsFile? widths) async {
+    try {
+      return await widths?.read() ?? const SideWidths();
+    } catch (error, stack) {
+      _report(error, stack, "while reading the rail's and the panel's widths");
+      return const SideWidths();
+    }
   }
 
   /// What a window that couldn't be placed keeps until it moves: nothing
@@ -180,6 +214,27 @@ class DesktopFrame with WindowListener implements WindowFrame {
         await places.write(_place);
       } catch (error, stack) {
         _report(error, stack, "while keeping the window's place");
+      }
+    });
+  }
+
+  /// The widths being kept. The next waits for them, so the file holds the
+  /// last.
+  Future<void> _keepingWidths = Future.value();
+
+  @override
+  void keepSideWidths(SideWidths widths) {
+    final file = _widths;
+    if (file == null) return;
+    _keepingWidths = _keepingWidths.then((_) async {
+      try {
+        await file.write(widths);
+      } catch (error, stack) {
+        _report(
+          error,
+          stack,
+          "while keeping the rail's and the panel's widths",
+        );
       }
     });
   }

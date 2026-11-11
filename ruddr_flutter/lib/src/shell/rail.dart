@@ -63,10 +63,9 @@ class Rail extends HookConsumerWidget {
       label: 'New chat',
       onPressed: ref.read(newChatProvider.notifier).open,
     );
+    // As wide as the window's body gives it ([WindowBody]): as drawn, or
+    // as a drag on its line left it.
     return Container(
-      // Ending on a whole pixel of the screen, so that the chat starts on
-      // one under the desktop's zoom.
-      width: onWholePixels(272, MediaQuery.devicePixelRatioOf(context)),
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
       decoration: BoxDecoration(
         color: palette.surface,

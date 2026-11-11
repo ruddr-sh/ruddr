@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/shell/open_item.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
@@ -895,7 +896,7 @@ void main() {
 
       expect(
         tester.getRect(find.byType(SidePanelView)).width,
-        WindowBody.panelWidth,
+        SideWidths.drawnPanel,
       );
       expect((web.surfaces.length, web.shown.disposed), (1, false));
     });

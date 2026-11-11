@@ -86,6 +86,30 @@ Rect? _mostOf(Rect bounds, List<Rect> screens) {
   return most;
 }
 
+/// The file [name] a desktop's window keeps on this machine: in `ruddr` in
+/// Windows' local app data, which stays on the machine, and elsewhere in
+/// `ruddr` in XDG's state folder. None without either.
+File? keptFileHere(String name) {
+  final environment = Platform.environment;
+  final home = environment['HOME'];
+  final folder = Platform.isWindows
+      ? environment['LOCALAPPDATA']
+      : environment['XDG_STATE_HOME'] ??
+            (home == null ? null : '$home/.local/state');
+  if (folder == null || folder.isEmpty) return null;
+  final slash = Platform.pathSeparator;
+  return File('$folder${slash}ruddr$slash$name');
+}
+
+/// Writes [contents] to [file], whole or not at all: beside it, then in its
+/// place.
+Future<void> writeWhole(File file, String contents) async {
+  await file.parent.create(recursive: true);
+  final next = File('${file.path}.new');
+  await next.writeAsString(contents, flush: true);
+  await next.rename(file.path);
+}
+
 /// The file a desktop's window keeps its place in on this machine.
 class PlaceFile {
   PlaceFile(this.file);
@@ -93,19 +117,12 @@ class PlaceFile {
   final File file;
 
   /// The window's place on this machine: `ruddr\window.json` in Windows'
-  /// local app data, which stays on the machine, and elsewhere
-  /// `ruddr/window.json` in XDG's state folder. None without either.
-  static PlaceFile? here() {
-    final environment = Platform.environment;
-    final home = environment['HOME'];
-    final folder = Platform.isWindows
-        ? environment['LOCALAPPDATA']
-        : environment['XDG_STATE_HOME'] ??
-              (home == null ? null : '$home/.local/state');
-    if (folder == null || folder.isEmpty) return null;
-    final slash = Platform.pathSeparator;
-    return PlaceFile(File('$folder${slash}ruddr${slash}window.json'));
-  }
+  /// local app data, and elsewhere `ruddr/window.json` in XDG's state
+  /// folder ([keptFileHere]). None without either.
+  static PlaceFile? here() => switch (keptFileHere('window.json')) {
+    final file? => PlaceFile(file),
+    null => null,
+  };
 
   /// The place kept, or null while none is, or what's kept can't be read
   /// as one.
@@ -136,21 +153,15 @@ class PlaceFile {
     return null;
   }
 
-  /// Keeps [place], whole or not at all: it is written beside the file,
-  /// then takes its place.
-  Future<void> write(WindowPlace place) async {
-    await file.parent.create(recursive: true);
-    final next = File('${file.path}.new');
-    await next.writeAsString(
-      jsonEncode({
-        'x': place.bounds.left,
-        'y': place.bounds.top,
-        'width': place.bounds.width,
-        'height': place.bounds.height,
-        'maximized': place.maximized,
-      }),
-      flush: true,
-    );
-    await next.rename(file.path);
-  }
+  /// Keeps [place], whole or not at all ([writeWhole]).
+  Future<void> write(WindowPlace place) => writeWhole(
+    file,
+    jsonEncode({
+      'x': place.bounds.left,
+      'y': place.bounds.top,
+      'width': place.bounds.width,
+      'height': place.bounds.height,
+      'maximized': place.maximized,
+    }),
+  );
 }

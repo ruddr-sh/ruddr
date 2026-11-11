@@ -12,6 +12,7 @@ import 'src/phone/push.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/reopen.dart';
+import 'src/shell/side_widths.dart';
 import 'src/shell/system_notifications.dart';
 import 'src/shell/window_frame.dart';
 import 'src/shell/window_place.dart';
@@ -35,7 +36,10 @@ Future<void> main(List<String> args) async {
     _ => false,
   };
   final frame = desktop
-      ? await DesktopFrame.start(places: PlaceFile.here())
+      ? await DesktopFrame.start(
+          places: PlaceFile.here(),
+          widths: SideWidthsFile.here(),
+        )
       : null;
   // The calls (calls.md, *A42's answers*): Windows reads the PC's presence
   // and shows its notifications, with the icon its build put beside the

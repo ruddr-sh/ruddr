@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, precisionErrorTolerance;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -28,6 +30,7 @@ import 'page_pane.dart';
 import 'pages_state.dart';
 import 'rail.dart';
 import 'reopen.dart';
+import 'side_widths.dart';
 import 'team.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
@@ -36,13 +39,45 @@ import 'window_frame.dart';
 /// and line in the half of the rest that Needs you takes at most.
 const _railLeast = 120.0;
 
+/// The rail's and the side panel's widths (shell.md, *One side panel*): as
+/// a desktop's window kept them between starts, the drawn ones elsewhere,
+/// and as a drag on the line between either and the chat leaves them, or a
+/// double click on it brings back the width drawn.
+final sideWidthsProvider = NotifierProvider<SideWidthsNotifier, SideWidths>(
+  SideWidthsNotifier.new,
+);
+
+class SideWidthsNotifier extends Notifier<SideWidths> {
+  @override
+  SideWidths build() =>
+      ref.watch(windowFrameProvider)?.sideWidths ?? const SideWidths();
+
+  /// Leaves the rail [width] wide, which the desktop's window keeps.
+  void leaveRail(double width) => _leave(state.copyWith(rail: width));
+
+  /// Leaves the panel [width] wide, which the desktop's window keeps.
+  void leavePanel(double width) => _leave(state.copyWith(panel: width));
+
+  void _leave(SideWidths widths) {
+    if (widths == state) return;
+    state = widths;
+    ref.read(windowFrameProvider)?.keepSideWidths(widths);
+  }
+}
+
 /// The window's body (shell.md, *One side panel*): the rail, the chat area
 /// and the side panel, which shows a decision or a page. The panel slides in from the
-/// right as the chat narrows, and out as it closes; under [besideFrom] wide
-/// it takes the chat's place instead, the rail kept (decisions-app.md,
-/// A36's answer 4). Expand grows it from its place to the whole body, and
-/// Collapse returns it (motion.md, *Side panel*). What it covers keeps its
-/// state, and takes no taps, keys or animations.
+/// right as the chat narrows, and out as it closes; in a window too narrow
+/// for the rail, the panel and the chat's least ([besideIn]) it takes the
+/// chat's place instead, the rail kept (decisions-app.md, A36's answer 4).
+/// Expand grows it from its place to the whole body, and Collapse returns
+/// it (motion.md, *Side panel*). What it covers keeps its state, and takes
+/// no taps, keys or animations.
+///
+/// On a desktop's window, the line between the rail and the chat, and the
+/// one between the chat and the panel docked beside it, take a drag, which
+/// sets the width as it follows the pointer, and a double click, which
+/// brings back the width drawn as the panel moves ([SideWidths]).
 ///
 /// On a desktop's window its top rows are the window's bar: the rail's top
 /// row, and the chat's header row, or the panel's once it is open, which
@@ -52,33 +87,30 @@ const _railLeast = 120.0;
 ///
 /// The panel moves in layout alone, so nothing builds again as it moves
 /// but the room the buttons keep at the end of the chat's header row as
-/// the panel's edge comes to them ([WindowRow]). The rail and the
-/// chat sit in no [LayoutBuilder]: one puts off what builds under it to a
-/// frame callback of its own, which reads as an animation running where
+/// the panel's edge comes to them ([WindowRow]), and so do the rail and
+/// the panel as a drag or a double click sets their widths. The rail and
+/// the chat sit in no [LayoutBuilder]: one puts off what builds under it to
+/// a frame callback of its own, which reads as an animation running where
 /// nothing moves.
 class WindowBody extends HookConsumerWidget {
   const WindowBody({super.key});
 
-  /// How wide the panel is beside the chat (app.css's `.side`).
-  static const panelWidth = 472.0;
+  /// Whether [context]'s window holds the rail and the panel at [widths]
+  /// with the chat's least ([SideWidths.fitIn]), so that the panel sits
+  /// beside the chat rather than in its place. It reads the same anywhere
+  /// under the app's zoom, over the shell as in it.
+  static bool besideIn(BuildContext context, SideWidths widths) =>
+      widths.fitIn(_roomOf(context));
 
-  /// How wide the window is at the least, between Android's bars, for the
-  /// panel to sit beside the chat: the rail, the panel, and as much again
-  /// for the chat, as the page draws them. In the window's own pixels, under
-  /// the desktop's zoom too, so that a window as wide as a drawing keeps the
-  /// panel beside the chat.
-  static const besideFrom = 1216.0;
-
-  /// Whether [context]'s window is [besideFrom] wide or wider, so that the
-  /// panel sits beside the chat rather than in its place. It reads the same
-  /// anywhere under the app's zoom, over the shell as in it.
-  static bool besideIn(BuildContext context) {
+  /// How wide [context]'s window is between Android's bars, in its own
+  /// pixels.
+  static double _roomOf(BuildContext context) {
     // The shell sets the body between Android's bars (BetweenBars), and
     // leaves what the widgets under it know of the screen as it was.
     final room =
         MediaQuery.sizeOf(context).width -
         MediaQuery.paddingOf(context).horizontal;
-    return room * Zoom.factorOf(context) >= besideFrom;
+    return room * Zoom.factorOf(context);
   }
 
   /// How tall the panel's head is (app.css's `.panel-h`).
@@ -88,6 +120,7 @@ class WindowBody extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.watch(sidePanelProvider);
     final frame = ref.watch(windowFrameProvider);
+    final widths = ref.watch(sideWidthsProvider);
     final motion = Motion.of(context);
     final showing = panel.open;
     // What it shows, kept whole as it slides out once closed: the last of
@@ -129,10 +162,33 @@ class WindowBody extends HookConsumerWidget {
     final open = _useCurved(opening);
     final expanded = _useCurved(expanding);
     final opened = _useStatus(opening);
-    final whole = _useStatus(expanding).isCompleted;
-    final beside = besideIn(context);
+    final growing = _useStatus(expanding);
+    final whole = growing.isCompleted;
+    // The rail and the panel as wide as they were left, as a drag on the
+    // line between either and the chat moves one, and as a double click's
+    // brings it back to the width drawn.
+    final railWidth = _useWidth(widths.rail, motion);
+    final panelWidth = _useWidth(widths.panel, motion);
+    final room = _roomOf(context);
+    // Beside the chat while the rail, the panel and the chat's least fit,
+    // as a drag moves them too.
+    final beside = useListenableSelector(
+      useMemoized(() => Listenable.merge([railWidth, panelWidth]), [
+        railWidth,
+        panelWidth,
+      ]),
+      () => SideWidths(
+        rail: railWidth.value,
+        panel: panelWidth.value,
+      ).fitIn(room),
+    );
     final panelShows = shown.open && !opened.isDismissed;
     final ratio = MediaQuery.devicePixelRatioOf(context);
+    // The lines take a drag on a desktop's window, while the panel has
+    // none of the rail's room; the panel's while it is docked beside the
+    // chat, whole.
+    final lines = frame != null && growing.isDismissed;
+    final kept = ref.read(sideWidthsProvider.notifier);
     final overhang = useValueNotifier(0.0);
     final wholeWidth = useValueNotifier(0.0);
     // Reopen opens in before the window's buttons once another build is
@@ -157,6 +213,8 @@ class WindowBody extends HookConsumerWidget {
           open: open,
           expanded: expanded,
           beside: beside,
+          rail: railWidth,
+          panel: panelWidth,
           ratio: ratio,
           overhang: overhang,
           wholeWidth: wholeWidth,
@@ -194,6 +252,31 @@ class WindowBody extends HookConsumerWidget {
                 ),
               ),
             ),
+          if (lines)
+            LayoutId(
+              id: _Part.railLine,
+              child: _SideLine(
+                width: railWidth,
+                within: SideWidths.railWithin,
+                onLeft: kept.leaveRail,
+                onDrawn: () => kept.leaveRail(SideWidths.drawnRail),
+              ),
+            ),
+          if (lines && beside && opened.isCompleted)
+            LayoutId(
+              id: _Part.panelLine,
+              child: _SideLine(
+                width: panelWidth,
+                widensLeft: true,
+                within: (width) => SideWidths.panelWithin(
+                  width,
+                  rail: railWidth.value,
+                  room: room,
+                ),
+                onLeft: kept.leavePanel,
+                onDrawn: () => kept.leavePanel(SideWidths.drawnPanel),
+              ),
+            ),
           // Over all of it, they keep their place as views come and go,
           // and as the panel slides in under them.
           if (frame != null)
@@ -212,7 +295,7 @@ class WindowBody extends HookConsumerWidget {
     return WindowCorner(
       open: open,
       beside: beside,
-      panelWidth: onWholePixels(WindowBody.panelWidth, ratio),
+      panelWidth: onWholePixels(widths.panel, ratio),
       overhang: overhang,
       reopen: reopen,
       reopenWidth: reopenWidth,
@@ -240,32 +323,58 @@ AnimationStatus _useStatus(Animation<double> animation) {
   return animation.status;
 }
 
+/// A width as it is drawn, at [left], the width it was left at: set at once
+/// as a drag on its line moves it, and brought to [left] as that changes,
+/// as the side panel moves (motion.md, *Side panel*), as when a double
+/// click brings back the width drawn.
+AnimationController _useWidth(double left, Motion motion) {
+  final width = useAnimationController(
+    initialValue: left,
+    upperBound: double.infinity,
+  );
+  useEffect(() {
+    if (width.value != left) {
+      unawaited(
+        width.animateTo(left, duration: motion.long, curve: Motion.curve),
+      );
+    }
+    return null;
+  }, [left]);
+  return width;
+}
+
 /// The body's parts, as [_BodyLayout] places them.
-enum _Part { rail, chat, panel, buttons }
+enum _Part { rail, chat, panel, railLine, panelLine, buttons }
 
 /// Where the rail, the chat and the panel stand as the panel opens [open]
-/// and grows [expanded] of the way: the rail at the left, as tall as the
-/// body; the chat beside it, narrowed by what the panel takes when it sits
-/// [beside] the chat; and the panel at the right, or over the chat's place,
-/// growing to the whole body, its end [overhang] past the body's as it
-/// slides. Docked beside the chat, it starts on a whole pixel of a screen
-/// that draws [ratio] pixels a point, as the chat does. The window's
-/// corner stands at the top right, over the chat's header row, and over the
-/// panel's once it is open: the window's buttons at their own size, and
-/// Reopen before them once another build is installed.
+/// and grows [expanded] of the way: the rail at the left, [rail] wide and
+/// as tall as the body; the chat beside it, narrowed by what the panel
+/// takes when it sits [beside] the chat; and the panel at the right, [panel]
+/// wide, or over the chat's place, growing to the whole body, its end
+/// [overhang] past the body's as it slides. The rail ends, and the panel
+/// docked beside the chat starts, on a whole pixel of a screen that draws
+/// [ratio] pixels a point, so that the chat starts and ends on one. The
+/// lines' reach stands across the rail's end and the docked panel's start.
+/// The window's corner stands at the top right, over the chat's header
+/// row, and over the panel's once it is open: the window's buttons at their
+/// own size, and Reopen before them once another build is installed.
 class _BodyLayout extends MultiChildLayoutDelegate {
   _BodyLayout({
     required this.open,
     required this.expanded,
     required this.beside,
+    required this.rail,
+    required this.panel,
     required this.ratio,
     required this.overhang,
     required this.wholeWidth,
-  }) : super(relayout: Listenable.merge([open, expanded]));
+  }) : super(relayout: Listenable.merge([open, expanded, rail, panel]));
 
   final Animation<double> open;
   final Animation<double> expanded;
   final bool beside;
+  final Animation<double> rail;
+  final Animation<double> panel;
 
   /// The screen's pixels a point.
   final double ratio;
@@ -279,12 +388,13 @@ class _BodyLayout extends MultiChildLayoutDelegate {
   void performLayout(Size size) {
     // Read as the panel lays out, below.
     wholeWidth.value = size.width;
-    final rail = layoutChild(
+    final rail = onWholePixels(this.rail.value, ratio);
+    layoutChild(
       _Part.rail,
-      BoxConstraints.tightFor(height: size.height),
-    ).width;
+      BoxConstraints.tightFor(width: rail, height: size.height),
+    );
     final chat = size.width - rail;
-    final panelWidth = onWholePixels(WindowBody.panelWidth, ratio);
+    final panelWidth = onWholePixels(panel.value, ratio);
     final taken = beside ? panelWidth * open.value : 0.0;
     layoutChild(
       _Part.chat,
@@ -309,6 +419,10 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       );
       positionChild(_Part.buttons, Offset(size.width - buttons.width, 0));
     }
+    if (hasChild(_Part.railLine)) _placeLine(_Part.railLine, rail, size);
+    if (hasChild(_Part.panelLine)) {
+      _placeLine(_Part.panelLine, size.width - taken, size);
+    }
     if (!hasChild(_Part.panel)) {
       overhang.value = 0;
       return;
@@ -330,11 +444,22 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     positionChild(_Part.panel, at.topLeft);
   }
 
+  /// Lays [line]'s reach out across [x], as tall as the body [size] is.
+  void _placeLine(_Part line, double x, Size size) {
+    layoutChild(
+      line,
+      BoxConstraints.tightFor(width: 2 * _SideLine.reach, height: size.height),
+    );
+    positionChild(line, Offset(x - _SideLine.reach, 0));
+  }
+
   @override
   bool shouldRelayout(_BodyLayout oldDelegate) =>
       oldDelegate.open != open ||
       oldDelegate.expanded != expanded ||
       oldDelegate.beside != beside ||
+      oldDelegate.rail != rail ||
+      oldDelegate.panel != panel ||
       oldDelegate.ratio != ratio ||
       oldDelegate.overhang != overhang ||
       oldDelegate.wholeWidth != wholeWidth;
@@ -357,6 +482,118 @@ class PanelWhole extends InheritedWidget {
 
   @override
   bool updateShouldNotify(PanelWhole oldWidget) => width != oldWidget.width;
+}
+
+/// The line between the rail or the side panel and the chat, as a drag
+/// takes it (shell.md, *One side panel*): over a few pixels either side of
+/// it the pointer turns to a resize cursor; a drag past [_LineDrag.slop]
+/// sets [width] as it follows the pointer, [within] its bounds, and leaves
+/// it there as it ends ([onLeft]); and a double click brings back the width
+/// drawn ([onDrawn]). The rail's widens as its line goes right, and the
+/// panel's as its line goes left ([widensLeft]).
+class _SideLine extends StatefulWidget {
+  const _SideLine({
+    required this.width,
+    this.widensLeft = false,
+    required this.within,
+    required this.onLeft,
+    required this.onDrawn,
+  });
+
+  /// How far either side of the line it takes the pointer.
+  static const reach = 4.0;
+
+  final AnimationController width;
+  final bool widensLeft;
+  final double Function(double width) within;
+  final ValueChanged<double> onLeft;
+  final VoidCallback onDrawn;
+
+  @override
+  State<_SideLine> createState() => _SideLineState();
+}
+
+class _SideLineState extends State<_SideLine> {
+  /// Where a drag pressed, across, and how wide [_SideLine.width] was
+  /// then; none between drags.
+  ({double at, double width})? _start;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = MediaQuery.maybeGestureSettingsOf(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        gestures: {
+          _LineDrag: GestureRecognizerFactoryWithHandlers<_LineDrag>(
+            () => _LineDrag(debugOwner: this),
+            (drag) => drag
+              // From where it pressed, so that the line comes under the
+              // pointer as the drag starts, and stays there.
+              ..dragStartBehavior = DragStartBehavior.down
+              ..gestureSettings = settings
+              ..onStart = _begin
+              ..onUpdate = _move
+              ..onEnd = _endOf
+              ..onCancel = _end,
+          ),
+          DoubleTapGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
+                () => DoubleTapGestureRecognizer(debugOwner: this),
+                (doubleClick) => doubleClick
+                  ..gestureSettings = settings
+                  ..onDoubleTap = widget.onDrawn,
+              ),
+        },
+      ),
+    );
+  }
+
+  void _begin(DragStartDetails details) =>
+      _start = (at: details.localPosition.dx, width: widget.width.value);
+
+  void _move(DragUpdateDetails details) {
+    final start = _start;
+    if (start == null) return;
+    final moved = details.localPosition.dx - start.at;
+    widget.width.value = widget.within(
+      start.width + (widget.widensLeft ? -moved : moved),
+    );
+  }
+
+  void _endOf(DragEndDetails details) => _end();
+
+  void _end() {
+    if (_start == null) return;
+    _start = null;
+    widget.onLeft(widget.width.value);
+  }
+}
+
+/// A drag across a line between the rail or the side panel and the chat,
+/// which starts once the pointer has moved past [slop]: as far as Windows
+/// lets a double click's clicks move, so that a double click that moves
+/// that little still brings back the width drawn, and a press that moves no
+/// further sets nothing. A touch's own slop, which is wider, stands.
+class _LineDrag extends HorizontalDragGestureRecognizer {
+  _LineDrag({super.debugOwner});
+
+  /// How far the pointer moves across, in the window's pixels, before a
+  /// press on a line drags it.
+  static const slop = 4.0;
+
+  // Past it by more than floating point's error, as the distance comes
+  // back to the window's pixels from the app's points under the zoom.
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) =>
+      globalDistanceMoved.abs() -
+          math.max(slop, computeHitSlop(pointerDeviceKind, gestureSettings)) >
+      precisionErrorTolerance;
 }
 
 /// [child], kept as it is under the side panel while [covered]: it takes no

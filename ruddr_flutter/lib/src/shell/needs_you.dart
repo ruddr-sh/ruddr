@@ -348,7 +348,7 @@ class NeedRow extends HookConsumerWidget {
     // What an Allow? asks to run is code, a size down on the phone too
     // (app.css's `.ln.mono`).
     final whatSize = approval == null ? sizes.rowName : FontSizes.s;
-    final shows = DecisionShows.of(context);
+    final shows = DecisionShows.of(context, ref);
     return TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
