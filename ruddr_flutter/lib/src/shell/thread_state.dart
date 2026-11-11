@@ -27,6 +27,7 @@ class Thread {
     this.taken = const {},
     this.ended,
     this.expiry,
+    this.started = false,
   });
 
   final List<ThreadItem> items;
@@ -79,6 +80,10 @@ class Thread {
   /// or null before it said.
   final HistoryExpiry? expiry;
 
+  /// Whether the stream's start came, whose day of the history's expiry
+  /// shows at once, as the rest of what it brings does (A63).
+  final bool started;
+
   Thread copyWith({
     List<ThreadItem>? items,
     Set<String>? arrived,
@@ -91,6 +96,7 @@ class Thread {
     Map<String, String>? taken,
     String? ended,
     HistoryExpiry? expiry,
+    bool? started,
   }) => Thread(
     items: items ?? this.items,
     arrived: arrived ?? this.arrived,
@@ -103,6 +109,7 @@ class Thread {
     taken: taken ?? this.taken,
     ended: ended ?? this.ended,
     expiry: expiry ?? this.expiry,
+    started: started ?? this.started,
   );
 }
 
@@ -272,10 +279,10 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// Takes [lines], the lines of the chat's Allow?s that went as its
   /// stream's start brings them: each the thread holds the time of and
-  /// doesn't hold yet takes its place, and opens in, once the newest page is
-  /// in, so that one that went while the window couldn't hear comes back
-  /// where its card was.
-  void _takeLines(List<ApprovalLine> lines) {
+  /// doesn't hold yet takes its place, once the newest page is in, so that
+  /// one that went while the window couldn't hear comes back where its card
+  /// was. As [news], after the stream's start, it opens in.
+  void _takeLines(List<ApprovalLine> lines, {required bool news}) {
     _lines
       ..clear()
       ..addAll({for (final line in lines) line.id: line});
@@ -287,8 +294,9 @@ class ThreadNotifier extends Notifier<Thread> {
       items: _place(items, ref.read(attentionsProvider)[chat] ?? const []),
       arrived: {
         ...state.arrived,
-        for (final item in items)
-          if (!known.contains(item.id)) item.id,
+        if (news)
+          for (final item in items)
+            if (!known.contains(item.id)) item.id,
       },
     );
   }
@@ -348,16 +356,21 @@ class ThreadNotifier extends Notifier<Thread> {
     if (change.expiry case final expiry?) {
       state = state.copyWith(expiry: expiry);
     }
+    // What the stream's start brings is what the chat holds as the thread
+    // opens, not news: it takes its place at once, whether it comes before
+    // the newest page or after it, and what comes after it opens in (A63).
+    if (change.start) state = state.copyWith(started: true);
+    final news = !change.start;
     if (change.ended case final ended?) {
       state = state.copyWith(ended: ended);
       return;
     }
     if (change.answers.isNotEmpty) _answer(change.answers);
-    if (change.lines.isNotEmpty) _takeLines(change.lines);
+    if (change.lines.isNotEmpty) _takeLines(change.lines, news: news);
     if (change.resync) {
       _requeue(change.items);
     } else {
-      _take(change);
+      _take(change, news: news);
     }
     if (change.reread) {
       _dropOlder();
@@ -606,8 +619,9 @@ class ThreadNotifier extends Notifier<Thread> {
     );
   }
 
-  /// Takes [change] as the live tail brings it.
-  void _take(ThreadChange change) {
+  /// Takes [change] as the live tail brings it: what is new in it opens in,
+  /// once the newest page is in, when it is [news].
+  void _take(ThreadChange change, {required bool news}) {
     // One that brings none, such as a draft's, leaves the thread as it is.
     if (change.items.isEmpty && change.gone.isEmpty) return;
     // A page on its way holds an older take of each of them.
@@ -721,7 +735,7 @@ class ThreadNotifier extends Notifier<Thread> {
       if (took != null &&
           (held.contains(took) || fromQueue.containsKey(took))) {
         fromQueue[item.id] = fromQueue[took] ?? took;
-      } else if (state.loaded) {
+      } else if (state.loaded && news) {
         arrived.add(item.id);
       }
     }

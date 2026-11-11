@@ -273,7 +273,14 @@ class FakeBackend implements Backend {
           : null;
       final draft = _drafts[chat];
       if (queued.isNotEmpty || expiry != null || draft != null) {
-        listener.add(ThreadChange(items: queued, expiry: expiry, draft: draft));
+        listener.add(
+          ThreadChange(
+            items: queued,
+            expiry: expiry,
+            draft: draft,
+            start: true,
+          ),
+        );
       }
       final writes = _writes.stream
           .where((write) => write.$1 == chat)

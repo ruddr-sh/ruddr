@@ -281,6 +281,7 @@ final class ServerBackend implements Backend {
           answers: drawn.answers,
           resync: again,
           reread: again,
+          start: !again,
           lines: [
             for (final item in itemsOf(event.approvalLines))
               if (item is ApprovalLine) item,

@@ -566,11 +566,13 @@ class ThreadView extends HookConsumerWidget {
                           ),
                           // Above it, the day Claude starts deleting the chat's
                           // history, from 15 days before (SPEC §9.1): there with
-                          // the newest page, it opens in or folds away as the day
-                          // comes near or moves off.
+                          // the newest page, or with the stream's start once it
+                          // comes after that page (A63), it opens in or folds
+                          // away as the day comes near or moves off.
                           if (thread.loaded)
                             SliverToBoxAdapter(
                               child: Fold(
+                                key: ValueKey(thread.started),
                                 child: switch (notice.value) {
                                   final words? => Padding(
                                     padding: EdgeInsets.only(
