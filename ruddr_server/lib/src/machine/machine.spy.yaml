@@ -1,7 +1,8 @@
 ### The machine's figures and each vendor's remaining (SPEC §23; shell.md,
 ### The status bar, RAM as really used, Only the main disk), as
 ### `machine.watch` sends them. A figure no source gave is null: Windows'
-### without the PowerShell loop, WSL's without /proc/meminfo.
+### without the PowerShell loop, WSL's without /proc/meminfo, its disk's
+### without its image found or df.
 class: Machine
 fields:
   ### When Windows' figures were last read.
@@ -23,5 +24,12 @@ fields:
   diskTotal: int?
   ### C:'s free space, in bytes.
   diskFree: int?
+  ### What WSL's disk image (its distro's `ext4.vhdx`) holds of C:: the
+  ### file's size, in bytes (S65). Freeing space inside never shrinks it;
+  ### only compacting it from Windows does.
+  wslDiskHolds: int?
+  ### What WSL's disk uses inside: df's Used for `/`, in bytes, read at
+  ### most once a minute.
+  wslDiskUses: int?
   ### Each vendor's windows, as last read.
   remaining: List<UsageWindow>?

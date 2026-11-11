@@ -17,7 +17,8 @@ import '../machine/usage_window.dart' as _iig8yivk;
 /// The machine's figures and each vendor's remaining (SPEC §23; shell.md,
 /// The status bar, RAM as really used, Only the main disk), as
 /// `machine.watch` sends them. A figure no source gave is null: Windows'
-/// without the PowerShell loop, WSL's without /proc/meminfo.
+/// without the PowerShell loop, WSL's without /proc/meminfo, its disk's
+/// without its image found or df.
 abstract class Machine
     implements _is.SerializableModel, _is.ProtocolSerialization {
   Machine._({
@@ -30,6 +31,8 @@ abstract class Machine
     this.wslUses,
     this.diskTotal,
     this.diskFree,
+    this.wslDiskHolds,
+    this.wslDiskUses,
     this.remaining,
   });
 
@@ -43,6 +46,8 @@ abstract class Machine
     int? wslUses,
     int? diskTotal,
     int? diskFree,
+    int? wslDiskHolds,
+    int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
   }) = _MachineImpl;
 
@@ -59,6 +64,8 @@ abstract class Machine
       wslUses: jsonSerialization['wslUses'] as int?,
       diskTotal: jsonSerialization['diskTotal'] as int?,
       diskFree: jsonSerialization['diskFree'] as int?,
+      wslDiskHolds: jsonSerialization['wslDiskHolds'] as int?,
+      wslDiskUses: jsonSerialization['wslDiskUses'] as int?,
       remaining: jsonSerialization['remaining'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_iig8yivk.UsageWindow>>(
@@ -95,6 +102,15 @@ abstract class Machine
   /// C:'s free space, in bytes.
   int? diskFree;
 
+  /// What WSL's disk image (its distro's `ext4.vhdx`) holds of C:: the
+  /// file's size, in bytes (S65). Freeing space inside never shrinks it;
+  /// only compacting it from Windows does.
+  int? wslDiskHolds;
+
+  /// What WSL's disk uses inside: df's Used for `/`, in bytes, read at
+  /// most once a minute.
+  int? wslDiskUses;
+
   /// Each vendor's windows, as last read.
   List<_iig8yivk.UsageWindow>? remaining;
 
@@ -111,6 +127,8 @@ abstract class Machine
     int? wslUses,
     int? diskTotal,
     int? diskFree,
+    int? wslDiskHolds,
+    int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
   });
@@ -127,6 +145,8 @@ abstract class Machine
       if (wslUses != null) 'wslUses': wslUses,
       if (diskTotal != null) 'diskTotal': diskTotal,
       if (diskFree != null) 'diskFree': diskFree,
+      if (wslDiskHolds != null) 'wslDiskHolds': wslDiskHolds,
+      if (wslDiskUses != null) 'wslDiskUses': wslDiskUses,
       if (remaining != null)
         'remaining': remaining?.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -145,6 +165,8 @@ abstract class Machine
       if (wslUses != null) 'wslUses': wslUses,
       if (diskTotal != null) 'diskTotal': diskTotal,
       if (diskFree != null) 'diskFree': diskFree,
+      if (wslDiskHolds != null) 'wslDiskHolds': wslDiskHolds,
+      if (wslDiskUses != null) 'wslDiskUses': wslDiskUses,
       if (remaining != null)
         'remaining': remaining?.toJson(
           valueToJson: (v) => v.toJsonForProtocol(),
@@ -171,6 +193,8 @@ class _MachineImpl extends Machine {
     int? wslUses,
     int? diskTotal,
     int? diskFree,
+    int? wslDiskHolds,
+    int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
   }) : super._(
          at: at,
@@ -182,6 +206,8 @@ class _MachineImpl extends Machine {
          wslUses: wslUses,
          diskTotal: diskTotal,
          diskFree: diskFree,
+         wslDiskHolds: wslDiskHolds,
+         wslDiskUses: wslDiskUses,
          remaining: remaining,
        );
 
@@ -199,6 +225,8 @@ class _MachineImpl extends Machine {
     Object? wslUses = _Undefined,
     Object? diskTotal = _Undefined,
     Object? diskFree = _Undefined,
+    Object? wslDiskHolds = _Undefined,
+    Object? wslDiskUses = _Undefined,
     List<_iig8yivk.UsageWindow>? remaining =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
   }) {
@@ -214,6 +242,8 @@ class _MachineImpl extends Machine {
       wslUses: wslUses is int? ? wslUses : this.wslUses,
       diskTotal: diskTotal is int? ? diskTotal : this.diskTotal,
       diskFree: diskFree is int? ? diskFree : this.diskFree,
+      wslDiskHolds: wslDiskHolds is int? ? wslDiskHolds : this.wslDiskHolds,
+      wslDiskUses: wslDiskUses is int? ? wslDiskUses : this.wslDiskUses,
       remaining: remaining is _is.UndefinedSentinel
           ? this.remaining?.map((e0) => e0.copyWith()).toList()
           : remaining,

@@ -23,15 +23,17 @@ final class MachineWorld {
   /// each, then runs on; with [firstRunEnds], its first run ends at once,
   /// printing nothing, to start again [restartAfter] later. With no
   /// [windows] there is no loop. [meminfo]
-  /// is WSL's /proc/meminfo. Before it starts, an agent of each kind in
-  /// [labelled] runs, in order, its terminal labelled `ruddr.limits` with
-  /// its limits. The server's clock reads [now].
+  /// is WSL's /proc/meminfo, and [df] what df prints of WSL's disk's use
+  /// ([dfOf]); with no [df], there is none to run. Before it starts, an
+  /// agent of each kind in [labelled] runs, in order, its terminal labelled
+  /// `ruddr.limits` with its limits. The server's clock reads [now].
   static Future<MachineWorld> start({
     List<Map<String, Object?>>? windows,
     List<(AgentKind, Map<String, Object?>)> labelled = const [],
     bool firstRunEnds = false,
     Duration restartAfter = const Duration(seconds: 30),
     String? meminfo,
+    String? df,
     DateTime Function()? now,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
@@ -56,6 +58,7 @@ final class MachineWorld {
       );
     }
     if (meminfo != null) await File(world.meminfo).writeAsString(meminfo);
+    if (df != null) await world.dfPrints(df);
     final lines = '${folder.path}/windows.jsonl';
     await File(lines).writeAsString(
       [for (final line in windows ?? const []) '${jsonEncode(line)}\n'].join(),
@@ -74,6 +77,9 @@ final class MachineWorld {
               lines,
             ],
       meminfo: world.meminfo,
+      df: df == null
+          ? ['${folder.path}/no-df']
+          : ['/bin/sh', '-c', 'cat "\$0"', world._dfOutput],
       codexSessions: world.codexSessions,
       restartAfter: restartAfter,
       every: const Duration(milliseconds: 50),
@@ -92,6 +98,12 @@ final class MachineWorld {
 
   /// WSL's /proc/meminfo, as the world reads it.
   String get meminfo => '$folder/meminfo';
+
+  /// What the world's df prints.
+  String get _dfOutput => '$folder/df';
+
+  /// Makes the world's df print [output] from its next run ([dfOf]).
+  Future<void> dfPrints(String output) => File(_dfOutput).writeAsString(output);
 
   /// Codex's sessions, `$CODEX_HOME/sessions`.
   String get codexSessions => '$folder/codex/sessions';
@@ -155,8 +167,13 @@ String meminfoOf({
       'Buffers:        ${kib(0.5)}\n';
 }
 
+/// What `df -B1 --output=used /` prints for WSL's disk using [used] GiB.
+String dfOf({required double used}) =>
+    '            Used\n${(used * gib).round()}\n';
+
 /// One of the loop's lines: Windows' [cpu], [ramTotal] GiB with [available]
-/// of it, the VM holding [vm] GiB, and C:'s [diskTotal] GiB with [diskFree].
+/// of it, the VM holding [vm] GiB, C:'s [diskTotal] GiB with [diskFree], and
+/// WSL's disk image holding [wslDisk] GiB of it, null for none found.
 Map<String, Object?> windowsLine({
   required double cpu,
   required double ramTotal,
@@ -164,6 +181,7 @@ Map<String, Object?> windowsLine({
   required double vm,
   required double diskTotal,
   required double diskFree,
+  double? wslDisk,
 }) => {
   'cpu': cpu,
   'memTotal': (ramTotal * gib).round(),
@@ -171,6 +189,7 @@ Map<String, Object?> windowsLine({
   'vm': (vm * gib).round(),
   'diskTotal': (diskTotal * gib).round(),
   'diskFree': (diskFree * gib).round(),
+  'wslDisk': wslDisk == null ? null : (wslDisk * gib).round(),
 };
 
 /// A Codex rollout's `token_count` line at [at], its primary window
@@ -210,3 +229,75 @@ List<Object?> windowOf(UsageWindow window) => [
 
 /// Epoch seconds of [at].
 int secondsOf(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;
+
+/// Whether Windows' PowerShell is here, to run the loop's pieces in.
+bool get windowsPowerShell => File(MachineService.powershell).existsSync();
+
+/// What Windows' PowerShell writes to `$out`, a string of its own, running
+/// [source] from Windows' own folder: one of the loop's pieces with
+/// stand-ins for what it reads, never the loop itself.
+Future<String> powershellWrites(String source) async {
+  final script =
+      '\$out = [System.IO.StringWriter]::new()\n'
+      '$source\n'
+      '[Console]::Out.Write(\$out.ToString())\n';
+  final result = await Process.run(
+    MachineService.powershell,
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-EncodedCommand',
+      base64.encode([
+        for (final unit in script.codeUnits) ...[unit & 0xff, unit >> 8],
+      ]),
+    ],
+    workingDirectory: '/mnt/c',
+    // Its errors in Windows' own language and code page.
+    stderrEncoding: const Utf8Codec(allowMalformed: true),
+  );
+  if (result.exitCode != 0) {
+    throw StateError(
+      'PowerShell ended with ${result.exitCode}: '
+      '${result.stderr}',
+    );
+  }
+  return '${result.stdout}'.trim();
+}
+
+/// PowerShell's stand-ins for what the loop reads before its line: its
+/// counters reading [cpu] and [available], RAM's [total], the VM's [held],
+/// and C:'s [diskTotal] with [diskFree], under the loop's own settings of
+/// errors and progress.
+String readingsOf({
+  required int cpu,
+  required int total,
+  required int available,
+  required int held,
+  required int diskTotal,
+  required int diskFree,
+}) =>
+    '\$ErrorActionPreference = \'Stop\'\n'
+    '\$ProgressPreference = \'SilentlyContinue\'\n'
+    '\$cpu = [pscustomobject]@{}\n'
+    '\$cpu | Add-Member -MemberType ScriptMethod -Name NextValue -Value { $cpu }\n'
+    '\$available = [pscustomobject]@{}\n'
+    '\$available | Add-Member -MemberType ScriptMethod -Name NextValue -Value { $available }\n'
+    '\$total = $total\n'
+    '\$held = $held\n'
+    '\$c = [pscustomobject]@{ TotalSize = $diskTotal; AvailableFreeSpace = $diskFree }\n';
+
+/// PowerShell's stand-in for the registry: Lxss holding one entry, the
+/// distro [name] at [basePath].
+String registryHolding({required String name, required String basePath}) =>
+    'function Get-ChildItem { [pscustomobject]@{ PSPath = \'entry\' } }\n'
+    'function Get-ItemProperty { param(\$LiteralPath) '
+    '[pscustomobject]@{ DistributionName = ${_quoted(name)}; '
+    'BasePath = ${_quoted(basePath)} } }\n';
+
+/// PowerShell's stand-in for a registry that can't be read.
+const failingRegistry = 'function Get-ChildItem { throw \'no registry\' }\n';
+
+/// PowerShell's `$distro`, as the loop's first line sets it.
+String distroIs(String name) => '\$distro = ${_quoted(name)}\n';
+
+String _quoted(String text) => "'${text.replaceAll("'", "''")}'";

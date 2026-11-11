@@ -20,6 +20,9 @@ import '../transcripts/pager.dart' show ReadBudget, lastLineEnd, linesBefore;
 /// - WSL's own use comes from [meminfo], read with each of Windows' lines.
 ///   RAM really used is Windows' in use less what the VM holds beyond
 ///   WSL's own use.
+/// - WSL's disk (S65): what its image holds of C: comes with the loop's
+///   lines, and what it uses inside from [df], read at most once each
+///   [diskEvery], the last reading sent with each line.
 /// - Claude's windows come from the `ruddr.limits` label its status line
 ///   sets (`hooks/statusline.sh`), the newest among the app's Claude
 ///   terminals; Codex's from the newest `token_count` of the newest rollout,
@@ -34,13 +37,16 @@ final class MachineService {
     required this.gateway,
     required this.loop,
     this.meminfo = '/proc/meminfo',
+    this.df = defaultDf,
     this.codexSessions,
     Duration? restartAfter,
     Duration? every,
+    Duration? diskEvery,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : restartAfter = restartAfter ?? const Duration(seconds: 30),
        every = every ?? const Duration(seconds: 5),
+       diskEvery = diskEvery ?? const Duration(minutes: 1),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
@@ -52,6 +58,16 @@ final class MachineService {
 
   /// WSL's memory figures, as `/proc/meminfo` gives them.
   final String meminfo;
+
+  /// The command line that prints what WSL's disk uses inside, as
+  /// [defaultDf]: its last line, in bytes.
+  final List<String> df;
+
+  /// df's Used for WSL's `/`, in bytes, on its last line.
+  static const defaultDf = ['df', '-B1', '--output=used', '/'];
+
+  /// How long a reading of [df] stands: the use inside changes slowly.
+  final Duration diskEvery;
 
   /// Codex's sessions, `$CODEX_HOME/sessions`; null reads no Codex window.
   final String? codexSessions;
@@ -73,47 +89,136 @@ final class MachineService {
   /// The label Claude's status line records its windows to.
   static const limitsLabel = 'ruddr.limits';
 
-  /// The loop: Windows' CPU as Task Manager shows it (% Processor Utility,
-  /// at most 100), its RAM and what is available of it, WSL's VM's working
-  /// set, and C:'s size and free space, every 5 s, as one JSON line. Its
-  /// counters are made once, so a line costs little; a write that fails,
-  /// as once the server is gone, ends it.
-  static const script = r'''
+  /// The loop, after the line [scriptFor] puts before it: Windows' CPU as
+  /// Task Manager shows it (% Processor Utility, at most 100), its RAM and
+  /// what is available of it, WSL's VM's working set, C:'s size and free
+  /// space, and the size of WSL's disk image, every 5 s, as one JSON line
+  /// ([lineWriter]). Its counters are made once, and the image found once
+  /// ([imageLookup]), so a line costs little. A write that fails, as once
+  /// the server is gone, ends it.
+  static const script = '$_counters$imageLookup$_loopHead$lineWriter}\n';
+
+  /// The loop's counters and RAM's total, made once.
+  static const _counters = r'''
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $cpu = New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% Processor Utility', '_Total')
 $available = New-Object System.Diagnostics.PerformanceCounter('Memory', 'Available Bytes')
 $total = [uint64](Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize * 1024
+''';
+
+  /// The loop's start, then what each of its turns reads before its line.
+  static const _loopHead = r'''
 $null = $cpu.NextValue()
 $out = [Console]::Out
 while ($true) {
-  Start-Sleep -Seconds 5
-  $c = [System.IO.DriveInfo]::new('C')
-  $vm = Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue | Select-Object -First 1
-  $held = if ($vm) { $vm.WorkingSet64 } else { 0 }
-  $out.WriteLine('{"cpu":' + [math]::Round([math]::Min(100, $cpu.NextValue()), 1) +
-    ',"memTotal":' + $total +
-    ',"memAvailable":' + [uint64]$available.NextValue() +
-    ',"vm":' + $held +
-    ',"diskTotal":' + $c.TotalSize +
-    ',"diskFree":' + $c.AvailableFreeSpace + '}')
-  $out.Flush()
+Start-Sleep -Seconds 5
+$c = [System.IO.DriveInfo]::new('C')
+$vm = Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue | Select-Object -First 1
+$held = if ($vm) { $vm.WorkingSet64 } else { 0 }
+''';
+
+  /// The loop's lookup of WSL's disk image, once, for the distro named
+  /// `$distro`: `$image`, `ext4.vhdx` in the `BasePath` of its entry under
+  /// Lxss, its `\\?\` dropped; `$null` for no `$distro`, no such entry, or
+  /// a registry that fails.
+  static const imageLookup = r'''
+$image = $null
+if ($distro) {
+  try {
+    $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' |
+      ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath } |
+      Where-Object { $_.DistributionName -eq $distro } | Select-Object -First 1
+    if ($entry -and $entry.BasePath) {
+      $image = Join-Path ($entry.BasePath -replace '^\\\\\?\\', '') 'ext4.vhdx'
+    }
+  } catch { $image = $null }
 }
 ''';
 
+  /// The loop's one line, to `$out`, from its counters `$cpu` and
+  /// `$available`, `$total`, the VM's `$held`, C:'s `$c` and the image
+  /// [imageLookup] found: WSL's disk image's length as `wslDisk`, `null`
+  /// for none, or one whose length isn't read, the rest whole. A file that
+  /// isn't there reads no length, as PowerShell gives `$null` for a
+  /// property that throws.
+  static const lineWriter = r'''
+$disk = 'null'
+if ($image) {
+  try {
+    $length = [System.IO.FileInfo]::new($image).Length
+    if ($length -is [long]) { $disk = [string]$length }
+  } catch { $disk = 'null' }
+}
+$out.WriteLine('{"cpu":' + [math]::Round([math]::Min(100, $cpu.NextValue()), 1) +
+  ',"memTotal":' + $total +
+  ',"memAvailable":' + [uint64]$available.NextValue() +
+  ',"vm":' + $held +
+  ',"diskTotal":' + $c.TotalSize +
+  ',"diskFree":' + $c.AvailableFreeSpace +
+  ',"wslDisk":' + $disk + '}')
+$out.Flush()
+''';
+
+  /// [script] for WSL's distro [distro], null for none known: a line
+  /// setting `$distro` before it.
+  static String scriptFor(String? distro) {
+    final name = distro == null
+        ? r'$null'
+        : "'${distro.replaceAll("'", "''")}'";
+    return '\$distro = $name\n$script';
+  }
+
   /// The PowerShell loop's command line, or null on a machine without
-  /// Windows' PowerShell.
+  /// Windows' PowerShell. Its distro's name is read once, here
+  /// ([distroName]).
   static List<String>? defaultLoop() {
     if (!File(powershell).existsSync()) return null;
+    final distro = distroName(Platform.environment, _windowsRoot);
     return [
       powershell,
       '-NoProfile',
       '-NonInteractive',
       '-EncodedCommand',
       base64.encode([
-        for (final unit in script.codeUnits) ...[unit & 0xff, unit >> 8],
+        for (final unit in scriptFor(distro).codeUnits) ...[
+          unit & 0xff,
+          unit >> 8,
+        ],
       ]),
     ];
+  }
+
+  /// WSL's distro's name: `WSL_DISTRO_NAME` in [environment] when set;
+  /// else the one [windowsRoot] gives, `wslpath -w /`'s
+  /// `\\wsl.localhost\<name>\`, or older WSL's `\\wsl$\<name>\`; null
+  /// for neither. A service's environment has no `WSL_DISTRO_NAME`.
+  static String? distroName(
+    Map<String, String> environment,
+    String? Function() windowsRoot,
+  ) {
+    final named = environment['WSL_DISTRO_NAME'];
+    if (named != null && named.isNotEmpty) return named;
+    final root = windowsRoot();
+    if (root == null) return null;
+    return _distroRoot.firstMatch(root.trim())?.group(1);
+  }
+
+  /// A distro's root as Windows names it, `\\wsl.localhost\<name>\` or
+  /// `\\wsl$\<name>\`.
+  static final _distroRoot = RegExp(
+    r'^\\\\wsl(?:\.localhost|\$)\\([^\\]+)\\?$',
+    caseSensitive: false,
+  );
+
+  /// `wslpath -w /`: WSL's root as Windows names it; null without it.
+  static String? _windowsRoot() {
+    try {
+      final result = Process.runSync('wslpath', ['-w', '/']);
+      return result.exitCode == 0 ? '${result.stdout}' : null;
+    } on ProcessException {
+      return null;
+    }
   }
 
   final _changes = StreamController<MachineEvent>.broadcast();
@@ -261,6 +366,7 @@ while ($true) {
 
   Future<void> _read() async {
     final wsl = await _readMeminfo();
+    await _readDisk();
     await _readCodex();
     if (_closed) return;
     final windows = _windows;
@@ -279,6 +385,8 @@ while ($true) {
       wslUses: wslUses,
       diskTotal: windows?.diskTotal,
       diskFree: windows?.diskFree,
+      wslDiskHolds: windows?.wslDisk,
+      wslDiskUses: _diskUsed,
       remaining: [
         for (final window in [...?_claude?.windows, ...?_codex?.windows])
           _asOf(window, now),
@@ -322,6 +430,26 @@ while ($true) {
       return (total: total, available: available);
     } on FileSystemException {
       return null;
+    }
+  }
+
+  /// What WSL's disk uses inside, from [df]'s last reading, and when that
+  /// was taken; null before the first, or for a reading that failed.
+  int? _diskUsed;
+  DateTime? _diskReadAt;
+
+  /// Reads [df] again once [diskEvery] passed since its last reading.
+  Future<void> _readDisk() async {
+    final now = _now();
+    final last = _diskReadAt;
+    if (last != null && now.difference(last) < diskEvery) return;
+    _diskReadAt = now;
+    try {
+      final result = await Process.run(df.first, df.sublist(1));
+      final lines = '${result.stdout}'.trim().split('\n');
+      _diskUsed = result.exitCode == 0 ? int.tryParse(lines.last.trim()) : null;
+    } on ProcessException {
+      _diskUsed = null;
     }
   }
 
@@ -440,6 +568,7 @@ final class _Windows {
     required this.vm,
     required this.diskTotal,
     required this.diskFree,
+    required this.wslDisk,
   });
 
   final DateTime at;
@@ -449,6 +578,9 @@ final class _Windows {
   final int vm;
   final int diskTotal;
   final int diskFree;
+
+  /// WSL's disk image's size; null for an image not found or not read.
+  final int? wslDisk;
 
   /// [line]'s figures, read at [at]; null for a line that isn't one.
   static _Windows? read(String line, DateTime at) {
@@ -479,6 +611,7 @@ final class _Windows {
       vm: whole('vm') ?? 0,
       diskTotal: diskTotal,
       diskFree: diskFree,
+      wslDisk: whole('wslDisk'),
     );
   }
 }
