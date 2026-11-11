@@ -191,17 +191,23 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
                 ),
               ),
             ),
-          AnimatedBuilder(
-            animation: _bob,
-            // It rises 2 px from half a pixel low, and comes back as slowly.
-            builder: (context, beam) => Transform.translate(
-              offset: Offset(0, moves ? lerpDouble(.5, -1.5, _rise())! : 0),
-              child: beam,
-            ),
-            child: AnimatedOpacity(
-              opacity: widget.dim ? Avatar.faded : 1,
-              duration: Motion.of(context).short,
-              curve: Motion.curve,
+          // The fade around the rise, not under it: the fade keeps a layer
+          // of its own, and the desktop's renderer puts a layer on whole
+          // pixels of the screen, so a rise that moved it would step a pixel
+          // at a time (A50). Under the fade, the rise is drawn into the
+          // layer's picture, through fractions of a pixel.
+          AnimatedOpacity(
+            opacity: widget.dim ? Avatar.faded : 1,
+            duration: Motion.of(context).short,
+            curve: Motion.curve,
+            child: AnimatedBuilder(
+              animation: _bob,
+              // It rises 2 px from half a pixel low, and comes back as
+              // slowly.
+              builder: (context, beam) => Transform.translate(
+                offset: Offset(0, moves ? lerpDouble(.5, -1.5, _rise())! : 0),
+                child: beam,
+              ),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,

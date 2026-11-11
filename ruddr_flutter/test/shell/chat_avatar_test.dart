@@ -46,6 +46,31 @@ Finder rowAvatar(String line) => find.descendant(
   matching: find.byType(Avatar),
 );
 
+/// Where the layer that the beam of [avatar] is drawn into stands in the
+/// window, in its pixels. The desktop's renderer puts each layer on whole
+/// pixels of the screen, so what moves a layer steps a pixel at a time there,
+/// and only what is drawn inside one moves through fractions of a pixel.
+Offset beamLayerOf(WidgetTester tester, Finder avatar) {
+  RenderObject drawn = tester.renderObject(
+    find.descendant(of: avatar, matching: find.byType(CustomPaint)).first,
+  );
+  while (!drawn.isRepaintBoundary) {
+    drawn = drawn.parent!;
+  }
+  // Each layer from the window's own down to the beam's moves what it holds.
+  final layer = drawn.debugLayer!;
+  final layers = [layer];
+  for (var parent = layer.parent; parent != null; parent = parent.parent) {
+    layers.add(parent);
+  }
+  final toWindow = Matrix4.identity();
+  for (var i = layers.length - 1; i > 0; i--) {
+    layers[i].applyTransform(layers[i - 1], toWindow);
+  }
+  layer.applyTransform(layer.firstChild, toWindow);
+  return MatrixUtils.transformPoint(toWindow, Offset.zero);
+}
+
 /// How high the beam of [avatar] stands above where a still one rests.
 double riseOf(WidgetTester tester, Finder avatar) {
   final rise = tester.widget<Transform>(
@@ -357,6 +382,34 @@ void main() {
       everyElement(inInclusiveRange(row.top, row.bottom - avatarHeight)),
     );
   });
+
+  testWidgets(
+    'Given a working agent in a desktop window at the drawing\'s size, '
+    'when it rises and falls over a beat, '
+    'then the layer its beam is drawn into stays where it is as the beam moves.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+        frame: FakeFrame(),
+      );
+      final avatar = rowAvatar('Design pages · herdr');
+
+      // Over more than a whole beat, as it starts at a point of it.
+      final layers = <Offset>{};
+      final tops = <double>{};
+      for (var passed = Duration.zero; passed <= Motion.full.bob * 2;) {
+        await tester.pump(const Duration(milliseconds: 100));
+        passed += const Duration(milliseconds: 100);
+        layers.add(beamLayerOf(tester, avatar));
+        tops.add(beamTopOf(tester, 'Design pages · herdr'));
+      }
+
+      expect(tops, hasLength(greaterThan(1)));
+      expect(layers, hasLength(1));
+    },
+  );
 
   group('Given Design pages and Search at work,', () {
     late List<Chat> chats;
