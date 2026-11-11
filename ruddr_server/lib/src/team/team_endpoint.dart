@@ -62,8 +62,9 @@ class TeamEndpoint extends Endpoint {
     };
   }
 
-  /// Types [text] into the agent of the team's [name], as from the caller.
-  /// Returns the CLI's line, that name and its chat ([sentLine]).
+  /// Types [text] into the agent of the team's [name], or of any chat by
+  /// its number, as `chat:5` (S68), as from the caller. Returns the CLI's
+  /// line, that name and its chat ([sentLine]).
   Future<String> send(
     Session session,
     String token,

@@ -1315,6 +1315,26 @@ void main() {
     );
 
     test(
+      'when its agent runs `agent send chat:<n>` to another chat the server launched, '
+      'then it prints that it sent to that chat, and exits 0.',
+      () async {
+        await launchedToken();
+        final other = lastLaunchedChat();
+
+        final sent = await ruddr(
+          ['agent', 'send', 'chat:$other'],
+          token: token,
+          input: 'Sync with me\n',
+        );
+
+        expect(
+          (sent.stdout, sent.exitCode),
+          ('sent to chat:$other, chat $other\n', 0),
+        );
+      },
+    );
+
+    test(
       'when its agent runs `agent forward implementer a1` with a note, '
       'then it prints that it has no implementer, and exits 1.',
       () async {

@@ -696,8 +696,9 @@ final class _WithTeamTargets implements TranscriptAdapter {
   }
 
   /// [item] naming the chat its call printed, once its output is read, and
-  /// only a chat of [chatId]'s team; else none. A tail's line with no
-  /// output yet waits for it.
+  /// only a chat of [chatId]'s team, or for a send to a chat by its number
+  /// that chat (S68); else none. A tail's line with no output yet waits for
+  /// it.
   ChatItem _named(ChatItem item) {
     final callId = item.toolCallId;
     final _Printed? printed;
@@ -711,9 +712,14 @@ final class _WithTeamTargets implements TranscriptAdapter {
       if (_live && callId != null) awaiting()?.wait(callId, item);
       return item.copyWith(toChatId: null);
     }
-    final chat = printed != null && printed.kind == item.kind
-        ? target(chatId, item.kind, printed.chatId)
-        : null;
+    final chat = printed == null || printed.kind != item.kind
+        ? null
+        : switch (chatNumberOf(item.toName)) {
+            // A chat by its number, any but its own (S68): the one named.
+            final named? when item.kind == ChatItemKind.toAgent =>
+              named == printed.chatId && named != chatId ? named : null,
+            _ => target(chatId, item.kind, printed.chatId),
+          };
     return item.copyWith(toChatId: chat);
   }
 }

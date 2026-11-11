@@ -22,6 +22,10 @@ exits 0; a refused one prints why and exits 1. Pipe Markdown in with a quoted he
   member stopped at an action waiting to be allowed refuses it as `not sent`, and so does one
   that has ended. A member waiting on a decision of its own (`--waits`) takes the message as
   usual.
+- To reach a chat outside your team, name it by its number: `ruddr agent send chat:<n> <<'MD'`.
+  It goes in from your terminal, so that chat's agent reads it as from you, and Ruddr shows it as
+  your chat's message. A paused chat resumes for it; one waiting on the owner refuses it as
+  `not sent`. Ruddr's own send, the app's, is the owner's voice: never send through it.
 - `ruddr agent ls` lists your team, one line each: name, role, agent, state and latest message.
 - `ruddr agent stop <name>` stops a member. Only a coordinator stops members.
 - `ruddr agent detach <name>` makes a member a chat of its own, out of your team, in its own

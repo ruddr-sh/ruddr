@@ -8,6 +8,7 @@
 //   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
 //   ruddr agent start <role> --name <name> --session <id> [--codex] [--stop]
 //   ruddr agent send <name> <<'MD'
+//   ruddr agent send chat:<n> <<'MD'
 //   ruddr agent deny <name> <approval> <<'MD'
 //   ruddr agent forward <name> <item> <<'MD'
 //   ruddr agent ls
@@ -68,7 +69,8 @@ Usage:
   $cliName agent send <name> <<'MD'
       Sends the member the message you pipe in, and prints
       `sent to <name>, chat <id>`. A member names its coordinator
-      `coordinator`.
+      `coordinator`. Any other chat goes by its number, as `chat:5`: it
+      reads the message as from your chat, never as the owner's.
   $cliName agent deny <name> <approval> <<'MD'
       Denies your member's Allow? with the reason you pipe in, which it
       reads: `denied <name>'s <approval>`. One another answer came to first,

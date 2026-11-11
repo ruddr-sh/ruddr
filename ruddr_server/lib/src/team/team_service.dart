@@ -3,6 +3,7 @@ import 'dart:async';
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../roles/roles.dart';
+import '../transcripts/team_calls.dart' show chatNumberOf;
 import 'worktrees.dart';
 
 /// The agents' team, as the agents' CLI drives it (SPEC §19, §20): a
@@ -229,21 +230,25 @@ final class TeamService {
   /// `-`.
   static final _role = RegExp(r'^[a-z0-9][a-z0-9-]*$');
 
-  /// Types [text] into the agent of the caller's team member [name], as
-  /// from the caller's terminal, so hc wraps it as from there (§9.4).
-  /// A paused one resumes for it, and it waits on disk until that one is
-  /// ready (§21). Returns the chat it went to.
+  /// Types [text] into the agent of the caller's team member [name], or
+  /// of any chat named by its number, as `chat:5` (S68), as from the
+  /// caller's terminal, so hc wraps it as from there (§9.4) and the agent
+  /// there reads whom it's from. A paused one resumes for it, and it waits
+  /// on disk until that one is ready (§21). Returns the chat it went to.
   ///
   /// Throws [AgentException]: `unauthorized` as [start]; `notFound` for a
-  /// name no one in the team has; `invalid` for no text, or the caller's
-  /// own name; `stopped` for a member whose agent has ended; `blocked`
-  /// while it waits on you, as hc refuses.
+  /// name no one in the team has, or a number no chat has; `invalid` for
+  /// no text, or the caller's own name or number; `stopped` for one whose
+  /// agent has ended; `blocked` while it waits on you, as hc refuses.
   Future<int> send(String token, String name, String text) async {
     final caller = await _caller(token);
     if (text.trim().isEmpty) {
       throw _invalid('pipe in the message: agent send $name <<\'MD\' … MD');
     }
-    final target = _resolve(caller.chat, name);
+    final target = switch (chatNumberOf(name)) {
+      final number? => _chatNumbered(caller.chat, name, number),
+      null => _resolve(caller.chat, name),
+    };
     final agent = agents.agentOf(target.id!);
     if (target.pausedAt == null &&
         (target.endedAt != null || agent == null || !agent.live)) {
@@ -386,6 +391,14 @@ final class TeamService {
     if (caller.memberName == name) throw _invalid('$name is you');
     return _memberNamed(coordinatorId ?? caller.id!, name) ??
         (throw _notFound(name));
+  }
+
+  /// The chat [number], which [caller] names [name], as `chat:5`: any chat
+  /// of the owner's but the caller's own (S68).
+  Chat _chatNumbered(Chat caller, String name, int number) {
+    if (number == caller.id) throw _invalid('$name is you');
+    return agents.chat(number) ??
+        (throw _notFound(name, why: 'no chat $number'));
   }
 
   /// [team]'s member named [name], the newest, live ones first.

@@ -13,12 +13,28 @@ typedef TeamCall = ({ChatItemKind kind, String? toName, String text});
 /// _ (Roles.namePattern).
 const _name = '[a-z0-9_-]{1,32}';
 
+/// A chat by its number, as `agent send` names one outside the caller's
+/// team (S68): `chat:5`.
+const _chatRef = 'chat:[1-9][0-9]{0,17}';
+
+/// Whom `agent send` reaches: a name in the team, or a chat by its number.
+const _sendTo = '(?:$_name|$_chatRef)';
+
+final _chatNumber = RegExp('^chat:([1-9][0-9]{0,17})\$');
+
+/// The chat [name] names by its number, as `chat:5` does (S68), or null
+/// for a name in the team.
+int? chatNumberOf(String? name) => switch (_chatNumber.firstMatch(name ?? '')) {
+  final match? => int.parse(match[1]!),
+  null => null,
+};
+
 final _start = RegExp(
   '^$teamCommand agent start ($_name)((?: --(?:name $_name|worktree [^ ]+))*) '
   '<<([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\\3\$',
 );
 final _send = RegExp(
-  '^$teamCommand agent send ($_name) '
+  '^$teamCommand agent send ($_sendTo) '
   '<<([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\\2\$',
 );
 final _worktree = RegExp('^$teamCommand worktree add ([^ ]+)\$');
@@ -46,7 +62,8 @@ bool _isBranchWord(String word) =>
 ///
 /// - `ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'`,
 ///   then the task and `MD`;
-/// - `ruddr agent send <name> <<'MD'`, then the message and `MD`;
+/// - `ruddr agent send <name> <<'MD'`, or `chat:<n>` for the name, then
+///   the message and `MD`;
 /// - `ruddr worktree add <branch>`.
 ///
 /// The here-document's word may be any, quoted or not, and only its last
@@ -97,7 +114,7 @@ String startedLine(String name, int chatId) => 'started $name, chat $chatId';
 String sentLine(String name, int chatId) => 'sent to $name, chat $chatId';
 
 final _started = RegExp('^started $_name, chat ([1-9][0-9]{0,17})\$');
-final _sent = RegExp('^sent to $_name, chat ([1-9][0-9]{0,17})\$');
+final _sent = RegExp('^sent to $_sendTo, chat ([1-9][0-9]{0,17})\$');
 
 /// What a team call's [output] says, when it is just [startedLine] or
 /// [sentLine]: the kind of call that prints it, and the chat. Else null.
