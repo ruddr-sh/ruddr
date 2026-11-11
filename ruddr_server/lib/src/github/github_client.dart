@@ -1,0 +1,555 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+
+/// Why a read of GitHub failed.
+enum GitHubFailure {
+  /// gh has no login for github.com, or couldn't run.
+  noLogin,
+
+  /// GitHub refused gh's login (401), even after gh was asked again.
+  unauthorized,
+
+  /// The rate limit holds every call until [GitHubException.until].
+  rateLimited,
+
+  /// GitHub couldn't be reached, or didn't answer in time.
+  unreachable,
+
+  /// GitHub answered with another error, such as 404 for a thread's subject
+  /// that's gone: [GitHubException.status], with its message.
+  refused,
+}
+
+/// A read of GitHub that failed, and why.
+final class GitHubException implements Exception {
+  const GitHubException(this.failure, this.message, {this.status, this.until});
+
+  final GitHubFailure failure;
+  final String message;
+
+  /// GitHub's status, when it answered.
+  final int? status;
+
+  /// When calls go again, for [GitHubFailure.rateLimited].
+  final DateTime? until;
+
+  @override
+  String toString() => 'GitHubException(${failure.name}): $message';
+}
+
+/// One read of a URL: its body, and whether it changed since the last read
+/// of that URL. A 304, or a read the poll interval held back, answers the
+/// body kept from before.
+final class GitHubRead {
+  GitHubRead._(this.changed, this._kept);
+
+  /// Whether the body differs from the one the last read of this URL
+  /// answered; a first read's always does.
+  final bool changed;
+  final _Kept _kept;
+
+  /// The body as JSON, decoded once per read.
+  late final Object? json = jsonDecode(_kept.body);
+
+  /// GitHub's X-Poll-Interval for this URL, if its answers carry one.
+  Duration? get pollInterval => _kept.pollInterval;
+}
+
+/// The pages of a list, read through their Links (S60), every page
+/// conditionally.
+final class GitHubPages {
+  GitHubPages._(this.changed, this._pages);
+
+  /// Whether the list differs from the one the last read of it answered
+  /// whole. A read that failed partway answered nothing, so the next one
+  /// compares with the one before it.
+  final bool changed;
+
+  final List<_Kept> _pages;
+
+  /// Every page's items, in order.
+  late final List<Object?> items = [
+    for (final page in _pages) ...jsonDecode(page.body) as List<Object?>,
+  ];
+
+  /// The first page's X-Poll-Interval, if its answers carry one.
+  Duration? get pollInterval => _pages.first.pollInterval;
+}
+
+/// GitHub's REST API, read as your gh login (S60; SPEC §15, §26).
+///
+/// The token is gh's (`gh auth token`), asked at the first call and again
+/// after a 401, which tries its call once more when the token changed. With
+/// no login, a read fails and the next asks gh again, so `gh auth login`
+/// needs no restart.
+///
+/// Reads are conditional: each sends the last ETag of its URL as
+/// If-None-Match, and the notifications send Last-Modified as
+/// If-Modified-Since too, which GitHub ignores there (the probe,
+/// `.fidelity/r4/s60-probe.txt`). A 304 changes nothing. A URL whose answers
+/// carry X-Poll-Interval isn't called again sooner. The rate limit stops
+/// every call until its reset, or a secondary limit's Retry-After, else a
+/// minute doubling while it repeats; the log says so once, and again when
+/// GitHub answers.
+///
+/// Reads only go to the API's own origin, so the token reaches nothing else.
+final class GitHubClient {
+  GitHubClient({
+    Uri? api,
+    this.gh = 'gh',
+    http.Client? client,
+    DateTime Function()? now,
+    this.keptReads = 512,
+    void Function(String message)? log,
+  }) : api = api ?? Uri.https('api.github.com'),
+       _http = client ?? http.Client(),
+       _ownsHttp = client == null,
+       _now = now ?? DateTime.now,
+       _log = log ?? ((_) {});
+
+  /// Where the API answers: GitHub's, or a test's fake.
+  final Uri api;
+
+  /// The gh to ask for the token.
+  final String gh;
+
+  /// How many URLs' last answers are kept for conditional reads, the latest
+  /// answered; another URL's next read is a full one, still unchanged when
+  /// its body is.
+  final int keptReads;
+
+  /// The API version every call asks for.
+  static const apiVersion = '2022-11-28';
+
+  /// The waits for a secondary rate limit that names none: a minute, doubling
+  /// while it repeats, to 64 minutes at most.
+  static const _secondaryWait = Duration(minutes: 1);
+  static const _secondaryDoublings = 6;
+
+  static const _timeout = Duration(seconds: 30);
+
+  final http.Client _http;
+  final bool _ownsHttp;
+  final DateTime Function() _now;
+  final void Function(String message) _log;
+
+  /// Each URL's last answer, the least recently answered first.
+  final _kept = <Uri, _Kept>{};
+
+  /// What each read (`read <url>`) and list (`list <url>`) last answered: the
+  /// first 8 bytes of its pages' SHA-256. Kept for the server's run, with no
+  /// bound, so no bound can make an unchanged read look changed (S60's
+  /// review).
+  final _delivered = <String, int>{};
+
+  /// gh's token, as last asked; null until it gives one.
+  Future<String>? _token;
+
+  Future<String>? _login;
+
+  /// No call goes before this, for the rate limit.
+  DateTime? _waitUntil;
+
+  /// Secondary limits naming no wait, in a row.
+  var _secondaryLimits = 0;
+
+  /// What the log last said went wrong; null once GitHub answered.
+  String? _trouble;
+
+  /// Your login, from `GET /user`; asked again once gh's token changes.
+  Future<String> login() async {
+    final login = _login ??= () async {
+      final user = await read('/user');
+      return (user.json as Map<String, Object?>)['login'] as String;
+    }();
+    try {
+      return await login;
+    } on Object {
+      if (identical(_login, login)) _login = null;
+      rethrow;
+    }
+  }
+
+  /// Reads [url], a path of the API or one of its own URLs.
+  Future<GitHubRead> read(String url) async {
+    final resolved = _resolve(url);
+    final kept = await _get(resolved);
+    return GitHubRead._(_answered('read $resolved', [kept.body]), kept);
+  }
+
+  /// Reads every page of the list at [url], following each page's Link to the
+  /// next: its answer's, or the last one's for a 304 that carries none, as
+  /// the notifications' don't.
+  Future<GitHubPages> readPages(String url) async {
+    final resolved = _resolve(url);
+    final pages = <_Kept>[];
+    final seen = <Uri>{};
+    Uri? next = resolved;
+    while (next != null && seen.add(next)) {
+      final kept = await _get(next);
+      pages.add(kept);
+      next = kept.next;
+    }
+    final changed = _answered('list $resolved', [
+      for (final page in pages) page.body,
+    ]);
+    return GitHubPages._(changed, pages);
+  }
+
+  /// Notes that [read] answers [bodies], its pages'; whether they differ
+  /// from what it last answered.
+  bool _answered(String read, List<String> bodies) {
+    final bytes = sha256.convert(utf8.encode(bodies.join('\u0000'))).bytes;
+    var digest = 0;
+    for (final byte in bytes.take(8)) {
+      digest = digest << 8 | byte;
+    }
+    final before = _delivered[read];
+    _delivered[read] = digest;
+    return before != digest;
+  }
+
+  Uri _resolve(String url) {
+    final resolved = api.resolve(url);
+    if (resolved.scheme != api.scheme ||
+        resolved.host != api.host ||
+        resolved.port != api.port) {
+      throw ArgumentError.value(url, 'url', 'not a URL of $api');
+    }
+    return resolved;
+  }
+
+  /// [url]'s answer: GitHub's, or the one kept while the poll interval holds.
+  Future<_Kept> _get(Uri url) async {
+    final before = _kept[url];
+    final now = _now();
+    if (before?.pollAfter case final after? when now.isBefore(after)) {
+      return before!;
+    }
+    if (_waitUntil case final until? when now.isBefore(until)) {
+      throw GitHubException(
+        GitHubFailure.rateLimited,
+        'GitHub\'s rate limit holds calls until ${until.toIso8601String()}',
+        until: until,
+      );
+    }
+    final token = await _tokenNow();
+    var response = await _send(url, token, before);
+    if (response.statusCode == HttpStatus.unauthorized) {
+      final fresh = await _tokenAfterRefusal(token);
+      if (fresh != token) response = await _send(url, fresh, _kept[url]);
+    }
+    return _answer(url, response);
+  }
+
+  Future<http.Response> _send(Uri url, String token, _Kept? kept) async {
+    final headers = {
+      'authorization': 'Bearer $token',
+      'accept': 'application/vnd.github+json',
+      'x-github-api-version': apiVersion,
+      'user-agent': 'ruddr',
+      'if-none-match': ?kept?.etag,
+      if (url.path == '/notifications')
+        'if-modified-since': ?kept?.lastModified,
+    };
+    try {
+      return await _http.get(url, headers: headers).timeout(_timeout);
+    } on Object catch (error) {
+      if (error is! IOException &&
+          error is! http.ClientException &&
+          error is! TimeoutException) {
+        rethrow;
+      }
+      final message = 'could not reach GitHub: $error';
+      _say('unreachable', message);
+      throw GitHubException(GitHubFailure.unreachable, message);
+    }
+  }
+
+  _Kept _answer(Uri url, http.Response response) {
+    final status = response.statusCode;
+    final headers = response.headers;
+    if (status == HttpStatus.unauthorized) {
+      // gh was asked again for this call: the next one's 401 asks it again.
+      final message =
+          'GitHub refused gh\'s login (401 ${_message(response)}): '
+          'run `gh auth login`';
+      _say('unauthorized', message);
+      throw GitHubException(
+        GitHubFailure.unauthorized,
+        message,
+        status: status,
+      );
+    }
+    if (_rateLimit(response) case final wait?) {
+      final until = _now().add(wait.wait);
+      _waitUntil = until;
+      final message =
+          'GitHub\'s ${wait.why} ($status, ${_left(headers)}): no calls until '
+          '${until.toIso8601String()}';
+      _say(message, message);
+      throw GitHubException(
+        GitHubFailure.rateLimited,
+        message,
+        status: status,
+        until: until,
+      );
+    }
+    final pollInterval = switch (int.tryParse(
+      headers['x-poll-interval'] ?? '',
+    )) {
+      final seconds? when seconds > 0 => Duration(seconds: seconds),
+      _ => null,
+    };
+    final _Kept answer;
+    if (status == HttpStatus.notModified && _kept[url] != null) {
+      final kept = _kept[url]!;
+      answer = kept.answered(
+        etag: headers['etag'],
+        // A list's 304 names its pages as they are now, except the
+        // notifications', which carry no Link.
+        next: headers.containsKey('link') ? _next(headers['link']) : kept.next,
+        pollInterval: pollInterval,
+        at: _now(),
+      );
+    } else if (status >= 200 && status < 300) {
+      answer = _Kept(
+        body: utf8.decode(response.bodyBytes),
+        etag: headers['etag'],
+        lastModified: headers['last-modified'],
+        next: _next(headers['link']),
+        pollInterval: pollInterval,
+        at: _now(),
+      );
+    } else {
+      _limitUsedUp(headers);
+      throw GitHubException(
+        GitHubFailure.refused,
+        'GitHub answered $status: ${_message(response)}',
+        status: status,
+      );
+    }
+    _kept.remove(url);
+    _kept[url] = answer;
+    while (_kept.length > keptReads) {
+      _kept.remove(_kept.keys.first);
+    }
+    _secondaryLimits = 0;
+    if (_trouble != null) {
+      _trouble = null;
+      _log('GitHub answers again');
+    }
+    _limitUsedUp(headers);
+    return answer;
+  }
+
+  /// Stops the calls until the rate limit's reset when [headers], an
+  /// answer's, say none are left.
+  void _limitUsedUp(Map<String, String> headers) {
+    if (headers['x-ratelimit-remaining'] == '0') {
+      if (_reset(headers) case final reset?) {
+        _waitUntil = reset;
+        final message =
+            'GitHub\'s rate limit is used up (${_left(headers)}): no calls '
+            'until ${reset.toIso8601String()}';
+        _say(message, message);
+      }
+    }
+  }
+
+  /// The wait a rate-limited answer asks for, and which limit; null when the
+  /// answer isn't one.
+  ({Duration wait, String why})? _rateLimit(http.Response response) {
+    final status = response.statusCode;
+    if (status != HttpStatus.forbidden &&
+        status != HttpStatus.tooManyRequests) {
+      return null;
+    }
+    final headers = response.headers;
+    final retryAfter = int.tryParse(headers['retry-after'] ?? '');
+    final usedUp = headers['x-ratelimit-remaining'] == '0';
+    final said = _message(response).toLowerCase();
+    if (status == HttpStatus.forbidden &&
+        retryAfter == null &&
+        !usedUp &&
+        !said.contains('rate limit')) {
+      return null;
+    }
+    final why = usedUp && !said.contains('secondary')
+        ? 'rate limit'
+        : 'secondary rate limit';
+    if (retryAfter != null && retryAfter >= 0) {
+      return (wait: Duration(seconds: retryAfter), why: why);
+    }
+    if (usedUp) {
+      if (_reset(headers) case final reset?) {
+        return (wait: reset.difference(_now()), why: why);
+      }
+    }
+    final doublings = math.min(_secondaryLimits++, _secondaryDoublings);
+    return (wait: _secondaryWait * (1 << doublings), why: why);
+  }
+
+  /// When the rate limit resets, from its header.
+  static DateTime? _reset(Map<String, String> headers) =>
+      switch (int.tryParse(headers['x-ratelimit-reset'] ?? '')) {
+        final seconds? => DateTime.fromMillisecondsSinceEpoch(
+          seconds * 1000,
+          isUtc: true,
+        ),
+        null => null,
+      };
+
+  static String _left(Map<String, String> headers) => switch ((
+    headers['x-ratelimit-remaining'],
+    headers['x-ratelimit-limit'],
+  )) {
+    (final left?, final limit?) => '$left of $limit left',
+    _ => 'no limit named',
+  };
+
+  /// The next page in a Link header, if any.
+  Uri? _next(String? link) {
+    if (link == null) return null;
+    for (final part in link.split(',')) {
+      final match = RegExp(r'^\s*<([^>]*)>(.*)$').firstMatch(part);
+      if (match == null) continue;
+      if (RegExp(r'rel="?next"?').hasMatch(match[2]!)) {
+        final next = Uri.parse(match[1]!);
+        if (next.scheme == api.scheme &&
+            next.host == api.host &&
+            next.port == api.port) {
+          return next;
+        }
+      }
+    }
+    return null;
+  }
+
+  /// GitHub's message in an error's body, else its body as it came.
+  static String _message(http.Response response) {
+    try {
+      final body = jsonDecode(response.body);
+      if (body case {'message': final String message}) return message;
+    } on FormatException {
+      // Not JSON: the body itself.
+    }
+    return response.body.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  /// gh's token: asked now unless it's been given.
+  Future<String> _tokenNow() async {
+    final token = _token ??= _askGh();
+    try {
+      return await token;
+    } on Object {
+      if (identical(_token, token)) _token = null;
+      rethrow;
+    }
+  }
+
+  /// gh's token after GitHub refused [refused]: asked again, unless another
+  /// call has already asked since.
+  Future<String> _tokenAfterRefusal(String refused) async {
+    final current = _token;
+    if (current != null) {
+      try {
+        if (await current == refused && identical(_token, current)) {
+          _token = null;
+        }
+      } on GitHubException {
+        // Asked again below.
+      }
+    }
+    return _tokenNow();
+  }
+
+  Future<String> _askGh() async {
+    final ProcessResult result;
+    try {
+      result = await Process.run(gh, [
+        'auth',
+        'token',
+        '--hostname',
+        'github.com',
+      ]);
+    } on ProcessException catch (error) {
+      final message = 'could not run gh: ${error.message}';
+      _say('noLogin', message);
+      throw GitHubException(GitHubFailure.noLogin, message);
+    }
+    final token = (result.stdout as String).trim();
+    if (result.exitCode != 0 || token.isEmpty) {
+      final said = (result.stderr as String).trim();
+      final message =
+          'gh has no login for github.com'
+          '${said.isEmpty ? '' : ' ($said)'}: run `gh auth login`';
+      _say('noLogin', message);
+      throw GitHubException(GitHubFailure.noLogin, message);
+    }
+    if (_asked case final before? when before != token) {
+      // Another login, maybe another account's. Kept answers stay: GitHub's
+      // ETags vary by token.
+      _login = null;
+    }
+    _asked = token;
+    return token;
+  }
+
+  /// The token gh gave last.
+  String? _asked;
+
+  /// Logs [message] unless what went wrong is still [key].
+  void _say(String key, String message) {
+    if (_trouble == key) return;
+    _trouble = key;
+    _log(message);
+  }
+
+  void close() {
+    if (_ownsHttp) _http.close();
+  }
+}
+
+/// A URL's last answer.
+final class _Kept {
+  _Kept({
+    required this.body,
+    required this.etag,
+    required this.lastModified,
+    required this.next,
+    required this.pollInterval,
+    required DateTime at,
+  }) : pollAfter = pollInterval == null ? null : at.add(pollInterval);
+
+  final String body;
+  final String? etag;
+  final String? lastModified;
+
+  /// The next page, from its Link.
+  final Uri? next;
+  final Duration? pollInterval;
+
+  /// No call goes for this URL before this.
+  final DateTime? pollAfter;
+
+  /// This answer, as a 304 [at] keeps it.
+  _Kept answered({
+    required String? etag,
+    required Uri? next,
+    required Duration? pollInterval,
+    required DateTime at,
+  }) => _Kept(
+    body: body,
+    etag: etag ?? this.etag,
+    lastModified: lastModified,
+    next: next,
+    pollInterval: pollInterval ?? this.pollInterval,
+    at: at,
+  );
+}
