@@ -80,7 +80,7 @@ OpenedCall? openedOf(String? payload) {
 }
 
 /// Windows' notifications, as A42's probe found them
-/// (`.fidelity/r3/a42-probe.txt`). flutter_local_notifications writes the
+/// (`docs/probes/a42-probe.txt`). flutter_local_notifications writes the
 /// app's one AUMID and its activator in HKCU at each start, with no MSIX,
 /// and hears each click. The runner shows and takes them down
 /// (`windows/runner/call_notifications.cpp`): an app with no package takes

@@ -91,7 +91,7 @@ final class GitHubPages {
 /// Reads are conditional: each sends the last ETag of its URL as
 /// If-None-Match, and the notifications send Last-Modified as
 /// If-Modified-Since too, which GitHub ignores there (the probe,
-/// `.fidelity/r4/s60-probe.txt`). A 304 changes nothing. A URL whose answers
+/// `docs/probes/s60-probe.txt`). A 304 changes nothing. A URL whose answers
 /// carry X-Poll-Interval isn't called again sooner. The rate limit stops
 /// every call until its reset, or a secondary limit's Retry-After, else a
 /// minute doubling while it repeats; the log says so once, and again when

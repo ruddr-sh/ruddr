@@ -20,7 +20,7 @@ abstract interface class PcPresence {
 final pcPresenceProvider = Provider<PcPresence?>((ref) => null);
 
 /// Windows' own presence, read through dart:ffi as A42's probe did
-/// (`.fidelity/r3/a42-probe.txt`): GetLastInputInfo's last input, and
+/// (`docs/probes/a42-probe.txt`): GetLastInputInfo's last input, and
 /// WTSQuerySessionInformation's session flags for the lock.
 final class WindowsPresence implements PcPresence {
   WindowsPresence();

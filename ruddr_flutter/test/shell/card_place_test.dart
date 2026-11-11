@@ -15,7 +15,7 @@ import 'attention_test.dart' as attention;
 /// The Bash call Retry fix's Allow? asks about, which Claude wrote 50 ms
 /// before its hook asked, stamped with its message's time (SPEC §10), and
 /// which the chat hears of after the card came, as the walk saw
-/// (`.fidelity/r1/walk/9-attention.png`).
+/// (`docs/probes/walk-9-attention.png`).
 final pushCall = ToolCall(
   id: 'push-call',
   at: DateTime(2026, 11, 6, 14, 29, 59, 950),

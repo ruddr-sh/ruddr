@@ -57,7 +57,8 @@ worktree of HEAD with every unit and its tests applied, and commits only if it
 passes; a failure keeps the worktree and the log. After the push it compacts
 each unit's Claude author that is idle, as `rest` does, and says so in its
 line, since the next unit needs none of the last one's context; `--keep` skips
-that.
+that. Last, it removes the units' review worktrees, `.fidelity/review-<unit>`
+and `.fidelity/review-<unit>-<suffix>`, `<unit>` being a patch's stem.
 
 `rest` sends `/compact` to a member that isn't working. `stop` kills and removes
 a member's terminal once its role is done for the branch.
@@ -684,8 +685,25 @@ def land(units, message, check=None, keep=False):
                  seen=max(found.get('seen', 0.0), mail_time(author)), fyi=fyi, idle_turn=None, idle_since=None)
     if fresh:
         print(f'compacted {" and ".join(fresh)} for the next unit')
+    remove_reviews(Path(unit['patch']).stem for unit in units)
     if undelivered:
         sys.exit(1)
+
+
+def remove_reviews(units):
+    """Removes the review worktrees of landed units: `.fidelity/review-<unit>`
+    and `.fidelity/review-<unit>-<suffix>`, so `s39` takes `review-s39-fix` but
+    leaves `review-s39b` to its own unit."""
+    names = {f'review-{unit}' for unit in units}
+    listed = git('worktree', 'list', '--porcelain').stdout.splitlines()
+    for path in (Path(line.removeprefix('worktree ')) for line in listed if line.startswith('worktree ')):
+        if path.parent != FIDELITY or not any(path.name == name or path.name.startswith(f'{name}-') for name in names):
+            continue
+        removed = git('worktree', 'remove', '--force', str(path))
+        if removed.returncode:
+            print(f'{path.relative_to(ROOT)} stays: {removed.stderr.strip()}', file=sys.stderr)
+        else:
+            print(f'removed {path.relative_to(ROOT)}')
 
 
 def land_options(role, patch, options):

@@ -16,7 +16,7 @@ typedef GitHubRequest = ({
 
 /// GitHub's REST API on a loopback port of its own, with made-up content in
 /// GitHub's shapes (S60), answering as GitHub did in S60's probe
-/// (`.fidelity/r4/s60-probe.txt`):
+/// (`docs/probes/s60-probe.txt`):
 ///
 /// - Every answer to a token it accepts carries the rate limit's headers.
 ///   A 200 or a 404 uses one call and a 304 none; with none left, it answers
