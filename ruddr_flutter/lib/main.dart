@@ -9,6 +9,7 @@ import 'src/backend/backend.dart';
 import 'src/backend/server_address.dart';
 import 'src/backend/server_backend.dart';
 import 'src/phone/push.dart';
+import 'src/shell/decisions_state.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/reopen.dart';
@@ -57,6 +58,8 @@ Future<void> main(List<String> args) async {
   final push = defaultTargetPlatform == TargetPlatform.android
       ? await FirebasePush.start()
       : null;
+  // The view the window Reopen replaced handed over, when it did.
+  final start = startViewOf(args);
   runApp(
     ProviderScope(
       overrides: [
@@ -72,7 +75,8 @@ Future<void> main(List<String> args) async {
         installProvider.overrideWithValue(
           desktop ? InstalledApp(Platform.resolvedExecutable) : null,
         ),
-        startChatProvider.overrideWithValue(startChatOf(args)),
+        startChatProvider.overrideWithValue(start.chat),
+        startPanelProvider.overrideWithValue(start.panel),
       ],
       child: const RuddrApp(),
     ),

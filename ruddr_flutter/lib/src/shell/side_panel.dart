@@ -825,6 +825,7 @@ class _ArtifactsShows extends ConsumerWidget {
             onBack: pagesOf == null
                 ? null
                 : ref.read(sidePanelProvider.notifier).backToPages,
+            spot: shown.spot,
           ),
         ),
         (null, final chat?) => ChatPagesList(

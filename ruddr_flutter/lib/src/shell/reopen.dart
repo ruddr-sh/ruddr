@@ -5,8 +5,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
+import '../model/decision.dart';
+import '../model/page.dart';
 import '../widgets/buttons.dart';
+import 'decisions_state.dart';
 import 'open_chat.dart';
+import 'pages_state.dart';
 import 'window_frame.dart';
 
 /// The build the app was built from: the commit the build names with
@@ -110,28 +114,119 @@ class InstalledApp implements Install {
       Process.start(executable, args, mode: ProcessStartMode.detached);
 }
 
-/// What Reopen starts the installed app with: the open [chat], for its
-/// window to open again.
-List<String> reopenArgs(ChatId? chat) => [
+/// What Reopen starts the installed app with: the view as it stands, for
+/// its window to open to (A54): the open [chat], and the side [panel] as it
+/// stands, with where its page stands, [spot]. Each is a flag of its own,
+/// so that a build that reads some of them opens to those.
+List<String> reopenArgs({
+  ChatId? chat,
+  SidePanel panel = const SidePanel(),
+  PageSpot? spot,
+}) => [
   if (chat != null) '--chat=${chat.value}',
+  if (panel.open) ...[
+    '--panel=${panel.tab.name}',
+    if (panel.expanded) '--expanded',
+    if (panel.thread) '--thread',
+    if (panel.decision case final decision?) ...[
+      '--decision=${decision.value}',
+      if (panel.page != PanelPage.decision)
+        '--decision-shows=${panel.page.name}',
+      if (panel.version case final version?) '--decision-version=$version',
+      if (panel.seenAtOpen case final seen?) '--decision-seen=$seen',
+    ],
+    if (panel.agentPage case final page?) ...[
+      '--page=${page.value}',
+      ...switch (panel.pageShows) {
+        PageNoteShows(:final note) => ['--page-note=$note'],
+        PageQuestionShows(:final question) => [
+          '--page-question=${question.value}',
+        ],
+        PageList() => const <String>[],
+      },
+      if (spot != null) ...[
+        '--page-at=${spot.address}',
+        '--page-y=${spot.y}',
+        if (spot.listOpen) '--page-list',
+      ],
+    ],
+    if (panel.pagesOf case final chat?) '--pages-of=${chat.value}',
+  ],
 ];
 
-/// The chat a window started with [args] opens: the one Reopen gave it
-/// ([reopenArgs]), or none.
-ChatId? startChatOf(List<String> args) {
+/// The view a window started with [args] opens to, as Reopen handed it
+/// ([reopenArgs]): its chat, and its side panel, open; what [args] don't
+/// name, or name as this build can't read, it opens without.
+({ChatId? chat, SidePanel? panel}) startViewOf(List<String> args) {
+  final named = <String, String>{};
   for (final arg in args) {
-    if (arg.startsWith('--chat=')) {
-      if (int.tryParse(arg.substring('--chat='.length)) case final id?) {
-        return ChatId(id);
-      }
-    }
+    if (!arg.startsWith('--')) continue;
+    final equals = arg.indexOf('=');
+    named[arg.substring(2, equals < 0 ? null : equals)] = equals < 0
+        ? ''
+        : arg.substring(equals + 1);
   }
-  return null;
+  int? number(String flag) => int.tryParse(named[flag] ?? '');
+  final chat = number('chat');
+  return (
+    chat: chat == null ? null : ChatId(chat),
+    panel: switch (PanelTab.values.asNameMap()[named['panel']]) {
+      final tab? => _panelOf(named, tab, number),
+      null => null,
+    },
+  );
 }
 
-/// Reopen: it starts the installed app with the open chat, then closes this
-/// window, so that the new one opens where this one was (DesktopFrame).
-/// Once it has started it, it asks no more, as the window closes.
+/// The side panel [named] hands over, its tab [tab]; null for one that
+/// holds nothing.
+SidePanel? _panelOf(
+  Map<String, String> named,
+  PanelTab tab,
+  int? Function(String flag) number,
+) {
+  final decision = number('decision');
+  final shows =
+      PanelPage.values.asNameMap()[named['decision-shows']] ??
+      PanelPage.decision;
+  final version = number('decision-version');
+  final page = number('page');
+  final note = named['page-note'];
+  final question = number('page-question');
+  final pagesOf = number('pages-of');
+  final y = double.tryParse(named['page-y'] ?? '');
+  final panel = SidePanel(
+    decision: decision == null ? null : DecisionId(decision),
+    expanded: named.containsKey('expanded'),
+    thread: named.containsKey('thread'),
+    seenAtOpen: number('decision-seen'),
+    // A version shows only with its number.
+    page: shows == PanelPage.version && version == null
+        ? PanelPage.decision
+        : shows,
+    version: shows == PanelPage.version ? version : null,
+    agentPage: page == null ? null : PageId(page),
+    tab: tab,
+    pageShows: switch ((note, question)) {
+      (final note?, _) when note.isNotEmpty => PageNoteShows(note),
+      (_, final question?) => PageQuestionShows(DecisionId(question)),
+      _ => const PageList(),
+    },
+    pagesOf: pagesOf == null ? null : ChatId(pagesOf),
+    spot: page != null && named.containsKey('page-at')
+        ? PageSpot(
+            address: named['page-at']!,
+            y: y != null && y.isFinite ? y : 0,
+            listOpen: named.containsKey('page-list'),
+          )
+        : null,
+  );
+  return panel.open ? panel : null;
+}
+
+/// Reopen: it starts the installed app with the view as it stands
+/// ([reopenArgs]), then closes this window, so that the new one opens to
+/// it, where this one was (DesktopFrame). Once it has started it, it asks
+/// no more, as the window closes.
 final reopenProvider = NotifierProvider<Reopener, bool>(Reopener.new);
 
 class Reopener extends Notifier<bool> {
@@ -144,23 +239,45 @@ class Reopener extends Notifier<bool> {
     final frame = ref.read(windowFrameProvider);
     if (state || install == null || frame == null) return;
     state = true;
+    final panel = ref.read(sidePanelProvider);
+    final args = reopenArgs(
+      chat: ref.read(openChatProvider)?.id,
+      panel: panel,
+      spot: await _spotOf(panel.agentPage),
+    );
     try {
-      await install.start(reopenArgs(ref.read(openChatProvider)?.id));
+      await install.start(args);
     } catch (error, stack) {
       // The window stays, for Reopen to try again.
       state = false;
+      _report(error, stack, 'while starting the installed app');
+      return;
+    }
+    frame.close();
+  }
+
+  /// Where [page] stands in the panel now, as its pane tells; none without
+  /// a page, or when its pane can't tell, and the page opens at what the
+  /// panel shows of it.
+  Future<PageSpot?> _spotOf(PageId? page) async {
+    if (page == null) return null;
+    try {
+      return await ref.read(pageSpotsProvider).of(page);
+    } catch (error, stack) {
+      _report(error, stack, 'while reading where the page stands');
+      return null;
+    }
+  }
+
+  static void _report(Object error, StackTrace stack, String doing) =>
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,
           stack: stack,
           library: 'ruddr',
-          context: ErrorDescription('while starting the installed app'),
+          context: ErrorDescription(doing),
         ),
       );
-      return;
-    }
-    frame.close();
-  }
 }
 
 /// Reopen in the window's bar, once another build is installed: golden, as

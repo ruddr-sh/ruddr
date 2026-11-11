@@ -269,3 +269,13 @@ List<Override> runningBuild(String own, {required FakeInstall install}) => [
   ownBuildProvider.overrideWithValue(own),
   installProvider.overrideWithValue(install),
 ];
+
+/// Starts the app as `main` starts it with [args], as Reopen gives them:
+/// opening to the view they hand over.
+List<Override> startedWith(List<String> args) {
+  final start = startViewOf(args);
+  return [
+    startChatProvider.overrideWithValue(start.chat),
+    startPanelProvider.overrideWithValue(start.panel),
+  ];
+}

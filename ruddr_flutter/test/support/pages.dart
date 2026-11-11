@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -13,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -258,23 +260,53 @@ class FakePageWeb implements PageWeb {
   void dispose() {}
 }
 
+/// The time the windows of the page's tests tell: the decisions page's.
+final _pagesTime = PagesPage.v2Entry.at.add(const Duration(minutes: 4));
+
 /// Starts the app as a desktop drawing on [backend], its pages on [web],
 /// telling the time by the decisions page's, with Design pages open, and
-/// lets its decisions and the page's row come.
+/// lets its decisions and the page's row come; in a window of [frame] when
+/// given, with any other [overrides].
 Future<void> startWithPage(
   WidgetTester tester,
   FakeBackend backend,
-  FakePageWeb web,
-) async {
+  FakePageWeb web, {
+  WindowFrame? frame,
+  List<Override> overrides = const [],
+}) async {
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
-    clock: drawingClock(PagesPage.v2Entry.at.add(const Duration(minutes: 4))),
-    overrides: [pageWebProvider.overrideWithValue(web)],
+    frame: frame,
+    clock: drawingClock(_pagesTime),
+    overrides: [pageWebProvider.overrideWithValue(web), ...overrides],
   );
   await readDecisions(tester);
   await showChat(tester, PagesPage.chat.id);
+}
+
+/// Starts the app in the window's place as `main` starts it with [args],
+/// once Reopen gave them, on [backend] in a window of [frame], its pages on
+/// [web], telling the time by the decisions page's, and lets it come up and
+/// its page settle.
+Future<void> startReopened(
+  WidgetTester tester,
+  List<String> args, {
+  required FakeBackend backend,
+  required WindowFrame frame,
+  required FakePageWeb web,
+}) async {
+  await tester.pumpWidget(const SizedBox());
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: frame,
+    clock: drawingClock(_pagesTime),
+    overrides: [pageWebProvider.overrideWithValue(web), ...startedWith(args)],
+  );
+  await readDecisions(tester);
+  await letPageSettle(tester);
 }
 
 /// Opens page [id] in the side panel, its column showing [shows], as its

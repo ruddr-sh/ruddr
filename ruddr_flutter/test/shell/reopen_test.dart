@@ -1,6 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
-import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
@@ -288,11 +287,7 @@ void main() {
           tester,
           backend: FakeBackend(chats: ChatState.atRest),
           frame: FakeFrame(),
-          overrides: [
-            startChatProvider.overrideWithValue(
-              startChatOf(install.starts.single),
-            ),
-          ],
+          overrides: startedWith(install.starts.single),
         );
         await settle(tester);
 

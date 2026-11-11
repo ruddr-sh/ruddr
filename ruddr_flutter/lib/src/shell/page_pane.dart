@@ -81,6 +81,7 @@ class PagePane extends ConsumerStatefulWidget {
     required this.goes,
     this.active = true,
     this.onBack,
+    this.spot,
   });
 
   final PageId page;
@@ -104,6 +105,11 @@ class PagePane extends ConsumerStatefulWidget {
   /// there.
   final VoidCallback? onBack;
 
+  /// Where it opens, as the window Reopen replaced left it (A54): at its
+  /// state, as far down, its list over it or not; null to open at what
+  /// [shows] names.
+  final PageSpot? spot;
+
   @override
   ConsumerState<PagePane> createState() => _PagePaneState();
 }
@@ -114,10 +120,14 @@ class _PagePaneState extends ConsumerState<PagePane> {
 
   late final PageSurface _surface;
   late final StreamSubscription<PageEvent> _heard;
+  late final PageSpots _spots;
 
   /// The version the page shows, once loaded, and the one loading.
   int? _shown;
   int? _loading;
+
+  /// Where it opens, as it was handed over ([PagePane.spot]).
+  PageSpot? _handed;
 
   /// Where the page is, as it last told.
   String _address = '';
@@ -169,14 +179,20 @@ class _PagePaneState extends ConsumerState<PagePane> {
   final _cards = ValueNotifier<Map<String, Rect>>(const {});
 
   /// Whether the page's questions and notes show as a list over it: once
-  /// Threads opens it, or, docked, a note or a question is picked to show.
-  late bool _listOpen = !widget.expanded && widget.shows is! PageList;
+  /// Threads opens it, or, docked, a note or a question is picked to show,
+  /// or as it was handed over.
+  late bool _listOpen =
+      _handed?.listOpen ?? (!widget.expanded && widget.shows is! PageList);
 
   @override
   void initState() {
     super.initState();
+    // Handed over where it stood, it opens there, not at what it shows.
+    _handed = widget.spot;
+    if (_handed != null) _wentFor = widget.goes;
     _surface = ref.read(pageWebProvider).surface();
     _heard = _surface.events.listen(_hear);
+    _spots = ref.read(pageSpotsProvider)..tell(widget.page, _spotNow);
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(pageViewProvider(widget.page), (_, next) {
       if (next.value case final view?) _loadIfNew(view);
@@ -221,6 +237,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
+    _spots.forget(widget.page, _spotNow);
     unawaited(_heard.cancel());
     _surface.dispose();
     _words.dispose();
@@ -243,10 +260,12 @@ class _PagePaneState extends ConsumerState<PagePane> {
     _loading = view.version;
     try {
       final web = ref.read(pageWebProvider);
-      // The first opens where the panel was opened for; a new version
-      // where you were, as far down.
-      final address = first ? _addressFor(widget.shows, view) : _address;
-      final y = first ? null : await _surface.scrollY();
+      // The first opens where the panel was opened for, or where it was
+      // handed over; a new version where you were, as far down.
+      final address = first
+          ? _handed?.address ?? _addressFor(widget.shows, view)
+          : _address;
+      final y = first ? _handed?.y : await _surface.scrollY();
       final url = await web.urlOf(
         widget.page,
         view.version,
@@ -277,6 +296,18 @@ class _PagePaneState extends ConsumerState<PagePane> {
     if (ref.read(pageViewProvider(widget.page)).value case final latest?) {
       _loadIfNew(latest);
     }
+  }
+
+  /// Where the page stands now, for Reopen to hand over: its state, as far
+  /// down, and its list over it or not; until it loads, where it was handed
+  /// over, or nothing.
+  Future<PageSpot?> _spotNow() async {
+    if (_shown == null) return _handed;
+    return PageSpot(
+      address: _address,
+      y: await _surface.scrollY(),
+      listOpen: _listOpen,
+    );
   }
 
   /// Where the page opens for [shows]: a note's state or a question's, else

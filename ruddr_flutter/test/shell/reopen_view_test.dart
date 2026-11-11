@@ -1,0 +1,286 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/side_panel.dart';
+
+import '../support/app.dart';
+import '../support/decision_fixtures.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import 'page_margin_test.dart'
+    show endsBeside, lineOf, n1Card, n1Rule, onScreen, twoNotesBackend, webWith;
+import 'reopen_test.dart' show reopen;
+
+// Reopen hands the window it starts the view as it stands (A54): the side
+// panel and what it shows, the page in it at its state and as far down,
+// its list over it or not, and the card focused in its margin, for the new
+// window to open to, as near as it stands.
+
+/// Clicks Reopen, and gives what it started the installed app with.
+Future<List<String>> clickReopen(
+  WidgetTester tester,
+  FakeInstall install,
+) async {
+  await tester.tap(reopen);
+  await tester.pump();
+  return install.starts.single;
+}
+
+/// The pages the server lists but [page].
+void closePage(FakeBackend backend, PageId page) => backend.agentPages = [
+  for (final each in backend.agentPages)
+    if (each.id != page) each,
+];
+
+void main() {
+  group(
+    "Given the decisions page docked beside Design pages, P9's thread over it, the page gone on to its Try it state, 340 px down, in a desktop window with another build installed,",
+    () {
+      late FakeBackend backend;
+      late FakeInstall install;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = HerdrPages.backend();
+        install = FakeInstall(build: 'b2');
+        web = FakePageWeb();
+      });
+
+      /// Opens the decisions page docked, at P9, and has it go on to its Try
+      /// it state, 340 px down.
+      Future<void> standAtTryIt(WidgetTester tester) async {
+        await startWithPage(
+          tester,
+          backend,
+          web,
+          frame: FakeFrame(),
+          overrides: runningBuild('b1', install: install),
+        );
+        await openPageIn(tester, shows: PageQuestionShows(PagesPage.p9.id));
+        web.shown
+          ..y = 340
+          ..tell(const PageAt(address: '#d-tryit', name: 'Try it'));
+        await letPageSettle(tester);
+      }
+
+      group('when Reopen is clicked and the app it starts comes up,', () {
+        late FakePageWeb reopened;
+
+        setUp(() {
+          reopened = FakePageWeb();
+        });
+
+        Future<void> reopenIt(WidgetTester tester) async {
+          await standAtTryIt(tester);
+          final args = await clickReopen(tester, install);
+          await startReopened(
+            tester,
+            args,
+            backend: backend,
+            frame: FakeFrame(),
+            web: reopened,
+          );
+        }
+
+        testWidgets(
+          "then its panel holds the decisions page, docked, P9's thread over it.",
+          (tester) async {
+            await reopenIt(tester);
+
+            final pane = tester.widget<PagePane>(find.byType(PagePane));
+            expect(
+              (pane.page, pane.expanded, pane.shows),
+              (PagesPage.id, false, PageQuestionShows(PagesPage.p9.id)),
+            );
+            expect(inPage(find.text(PagesPage.p9Question)), findsOneWidget);
+          },
+        );
+
+        testWidgets('then its page loads at its Try it state.', (tester) async {
+          await reopenIt(tester);
+
+          expect(reopened.shown.loads, [
+            Uri.parse('http://page.test/p1/v2/${PagesPage.file}#d-tryit'),
+          ]);
+        });
+
+        testWidgets('then its page stands 340 px down, as it stood.', (
+          tester,
+        ) async {
+          await reopenIt(tester);
+
+          expect(reopened.shown.scrolledTo, [340]);
+          expect(reopened.shown.wentTo, isEmpty);
+        });
+      });
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page given the window, its questions and threads listed over it, in a desktop window with another build installed, '
+    'when Reopen is clicked and the app it starts comes up, '
+    'then its list lies over the page, given the window.',
+    (tester) async {
+      final backend = HerdrPages.backend();
+      final install = FakeInstall(build: 'b2');
+      await startWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      await openPageExpanded(tester);
+      await openThreads(tester);
+
+      final args = await clickReopen(tester, install);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: FakePageWeb(),
+      );
+
+      expect(tester.widget<PagePane>(find.byType(PagePane)).expanded, isTrue);
+      expect(inPage(find.text('THREADS')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page given the window, your two open notes on it, n4 the newer, n1's card focused in its margin, in a desktop window with another build installed, "
+    'when Reopen is clicked and the app it starts comes up, '
+    "then n1's card shows whole, its agent's reply in it, focused, a line going from it to its element.",
+    (tester) async {
+      final backend = twoNotesBackend();
+      final install = FakeInstall(build: 'b2');
+      await startWithPage(
+        tester,
+        backend,
+        webWith(),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      await openPageExpanded(tester);
+      await tester.tap(n1Card);
+      await letPageSettle(tester);
+
+      final args = await clickReopen(tester, install);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: webWith(),
+      );
+
+      expect(
+        find.descendant(
+          of: n1Card,
+          matching: find.text(PagesPage.reply.words!, findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(lineOf(tester)?.end, endsBeside(onScreen(tester, n1Rule)));
+    },
+  );
+
+  testWidgets(
+    'Given P8 given the window beside Design pages, in a desktop window with another build installed, '
+    'when Reopen is clicked and the app it starts comes up, '
+    'then its panel shows P8, given the window.',
+    (tester) async {
+      final backend = HerdrPages.backend();
+      final install = FakeInstall(build: 'b2');
+      await startWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      openDecision(tester, DecisionsPage.p8.id, expanded: true);
+      await letPageSettle(tester);
+
+      final args = await clickReopen(tester, install);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: FakePageWeb(),
+      );
+
+      final pane = tester.widget<DecisionPane>(find.byType(DecisionPane));
+      expect((pane.id, pane.expanded), (DecisionsPage.p8.id, true));
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages, opened from its card, in a desktop window with another build installed, '
+    'when Reopen is clicked, the page closes, and the app it starts comes up, '
+    'then it opens Design pages, its side panel closed.',
+    (tester) async {
+      final backend = HerdrPages.backend();
+      final install = FakeInstall(build: 'b2');
+      await startWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      await openPageIn(tester);
+
+      final args = await clickReopen(tester, install);
+      closePage(backend, PagesPage.id);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: FakePageWeb(),
+      );
+
+      expect(inChatArea(PagesPage.chat.name), findsOneWidget);
+      expect(find.byType(SidePanelView), findsNothing);
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page picked from Design pages' Pages, docked beside it, in a desktop window with another build installed, "
+    'when Reopen is clicked, the page closes, and the app it starts comes up, '
+    "then its panel lists Design pages' pages in the page's place.",
+    (tester) async {
+      final backend = HerdrPages.backend();
+      final install = FakeInstall(build: 'b2');
+      await startWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      await openPages(tester);
+      await tester.tap(find.text('Decisions page · v2 · 1 thread'));
+      await letPageSettle(tester);
+
+      final args = await clickReopen(tester, install);
+      closePage(backend, PagesPage.id);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: FakePageWeb(),
+      );
+
+      expect(pagesList, findsOneWidget);
+      expect(find.byType(PagePane), findsNothing);
+    },
+  );
+}

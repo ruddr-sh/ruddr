@@ -5,6 +5,7 @@ import '../backend/backend.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import 'decisions_state.dart';
 import 'page_web.dart';
 
 // What the window keeps of the pages agents draw (decisions.md, *A page in
@@ -166,6 +167,27 @@ class PageReadingNotifier extends Notifier<PageReading> {
     );
     if (next != state) state = next;
   }
+}
+
+/// Where each page in the side panel stands, as its pane tells while it
+/// shows, for Reopen to hand over (A54).
+final pageSpotsProvider = Provider<PageSpots>((ref) => PageSpots());
+
+class PageSpots {
+  final _panes = <PageId, Future<PageSpot?> Function()>{};
+
+  /// Has [spot] tell where page [page] stands, while its pane shows it.
+  void tell(PageId page, Future<PageSpot?> Function() spot) =>
+      _panes[page] = spot;
+
+  /// Stops [spot] telling where page [page] stands, as its pane goes.
+  void forget(PageId page, Future<PageSpot?> Function() spot) {
+    if (_panes[page] == spot) _panes.remove(page);
+  }
+
+  /// Where page [page] stands now; null while no pane shows it, or it
+  /// can't tell yet.
+  Future<PageSpot?> of(PageId page) async => await _panes[page]?.call();
 }
 
 /// [notes] as the page's list shows them (the decisions page's *A note on
