@@ -12,6 +12,7 @@
 //   ruddr agent forward <name> <item> <<'MD'
 //   ruddr agent ls
 //   ruddr agent stop <name>
+//   ruddr agent detach <name>
 //   ruddr worktree add <branch>
 //   ruddr decision open --topic <topic> (--waits | --goes-on-with <option>)
 //       [--several | --check] [--at <state>] [--on <selector>]
@@ -80,6 +81,11 @@ Usage:
       Lists your team, one line each: name, role, agent, state, message.
   $cliName agent stop <name>
       Stops a member of yours.
+  $cliName agent detach <name>
+      Makes a member of yours a chat of its own, out of your team, in its
+      own folder's project, with its session, history, model and effort:
+      `detached <name>, chat <id>`. It goes on as it runs, and its next
+      launch is a chat's own; a stopped one resumes as one.
   $cliName worktree add <branch>
       Makes the branch's worktree beside the repository, and prints its path.
   $cliName decision open --topic <topic> --waits [--several] <<'MD'
@@ -271,6 +277,8 @@ Future<int> ruddr(
       case _Stop(:final name):
         final stopped = await client.team.stop(token, name);
         stdout.writeln(stopped ? 'stopped $name' : '$name had ended');
+      case _Detach(:final name):
+        stdout.writeln(await client.team.detach(token, name));
       case _Worktree(:final branch):
         stdout.writeln(await client.team.addWorktree(token, branch));
       case _Open(
@@ -400,6 +408,7 @@ sealed class _Call {
     ['agent', 'forward', final name, final item] => _Forward(name, item),
     ['agent', 'ls'] => const _List(),
     ['agent', 'stop', final name] => _Stop(name),
+    ['agent', 'detach', final name] => _Detach(name),
     ['worktree', 'add', final branch] => _Worktree(branch),
     ['decision', 'open', ...final flags] => _Open.parse(flags),
     ['decision', 'show', final id] => _Show(id),
@@ -538,6 +547,12 @@ final class _List extends _Call {
 
 final class _Stop extends _Call {
   const _Stop(this.name);
+
+  final String name;
+}
+
+final class _Detach extends _Call {
+  const _Detach(this.name);
 
   final String name;
 }

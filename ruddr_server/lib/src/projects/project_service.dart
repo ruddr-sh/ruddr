@@ -90,12 +90,21 @@ final class ProjectService {
 
   /// The project of a chat in [cwd], made when no project holds it.
   Future<int> projectFor(String cwd) {
-    final found = _finding.then((_) => _projectFor(cwd));
+    final found = _finding.then((_) async => (await _projectFor(cwd))!);
     _finding = found.then<void>((_) {}, onError: (Object _) {});
     return found;
   }
 
-  Future<int> _projectFor(String cwd) async {
+  /// The project a chat in [cwd] would be in, as [projectFor] finds it,
+  /// but never made: null when no project holds it yet (S67: a member
+  /// comes from its coordinator's project only).
+  Future<int?> projectHolding(String cwd) {
+    final found = _finding.then((_) => _projectFor(cwd, make: false));
+    _finding = found.then<void>((_) {}, onError: (Object _) {});
+    return found;
+  }
+
+  Future<int?> _projectFor(String cwd, {bool make = true}) async {
     await _read.future;
     final folder = await _realPath(cwd);
     final repository = await _repositoryOf(folder);
@@ -105,7 +114,7 @@ final class ProjectService {
           return project.id!;
         }
       }
-      return _make(top, gitDir: gitDir);
+      return make ? _make(top, gitDir: gitDir) : null;
     }
     Project? holder;
     for (final project in _projects) {
@@ -114,7 +123,7 @@ final class ProjectService {
         holder = project;
       }
     }
-    return holder?.id ?? await _make(folder);
+    return holder?.id ?? (make ? await _make(folder) : null);
   }
 
   /// [folder] as its real path: `..` and symbolic links read, so a folder

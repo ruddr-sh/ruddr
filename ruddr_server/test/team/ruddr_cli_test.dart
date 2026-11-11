@@ -1157,16 +1157,17 @@ void main() {
   );
 
   group(
-    'Given a coordinator the server launched, and a Claude session of the folder "server-work" in the server\'s home, run nowhere,',
+    'Given a coordinator the server launched, and a Claude session of the folder "server-work" in its own, so of its project, in the server\'s home, run nowhere,',
     () {
       late String token;
       late String session;
       var sessions = 0;
 
       setUp(() async {
-        token = await launchedToken();
-        final folder = await Directory.systemTemp.createTemp('server-work.');
-        addTearDown(() => folder.delete(recursive: true));
+        final work = await Directory.systemTemp.createTemp('work.');
+        addTearDown(() => work.delete(recursive: true));
+        token = await launchedToken(cwd: work.path);
+        final folder = await Directory('${work.path}/server-work').create();
         session = '5e55e540-c11c-4a1a-8a1a-${'${++sessions}'.padLeft(12, '0')}';
         final projects = Directory(
           '${server.home}/.claude/projects/'
@@ -1228,6 +1229,34 @@ void main() {
           expect(
             (again.stdout, again.exitCode),
             ('server-implementer is in already, chat $chat\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent brings the session in as server-implementer and runs `agent detach server-implementer`, '
+        'then it prints that it detached server-implementer, with its chat, and exits 0.',
+        () async {
+          await ruddr([
+            'agent',
+            'start',
+            'implementer',
+            '--name',
+            'server-implementer',
+            '--session',
+            session,
+          ], token: token);
+          final chat = lastLaunchedChat();
+
+          final detached = await ruddr([
+            'agent',
+            'detach',
+            'server-implementer',
+          ], token: token);
+
+          expect(
+            (detached.stdout, detached.exitCode),
+            ('detached server-implementer, chat $chat\n', 0),
           );
         },
       );

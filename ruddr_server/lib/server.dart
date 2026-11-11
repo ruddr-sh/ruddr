@@ -85,6 +85,7 @@ Future<Serverpod> run(List<String> args) async {
     withSession: withSession,
     roles: roles,
     projectOf: projects.projectFor,
+    projectHeld: projects.projectHolding,
     // Where the agents keep their sessions, as they find it themselves:
     // read only, to bring a session in (SPEC §8.5).
     outside: home == null

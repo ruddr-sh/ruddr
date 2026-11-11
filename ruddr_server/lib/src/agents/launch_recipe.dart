@@ -96,13 +96,13 @@ final class LaunchRecipe {
   /// that skill with their allow rule, the quiet skill for a chat's own
   /// agent (quiet.md), and the status line that records Claude's windows
   /// (§23), 4 the quiet skill's lone `·` (S53), 5 the pages' calls in the
-  /// CLI's skill with their allow rule (S52), and 6 a member's asks through
-  /// its coordinator in that skill (S55), each of which changed Claude's
-  /// launch alone ([latestFor]).
-  static const version = 6;
+  /// CLI's skill with their allow rule (S52), 6 a member's asks through
+  /// its coordinator in that skill (S55), and 7 detach in that skill (S67),
+  /// each of which changed Claude's launch alone ([latestFor]).
+  static const version = 7;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
-  /// launched under an older one is behind (§8.6). Codex's is 3: 4 to 6
+  /// launched under an older one is behind (§8.6). Codex's is 3: 4 to 7
   /// changed only Claude's plugins and settings, and Codex's taught copy
   /// of the skills follows their hash (S45) with no relaunch.
   static int latestFor(AgentKind kind) => switch (kind) {

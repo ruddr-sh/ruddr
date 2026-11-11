@@ -256,8 +256,9 @@ final class ChatList {
   }
 
   /// A chat row that changed outside the fleet: renamed (§19), pausing,
-  /// paused or resumed (§21), or a launch whose answer hc lost keeps its
-  /// chat, which then gets its terminal or ends (§12.3).
+  /// paused or resumed (§21), detached from its team (S67), or a launch
+  /// whose answer hc lost keeps its chat, which then gets its terminal or
+  /// ends (§12.3).
   void _onChat(Chat chat) {
     final chatId = chat.id!;
     final row = _rows[chatId];
@@ -276,6 +277,8 @@ final class ChatList {
         pausing: _pausing(chat),
         resuming: chat.resuming,
         projectId: chat.projectId,
+        coordinatorChatId: chat.coordinatorChatId,
+        memberName: chat.memberName,
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -285,6 +288,10 @@ final class ChatList {
           ? named
           : named.copyWith(stopped: _stopWithoutAgent(chat)),
     );
+    // Detached (S67): it leaves its coordinator's team.
+    if (row.coordinatorChatId != chat.coordinatorChatId) {
+      _setMembers(row.coordinatorChatId);
+    }
   }
 
   /// Puts [chatId]'s headline, as its state has it now, on its row: it

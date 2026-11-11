@@ -101,6 +101,12 @@ class TeamEndpoint extends Endpoint {
   Future<bool> stop(Session session, String token, String name) =>
       RuddrServices.team.stop(token, name);
 
+  /// `ruddr agent detach`: makes the caller's member [name]'s chat a chat
+  /// of its own, in its own folder's project (S67). Returns the CLI's
+  /// line, as `detached review, chat 18`.
+  Future<String> detach(Session session, String token, String name) =>
+      RuddrServices.team.detach(token, name);
+
   /// The worktree of [branch] beside the caller's repository, made when
   /// missing. Returns its path.
   Future<String> addWorktree(Session session, String token, String branch) =>

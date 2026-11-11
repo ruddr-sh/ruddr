@@ -27,7 +27,7 @@ void main() {
             await before.close();
           });
 
-          group('when the server starts with launch 6,', () {
+          group('when the server starts with launch 6 or a later one,', () {
             late List<String> resumed;
             late String? launch;
 
@@ -56,7 +56,7 @@ void main() {
             test(
               'then its agent comes back on its session with the settings and plugins that teach member asks.',
               () {
-                expect(launch, '6');
+                expect(int.parse(launch ?? ''), greaterThanOrEqualTo(6));
                 expect(
                   resumed,
                   containsAllInOrder([

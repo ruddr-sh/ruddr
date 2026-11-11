@@ -1326,6 +1326,21 @@ class EndpointTeam extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr agent detach`: makes the caller's member [name]'s chat a chat
+  /// of its own, in its own folder's project (S67). Returns the CLI's
+  /// line, as `detached review, chat 18`.
+  _ida.Future<String> detach(
+    String token,
+    String name,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'detach',
+    {
+      'token': token,
+      'name': name,
+    },
+  );
+
   /// The worktree of [branch] beside the caller's repository, made when
   /// missing. Returns its path.
   _ida.Future<String> addWorktree(

@@ -86,4 +86,5 @@ team:
   - forward:
   - list:
   - stop:
+  - detach:
   - addWorktree:

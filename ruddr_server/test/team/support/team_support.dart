@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
@@ -46,16 +47,19 @@ Future<Roles> teamRoles() async {
 }
 
 /// A chat world whose roles are [teamRoles], its sessions from outside
-/// coming in from [outside]'s homes when given.
+/// coming in from [outside]'s homes when given, and its chats joining
+/// [projects]' projects when given.
 Future<ChatWorld> teamWorld(
   TestSessionBuilder sessionBuilder, {
   Duration runTimeout = const Duration(seconds: 60),
   OutsideSessions? outside,
+  ProjectService? projects,
 }) async => ChatWorld.start(
   sessionBuilder,
   roles: await teamRoles(),
   runTimeout: runTimeout,
   outside: outside,
+  projects: projects,
 );
 
 /// One of a team: its agent, its chat and the token it calls with.

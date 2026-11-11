@@ -77,6 +77,7 @@ final class ChatWorld {
       roles: roles,
       runTimeout: runTimeout,
       projectOf: projects?.projectFor,
+      projectHeld: projects?.projectHolding,
       attentionAfter: attentionAfter,
       outside: outside,
     );

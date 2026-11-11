@@ -24,6 +24,9 @@ exits 0; a refused one prints why and exits 1. Pipe Markdown in with a quoted he
   usual.
 - `ruddr agent ls` lists your team, one line each: name, role, agent, state and latest message.
 - `ruddr agent stop <name>` stops a member. Only a coordinator stops members.
+- `ruddr agent detach <name>` makes a member a chat of its own, out of your team, in its own
+  folder's project, with its session and history, and prints `detached <name>, chat <id>`. It
+  goes on as it runs. Only a coordinator detaches members.
 - `ruddr worktree add <branch>` makes the branch's worktree beside the repository and prints its
   path.
 

@@ -55,6 +55,7 @@ final class AgentService {
     this.sessionPoll = const Duration(milliseconds: 500),
     this.roles,
     this.projectOf,
+    this.projectHeld,
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -109,6 +110,10 @@ final class AgentService {
   /// The project of a chat in a folder (§19, ProjectService.projectFor),
   /// made when none holds it; no chat has one without it.
   final Future<int> Function(String cwd)? projectOf;
+
+  /// The project that holds a folder, as [projectOf] finds it but never
+  /// made: null when none does yet (ProjectService.projectHolding).
+  final Future<int?> Function(String cwd)? projectHeld;
 
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
@@ -409,6 +414,83 @@ final class AgentService {
       _log('could not find the project of $cwd: $error');
       return null;
     }
+  }
+
+  /// Whether a chat in [cwd] would be in chat [chatId]'s project, as a
+  /// chat started there finds its project, none made for it (S67; SPEC
+  /// §8.5, A member comes from its coordinator's project). With no
+  /// projects, every folder is.
+  Future<bool> inProjectOf(int chatId, String cwd) async {
+    final projectHeld = this.projectHeld;
+    if (projectHeld == null) return true;
+    return await projectHeld(_folderOf(cwd)) == _chats[chatId]?.projectId;
+  }
+
+  /// Makes member chat [chatId] a chat of its own (S67; SPEC §8.5,
+  /// Detach): it leaves its team, with no coordinator and no member name,
+  /// for the project of its own folder, as a chat started there would be
+  /// in, and keeps its session, history, model, effort and role. Its agent
+  /// goes on as it runs; its next launch is a chat's own, quiet. One that
+  /// ended is paused on the session it ran last, with the model and effort
+  /// it ran on last, to resume as a chat of its own. Returns the chat as it
+  /// is now.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat this server doesn't
+  /// have; `invalid` for one of no team.
+  Future<Chat> detach(int chatId) async {
+    await _readBoth();
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (chat.coordinatorChatId == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'chat $chatId is a chat of its own already',
+      );
+    }
+    final projectId = await _projectFor(chat.cwd, null);
+    // Ended, it can't resume: paused on the session it ran last, it does,
+    // as its own (§21), as a chat gone from hc does, with what it ran on
+    // last (S48).
+    final session = chat.endedAt == null
+        ? null
+        : await _newestSession(chatId) ?? chat.sessionId;
+    final ended = session != null;
+    if (ended) await _keepChoices(chatId);
+    final at = _now();
+    Chat detached(Chat chat) => chat.copyWith(
+      coordinatorChatId: null,
+      memberName: null,
+      projectId: projectId,
+      endedAt: ended ? null : chat.endedAt,
+      pausedAt: ended ? at : chat.pausedAt,
+      sessionId: ended ? session : chat.sessionId,
+      hcAddress: ended ? null : chat.hcAddress,
+    );
+    await withSession(
+      (db) => Chat.db.updateRow(
+        db,
+        detached(chat),
+        columns: (t) => [
+          t.coordinatorChatId,
+          t.memberName,
+          t.projectId,
+          if (ended) ...[t.endedAt, t.pausedAt, t.sessionId, t.hcAddress],
+        ],
+      ),
+    );
+    final now = detached(_chats[chatId]!);
+    _chats[chatId] = now;
+    _log(
+      'chat $chatId left chat ${chat.coordinatorChatId}\'s team: '
+      'a chat of its own${ended ? ', paused' : ''}',
+    );
+    _announce(now);
+    return now;
   }
 
   /// Stops following hc, and ends the fleet streams.
@@ -962,7 +1044,8 @@ final class AgentService {
   }
 
   /// Each chat row as it changes outside the fleet: kept by a launch whose
-  /// answer hc lost, given its terminal, or ended (§12.3).
+  /// answer hc lost, given its terminal, or ended (§12.3), or detached
+  /// from its team (S67).
   Stream<Chat> get chatChanges => _chatChanges.stream;
 
   /// Creates the chat row and starts its agent (§8). Returns once hc runs it;

@@ -2174,6 +2174,30 @@ class Endpoints extends _is.EndpointDispatch {
                 params['name'],
               ),
         ),
+        'detach': _is.MethodConnector(
+          name: 'detach',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).detach(
+                session,
+                params['token'],
+                params['name'],
+              ),
+        ),
         'addWorktree': _is.MethodConnector(
           name: 'addWorktree',
           params: {

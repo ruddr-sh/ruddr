@@ -146,9 +146,10 @@ final class TeamService {
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, a name that isn't an hc name,
-  /// `coordinator`, or a name taken in the team, or a role that isn't
-  /// lowercase letters, digits and `-`; `notFound` for a session whose
-  /// transcript names no folder; and what a bring-in throws.
+  /// `coordinator`, or a name taken in the team, a role that isn't
+  /// lowercase letters, digits and `-`, or a session whose folder is
+  /// another project's than the caller's (S67); `notFound` for a session
+  /// whose transcript names no folder; and what a bring-in throws.
   Future<({BringInOutcome outcome, String name, int chatId})> bringInMember(
     String token, {
     required String role,
@@ -193,6 +194,14 @@ final class TeamService {
           why:
               'no ${kind.name} session $session whose transcript names its '
               'folder',
+        );
+      }
+      // A member comes from its coordinator's project only (S67).
+      if (!await agents.inProjectOf(team, folder)) {
+        throw _invalid(
+          'session $session runs in $folder, another project\'s: a member '
+          'comes from your project only. Bring it in as a chat of its own '
+          '(ruddr_client/bin/bring_in.dart)',
         );
       }
       final brought = await agents.bringInMember(
@@ -293,6 +302,24 @@ final class TeamService {
     if (member.endedAt != null || agent == null || !agent.live) return false;
     await agents.stop(agent.id);
     return true;
+  }
+
+  /// Detaches the caller's member [name] (S67; SPEC §8.5, Detach): its chat
+  /// becomes a chat of its own, out of the team, in its own folder's
+  /// project, its agent going on as it runs ([AgentService.detach]).
+  /// Returns the CLI's line, as `detached review, chat 18`.
+  ///
+  /// Throws [AgentException]: `unauthorized` as [start]; `invalid` for a
+  /// member as caller; `notFound` for a name none of its members has.
+  Future<String> detach(String token, String name) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('only your coordinator detaches members');
+    }
+    final member = _memberNamed(caller.chat.id!, name);
+    if (member == null) throw _notFound(name);
+    final chat = await agents.detach(member.id!);
+    return 'detached $name, chat ${chat.id}';
   }
 
   /// The worktree of [branch] beside the caller's repository, made when
