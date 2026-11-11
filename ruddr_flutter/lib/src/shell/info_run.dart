@@ -344,11 +344,14 @@ class _Dots extends CustomPainter {
 /// with the way out, opening the whole message; or Made worktree and its
 /// branch, which copies the worktree's path, with Copy the path as its tip
 /// on the desktop. A call the agents' CLI refused says Not and why, and
-/// opens the whole message it carried. A call on a file says the file's name,
-/// then its folder, and copies its whole path, which its tip shows on the
-/// desktop (chat.md, *A file's line leads with its name*). An artifact's
-/// line says its title, and opens it by its address, in the side panel on
-/// the desktop and in a Chrome tab inside the app on the phone (L52).
+/// opens the whole message it carried. A message it opens reads as its
+/// Markdown, as a message on the page does, while the line quotes its first
+/// line (shell.md, *Information lines pass by*). A call on a file says the
+/// file's name, then its folder, and copies its whole path, which its tip
+/// shows on the desktop (chat.md, *A file's line leads with its name*). An
+/// artifact's line says its title, and opens it by its address, in the side
+/// panel on the desktop and in a Chrome tab inside the app on the phone
+/// (L52).
 class InfoLine extends ConsumerStatefulWidget {
   const InfoLine({
     super.key,
@@ -483,12 +486,12 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       // On the live line, a file's tip shows its whole path, which a click
       // there doesn't copy: it opens the run over that line.
       if (desktop && widget.live && file != null) {
-        return _PathTip(path: file, copies: false, child: copying);
+        return PathTip(path: file, copies: false, child: copying);
       }
       if (!copies || !desktop) return copying;
       return file == null
           ? Tooltip(message: 'Copy the path', child: copying)
-          : _PathTip(path: file, child: copying);
+          : PathTip(path: file, child: copying);
     }
     if (words == null) return line;
     // A resting line's tap opens its run, and the live line's opens the run
@@ -511,11 +514,21 @@ class _InfoLineState extends ConsumerState<InfoLine> {
             ),
           ),
         ),
+        // The whole message reads as its Markdown, as a message on the page
+        // does, upright and in the run's ink (shell.md, *Information lines
+        // pass by*).
         Fold(
           child: _unfolded
               ? Padding(
                   padding: const EdgeInsets.only(left: 22, top: 4),
-                  child: Text(words, style: InfoLineRow.quoted(context)),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      height: 1.5,
+                      color: Palette.of(context).ink3,
+                    ),
+                    child: MessageText(words, onPage: true),
+                  ),
                 )
               : null,
         ),
@@ -837,8 +850,13 @@ class _File extends StatelessWidget {
 /// A file's whole path as its line's tip on the desktop, and Click to copy
 /// under it where a click copies it, as the chat page's tip draws it: in the
 /// page's colour on its ink, at most as wide as the page's.
-class _PathTip extends StatelessWidget {
-  const _PathTip({required this.path, this.copies = true, required this.child});
+class PathTip extends StatelessWidget {
+  const PathTip({
+    super.key,
+    required this.path,
+    this.copies = true,
+    required this.child,
+  });
 
   final String path;
 

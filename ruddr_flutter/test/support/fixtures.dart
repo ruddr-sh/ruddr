@@ -625,6 +625,15 @@ abstract final class FailedState {
   ];
 }
 
+/// The server's lines that only the live tail brings (SPEC §12.3), in its
+/// own words.
+abstract final class LiveLines {
+  /// A second agent started on a chat's session, which the server stopped.
+  static const secondStopped =
+      'A second agent started on this session and was stopped: this chat '
+      'keeps its own';
+}
+
 /// The shell page's team state (`design/shell/index.html#d-team`) in its own
 /// words, as far as this round backs it: Search's coordinator at work, with
 /// its prototyper working, its implementer idle and its reviewer done, and

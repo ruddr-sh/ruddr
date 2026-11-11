@@ -235,10 +235,13 @@ class FakeBackend implements Backend {
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async {
-    // Queued messages are live only, never on a page.
+    // Queued messages are live only, never on a page, and so are the lines
+    // only the live tail brings (SPEC §12.3).
     final items = [
       for (final item in _threads[chat] ?? const <ThreadItem>[])
-        if (item is! YourMessage || !item.queued) item,
+        if ((item is! YourMessage || !item.queued) &&
+            (item is! Notice || !item.live))
+          item,
     ];
     final end = before == null ? items.length : int.parse(before);
     final start = math.max(0, end - pageSize);
@@ -272,7 +275,8 @@ class FakeBackend implements Backend {
   /// Writes [items] to [chat]'s thread, as its agent's transcript grows: each
   /// replaces the item with its id, or follows the rest. The items [gone]
   /// names leave it first, those [pulled] names among them pulled back into
-  /// the agent's input, as Up does in the TUI.
+  /// the agent's input, as Up does in the TUI. A line only the live tail
+  /// brings reaches whoever watches the thread then, and no page.
   void write(
     ChatId chat,
     List<ThreadItem> items, {
@@ -483,40 +487,11 @@ class FakeBackend implements Backend {
   }
 
   /// Presses [key] as the server does: one the terminal can't take fails,
-  /// and each press comes back as a line to whoever watches the chat's
-  /// thread then, never on a page, since the transcript doesn't hold it
-  /// (SPEC §12.3).
+  /// and a press leaves no line (shell.md, *Information lines pass by*).
   @override
   Future<void> keys(ChatId chat, String key) async {
     if (!canPress(key)) throw ArgumentError.value(key, 'key', "can't press");
     pressed.add((chat, key));
-    final shown = switch (key) {
-      'enter' => 'Enter',
-      'esc' => 'Esc',
-      'tab' => 'Tab',
-      'shift+tab' => 'Shift+Tab',
-      'backspace' => 'Backspace',
-      'up' => 'Up',
-      'down' => 'Down',
-      'left' => 'Left',
-      'right' => 'Right',
-      'ctrl+c' => 'Ctrl+C',
-      ' ' => 'Space',
-      _ => '"$key"',
-    };
-    _writes.add((
-      chat,
-      ThreadChange(
-        items: [
-          Notice(
-            id: 'live:key:${_made++}',
-            at: _clock.now(),
-            text: 'You pressed $shown',
-            live: true,
-          ),
-        ],
-      ),
-    ));
   }
 
   /// Starts a chat as the server does: its row says New chat until the agent

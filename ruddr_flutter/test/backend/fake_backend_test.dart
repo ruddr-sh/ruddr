@@ -74,7 +74,7 @@ void main() {
 
   test('Given Retry fix\'s agent, '
       'when Esc is pressed in it, '
-      'then its thread says You pressed Esc.', () async {
+      'then its thread gets no line.', () async {
     final backend = FakeBackend(chats: [FailedState.blocked]);
     final changes = <ThreadChange>[];
     final watching = backend
@@ -85,29 +85,7 @@ void main() {
     await backend.keys(ChatState.retryFix.id, 'esc');
     await Future<void>.delayed(Duration.zero);
 
-    expect(
-      changes.single.items.whereType<Notice>().map((notice) => notice.text),
-      ['You pressed Esc'],
-    );
-  });
-
-  test('Given Retry fix\'s agent, '
-      'when a is pressed in it, '
-      'then its thread says You pressed "a".', () async {
-    final backend = FakeBackend(chats: [FailedState.blocked]);
-    final changes = <ThreadChange>[];
-    final watching = backend
-        .watchThread(ChatState.retryFix.id)
-        .listen(changes.add);
-    addTearDown(watching.cancel);
-
-    await backend.keys(ChatState.retryFix.id, 'a');
-    await Future<void>.delayed(Duration.zero);
-
-    expect(
-      changes.single.items.whereType<Notice>().map((notice) => notice.text),
-      ['You pressed "a"'],
-    );
+    expect(changes, isEmpty);
   });
 
   test('Given Retry fix\'s agent, '
@@ -121,16 +99,26 @@ void main() {
     expect(backend.pressed, isEmpty);
   });
 
-  test('Given a key already pressed in Retry fix, '
-      'when its transcript page is read, '
-      'then the live key notice is absent from the page.', () async {
-    final backend = FakeBackend(chats: [FailedState.blocked]);
-    await backend.keys(ChatState.retryFix.id, 'esc');
+  test(
+    'Given the server\'s line that a second agent was stopped, told to Retry fix, '
+    'when its transcript page is read, '
+    'then the line is absent from the page.',
+    () async {
+      final backend = FakeBackend(chats: [FailedState.blocked])
+        ..write(ChatState.retryFix.id, [
+          Notice(
+            id: 'live:second:1',
+            at: FailedState.drawnAt,
+            text: LiveLines.secondStopped,
+            live: true,
+          ),
+        ]);
 
-    final page = await backend.page(ChatState.retryFix.id);
+      final page = await backend.page(ChatState.retryFix.id);
 
-    expect(page.items, isEmpty);
-  });
+      expect(page.items, isEmpty);
+    },
+  );
 
   test('Given Search, whose history Claude deletes from Nov 18, '
       'when its thread is watched, '

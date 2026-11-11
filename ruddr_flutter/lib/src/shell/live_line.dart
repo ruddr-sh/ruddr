@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
 import '../model/thread.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
@@ -11,6 +12,7 @@ import '../widgets/line_box.dart';
 import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
 import 'context_donut.dart';
+import 'file_place.dart';
 import 'info_run.dart';
 import 'time.dart';
 
@@ -37,12 +39,14 @@ String underwayLabel(Underway step, AgentContext? context) {
 /// run's line draws it, a file's name then its folder, from the call the
 /// thread has, or the words its card names it by until the thread has it,
 /// timed from its start (*Its next step*); a thinking says Thinking; and
-/// otherwise it says what hc says the agent does, or Working. While a pause
-/// or a compaction goes on, it says what that is at over all of them
-/// ([underwayLabel]), a compaction timed from its start. A click on it opens
-/// the run over it, or folds it back (shell.md, *Information lines pass
-/// by*), and while the agent works on a turn, a Stop just before its time
-/// presses the agent's stop key (chat.md, *Thinking*, 5).
+/// otherwise it says what hc says the agent does, or Working. hc's words or
+/// the card's that name a file's path show it as the run draws a file, its
+/// whole path its tip (*Thinking*, 6). While a pause or a compaction goes
+/// on, it says what that is at over all of them ([underwayLabel]), a
+/// compaction timed from its start. A click on it opens the run over it, or
+/// folds it back (shell.md, *Information lines pass by*), and while the
+/// agent works on a turn, a Stop just before its time presses the agent's
+/// stop key (chat.md, *Thinking*, 5).
 class LiveLine extends HookConsumerWidget {
   const LiveLine({
     super.key,
@@ -104,6 +108,24 @@ class LiveLine extends HookConsumerWidget {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
     );
+    // Words that name a file's path show it as the run draws a file: the
+    // verb, then the file's name and its folder, the whole path its tip on
+    // the desktop (chat.md, *Thinking*, 6).
+    Widget? file(String text, {GlyphData? glyph}) {
+      if (pathWordsOf(text) case (:final verb, :final path)) {
+        final (:name, :folder) = filePlaceOf(path, chatFolder: chat.folder);
+        final line = InfoLineRow(
+          glyph: glyph,
+          what: verb,
+          detail: InfoDetail.file(name, folder: folder),
+        );
+        return FormFactor.of(context) == FormFactor.phone
+            ? line
+            : PathTip(path: path, copies: false, child: line);
+      }
+      return null;
+    }
+
     final line = LineBox(
       fontSize: FontSizes.s,
       child: Row(
@@ -123,12 +145,17 @@ class LiveLine extends HookConsumerWidget {
                 chat: chat,
                 live: true,
               ),
-              (_, _, _, final command?) => InfoLineRow(
-                glyph: Glyphs.terminal,
-                what: '',
-                detail: InfoDetail.plain(command),
-              ),
-              _ => words(chat.status ?? 'Working'),
+              (_, _, _, final command?) =>
+                file(command, glyph: Glyphs.terminal) ??
+                    InfoLineRow(
+                      glyph: Glyphs.terminal,
+                      what: '',
+                      detail: InfoDetail.plain(command),
+                    ),
+              _ => switch (chat.status) {
+                final status? => file(status) ?? words(status),
+                null => words('Working'),
+              },
             },
           ),
           // Its height overflows the line's, which keeps its own.

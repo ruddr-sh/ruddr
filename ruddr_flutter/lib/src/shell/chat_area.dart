@@ -181,8 +181,8 @@ class _ChatOrScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The chat's thread holds while its screen shows in its place, so the
-    // lines of the keys you press there, which come only to whoever watches
-    // then (SPEC §12.3), are in it when you come back.
+    // lines that come only to whoever watches then (SPEC §12.3) are in it
+    // when you come back.
     if (draft == null) ref.listen(threadProvider(chat.id), (_, _) {});
     final screen = draft == null && ref.watch(openScreenProvider) == chat.id;
     final Widget view = screen

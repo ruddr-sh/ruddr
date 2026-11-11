@@ -179,7 +179,8 @@ final class Pause extends ThreadItem {
 }
 
 /// What the agent's program says outside the conversation, such as a turn
-/// cut short, or a key you pressed on its screen.
+/// cut short or a finished job, or the server says of the chat, such as that
+/// its session waits to come in.
 final class Notice extends ThreadItem {
   const Notice({
     required super.id,
@@ -190,8 +191,8 @@ final class Notice extends ThreadItem {
 
   final String text;
 
-  /// Whether only the live tail brings it, as it brings the line of a key you
-  /// pressed (SPEC §12.3): no page holds it, so none can bring it back.
+  /// Whether only the live tail brings it, as it brings the server's lines
+  /// (SPEC §12.3): no page holds it, so none can bring it back.
   final bool live;
 }
 
@@ -796,6 +797,11 @@ final class NowLine extends ThreadEntry {
 /// Your message, once it goes in, makes the rest of the turn yours, wherever
 /// it comes; queued, kept or on its way, it changes nothing yet.
 ///
+/// A turn that starts before the chat was made, [createdAt], is yours,
+/// whatever started it: a session brought in reads as yours up to when it
+/// came in, as you read it in its terminal (quiet.md, *Only your words and
+/// the agent's replies to them are bubbles*).
+///
 /// What comes before the first turn's start the [items] tell
 /// ([turnStartIn]), a turn whose start is on a page not read yet, waits
 /// undrawn while the thread [waitsForStart], so that no piece turns from the
@@ -812,6 +818,7 @@ List<ThreadEntry> entriesOf(
   bool waitsForStart = false,
   String? command,
   DateTime? commandSince,
+  DateTime? createdAt,
 }) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
@@ -889,16 +896,19 @@ List<ThreadEntry> entriesOf(
       case Thinking():
         break;
       // A user line that isn't yours: one only the live tail brings, such as
-      // a key you pressed, is the window's own, and none. Your note or your
+      // the server's, is the window's own, and none. Your note or your
       // answer on a decision, or your note on a page, which the server types
       // in once the agent's words end its turn, starts a turn you didn't
       // start, as a member's mail does; one the agent waited for in a call
-      // stays in its turn.
+      // stays in its turn. One from before the chat was made starts a turn
+      // of yours.
       case FromAgent() ||
           Notice(live: false) ||
           DecisionLine(yours: true) ||
           PageLine(yours: true):
-        if (turnEnded) yours = false;
+        if (turnEnded) {
+          yours = createdAt != null && item.at.isBefore(createdAt);
+        }
         turnEnded = false;
         addLine(item);
       case Notice() || TooLarge() || DecisionLine() || PageLine():

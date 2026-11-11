@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
@@ -65,54 +66,38 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
   });
 
-  testWidgets(
-    'Given an emergency screen whose key notices are live only, '
-    'when Esc and Tab are pressed and the returned chat\'s information run is opened, '
-    'then the thread shows one information line for each press.',
-    (tester) async {
-      setPhoneDrawingSize(tester);
-      final backend = FakeBackend(chats: [FailedState.blocked])
-        ..screens[ChatState.retryFix.id] = FailedState.screen;
-      await pumpApp(tester, backend: backend);
-      await tester.tap(row('Retry fix · pebble_sync'));
-      await settle(tester);
-      await tester.tap(find.text('Open screen'));
-      await settle(tester);
+  testWidgets("Given Retry fix's emergency screen open on the phone, "
+      'when the server tells it that a second agent was stopped and you go back to the chat, '
+      'then its thread shows that line, which no page holds.', (tester) async {
+    setPhoneDrawingSize(tester);
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await tester.tap(row('Retry fix · pebble_sync'));
+    await settle(tester);
+    await tester.tap(find.text('Open screen'));
+    await settle(tester);
 
-      await tester.tap(onScreen(find.text('Esc')));
-      await tester.pump();
-      await tester.tap(onScreen(find.text('Tab')));
-      await tester.pump();
-      await tester.tap(onScreen(findGlyph(Glyphs.back)));
-      await settle(tester);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(ThreadView),
-          matching: find.text('You pressed Tab'),
-        ),
-      );
-      await settle(tester);
+    backend.write(ChatState.retryFix.id, [
+      Notice(
+        id: 'live:second:1',
+        at: FailedState.drawnAt,
+        text: LiveLines.secondStopped,
+        live: true,
+      ),
+    ]);
+    await deliver(tester);
+    await tester.tap(onScreen(findGlyph(Glyphs.back)));
+    await settle(tester);
 
-      expect(
-        find.descendant(
-          of: find.byType(ThreadView),
-          matching: find.text('You pressed Esc'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(ThreadView),
-          matching: find.text('You pressed Tab'),
-        ),
-        findsOneWidget,
-      );
-      expect(backend.pressed, [
-        (ChatState.retryFix.id, 'esc'),
-        (ChatState.retryFix.id, 'tab'),
-      ]);
-    },
-  );
+    expect(
+      find.descendant(
+        of: find.byType(ThreadView),
+        matching: find.text(LiveLines.secondStopped),
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('Given an unsent terminal line under a Ctrl+C question, '
       'when Cancel is pressed and then Esc is tapped, '

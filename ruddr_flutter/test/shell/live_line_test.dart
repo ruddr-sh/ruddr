@@ -1123,6 +1123,116 @@ void main() {
     },
   );
 
+  group(
+    'Given Design pages open in its folder, hc saying since 14:29:48 that its agent is Writing, with the whole path of ruddr_flutter/lib/src/shell/live_line.dart,',
+    () {
+      const path =
+          '${FileState.folder}/ruddr_flutter/lib/src/shell/live_line.dart';
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          chats: [
+            for (final chat in FileState.chats)
+              if (chat.id == FileState.designPages.id)
+                FileState.designPages.copyWith(
+                  state: AgentState.working,
+                  status: 'Writing $path',
+                  since: DateTime(2026, 11, 6, 14, 29, 48),
+                )
+              else
+                chat,
+          ],
+          threads: {
+            FileState.designPages.id: [
+              YourMessage(
+                id: 'ask',
+                at: DateTime(2026, 11, 6, 14, 20),
+                text: 'Draw the live line as its run draws it.',
+              ),
+            ],
+          },
+        );
+      });
+
+      testWidgets(
+        'when its chat opens, '
+        'then the line reads Writing, live_line.dart and ruddr_flutter/lib/src/shell.',
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+
+          await showChat(tester, FileState.designPages.id);
+
+          expect(wordsOf(tester, 'Writing'), [
+            'Writing',
+            'live_line.dart',
+            'ruddr_flutter/lib/src/shell',
+          ]);
+        },
+      );
+
+      testWidgets("when the pointer rests on its file's name on the desktop, "
+          'then its tip shows the whole path alone.', (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, FileState.designPages.id);
+
+        final pointer = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        addTearDown(pointer.removePointer);
+        await pointer.addPointer(location: Offset.zero);
+        await pointer.moveTo(tester.getCenter(onLine('live_line.dart')));
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(find.byTooltip(path), findsOneWidget);
+        expect(find.text(path, findRichText: true), findsOneWidget);
+      });
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open in its folder, its agent's card naming ruddr_flutter/lib/src/shell/live_line.dart by its whole path since 14:29:48, before its thread has the call, "
+    'when its chat opens, '
+    'then the line reads live_line.dart and ruddr_flutter/lib/src/shell.',
+    (tester) async {
+      const path =
+          '${FileState.folder}/ruddr_flutter/lib/src/shell/live_line.dart';
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [
+            for (final chat in FileState.chats)
+              if (chat.id == FileState.designPages.id)
+                FileState.designPages.copyWith(
+                  state: AgentState.working,
+                  command: path,
+                  commandSince: DateTime(2026, 11, 6, 14, 29, 48),
+                )
+              else
+                chat,
+          ],
+          threads: {
+            FileState.designPages.id: [
+              YourMessage(
+                id: 'ask',
+                at: DateTime(2026, 11, 6, 14, 20),
+                text: 'Draw the live line as its run draws it.',
+              ),
+            ],
+          },
+        ),
+      );
+
+      await showChat(tester, FileState.designPages.id);
+
+      expect(wordsOf(tester, 'live_line.dart'), [
+        'live_line.dart',
+        'ruddr_flutter/lib/src/shell',
+      ]);
+    },
+  );
+
   testWidgets(
     "Given the phone, Design pages' agent working on the Projects view for six seconds, "
     'when its chat opens, '

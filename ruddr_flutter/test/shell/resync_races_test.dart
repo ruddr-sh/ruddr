@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_api.dart';
+import '../support/fixtures.dart';
 
 class WaitingPages extends FakeApi {
   var hold = false;
@@ -97,9 +98,9 @@ void main() {
     );
   });
 
-  test('Given a key notice before more than a page of offline replies, '
+  test('Given a live-only notice before more than a page of offline replies, '
       'when the stream resyncs onto a nonoverlapping newest page, '
-      'then the live-only key notice is retained.', () async {
+      'then the live-only notice is retained.', () async {
     const chat = ChatId(2);
     final api = FakeApi()
       ..pages[(2, null)] = wire.ChatPage(items: [message(1)], before: 'older');
@@ -110,9 +111,9 @@ void main() {
         kind: wire.ChatEventKind.items,
         items: [
           wire.ChatItem(
-            id: 'live:key:1',
+            id: 'live:second:1',
             kind: wire.ChatItemKind.notice,
-            text: 'You pressed Esc',
+            text: LiveLines.secondStopped,
             at: DateTime.utc(2026, 11, 6, 14, 2),
             truncated: false,
             running: false,
@@ -135,7 +136,7 @@ void main() {
           .items
           .whereType<Notice>()
           .map((item) => item.text),
-      ['You pressed Esc'],
+      [LiveLines.secondStopped],
     );
   });
 

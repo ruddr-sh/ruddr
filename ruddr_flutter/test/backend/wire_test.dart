@@ -397,9 +397,9 @@ void main() {
     expect(approval.kind, ApprovalKind.hook);
   });
 
-  test('Given a live key notice from the server, '
+  test('Given the line of a key you pressed from the server, '
       'when the app maps it, '
-      'then it is marked as absent from history pages.', () {
+      'then it maps to no line.', () {
     final item = itemOf(
       itemOfKind(
         wire.ChatItemKind.notice,
@@ -407,7 +407,7 @@ void main() {
       ).copyWith(id: 'live:key:3'),
     );
 
-    expect((item as Notice).live, isTrue);
+    expect(item, isNull);
   });
 
   test('Given a live notice that a first message did not go in, '
@@ -734,10 +734,10 @@ void main() {
     test('when the app maps a notice, '
         'then it is a notice with its words.', () {
       final item = itemOf(
-        itemOfKind(wire.ChatItemKind.notice, text: 'You pressed Esc'),
+        itemOfKind(wire.ChatItemKind.notice, text: 'Interrupted by you'),
       );
 
-      expect((item as Notice).text, 'You pressed Esc');
+      expect((item as Notice).text, 'Interrupted by you');
     });
 
     test('when the app maps a line too large to read, '

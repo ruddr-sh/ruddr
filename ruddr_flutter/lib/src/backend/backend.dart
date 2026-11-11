@@ -56,8 +56,9 @@ abstract interface class Backend {
 
   /// Presses one [key] in [chat]'s agent's terminal: a character [canPress]
   /// takes, or `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`,
-  /// `down`, `left`, `right` or `ctrl+c`. Each press comes back on the
-  /// thread as a line.
+  /// `down`, `left`, `right` or `ctrl+c`. A press leaves no line in the
+  /// thread: the screen shows what it did (shell.md, *Information lines pass
+  /// by*).
   Future<void> keys(ChatId chat, String key);
 
   /// Starts [kind]'s agent in [folder] with [task] as its first message, in a

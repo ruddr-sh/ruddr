@@ -128,6 +128,38 @@ final readingChats = [
       chat,
 ];
 
+/// Search's thread as the page draws it, then your next ask and its capture
+/// of B, which ended.
+final writingThread = [
+  ...ChatState.searchThread,
+  YourMessage(
+    id: 'search-8',
+    at: DateTime(2026, 11, 6, 14, 30),
+    text: 'Capture B with no search history too.',
+  ),
+  ToolCall(
+    id: 'search-9',
+    at: DateTime(2026, 11, 6, 14, 30, 20),
+    name: 'Bash',
+    summary: 'Capture B with no search history',
+    callId: 'toolu-capture',
+  ),
+];
+
+/// The chats, Search's agent writing notes in its scratchpad since 14:30:40
+/// as hc says it, Writing and the notes' whole path.
+final writingChats = [
+  for (final chat in ChatState.chats)
+    if (chat.id == ChatState.search.id)
+      chat.copyWith(
+        state: AgentState.working,
+        status: 'Writing ${FileState.scratchpad}/empty_state_notes.md',
+        since: DateTime(2026, 11, 6, 14, 30, 40),
+      )
+    else
+      chat,
+];
+
 /// Clicks the line of what the agent does now, which opens the run over it,
 /// and waits out the motion: the agent's avatar never comes to rest.
 Future<void> openTheRun(WidgetTester tester) async {
@@ -195,6 +227,52 @@ void main() {
       await pointAt(tester, 'empty_state.dart');
 
       final size = await captureWindow(tester, 'live-file-tip.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's agent writing notes in its scratchpad, as hc says it with their whole path, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(tester, chats: writingChats, thread: writingThread);
+
+      final size = await captureWindow(tester, 'live-hc-file.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's agent writing notes in its scratchpad, as hc says it with their whole path, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await openOnDesktop(tester, chats: writingChats, thread: writingThread);
+
+      final size = await captureWindow(tester, 'live-hc-file.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's agent writing notes in its scratchpad, as hc says it with their whole path, the pointer on their name on the line of what it does now, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(tester, chats: writingChats, thread: writingThread);
+      await pointAt(tester, 'empty_state_notes.md');
+
+      final size = await captureWindow(tester, 'live-hc-file-tip.light');
 
       expect(size, desktopDrawing);
     },

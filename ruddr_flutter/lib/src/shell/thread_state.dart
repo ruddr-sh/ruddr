@@ -314,8 +314,8 @@ class ThreadNotifier extends Notifier<Thread> {
   }
 
   /// Whether no page holds [item], so that only the thread keeps it: a
-  /// message you queued or that is on its way, or the line of a key you
-  /// pressed.
+  /// message you queued or that is on its way, or a line only the live tail
+  /// brings, such as the server's that the chat's session waits to come in.
   static bool _liveOnly(ThreadItem item) =>
       (item is YourMessage && (item.queued || item.sending != null)) ||
       (item is Notice && item.live);

@@ -155,7 +155,8 @@ class ThreadView extends HookConsumerWidget {
     // A turn whose start is on a page not read yet waits for it, undrawn,
     // while the thread reads on (K2); and the call the agent runs shows on
     // that line alone until it ends, whether the thread or the agent's state
-    // tells of it first (chat.md, *Its next step*).
+    // tells of it first (chat.md, *Its next step*). A session brought in
+    // reads as yours up to when it came in (quiet.md).
     final entries = entriesOf(
       drawnItems,
       working: working.value,
@@ -165,6 +166,7 @@ class ThreadView extends HookConsumerWidget {
       waitsForStart: thread.waitsForStart,
       command: chat.command,
       commandSince: chat.commandSince,
+      createdAt: chat.createdAt,
     );
 
     // What arrived and has opened in, so it doesn't open again when it is

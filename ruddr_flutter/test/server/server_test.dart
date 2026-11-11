@@ -183,25 +183,17 @@ void main() {
   test(
     'Given the server on a free port over a scratch core with a fake Claude, '
     'when you press Esc in a chat\'s screen, '
-    'then its thread shows the press.',
+    'then the server takes the press.',
     () async {
       final chat = await startReady(
         await folderFor('keys'),
         'Hello.',
         seed: 'as56',
       );
-      final changes = backend
-          .watchThread(chat)
-          .asBroadcastStream(onCancel: (subscription) => subscription.cancel());
-      final pressed = changes
-          .expand((change) => change.items.whereType<Notice>())
-          .first
-          .timeout(patience);
-      await changes.first.timeout(patience);
 
-      await backend.keys(chat, 'esc');
+      final press = backend.keys(chat, 'esc');
 
-      expect((await pressed).text, 'You pressed Esc');
+      await expectLater(press, completes);
     },
   );
 

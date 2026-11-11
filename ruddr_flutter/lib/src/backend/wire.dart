@@ -118,6 +118,8 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     // which with pausing tells a pause's steps apart (S50).
     compactingSince: row.compactingSince,
     resuming: row.resuming ?? false,
+    // A session brought in reads as yours up to when it came in (quiet.md).
+    createdAt: row.createdAt,
   );
 }
 
@@ -478,8 +480,10 @@ Role roleOf(wire.AgentRole role) =>
 
 /// [item] as the thread draws it, or null for what it doesn't: a call's
 /// result, which ends the call it names, a line of the chat's state, which
-/// the thread doesn't draw yet, and a kind the app doesn't know, a
-/// decision's line for an entry of such a kind too.
+/// the thread doesn't draw yet, the line of a key you pressed on the agent's
+/// screen, which leaves none (shell.md, *Information lines pass by*), and a
+/// kind the app doesn't know, a decision's line for an entry of such a kind
+/// too.
 ThreadItem? itemOf(wire.ChatItem item) {
   final wire.ChatItem(:id, :at, :text) = item;
   return switch (item.kind) {
@@ -519,9 +523,12 @@ ThreadItem? itemOf(wire.ChatItem item) {
       title: item.artifactTitle ?? item.artifactUrl ?? '',
       url: webAddressOf(item.artifactUrl),
     ),
+    // A server before S66 tells a key you pressed as a line, `live:key:…`.
+    wire.ChatItemKind.notice when id.startsWith('live:key:') => null,
     // Only the live tail brings an item whose id starts with `live:` (SPEC
-    // §12.3), such as the line of a key you pressed, `live:key:…`, or of a
-    // first message that didn't go in, `live:task:…`.
+    // §12.3), such as the line of a session that waits to come in,
+    // `live:bring:…`, or of a second agent the server stopped,
+    // `live:second:…`.
     wire.ChatItemKind.notice => Notice(
       id: id,
       at: at,

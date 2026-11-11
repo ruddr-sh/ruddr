@@ -48,6 +48,24 @@ FilePlace filePlaceOf(String path, {String? chatFolder}) {
   return (name: name, folder: folder.isEmpty ? '/' : folder);
 }
 
+/// The file that words such as hc's for what the agent does, or a running
+/// call's card, name: words that are a path alone, or a verb and a path,
+/// such as `Writing /tmp/notes.md`, so that they show as the run draws a
+/// file (chat.md, *Thinking*, 6). The path starts at the root or at `~/`,
+/// and holds no space and no pattern's marks; it names a file, not a
+/// folder. Null for any other words, which show as they are.
+({String verb, String path})? pathWordsOf(String words) {
+  final match = _pathWords.firstMatch(words.trim());
+  if (match == null) return null;
+  return (verb: match[1] ?? '', path: match[2]!);
+}
+
+/// A verb, a capital and then small letters, and a file's path, or the path
+/// alone.
+final _pathWords = RegExp(
+  r'^(?:([A-Z][a-z]+) )?((?:/|~/)[^\s*?\[\]{}]*[^\s*?\[\]{}/])$',
+);
+
 /// [folder] from [base]: empty when it is [base], null when it is outside.
 String? _within(String folder, String base) {
   var root = base;

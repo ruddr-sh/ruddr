@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/fake_api.dart';
+import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/wire_fixtures.dart';
 
@@ -54,7 +55,8 @@ wire.ChatItem reply(int minute, {String? text}) => wire.ChatItem(
 );
 
 /// A line of the agent's program [minute] minutes after 14:00, with [id]:
-/// the server names the line of a key you pressed `live:key:…`.
+/// the server names one only the live tail brings `live:…`, such as
+/// `live:second:…` for a second agent it stopped.
 wire.ChatItem notice(String id, int minute, String text) => wire.ChatItem(
   id: id,
   kind: wire.ChatItemKind.notice,
@@ -275,7 +277,7 @@ void main() {
     });
   });
 
-  group('Given a key line kept above a newest page that didn\'t reach it,', () {
+  group('Given a live-only line kept above a newest page that missed it,', () {
     late FakeApi api;
     late ProviderContainer container;
 
@@ -283,7 +285,7 @@ void main() {
       api = FakeApi()
         ..pages[(2, null)] = wire.ChatPage(items: [reply(1)], before: 'older');
       container = await openSearch(api);
-      await bring(api, [notice('live:key:5', 5, 'You pressed Esc')]);
+      await bring(api, [notice('live:second:5', 5, LiveLines.secondStopped)]);
       api.pages[(2, null)] = wire.ChatPage(
         items: [reply(10), reply(11)],
         before: 'gap',
@@ -300,7 +302,7 @@ void main() {
 
       await threadOf(container).loadOlder();
 
-      expect(idsIn(container), ['m3', 'live:key:5', 'm7', 'm10', 'm11']);
+      expect(idsIn(container), ['m3', 'live:second:5', 'm7', 'm10', 'm11']);
     });
   });
 
@@ -526,14 +528,14 @@ void main() {
   );
 
   test(
-    'Given a key line and a streamed reply retained across a history gap, '
+    'Given a live-only line and a streamed reply retained across a history gap, '
     'when the older page overlaps that reply and fills the gap, '
-    'then every item stays in transcript order with the key line in place.',
+    'then every item stays in transcript order with the line in place.',
     () async {
       final api = HeldPages()
         ..pages[(2, null)] = wire.ChatPage(items: [reply(1)], before: 'older');
       final container = await openSearch(api);
-      await bring(api, [notice('live:key:5', 5, 'You pressed Esc')]);
+      await bring(api, [notice('live:second:5', 5, LiveLines.secondStopped)]);
       api.hold = true;
       await startOver(api);
       await bring(api, [reply(7)]);
@@ -546,7 +548,7 @@ void main() {
 
       await threadOf(container).loadOlder();
 
-      expect(idsIn(container), ['m3', 'live:key:5', 'm7', 'm9', 'm10']);
+      expect(idsIn(container), ['m3', 'live:second:5', 'm7', 'm9', 'm10']);
     },
   );
 }

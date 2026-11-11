@@ -218,7 +218,7 @@ void main() {
       );
 
       testWidgets('when you open its run and click the words\' line, '
-          'then their whole words show under it, as written.', (tester) async {
+          'then their whole words show under it.', (tester) async {
         await openSearch(tester, thread, chats: ChatState.atRest);
         await tapLine(tester, 'To prototyper');
 
@@ -228,8 +228,6 @@ void main() {
         );
 
         final whole = inThread(
-          '**B** holds with no history: the field stays under the thumb.\n'
-          '\n'
           'The prototyper captures it next, at both widths.',
         );
         expect(
@@ -237,7 +235,7 @@ void main() {
           greaterThan(
             tester
                 .getRect(
-                  inThread(
+                  lineOf(
                     'B holds with no history: the field stays under the thumb.',
                   ),
                 )

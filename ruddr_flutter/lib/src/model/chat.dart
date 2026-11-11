@@ -237,6 +237,7 @@ class Chat {
     this.pausing = false,
     this.compactingSince,
     this.resuming = false,
+    this.createdAt,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -390,6 +391,12 @@ class Chat {
   /// terminal joins its chat, when it is paused no more.
   final bool resuming;
 
+  /// When the chat was made, as its row says: for a session brought in, when
+  /// it came in, its history from before then read as yours (quiet.md, *Only
+  /// your words and the agent's replies to them are bubbles*). A chat the
+  /// app started has nothing before it. Null when unknown.
+  final DateTime? createdAt;
+
   /// Whether its agent is paused, resuming or not.
   bool get paused => pausedAt != null;
 
@@ -531,6 +538,7 @@ class Chat {
         ? this.compactingSince
         : compactingSince as DateTime?,
     resuming: resuming ?? this.resuming,
+    createdAt: createdAt,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -562,6 +570,7 @@ class Chat {
     turnEndedAt: turnEndedAt,
     cacheWarmUntil: cacheWarmUntil,
     autoCompact: autoCompact,
+    createdAt: createdAt,
   );
 }
 

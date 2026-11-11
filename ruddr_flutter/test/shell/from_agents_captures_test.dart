@@ -11,6 +11,8 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import 'opened_message_test.dart' show formattedFirst, formattedWords;
+import 'your_turns_test.dart' show reviewerMail;
 
 /// Opens Search with [thread] among [chats] in a desktop window.
 Future<void> openOnDesktop(
@@ -282,6 +284,83 @@ void main() {
       final size = await captureWindow(tester, 'phone-from-message.dark');
 
       expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the agent's words on the reviewer's mail, with a table, bold words and a list, open in Search's run, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(
+        tester,
+        chats: ChatState.chats,
+        thread: [...ChatState.searchThread, reviewerMail, formattedWords],
+      );
+      await clickLine(tester, formattedFirst);
+      await clickLine(tester, formattedFirst);
+
+      final size = await captureWindow(tester, 'words-opened.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the agent's words on the reviewer's mail, with a table, bold words and a list, open in Search's run, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await openOnDesktop(
+        tester,
+        chats: ChatState.chats,
+        thread: [...ChatState.searchThread, reviewerMail, formattedWords],
+      );
+      await clickLine(tester, formattedFirst);
+      await clickLine(tester, formattedFirst);
+
+      final size = await captureWindow(tester, 'words-opened.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's session brought in at 15:00, its history ending on the reviewer's mail and the agent's words on it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(
+        tester,
+        chats: [
+          for (final chat in ChatState.chats)
+            chat.id == ChatState.search.id
+                ? Chat(
+                    id: chat.id,
+                    name: chat.name,
+                    project: chat.project,
+                    projectId: chat.projectId,
+                    palette: chat.palette,
+                    folder: chat.folder,
+                    latest: chat.latest,
+                    latestAt: chat.latestAt,
+                    seed: chat.seed,
+                    createdAt: DateTime(2026, 11, 6, 15),
+                  )
+                : chat,
+        ],
+        thread: [...ChatState.searchThread, reviewerMail, formattedWords],
+      );
+
+      final size = await captureWindow(tester, 'history-brought-in.light');
+
+      expect(size, desktopDrawing);
     },
   );
 }

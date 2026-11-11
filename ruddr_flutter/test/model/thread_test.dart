@@ -4,6 +4,8 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fixtures.dart';
+
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
 /// agent's, a run of information lines, a compaction or pause line, an
 /// Allow? or a stop, a decision's card, a page's, or what the agent does
@@ -512,7 +514,7 @@ void main() {
   );
 
   test(
-    'Given the agent\'s reply to you, and after it a line only the live tail brings, as a key you pressed, and the agent\'s words, '
+    'Given the agent\'s reply to you, and after it a line only the live tail brings, as the server\'s that a second agent was stopped, and the agent\'s words, '
     'when the thread is drawn, '
     'then the words are a bubble.',
     () {
@@ -520,15 +522,20 @@ void main() {
 
       final items = [
         AgentMessage(id: 'reply', at: at, text: 'Will do.'),
-        Notice(id: 'live:key:1', at: at, text: 'You pressed Esc', live: true),
-        AgentMessage(id: 'words', at: at, text: 'Stopped, as you asked.'),
+        Notice(
+          id: 'live:second:1',
+          at: at,
+          text: LiveLines.secondStopped,
+          live: true,
+        ),
+        AgentMessage(id: 'words', at: at, text: 'Still at it, as you asked.'),
       ];
 
       final entries = entriesOf(items);
 
       expect(entries.map(shapeOf), [
         'agent: reply',
-        'run: live:key:1',
+        'run: live:second:1',
         'agent: words',
       ]);
     },

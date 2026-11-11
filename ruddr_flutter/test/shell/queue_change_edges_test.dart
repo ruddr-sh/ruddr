@@ -262,47 +262,36 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Given reduced motion and a drawn queued message, '
-    'when its copy and removal and message arrive together with an interrupt key line, '
-    'then the next frame has one full bubble and the key line without Queued.',
-    (tester) async {
-      const words = 'And the same in dark theme.';
-      setReducedMotion(tester);
-      final backend = FakeBackend(
-        chats: ChatState.chats,
-        threads: {
-          ChatState.designPages.id: [
-            queue.asked('Draw the Projects view.'),
-            queue.queued('live:q:1', words),
-          ],
-        },
-      );
-      await pumpApp(tester, backend: backend);
-      await queue.showChat(tester, ChatState.designPages.id);
-
-      backend.write(
-        ChatState.designPages.id,
-        [
-          Notice(
-            id: 'live:key:1',
-            at: ChatState.drawnAt,
-            text: 'You pressed Esc',
-            live: true,
-          ),
+  testWidgets('Given reduced motion and a drawn queued message, '
+      'when its copy and removal and message arrive together, '
+      'then the next frame has one full bubble without Queued.', (
+    tester,
+  ) async {
+    const words = 'And the same in dark theme.';
+    setReducedMotion(tester);
+    final backend = FakeBackend(
+      chats: ChatState.chats,
+      threads: {
+        ChatState.designPages.id: [
+          queue.asked('Draw the Projects view.'),
           queue.queued('live:q:1', words),
-          queue.taken('m:1', words),
         ],
-        gone: ['live:q:1'],
-      );
-      await deliver(tester);
-      await tester.pump();
+      },
+    );
+    await pumpApp(tester, backend: backend);
+    await queue.showChat(tester, ChatState.designPages.id);
 
-      expect(queue.inThread(words), findsOneWidget);
-      expect(queue.inThread('You pressed Esc'), findsOneWidget);
-      expect(find.textContaining('Queued'), findsNothing);
-      expect(queue.groundColour(tester, words), Palette.light.me);
-      expect(tester.hasRunningAnimations, isFalse);
-    },
-  );
+    backend.write(
+      ChatState.designPages.id,
+      [queue.queued('live:q:1', words), queue.taken('m:1', words)],
+      gone: ['live:q:1'],
+    );
+    await deliver(tester);
+    await tester.pump();
+
+    expect(queue.inThread(words), findsOneWidget);
+    expect(find.textContaining('Queued'), findsNothing);
+    expect(queue.groundColour(tester, words), Palette.light.me);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
 }

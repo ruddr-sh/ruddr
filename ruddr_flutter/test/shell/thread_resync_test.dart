@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fixtures.dart';
+
 /// A backend whose chat streams the test drives, as the server's are after
 /// a dropped connection, while its pages hold what was written.
 class RestartingBackend extends FakeBackend {
@@ -242,7 +244,7 @@ void main() {
     },
   );
 
-  test('Given Search open with a key you pressed shown, '
+  test('Given Search open with a live-only line shown, '
       'when its stream starts over, '
       'then the line stays after the page.', () async {
     final backend = RestartingBackend(
@@ -256,9 +258,9 @@ void main() {
       ThreadChange(
         items: [
           Notice(
-            id: 'live:key:1',
+            id: 'live:second:1',
             at: DateTime(2026, 11, 6, 14, 20),
-            text: 'You pressed Esc',
+            text: LiveLines.secondStopped,
             live: true,
           ),
         ],
@@ -267,7 +269,7 @@ void main() {
 
     await backend.tell(search, startedOver());
 
-    expect(idsIn(container, search), ['m1', 'live:key:1']);
+    expect(idsIn(container, search), ['m1', 'live:second:1']);
   });
 
   test('Given Search open, '

@@ -52,33 +52,6 @@ class UnavailableScreen extends FakeBackend {
   }
 }
 
-/// Screen presses follow SPEC §12.3: only current watchers receive them.
-class LiveKeys extends FakeBackend {
-  LiveKeys({super.chats});
-
-  final notices = StreamController<ThreadChange>.broadcast();
-
-  @override
-  Stream<ThreadChange> watchThread(ChatId chat) => notices.stream;
-
-  @override
-  Future<void> keys(ChatId chat, String key) async {
-    pressed.add((chat, key));
-    notices.add(
-      ThreadChange(
-        items: [
-          Notice(
-            id: 'live:key:${pressed.length}',
-            at: FailedState.drawnAt,
-            text: 'You pressed Esc',
-            live: true,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 Finder screenWords(String text) => find.descendant(
   of: find.byType(ScreenView),
   matching: find.text(text, findRichText: true),
@@ -107,19 +80,23 @@ Future<void> typeLine(WidgetTester tester, String text) async {
 }
 
 void main() {
-  testWidgets('Given the agent screen is open and key notices are live only, '
-      'when you press Esc and return to the chat, '
-      'then the thread shows the line for that press.', (tester) async {
-    final backend = LiveKeys(chats: [FailedState.blocked])
+  testWidgets("Given Retry fix's agent's screen open, "
+      'when the server tells it that a second agent was stopped and you return to the chat, '
+      'then the thread shows that line, which no page holds.', (tester) async {
+    final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
-    addTearDown(backend.notices.close);
     await pumpApp(tester, backend: backend);
     await showScreen(tester, ChatState.retryFix.id);
-    await tester.tap(screenWords(FailedState.screen));
-    await tester.pump();
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
+    backend.write(ChatState.retryFix.id, [
+      Notice(
+        id: 'live:second:1',
+        at: FailedState.drawnAt,
+        text: LiveLines.secondStopped,
+        live: true,
+      ),
+    ]);
+    await deliver(tester);
     await tester.tap(screenWords('Chat'));
     await tester.pump();
     await tester.pump(motionLimit);
@@ -128,7 +105,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(ThreadView),
-        matching: find.text('You pressed Esc'),
+        matching: find.text(LiveLines.secondStopped),
       ),
       findsOneWidget,
     );
