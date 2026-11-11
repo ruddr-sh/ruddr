@@ -346,7 +346,9 @@ class _Dots extends CustomPainter {
 /// on the desktop. A call the agents' CLI refused says Not and why, and
 /// opens the whole message it carried. A call on a file says the file's name,
 /// then its folder, and copies its whole path, which its tip shows on the
-/// desktop (chat.md, *A file's line leads with its name*).
+/// desktop (chat.md, *A file's line leads with its name*). An artifact's
+/// line says its title, and opens it by its address, in the side panel on
+/// the desktop and in a Chrome tab inside the app on the phone (L52).
 class InfoLine extends ConsumerStatefulWidget {
   const InfoLine({
     super.key,
@@ -419,11 +421,18 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         detail: _detailOf(item, widget.chat.folder),
       ),
     };
-    // A member's start opens its chat in place, once the server tells which.
+    // A member's start opens its chat in place, once the server tells
+    // which, and an artifact's line opens it by its address (L52).
     final VoidCallback? open = switch (item) {
       TeamCall(kind: TeamCallKind.started, refusal: null, :final toChat?)
           when words == null =>
         () => ref.read(openChatIdProvider.notifier).open(toChat),
+      Artifact(:final url?) => () => openWebPage(
+        ref,
+        context,
+        url,
+        from: widget.chat.id,
+      ),
       _ => null,
     };
     if (open != null) {

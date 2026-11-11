@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/thread.dart';
 import '../widgets/buttons.dart';
 import 'decisions_state.dart';
 import 'open_chat.dart';
@@ -116,8 +117,9 @@ class InstalledApp implements Install {
 
 /// What Reopen starts the installed app with: the view as it stands, for
 /// its window to open to (A54): the open [chat], and the side [panel] as it
-/// stands, with where its page stands, [spot]. Each is a flag of its own,
-/// so that a build that reads some of them opens to those.
+/// stands, with where its page stands, [spot], or the web page it holds, by
+/// its address (L52). Each is a flag of its own, so that a build that reads
+/// some of them opens to those.
 List<String> reopenArgs({
   ChatId? chat,
   SidePanel panel = const SidePanel(),
@@ -151,6 +153,10 @@ List<String> reopenArgs({
       ],
     ],
     if (panel.pagesOf case final chat?) '--pages-of=${chat.value}',
+    if (panel.webPage case final url?) ...[
+      '--web=$url',
+      if (panel.webFrom case final chat?) '--web-from=${chat.value}',
+    ],
   ],
 ];
 
@@ -193,6 +199,8 @@ SidePanel? _panelOf(
   final note = named['page-note'];
   final question = number('page-question');
   final pagesOf = number('pages-of');
+  final web = webAddressOf(named['web']);
+  final webFrom = number('web-from');
   final y = double.tryParse(named['page-y'] ?? '');
   final panel = SidePanel(
     decision: decision == null ? null : DecisionId(decision),
@@ -212,6 +220,11 @@ SidePanel? _panelOf(
       _ => const PageList(),
     },
     pagesOf: pagesOf == null ? null : ChatId(pagesOf),
+    // A page of the app's holds the tab before a web page.
+    webPage: page == null ? web : null,
+    webFrom: page == null && web != null && webFrom != null
+        ? ChatId(webFrom)
+        : null,
     spot: page != null && named.containsKey('page-at')
         ? PageSpot(
             address: named['page-at']!,

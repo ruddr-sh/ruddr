@@ -297,8 +297,61 @@ abstract class PageSurface {
   void dispose();
 }
 
+/// Where a web page by its address is, as its own links take it, and
+/// whether its view can go back and forward from there (L52).
+@immutable
+final class SiteAt {
+  const SiteAt({
+    required this.url,
+    this.canBack = false,
+    this.canForward = false,
+  });
+
+  final Uri url;
+  final bool canBack;
+  final bool canForward;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SiteAt &&
+      other.url == url &&
+      other.canBack == canBack &&
+      other.canForward == canForward;
+
+  @override
+  int get hashCode => Object.hash(url, canBack, canForward);
+}
+
+/// What shows a web page by its address in the panel (decisions.md, *Any
+/// page by its address*): the site's own page, its own ways working, its
+/// links going on in it, with none of the app's layer; a browser's back,
+/// forward and reload.
+abstract class SiteSurface {
+  /// The surface itself.
+  Widget build(BuildContext context);
+
+  /// Where the page is, and whether it can go back and forward, each time
+  /// either changes.
+  Stream<SiteAt> get events;
+
+  /// Loads [url].
+  Future<void> load(Uri url);
+
+  /// Goes back to the page before, as a browser's Back does.
+  Future<void> back();
+
+  /// Goes forward to the page Back left, as a browser's Forward does.
+  Future<void> forward();
+
+  /// Loads the page again.
+  Future<void> reload();
+
+  void dispose();
+}
+
 /// The web side of pages: where each version is served, a surface to show
-/// one, and a version rendered off the window.
+/// one, a surface to show a web page by its address, and a version
+/// rendered off the window.
 abstract class PageWeb {
   /// Where [version] of page [page] is served, its file [file] at
   /// [address].
@@ -306,6 +359,10 @@ abstract class PageWeb {
 
   /// A new surface, which the panel shows while it holds a page.
   PageSurface surface();
+
+  /// A new surface for a web page by its address, which the panel shows
+  /// while it holds one.
+  SiteSurface site();
 
   /// The page at [url] as rendered, its own script run, off the window.
   Future<List<RenderedElement>> render(Uri url);
@@ -410,6 +467,11 @@ class WebPageWeb implements PageWeb {
 
   @override
   PageSurface surface() => _WebSurface(environment());
+
+  /// On WebView2 too, with its data in the same folder, so that a site's
+  /// sign-in stays for the next time.
+  @override
+  SiteSurface site() => _WebSite(environment());
 
   @override
   Future<List<RenderedElement>> render(Uri url) {
@@ -731,21 +793,138 @@ class _WebSurface implements PageSurface {
   void dispose() => unawaited(_events.close());
 }
 
-/// WebView2 in the window, its script in the page's world, made once for
-/// as long as it shows and disposed with it. It draws the page at its own
-/// pixels under the app's zoom, unstretched as it resizes, and a wheel's
-/// notch scrolls it as far as Edge's (the plugin as the app forks it,
-/// L45); a touchpad's pans go to [onPan], in the page's points.
+/// A web page by its address on WebView2, with no script of the app's in
+/// it: what it tells is its view's, its address and title as they change.
+/// A link that opens a window opens in it, as the plugin does by default.
+class _WebSite implements SiteSurface {
+  _WebSite(this._environment);
+
+  final Future<PlatformWebViewEnvironment?> _environment;
+  final _events = StreamController<SiteAt>.broadcast();
+  final _controller = Completer<PlatformInAppWebViewController>();
+
+  @override
+  Stream<SiteAt> get events => _events.stream;
+
+  @override
+  Widget build(BuildContext context) =>
+      FutureBuilder<PlatformWebViewEnvironment?>(
+        future: _environment,
+        builder: (context, environment) {
+          if (environment.connectionState != ConnectionState.done) {
+            return const SizedBox.expand();
+          }
+          return _WebView(
+            environment: environment.data,
+            script: false,
+            onCreated: (controller) {
+              if (!_controller.isCompleted) _controller.complete(controller);
+            },
+            onPan: (at, by) => unawaited(_pan(at, by)),
+            onAddress: (url) => unawaited(_went(url)),
+          );
+        },
+      );
+
+  /// Tells where the page went, as its view's history has it, and whether
+  /// it can go back and forward from there.
+  Future<void> _went(Uri url) async {
+    try {
+      final controller = await _controller.future;
+      final canBack = await controller.canGoBack();
+      final canForward = await controller.canGoForward();
+      if (_events.isClosed) return;
+      _events.add(SiteAt(url: url, canBack: canBack, canForward: canForward));
+    } catch (_) {
+      // A view that went tells nothing more.
+    }
+  }
+
+  /// Scrolls what is under the pointer by a touchpad's pan, [by] at [at],
+  /// as a page's script does (L45), from a function of its own each time,
+  /// which leaves nothing in the site.
+  Future<void> _pan(Offset at, Offset by) async {
+    try {
+      final controller = await _controller.future;
+      await controller.callAsyncJavaScript(
+        functionBody: sitePan,
+        arguments: {'x': at.dx, 'y': at.dy, 'dx': -by.dx, 'dy': -by.dy},
+      );
+    } catch (_) {
+      // A page that went scrolls by none.
+    }
+  }
+
+  @override
+  Future<void> load(Uri url) async {
+    final controller = await _controller.future;
+    await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
+  }
+
+  @override
+  Future<void> back() async => (await _controller.future).goBack();
+
+  @override
+  Future<void> forward() async => (await _controller.future).goForward();
+
+  @override
+  Future<void> reload() async => (await _controller.future).reload();
+
+  @override
+  void dispose() => unawaited(_events.close());
+}
+
+/// The body of a function that scrolls by a touchpad's pan, `dx` and `dy`,
+/// the innermost element under `x` and `y` that can still scroll that way,
+/// or the page, at once, as Edge follows the fingers: the page script's
+/// `pan`, for a site, which keeps none of what a pan leaves of a pixel.
+const sitePan = r'''
+const can = (el, across, d) => {
+  const style = getComputedStyle(el);
+  if (!/(auto|scroll|overlay)/.test(across ? style.overflowX : style.overflowY)) return false;
+  if (across) return d < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+  return d < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+};
+const scroller = (across, d) => {
+  for (let el = document.elementFromPoint(x, y); el && el !== document.body
+      && el !== document.documentElement; el = el.parentElement) {
+    if (can(el, across, d)) return el;
+  }
+  return document.scrollingElement;
+};
+const by = (el, left, top) => el.scrollTo({
+  left: el.scrollLeft + left, top: el.scrollTop + top, behavior: 'instant',
+});
+const sx = dx ? scroller(true, dx) : null;
+const sy = dy ? scroller(false, dy) : null;
+if (sx && sx === sy) {
+  by(sx, dx, dy);
+} else {
+  if (sx) by(sx, dx, 0);
+  if (sy) by(sy, 0, dy);
+}
+''';
+
+/// WebView2 in the window, made once for as long as it shows and disposed
+/// with it, with the page's [script] in the page's world, or none for a
+/// site. It draws the page at its own pixels under the app's zoom,
+/// unstretched as it resizes, and a wheel's notch scrolls it as far as
+/// Edge's (the plugin as the app forks it, L45); a touchpad's pans go to
+/// [onPan], in the page's points, and where it goes to [onAddress].
 class _WebView extends StatefulWidget {
   const _WebView({
     required this.environment,
     required this.onCreated,
     required this.onPan,
+    this.script = true,
+    this.onAddress,
   });
 
   final PlatformWebViewEnvironment? environment;
   final void Function(PlatformInAppWebViewController controller) onCreated;
   final void Function(Offset at, Offset by) onPan;
+  final bool script;
+  final void Function(Uri url)? onAddress;
 
   @override
   State<_WebView> createState() => _WebViewState();
@@ -756,14 +935,18 @@ class _WebViewState extends State<_WebView> {
     PlatformInAppWebViewWidgetCreationParams(
       webViewEnvironment: widget.environment,
       initialUserScripts: UnmodifiableListView([
-        UserScript(
-          source: pageScript,
-          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-        ),
+        if (widget.script)
+          UserScript(
+            source: pageScript,
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+          ),
       ]),
       initialSettings: InAppWebViewSettings(isInspectable: kDebugMode),
       onWebViewCreated: (controller) =>
           widget.onCreated(controller as PlatformInAppWebViewController),
+      onUpdateVisitedHistory: (_, url, _) {
+        if (url != null) widget.onAddress?.call(url.uriValue);
+      },
     ),
   );
 

@@ -171,8 +171,9 @@ class PageSpot {
 }
 
 /// What the side panel shows (shell.md, *One side panel*): a decision, in
-/// its Decisions tab, a page its agent draws or a chat's list of pages, in
-/// its Artifacts tab, or nothing while it is closed; which of them shows,
+/// its Decisions tab, a page its agent draws, a web page by its address or
+/// a chat's list of pages, in its Artifacts tab, or nothing while it is
+/// closed; which of them shows,
 /// while it holds both;
 /// whether Expand gave it the whole window;
 /// whether, expanded, the decision's thread shows as a column on its right
@@ -196,6 +197,8 @@ class SidePanel {
     this.pageGoes = 0,
     this.pagesOf,
     this.spot,
+    this.webPage,
+    this.webFrom,
   });
 
   /// The decision it holds, or null while it holds none.
@@ -243,10 +246,22 @@ class SidePanel {
   /// window. What the panel shows next forgets it.
   final PageSpot? spot;
 
-  /// Whether the Artifacts tab has something: a page, or a chat's list.
-  bool get hasArtifacts => agentPage != null || pagesOf != null;
+  /// The web page the Artifacts tab holds in a page's place, by its address
+  /// as its own links last took it (decisions.md, *Any page by its
+  /// address*), or null while it holds none.
+  final Uri? webPage;
 
-  /// Whether it is open: it holds a decision, a page or a chat's list.
+  /// The chat [webPage] was opened from, which the panel's head names, as
+  /// it names a page's; null for none.
+  final ChatId? webFrom;
+
+  /// Whether the Artifacts tab has something: a page, a web page, or a
+  /// chat's list.
+  bool get hasArtifacts =>
+      agentPage != null || webPage != null || pagesOf != null;
+
+  /// Whether it is open: it holds a decision, a page, a web page or a
+  /// chat's list.
   bool get open => decision != null || hasArtifacts;
 
   /// The tab that shows: the one chosen, while it has something, else the
@@ -260,10 +275,15 @@ class SidePanel {
   /// The page that shows, while its tab does.
   PageId? get pageShown => shows == PanelTab.artifacts ? agentPage : null;
 
+  /// The web page that shows, while its tab does.
+  Uri? get webShown => shows == PanelTab.artifacts ? webPage : null;
+
   /// The chat whose list of pages shows, while its tab does and it holds no
-  /// page.
+  /// page or web page.
   ChatId? get pagesShown =>
-      shows == PanelTab.artifacts && agentPage == null ? pagesOf : null;
+      shows == PanelTab.artifacts && agentPage == null && webPage == null
+      ? pagesOf
+      : null;
 
   /// The decision that shows, while its tab does.
   DecisionId? get decisionShown =>
@@ -283,7 +303,9 @@ class SidePanel {
       other.pageShows == pageShows &&
       other.pageGoes == pageGoes &&
       other.pagesOf == pagesOf &&
-      other.spot == spot;
+      other.spot == spot &&
+      other.webPage == webPage &&
+      other.webFrom == webFrom;
 
   @override
   int get hashCode => Object.hash(
@@ -299,6 +321,8 @@ class SidePanel {
     pageGoes,
     pagesOf,
     spot,
+    webPage,
+    webFrom,
   );
 }
 
@@ -387,6 +411,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       pageShows: state.pageShows,
       pageGoes: state.pageGoes,
       pagesOf: state.pagesOf,
+      webPage: state.webPage,
+      webFrom: state.webFrom,
     );
   }
 
@@ -424,7 +450,33 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       pageShows: state.pageShows,
       pageGoes: state.pageGoes,
       pagesOf: state.pagesOf,
+      webPage: state.webPage,
+      webFrom: state.webFrom,
     );
+  }
+
+  /// Opens the web page at [url] in the Artifacts tab, in place of the page
+  /// or the list it held (decisions.md, *Any page by its address*), docked
+  /// beside the chat unless the panel has the window already; [from], the
+  /// chat it was opened from, names where it comes from.
+  void openWeb(Uri url, {ChatId? from}) => state = SidePanel(
+    decision: state.decision,
+    expanded: state.expanded,
+    thread: state.thread,
+    seenAtOpen: state.seenAtOpen,
+    page: state.page,
+    version: state.version,
+    tab: PanelTab.artifacts,
+    pageGoes: state.pageGoes,
+    webPage: url,
+    webFrom: from,
+  );
+
+  /// Keeps [url] as where the web page it holds is, as its own links took
+  /// it, for Reopen to hand over.
+  void webAt(Uri url) {
+    if (state.webPage == null || state.webPage == url) return;
+    state = _showing(webPage: url);
   }
 
   /// Opens page [page] in the Artifacts tab (decisions.md, *The file*),
@@ -562,6 +614,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     int? version,
     PanelTab? tab,
     PageShows? pageShows,
+    Uri? webPage,
   }) {
     final shown = page ?? state.page;
     return SidePanel(
@@ -576,6 +629,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       pageShows: pageShows ?? state.pageShows,
       pageGoes: state.pageGoes,
       pagesOf: state.pagesOf,
+      webPage: webPage ?? state.webPage,
+      webFrom: state.webFrom,
     );
   }
 }

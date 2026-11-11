@@ -558,3 +558,49 @@ Uint8List pageStill(int version, {int width = 904, int height = 720}) {
   }
   return pixels.png;
 }
+
+/// A Claude artifact Design pages' agent published, as its line in the
+/// chat holds it: its title and its address on claude.ai, both made up
+/// (L52).
+abstract final class ClaudeArtifact {
+  static const title = 'Search flow map';
+
+  static final url = Uri.parse(
+    'https://claude.ai/code/artifact/8d0c4f1e-2b7a-4c55-9e1d-3f6a0b2c7d90',
+  );
+
+  /// Where the artifact's own link takes it: its share page.
+  static final shared = Uri.parse(
+    'https://claude.ai/code/artifact/8d0c4f1e-2b7a-4c55-9e1d-3f6a0b2c7d90/share',
+  );
+
+  static final line = Artifact(
+    id: 'artifact:search-flow',
+    at: DateTime(2026, 11, 6, 14, 12),
+    title: title,
+    url: url,
+  );
+}
+
+/// A still of a web page, where it goes in the window's tests and captures,
+/// as the WebView isn't drawn there: a light sheet, its header and a few
+/// blocks, painted in shapes only.
+Uint8List siteStill({int width = 904, int height = 720}) {
+  const ground = Color(0xFFFAF9F7);
+  const header = Color(0xFFEDEAE4);
+  const block = Color(0xFFE2DED6);
+  const ink = Color(0xFFC9C4BA);
+  final left = math.max(24.0, (width - 720) / 2);
+  final pixels = Pixels(width, height)
+    ..fill(Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), ground)
+    ..fill(Rect.fromLTWH(0, 0, width.toDouble(), 48), header)
+    ..fill(Rect.fromLTWH(left, 80, 260, 14), ink, radius: 7);
+  for (var i = 0; i < 3; i++) {
+    pixels.fill(
+      Rect.fromLTWH(left, 120.0 + 132 * i, math.min(720, width - 48), 112),
+      block,
+      radius: 12,
+    );
+  }
+  return pixels.png;
+}

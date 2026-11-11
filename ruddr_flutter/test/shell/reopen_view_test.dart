@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
@@ -281,6 +282,51 @@ void main() {
 
       expect(pagesList, findsOneWidget);
       expect(find.byType(PagePane), findsNothing);
+    },
+  );
+
+  testWidgets(
+    "Given the artifact docked beside Design pages, its own link gone on to its share page, in a desktop window with another build installed, "
+    'when Reopen is clicked and the app it starts comes up, '
+    'then its panel loads the share page, docked, its head naming Design pages.',
+    (tester) async {
+      final backend = artifactBackend();
+      final install = FakeInstall(build: 'b2');
+      final web = siteWeb();
+      await startWithPage(
+        tester,
+        backend,
+        web,
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      await tester.tap(artifactLine);
+      await letPageSettle(tester);
+      web.shownSite.go(ClaudeArtifact.shared);
+      await letPageSettle(tester);
+
+      final args = await clickReopen(tester, install);
+      final reopened = FakePageWeb();
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: reopened,
+      );
+
+      expect(reopened.shownSite.loads, [ClaudeArtifact.shared]);
+      expect(
+        tester.widget<WebPagePane>(find.byType(WebPagePane)).expanded,
+        isFalse,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SidePanelView),
+          matching: find.text('herdr · Design pages'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 }

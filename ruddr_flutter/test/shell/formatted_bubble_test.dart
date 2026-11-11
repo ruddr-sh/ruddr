@@ -1,11 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/message_text.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
@@ -13,7 +13,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/links.dart';
 import '../support/motion.dart';
+import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_screen.dart';
 import '../support/system.dart';
@@ -31,19 +33,6 @@ FakeBackend searchWith(List<ThreadItem> thread) => FakeBackend(
   chats: ChatState.atRest,
   threads: {ChatState.search.id: thread},
 );
-
-/// What links asked to open, and how, in place of the browser.
-final class OpenedLinks {
-  final opened = <(Uri, LaunchMode)>[];
-
-  Override get override => launchLinkProvider.overrideWithValue((
-    link, {
-    mode = LaunchMode.platformDefault,
-  }) async {
-    opened.add((link, mode));
-    return true;
-  });
-}
 
 /// The paragraph of the open chat's thread whose words hold [text].
 Finder wordsOf(String text) => find.descendant(
@@ -360,9 +349,10 @@ void main() {
   testWidgets(
     'Given an answer linking the review page, open in Search\'s chat on the desktop, '
     'when you tap the link, '
-    'then the review page opens in the default browser.',
+    'then the review page loads in the side panel, not the browser.',
     (tester) async {
       final links = OpenedLinks();
+      final web = FakePageWeb();
       await pumpApp(
         tester,
         backend: searchWith([
@@ -370,28 +360,26 @@ void main() {
             'The captures are on [the review page](https://example.com/review).',
           ),
         ]),
-        overrides: [links.override],
+        overrides: [links.override, pageWebProvider.overrideWithValue(web)],
       );
       await showChat(tester, ChatState.search.id);
 
       await tester.tapOnText(rangeOf('the review page'));
+      await tester.pump();
 
-      expect(links.opened, [
-        (
-          Uri.parse('https://example.com/review'),
-          LaunchMode.externalApplication,
-        ),
-      ]);
+      expect(web.shownSite.loads, [Uri.parse('https://example.com/review')]);
+      expect(links.opened, isEmpty);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
   testWidgets(
-    'Given an answer linking the review page, open in Search\'s chat on Android, '
+    'Given an answer linking the review page, open in Search\'s chat on the phone, '
     'when you tap the link, '
     'then the review page opens in a Custom Tab.',
     (tester) async {
       final links = OpenedLinks();
+      setWindowSize(tester, phoneScreen);
       await pumpApp(
         tester,
         backend: searchWith([
@@ -435,19 +423,20 @@ void main() {
     'when you tap the address, '
     'then its page opens.',
     (tester) async {
-      final links = OpenedLinks();
+      final web = FakePageWeb();
       await pumpApp(
         tester,
         backend: searchWith([
           answer('The captures are at https://example.com/review now.'),
         ]),
-        overrides: [links.override],
+        overrides: [pageWebProvider.overrideWithValue(web)],
       );
       await showChat(tester, ChatState.search.id);
 
       await tester.tapOnText(rangeOf('https://example.com/review'));
+      await tester.pump();
 
-      expect(links.opened.single.$1, Uri.parse('https://example.com/review'));
+      expect(web.shownSite.loads, [Uri.parse('https://example.com/review')]);
     },
   );
 
@@ -456,7 +445,7 @@ void main() {
     'when you tap the code, '
     'then the test opens.',
     (tester) async {
-      final links = OpenedLinks();
+      final web = FakePageWeb();
       await pumpApp(
         tester,
         backend: searchWith([
@@ -464,13 +453,14 @@ void main() {
             'It is in [`empty_state_test.dart`](https://example.com/test).',
           ),
         ]),
-        overrides: [links.override],
+        overrides: [pageWebProvider.overrideWithValue(web)],
       );
       await showChat(tester, ChatState.search.id);
 
       await tester.tap(find.text('empty_state_test.dart'));
+      await tester.pump();
 
-      expect(links.opened.single.$1, Uri.parse('https://example.com/test'));
+      expect(web.shownSite.loads, [Uri.parse('https://example.com/test')]);
     },
   );
 

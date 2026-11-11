@@ -10,12 +10,17 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../model/chat.dart';
+import '../model/thread.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/inline_selection.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
+import 'decisions_state.dart';
+import 'open_chat.dart';
 
 /// What a message's Markdown parses to, which a bubble draws (shell.md,
 /// *Formatted messages*): GitHub's flavour of Markdown, its HTML kept as
@@ -104,12 +109,7 @@ const _blocks = {
 
 /// Whether a link to [href] opens: one to a page on the web. A link of any
 /// other kind draws as its words alone, since it opens nothing.
-bool opensLink(String? href) {
-  final link = Uri.tryParse(href ?? '');
-  return link != null &&
-      (link.scheme == 'http' || link.scheme == 'https') &&
-      link.host.isNotEmpty;
-}
+bool opensLink(String? href) => webAddressOf(href) != null;
 
 /// Opens a link as url_launcher's `launchUrl` does, which tests stand in for.
 final launchLinkProvider =
@@ -117,13 +117,36 @@ final launchLinkProvider =
       (ref) => launchUrl,
     );
 
-/// How a link opens on [platform]: in a Custom Tab on Android, as the
-/// Artifacts panel's links do there (SPEC §11), and in the default browser
-/// on the desktop.
-LaunchMode linkMode(TargetPlatform platform) => switch (platform) {
-  TargetPlatform.android => LaunchMode.inAppBrowserView,
-  _ => LaunchMode.externalApplication,
-};
+/// Opens the page at [url], a link's or an artifact's (decisions.md, *Any
+/// page by its address*): in a Chrome tab inside the app on the phone
+/// (SPEC D9), and on the desktop in the side panel's Artifacts, docked
+/// beside the chat unless the panel has the window, its head naming [from],
+/// the chat it came from, else the chat open. A launch that fails is
+/// reported.
+void openWebPage(WidgetRef ref, BuildContext context, Uri url, {ChatId? from}) {
+  if (FormFactor.of(context) != FormFactor.phone) {
+    return ref
+        .read(sidePanelProvider.notifier)
+        .openWeb(url, from: from ?? ref.read(openChatIdProvider));
+  }
+  unawaited(() async {
+    try {
+      await ref.read(launchLinkProvider)(
+        url,
+        mode: LaunchMode.inAppBrowserView,
+      );
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription('while opening a link'),
+        ),
+      );
+    }
+  }());
+}
 
 /// A message's words as its bubble draws them (shell.md, *Formatted
 /// messages*): its Markdown, in the bubble's own type, which
@@ -486,25 +509,7 @@ class _MessageTextState extends ConsumerState<MessageText>
   md.Element _copy(md.Element element, List<md.Node> children) =>
       md.Element(element.tag, children)..attributes.addAll(element.attributes);
 
-  void _open(Uri link) {
-    unawaited(() async {
-      try {
-        await ref.read(launchLinkProvider)(
-          link,
-          mode: linkMode(defaultTargetPlatform),
-        );
-      } catch (error, stack) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription('while opening a link'),
-          ),
-        );
-      }
-    }());
-  }
+  void _open(Uri link) => openWebPage(ref, context, link);
 
   void _forgetLinks() {
     for (final link in _links) {

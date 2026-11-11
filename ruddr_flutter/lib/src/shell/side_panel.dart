@@ -33,6 +33,7 @@ import 'rail.dart';
 import 'reopen.dart';
 import 'side_widths.dart';
 import 'team.dart';
+import 'web_page_pane.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
 
@@ -643,8 +644,9 @@ class _Covered extends StatelessWidget {
 /// The side panel (app.css's `.side`): its head, with its tabs, where what
 /// it shows comes from, Expand or Collapse, and ✕, over what its tab shows:
 /// a decision, its history, or one of its versions, in Decisions; a page its
-/// agent draws, or a chat's list of pages, in Artifacts. On the surface, set off by a line on its left
-/// while it is docked. Another tab, another decision, the other layout, the
+/// agent draws, a web page by its address, or a chat's list of pages, in
+/// Artifacts. On the surface, set off by a line on its left while it is
+/// docked. Another tab, another decision, the other layout, the
 /// history, a version and back each cross-fade in (motion.md, *Side panel*;
 /// decisions-app.md, A38's answer 9). A page stays as it was while the
 /// other tab shows, until the panel closes.
@@ -790,10 +792,11 @@ class _TabShowsState extends State<_TabShows>
   );
 }
 
-/// What the Artifacts tab shows: its page, or the chat's list of pages it
-/// was picked from or holds in its place, each cross-fading in as the other
-/// goes (motion.md, *Side panel*). Another page opened over a page takes
-/// its place at once, as it did before the list.
+/// What the Artifacts tab shows: its page, a web page by its address, or
+/// the chat's list of pages it was picked from or holds in its place, each
+/// cross-fading in as the other goes (motion.md, *Side panel*). Another
+/// page opened over a page takes its place at once, as it did before the
+/// list, and another web page goes to its address in the same view.
 class _ArtifactsShows extends ConsumerWidget {
   const _ArtifactsShows({required this.shown, required this.active});
 
@@ -805,7 +808,7 @@ class _ArtifactsShows extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
-    final SidePanel(:agentPage, :pagesOf) = shown;
+    final SidePanel(:agentPage, :pagesOf, :webPage) = shown;
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -813,6 +816,10 @@ class _ArtifactsShows extends ConsumerWidget {
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
       child: switch ((agentPage, pagesOf)) {
+        _ when webPage != null => KeyedSubtree(
+          key: const ValueKey(WebPagePane),
+          child: WebPagePane(url: webPage, expanded: shown.expanded),
+        ),
         (final page?, _) => KeyedSubtree(
           key: const ValueKey(PagePane),
           child: PagePane(
@@ -912,7 +919,11 @@ class _PanelHead extends ConsumerWidget {
       (final page?, _, _) => ref.watch(_pageFromProvider(page)),
       (_, final chat?, _) => ref.watch(_chatFromProvider(chat)),
       (_, _, final decision?) => ref.watch(_fromProvider(decision)),
-      _ => '',
+      // A web page, by the chat it was opened from (L52).
+      _ => switch ((shown.webShown, shown.webFrom)) {
+        (_?, final chat?) => ref.watch(_chatFromProvider(chat)),
+        _ => '',
+      },
     };
     return WindowDrag(
       child: Container(
@@ -994,8 +1005,9 @@ final _fromProvider = Provider.autoDispose.family<String, DecisionId>((
   return '${chat.project} · ${listedChatOf(chat, chats).name}';
 });
 
-/// Where chat [id]'s list of pages comes from, as the panel's head says
-/// it: its project and the chat that lists its agent.
+/// Where chat [id]'s list of pages, or a web page opened from it, comes
+/// from, as the panel's head says it: its project and the chat that lists
+/// its agent.
 final _chatFromProvider = Provider.autoDispose.family<String, ChatId>((
   ref,
   id,

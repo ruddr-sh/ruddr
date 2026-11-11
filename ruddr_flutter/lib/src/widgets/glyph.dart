@@ -295,6 +295,26 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-fwd`: forward to where Back left.
+  static const forward = GlyphData([
+    PathMark(
+      'M6 3.5L10.5 8 6 12.5',
+      stroke: 1.6,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-reload`: loads a page again.
+  static const reload = GlyphData([
+    PathMark(
+      'M12.6 8.2a4.6 4.6 0 1 1-1.5-3.6M12.4 2.8v2.6H9.8',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-term`: a terminal.
   static const terminal = GlyphData([
     RectMark(2, 3, 12, 10, radius: 1.6, stroke: 1.3),
@@ -378,6 +398,16 @@ abstract final class Glyphs {
   /// `#i-x`: closes a panel.
   static const x = GlyphData([
     PathMark('M4.5 4.5l7 7M11.5 4.5l-7 7', stroke: 1.5, cap: StrokeCap.round),
+  ]);
+
+  /// `#i-pop`: opens a page in your browser.
+  static const pop = GlyphData([
+    PathMark(
+      'M9.2 2.8h4v4M13.2 2.8L7.6 8.4M11.2 9.6v3.6H2.8V4.8h3.6',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
   ]);
 
   /// `#i-expand`: gives a panel the whole window.

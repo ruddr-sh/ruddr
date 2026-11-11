@@ -329,12 +329,31 @@ enum TeamCallKind {
   worktree,
 }
 
-/// An artifact the agent published. Opening it comes with the side panel.
+/// An artifact the agent published: its title, and its address, which its
+/// line opens (decisions.md, *Any page by its address*).
 final class Artifact extends ThreadItem {
-  const Artifact({required super.id, required super.at, required this.title});
+  const Artifact({
+    required super.id,
+    required super.at,
+    required this.title,
+    this.url,
+  });
 
   final String title;
+
+  /// Its address on the web; null for one the server sent without one.
+  final Uri? url;
 }
+
+/// [address] as a page on the web the app opens: one with a host, over
+/// http or https; null for any other.
+Uri? webAddressOf(String? address) => switch (Uri.tryParse(address ?? '')) {
+  final url?
+      when (url.isScheme('http') || url.isScheme('https')) &&
+          url.host.isNotEmpty =>
+    url,
+  _ => null,
+};
 
 /// An Allow? the agent waits on, drawn as its card at the end of the thread.
 /// The transcript doesn't hold it: the window draws it from the chat's

@@ -700,6 +700,22 @@ void main() {
       expect((item as Artifact).title, 'Projects view');
     });
 
+    test('when the app maps an artifact, '
+        'then it keeps its address, which its line opens.', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.artifact,
+          artifactTitle: 'Projects view',
+          artifactUrl: 'https://claude.ai/artifact/projects-view',
+        ),
+      );
+
+      expect(
+        (item as Artifact).url,
+        Uri.parse('https://claude.ai/artifact/projects-view'),
+      );
+    });
+
     test('when the app maps an artifact with no title, '
         'then it is the artifact, by its link.', () {
       final item = itemOf(

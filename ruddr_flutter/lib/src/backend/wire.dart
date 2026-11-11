@@ -517,6 +517,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
       id: id,
       at: at,
       title: item.artifactTitle ?? item.artifactUrl ?? '',
+      url: webAddressOf(item.artifactUrl),
     ),
     // Only the live tail brings an item whose id starts with `live:` (SPEC
     // §12.3), such as the line of a key you pressed, `live:key:…`, or of a

@@ -11,10 +11,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
-import 'formatted_bubble_test.dart' show OpenedLinks, rangeOf;
+import 'formatted_bubble_test.dart' show rangeOf;
 import 'team_lines_test.dart' show clipboardOf;
 
 /// The first words of the agent's answer, and of your question, in Search's

@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 
 import 'app.dart';
@@ -193,9 +194,96 @@ class FakePageSurface implements PageSurface {
   }
 }
 
+/// What stands for a web page's WebView in the window's tests (L52): it
+/// draws [still] where the page goes, keeps a history as a browser does,
+/// what it loads and where its own links take it ([go]), and tells where
+/// it is and whether it can go back and forward; it keeps what the window
+/// loaded, how often it reloaded, and each size it laid the page out at.
+class FakeSiteSurface implements SiteSurface {
+  FakeSiteSurface({this.still});
+
+  final Uint8List? still;
+
+  final _events = StreamController<SiteAt>.broadcast();
+  final _history = <Uri>[];
+  var _at = -1;
+  final loads = <Uri>[];
+  final sizes = <Size>[];
+  var reloads = 0;
+  var disposed = false;
+
+  /// Has the page go to [url], as its own links take it.
+  void go(Uri url) {
+    _history
+      ..removeRange(_at + 1, _history.length)
+      ..add(url);
+    _at = _history.length - 1;
+    _tell();
+  }
+
+  void _tell() {
+    if (_events.isClosed || _at < 0) return;
+    _events.add(
+      SiteAt(
+        url: _history[_at],
+        canBack: _at > 0,
+        canForward: _at < _history.length - 1,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      sizes.add(room.biggest);
+      return switch (still) {
+        final still? => Image.memory(
+          still,
+          fit: BoxFit.none,
+          alignment: Alignment.topCenter,
+        ),
+        null => const SizedBox.expand(),
+      };
+    },
+  );
+
+  @override
+  Stream<SiteAt> get events => _events.stream;
+
+  @override
+  Future<void> load(Uri url) async {
+    loads.add(url);
+    scheduleMicrotask(() => go(url));
+  }
+
+  @override
+  Future<void> back() async {
+    if (_at <= 0) return;
+    _at--;
+    scheduleMicrotask(_tell);
+  }
+
+  @override
+  Future<void> forward() async {
+    if (_at >= _history.length - 1) return;
+    _at++;
+    scheduleMicrotask(_tell);
+  }
+
+  @override
+  Future<void> reload() async => reloads++;
+
+  @override
+  void dispose() {
+    disposed = true;
+    unawaited(_events.close());
+  }
+}
+
 /// The web side of pages in the window's tests: each version served at a
 /// made-up address, each surface a [FakePageSurface] drawing the page's
-/// still, and each version rendered as [rendered] has it.
+/// still, each web page's a [FakeSiteSurface] drawing [siteStill], and
+/// each version rendered as [rendered] has it.
 class FakePageWeb implements PageWeb {
   FakePageWeb({Map<(PageId, int), List<RenderedElement>>? rendered})
     : rendered = rendered ?? PagesPage.rendered;
@@ -227,6 +315,14 @@ class FakePageWeb implements PageWeb {
   /// The surface the window made last.
   FakePageSurface get shown => surfaces.last;
 
+  /// The still each new web page's surface draws.
+  Uint8List? siteStill;
+
+  final sites = <FakeSiteSurface>[];
+
+  /// The web page's surface the window made last.
+  FakeSiteSurface get shownSite => sites.last;
+
   @override
   Future<Uri> urlOf(
     PageId page,
@@ -246,6 +342,13 @@ class FakePageWeb implements PageWeb {
       ..questionsOn.addAll(questionsOn);
     surfaces.add(surface);
     return surface;
+  }
+
+  @override
+  SiteSurface site() {
+    final site = FakeSiteSurface(still: siteStill);
+    sites.add(site);
+    return site;
   }
 
   @override
@@ -394,3 +497,17 @@ Finder get backToPages => inPage(find.byTooltip("The chat's pages"));
 /// What [finder] finds in the page's pane.
 Finder inPage(Finder finder) =>
     find.descendant(of: find.byType(PagePane), matching: finder);
+
+/// Design pages, the page's card in it, then the artifact's line (L52).
+FakeBackend artifactBackend() =>
+    PagesPage.backend(lines: [ClaudeArtifact.line]);
+
+/// A page web whose web pages draw a site's still.
+FakePageWeb siteWeb() => FakePageWeb()..siteStill = siteStill(width: 472);
+
+/// The artifact's line in the chat.
+Finder get artifactLine => find.text(ClaudeArtifact.title);
+
+/// What [finder] finds in the web page's pane (L52).
+Finder inWebPage(Finder finder) =>
+    find.descendant(of: find.byType(WebPagePane), matching: finder);

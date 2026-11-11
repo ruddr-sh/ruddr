@@ -263,6 +263,39 @@ Future<void> drawChatPages(WidgetTester tester, Brightness brightness) async {
   await openPages(tester);
 }
 
+/// A Claude artifact opened from its line in Design pages (L52): docked
+/// beside the chat, or given the window once [expanded], its bar its title
+/// and its host with Open in your browser, over the site's page, a still
+/// as wide as the panel rests.
+Future<void> drawWeb(
+  WidgetTester tester,
+  Brightness brightness, {
+  bool expanded = false,
+}) async {
+  final web = siteWeb()
+    ..siteStill = siteStill(
+      width: expanded ? desktopDrawing.width.round() : 472,
+    );
+  setDesktopDrawingSize(tester);
+  setSystemBrightness(tester, brightness);
+  await pumpApp(
+    tester,
+    backend: artifactBackend(),
+    frame: FakeFrame(),
+    clock: drawingClock(PagesPage.v2Entry.at.add(const Duration(minutes: 4))),
+    overrides: [pageWebProvider.overrideWithValue(web)],
+  );
+  await readDecisions(tester);
+  await showChat(tester, PagesPage.chat.id);
+  await tester.tap(artifactLine);
+  await letPageSettle(tester);
+  if (expanded) {
+    await tester.tap(find.bySemanticsLabel('Expand'));
+    await letPageSettle(tester);
+  }
+  await decodeStill(tester);
+}
+
 /// Where things stand picked from Design pages' Pages: docked, its bar's
 /// back arrow to the list.
 Future<void> drawPickedPage(WidgetTester tester, Brightness brightness) async {
@@ -518,6 +551,46 @@ void main() {
       expect(size, desktopDrawing);
     },
   );
+
+  testWidgets('Given a Claude artifact docked in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawWeb(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pweb.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a Claude artifact docked in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawWeb(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pweb.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a Claude artifact given the window in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawWeb(tester, Brightness.light, expanded: true);
+
+    final size = await captureWindow(tester, 'pweb-window.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a Claude artifact given the window in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawWeb(tester, Brightness.dark, expanded: true);
+
+    final size = await captureWindow(tester, 'pweb-window.dark');
+
+    expect(size, desktopDrawing);
+  });
 
   testWidgets('Given the page docked in the light theme, '
       'when the window is captured, '
