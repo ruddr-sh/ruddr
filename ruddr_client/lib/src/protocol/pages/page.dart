@@ -118,7 +118,8 @@ abstract class Page
   int seenVersion;
 
   /// Whether its agent replied in one of its notes' threads since the app
-  /// last showed you the page (pages.seen).
+  /// last showed you the page (pages.seen). Each note's own mark is its
+  /// thread's (pages.read).
   bool replyUnseen;
 
   /// The number of the latest of your notes and writes its agent was

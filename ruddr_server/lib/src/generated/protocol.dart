@@ -1765,6 +1765,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnDefault: 'false',
         ),
         _isp.ColumnDefinition(
+          name: 'notesReadUpTo',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
           name: 'watchedUpTo',
           columnType: _isp.ColumnType.bigint,
           isNullable: false,

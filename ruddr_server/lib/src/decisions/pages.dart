@@ -15,8 +15,8 @@ part of 'decision_service.dart';
 /// repository's root, so the addresses resolve there as they do in the
 /// repository ([PageService._loadsOf]). Beside them, `thread.jsonl`: a JSON
 /// line for each of your notes and writes, its agent's replies and
-/// resolves, and each version it published. Nothing goes into the
-/// project's repository.
+/// resolves, each version it published, and each read of a note's replies
+/// ([read]). Nothing goes into the project's repository.
 ///
 /// Its writes go one at a time with the decisions' ([DecisionService]),
 /// and each of your notes and writes reaches its agent once, with them:
@@ -59,12 +59,24 @@ final class PageService {
   String get _directory => _decisions.directory;
 
   /// Takes the rows kept, [rows], which the decisions' start reads along
-  /// with its own.
+  /// with its own. A row from before notes kept their own marks takes its
+  /// thread's latest entry as [Page.notesReadUpTo], so the replies it holds
+  /// read as read.
   Future<void> _start(List<Page> rows) async {
     _rows.clear();
     for (final row in rows) {
-      _rows[row.id!] = await _summed(row);
-      _lastYours[row.id!] = _lastYoursIn(await _threadOf(row));
+      final thread = await _threadOf(row);
+      final kept = row.notesReadUpTo != null
+          ? row
+          : await _decisions.withSession(
+              (session) => Page.db.updateRow(
+                session,
+                row.copyWith(notesReadUpTo: _nextNumber(thread) - 1),
+                columns: (t) => [t.notesReadUpTo],
+              ),
+            );
+      _rows[row.id!] = await _summed(kept);
+      _lastYours[row.id!] = _lastYoursIn(thread);
     }
     _isRead = true;
   }
@@ -171,6 +183,7 @@ final class PageService {
           latestVersion: version.version,
           openedAt: now,
           heldSince: now,
+          notesReadUpTo: 0,
         ),
       ),
     );
@@ -288,8 +301,9 @@ final class PageService {
   }
 
   /// Answers [note], as `decisions/n3`, in its thread on the caller's page
-  /// with [markdown], as `ruddr note reply` does: it marks the page for
-  /// you, and never calls. Returns the reply's full id, as `decisions/n4`.
+  /// with [markdown], as `ruddr note reply` does: it marks the page and the
+  /// note for you ([read]), and never calls. Returns the reply's full id,
+  /// as `decisions/n4`.
   ///
   /// Throws [AgentException]: `unauthorized` as [open]; `invalid` for an
   /// id that isn't `<topic>/n<N>`, no Markdown, or a page another chat
@@ -383,8 +397,9 @@ final class PageService {
 
   /// Page [pageId] as the app shows it, as `pages.get` streams it: a
   /// snapshot first, of version [version], the latest when null, with its
-  /// files and those missing, the thread, and the newest version you looked
-  /// at; then each new entry of the thread and each version published.
+  /// files and those missing, the thread, the newest version you looked
+  /// at, and the notes with a reply you haven't read ([_unreadIn]); then
+  /// each new entry of the thread and each version published.
   /// Taken between two writes, so the snapshot and the changes after it
   /// miss nothing and repeat nothing.
   ///
@@ -399,11 +414,13 @@ final class PageService {
         try {
           await _decisions._write(() async {
             final row = await _pageById(pageId);
+            final thread = await _threadOf(row);
             final snapshot = PageViewEvent(
               kind: PageViewEventKind.snapshot,
               version: await _versionOf(row, version ?? row.latestVersion),
-              thread: [for (final line in await _threadOf(row)) _entryOf(line)],
+              thread: [for (final line in thread) _entryOf(line)],
               seenVersion: row.seenVersion,
+              unread: _unreadIn(thread, row),
             );
             if (cancelled) return;
             controller.add(snapshot);
@@ -530,6 +547,29 @@ final class PageService {
     }
   });
 
+  /// Reads the replies in [note]'s thread on page [pageId], as the app
+  /// does once that note's card shows whole: an entry of the thread up to
+  /// its latest reply, which every device's [get] streams take. Nothing is
+  /// written while none of them is unread. The page's own mark stays for
+  /// [seen].
+  ///
+  /// Throws [AgentException] `notFound` for no such page, or no such note
+  /// on it.
+  Future<void> read(int pageId, String note) => _decisions._write(() async {
+    final row = await _pageById(pageId);
+    final thread = await _threadOf(row);
+    final starter = _noteOf(thread, note);
+    if (starter == null) {
+      throw DecisionService._notFound('${row.topic} has no note $note');
+    }
+    if (!_unreadIn(thread, row).contains(starter)) return;
+    await _addToThread(row, {
+      'kind': 'read',
+      'note': starter,
+      'upTo': _lastReplyIn(thread, starter),
+    });
+  });
+
   /// The page of [topic] in project [projectId]; null for none.
   Page? _pageOf(int projectId, String topic) => _rows.values
       .where((row) => row.projectId == projectId && row.topic == topic)
@@ -616,6 +656,43 @@ final class PageService {
     }
     return yours > closedUpTo;
   }
+
+  /// The notes of [row]'s [thread] with a reply you haven't read, by id,
+  /// in its order: a reply in its thread after the reply its last read
+  /// reached, and after the row's [Page.notesReadUpTo].
+  static List<String> _unreadIn(List<Map<String, Object?>> thread, Page row) {
+    final notes = <String>[];
+    final lastReply = <String, int>{};
+    final readUpTo = <String, int>{};
+    for (final entry in thread) {
+      switch (entry) {
+        case {'kind': 'note', 'id': final String note}:
+          notes.add(note);
+        case {'kind': 'reply', 'note': final String note}:
+          final number = _numberOf(entry['id']);
+          if (number > (lastReply[note] ?? 0)) lastReply[note] = number;
+        case {'kind': 'read', 'note': final String note}:
+          final upTo = entry['upTo'] as int? ?? 0;
+          if (upTo > (readUpTo[note] ?? 0)) readUpTo[note] = upTo;
+      }
+    }
+    final before = row.notesReadUpTo ?? 0;
+    return [
+      for (final note in notes)
+        if ((lastReply[note] ?? 0) > before &&
+            (lastReply[note] ?? 0) > (readUpTo[note] ?? 0))
+          note,
+    ];
+  }
+
+  /// The number of the latest reply in [note]'s thread, as 5 for n5; 0 for
+  /// none.
+  static int _lastReplyIn(List<Map<String, Object?>> thread, String note) =>
+      thread.fold(0, (last, entry) {
+        if (entry['kind'] != 'reply' || entry['note'] != note) return last;
+        final number = _numberOf(entry['id']);
+        return number > last ? number : last;
+      });
 
   /// When [thread]'s last version was published; null for none.
   static DateTime? _lastVersionAt(List<Map<String, Object?>> thread) {

@@ -31,6 +31,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.heldSince,
     int? seenVersion,
     bool? replyUnseen,
+    this.notesReadUpTo,
     int? watchedUpTo,
     this.title,
   }) : seenVersion = seenVersion ?? 0,
@@ -49,6 +50,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required DateTime heldSince,
     int? seenVersion,
     bool? replyUnseen,
+    int? notesReadUpTo,
     int? watchedUpTo,
     String? title,
   }) = _PageImpl;
@@ -72,6 +74,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       replyUnseen: jsonSerialization['replyUnseen'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['replyUnseen']),
+      notesReadUpTo: jsonSerialization['notesReadUpTo'] as int?,
       watchedUpTo: jsonSerialization['watchedUpTo'] as int?,
       title: jsonSerialization['title'] as String?,
     );
@@ -120,8 +123,15 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   int seenVersion;
 
   /// Whether its agent replied in one of its notes' threads since the app
-  /// last showed you the page (pages.seen).
+  /// last showed you the page (pages.seen). Each note's own mark is its
+  /// thread's (pages.read).
   bool replyUnseen;
+
+  /// The number of its thread's latest entry when notes began to keep
+  /// their own marks for a reply you haven't read (S63), as 12 for n12:
+  /// every reply up to it reads as read. 0 for a page opened since; null
+  /// for a row from before, which the server's start fills.
+  int? notesReadUpTo;
 
   /// The number of the latest of your notes and writes its agent was
   /// given, as 3 for n3; 0 for none. Each goes once, to the chat that
@@ -150,6 +160,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? heldSince,
     int? seenVersion,
     bool? replyUnseen,
+    int? notesReadUpTo,
     int? watchedUpTo,
     String? title,
   });
@@ -168,6 +179,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'heldSince': heldSince.toJson(),
       'seenVersion': seenVersion,
       'replyUnseen': replyUnseen,
+      if (notesReadUpTo != null) 'notesReadUpTo': notesReadUpTo,
       'watchedUpTo': watchedUpTo,
       if (title != null) 'title': title,
     };
@@ -236,6 +248,7 @@ class _PageImpl extends Page {
     required DateTime heldSince,
     int? seenVersion,
     bool? replyUnseen,
+    int? notesReadUpTo,
     int? watchedUpTo,
     String? title,
   }) : super._(
@@ -250,6 +263,7 @@ class _PageImpl extends Page {
          heldSince: heldSince,
          seenVersion: seenVersion,
          replyUnseen: replyUnseen,
+         notesReadUpTo: notesReadUpTo,
          watchedUpTo: watchedUpTo,
          title: title,
        );
@@ -270,6 +284,7 @@ class _PageImpl extends Page {
     DateTime? heldSince,
     int? seenVersion,
     bool? replyUnseen,
+    Object? notesReadUpTo = _Undefined,
     int? watchedUpTo,
     Object? title = _Undefined,
   }) {
@@ -285,6 +300,7 @@ class _PageImpl extends Page {
       heldSince: heldSince ?? this.heldSince,
       seenVersion: seenVersion ?? this.seenVersion,
       replyUnseen: replyUnseen ?? this.replyUnseen,
+      notesReadUpTo: notesReadUpTo is int? ? notesReadUpTo : this.notesReadUpTo,
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
       title: title is String? ? title : this.title,
     );
@@ -346,6 +362,11 @@ class PageUpdateTable extends _is.UpdateTable<PageTable> {
     value,
   );
 
+  _is.ColumnValue<int, int> notesReadUpTo(int? value) => _is.ColumnValue(
+    table.notesReadUpTo,
+    value,
+  );
+
   _is.ColumnValue<int, int> watchedUpTo(int value) => _is.ColumnValue(
     table.watchedUpTo,
     value,
@@ -397,6 +418,10 @@ class PageTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    notesReadUpTo = _is.ColumnInt(
+      'notesReadUpTo',
+      this,
+    );
     watchedUpTo = _is.ColumnInt(
       'watchedUpTo',
       this,
@@ -442,8 +467,15 @@ class PageTable extends _is.Table<int?> {
   late final _is.ColumnInt seenVersion;
 
   /// Whether its agent replied in one of its notes' threads since the app
-  /// last showed you the page (pages.seen).
+  /// last showed you the page (pages.seen). Each note's own mark is its
+  /// thread's (pages.read).
   late final _is.ColumnBool replyUnseen;
+
+  /// The number of its thread's latest entry when notes began to keep
+  /// their own marks for a reply you haven't read (S63), as 12 for n12:
+  /// every reply up to it reads as read. 0 for a page opened since; null
+  /// for a row from before, which the server's start fills.
+  late final _is.ColumnInt notesReadUpTo;
 
   /// The number of the latest of your notes and writes its agent was
   /// given, as 3 for n3; 0 for none. Each goes once, to the chat that
@@ -463,6 +495,7 @@ class PageTable extends _is.Table<int?> {
     heldSince,
     seenVersion,
     replyUnseen,
+    notesReadUpTo,
     watchedUpTo,
   ];
 }

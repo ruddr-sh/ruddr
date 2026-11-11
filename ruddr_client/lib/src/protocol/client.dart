@@ -799,7 +799,7 @@ class EndpointMachine extends _isc.EndpointRef {
 /// that chat's project; it waits for your notes with `ruddr note wait`,
 /// which is `decisions.nextNotes`. The app follows the pages, reads their
 /// versions, files and threads, and writes your notes and what you've
-/// seen. Errors are [AgentException]s; a token of no live chat is
+/// seen and read. Errors are [AgentException]s; a token of no live chat is
 /// `unauthorized`.
 /// {@category Endpoint}
 class EndpointPages extends _isc.EndpointRef {
@@ -971,6 +971,21 @@ class EndpointPages extends _isc.EndpointRef {
     {
       'pageId': pageId,
       'version': version,
+    },
+  );
+
+  /// Reads the replies in [note]'s thread on page [pageId], as `n3`, once
+  /// its card shows whole, for every device; the page's own mark stays for
+  /// [seen].
+  _ida.Future<void> read(
+    int pageId,
+    String note,
+  ) => caller.callServerEndpoint<void>(
+    'pages',
+    'read',
+    {
+      'pageId': pageId,
+      'note': note,
     },
   );
 }

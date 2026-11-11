@@ -27,6 +27,7 @@ abstract class PageViewEvent
     this.thread,
     this.entry,
     this.seenVersion,
+    this.unread,
   });
 
   factory PageViewEvent({
@@ -35,6 +36,7 @@ abstract class PageViewEvent
     List<_i4e4nqib.PageEntry>? thread,
     _i4e4nqib.PageEntry? entry,
     int? seenVersion,
+    List<String>? unread,
   }) = _PageViewEventImpl;
 
   factory PageViewEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -58,6 +60,11 @@ abstract class PageViewEvent
               jsonSerialization['entry'],
             ),
       seenVersion: jsonSerialization['seenVersion'] as int?,
+      unread: jsonSerialization['unread'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['unread'],
+            ),
     );
   }
 
@@ -76,6 +83,11 @@ abstract class PageViewEvent
   /// then, 0 for none.
   int? seenVersion;
 
+  /// snapshot: the notes with a reply in their thread you haven't read,
+  /// by id, in the thread's order. After it, each reply marks its note
+  /// and each read clears it, as their entries come.
+  List<String>? unread;
+
   /// Returns a shallow copy of this [PageViewEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -86,6 +98,7 @@ abstract class PageViewEvent
         const _is.$UndefinedList<_i4e4nqib.PageEntry>(),
     _i4e4nqib.PageEntry? entry = const _UndefinedPageViewEvent$entry(),
     int? seenVersion,
+    List<String>? unread = const _is.$UndefinedList<String>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -97,6 +110,7 @@ abstract class PageViewEvent
         'thread': thread?.toJson(valueToJson: (v) => v.toJson()),
       if (entry != null) 'entry': entry?.toJson(),
       if (seenVersion != null) 'seenVersion': seenVersion,
+      if (unread != null) 'unread': unread?.toJson(),
     };
   }
 
@@ -110,6 +124,7 @@ abstract class PageViewEvent
         'thread': thread?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (entry != null) 'entry': entry?.toJsonForProtocol(),
       if (seenVersion != null) 'seenVersion': seenVersion,
+      if (unread != null) 'unread': unread?.toJson(),
     };
   }
 
@@ -138,12 +153,14 @@ class _PageViewEventImpl extends PageViewEvent {
     List<_i4e4nqib.PageEntry>? thread,
     _i4e4nqib.PageEntry? entry,
     int? seenVersion,
+    List<String>? unread,
   }) : super._(
          kind: kind,
          version: version,
          thread: thread,
          entry: entry,
          seenVersion: seenVersion,
+         unread: unread,
        );
 
   /// Returns a shallow copy of this [PageViewEvent]
@@ -157,6 +174,7 @@ class _PageViewEventImpl extends PageViewEvent {
         const _is.$UndefinedList<_i4e4nqib.PageEntry>(),
     _i4e4nqib.PageEntry? entry = const _UndefinedPageViewEvent$entry(),
     Object? seenVersion = _Undefined,
+    List<String>? unread = const _is.$UndefinedList<String>(),
   }) {
     return PageViewEvent(
       kind: kind ?? this.kind,
@@ -168,6 +186,9 @@ class _PageViewEventImpl extends PageViewEvent {
           : thread,
       entry: entry is _is.UndefinedSentinel ? this.entry?.copyWith() : entry,
       seenVersion: seenVersion is int? ? seenVersion : this.seenVersion,
+      unread: unread is _is.UndefinedSentinel
+          ? this.unread?.map((e0) => e0).toList()
+          : unread,
     );
   }
 }

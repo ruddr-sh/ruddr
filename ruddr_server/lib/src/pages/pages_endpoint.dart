@@ -11,7 +11,7 @@ import '../services.dart';
 /// that chat's project; it waits for your notes with `ruddr note wait`,
 /// which is `decisions.nextNotes`. The app follows the pages, reads their
 /// versions, files and threads, and writes your notes and what you've
-/// seen. Errors are [AgentException]s; a token of no live chat is
+/// seen and read. Errors are [AgentException]s; a token of no live chat is
 /// `unauthorized`.
 class PagesEndpoint extends Endpoint {
   /// `ruddr page open`: puts the page at [file], an absolute path in the
@@ -100,4 +100,10 @@ class PagesEndpoint extends Endpoint {
   /// moved back.
   Future<void> seen(Session session, int pageId, {int? version}) =>
       RuddrServices.pages.seen(pageId, version: version);
+
+  /// Reads the replies in [note]'s thread on page [pageId], as `n3`, once
+  /// its card shows whole, for every device; the page's own mark stays for
+  /// [seen].
+  Future<void> read(Session session, int pageId, String note) =>
+      RuddrServices.pages.read(pageId, note);
 }

@@ -13,3 +13,7 @@ fields:
   ### snapshot: the newest version you looked at, its row's seenVersion
   ### then, 0 for none.
   seenVersion: int?
+  ### snapshot: the notes with a reply in their thread you haven't read,
+  ### by id, in the thread's order. After it, each reply marks its note
+  ### and each read clears it, as their entries come.
+  unread: List<String>?

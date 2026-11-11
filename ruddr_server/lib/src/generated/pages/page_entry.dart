@@ -83,7 +83,7 @@ abstract class PageEntry
   }
 
   /// A note's, a write's or a reply's id in its page, `n1`, `n2`… in the
-  /// order they came; null for a resolve and a version.
+  /// order they came; null for a resolve, a version and a read.
   String? id;
 
   _isn2ijo8.PageEntryKind kind;
@@ -91,8 +91,8 @@ abstract class PageEntry
   /// When the server took it, in UTC.
   DateTime at;
 
-  /// A write's, a reply's or a resolve's note: the id of the note whose
-  /// thread it is in.
+  /// A write's, a reply's, a resolve's or a read's note: the id of the
+  /// note whose thread it is in.
   String? note;
 
   /// A note's version: the one you saw when you wrote it. A version's:
@@ -124,7 +124,8 @@ abstract class PageEntry
 
   /// A resolve's or a version's: the latest of your notes and writes its
   /// agent had been given then. It closes a note only up to that: words
-  /// that came after it leave the note open.
+  /// that came after it leave the note open. A read's: the latest reply
+  /// in its note's thread it reads, as 5 for n5.
   int? upTo;
 
   /// Returns a shallow copy of this [PageEntry]

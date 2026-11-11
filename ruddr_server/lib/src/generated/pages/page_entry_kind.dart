@@ -30,6 +30,10 @@ enum PageEntryKind implements _is.SerializableModel {
   /// A version its agent published (`ruddr page publish`), which
   /// resolves the notes it answers.
   version,
+
+  /// Your read of a note's replies (pages.read), once the app showed its
+  /// card whole: the replies in its thread up to it are no longer unread.
+  read,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -44,6 +48,8 @@ enum PageEntryKind implements _is.SerializableModel {
         return PageEntryKind.resolve;
       case 'version':
         return PageEntryKind.version;
+      case 'read':
+        return PageEntryKind.read;
       case 'unknown':
         return PageEntryKind.unknown;
       default:
