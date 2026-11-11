@@ -1155,6 +1155,26 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'element': _is.ParameterDescription(
+              name: 'element',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'pageVersion': _is.ParameterDescription(
+              name: 'pageVersion',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1167,6 +1187,10 @@ class Endpoints extends _is.EndpointDispatch {
                     params['version'],
                     params['pin'],
                     params['text'],
+                    path: params['path'],
+                    element: params['element'],
+                    address: params['address'],
+                    pageVersion: params['pageVersion'],
                   ),
         ),
         'answer': _is.MethodConnector(

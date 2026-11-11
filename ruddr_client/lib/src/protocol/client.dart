@@ -717,14 +717,21 @@ class EndpointDecisions extends _isc.EndpointRef {
   );
 
   /// Your note on decision [decisionId], pinned to [pin] (`q`, an option of
-  /// [version], the version you saw, or a capture's name). Returns its
-  /// entry.
+  /// [version], the version you saw, or a capture's name). From a page's
+  /// question's element, with that element: the one [path] finds on
+  /// [pageVersion], the version of the page you saw, showing [element], at
+  /// the page's [address] with its state. An app built before S64 calls
+  /// without them. Returns its entry.
   _ida.Future<_ieyncbfw.DecisionEntry> note(
     int decisionId,
     int version,
     String pin,
-    String text,
-  ) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
+    String text, {
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
+  }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'note',
     {
@@ -732,6 +739,10 @@ class EndpointDecisions extends _isc.EndpointRef {
       'version': version,
       'pin': pin,
       'text': text,
+      'path': path,
+      'element': element,
+      'address': address,
+      'pageVersion': pageVersion,
     },
   );
 

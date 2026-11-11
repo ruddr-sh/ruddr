@@ -1761,8 +1761,12 @@ class _DecisionsEndpoint {
     int decisionId,
     int version,
     String pin,
-    String text,
-  ) async {
+    String text, {
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -1779,6 +1783,10 @@ class _DecisionsEndpoint {
             'version': version,
             'pin': pin,
             'text': text,
+            'path': path,
+            'element': element,
+            'address': address,
+            'pageVersion': pageVersion,
           }),
           serializationManager: _serializationManager,
         );

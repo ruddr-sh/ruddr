@@ -778,6 +778,17 @@ final class PageService {
     if (entry['kind'] == 'write') {
       return '${row.topic} page note ${entry['id']} in ${entry['note']}$said';
     }
+    final version = entry['version'] as int? ?? row.latestVersion;
+    final seen = version < row.latestVersion ? ' at v$version' : '';
+    return '${row.topic} page note ${entry['id']} on ${_clickedOf(entry)}'
+        '$seen$said';
+  }
+
+  /// The element a note in [entry] was clicked on, as a watch prints it:
+  /// its path, its text, at most 60 characters, and its page's address, as
+  /// `#rules > li:nth-of-type(7) “Try it opens…” in #d-card`. A page's
+  /// question's note from its page has it too (S64).
+  static String _clickedOf(Map<String, Object?> entry) {
     final element = _oneLine('${entry['element'] ?? ''}');
     final quoted = element.isEmpty
         ? ''
@@ -786,10 +797,7 @@ final class PageService {
       final String address when address.isNotEmpty => ' in $address',
       _ => '',
     };
-    final version = entry['version'] as int? ?? row.latestVersion;
-    final seen = version < row.latestVersion ? ' at v$version' : '';
-    return '${row.topic} page note ${entry['id']} on ${entry['path']}'
-        '$quoted$address$seen$said';
+    return '${entry['path']}$quoted$address';
   }
 
   static String _oneLine(String text) =>

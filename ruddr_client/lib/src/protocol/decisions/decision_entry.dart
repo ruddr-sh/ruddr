@@ -24,6 +24,10 @@ abstract class DecisionEntry
     required this.kind,
     required this.at,
     this.pin,
+    this.path,
+    this.element,
+    this.address,
+    this.pageVersion,
     this.version,
     this.text,
     this.options,
@@ -38,6 +42,10 @@ abstract class DecisionEntry
     required _ifkv3swy.DecisionEntryKind kind,
     required DateTime at,
     String? pin,
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
     int? version,
     String? text,
     List<String>? options,
@@ -55,6 +63,10 @@ abstract class DecisionEntry
       ),
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       pin: jsonSerialization['pin'] as String?,
+      path: jsonSerialization['path'] as String?,
+      element: jsonSerialization['element'] as String?,
+      address: jsonSerialization['address'] as String?,
+      pageVersion: jsonSerialization['pageVersion'] as int?,
       version: jsonSerialization['version'] as int?,
       text: jsonSerialization['text'] as String?,
       options: jsonSerialization['options'] == null
@@ -87,6 +99,20 @@ abstract class DecisionEntry
   /// A note's pin: `q` for the question, an option's id, or a capture's
   /// file name.
   String? pin;
+
+  /// A note on a page's question from the page (S64): the element you
+  /// clicked, as the app's path finds it on the page; null for a note with
+  /// none, as one from the Decisions view.
+  String? path;
+
+  /// That element's text, as the page showed it.
+  String? element;
+
+  /// That page's address with its state, as `#d-card`; null for none.
+  String? address;
+
+  /// That page's version you saw when you clicked it.
+  int? pageVersion;
 
   /// A note's or an answer's version: the one you saw when you wrote it,
   /// so a patch that lands first never changes what it meant. A patch's:
@@ -121,6 +147,10 @@ abstract class DecisionEntry
     _ifkv3swy.DecisionEntryKind? kind,
     DateTime? at,
     String? pin,
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
     int? version,
     String? text,
     List<String>? options = const _isc.$UndefinedList<String>(),
@@ -137,6 +167,10 @@ abstract class DecisionEntry
       'kind': kind.toJson(),
       'at': at.toJson(),
       if (pin != null) 'pin': pin,
+      if (path != null) 'path': path,
+      if (element != null) 'element': element,
+      if (address != null) 'address': address,
+      if (pageVersion != null) 'pageVersion': pageVersion,
       if (version != null) 'version': version,
       if (text != null) 'text': text,
       if (options != null) 'options': options?.toJson(),
@@ -155,6 +189,10 @@ abstract class DecisionEntry
       'kind': kind.toJson(),
       'at': at.toJson(),
       if (pin != null) 'pin': pin,
+      if (path != null) 'path': path,
+      if (element != null) 'element': element,
+      if (address != null) 'address': address,
+      if (pageVersion != null) 'pageVersion': pageVersion,
       if (version != null) 'version': version,
       if (text != null) 'text': text,
       if (options != null) 'options': options?.toJson(),
@@ -179,6 +217,10 @@ class _DecisionEntryImpl extends DecisionEntry {
     required _ifkv3swy.DecisionEntryKind kind,
     required DateTime at,
     String? pin,
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
     int? version,
     String? text,
     List<String>? options,
@@ -191,6 +233,10 @@ class _DecisionEntryImpl extends DecisionEntry {
          kind: kind,
          at: at,
          pin: pin,
+         path: path,
+         element: element,
+         address: address,
+         pageVersion: pageVersion,
          version: version,
          text: text,
          options: options,
@@ -209,6 +255,10 @@ class _DecisionEntryImpl extends DecisionEntry {
     _ifkv3swy.DecisionEntryKind? kind,
     DateTime? at,
     Object? pin = _Undefined,
+    Object? path = _Undefined,
+    Object? element = _Undefined,
+    Object? address = _Undefined,
+    Object? pageVersion = _Undefined,
     Object? version = _Undefined,
     Object? text = _Undefined,
     List<String>? options = const _isc.$UndefinedList<String>(),
@@ -222,6 +272,10 @@ class _DecisionEntryImpl extends DecisionEntry {
       kind: kind ?? this.kind,
       at: at ?? this.at,
       pin: pin is String? ? pin : this.pin,
+      path: path is String? ? path : this.path,
+      element: element is String? ? element : this.element,
+      address: address is String? ? address : this.address,
+      pageVersion: pageVersion is int? ? pageVersion : this.pageVersion,
       version: version is int? ? version : this.version,
       text: text is String? ? text : this.text,
       options: options is _isc.UndefinedSentinel

@@ -12,6 +12,16 @@ fields:
   ### A note's pin: `q` for the question, an option's id, or a capture's
   ### file name.
   pin: String?
+  ### A note on a page's question from the page (S64): the element you
+  ### clicked, as the app's path finds it on the page; null for a note with
+  ### none, as one from the Decisions view.
+  path: String?
+  ### That element's text, as the page showed it.
+  element: String?
+  ### That page's address with its state, as `#d-card`; null for none.
+  address: String?
+  ### That page's version you saw when you clicked it.
+  pageVersion: int?
   ### A note's or an answer's version: the one you saw when you wrote it,
   ### so a patch that lands first never changes what it meant. A patch's:
   ### the version it made.

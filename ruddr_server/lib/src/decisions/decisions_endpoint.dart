@@ -158,19 +158,30 @@ class DecisionsEndpoint extends Endpoint {
       RuddrServices.decisions.capture(decisionId, name);
 
   /// Your note on decision [decisionId], pinned to [pin] (`q`, an option of
-  /// [version], the version you saw, or a capture's name). Returns its
-  /// entry.
+  /// [version], the version you saw, or a capture's name). From a page's
+  /// question's element, with that element: the one [path] finds on
+  /// [pageVersion], the version of the page you saw, showing [element], at
+  /// the page's [address] with its state. An app built before S64 calls
+  /// without them. Returns its entry.
   Future<DecisionEntry> note(
     Session session,
     int decisionId,
     int version,
     String pin,
-    String text,
-  ) => RuddrServices.decisions.note(
+    String text, {
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
+  }) => RuddrServices.decisions.note(
     decisionId,
     version: version,
     pin: pin,
     text: text,
+    path: path,
+    element: element,
+    address: address,
+    pageVersion: pageVersion,
   );
 
   /// Your answer to decision [decisionId]: [options] of [version], the

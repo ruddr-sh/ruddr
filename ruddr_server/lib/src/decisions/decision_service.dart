@@ -1194,16 +1194,33 @@ final class DecisionService {
   /// `n1`, and waits for its agent's next `ruddr decision watch`. A
   /// settled decision takes notes too. Returns the entry.
   ///
-  /// Throws [AgentException]: `notFound` as [get]; `invalid` for blank
-  /// [text], or a [pin] that is none of those.
+  /// A note on a page's question from its page (S64) keeps the element
+  /// clicked, as a page's note does ([PageService.note]): the one [path]
+  /// finds on [pageVersion], the version of its topic's page you saw,
+  /// showing [element], at the page's [address] with its state, null for
+  /// none. A note with no [path] has none.
+  ///
+  /// Throws [AgentException]: `notFound` as [get], or for a [pageVersion]
+  /// its topic's page hasn't; `invalid` for blank [text], a [pin] that is
+  /// none of those, or a blank [path] or one with no [pageVersion].
   Future<DecisionEntry> note(
     int decisionId, {
     required int version,
     required String pin,
     required String text,
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
   }) async {
     final words = text.trim();
     if (words.isEmpty) throw _invalid('a note needs its text');
+    if (path != null && path.trim().isEmpty) {
+      throw _invalid('a note\'s element needs its path');
+    }
+    if (path != null && pageVersion == null) {
+      throw _invalid('a note\'s element needs the page\'s version you saw');
+    }
     return _write(() async {
       final row = await _decisionOf(decisionId);
       final pins = [
@@ -1217,12 +1234,25 @@ final class DecisionService {
           'an option or a capture',
         );
       }
+      if (path != null && pageVersion != null) {
+        final page = pages._pageOf(row.projectId, row.topic);
+        if (page == null) throw _notFound('no page on ${row.topic}');
+        if (pageVersion < 1 || pageVersion > page.latestVersion) {
+          throw _notFound('${row.topic} has no v$pageVersion');
+        }
+      }
       final thread = await _threadOf(row);
       return _addToThread(row, {
         'kind': 'note',
         'id': 'n${_nextNumber(thread)}',
         'pin': pin,
         'version': version,
+        if (path != null) ...{
+          'path': path,
+          'element': element ?? '',
+          if (address != null && address.isNotEmpty) 'address': address,
+          'pageVersion': pageVersion,
+        },
         'text': words,
       });
     });
@@ -1480,7 +1510,10 @@ final class DecisionService {
         return number > last ? number : last;
       });
 
-  /// [entry], a note or an answer on [row], as a watch prints it.
+  /// [entry], a note or an answer on [row], as a watch prints it. A note
+  /// from a page's question's element (S64) names it as a page's note
+  /// does: `state/p4 note n1 on the question, at #flags > div “Flags 2” in
+  /// #d-anew · “…”`.
   static String _watchedLineOf(Decision row, Map<String, Object?> entry) {
     final version = entry['version'] as int;
     final seen = version < row.latestVersion ? ' at v$version' : '';
@@ -1490,8 +1523,11 @@ final class DecisionService {
     };
     if (entry['kind'] == 'note') {
       final pin = entry['pin'] as String;
+      final clicked = entry['path'] == null
+          ? ''
+          : ', at ${PageService._clickedOf(entry)}';
       return '${_idOf(row)} note ${entry['id']} on '
-          '${pin == 'q' ? 'the question' : pin}$seen$said';
+          '${pin == 'q' ? 'the question' : pin}$seen$clicked$said';
     }
     final options = (entry['options'] as List).cast<String>();
     final picked = row.kind == DecisionKind.check
@@ -1731,6 +1767,10 @@ final class DecisionService {
     kind: DecisionEntryKind.fromJson('${line['kind']}'),
     at: DateTime.parse(line['at'] as String),
     pin: line['pin'] as String?,
+    path: line['path'] as String?,
+    element: line['element'] as String?,
+    address: line['address'] as String?,
+    pageVersion: line['pageVersion'] as int?,
     version: line['version'] as int?,
     text: line['text'] as String?,
     options: (line['options'] as List?)?.cast<String>(),
