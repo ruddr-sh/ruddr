@@ -188,8 +188,9 @@ abstract interface class Backend {
   Stream<List<AgentPage>> watchAgentPages();
 
   /// Page [id]'s latest version as its panel shows it, with the page's
-  /// thread, then the view again after each new entry of the thread. A
-  /// later version comes on a later watch.
+  /// thread and its notes with a reply you haven't read, then the view
+  /// again after each new entry of the thread, which a reply marks and a
+  /// read clears. A later version comes on a later watch.
   Stream<AgentPageView> watchAgentPage(PageId id);
 
   /// The bytes of the file at [path] in [version] of page [id], as the
@@ -219,6 +220,12 @@ abstract interface class Backend {
   /// [version], Seen's, keeps it as the newest you've seen, never moved
   /// back.
   Future<void> seeAgentPage(PageId id, {int? version});
+
+  /// Reads the replies in page [id]'s note [note], as `n3`, as the window
+  /// does once its card shows whole: its mark for a reply you haven't read
+  /// goes on every device, as the page's thread gains your read. The
+  /// page's own mark stays for [seeAgentPage].
+  Future<void> readPageNote(PageId id, String note);
 
   /// Chat [chat]'s state (quiet.md, *The state*): its blocks and when you
   /// last looked, as they are now, then again after each change: a block

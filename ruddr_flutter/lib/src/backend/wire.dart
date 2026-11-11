@@ -334,16 +334,19 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
 };
 
 /// [version] as the page's panel shows it, with [thread], the page's
-/// thread, of which it keeps the entries it knows.
+/// thread, of which it keeps the entries it knows, and [unread], its notes
+/// with a reply you haven't read.
 AgentPageView agentPageViewOf(
   wire.PageVersion version,
-  List<wire.PageEntry> thread,
-) => AgentPageView(
+  List<wire.PageEntry> thread, {
+  List<String> unread = const [],
+}) => AgentPageView(
   page: PageId(version.pageId),
   version: version.version,
   file: version.file,
   missing: List.unmodifiable(version.missing),
   thread: List.unmodifiable([for (final entry in thread) ?pageEntryOf(entry)]),
+  unread: Set.unmodifiable(unread),
 );
 
 /// [entry] as the page's thread keeps it, or null for one of a kind the app
@@ -356,6 +359,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.reply => PageEntryKind.reply,
     wire.PageEntryKind.resolve => PageEntryKind.resolve,
     wire.PageEntryKind.version => PageEntryKind.version,
+    wire.PageEntryKind.read => PageEntryKind.read,
     _ => null,
   };
   if (kind == null) return null;

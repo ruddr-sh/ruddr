@@ -49,6 +49,21 @@ PageEntry versionOf(int version, List<String> answers, {required int upTo}) =>
       upTo: upTo,
     );
 
+/// Your read of note [note]'s replies up to [upTo].
+PageEntry readOf(String note, {required int upTo}) =>
+    PageEntry(kind: PageEntryKind.read, at: _at, note: note, upTo: upTo);
+
+/// Page 1's v1 with [thread], [unread] naming the notes with a reply you
+/// haven't read.
+AgentPageView viewOf(List<PageEntry> thread, {required Set<String> unread}) =>
+    AgentPageView(
+      page: const PageId(1),
+      version: 1,
+      file: 'design/decisions/index.html',
+      thread: thread,
+      unread: unread,
+    );
+
 void main() {
   group('Given your note and a version that answers it,', () {
     late List<PageNote> notes;
@@ -162,5 +177,72 @@ void main() {
       'when its tag is read, '
       'then it has none.', () {
     expect(tagOfPath('#rule-tryit'), '');
+  });
+
+  test("Given your note, its agent's reply and your read up to it, "
+      'when the notes are read, '
+      'then the read joins no thread.', () {
+    final notes = pageNotesOf([
+      noteOf('n1'),
+      replyIn('n1', 'n2'),
+      readOf('n1', upTo: 2),
+    ]);
+
+    expect(notes.single.thread.map((entry) => entry.kind), [
+      PageEntryKind.note,
+      PageEntryKind.reply,
+    ]);
+  });
+
+  test("Given your note marked with a reply you haven't read, "
+      "its agent's two replies and your read up to the first, "
+      'when the notes are read, '
+      "then the second reply alone is one you haven't read.", () {
+    final notes = pageNotesOf(
+      [
+        noteOf('n1'),
+        replyIn('n1', 'n2'),
+        readOf('n1', upTo: 2),
+        replyIn('n1', 'n3'),
+      ],
+      unread: {'n1'},
+    );
+
+    expect(notes.single.unreadReplies, ['n3']);
+  });
+
+  test("Given your note and its agent's reply, the note not marked, "
+      'when the notes are read, '
+      "then no reply in it is one you haven't read.", () {
+    final notes = pageNotesOf([noteOf('n1'), replyIn('n1', 'n2')]);
+
+    expect(notes.single.unreadReplies, isEmpty);
+  });
+
+  test("Given a view of your note with no reply you haven't read, "
+      "when its agent's reply comes, "
+      'then the note is marked.', () {
+    final view = viewOf([noteOf('n1')], unread: {});
+
+    expect(view.gained(replyIn('n1', 'n2')).unread, {'n1'});
+  });
+
+  test("Given a view of your note with its agent's reply unread, "
+      'when your read up to that reply comes, '
+      'then the mark is cleared.', () {
+    final view = viewOf([noteOf('n1'), replyIn('n1', 'n2')], unread: {'n1'});
+
+    expect(view.gained(readOf('n1', upTo: 2)).unread, isEmpty);
+  });
+
+  test("Given a view of your note with its agent's two replies unread, "
+      'when a read up to the first comes, '
+      'then the mark stays.', () {
+    final view = viewOf(
+      [noteOf('n1'), replyIn('n1', 'n2'), replyIn('n1', 'n3')],
+      unread: {'n1'},
+    );
+
+    expect(view.gained(readOf('n1', upTo: 2)).unread, {'n1'});
   });
 }

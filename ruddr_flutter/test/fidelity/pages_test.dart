@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
@@ -184,6 +185,44 @@ Future<void> drawFocus(WidgetTester tester, Brightness brightness) async {
 /// then n1 and n4 in page order.
 Future<void> drawMarginList(WidgetTester tester, Brightness brightness) async {
   await drawMargin(tester, brightness);
+  await openThreads(tester);
+}
+
+/// v1 seen, P9 open on it, and your two notes, both open, each with its
+/// agent's reply, [unread] naming those you haven't read.
+FakeBackend repliedBackend(Set<String> unread) => PagesPage.backend(
+  row: PagesPage.page.copyWith(seenVersion: 1),
+  view: AgentPageView(
+    page: PagesPage.id,
+    version: 1,
+    file: PagesPage.file,
+    thread: [...PagesPage.v1TwoNotes.thread, PagesPage.n4Reply],
+    unread: unread,
+  ),
+  questions: [PagesPage.p9],
+);
+
+/// The margin at rest with replies you haven't read (design page 9, *At
+/// rest*, How it behaves 2): n4's card whole, the dot on its reply, and
+/// n1's folded, the dot before its reply.
+Future<void> drawUnread(WidgetTester tester, Brightness brightness) => drawPage(
+  tester,
+  brightness,
+  backend: repliedBackend({'n1', 'n4'}),
+  notePlaces: {'n4': firstRule, 'n1': thirdRule},
+  questionPlaces: {'9': thirdRule},
+);
+
+/// The page docked, its list from Threads with n1's reply one you haven't
+/// read (design page 9, *Its threads*): P9, then n4, then n1, the dot
+/// before its reply.
+Future<void> drawUnreadList(WidgetTester tester, Brightness brightness) async {
+  await drawPage(
+    tester,
+    brightness,
+    backend: repliedBackend({'n1'}),
+    docked: true,
+  );
   await openThreads(tester);
 }
 
@@ -427,6 +466,58 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    "Given the margin with replies you haven't read in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawUnread(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'punread.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the margin with replies you haven't read in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawUnread(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'punread.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the docked page's list with a reply you haven't read in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawUnreadList(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'punread-list.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the docked page's list with a reply you haven't read in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawUnreadList(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'punread-list.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets('Given the page docked in the light theme, '
       'when the window is captured, '

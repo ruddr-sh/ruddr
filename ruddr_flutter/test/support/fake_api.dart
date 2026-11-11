@@ -437,6 +437,10 @@ class FakeApi implements ServerApi {
   Future<void> seenPage(int pageId, {int? version}) async =>
       calls.add(['seenPage', pageId, version]);
 
+  @override
+  Future<void> readPage(int pageId, String note) async =>
+      calls.add(['readPage', pageId, note]);
+
   /// Each opening of each chat's state's stream, by its chat's id, in
   /// order.
   final states = <int, List<StreamController<wire.StateEvent>>>{};

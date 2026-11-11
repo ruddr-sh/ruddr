@@ -177,7 +177,9 @@ class PageLineView extends ConsumerWidget {
           null => null,
         },
       ),
-      PageEntryKind.reply || PageEntryKind.resolve => null,
+      PageEntryKind.reply ||
+      PageEntryKind.resolve ||
+      PageEntryKind.read => null,
     };
     if (row == null) return const SizedBox.shrink();
     // Resting, the line opens its run; the phone draws no page.

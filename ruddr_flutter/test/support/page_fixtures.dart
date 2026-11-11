@@ -134,6 +134,15 @@ abstract final class PagesPage {
     thread: [note, reply, addIt, n4],
   );
 
+  /// The agent's reply in n4, after your two notes.
+  static final n4Reply = PageEntry(
+    kind: PageEntryKind.reply,
+    at: DateTime(2026, 11, 6, 14, 14),
+    id: 'n5',
+    note: 'n4',
+    words: 'It could, on its line: who opened it, and when.',
+  );
+
   /// v2, which answered your note.
   static final v2 = AgentPageView(
     page: id,

@@ -25,6 +25,7 @@ import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_field.dart';
 import 'decision_seen.dart';
@@ -1552,12 +1553,10 @@ String toWhomOf(Chat? chat, List<Chat> chats) {
   return "To ${name.endsWith('s') ? "$name'" : "$name's"} coordinator";
 }
 
-/// What an element is called, as a note on it says it: its text, on one
-/// line, or its tag while it has none.
-String elementTitleOf(String text, String path) {
-  final line = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-  return line.isNotEmpty ? line : tagOfPath(path);
-}
+/// What the element at [path] is called, as a note on it says it: as
+/// [elementNameOf] says it, from its [text] and the tag its path ends on.
+String elementTitleOf(String text, String path) =>
+    elementNameOf(text, tagOfPath(path));
 
 /// The page's column (the decisions page's `.pg-side`), as the list over
 /// it holds it docked: its open questions and threads, a note's thread, or
@@ -1590,6 +1589,7 @@ class _PageColumn extends StatelessWidget {
           key: ValueKey(shows),
           page: page,
           note: note,
+          active: active,
           onShowVersion: onShowVersion,
         ),
         PageQuestionShows(:final question) => _PageQuestion(
@@ -1657,8 +1657,9 @@ class _ColumnHead extends StatelessWidget {
 /// What's on the page, as the list over it (design page 9, *Its threads*):
 /// its open questions first, each with its code and its question, where it
 /// stands, and what it's on at which state; then its threads in page order,
-/// each with its first line, its replies, and what it's on at which state,
-/// those whose element is gone last; then Resolved, folded to how many,
+/// each with its first line, its replies, a dot before them while one is a
+/// reply you haven't read, and what it's on at which state, those whose
+/// element is gone last; then Resolved, folded to how many,
 /// which a click opens. Picking one shows it, and takes the page to it.
 /// With no threads, it says how to pin one.
 class _PageList extends HookConsumerWidget {
@@ -1695,6 +1696,7 @@ class _PageList extends HookConsumerWidget {
       glyph: Glyphs.thread,
       text: note.words.split('\n').first,
       stands: repliesOf(note),
+      unread: note.unread,
       on: onLineOf(
         elementTitleOf(note.text, note.path),
         reading.gone(note.id) ? 'Gone' : reading.nameOf(note.address),
@@ -1774,6 +1776,76 @@ String repliesOf(PageNote note) {
   };
 }
 
+/// [replies], how many a thread has, as its row and its folded card say
+/// it, led by a dot while one is a reply you haven't read (design page 9's
+/// `.c .new`).
+class _Replies extends StatelessWidget {
+  const _Replies(this.replies, {required this.unread, required this.style});
+
+  final String replies;
+  final bool unread;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(replies, style: style);
+    if (!unread) return text;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const UnreadDot(),
+        const SizedBox(width: UnreadDot.gap),
+        text,
+      ],
+    );
+  }
+}
+
+/// Reads [note]'s replies while what calls it [shows] them whole and one
+/// is a reply you haven't read, one that comes meanwhile too, as long as
+/// the pane is [active] (design page 9, *At rest*, How it behaves 2; L51):
+/// their dot goes on every device. Returns the replies it marks as ones
+/// you hadn't read: each that was while it showed them whole, until it
+/// no longer does.
+Set<String> _useReplies(
+  WidgetRef ref,
+  PageId page,
+  PageNote? note, {
+  required bool shows,
+  required bool active,
+}) {
+  final marked = useRef(const <String>{});
+  if (!shows || note == null) {
+    marked.value = const {};
+  } else if (note.unread) {
+    marked.value = {...marked.value, ...note.unreadReplies};
+  }
+  final id = note?.id;
+  final reads = shows && active && (note?.unread ?? false);
+  useEffect(() {
+    if (reads && id != null) unawaited(_readIn(ref, page, id));
+    return null;
+  }, [page, id, reads]);
+  return marked.value;
+}
+
+/// Tells the server you read note [note]'s replies on [page]: a call it
+/// doesn't take leaves the mark, and is reported.
+Future<void> _readIn(WidgetRef ref, PageId page, String note) async {
+  try {
+    await ref.read(backendProvider).readPageNote(page, note);
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription("while marking a note's replies read"),
+      ),
+    );
+  }
+}
+
 /// What a thread or a question is on, at [state], as its row and its card
 /// say it: `On “Mark all read” · Coming back`, or its state alone for an
 /// element with no name.
@@ -1818,7 +1890,8 @@ class _Section extends StatelessWidget {
 }
 
 /// A row of the list (design page 9's `.dl-r`): its icon, its words and
-/// where it stands, and under them what it's on at which state.
+/// where it stands, a thread's led by a dot while a reply in it is one you
+/// haven't read, and under them what it's on at which state.
 class _ListRow extends HookWidget {
   const _ListRow({
     super.key,
@@ -1827,6 +1900,7 @@ class _ListRow extends HookWidget {
     required this.stands,
     required this.on,
     required this.onTap,
+    this.unread = false,
     this.accent = false,
     this.faded = false,
   });
@@ -1836,6 +1910,9 @@ class _ListRow extends HookWidget {
   final String stands;
   final String on;
   final VoidCallback onTap;
+
+  /// Whether a reply in its thread is one you haven't read.
+  final bool unread;
 
   /// Whether its icon is in the accent, as a question's.
   final bool accent;
@@ -1903,7 +1980,8 @@ class _ListRow extends HookWidget {
                                 ),
                               ),
                             ),
-                            if (stands.isNotEmpty) Text(stands, style: small),
+                            if (stands.isNotEmpty)
+                              _Replies(stands, unread: unread, style: small),
                           ],
                         ),
                         Text(on, style: small),
@@ -1979,19 +2057,25 @@ class _ResolvedRow extends StatelessWidget {
 
 /// A note's thread (the decisions page's *Its thread*): Back to the list,
 /// what it notes and at which state, where it stands; then your note and
-/// what you wrote since, its agent's replies, and each version that
-/// answered it, with what changed and, for the latest, Show; and a field,
-/// whose words open it again once resolved.
+/// what you wrote since, its agent's replies, a dot before each you hadn't
+/// read as it showed, and each version that answered it, with what changed
+/// and, for the latest, Show; and a field, whose words open it again once
+/// resolved. Showing, its replies are read.
 class _NoteThread extends HookConsumerWidget {
   const _NoteThread({
     super.key,
     required this.page,
     required this.note,
+    required this.active,
     required this.onShowVersion,
   });
 
   final PageId page;
   final String note;
+
+  /// Whether the pane shows: only then are its replies read.
+  final bool active;
+
   final VoidCallback onShowVersion;
 
   @override
@@ -2003,6 +2087,7 @@ class _NoteThread extends HookConsumerWidget {
     final reading = ref.watch(pageReadingProvider(page));
     final found = view?.notes.where((each) => each.id == note).firstOrNull;
     final entries = found?.thread ?? const <PageEntry>[];
+    final unread = _useReplies(ref, page, found, shows: true, active: active);
     final now = useTime(ref.watch(clockProvider), (now) {
       DateTime? soonest;
       for (final entry in entries) {
@@ -2105,11 +2190,14 @@ class _NoteThread extends HookConsumerWidget {
                       },
                       at: stampLabel(entry.at, now),
                       words: entry.words,
+                      unread: unread.contains(entry.id),
                     ),
                     PageEntryKind.resolve => const Padding(
                       padding: EdgeInsets.only(left: 2),
                       child: InfoLineRow(glyph: Glyphs.check, what: 'Resolved'),
                     ),
+                    // Your reads join no thread.
+                    PageEntryKind.read => const SizedBox.shrink(),
                     PageEntryKind.version => _VersionEntry(
                       page: page,
                       entry: entry,
@@ -2497,6 +2585,7 @@ class _Margin extends StatelessWidget {
             key: const ValueKey(PageList),
             page: page,
             shows: shows,
+            active: active,
             places: places,
             showingNotes: showingNotes,
             showingQuestions: showingQuestions,
@@ -2525,6 +2614,7 @@ class _MarginCards extends ConsumerWidget {
     super.key,
     required this.page,
     required this.shows,
+    required this.active,
     required this.places,
     required this.showingNotes,
     required this.showingQuestions,
@@ -2536,6 +2626,11 @@ class _MarginCards extends ConsumerWidget {
 
   final PageId page;
   final PageShows shows;
+
+  /// Whether the pane shows: only then are the replies of the card that
+  /// shows whole read.
+  final bool active;
+
   final ValueListenable<PagePlaces?> places;
   final Set<String> showingNotes;
   final Set<String> showingQuestions;
@@ -2644,6 +2739,7 @@ class _MarginCards extends ConsumerWidget {
                     page: page,
                     note: note,
                     whole: note.id == whole,
+                    active: active,
                     focused: composer == null && note.id == focused,
                     onFocus: () {
                       if (note.id != focused) {
@@ -2810,9 +2906,11 @@ class _CardOn extends StatelessWidget {
 }
 
 /// A note's card in the margin (design page 9's `.card`): folded, the first
-/// line of your note and its replies; whole, its thread: what it's on at
-/// which state, your words, the agent's replies, each version that
-/// answered it, and a field to answer. Focused, it stands out; a click
+/// line of your note and its replies, a dot before them while one is a
+/// reply you haven't read; whole, its thread: what it's on at which state,
+/// your words, the agent's replies, a dot before each you hadn't read as it
+/// came whole, each version that answered it, and a field to answer.
+/// Showing whole, its replies are read. Focused, it stands out; a click
 /// anywhere on it focuses it. Folding and opening, it glides to its new
 /// height as what it shows cross-fades.
 class _NoteCard extends HookConsumerWidget {
@@ -2820,6 +2918,7 @@ class _NoteCard extends HookConsumerWidget {
     required this.page,
     required this.note,
     required this.whole,
+    required this.active,
     required this.focused,
     required this.onFocus,
     required this.onShowVersion,
@@ -2828,6 +2927,10 @@ class _NoteCard extends HookConsumerWidget {
   final PageId page;
   final PageNote note;
   final bool whole;
+
+  /// Whether the pane shows: only then are its replies read.
+  final bool active;
+
   final bool focused;
   final VoidCallback onFocus;
   final VoidCallback onShowVersion;
@@ -2839,6 +2942,7 @@ class _NoteCard extends HookConsumerWidget {
     final reading = ref.watch(pageReadingProvider(page));
     final faded = !note.open || reading.gone(note.id);
     final replies = repliesOf(note);
+    final unread = _useReplies(ref, page, note, shows: whole, active: active);
     final Widget shown = whole
         ? Column(
             key: const ValueKey('whole'),
@@ -2851,6 +2955,7 @@ class _NoteCard extends HookConsumerWidget {
                   child: _CardThread(
                     page: page,
                     note: note,
+                    unread: unread,
                     onShowVersion: onShowVersion,
                   ),
                 ),
@@ -2886,8 +2991,9 @@ class _NoteCard extends HookConsumerWidget {
                   ),
                 ),
                 if (replies.isNotEmpty)
-                  Text(
+                  _Replies(
                     replies,
+                    unread: note.unread,
                     style: TextStyle(
                       fontSize: FontSizes.xs,
                       color: palette.ink3,
@@ -2940,16 +3046,22 @@ class _NoteCard extends HookConsumerWidget {
 /// A note's thread in its card (design page 9, *A thread focused*, How it
 /// behaves 2): what it's on at which state, and when; your note and what
 /// you wrote since; its agent's replies, each with its face, its name and
-/// when; and each version that answered it, and what resolved it.
+/// when, and a dot before each [unread] names; and each version that
+/// answered it, and what resolved it.
 class _CardThread extends HookConsumerWidget {
   const _CardThread({
     required this.page,
     required this.note,
+    required this.unread,
     required this.onShowVersion,
   });
 
   final PageId page;
   final PageNote note;
+
+  /// The replies a dot marks, as ones you hadn't read as it came whole.
+  final Set<String> unread;
+
   final VoidCallback onShowVersion;
 
   @override
@@ -3032,7 +3144,10 @@ class _CardThread extends HookConsumerWidget {
                             height: 1.5,
                             color: palette.ink2,
                           ),
-                          child: DecisionText(entry.words ?? ''),
+                          child: UnreadLead(
+                            unread: unread.contains(entry.id),
+                            child: DecisionText(entry.words ?? ''),
+                          ),
                         ),
                       ],
                     ),
@@ -3043,6 +3158,8 @@ class _CardThread extends HookConsumerWidget {
                 glyph: Glyphs.check,
                 what: 'Resolved',
               ),
+              // Your reads join no thread.
+              PageEntryKind.read => const SizedBox.shrink(),
               PageEntryKind.version => _VersionEntry(
                 page: page,
                 entry: entry,

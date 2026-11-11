@@ -83,21 +83,42 @@ wire.PageEntry ruleWrite() => wire.PageEntry(
   text: 'And on the phone?',
 );
 
+/// The agent's reply in the note's thread, at 14:25 UTC.
+wire.PageEntry ruleReply() => wire.PageEntry(
+  id: 'n3',
+  kind: wire.PageEntryKind.reply,
+  at: DateTime.utc(2026, 11, 6, 14, 25),
+  note: 'n1',
+  text: 'An overlay, yes: v3 draws it.',
+);
+
+/// Your read of the note's replies up to the agent's, at 14:26 UTC.
+wire.PageEntry ruleRead() => wire.PageEntry(
+  kind: wire.PageEntryKind.read,
+  at: DateTime.utc(2026, 11, 6, 14, 26),
+  note: 'n1',
+  upTo: 3,
+);
+
 /// The decisions page's v2 as pages.get gives it: its file, the file it
-/// names that wasn't there, and its thread, your note and v2.
-wire.PageViewEvent v2Snapshot({List<wire.PageEntry>? thread}) =>
-    wire.PageViewEvent(
-      kind: wire.PageViewEventKind.snapshot,
-      version: wire.PageVersion(
-        pageId: 1,
-        version: 2,
-        file: 'design/decisions/index.html',
-        files: ['design/decisions/index.html'],
-        missing: ['design/decisions/app.css'],
-      ),
-      thread: thread ?? [ruleNote(), v2Entry()],
-      seenVersion: 1,
-    );
+/// names that wasn't there, its thread, your note and v2, and [unread], the
+/// notes with a reply you haven't read.
+wire.PageViewEvent v2Snapshot({
+  List<wire.PageEntry>? thread,
+  List<String> unread = const [],
+}) => wire.PageViewEvent(
+  kind: wire.PageViewEventKind.snapshot,
+  version: wire.PageVersion(
+    pageId: 1,
+    version: 2,
+    file: 'design/decisions/index.html',
+    files: ['design/decisions/index.html'],
+    missing: ['design/decisions/app.css'],
+  ),
+  thread: thread ?? [ruleNote(), v2Entry()],
+  seenVersion: 1,
+  unread: unread,
+);
 
 /// [entry], new in the page's thread.
 wire.PageViewEvent pageEntryCame(wire.PageEntry entry) =>
@@ -283,6 +304,50 @@ void main() {
           [for (final entry in view.thread) entry.kind],
           [PageEntryKind.note, PageEntryKind.version],
         );
+      },
+    );
+
+    test(
+      "when its snapshot comes with the agent's reply in the note, which you haven't read, "
+      'then its view marks the note.',
+      () async {
+        api.pageViews[1]!.last.add(
+          v2Snapshot(
+            thread: [ruleNote(), v2Entry(), ruleReply()],
+            unread: ['n1'],
+          ),
+        );
+        final view = await views.next;
+
+        expect(view.unread, {'n1'});
+      },
+    );
+
+    test("when the agent's reply in the note comes after its snapshot, "
+        'then its view marks the note.', () async {
+      api.pageViews[1]!.last.add(v2Snapshot());
+      await views.next;
+      api.pageViews[1]!.last.add(pageEntryCame(ruleReply()));
+      final view = await views.next;
+
+      expect(view.unread, {'n1'});
+    });
+
+    test(
+      "when your read of the note's replies comes after its snapshot marking the note, "
+      'then its view no longer marks it.',
+      () async {
+        api.pageViews[1]!.last.add(
+          v2Snapshot(
+            thread: [ruleNote(), v2Entry(), ruleReply()],
+            unread: ['n1'],
+          ),
+        );
+        await views.next;
+        api.pageViews[1]!.last.add(pageEntryCame(ruleRead()));
+        final view = await views.next;
+
+        expect(view.unread, isEmpty);
       },
     );
 
@@ -497,6 +562,15 @@ void main() {
 
       expect(api.calls, [
         ['seenPage', 1, 2],
+      ]);
+    });
+
+    test("when n1's card shows whole, "
+        "then the server is told to read n1's replies.", () async {
+      await backend.readPageNote(const PageId(1), 'n1');
+
+      expect(api.calls, [
+        ['readPage', 1, 'n1'],
       ]);
     });
   });

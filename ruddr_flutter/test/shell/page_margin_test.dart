@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
@@ -46,6 +47,28 @@ Finder get p9Card => inPage(find.bySemanticsLabel(RegExp(r'^P9\b')));
 
 /// A new note's card in the margin.
 Finder get newNoteCard => inPage(find.bySemanticsLabel(RegExp('^A new note')));
+
+/// The dot that marks a reply you haven't read, and those in the page's
+/// pane.
+final unreadDot = find.bySemanticsLabel("A reply you haven't read");
+Finder get unreadDots => inPage(unreadDot);
+
+/// v1 seen, P9 open on it, and [thread], your notes on it and their
+/// replies, [unread] naming the notes with a reply you haven't read.
+FakeBackend unreadBackend({
+  required List<PageEntry> thread,
+  required Set<String> unread,
+}) => PagesPage.backend(
+  row: PagesPage.page.copyWith(seenVersion: 1),
+  view: AgentPageView(
+    page: PagesPage.id,
+    version: 1,
+    file: PagesPage.file,
+    thread: thread,
+    unread: unread,
+  ),
+  questions: [PagesPage.p9],
+);
 
 /// The page itself, in its pane.
 Finder get thePage => inPage(find.bySemanticsLabel('The page'));
@@ -572,5 +595,210 @@ void main() {
       0,
       0,
     ]);
+  });
+
+  group('Given v1 given the window, P9 and your two open notes, '
+      "n1's reply one you haven't read, n4 the newer with none,", () {
+    late FakeBackend backend;
+    late FakePageWeb web;
+
+    setUp(() {
+      backend = unreadBackend(
+        thread: PagesPage.v1TwoNotes.thread,
+        unread: {'n1'},
+      );
+      web = webWith();
+    });
+
+    Future<void> show(WidgetTester tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageExpanded(tester);
+    }
+
+    testWidgets('when it shows, '
+        "then the dot marks n1's folded card alone.", (tester) async {
+      await show(tester);
+
+      expect(find.descendant(of: n1Card, matching: unreadDot), findsOneWidget);
+      expect(unreadDots, findsOneWidget);
+    });
+
+    testWidgets('when it shows, '
+        "then the window doesn't read n1's replies.", (tester) async {
+      await show(tester);
+
+      expect(backend.pageReads, isEmpty);
+    });
+
+    testWidgets("when n1's card is clicked, "
+        "then the window reads n1's replies.", (tester) async {
+      await show(tester);
+
+      await tester.tap(n1Card);
+      await letPageSettle(tester);
+
+      expect(backend.pageReads, [(PagesPage.id, 'n1')]);
+    });
+
+    testWidgets("when n1's card is clicked, "
+        'then the dot marks its reply in its whole card.', (tester) async {
+      await show(tester);
+
+      await tester.tap(n1Card);
+      await letPageSettle(tester);
+
+      expect(
+        find.descendant(
+          of: n1Card,
+          matching: find.text(PagesPage.reply.words!, findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: n1Card, matching: unreadDot), findsOneWidget);
+    });
+
+    testWidgets("when n1's card is clicked and then the margin around it, "
+        'then n1 folds with no dot.', (tester) async {
+      await show(tester);
+      await tester.tap(n1Card);
+      await letPageSettle(tester);
+
+      await tester.tapAt(tester.getTopLeft(n1Card) + const Offset(0, -20));
+      await letPageSettle(tester);
+
+      expect(
+        find.descendant(of: n1Card, matching: find.text('1 reply')),
+        findsOneWidget,
+      );
+      expect(unreadDots, findsNothing);
+    });
+
+    testWidgets("when another device reads n1's replies, "
+        "then n1's card carries no dot.", (tester) async {
+      await show(tester);
+
+      await backend.readPageNote(PagesPage.id, 'n1');
+      await letPageSettle(tester);
+
+      expect(unreadDots, findsNothing);
+    });
+  });
+
+  testWidgets('Given v1 given the window, P9 and your two open notes, '
+      'every reply in them read, '
+      "when n1's agent replies in it again, "
+      "then the dot marks n1's folded card.", (tester) async {
+    final backend = unreadBackend(
+      thread: PagesPage.v1TwoNotes.thread,
+      unread: const {},
+    );
+    await startWithPage(tester, backend, webWith());
+    await openPageExpanded(tester);
+
+    backend.replyInPageNote(PagesPage.id, 'n1', 'And on the phone, a sheet.');
+    await letPageSettle(tester);
+
+    expect(find.descendant(of: n1Card, matching: unreadDot), findsOneWidget);
+  });
+
+  group('Given v1 given the window, P9 and your two open notes, '
+      "n4 the newer with a reply you haven't read,", () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = unreadBackend(
+        thread: [...PagesPage.v1TwoNotes.thread, PagesPage.n4Reply],
+        unread: {'n4'},
+      );
+    });
+
+    testWidgets("when it shows, then the window reads n4's replies.", (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, webWith());
+
+      await openPageExpanded(tester);
+
+      expect(backend.pageReads, [(PagesPage.id, 'n4')]);
+    });
+
+    testWidgets('when it shows, '
+        "then the dot marks n4's reply in its whole card.", (tester) async {
+      await startWithPage(tester, backend, webWith());
+
+      await openPageExpanded(tester);
+
+      expect(
+        find.descendant(
+          of: n4Card,
+          matching: find.text(PagesPage.n4Reply.words!, findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: n4Card, matching: unreadDot), findsOneWidget);
+    });
+  });
+
+  group('Given v1 docked beside the chat, P9 and your two open notes, '
+      "n1's reply one you haven't read,", () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = unreadBackend(
+        thread: PagesPage.v1TwoNotes.thread,
+        unread: {'n1'},
+      );
+    });
+
+    /// n1's row in the list, by what it's on.
+    Finder n1Row() =>
+        inPage(find.text('On “${PagesPage.ruleText}” · From the card'));
+
+    testWidgets("when Threads is opened, then the dot marks n1's row alone.", (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, webWith());
+      await openPageIn(tester);
+
+      await openThreads(tester);
+
+      expect(unreadDots, findsOneWidget);
+      expect(
+        tester.getCenter(unreadDots).dy,
+        inInclusiveRange(
+          tester.getTopLeft(inPage(find.text(PagesPage.noteWords))).dy,
+          tester.getBottomLeft(n1Row()).dy,
+        ),
+      );
+    });
+
+    testWidgets("when Threads is opened and n1's row is picked, "
+        "then the window reads n1's replies.", (tester) async {
+      await startWithPage(tester, backend, webWith());
+      await openPageIn(tester);
+      await openThreads(tester);
+
+      await tester.tap(n1Row());
+      await letPageSettle(tester);
+
+      expect(backend.pageReads, [(PagesPage.id, 'n1')]);
+    });
+
+    testWidgets("when Threads is opened and n1's row is picked, "
+        'then the dot marks its reply in its thread.', (tester) async {
+      await startWithPage(tester, backend, webWith());
+      await openPageIn(tester);
+      await openThreads(tester);
+
+      await tester.tap(n1Row());
+      await letPageSettle(tester);
+
+      final dot = tester.getCenter(unreadDots);
+      final reply = tester.getRect(
+        inPage(find.text(PagesPage.reply.words!, findRichText: true)),
+      );
+      expect(dot.dx, lessThan(reply.left));
+      expect(dot.dy, inInclusiveRange(reply.top, reply.bottom));
+    });
   });
 }

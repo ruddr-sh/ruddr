@@ -1294,24 +1294,9 @@ class FakeBackend implements Backend {
     final page = _pages.where((each) => each.id == id).firstOrNull;
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
-    final entry = made(
-      view.thread.fold(
-            0,
-            (last, each) => math.max(last, entryNumberOf(each.id)),
-          ) +
-          1,
-    );
+    final entry = made(_lastNumberIn(view) + 1);
     pageNotes.add((id, entry));
-    tellPage(
-      id,
-      AgentPageView(
-        page: view.page,
-        version: view.version,
-        file: view.file,
-        missing: view.missing,
-        thread: List.unmodifiable([...view.thread, entry]),
-      ),
-    );
+    tellPage(id, view.gained(entry));
     write(page.chat, [
       PageLine(
         id: 'page:${id.value}:${entry.note}:${view.thread.length}',
@@ -1344,6 +1329,67 @@ class FakeBackend implements Backend {
               )
             : each,
     ];
+  }
+
+  /// Answers page [id]'s note [note] with [words], as its agent does with
+  /// `ruddr note reply`, numbered after the page's notes, writes and
+  /// replies: its view's thread gains it, which marks the note as one with
+  /// a reply you haven't read, and the page's row marks a reply unseen.
+  void replyInPageNote(PageId id, String note, String words) {
+    final view = _pageViews[id]!;
+    tellPage(
+      id,
+      view.gained(
+        PageEntry(
+          kind: PageEntryKind.reply,
+          at: _clock.now(),
+          id: 'n${_lastNumberIn(view) + 1}',
+          note: note,
+          words: words,
+        ),
+      ),
+    );
+    agentPages = [
+      for (final each in _pages)
+        each.id == id ? each.copyWith(replyUnseen: true) : each,
+    ];
+  }
+
+  /// The number of the latest note, write or reply in [view]'s thread, as
+  /// 3 for `n3`; 0 for none.
+  static int _lastNumberIn(AgentPageView view) => view.thread.fold(
+    0,
+    (last, each) => math.max(last, entryNumberOf(each.id)),
+  );
+
+  /// Each note whose replies the window read, by its page, in order.
+  final pageReads = <(PageId, String)>[];
+
+  /// Reads note [note]'s replies as the server does: while it has one you
+  /// haven't read, its view's thread gains your read up to its latest
+  /// reply, which clears the mark on every watch.
+  @override
+  Future<void> readPageNote(PageId id, String note) async {
+    pageReads.add((id, note));
+    final view = _pageViews[id];
+    if (view == null || !view.unread.contains(note)) return;
+    tellPage(
+      id,
+      view.gained(
+        PageEntry(
+          kind: PageEntryKind.read,
+          at: _clock.now(),
+          note: note,
+          upTo: view.thread.fold<int>(
+            0,
+            (last, each) =>
+                each.kind == PageEntryKind.reply && each.note == note
+                ? math.max(last, entryNumberOf(each.id))
+                : last,
+          ),
+        ),
+      ),
+    );
   }
 
   /// Each chat's state as the server has it now; a chat with none has no

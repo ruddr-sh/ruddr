@@ -142,6 +142,11 @@ enum PageEntryKind {
 
   /// A version the agent published, which resolves the notes it answers.
   version,
+
+  /// Your read of a note's replies, once the window showed its card whole
+  /// (S63): the replies in its thread up to its `upTo` are no longer ones
+  /// you haven't read.
+  read,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -168,7 +173,7 @@ class PageEntry {
   final DateTime at;
 
   /// A note's, a write's or a reply's own id on the page, as `n7`, numbered
-  /// in the order they came; none for a resolve's or a version's.
+  /// in the order they came; none for a resolve's, a version's or a read's.
   final String? id;
 
   /// The note it is on, by its number on the page, as `n3`; none for a
@@ -200,7 +205,8 @@ class PageEntry {
 
   /// A resolve's or a version's: the number of the latest of your notes and
   /// writes its agent had been given then, as 7 for `n7`. It closes a note
-  /// only up to that: your words after it leave the note open.
+  /// only up to that: your words after it leave the note open. A read's:
+  /// the latest reply in its note's thread it reads, as 5 for `n5`.
   final int? upTo;
 
   /// Whether it is your words, a note or a write: typed into the agent,
@@ -244,8 +250,8 @@ class PageEntry {
 }
 
 /// A page's version as its panel shows it (pages.md, *S52's rule* 7): the
-/// file it opens with, what it names that wasn't there, and the page's
-/// thread as it is now.
+/// file it opens with, what it names that wasn't there, the page's thread
+/// as it is now, and its notes with a reply you haven't read.
 @immutable
 class AgentPageView {
   const AgentPageView({
@@ -254,6 +260,7 @@ class AgentPageView {
     required this.file,
     this.missing = const [],
     this.thread = const [],
+    this.unread = const {},
   });
 
   final PageId page;
@@ -270,8 +277,45 @@ class AgentPageView {
   /// The page's thread, oldest first.
   final List<PageEntry> thread;
 
-  /// The page's notes, as [pageNotesOf] reads them from its thread.
-  List<PageNote> get notes => pageNotesOf(thread);
+  /// The notes with a reply in their thread you haven't read, by their
+  /// numbers, as the server marks them for every device (S63).
+  final Set<String> unread;
+
+  /// The page's notes, as [pageNotesOf] reads them from its thread, each
+  /// marked while it has a reply you haven't read.
+  List<PageNote> get notes => pageNotesOf(thread, unread: unread);
+
+  /// It with [entry], the next of its thread, as the server streams it: a
+  /// reply marks its note as one with a reply you haven't read, and a read
+  /// of yours that reaches the note's latest reply clears the mark.
+  AgentPageView gained(PageEntry entry) {
+    final unread = {...this.unread};
+    switch (entry) {
+      case PageEntry(kind: PageEntryKind.reply, :final note?):
+        unread.add(note);
+      case PageEntry(kind: PageEntryKind.read, :final note?)
+          when (entry.upTo ?? 0) >= _latestReplyIn(note):
+        unread.remove(note);
+      default:
+    }
+    return AgentPageView(
+      page: page,
+      version: version,
+      file: file,
+      missing: missing,
+      thread: List.unmodifiable([...thread, entry]),
+      unread: Set.unmodifiable(unread),
+    );
+  }
+
+  /// The number of the latest reply in [note]'s thread, as 5 for `n5`; 0
+  /// for none.
+  int _latestReplyIn(String note) => thread.fold(
+    0,
+    (latest, entry) => entry.kind == PageEntryKind.reply && entry.note == note
+        ? math.max(latest, entryNumberOf(entry.id))
+        : latest,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -280,7 +324,8 @@ class AgentPageView {
       other.version == version &&
       other.file == file &&
       listEquals(other.missing, missing) &&
-      listEquals(other.thread, thread);
+      listEquals(other.thread, thread) &&
+      setEquals(other.unread, unread);
 
   @override
   int get hashCode => Object.hash(
@@ -289,12 +334,14 @@ class AgentPageView {
     file,
     Object.hashAll(missing),
     Object.hashAll(thread),
+    Object.hashAllUnordered(unread),
   );
 }
 
 /// A note on a page (the decisions page's *Its thread*): the element it
 /// pins, its words, and its thread, which a version answering it resolves,
-/// as a resolve does, and your words in it open again.
+/// as a resolve does, and your words in it open again; and whether a reply
+/// in it is one you haven't read.
 @immutable
 class PageNote {
   const PageNote({
@@ -302,6 +349,8 @@ class PageNote {
     required this.first,
     required this.thread,
     this.resolvedIn,
+    this.unread = false,
+    this.readUpTo = 0,
   });
 
   /// Its number on the page, as `n3`.
@@ -318,7 +367,25 @@ class PageNote {
   /// answers it, or 0 for a resolve with no change. Null while it is open.
   final int? resolvedIn;
 
+  /// Whether a reply in its thread is one you haven't read, as the server
+  /// marks it.
+  final bool unread;
+
+  /// The number of the latest reply in its thread your reads reached, as 5
+  /// for `n5`; 0 for none.
+  final int readUpTo;
+
   bool get open => resolvedIn == null;
+
+  /// The ids of the replies a mark for one you haven't read is on, while
+  /// it is [unread]: those after the latest your reads reached.
+  List<String> get unreadReplies => [
+    if (unread)
+      for (final entry in thread)
+        if (entry.kind == PageEntryKind.reply &&
+            entryNumberOf(entry.id) > readUpTo)
+          ?entry.id,
+  ];
 
   /// Its element, by its path as the app's script writes it.
   String get path => first.path ?? '';
@@ -338,11 +405,19 @@ class PageNote {
       other.id == id &&
       other.first == first &&
       listEquals(other.thread, thread) &&
-      other.resolvedIn == resolvedIn;
+      other.resolvedIn == resolvedIn &&
+      other.unread == unread &&
+      other.readUpTo == readUpTo;
 
   @override
-  int get hashCode =>
-      Object.hash(id, first, Object.hashAll(thread), resolvedIn);
+  int get hashCode => Object.hash(
+    id,
+    first,
+    Object.hashAll(thread),
+    resolvedIn,
+    unread,
+    readUpTo,
+  );
 }
 
 /// The notes [thread] holds, in the order they were written, each with its
@@ -350,15 +425,22 @@ class PageNote {
 /// its note. Each closes its note up to its `upTo`, the latest of your
 /// notes and writes its agent had been given, so a note stays open while
 /// words of yours in it, its note or a write, came after the last it was
-/// closed up to (pages.md, *S52's rule* 3 and 4; S52's `_isOpen`).
-List<PageNote> pageNotesOf(List<PageEntry> thread) {
+/// closed up to (pages.md, *S52's rule* 3 and 4; S52's `_isOpen`). Your
+/// reads join no thread: each keeps how far its note's replies were read.
+/// Those [unread] names are marked as having a reply you haven't read.
+List<PageNote> pageNotesOf(
+  List<PageEntry> thread, {
+  Set<String> unread = const {},
+}) {
   final firsts = <String, PageEntry>{};
   final threads = <String, List<PageEntry>>{};
   // Per note: the number of your latest words in it, how far it was closed
-  // up to, and what closed it last: a version, or 0 for a resolve.
+  // up to, what closed it last: a version, or 0 for a resolve; and how far
+  // your reads reached.
   final yours = <String, int>{};
   final closedUpTo = <String, int>{};
   final closedBy = <String, int>{};
+  final readUpTo = <String, int>{};
   void close(String id, PageEntry entry, int by) {
     threads[id]!.add(entry);
     closedBy[id] = by;
@@ -391,6 +473,10 @@ List<PageNote> pageNotesOf(List<PageEntry> thread) {
         if (entry.kind == PageEntryKind.write) {
           yours[id] = math.max(yours[id]!, entryNumberOf(entry.id));
         }
+      case PageEntryKind.read:
+        final id = entry.note;
+        if (id == null || !firsts.containsKey(id)) continue;
+        readUpTo[id] = math.max(readUpTo[id] ?? 0, entry.upTo ?? 0);
     }
   }
   return [
@@ -400,6 +486,8 @@ List<PageNote> pageNotesOf(List<PageEntry> thread) {
         first: first,
         thread: List.unmodifiable(threads[id]!),
         resolvedIn: yours[id]! > closedUpTo[id]! ? null : closedBy[id],
+        unread: unread.contains(id),
+        readUpTo: readUpTo[id] ?? 0,
       ),
   ];
 }

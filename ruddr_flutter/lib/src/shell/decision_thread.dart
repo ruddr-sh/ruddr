@@ -10,6 +10,7 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
@@ -270,6 +271,7 @@ class ThreadTalk extends StatelessWidget {
     this.saw,
     this.words,
     this.yours = false,
+    this.unread = false,
   });
 
   final Widget who;
@@ -284,6 +286,10 @@ class ThreadTalk extends StatelessWidget {
   final String? words;
 
   final bool yours;
+
+  /// Whether they are an agent's reply you hadn't read as they showed: a
+  /// dot leads them (design page 9's `.rep p .new`).
+  final bool unread;
 
   @override
   Widget build(BuildContext context) {
@@ -300,7 +306,9 @@ class ThreadTalk extends StatelessWidget {
             ),
             // Your bubble is as wide as your words, as your message's is,
             // which MessageText can tell and a decision's table can't.
-            child: yours ? MessageText(words) : DecisionText(words),
+            child: yours
+                ? MessageText(words)
+                : UnreadLead(unread: unread, child: DecisionText(words)),
           );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

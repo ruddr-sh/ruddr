@@ -633,20 +633,18 @@ final class ServerBackend implements Backend {
         case wire.PageViewEventKind.snapshot:
           final version = event.version;
           if (version == null) return const <AgentPageView>[];
-          view = agentPageViewOf(version, event.thread ?? const []);
+          view = agentPageViewOf(
+            version,
+            event.thread ?? const [],
+            unread: event.unread ?? const [],
+          );
         case wire.PageViewEventKind.entry:
           final entry = switch (event.entry) {
             final entry? => pageEntryOf(entry),
             null => null,
           };
           if (shown == null || entry == null) return const <AgentPageView>[];
-          view = AgentPageView(
-            page: shown.page,
-            version: shown.version,
-            file: shown.file,
-            missing: shown.missing,
-            thread: List.unmodifiable([...shown.thread, entry]),
-          );
+          view = shown.gained(entry);
         // A version, and a kind the server adds later, which the app
         // doesn't know yet.
         default:
@@ -698,6 +696,10 @@ final class ServerBackend implements Backend {
   @override
   Future<void> seeAgentPage(PageId id, {int? version}) =>
       _api.seenPage(id.value, version: version);
+
+  @override
+  Future<void> readPageNote(PageId id, String note) =>
+      _api.readPage(id.value, note);
 
   /// After a drop, the server's snapshot gives the state again, whole. A
   /// kind the server adds later changes nothing.

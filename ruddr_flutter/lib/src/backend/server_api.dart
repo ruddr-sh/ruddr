@@ -135,6 +135,9 @@ abstract interface class ServerApi {
   /// `pages.seen(pageId, version:)`.
   Future<void> seenPage(int pageId, {int? version});
 
+  /// `pages.read(pageId, note)`.
+  Future<void> readPage(int pageId, String note);
+
   /// `state.watch(chatId)`: a snapshot of the chat's blocks and the mark,
   /// then each change.
   Stream<wire.StateEvent> watchState(int chatId);
@@ -320,6 +323,10 @@ class ClientApi implements ServerApi {
   @override
   Future<void> seenPage(int pageId, {int? version}) =>
       client.pages.seen(pageId, version: version);
+
+  @override
+  Future<void> readPage(int pageId, String note) =>
+      client.pages.read(pageId, note);
 
   @override
   Stream<wire.StateEvent> watchState(int chatId) => client.state.watch(chatId);

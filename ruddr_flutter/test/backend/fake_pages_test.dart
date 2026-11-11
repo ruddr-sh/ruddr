@@ -97,4 +97,59 @@ void main() {
 
     expect(backend.agentPages.single.replyUnseen, isFalse);
   });
+
+  group(
+    "Given the fake server with n1's reply on the page one you haven't read,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          view: AgentPageView(
+            page: PagesPage.id,
+            version: 1,
+            file: PagesPage.file,
+            thread: PagesPage.v1Talked.thread,
+            unread: const {'n1'},
+          ),
+        );
+      });
+
+      test('when the window reads n1, '
+          "then the page's thread gains your read up to its reply.", () async {
+        await backend.readPageNote(PagesPage.id, 'n1');
+
+        final read = backend.pageViewOf(PagesPage.id)!.thread.last;
+        expect(
+          (read.kind, read.note, read.upTo),
+          (PageEntryKind.read, 'n1', 2),
+        );
+      });
+
+      test('when the window reads n1, then n1 is no longer marked.', () async {
+        await backend.readPageNote(PagesPage.id, 'n1');
+
+        expect(backend.pageViewOf(PagesPage.id)!.unread, isEmpty);
+      });
+    },
+  );
+
+  group('Given the fake server with your note n1 and no reply in it,', () {
+    group('when its agent replies in n1,', () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PagesPage.backend(view: PagesPage.v1)
+          ..replyInPageNote(PagesPage.id, 'n1', 'An overlay, yes.');
+      });
+
+      test('then n1 is marked.', () {
+        expect(backend.pageViewOf(PagesPage.id)!.unread, {'n1'});
+      });
+
+      test("then the page's row marks a reply unseen.", () {
+        expect(backend.agentPages.single.replyUnseen, isTrue);
+      });
+    });
+  });
 }
