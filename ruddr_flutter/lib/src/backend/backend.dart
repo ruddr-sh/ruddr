@@ -156,14 +156,22 @@ abstract interface class Backend {
 
   /// Your note on decision [id], written on [version], the one you saw, and
   /// pinned to [pin]: `q` for its question, an option's id, or a capture's
-  /// name (decisions.md, *One thread, each note pinned*). Returns its entry,
-  /// which the decision's view gains too, as its chat gains a line for it.
-  /// One the server refuses, as on a pin that version hasn't, is [Refused].
+  /// name (decisions.md, *One thread, each note pinned*). A note on a page's
+  /// question from its page keeps the element you clicked in the question's
+  /// (S64): the one at [path], whose text was [element], at [address], the
+  /// page's state, on [pageVersion], the page's version you saw; a [path]
+  /// goes with its [pageVersion]. Returns its entry, which the decision's
+  /// view gains too, as its chat gains a line for it. One the server
+  /// refuses, as on a pin that version hasn't, is [Refused].
   Future<DecisionEntry> noteDecision(
     DecisionId id, {
     required int version,
     required String pin,
     required String text,
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
   });
 
   /// Your answer to decision [id]: [options] of [version], the one you saw,

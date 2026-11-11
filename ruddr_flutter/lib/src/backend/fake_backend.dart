@@ -1040,6 +1040,10 @@ class FakeBackend implements Backend {
     required int version,
     required String pin,
     required String text,
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
   }) => _take(
     id,
     (number) => DecisionEntry(
@@ -1047,6 +1051,10 @@ class FakeBackend implements Backend {
       kind: DecisionEntryKind.note,
       at: _clock.now(),
       pin: pin,
+      path: path,
+      element: element,
+      address: address,
+      pageVersion: pageVersion,
       version: version,
       text: text.trim(),
     ),

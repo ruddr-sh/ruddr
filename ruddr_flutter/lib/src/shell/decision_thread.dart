@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/page.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
@@ -20,7 +21,8 @@ import 'time.dart';
 
 /// A decision's thread (the decisions page's `.dthr`, *Thread and patch*):
 /// its heading, with how much talk it holds, then, in its order, your notes,
-/// each with what it is pinned to, your answers, with what they picked, its
+/// each with what it is pinned to and, written on a page's question from its
+/// page, the element you clicked, your answers, with what they picked, its
 /// agent's replies under its chat's avatar and name, a line for each patch,
 /// with the version it made, and one for the settle. Links show only under
 /// Commits. With nothing yet, it says so, and, while you can [write], where a
@@ -187,6 +189,14 @@ class _EntryOf extends StatelessWidget {
         at: stampLabel(entry.at, now),
         chip: PinChip(label: pinnedLabel(entry.pin ?? 'q'), pinned: true),
         saw: saw,
+        // A page's question's note from its page says what you clicked
+        // in the question's element, as a note's card does (A53).
+        on: switch (entry.path) {
+          final path? => CardOn(
+            element: elementNameOf(entry.element ?? '', tagOfPath(path)),
+          ),
+          null => null,
+        },
         words: entry.text,
         yours: true,
       ),
@@ -258,9 +268,10 @@ String blockLabel(String? block) => switch (block) {
 
 /// Your words or the agent's in a decision's thread or a page's note's (the
 /// decisions page's `.tn`): who, 20 px, beside a line with their name,
-/// when, and what a note is pinned to or an answer picked, and then the
-/// words: yours in a bubble of your colour, drawn as your messages are, a
-/// table too, and the agent's on the page, as the decision's own words are.
+/// when, and what a note is pinned to or an answer picked, then what a
+/// note is on in its page, when it says, and then the words: yours in a
+/// bubble of your colour, drawn as your messages are, a table too, and the
+/// agent's on the page, as the decision's own words are.
 class ThreadTalk extends StatelessWidget {
   const ThreadTalk({
     super.key,
@@ -269,6 +280,7 @@ class ThreadTalk extends StatelessWidget {
     required this.at,
     this.chip,
     this.saw,
+    this.on,
     this.words,
     this.yours = false,
     this.unread = false,
@@ -281,6 +293,10 @@ class ThreadTalk extends StatelessWidget {
 
   /// The version your words saw, when a patch came since.
   final String? saw;
+
+  /// What your note is on in its page, over your words: a page's
+  /// question's note from its page, as `On “Flags 2”`.
+  final Widget? on;
 
   /// The words, Markdown; none for an answer with no note.
   final String? words;
@@ -337,6 +353,7 @@ class ThreadTalk extends StatelessWidget {
                   if (saw case final saw?) Text(saw, style: meta),
                 ],
               ),
+              ?on,
               if (text != null)
                 yours
                     ? Container(
@@ -356,6 +373,44 @@ class ThreadTalk extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What a note is on in its page, as its card there says it (page 9's
+/// `.card .on`): `On “Mark all read”`, the element's words stronger, and
+/// [rest] after it, when given, as `Coming back · 22:38`.
+class CardOn extends StatelessWidget {
+  const CardOn({super.key, required this.element, this.rest});
+
+  final String element;
+
+  /// The state, and the time, after it: a card's; a thread's note has its
+  /// time on its own line.
+  final String? rest;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(text: 'On '),
+          TextSpan(
+            text: '“$element”',
+            style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink2),
+          ),
+          if (rest case final rest?) TextSpan(text: ' · $rest'),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: FontSizes.xs,
+        height: 1.35,
+        color: palette.ink3,
+      ),
     );
   }
 }

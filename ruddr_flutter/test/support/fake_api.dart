@@ -296,20 +296,37 @@ class FakeApi implements ServerApi {
   /// refusing them; else the entry each makes.
   Object? decisionRefusal;
 
+  /// Its call names the element clicked after the note's words, when there
+  /// is one: its path, its text, the page's address and version.
   @override
   Future<wire.DecisionEntry> note(
     int decisionId,
     int version,
     String pin,
-    String text,
-  ) async {
-    calls.add(['note', decisionId, version, pin, text]);
+    String text, {
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
+  }) async {
+    calls.add([
+      'note',
+      decisionId,
+      version,
+      pin,
+      text,
+      if (path != null) ...[path, element, address, pageVersion],
+    ]);
     if (decisionRefusal case final refusal?) throw refusal;
     return wire.DecisionEntry(
       id: 'n1',
       kind: wire.DecisionEntryKind.note,
       at: DateTime.utc(2026, 11, 6, 17, 36),
       pin: pin,
+      path: path,
+      element: element,
+      address: address,
+      pageVersion: pageVersion,
       version: version,
       text: text,
     );

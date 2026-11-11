@@ -621,13 +621,18 @@ class _PagePaneState extends ConsumerState<PagePane> {
     final panel = ref.read(sidePanelProvider.notifier);
     try {
       // A note on a question's element goes to that question (pages.md,
-      // *S52's rule review*).
+      // *S52's rule review*), with the element you clicked in it, as a
+      // page's note keeps its own (A53).
       if (_questionOf(click) case final question?) {
         await backend.noteDecision(
           question.id,
           version: question.latestVersion,
           pin: 'q',
           text: words,
+          path: click.path,
+          element: click.text,
+          address: click.address,
+          pageVersion: shown,
         );
         if (!mounted) return;
         _closeComposer();
@@ -2869,42 +2874,6 @@ class _CardGround extends StatelessWidget {
   }
 }
 
-/// What a card is on, at which state, and when (page 9's `.card .on`): `On
-/// “Mark all read” · Coming back · 22:38`, the element's words stronger.
-class _CardOn extends StatelessWidget {
-  const _CardOn({required this.element, required this.rest});
-
-  final String element;
-
-  /// The state, and the time, after it.
-  final String rest;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Text.rich(
-      TextSpan(
-        children: [
-          const TextSpan(text: 'On '),
-          TextSpan(
-            text: '“$element”',
-            style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink2),
-          ),
-          TextSpan(text: ' · $rest'),
-        ],
-      ),
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: FontSizes.xs,
-        height: 1.35,
-        color: palette.ink3,
-      ),
-    );
-  }
-}
-
 /// A note's card in the margin (design page 9's `.card`): folded, the first
 /// line of your note and its replies, a dot before them while one is a
 /// reply you haven't read; whole, its thread: what it's on at which state,
@@ -3093,7 +3062,7 @@ class _CardThread extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        _CardOn(
+        CardOn(
           element: elementTitleOf(note.text, note.path),
           rest: [
             if (reading.gone(note.id)) 'Gone' else reading.nameOf(note.address),
@@ -3330,7 +3299,7 @@ class _NewNoteCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 8,
               children: [
-                _CardOn(
+                CardOn(
                   element: elementTitleOf(click.text, click.path),
                   rest: name,
                 ),

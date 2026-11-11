@@ -570,7 +570,22 @@ final class ServerBackend implements Backend {
     required int version,
     required String pin,
     required String text,
-  }) => _taken(() => _api.note(id.value, version, pin, text));
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
+  }) => _taken(
+    () => _api.note(
+      id.value,
+      version,
+      pin,
+      text,
+      path: path,
+      element: element,
+      address: address,
+      pageVersion: pageVersion,
+    ),
+  );
 
   /// The server's refusal comes as [Refused], in its words.
   @override

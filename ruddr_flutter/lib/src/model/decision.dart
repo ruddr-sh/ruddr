@@ -397,6 +397,10 @@ class DecisionEntry {
     required this.kind,
     required this.at,
     this.pin,
+    this.path,
+    this.element,
+    this.address,
+    this.pageVersion,
     this.version,
     this.text,
     this.options = const [],
@@ -414,6 +418,20 @@ class DecisionEntry {
 
   /// A note's pin: `q`, an option's id, or a capture's name.
   final String? pin;
+
+  /// A note on a page's question from its page (S64): the element you
+  /// clicked in the question's, by its path as the app's script writes it;
+  /// null for a note with none, as one from the Decisions view.
+  final String? path;
+
+  /// That element's text as the page showed it.
+  final String? element;
+
+  /// The page's address as you clicked it, with its state, as `#d-card`.
+  final String? address;
+
+  /// The version of the page you clicked it on.
+  final int? pageVersion;
 
   /// The version a note or an answer saw, or the one a patch made.
   final int? version;
@@ -448,6 +466,10 @@ class DecisionEntry {
       other.kind == kind &&
       other.at == at &&
       other.pin == pin &&
+      other.path == path &&
+      other.element == element &&
+      other.address == address &&
+      other.pageVersion == pageVersion &&
       other.version == version &&
       other.text == text &&
       listEquals(other.options, options) &&
@@ -460,6 +482,10 @@ class DecisionEntry {
     kind,
     at,
     pin,
+    path,
+    element,
+    address,
+    pageVersion,
     version,
     text,
     Object.hashAll(options),

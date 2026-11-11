@@ -6,6 +6,8 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
+import '../shell/page_pane_test.dart' show pageWords;
+import '../shell/question_note_test.dart' show decisionsViewRowClicked;
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/motion.dart';
@@ -141,6 +143,36 @@ FakeBackend waitingBackend() => PagesPage.backend(
   view: PagesPage.v2,
   questions: [PagesPage.p10, PagesPage.p9],
 );
+
+/// A note on a page's question from the page (A53): v2 given the window as
+/// its questions wait, the Decisions view row of P10's built list clicked
+/// to note at its Try it state, and your words sent, P10 open in the
+/// margin, its thread holding your note on the row.
+Future<void> drawQuestionNote(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  final web = await drawPage(
+    tester,
+    brightness,
+    backend: PagesPage.backend(
+      row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+      view: PagesPage.v2,
+      questions: [PagesPage.p10, PagesPage.p9],
+      // It takes your note at the drawing's time.
+      clock: drawingClock(PagesPage.v2Entry.at.add(const Duration(minutes: 4))),
+    ),
+    still: 2,
+  );
+  web.shown
+    ..tell(const PageAt(address: '#d-tryit', name: 'Try it'))
+    ..tell(decisionsViewRowClicked);
+  await letPageSettle(tester);
+  await tester.enterText(pageWords, 'What opens when clicking here?');
+  await tester.pump();
+  await tester.tap(inPage(find.bySemanticsLabel('Send')));
+  await letPageSettle(tester);
+}
 
 /// The page's list drawing: v2 given the window, its margin holding P9's
 /// card at the rule it's on; your note, answered, has no card, and P10's
@@ -419,6 +451,32 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    "Given your note from the page in P10's thread drawing in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawQuestionNote(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'pquestion-note.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given your note from the page in P10's thread drawing in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawQuestionNote(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'pquestion-note.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets("Given the page's list drawing in the light theme, "
       'when the window is captured, '

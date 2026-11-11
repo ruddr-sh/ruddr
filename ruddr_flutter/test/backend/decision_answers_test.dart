@@ -63,6 +63,59 @@ void main() {
       },
     );
 
+    test(
+      'when your note on its question is sent with the Flags 2 card you clicked on v2 of its page, '
+      "then the server is asked to note it with the card: its path, its text, the page's address and v2.",
+      () async {
+        await backend.noteDecision(
+          const DecisionId(8),
+          version: 1,
+          pin: 'q',
+          text: 'What opens when clicking here?',
+          path: '#flags > div:nth-child(2)',
+          element: 'Flags 2',
+          address: '#d-anew',
+          pageVersion: 2,
+        );
+
+        expect(api.calls, [
+          [
+            'note',
+            8,
+            1,
+            'q',
+            'What opens when clicking here?',
+            '#flags > div:nth-child(2)',
+            'Flags 2',
+            '#d-anew',
+            2,
+          ],
+        ]);
+      },
+    );
+
+    test(
+      'when your note on its question is sent with the Flags 2 card you clicked on v2 of its page, '
+      'then it comes back as the server keeps it, on the card.',
+      () async {
+        final entry = await backend.noteDecision(
+          const DecisionId(8),
+          version: 1,
+          pin: 'q',
+          text: 'What opens when clicking here?',
+          path: '#flags > div:nth-child(2)',
+          element: 'Flags 2',
+          address: '#d-anew',
+          pageVersion: 2,
+        );
+
+        expect(
+          (entry.path, entry.element, entry.address, entry.pageVersion),
+          ('#flags > div:nth-child(2)', 'Flags 2', '#d-anew', 2),
+        );
+      },
+    );
+
     test('when your answer of A is sent on v2 with words, '
         'then the server is asked to take it with them as its note.', () async {
       await backend.answerDecision(

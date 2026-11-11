@@ -89,13 +89,18 @@ abstract interface class ServerApi {
   /// `decisions.capture(decisionId, name)`.
   Future<ByteData> capture(int decisionId, String name);
 
-  /// `decisions.note(decisionId, version, pin, text)`: its entry.
+  /// `decisions.note(decisionId, version, pin, text, path:, element:,
+  /// address:, pageVersion:)`: its entry.
   Future<wire.DecisionEntry> note(
     int decisionId,
     int version,
     String pin,
-    String text,
-  );
+    String text, {
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
+  });
 
   /// `decisions.answer(decisionId, version, options, note)`: its entry.
   Future<wire.DecisionEntry> answerDecision(
@@ -280,8 +285,21 @@ class ClientApi implements ServerApi {
     int decisionId,
     int version,
     String pin,
-    String text,
-  ) => client.decisions.note(decisionId, version, pin, text);
+    String text, {
+    String? path,
+    String? element,
+    String? address,
+    int? pageVersion,
+  }) => client.decisions.note(
+    decisionId,
+    version,
+    pin,
+    text,
+    path: path,
+    element: element,
+    address: address,
+    pageVersion: pageVersion,
+  );
 
   @override
   Future<wire.DecisionEntry> answerDecision(
