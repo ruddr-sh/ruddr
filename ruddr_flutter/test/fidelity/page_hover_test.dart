@@ -3,13 +3,15 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell.dart';
+import 'package:ruddr_flutter/src/shell/page_script.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/chromium.dart';
 
 // Captures of the outline the app's script draws on an agent's page around
-// what's under the pointer, with Note on (A49): at the app's zoom, in
-// headless Chromium, which runs the script as WebView2 does.
+// what's under the pointer, with Note on (A49), once the pointer rests there
+// (A51): at the app's zoom, in headless Chromium, which runs the script as
+// WebView2 does.
 
 /// A design page's rules, on its ground in the system's theme, light or
 /// dark, as design pages follow it.
@@ -39,7 +41,7 @@ const rulesClip = Rect.fromLTWH(0, 0, 600, 200);
 
 /// Shows [rulesPage] on [chromium] in [brightness], the outline in the
 /// app's colour for it as the app gives the page's layer its theme, with
-/// Note on and the pointer over the second rule.
+/// Note on and the pointer resting on the second rule.
 Future<ChromiumPage> showHovered(
   Chromium chromium,
   Brightness brightness,
@@ -47,6 +49,7 @@ Future<ChromiumPage> showHovered(
   final page = await chromium.show(
     rulesPage,
     dark: brightness == Brightness.dark,
+    holdTimers: true,
   );
   final ink2 = switch (brightness) {
     Brightness.light => Palette.light.ink2,
@@ -59,6 +62,7 @@ Future<ChromiumPage> showHovered(
     (await page.rectOf('#rules > li:nth-child(2)')).center,
   );
   await page.nextFrame();
+  await page.elapse(hoverRest);
   return page;
 }
 

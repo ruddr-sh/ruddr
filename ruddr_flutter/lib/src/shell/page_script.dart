@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import '../theme/motion.dart';
+
 /// The app's script on an agent's page (decisions.md, *A page in the app*;
 /// pages.md, *K4's results*): a user script in the page's own world, added
 /// at the document's start, since an isolated world has no bridge on
@@ -8,8 +12,9 @@
 ///   page never sees it, and the app hears `ruddrNote` with the element's
 ///   id-anchored path, its tag, its text, its rect, the page's address
 ///   with its state's name, and the question whose element holds it, if
-///   one does. With either, what's under the pointer takes an outline,
-///   which glides from one element to the next (A49).
+///   one does. With either, what's under the pointer takes an outline once
+///   the pointer rests on it, which glides from one element to the next
+///   (A49, A51).
 /// - **The layer:** the app's own, in a shadow root outside the page's
 ///   body, which the page's styles never reach: each note's dot, each
 ///   question's marker, which the app hears as `ruddrPick`, the ring on what
@@ -28,8 +33,23 @@
 ///
 /// The page's own script sees all of it, and can call the handlers itself:
 /// what a note says comes from the page, not from a proven click.
-const pageScript = r'''
-(() => {
+final pageScript = '$_script(${jsonEncode(_times)});';
+
+/// How long the pointer rests on an element before the outline goes there
+/// (decisions.md, *Hovering to note*), so that what it only crosses on its
+/// way moves nothing.
+const hoverRest = Duration(milliseconds: 80);
+
+/// The script's times, the app's own: the outline's rest, and its glide over
+/// motion.md's medium time.
+final _times = {
+  'rest': hoverRest.inMilliseconds,
+  'glide': Motion.full.medium.inMilliseconds,
+};
+
+/// [pageScript] as a function of [_times].
+const _script = r'''
+((times) => {
   if (window.__ruddr) return;
   const send = (name, data) => {
     try { window.flutter_inappwebview.callHandler(name, data); } catch (_) {}
@@ -129,9 +149,9 @@ const pageScript = r'''
     style.textContent = `
       .box { position: fixed; box-sizing: border-box; pointer-events: none; border-radius: 5px; }
       .hover { left: 0; top: 0; border: 1.5px solid var(--ink2); border-radius: 7px; }
-      /* motion.md's short time on the app's one curve, as app.css writes them */
-      .hover.glide { transition: transform 160ms cubic-bezier(.2, 0, 0, 1),
-        width 160ms cubic-bezier(.2, 0, 0, 1), height 160ms cubic-bezier(.2, 0, 0, 1); }
+      /* motion.md's medium time on the app's one curve, as app.css writes it */
+      .hover.glide { transition: transform ${times.glide}ms cubic-bezier(.2, 0, 0, 1),
+        width ${times.glide}ms cubic-bezier(.2, 0, 0, 1), height ${times.glide}ms cubic-bezier(.2, 0, 0, 1); }
       @media (prefers-reduced-motion: reduce) { .hover.glide { transition: none; } }
       .ring { border: 2px solid var(--ink2); }
       .chg { border: 2px solid var(--accent); }
@@ -281,17 +301,26 @@ const pageScript = r'''
   function clear(list) { for (const item of list) if (item.box) item.box.remove(); list.length = 0; }
 
   // The outline on what's under the pointer, with note mode on or Alt
-  // held: one box for the page's life, taken to the pointer's element once
-  // a frame. It comes and goes at once, and follows its element at once
-  // through scrolls and the page's changes, but glides from one element to
-  // the next. Its edges stand on whole device pixels: a line between two
-  // smears.
-  const outline = { box: null, el: null, next: null, at: '' };
+  // held: one box for the page's life. It goes to an element only once the
+  // pointer has rested there, so what the pointer crosses on its way moves
+  // nothing (A51), and is taken there at the next frame: it shows at once
+  // around the first, glides from one element to the next, and follows its
+  // element at once through scrolls and the page's changes. It goes at once.
+  // Its edges stand on whole device pixels: a line between two smears.
+  const outline = { box: null, el: null, next: null, under: null, rest: 0, at: '' };
   function hoverOn(el) {
-    if (el === outline.next) return;
-    outline.next = el;
-    if (el) soon();
-    else unoutline();
+    if (el === outline.under) return;
+    outline.under = el;
+    clearTimeout(outline.rest);
+    if (!el) {
+      outline.next = null;
+      unoutline();
+    } else if (el !== outline.next) {
+      outline.rest = setTimeout(() => {
+        outline.next = el;
+        soon();
+      }, times.rest);
+    }
   }
   function unoutline() {
     outline.el = null;
@@ -535,8 +564,7 @@ const pageScript = r'''
       return out;
     },
   };
-})();
-''';
+})''';
 
 /// The handlers the page script calls, by name, read from the script
 /// itself: each `send('<name>', …)` in it.

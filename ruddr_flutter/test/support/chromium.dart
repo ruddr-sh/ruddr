@@ -78,12 +78,14 @@ class Chromium {
   /// Shows [html] in a tab of its own as the app shows an agent's page: the
   /// app's script added before the page's own. The tab is [size] big in CSS
   /// pixels, under the system's reduced motion when [reducedMotion] and its
-  /// dark theme when [dark].
+  /// dark theme when [dark]. With [holdTimers], the page's timers run only
+  /// as [ChromiumPage.elapse] passes their time, as a test's clock does.
   Future<ChromiumPage> show(
     String html, {
     bool reducedMotion = false,
     bool dark = false,
     Size size = const Size(800, 600),
+    bool holdTimers = false,
   }) async {
     final created = await _devTools.send(
       'Target.createTarget',
@@ -124,7 +126,8 @@ class Chromium {
     );
     await page._send(
       'Page.addScriptToEvaluateOnNewDocument',
-      params: {'source': pageScript},
+      // One script, so that the held timers come first.
+      params: {'source': holdTimers ? '$_heldTimers\n$pageScript' : pageScript},
     );
     final loaded = _devTools.events.firstWhere(
       (event) =>
@@ -163,6 +166,40 @@ class Chromium {
     _profile.deleteSync(recursive: true);
   }
 }
+
+/// The page's timers, held for [ChromiumPage.elapse]: its `setTimeout` and
+/// `clearTimeout` in place of the browser's, before any of the page's
+/// scripts, so that a timer runs only once a test has passed its time, and
+/// at that time on the page's held clock.
+const _heldTimers = r'''
+(() => {
+  const held = new Map();
+  let now = 0;
+  let last = 0;
+  window.setTimeout = (run, delay, ...args) => {
+    last += 1;
+    held.set(last, { at: now + Math.max(0, Number(delay) || 0), run: () => run(...args) });
+    return last;
+  };
+  window.clearTimeout = (id) => { held.delete(id); };
+  window.__elapseHeldTimers = (time) => {
+    const until = now + time;
+    for (;;) {
+      let due = null;
+      for (const [id, timer] of held) {
+        if (timer.at <= until && (due === null || timer.at < held.get(due).at)) due = id;
+      }
+      if (due === null) break;
+      const timer = held.get(due);
+      held.delete(due);
+      now = timer.at;
+      timer.run();
+    }
+    now = until;
+    return true;
+  };
+})();
+''';
 
 /// A tab of [Chromium.show], with its page.
 class ChromiumPage {
@@ -222,6 +259,14 @@ class ChromiumPage {
   Future<void> nextFrame() => evaluate(
     'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))',
   );
+
+  /// Passes [time] on the page's held timers ([Chromium.show]'s
+  /// `holdTimers`), running each that falls due by then, in their order,
+  /// then waits for the frames that draw what they did.
+  Future<void> elapse(Duration time) async {
+    await evaluate('__elapseHeldTimers(${time.inMicroseconds / 1000})');
+    await nextFrame();
+  }
 
   /// The page's pixels in [clip], in CSS pixels, as a PNG of its device
   /// pixels.

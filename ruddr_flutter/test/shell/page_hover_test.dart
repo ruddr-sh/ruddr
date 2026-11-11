@@ -3,31 +3,39 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell.dart';
+import 'package:ruddr_flutter/src/shell/page_script.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/chromium.dart';
 import '../support/motion.dart';
 
 // The outline the app's script draws on an agent's page around what's
-// under the pointer, with Note on (A49), in headless Chromium, which runs
-// the script as WebView2 does.
+// under the pointer, with Note on (A49), once the pointer rests there
+// (A51), in headless Chromium, which runs the script as WebView2 does. The
+// page's timers are held: time passes on them only as a test passes it.
 
-/// A page with two of a design page's rules, apart and of different sizes,
-/// each standing between device pixels at the app's zoom.
-const twoRules = '''
+/// A page with three of a design page's rules, apart and of different
+/// sizes, each standing between device pixels at the app's zoom.
+const threeRules = '''
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Two rules</title>
+<html><head><meta charset="utf-8"><title>Three rules</title>
 <style>
 body { margin: 0; font: 13px/1.45 sans-serif; }
 ol { margin: 0; padding: 0; list-style: none; }
 li { position: absolute; overflow: hidden; }
 #first { left: 24.3px; top: 40.45px; width: 300.2px; height: 18.85px; }
 #next { left: 60.6px; top: 90.7px; width: 420.4px; height: 37.7px; }
+#last { left: 36.15px; top: 160.35px; width: 360.3px; height: 18.85px; }
 </style></head>
 <body><ol>
 <li id="first">A decision opens from its chat's card.</li>
 <li id="next">Try it opens that option in the App tab, at the bar's state, screen and theme.</li>
+<li id="last">A settled decision shrinks to its question and Settled, staying a card.</li>
 </ol></body></html>
 ''';
+
+/// The least time the page's timers tell apart.
+const moment = Duration(milliseconds: 1);
 
 /// The outline around what's under the pointer, as the page has it now:
 /// how many the layer holds, whether it is the one [markOutline] marked,
@@ -80,10 +88,27 @@ Future<Outline> outlineOf(ChromiumPage page) async {
   );
 }
 
+/// Whether the page shows an outline around what's under the pointer.
+Future<bool> outlineShows(ChromiumPage page) async =>
+    await page.evaluate('''(() => {
+      const layer = document.querySelector('ruddr-layer');
+      const box = layer && layer.shadowRoot.querySelector('.hover');
+      return !!box && getComputedStyle(box).display !== 'none';
+    })()''')
+        as bool;
+
 /// Marks the outline the page has now, for [Outline.marked].
 Future<void> markOutline(ChromiumPage page) => page.evaluate(
   "window.markedOutline = document.querySelector('ruddr-layer').shadowRoot.querySelector('.hover'); true",
 );
+
+/// Moves the pointer to [at], and keeps it there for [time] of the page's
+/// held timers.
+Future<void> restPointer(ChromiumPage page, Offset at, Duration time) async {
+  await page.movePointer(at);
+  await page.nextFrame();
+  await page.elapse(time);
+}
 
 /// Holds each of the outline's moves at [fraction] of its time.
 Future<void> holdOutlineAt(ChromiumPage page, double fraction) =>
@@ -141,6 +166,7 @@ void main() {
       late ChromiumPage page;
       late Rect first;
       late Rect next;
+      late Rect last;
       late Outline before;
 
       setUpAll(
@@ -150,26 +176,54 @@ void main() {
       tearDownAll(() => chromium.close());
 
       setUp(() async {
-        page = await chromium.show(twoRules);
+        page = await chromium.show(threeRules, holdTimers: true);
         await page.evaluate('__ruddr.noting(true)');
         first = await page.rectOf('#first');
         next = await page.rectOf('#next');
-        await page.movePointer(first.center);
-        await page.nextFrame();
+        last = await page.rectOf('#last');
+        await restPointer(page, first.center, hoverRest);
         await markOutline(page);
         before = await outlineOf(page);
       });
 
       tearDown(() => page.close());
 
-      group('when the pointer moves over the next rule,', () {
+      group(
+        'when the pointer crosses the next rule onto the last, a moment short of the rest on each,',
+        () {
+          late Outline after;
+
+          setUp(() async {
+            await restPointer(page, next.center, hoverRest - moment);
+            await restPointer(page, last.center, hoverRest - moment);
+            after = await outlineOf(page);
+          });
+
+          test('then the outline stands where it stood.', () {
+            expect(after.rect, before.rect);
+            expect(after.ends, isEmpty);
+          });
+        },
+      );
+
+      group('when the pointer moves over the next rule and rests there,', () {
+        late Outline resting;
         late Outline after;
 
         setUp(() async {
-          await page.movePointer(next.center);
-          await page.nextFrame();
+          await restPointer(page, next.center, hoverRest - moment);
+          resting = await outlineOf(page);
+          await page.elapse(moment);
           after = await outlineOf(page);
         });
+
+        test(
+          'then the outline stands where it stood until the rest is over.',
+          () {
+            expect(resting.rect, before.rect);
+            expect(resting.ends, isEmpty);
+          },
+        );
 
         test('then the page has one outline, the one its first rule had.', () {
           expect((after.count, after.marked), (1, true));
@@ -178,17 +232,24 @@ void main() {
         test('then the outline is moving.', () {
           expect(after.ends, isNotEmpty);
         });
+
+        test("then the outline's move takes motion's medium time.", () {
+          expect(after.ends, isNotEmpty);
+          expect(
+            after.ends,
+            everyElement(Motion.full.medium.inMilliseconds.toDouble()),
+          );
+        });
       });
 
       group(
-        "when the pointer moves over the next rule, halfway through the outline's move,",
+        "when the pointer moves over the next rule and rests there, halfway through the outline's move,",
         () {
           late Outline halfway;
           late Outline end;
 
           setUp(() async {
-            await page.movePointer(next.center);
-            await page.nextFrame();
+            await restPointer(page, next.center, hoverRest);
             await holdOutlineAt(page, 0.5);
             halfway = await outlineOf(page);
             await holdOutlineAt(page, 1);
@@ -205,14 +266,13 @@ void main() {
       );
 
       group(
-        "when the pointer moves over the next rule and the outline's move ends,",
+        "when the pointer moves over the next rule and rests there, and the outline's move ends,",
         () {
           late Outline moving;
           late Outline settled;
 
           setUp(() async {
-            await page.movePointer(next.center);
-            await page.nextFrame();
+            await restPointer(page, next.center, hoverRest);
             moving = await outlineOf(page);
             await outlineSettles(page);
             settled = await outlineOf(page);
@@ -235,6 +295,24 @@ void main() {
           });
         },
       );
+
+      group(
+        'when the pointer moves over the next rule and Note turns off before the rest is over,',
+        () {
+          late bool shows;
+
+          setUp(() async {
+            await restPointer(page, next.center, hoverRest - moment);
+            await page.evaluate('__ruddr.noting(false)');
+            await page.elapse(hoverRest);
+            shows = await outlineShows(page);
+          });
+
+          test('then no outline shows once the rest has passed.', () {
+            expect(shows, isFalse);
+          });
+        },
+      );
     },
   );
 
@@ -245,6 +323,7 @@ void main() {
       late ChromiumPage page;
       late Rect first;
       late Rect next;
+      late Outline before;
 
       setUpAll(
         () async => chromium = await Chromium.start(pixelRatio: Shell.zoom),
@@ -253,24 +332,38 @@ void main() {
       tearDownAll(() => chromium.close());
 
       setUp(() async {
-        page = await chromium.show(twoRules, reducedMotion: true);
+        page = await chromium.show(
+          threeRules,
+          reducedMotion: true,
+          holdTimers: true,
+        );
         await page.evaluate('__ruddr.noting(true)');
         first = await page.rectOf('#first');
         next = await page.rectOf('#next');
-        await page.movePointer(first.center);
-        await page.nextFrame();
+        await restPointer(page, first.center, hoverRest);
+        before = await outlineOf(page);
       });
 
       tearDown(() => page.close());
 
-      group('when the pointer moves over the next rule,', () {
+      group('when the pointer moves over the next rule and rests there,', () {
+        late Outline resting;
         late Outline after;
 
         setUp(() async {
-          await page.movePointer(next.center);
-          await page.nextFrame();
+          await restPointer(page, next.center, hoverRest - moment);
+          resting = await outlineOf(page);
+          await page.elapse(moment);
           after = await outlineOf(page);
         });
+
+        test(
+          'then the outline stands where it stood until the rest is over.',
+          () {
+            expect(resting.rect, before.rect);
+            expect(resting.ends, isEmpty);
+          },
+        );
 
         test(
           'then the outline already stands around the next rule, each edge on a whole device pixel.',
@@ -298,19 +391,29 @@ void main() {
     tearDownAll(() => chromium.close());
 
     setUp(() async {
-      page = await chromium.show(twoRules);
+      page = await chromium.show(threeRules, holdTimers: true);
       await page.evaluate('__ruddr.noting(true)');
     });
 
     tearDown(() => page.close());
 
-    test('when the pointer moves over a rule, '
+    test('when the pointer comes over a rule and rests there, '
         'then its outline is a solid line on every side.', () async {
-      await page.movePointer((await page.rectOf('#first')).center);
-      await page.nextFrame();
+      await restPointer(page, (await page.rectOf('#first')).center, hoverRest);
       final outline = await outlineOf(page);
 
       expect(outline.sides, everyElement('solid'));
+    });
+
+    test('when the pointer comes over its first rule and rests there, '
+        'then an outline shows only once the rest is over.', () async {
+      final first = await page.rectOf('#first');
+      await restPointer(page, first.center, hoverRest - moment);
+      final resting = await outlineShows(page);
+      await page.elapse(moment);
+      final rested = await outlineShows(page);
+
+      expect((resting, rested), (false, true));
     });
   });
 }
