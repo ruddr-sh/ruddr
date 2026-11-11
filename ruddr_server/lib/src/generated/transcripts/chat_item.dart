@@ -36,6 +36,7 @@ abstract class ChatItem
     required this.running,
     required this.queued,
     bool? held,
+    this.images,
     this.fromTerminal,
     this.fromName,
     this.fromChatId,
@@ -70,6 +71,7 @@ abstract class ChatItem
     required bool running,
     required bool queued,
     bool? held,
+    List<String>? images,
     String? fromTerminal,
     String? fromName,
     int? fromChatId,
@@ -109,6 +111,11 @@ abstract class ChatItem
       held: jsonSerialization['held'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['held']),
+      images: jsonSerialization['images'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['images'],
+            ),
       fromTerminal: jsonSerialization['fromTerminal'] as String?,
       fromName: jsonSerialization['fromName'] as String?,
       fromChatId: jsonSerialization['fromChatId'] as int?,
@@ -191,6 +198,12 @@ abstract class ChatItem
   /// ready (SPEC §21), which Cancel deletes while it waits: queued, not
   /// yet Claude's own.
   bool held;
+
+  /// The chat's own images your message carried (S72), in order: their
+  /// ids, the names `chat.image` serves them by. The agent got each one's
+  /// path; the text keeps the words alone, and an image the transcript
+  /// holds that isn't the chat's own stays `[image]` in it.
+  List<String>? images;
 
   /// A message from another agent ([ChatItemKind.fromAgent]): the hc
   /// terminal that sent it, as hc wraps it (`t7`).
@@ -275,6 +288,7 @@ abstract class ChatItem
     bool? running,
     bool? queued,
     bool? held,
+    List<String>? images = const _is.$UndefinedList<String>(),
     String? fromTerminal,
     String? fromName,
     int? fromChatId,
@@ -311,6 +325,7 @@ abstract class ChatItem
       'running': running,
       'queued': queued,
       'held': held,
+      if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
       if (fromName != null) 'fromName': fromName,
       if (fromChatId != null) 'fromChatId': fromChatId,
@@ -349,6 +364,7 @@ abstract class ChatItem
       'running': running,
       'queued': queued,
       'held': held,
+      if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
       if (fromName != null) 'fromName': fromName,
       if (fromChatId != null) 'fromChatId': fromChatId,
@@ -408,6 +424,7 @@ class _ChatItemImpl extends ChatItem {
     required bool running,
     required bool queued,
     bool? held,
+    List<String>? images,
     String? fromTerminal,
     String? fromName,
     int? fromChatId,
@@ -440,6 +457,7 @@ class _ChatItemImpl extends ChatItem {
          running: running,
          queued: queued,
          held: held,
+         images: images,
          fromTerminal: fromTerminal,
          fromName: fromName,
          fromChatId: fromChatId,
@@ -478,6 +496,7 @@ class _ChatItemImpl extends ChatItem {
     bool? running,
     bool? queued,
     bool? held,
+    List<String>? images = const _is.$UndefinedList<String>(),
     Object? fromTerminal = _Undefined,
     Object? fromName = _Undefined,
     Object? fromChatId = _Undefined,
@@ -513,6 +532,9 @@ class _ChatItemImpl extends ChatItem {
       running: running ?? this.running,
       queued: queued ?? this.queued,
       held: held ?? this.held,
+      images: images is _is.UndefinedSentinel
+          ? this.images?.map((e0) => e0).toList()
+          : images,
       fromTerminal: fromTerminal is String? ? fromTerminal : this.fromTerminal,
       fromName: fromName is String? ? fromName : this.fromName,
       fromChatId: fromChatId is int? ? fromChatId : this.fromChatId,

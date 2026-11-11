@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart';
 
 import '../approvals/pending_approvals.dart';
+import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../hc/errors.dart';
 import '../hc/gateway.dart';
@@ -13,7 +15,7 @@ import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';
-import '../transcripts/adapter.dart' show skillsNote;
+import '../transcripts/adapter.dart' show skillsNote, withImageMarks;
 import '../transcripts/launch_reads.dart';
 import 'agent_views.dart';
 import 'codex_skills.dart';
@@ -56,6 +58,7 @@ final class AgentService {
     this.roles,
     this.projectOf,
     this.projectHeld,
+    this.images,
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -114,6 +117,10 @@ final class AgentService {
   /// The project that holds a folder, as [projectOf] finds it but never
   /// made: null when none does yet (ProjectService.projectHolding).
   final Future<int?> Function(String cwd)? projectHeld;
+
+  /// Your messages' images, each chat's in its folder (S72); a message
+  /// with images is refused without them.
+  final ChatImages? images;
 
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
@@ -1189,6 +1196,17 @@ final class AgentService {
         message: 'stop is for a session coming in: name the session',
       );
     }
+    // The first message's images, refused before any chat is made (S72).
+    final firstImages = request.images ?? const <ChatImage>[];
+    if (firstImages.isNotEmpty && session == null) {
+      if (images == null) {
+        throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message: 'this server keeps no images',
+        );
+      }
+      ChatImages.check(firstImages);
+    }
     final roleName = _given(request.role);
     final role = roleName == null ? null : await _roleOf(roleName, request);
     final roleBody = switch (role?.body) {
@@ -1320,14 +1338,21 @@ final class AgentService {
       codexSkills: skills,
     );
     // The first task goes in once the agent is ready, not in argv (§8.3),
-    // kept on disk until then (§6).
-    if (request.task case final task? when task.isNotEmpty) {
+    // kept on disk until then (§6), its images saved in the chat's folder,
+    // each path on a line of its own after its words (S72).
+    if ((request.task?.isNotEmpty ?? false) || firstImages.isNotEmpty) {
       try {
-        await _hold(chat.id!, task);
+        await _hold(
+          chat.id!,
+          ChatImages.messageWith(
+            request.task ?? '',
+            firstImages.isEmpty ? const [] : _saveImages(chat.id!, firstImages),
+          ),
+        );
       } on Object {
         _launching.remove(chat.id);
         _chats.remove(chat.id);
-        await withSession((db) => Chat.db.deleteRow(db, chat));
+        await _deleteChat(chat);
         rethrow;
       }
     }
@@ -1344,7 +1369,7 @@ final class AgentService {
           await _didNotComeIn(chat.id!, error);
         } else {
           _chats.remove(chat.id);
-          await withSession((db) => Chat.db.deleteRow(db, chat));
+          await _deleteChat(chat);
         }
         rethrow;
       }
@@ -1364,7 +1389,7 @@ final class AgentService {
         await _didNotComeIn(chat.id!, error);
       } else {
         _chats.remove(chat.id);
-        await withSession((db) => Chat.db.deleteRow(db, chat));
+        await _deleteChat(chat);
       }
       throw error;
     }
@@ -1391,7 +1416,7 @@ final class AgentService {
           await _didNotComeIn(chat.id!, error);
         } else {
           _chats.remove(chat.id);
-          await withSession((db) => Chat.db.deleteRow(db, chat));
+          await _deleteChat(chat);
         }
         throw _agentError(error) ?? error;
       }
@@ -1517,7 +1542,8 @@ final class AgentService {
         'this server reads no agent\'s sessions',
       );
     }
-    if (request.task case final task? when task.isNotEmpty) {
+    if ((request.task?.isNotEmpty ?? false) ||
+        (request.images?.isNotEmpty ?? false)) {
       throw refused(
         AgentErrorKind.invalid,
         'a session comes in without a first message',
@@ -3042,10 +3068,20 @@ final class AgentService {
   /// it is ready (§21). Returns whether it waits. Yours, once taken, typed
   /// or kept, clears the chat's draft (§6); another agent's leaves it.
   ///
+  /// Your [images] are saved first, in the chat's folder ([ChatImages]),
+  /// and the message names each one's path on a line of its own after its
+  /// words, typed or kept (S72): one refused refuses the message, and
+  /// nothing is saved or sent.
+  ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `stopped` for one that ended, or has no agent to take it;
-  /// and what [send] throws.
-  Future<bool> sendToChat(int chatId, String text, {String? caller}) async {
+  /// `invalid` for an image refused; and what [send] throws.
+  Future<bool> sendToChat(
+    int chatId,
+    String text, {
+    String? caller,
+    List<ChatImage> images = const [],
+  }) async {
     await _readBoth();
     final chat = _chats[chatId];
     if (chat == null) {
@@ -3054,26 +3090,94 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
-    if (!_waitsFor(chatId) &&
-        (caller != null || _namedAsleep(chatId, text).isEmpty)) {
-      final agent = agentOf(chatId);
-      if (chat.endedAt != null || agent == null || !agent.live) {
-        throw AgentException(
-          kind: AgentErrorKind.stopped,
-          message: 'chat $chatId has no agent running',
-        );
-      }
-      return send(agent.id, text, caller: caller);
+    final now =
+        !_waitsFor(chatId) &&
+        (caller != null || _namedAsleep(chatId, text).isEmpty);
+    final agent = agentOf(chatId);
+    if (now && (chat.endedAt != null || agent == null || !agent.live)) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'chat $chatId has no agent running',
+      );
     }
-    final team = chat.coordinatorChatId ?? chatId;
-    await _holdFor(
-      chatId,
-      text,
-      caller: caller,
-      wakes: caller == null || !_teamsPausing.contains(team),
-    );
+    // Saved with nothing awaited: it keeps its place in the lane (§22).
+    // Going in now, it is noted as it is saved.
+    final paths = images.isEmpty
+        ? const <String>[]
+        : _saveImages(chatId, images, typed: now);
+    final message = ChatImages.messageWith(text, paths);
+    try {
+      if (now) return await send(agent!.id, message, caller: caller);
+      final team = chat.coordinatorChatId ?? chatId;
+      await _holdFor(
+        chatId,
+        message,
+        caller: caller,
+        wakes: caller == null || !_teamsPausing.contains(team),
+      );
+    } on Object catch (error) {
+      // Refused, it never went in: nothing it saved stays. A lost answer
+      // may have typed it, and keeps them.
+      if (paths.isNotEmpty &&
+          !(error is AgentException &&
+              error.kind == AgentErrorKind.unavailable)) {
+        this.images?.drop(chatId, paths);
+      }
+      rethrow;
+    }
     if (caller == null) _tookYours(chatId);
     return true;
+  }
+
+  /// Saves [images] in chat [chatId]'s folder, at once, and returns their
+  /// paths; with [typed], for a message going in now, noted as it
+  /// ([ChatImages.save]).
+  ///
+  /// Throws [AgentException] `invalid` for one refused, or with no
+  /// [images] store.
+  List<String> _saveImages(
+    int chatId,
+    List<ChatImage> images, {
+    bool typed = false,
+  }) => switch (this.images) {
+    final store? => store.save(chatId, images, typed: typed),
+    null => throw AgentException(
+      kind: AgentErrorKind.invalid,
+      message: 'this server keeps no images',
+    ),
+  };
+
+  /// Notes the chat's images [text], a message of yours going into
+  /// [chatId]'s agent now, names ([ChatImages.typed]), for Claude's lines
+  /// of it queued, which name none.
+  void _noteImages(int chatId, String text) {
+    final store = images;
+    if (store == null) return;
+    final back = store.readBack(chatId, text);
+    store.typed(chatId, back.ids);
+  }
+
+  /// The bytes of chat [chatId]'s image [imageId] (S72), as a message of
+  /// yours named it ([ChatItem.images]): from its folder only.
+  ///
+  /// Throws [AgentException] `notFound` for one that isn't there.
+  Future<ByteData> image(int chatId, String imageId) => switch (images) {
+    final store? => store.read(chatId, imageId),
+    null => throw AgentException(
+      kind: AgentErrorKind.notFound,
+      message: 'no image $imageId in chat $chatId',
+    ),
+  };
+
+  /// Deletes [chat]'s row, a chat that never came in, and its images with
+  /// it: a chat's images stay while it does (S72).
+  Future<void> _deleteChat(Chat chat) async {
+    await withSession((db) => Chat.db.deleteRow(db, chat));
+    try {
+      await images?.forget(chat.id!);
+    } on FileSystemException catch (error) {
+      _log("could not remove chat ${chat.id}'s images: $error");
+    }
   }
 
   /// Whether what comes for [chatId]'s agent waits in the database (§21):
@@ -3594,6 +3698,7 @@ final class AgentService {
             sentAt: _now().toUtc(),
           );
           if (message == null) return;
+          _noteImages(chatId, message.text);
           try {
             await _inLane(
               address,
@@ -3708,7 +3813,8 @@ final class AgentService {
   /// Lets go what [chatId] held for its agent once its transcript holds
   /// it (§21, §9.4): each message of yours or from another agent among
   /// [items], its line or its enqueue, takes the oldest typed or going one
-  /// with its words, sent no later than it, so two with one text stay two.
+  /// with its words and as many images (S72), sent no later than it, so
+  /// two with one text stay two.
   /// A message taken by its enqueue is read again when it is dequeued:
   /// that line takes nothing. Each line takes one, in the order they were
   /// typed: a line up to the last that took one, its chat's mark, read
@@ -3724,14 +3830,14 @@ final class AgentService {
           item.kind != ChatItemKind.fromAgent) {
         continue;
       }
-      final text = item.text?.trim();
-      if (text == null) continue;
+      if (item.text == null) continue;
+      final text = withImageMarks(item.text!, item.images?.length ?? 0).trim();
       if (!item.queued && _dequeued(chatId, text, item)) continue;
       final match = _held[chatId]
           ?.where(
             (message) =>
                 message.state != HeldState.waiting &&
-                message.text.trim() == text &&
+                _heldForm(chatId, message) == text &&
                 message.sentAt != null &&
                 item.at.millisecondsSinceEpoch >=
                     message.sentAt!.millisecondsSinceEpoch,
@@ -3742,6 +3848,15 @@ final class AgentService {
       unawaited(_takenBy(match, item));
     }
   }
+
+  /// [message] as its line reads (S72): its words, then `[image]` for each
+  /// of the chat's images it names, as its line's are, whether the server
+  /// shows them or not.
+  String _heldForm(int chatId, HeldMessage message) =>
+      switch (images?.readBack(chatId, message.text)) {
+        (:final text, :final ids) => withImageMarks(text, ids.length).trim(),
+        null => message.text.trim(),
+      };
 
   /// Whether [line], of [text], is what Claude's queue gives back of a
   /// message its enqueue let go (HeldDequeue): it lets none go, and the
@@ -3800,7 +3915,10 @@ final class AgentService {
         heldDequeues: line.queued
             ? [
                 ...?chat.heldDequeues,
-                HeldDequeue(text: message.text.trim(), at: line.at.toUtc()),
+                HeldDequeue(
+                  text: _heldForm(chatId, message),
+                  at: line.at.toUtc(),
+                ),
               ]
             : chat.heldDequeues,
       );
@@ -4114,26 +4232,38 @@ final class AgentService {
     for (final message in _held[chatId] ?? <HeldMessage>[])
       // Shown once its insert lands; one Up pulled back never shows, as in
       // Claude's queue (S57).
-      if (message.id != null && !message.pulledBack)
-        ChatItem(
-          id: heldId(message),
-          kind: message.caller == null
-              ? ChatItemKind.userText
-              : ChatItemKind.fromAgent,
-          text: message.text,
-          fromTerminal: message.caller,
-          toName: switch (message.forChatId) {
-            final named? => _teamName(named),
-            null => null,
-          },
-          toChatId: message.forChatId,
-          truncated: false,
-          running: false,
-          queued: true,
-          held: true,
-          at: message.at,
-        ),
+      if (message.id != null && !message.pulledBack) _heldItem(chatId, message),
   ];
+
+  /// [message]'s item while it waits for [chatId]'s agent. Yours shows the
+  /// chat's images it names as its images, and its words (S72).
+  ChatItem _heldItem(int chatId, HeldMessage message) {
+    final read = message.caller == null
+        ? images?.readBack(chatId, message.text)
+        : null;
+    return ChatItem(
+      id: heldId(message),
+      kind: message.caller == null
+          ? ChatItemKind.userText
+          : ChatItemKind.fromAgent,
+      text: read?.text ?? message.text,
+      images: switch (read?.ids) {
+        final ids? when ids.isNotEmpty => ids,
+        _ => null,
+      },
+      fromTerminal: message.caller,
+      toName: switch (message.forChatId) {
+        final named? => _teamName(named),
+        null => null,
+      },
+      toChatId: message.forChatId,
+      truncated: false,
+      running: false,
+      queued: true,
+      held: true,
+      at: message.at,
+    );
+  }
 
   /// Each held message that went, by chat and item id: typed in, or dropped.
   Stream<({int chatId, String id})> get heldGone => _heldGone.stream;

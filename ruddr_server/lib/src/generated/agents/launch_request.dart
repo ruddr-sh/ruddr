@@ -10,8 +10,10 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../chats/chat_image.dart' as _ipaxf5bj;
 
 /// A new chat's agent (SPEC §12.2), or a session from outside the app
 /// resumed under the app's launch (§8.5).
@@ -23,6 +25,7 @@ abstract class LaunchRequest
     this.model,
     this.effort,
     this.task,
+    this.images,
     this.session,
     this.stop,
     this.avatarSeed,
@@ -35,6 +38,7 @@ abstract class LaunchRequest
     String? model,
     String? effort,
     String? task,
+    List<_ipaxf5bj.ChatImage>? images,
     String? session,
     bool? stop,
     String? avatarSeed,
@@ -48,6 +52,11 @@ abstract class LaunchRequest
       model: jsonSerialization['model'] as String?,
       effort: jsonSerialization['effort'] as String?,
       task: jsonSerialization['task'] as String?,
+      images: jsonSerialization['images'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ipaxf5bj.ChatImage>>(
+              jsonSerialization['images'],
+            ),
       session: jsonSerialization['session'] as String?,
       stop: jsonSerialization['stop'] == null
           ? null
@@ -71,6 +80,11 @@ abstract class LaunchRequest
 
   /// The first message. A session comes in without one.
   String? task;
+
+  /// The first message's images (S72), saved in the new chat's folder as
+  /// a message's are, each path on a line of its own after [task]. A
+  /// session comes in without them.
+  List<_ipaxf5bj.ChatImage>? images;
 
   /// A session to bring in (§8.5): a Claude session id or a Codex thread
   /// id, whose transcript is in [cwd].
@@ -100,6 +114,8 @@ abstract class LaunchRequest
     String? model,
     String? effort,
     String? task,
+    List<_ipaxf5bj.ChatImage>? images =
+        const _is.$UndefinedList<_ipaxf5bj.ChatImage>(),
     String? session,
     bool? stop,
     String? avatarSeed,
@@ -114,6 +130,8 @@ abstract class LaunchRequest
       if (model != null) 'model': model,
       if (effort != null) 'effort': effort,
       if (task != null) 'task': task,
+      if (images != null)
+        'images': images?.toJson(valueToJson: (v) => v.toJson()),
       if (session != null) 'session': session,
       if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
@@ -130,6 +148,8 @@ abstract class LaunchRequest
       if (model != null) 'model': model,
       if (effort != null) 'effort': effort,
       if (task != null) 'task': task,
+      if (images != null)
+        'images': images?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (session != null) 'session': session,
       if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
@@ -152,6 +172,7 @@ class _LaunchRequestImpl extends LaunchRequest {
     String? model,
     String? effort,
     String? task,
+    List<_ipaxf5bj.ChatImage>? images,
     String? session,
     bool? stop,
     String? avatarSeed,
@@ -162,6 +183,7 @@ class _LaunchRequestImpl extends LaunchRequest {
          model: model,
          effort: effort,
          task: task,
+         images: images,
          session: session,
          stop: stop,
          avatarSeed: avatarSeed,
@@ -178,6 +200,8 @@ class _LaunchRequestImpl extends LaunchRequest {
     Object? model = _Undefined,
     Object? effort = _Undefined,
     Object? task = _Undefined,
+    List<_ipaxf5bj.ChatImage>? images =
+        const _is.$UndefinedList<_ipaxf5bj.ChatImage>(),
     Object? session = _Undefined,
     Object? stop = _Undefined,
     Object? avatarSeed = _Undefined,
@@ -189,6 +213,9 @@ class _LaunchRequestImpl extends LaunchRequest {
       model: model is String? ? model : this.model,
       effort: effort is String? ? effort : this.effort,
       task: task is String? ? task : this.task,
+      images: images is _is.UndefinedSentinel
+          ? this.images?.map((e0) => e0.copyWith()).toList()
+          : images,
       session: session is String? ? session : this.session,
       stop: stop is bool? ? stop : this.stop,
       avatarSeed: avatarSeed is String? ? avatarSeed : this.avatarSeed,

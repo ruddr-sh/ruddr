@@ -17,6 +17,7 @@ import 'package:ruddr_server/src/generated/calls/app_place.dart' as _it3ac9iu;
 import 'package:ruddr_server/src/generated/calls/call_type.dart' as _i88kr0rk;
 import 'package:ruddr_server/src/generated/calls/device_platform.dart'
     as _i1330vsi;
+import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -379,6 +380,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -389,6 +395,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['chatId'],
                     params['text'],
+                    images: params['images'],
                   ),
         ),
         'cancel': _is.MethodConnector(
@@ -612,6 +619,30 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 params['text'],
+              ),
+        ),
+        'image': _is.MethodConnector(
+          name: 'image',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'imageId': _is.ParameterDescription(
+              name: 'imageId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).image(
+                session,
+                params['chatId'],
+                params['imageId'],
               ),
         ),
         'watch': _is.MethodStreamConnector(

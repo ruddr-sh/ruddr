@@ -12,10 +12,11 @@ class AgentsEndpoint extends Endpoint {
 
   /// Starts a chat's agent with the §8 recipe, and creates its chat row;
   /// with a session, resumes it in the new chat (§8.5). One with a first
-  /// task, your first message, refuses an agent's process (§20, Only the
-  /// app speaks for you).
+  /// task, your first message, or its images (S72), refuses an agent's
+  /// process (§20, Only the app speaks for you).
   Future<AgentView> launch(Session session, LaunchRequest request) async {
-    if (request.task?.trim().isNotEmpty ?? false) {
+    if ((request.task?.trim().isNotEmpty ?? false) ||
+        (request.images?.isNotEmpty ?? false)) {
       await RuddrServices.ownerVoice.check(session);
     }
     return RuddrServices.agents.launch(request);
@@ -60,11 +61,12 @@ class AgentsEndpoint extends Endpoint {
 
   /// Pulls chat [chatId]'s queued messages back, as Up does in Claude's box
   /// (S57): answers your messages that came back, oldest first, joined with
-  /// a line break, and leaves Claude's box empty; null when none came back.
+  /// a line break, with the images they carried (S72), and leaves Claude's
+  /// box empty; null when none came back.
   /// Refused for a Codex chat (`invalid`), with no live agent (`stopped`),
   /// while a dialog is open (`blocked`), and when Claude's box holds text
   /// typed in its terminal (`failed`).
-  Future<String?> pullQueue(Session session, int chatId) =>
+  Future<PulledMessages?> pullQueue(Session session, int chatId) =>
       RuddrServices.pulls.pull(chatId);
 
   /// The agent's screen as text and when it was read, for the screen view;
@@ -103,9 +105,21 @@ class AgentsEndpoint extends Endpoint {
   /// what waits, and a paused agent resumes for it. Returns whether it
   /// waits. Your message: an agent's process is refused (§20, Only the app
   /// speaks for you), and reaches a chat with `ruddr agent send chat:<n>`.
-  Future<bool> sendToChat(Session session, int chatId, String text) async {
+  /// Its [images] are saved in the chat's folder, and the agent gets each
+  /// one's path on a line of its own after the words (S72); one over 20 MB,
+  /// or not a PNG, JPEG, GIF or WebP by its bytes, refuses the message.
+  Future<bool> sendToChat(
+    Session session,
+    int chatId,
+    String text, {
+    List<ChatImage>? images,
+  }) async {
     await RuddrServices.ownerVoice.check(session);
-    return RuddrServices.agents.sendToChat(chatId, text);
+    return RuddrServices.agents.sendToChat(
+      chatId,
+      text,
+      images: images ?? const [],
+    );
   }
 
   /// Cancels chat [chatId]'s waiting message [messageId], the id its item

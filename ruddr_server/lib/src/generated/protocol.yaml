@@ -24,6 +24,7 @@ chat:
   - page:
   - watch:
   - setDraft:
+  - image:
 chats:
   - watchList:
   - rename:

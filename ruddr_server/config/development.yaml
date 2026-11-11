@@ -14,7 +14,9 @@ apiServer:
 database:
   filePath: ruddr_dev.db
 
-maxRequestSize: 524288
+# A message's images come in its request, as base64 (S72): one of 20 MB,
+# the most an image may hold, takes 27 MB.
+maxRequestSize: 67108864
 
 # SQLite allows no persistent session logs.
 sessionLogs:

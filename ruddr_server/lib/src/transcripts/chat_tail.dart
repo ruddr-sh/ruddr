@@ -65,6 +65,18 @@ final class QueuedMessage {
   final int boxLines;
 }
 
+/// What a tail asks of the images of your queued messages (S72): Claude
+/// names no path for them, so the transcript service's reader finds them
+/// in the order the server typed them, as the tail queues each, and keeps
+/// them for the line that draws one Claude took mid-turn.
+abstract interface class QueuedImages {
+  /// [item], your message queued, showing its images.
+  ChatItem queued(ChatItem item);
+
+  /// Your message queued as [item] left the queue, as [by] tells.
+  void left(ChatItem item, Dequeued by);
+}
+
 /// The transcript marked a turn finished (§9.6).
 final class TailTurnFinished extends TailEvent {
   const TailTurnFinished({required this.at, this.duration});
@@ -124,6 +136,7 @@ final class ChatTail {
     String? path,
     void Function(String message)? log,
     this.onClose,
+    this.queuedImages,
   }) : _log = log ?? ((_) {}) {
     if (key != null && path != null) _follow(key, path);
   }
@@ -134,6 +147,9 @@ final class ChatTail {
 
   /// Runs when the tail closes.
   final void Function(ChatTail tail)? onClose;
+
+  /// Finds your queued messages' images, when the chat keeps any (S72).
+  final QueuedImages? queuedImages;
   final _events = StreamController<TailEvent>(sync: true);
 
   /// The queue, oldest first: each message's text, and its item for one
@@ -276,20 +292,37 @@ final class ChatTail {
     for (final operation in operations.reversed) {
       switch (operation) {
         case final Enqueued enqueued:
-          _queue(enqueued);
+          _queue(enqueued, showing: false);
         case Dequeued(:final text):
           _take(text);
         default:
       }
     }
+    // The images of those still queued, oldest first: those that left
+    // went with theirs.
+    for (final (index, message) in _queued.indexed) {
+      if (message.item case final item?) {
+        _queued[index] = QueuedMessage(
+          text: message.text,
+          item: queuedImages?.queued(item) ?? item,
+          taskNotice: message.taskNotice,
+          boxLines: message.boxLines,
+        );
+      }
+    }
   }
 
   /// Puts [enqueued]'s message at the queue's end; returns it, its item for
-  /// yours.
-  QueuedMessage _queue(Enqueued enqueued) {
+  /// yours, [showing] its images.
+  QueuedMessage _queue(Enqueued enqueued, {bool showing = true}) {
+    final item = enqueued.yours
+        ? _queuedItem(enqueued.text, enqueued.at)
+        : null;
     final message = QueuedMessage(
       text: enqueued.text,
-      item: enqueued.yours ? _queuedItem(enqueued.text, enqueued.at) : null,
+      item: item == null || !showing
+          ? item
+          : queuedImages?.queued(item) ?? item,
       taskNotice: enqueued.taskNotice,
       boxLines: enqueued.boxLines,
     );
@@ -347,21 +380,24 @@ final class ChatTail {
         case final Enqueued enqueued:
           final message = _queue(enqueued);
           if (message.item case final item?) items.add(item);
-        case Dequeued(:final text, pulled: final wasPulled):
-          final message = _take(text);
+        case final Dequeued dequeued:
+          final message = _take(dequeued.text);
           if (message == null) break;
           if (message.item case final item?) {
             removed.add(item.id);
-            if (wasPulled) pulled.add(item.id);
+            if (dequeued.pulled) pulled.add(item.id);
+            queuedImages?.left(item, dequeued);
           }
-          _events.add(TailDequeued(message, pulled: wasPulled));
+          _events.add(TailDequeued(message, pulled: dequeued.pulled));
         case TurnFinished(:final at, :final duration):
           flush();
           _events.add(TailTurnFinished(at: at, duration: duration));
         case TitleEntry(:final title):
           flush();
           _events.add(TailTitle(title));
-        case Skipped():
+        // Where a message's images came from (S72): the transcript
+        // service's reader takes it in.
+        case Skipped() || ImageSources():
       }
     }
     flush();

@@ -1,0 +1,9 @@
+### Your messages Up took back from a chat's queue (S57), for the
+### composer: their words, oldest first, joined with a line break as
+### Claude's box holds them, and the chat's own images they carried, by
+### their ids, in order (S72). An image the server couldn't find stays
+### `[image]` among the words.
+class: PulledMessages
+fields:
+  text: String
+  images: List<String>

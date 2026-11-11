@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
+import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../hc/gateway.dart';
 import '../hc/mirror.dart';
@@ -67,6 +68,7 @@ final class TranscriptService {
     this.teamTarget,
     this.compactionCause,
     this.recordedLines,
+    this.images,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     void Function(String message)? log,
   }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
@@ -98,6 +100,10 @@ final class TranscriptService {
   /// decisions' cards and lines (§25), and its Allow?s that went (S31). A
   /// page takes them by time. None without it.
   final FutureOr<List<ChatItem>> Function(int chatId)? recordedLines;
+
+  /// Your messages' images (S72): a message of yours shows the chat's own
+  /// it carried as its images. None without it.
+  final ChatImages? images;
 
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;
   final void Function(String message) _log;
@@ -272,12 +278,30 @@ final class TranscriptService {
   }
 
   /// [chat]'s agent's adapter, its messages from other agents naming their
-  /// sender's chat, and its team lines naming their member's chat (§20).
-  /// A tail's, with its [resends], sends a team line again when its call's
-  /// output comes.
-  TranscriptAdapter _adapterOf(Chat chat, {_Resends? resends}) {
+  /// sender's chat, its team lines naming their member's chat (§20), and
+  /// your messages showing their images (S72). A tail's, with its
+  /// [resends], sends a team line again when its call's output comes.
+  TranscriptAdapter _adapterOf(Chat chat, {_Resends? resends}) =>
+      _readerOf(chat, resends: resends).adapter;
+
+  /// [chat]'s reader, a tail's with [resends], and what finds its queued
+  /// messages' images, when the server keeps them.
+  ({TranscriptAdapter adapter, QueuedImages? queuedImages}) _readerOf(
+    Chat chat, {
+    _Resends? resends,
+  }) {
+    final read = adapterFor(chat.agentKind);
+    final withImages = switch (images) {
+      final images? => _WithImages(
+        read,
+        chat.id!,
+        images,
+        live: resends != null,
+      ),
+      null => null,
+    };
     TranscriptAdapter adapter = _WithCompactions(
-      adapterFor(chat.agentKind),
+      withImages ?? read,
       chat.id!,
       compactionCause,
       live: resends != null,
@@ -299,14 +323,17 @@ final class TranscriptService {
       );
     }
     final senderChat = this.senderChat;
-    return senderChat == null
-        ? adapter
-        : _WithSenderChats(
-            adapter,
-            senderChat,
-            _peerTerminal,
-            _peerNames[chat.id!] ??= {},
-          );
+    return (
+      adapter: senderChat == null
+          ? adapter
+          : _WithSenderChats(
+              adapter,
+              senderChat,
+              _peerTerminal,
+              _peerNames[chat.id!] ??= {},
+            ),
+      queuedImages: withImages,
+    );
   }
 
   /// The terminal of Claude session [pid] when it wrote at [at] (S49): the
@@ -358,8 +385,10 @@ final class TranscriptService {
     final path = terminal.labels['ruddr.transcript'];
     final resends = _Resends();
     (_resends[chatId] ??= {}).add(resends);
+    final reader = _readerOf(chat, resends: resends);
     final tail = ChatTail(
-      adapter: _adapterOf(chat, resends: resends),
+      adapter: reader.adapter,
+      queuedImages: reader.queuedImages,
       key: terminal.labels['ruddr.session'] ?? path,
       path: path,
       log: _log,
@@ -588,6 +617,181 @@ final class TranscriptService {
     ];
     if (path.isEmpty) throw refused();
     return (offset: offset, path: path, until: until);
+  }
+}
+
+/// [inner], with each message of yours in chat [chatId] showing the chat's
+/// own images it carried, by their ids (S72, probe 17): Codex's by the
+/// paths its line names; one Claude took at rest by the paths its next line
+/// names ([ImageSources]); one Claude holds queued, whose paths it names
+/// nowhere, by the server's notes of what it typed, in its order, as its
+/// tail queues it ([ChatImages.queued]), and the line that draws it once
+/// Claude takes it mid-turn by the same; and any message's lines that are
+/// the chat's images' paths. Each message whose line names its images'
+/// paths came, and the store forgets its note ([ChatImages.came]). An
+/// image that isn't the chat's own stays `[image]`.
+final class _WithImages implements TranscriptAdapter, QueuedImages {
+  _WithImages(this.inner, this.chatId, this.images, {required this.live});
+
+  final TranscriptAdapter inner;
+  final int chatId;
+  final ChatImages images;
+
+  /// Whether a tail reads it, on and on; a page reads window by window,
+  /// newest first, each from its start.
+  final bool live;
+
+  /// The paths Claude named for its messages' images, by prompt, read
+  /// before their message: a page reads newer lines first. A tail reads
+  /// each message before them, and keeps none.
+  final _sources = <String, List<String>>{};
+
+  /// The messages whose paths this read hasn't reached yet, by prompt, as
+  /// they show: a window's until it settles; a tail's newest only, until
+  /// they come.
+  final _waiting = <String, ({ChatItem item, MessageImages images})>{};
+
+  /// The messages whose paths came since this read last settled, by id.
+  final _found = <String, ChatItem>{};
+
+  /// A tail's messages with images Claude took mid-turn whose line hasn't
+  /// come yet, oldest first: when Claude queued each, and the id of its
+  /// line when its `remove` named it.
+  final _taken = <({DateTime queuedAt, String? lineId})>[];
+
+  @override
+  List<String> get queueHints => inner.queueHints;
+
+  @override
+  TranscriptEntry parse(String line) {
+    final entry = inner.parse(line);
+    switch (entry) {
+      case ImageSources(:final prompt, :final paths):
+        final ids = _idsAt(paths);
+        images.came(chatId, ids.nonNulls.toList());
+        final waiting = _waiting.remove(prompt);
+        if (waiting == null) {
+          if (!live) _sources[prompt] = paths;
+          return const Skipped();
+        }
+        final item = _shown(waiting.item, waiting.images, ids);
+        if (_same(item, waiting.item)) return const Skipped();
+        _found[item.id] = item;
+        // A tail sends it again, as it is now: the app holds it already.
+        return live ? ItemEntry(item) : const Skipped();
+      case ItemEntry(:final item, images: final held?):
+        if (held.prompt case final prompt?) {
+          if (_sources.remove(prompt) case final paths?) {
+            return entry.drawing(_shown(item, held, _idsAt(paths)));
+          }
+          final shown = _shown(item, held, const []);
+          if (live) _waiting.clear();
+          _waiting[prompt] = (item: shown, images: held);
+          return entry.drawing(shown);
+        }
+        if (held.paths.every((path) => path == null)) {
+          // Taken mid-turn: Claude names its images' paths nowhere.
+          return entry.drawing(_shown(item, held, _takenAs(item.id) ?? []));
+        }
+        final ids = _idsAt(held.paths);
+        images.came(chatId, ids.nonNulls.toList());
+        return entry.drawing(_shown(item, held, ids));
+      default:
+        return entry;
+    }
+  }
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) {
+    final settled = <ChatItem>[];
+    final once = <String>{};
+    for (final item in inner.settle(items)) {
+      switch (_found[item.id]) {
+        case null:
+          settled.add(_withPaths(item));
+        // Read and found in the same lines: once, as found.
+        case final found when once.add(item.id):
+          settled.add(_withPaths(found));
+        default:
+      }
+    }
+    _found.clear();
+    // A window's message has its paths in it, or in a newer one.
+    if (!live) _waiting.clear();
+    return settled;
+  }
+
+  /// [item], your message Claude holds queued, which names its images by
+  /// their placeholders alone, as it shows: its words, and the images of
+  /// the message the server typed that Claude queued then
+  /// ([ChatImages.queued]).
+  @override
+  ChatItem queued(ChatItem item) {
+    final text = item.text ?? '';
+    final marks = leadingImagePlaceholders.matchAsPrefix(text);
+    if (marks == null) return item;
+    final count = RegExp(r'\[Image #\d+\]').allMatches(marks[0]!).length;
+    final ids = images.queued(chatId, item.at, count) ?? const [];
+    return item.copyWith(
+      text: withImageMarks(text.substring(marks.end), count - ids.length),
+      images: ids.isEmpty ? null : ids,
+    );
+  }
+
+  /// Your message queued as [item] left Claude's queue: taken mid-turn,
+  /// the line that draws it comes next ([_takenAs]).
+  @override
+  void left(ChatItem item, Dequeued by) {
+    if (item.images == null || !by.midTurn) return;
+    _taken.add((queuedAt: item.at, lineId: by.deliveryId));
+  }
+
+  /// The images of the message Claude took mid-turn whose line is
+  /// [itemId]: a tail's, the message whose `remove` named that line, or the
+  /// oldest taken whose `remove` named none, kept for that line
+  /// ([ChatImages.taken]); a page's, as kept.
+  List<String>? _takenAs(String itemId) {
+    var index = _taken.indexWhere((taken) => taken.lineId == itemId);
+    if (index < 0) index = _taken.indexWhere((taken) => taken.lineId == null);
+    if (index < 0) return images.itemImages(chatId, itemId);
+    final taken = _taken.removeAt(index);
+    return images.taken(chatId, taken.queuedAt, itemId);
+  }
+
+  /// The ids of the images at [paths], null for one that isn't the chat's.
+  List<String?> _idsAt(List<String?> paths) => [
+    for (final path in paths) path == null ? null : images.idOf(chatId, path),
+  ];
+
+  /// [item], whose images [held] tells, showing [ids]: one for each image,
+  /// in order, null for one not found, which stays `[image]`.
+  static ChatItem _shown(ChatItem item, MessageImages held, List<String?> ids) {
+    final found = [
+      for (final (index, _) in held.paths.indexed)
+        if (index < ids.length) ?ids[index],
+    ];
+    return item.copyWith(
+      text: withImageMarks(held.words, held.paths.length - found.length),
+      images: found.isEmpty ? null : found,
+    );
+  }
+
+  /// Whether [a] and [b] show the same text and images.
+  static bool _same(ChatItem a, ChatItem b) =>
+      a.text == b.text &&
+      (a.images ?? const []).join('\n') == (b.images ?? const []).join('\n');
+
+  /// [item], a message of yours, with each line of its that is one of the
+  /// chat's images' paths among its images.
+  ChatItem _withPaths(ChatItem item) {
+    if (item.kind != ChatItemKind.userText) return item;
+    final back = images.readBack(chatId, item.text ?? '');
+    if (back.ids.isEmpty) return item;
+    images.came(chatId, back.ids);
+    return item.copyWith(
+      text: back.text,
+      images: [...?item.images, ...back.ids],
+    );
   }
 }
 

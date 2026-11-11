@@ -13,6 +13,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/agents/agent_session.dart'
     as _ik125d1d;
+import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
     as _i5ci4m4n;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -42,6 +43,7 @@ import 'agents/held_dequeue.dart' as _iwdp4nuo;
 import 'agents/held_message.dart' as _izmubjjy;
 import 'agents/held_state.dart' as _iphg2u0l;
 import 'agents/launch_request.dart' as _i6r409nh;
+import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/screen_view.dart' as _igpmwh8l;
 import 'agents/session_state.dart' as _id82vc12;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
@@ -63,6 +65,7 @@ import 'chats/chat.dart' as _i9taiusw;
 import 'chats/chat_draft.dart' as _iuegxogr;
 import 'chats/chat_event.dart' as _ixhji1eo;
 import 'chats/chat_event_kind.dart' as _ieicy4bv;
+import 'chats/chat_image.dart' as _i1ptz1t8;
 import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
@@ -137,6 +140,7 @@ export 'agents/held_dequeue.dart';
 export 'agents/held_message.dart';
 export 'agents/held_state.dart';
 export 'agents/launch_request.dart';
+export 'agents/pulled_messages.dart';
 export 'agents/screen_view.dart';
 export 'agents/session_state.dart';
 export 'approvals/approval_answer.dart';
@@ -158,6 +162,7 @@ export 'chats/chat.dart';
 export 'chats/chat_draft.dart';
 export 'chats/chat_event.dart';
 export 'chats/chat_event_kind.dart';
+export 'chats/chat_image.dart';
 export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
@@ -246,6 +251,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_izmubjjy.HeldMessage>,
           _is.getType<_iphg2u0l.HeldState>,
           _is.getType<_i6r409nh.LaunchRequest>,
+          _is.getType<_ivy343fl.PulledMessages>,
           _is.getType<_igpmwh8l.ScreenView>,
           _is.getType<_id82vc12.SessionState>,
           _is.getType<_ie44jpe2.ApprovalAnswer>,
@@ -267,6 +273,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iuegxogr.ChatDraft>,
           _is.getType<_ixhji1eo.ChatEvent>,
           _is.getType<_ieicy4bv.ChatEventKind>,
+          _is.getType<_i1ptz1t8.ChatImage>,
           _is.getType<_i7aowtra.ChatListEvent>,
           _is.getType<_isty8tfh.ChatListEventKind>,
           _is.getType<_id8excqf.ChatListRow>,
@@ -341,6 +348,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_izmubjjy.HeldMessage?>,
           _is.getType<_iphg2u0l.HeldState?>,
           _is.getType<_i6r409nh.LaunchRequest?>,
+          _is.getType<_ivy343fl.PulledMessages?>,
           _is.getType<_igpmwh8l.ScreenView?>,
           _is.getType<_id82vc12.SessionState?>,
           _is.getType<_ie44jpe2.ApprovalAnswer?>,
@@ -362,6 +370,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iuegxogr.ChatDraft?>,
           _is.getType<_ixhji1eo.ChatEvent?>,
           _is.getType<_ieicy4bv.ChatEventKind?>,
+          _is.getType<_i1ptz1t8.ChatImage?>,
           _is.getType<_i7aowtra.ChatListEvent?>,
           _is.getType<_isty8tfh.ChatListEventKind?>,
           _is.getType<_id8excqf.ChatListRow?>,
@@ -421,11 +430,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _is.getType<List<_i7toboks.AgentView>>,
           _is.getType<List<_i7toboks.AgentView>?>,
+          _is.getType<List<_i1ptz1t8.ChatImage>>,
+          _is.getType<List<_i1ptz1t8.ChatImage>?>,
+          _is.getType<List<String>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>?>,
           _is.getType<List<_i9o1x8ky.ChatItem>>,
           _is.getType<List<_i9o1x8ky.ChatItem>?>,
-          _is.getType<List<String>>,
           _is.getType<List<String>?>,
           _is.getType<List<_ivp3ei8d.ApprovalRequest>?>,
           _is.getType<List<_id8excqf.ChatListRow>>,
@@ -455,6 +466,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ifyec8zy.StateBlockView>>,
           _is.getType<List<_ifyec8zy.StateBlockView>?>,
           _is.getType<List<_ik125d1d.AgentSession>>,
+          _is.getType<List<_iq5rt0mt.ChatImage>>,
+          _is.getType<List<_iq5rt0mt.ChatImage>?>,
           _is.getType<List<String>>,
           _is.getType<List<_i5ci4m4n.DecisionMatch>>,
           _is.getType<List<_i0g739lz.NoteView>>,
@@ -483,6 +496,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'HeldMessage',
           'HeldState',
           'LaunchRequest',
+          'PulledMessages',
           'ScreenView',
           'SessionState',
           'ApprovalAnswer',
@@ -504,6 +518,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatDraft',
           'ChatEvent',
           'ChatEventKind',
+          'ChatImage',
           'ChatListEvent',
           'ChatListEventKind',
           'ChatListRow',
@@ -2078,6 +2093,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i6r409nh.LaunchRequest) {
       return _i6r409nh.LaunchRequest.fromJson(data) as T;
     }
+    if (t == _ivy343fl.PulledMessages) {
+      return _ivy343fl.PulledMessages.fromJson(data) as T;
+    }
     if (t == _igpmwh8l.ScreenView) {
       return _igpmwh8l.ScreenView.fromJson(data) as T;
     }
@@ -2140,6 +2158,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ieicy4bv.ChatEventKind) {
       return _ieicy4bv.ChatEventKind.fromJson(data) as T;
+    }
+    if (t == _i1ptz1t8.ChatImage) {
+      return _i1ptz1t8.ChatImage.fromJson(data) as T;
     }
     if (t == _i7aowtra.ChatListEvent) {
       return _i7aowtra.ChatListEvent.fromJson(data) as T;
@@ -2371,6 +2392,10 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i6r409nh.LaunchRequest.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_ivy343fl.PulledMessages?>()) {
+      return (data != null ? _ivy343fl.PulledMessages.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_igpmwh8l.ScreenView?>()) {
       return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
     }
@@ -2438,6 +2463,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ieicy4bv.ChatEventKind?>()) {
       return (data != null ? _ieicy4bv.ChatEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_i1ptz1t8.ChatImage?>()) {
+      return (data != null ? _i1ptz1t8.ChatImage.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i7aowtra.ChatListEvent?>()) {
       return (data != null ? _i7aowtra.ChatListEvent.fromJson(data) : null)
@@ -2655,6 +2683,23 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i1ptz1t8.ChatImage>) {
+      return (data as List)
+              .map((e) => deserialize<_i1ptz1t8.ChatImage>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i1ptz1t8.ChatImage>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i1ptz1t8.ChatImage>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<String>) {
+      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
     if (t == List<_iwdp4nuo.HeldDequeue>) {
       return (data as List)
               .map((e) => deserialize<_iwdp4nuo.HeldDequeue>(e))
@@ -2682,9 +2727,6 @@ class Protocol extends _is.DatabaseSerializationManager
                     .toList()
               : null)
           as T;
-    }
-    if (t == List<String>) {
-      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
     if (t == _is.getType<List<String>?>()) {
       return (data != null
@@ -2882,6 +2924,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_iq5rt0mt.ChatImage>) {
+      return (data as List)
+              .map((e) => deserialize<_iq5rt0mt.ChatImage>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_iq5rt0mt.ChatImage>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iq5rt0mt.ChatImage>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
@@ -2954,6 +3010,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _izmubjjy.HeldMessage => 'HeldMessage',
       _iphg2u0l.HeldState => 'HeldState',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
+      _ivy343fl.PulledMessages => 'PulledMessages',
       _igpmwh8l.ScreenView => 'ScreenView',
       _id82vc12.SessionState => 'SessionState',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
@@ -2975,6 +3032,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iuegxogr.ChatDraft => 'ChatDraft',
       _ixhji1eo.ChatEvent => 'ChatEvent',
       _ieicy4bv.ChatEventKind => 'ChatEventKind',
+      _i1ptz1t8.ChatImage => 'ChatImage',
       _i7aowtra.ChatListEvent => 'ChatListEvent',
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
@@ -3081,6 +3139,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'HeldState';
       case _i6r409nh.LaunchRequest():
         return 'LaunchRequest';
+      case _ivy343fl.PulledMessages():
+        return 'PulledMessages';
       case _igpmwh8l.ScreenView():
         return 'ScreenView';
       case _id82vc12.SessionState():
@@ -3123,6 +3183,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatEvent';
       case _ieicy4bv.ChatEventKind():
         return 'ChatEventKind';
+      case _i1ptz1t8.ChatImage():
+        return 'ChatImage';
       case _i7aowtra.ChatListEvent():
         return 'ChatListEvent';
       case _isty8tfh.ChatListEventKind():
@@ -3303,6 +3365,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'LaunchRequest') {
       return deserialize<_i6r409nh.LaunchRequest>(data['data']);
     }
+    if (dataClassName == 'PulledMessages') {
+      return deserialize<_ivy343fl.PulledMessages>(data['data']);
+    }
     if (dataClassName == 'ScreenView') {
       return deserialize<_igpmwh8l.ScreenView>(data['data']);
     }
@@ -3365,6 +3430,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatEventKind') {
       return deserialize<_ieicy4bv.ChatEventKind>(data['data']);
+    }
+    if (dataClassName == 'ChatImage') {
+      return deserialize<_i1ptz1t8.ChatImage>(data['data']);
     }
     if (dataClassName == 'ChatListEvent') {
       return deserialize<_i7aowtra.ChatListEvent>(data['data']);

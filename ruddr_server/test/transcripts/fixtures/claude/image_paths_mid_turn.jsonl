@@ -1,0 +1,91 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"fce37297-2fca-4a9e-be14-df152ffe1f39","timestamp":"2026-11-11T16:05:11.317Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"ac455446-a28d-4677-a0b5-9e75815ccf28","type":"user","message":{"content":"Run `sleep 8` with the Bash tool, then reply with the word done."},"uuid":"6ef949ac-9957-4340-84ab-8c89b9cce660","timestamp":"2026-11-11T16:05:15.195Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"52728ce5-32bf-4b46-8e84-e1f2259e01e0","timestamp":"2026-11-11T16:05:15.194Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"a955ada9-3c07-4ff3-9840-b50a561d1665","timestamp":"2026-11-11T16:05:15.194Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"6cf5fe70-a00e-4101-8a40-74444c0d7295","timestamp":"2026-11-11T16:05:15.194Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"9cefab15-98db-4d43-aa8d-a1395ce87ff2","timestamp":"2026-11-11T16:05:15.194Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"7df9dc0d-28f7-4c9a-937e-9a57b492efe9","timestamp":"2026-11-11T16:05:15.194Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"88ac1abf-d7c9-4baf-8dbd-877e8f33e82b","timestamp":"2026-11-11T16:05:15.194Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"c6e8474b-2262-4768-8da8-99221625c318","timestamp":"2026-11-11T16:05:15.194Z"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"f055b6f5-7a17-4e99-8366-55863979eb73","timestamp":"2026-11-11T16:05:15.270Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"14c494f5-8a9e-4baf-a71b-462c506d86d1","timestamp":"2026-11-11T16:05:15.270Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"8fea87b0-48b4-4b3d-b87c-fbfc6b87ff01","timestamp":"2026-11-11T16:05:15.271Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"3c84b466-d338-44b9-b00f-9aceab3e2f80","timestamp":"2026-11-11T16:05:15.275Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"1b4ef0a2-2f2f-44d1-af1c-ba33c32f61e0","timestamp":"2026-11-11T16:05:15.277Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"92cb591d-df78-4c89-a8ca-952c8835448d","timestamp":"2026-11-11T16:05:15.280Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-shape","timestamp":"2026-11-11T16:05:15.621Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
+{"type":"api-request","timestamp":"2026-11-11T16:05:15.621Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"ai-title","aiTitle":"Sleep 8 seconds"}
+{"type":"tools-used"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgwRezyfsnDQuUuAgZRPo","content":[{"type":"tool_use","id":"toolu_01Fq7tV5QNCgNEmbMTD5iK1d","name":"Bash","input":{"command":"sleep 8","description":"Sleep for 8 seconds"}}],"usage":{"input_tokens":2,"cache_creation_input_tokens":17201,"cache_read_input_tokens":29985}},"type":"assistant","uuid":"6612fcaf-ca35-4a9d-9039-1229d07ffc18","timestamp":"2026-11-11T16:05:16.639Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-11T16:05:20.650Z","content":"[Image #1]Reply with one word: the main color of this image."}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"592807f7-7917-4384-b8bd-f78bb0ef6009","timestamp":"2026-11-11T16:05:16.668Z"}
+{"isSidechain":false,"promptId":"ac455446-a28d-4677-a0b5-9e75815ccf28","type":"user","message":{"content":[{"tool_use_id":"toolu_01Fq7tV5QNCgNEmbMTD5iK1d","type":"tool_result","content":"(Bash completed with no output)"}]},"uuid":"a0c415cf-b95b-47f2-bb3f-c8d861712141","timestamp":"2026-11-11T16:05:24.776Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"b26c3b0d-cce1-42f2-a86b-f3274e80a2c5","timestamp":"2026-11-11T16:05:24.774Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"158c591b-e629-4cbe-ade3-a90891764607","timestamp":"2026-11-11T16:05:24.784Z"}
+{"type":"queue-operation","operation":"remove","timestamp":"2026-11-11T16:05:24.818Z","content":"[Image #1]Reply with one word: the main color of this image."}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"ebdb816e-3f24-45e7-9618-130505006350","timestamp":"2026-11-11T16:05:24.804Z"}
+{"isSidechain":false,"attachment":{"type":"queued_command","prompt":[{"type":"text","text":"[Image #1]Reply with one word: the main color of this image."},{"type":"image"}],"delivery_id":"37df2826-2393-41bf-a65c-8d9d07590e0b","commandMode":"prompt"},"type":"attachment","uuid":"345c8345-c309-4f17-8996-f23f0a4cf3b9","timestamp":"2026-11-11T16:05:20.609Z"}
+{"type":"api-request-blob","message":{"content":[{"tool_use_id":"toolu_01Fq7tV5QNCgNEmbMTD5iK1d","type":"tool_result"},{"type":"text"},{"type":"image"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-11T16:05:24.901Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Sleep 8 seconds"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"5d732d59-5550-475e-92ec-e132358a18c7","timestamp":"2026-11-11T16:05:24.817Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgwRfgt1pKZh3p4T7BGpW","content":[{"type":"text","text":"Blue."}],"usage":{"input_tokens":2,"cache_creation_input_tokens":236,"cache_read_input_tokens":47186}},"type":"assistant","uuid":"ed661a0d-349d-48c9-8446-7ff25b859d41","timestamp":"2026-11-11T16:05:25.538Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"2c58db92-f279-44c9-b024-fbbdbfd3eccb","timestamp":"2026-11-11T16:05:25.571Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-11T16:05:25.574Z","uuid":"b064a7e5-b43a-40ae-973e-708d00e9085c"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":10419,"timestamp":"2026-11-11T16:05:25.584Z","uuid":"66ec75f4-3557-466a-b7f0-d4533ff2421e","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"50759d94-0729-4a73-b551-619f0e400654","type":"user","message":{"content":"Run `sleep 8` with the Bash tool, then reply with the word done."},"uuid":"58c94781-5262-4d9b-a080-5c4696d10605","timestamp":"2026-11-11T16:05:31.455Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"96a14c51-f749-4a79-a69a-81dd9a426597","timestamp":"2026-11-11T16:05:31.454Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-11T16:05:31.538Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-11T16:05:33.714Z","content":"[Image #2]"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgwRgBGZfKpHn7wBiEJzA","content":[{"type":"thinking","thinking":""}],"usage":{"input_tokens":2,"cache_creation_input_tokens":82,"cache_read_input_tokens":47397}},"type":"assistant","uuid":"71197316-a7d0-4fb4-b72e-0291a34b2755","timestamp":"2026-11-11T16:05:32.563Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgwRgBGZfKpHn7wBiEJzA","content":[{"type":"tool_use","id":"toolu_01RRC4YFrjaCUWmjszzHYMBZ","name":"Bash","input":{"command":"sleep 8","description":"Sleep for 8 seconds"}}],"usage":{"input_tokens":2,"cache_creation_input_tokens":82,"cache_read_input_tokens":47397}},"type":"assistant","uuid":"e7c7eef3-8d02-4f3e-8cfd-9f623bd32ef9","timestamp":"2026-11-11T16:05:32.655Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"89637890-8776-4484-9f96-02cf15943537","timestamp":"2026-11-11T16:05:32.673Z"}
+{"isSidechain":false,"promptId":"50759d94-0729-4a73-b551-619f0e400654","type":"user","message":{"content":[{"tool_use_id":"toolu_01RRC4YFrjaCUWmjszzHYMBZ","type":"tool_result","content":"(Bash completed with no output)"}]},"uuid":"117da3d6-3866-4385-ae25-0229ff890cd7","timestamp":"2026-11-11T16:05:40.724Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"6a7eaa0c-7f65-45e7-bf50-61f166c2d96d","timestamp":"2026-11-11T16:05:40.722Z"}
+{"type":"queue-operation","operation":"remove","timestamp":"2026-11-11T16:05:40.752Z","content":"[Image #2]"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"3de81037-8dfa-47c7-9937-e33f08ca5d9c","timestamp":"2026-11-11T16:05:40.744Z"}
+{"isSidechain":false,"attachment":{"type":"queued_command","prompt":[{"type":"text","text":"[Image #2]"},{"type":"image"}],"delivery_id":"1c807c28-3d13-4cef-a272-5d222fc2e704","commandMode":"prompt"},"type":"attachment","uuid":"ffd247b0-e0cc-4bb4-aa9f-1f92fc2a58ad","timestamp":"2026-11-11T16:05:33.690Z"}
+{"type":"api-request-blob","message":{"content":[{"tool_use_id":"toolu_01RRC4YFrjaCUWmjszzHYMBZ","type":"tool_result"},{"type":"text"},{"type":"image"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-11T16:05:40.790Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Sleep 8 seconds"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"16fd7379-45b1-491c-881a-68b50f0b31b8","timestamp":"2026-11-11T16:05:40.752Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgwRgq98QeDKo26U5dkg4","content":[{"type":"text","text":"Green."}],"usage":{"input_tokens":2,"cache_creation_input_tokens":243,"cache_read_input_tokens":47479}},"type":"assistant","uuid":"b1217929-0b35-4e88-9473-00d0239e2ac9","timestamp":"2026-11-11T16:05:41.461Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"03c68132-de40-415f-989e-e77dfae17c11","timestamp":"2026-11-11T16:05:41.505Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-11T16:05:41.507Z","uuid":"421b0155-5624-479c-b8f0-28e1d78672ac"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":10064,"timestamp":"2026-11-11T16:05:41.512Z","uuid":"4c4c41a1-9688-4139-bf48-d4fca6b24d27","isMeta":false}
+{"type":"cost-state"}
+{"type":"last-prompt"}
+{"type":"cost-state"}

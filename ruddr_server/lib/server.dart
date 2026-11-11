@@ -13,6 +13,7 @@ import 'src/approvals/approval_service.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
+import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_streams.dart';
 import 'src/chats/claude_windows.dart';
@@ -84,6 +85,10 @@ Future<Serverpod> run(List<String> args) async {
     withSession: withSession,
     log: (message) => stderr.writeln('projects: $message'),
   );
+  // Your messages' images, in the data directory beside the decisions
+  // (S72): the service's own folder, or the checkout's for a development
+  // run (README).
+  final images = ChatImages(directory: '${pod.serverDirectory.path}/images');
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
@@ -91,6 +96,7 @@ Future<Serverpod> run(List<String> args) async {
     roles: roles,
     projectOf: projects.projectFor,
     projectHeld: projects.projectHolding,
+    images: images,
     // Where the agents keep their sessions, as they find it themselves:
     // read only, to bring a session in (SPEC §8.5).
     outside: home == null
@@ -173,6 +179,7 @@ Future<Serverpod> run(List<String> args) async {
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
     ],
+    images: images,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   // What was left going or typed settles against the transcript (§21).

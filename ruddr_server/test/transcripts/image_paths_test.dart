@@ -1,0 +1,1049 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ruddr_server/src/chats/chat_images.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/chat_tail.dart';
+import 'package:test/test.dart';
+
+import '../chats/support/chat_world.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/fixtures.dart';
+import 'support/held_reads.dart';
+
+/// The folder probe 17's images were in: chat 17's, under its scratch
+/// images folder.
+const probeFolder = '/dev/shm/s72probe/images/17';
+
+/// The lines of the probe fixture [name], each image path in [probeFolder]
+/// moved to [folder].
+List<String> linesIn(String name, String folder) => [
+  for (final line in fixtureLines(name)) line.replaceAll(probeFolder, folder),
+];
+
+/// The first bytes of a PNG: what the server knows one by.
+final png = ByteData.sublistView(
+  Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1]),
+);
+
+/// A chat world whose images are kept in a scratch folder's `images`, by a
+/// store whose clock reads [now]: returns it and that folder.
+Future<(ChatWorld, String)> imagesWorld(
+  TestSessionBuilder builder, {
+  DateTime Function()? now,
+}) async {
+  final images = '${(await scratchFolder()).path}/images';
+  final world = await ChatWorld.start(
+    builder,
+    images: ChatImages(directory: images, now: now),
+  );
+  return (world, images);
+}
+
+/// Launches a Claude chat and reports it ready, idle, as hc does.
+Future<AgentView> readyChatIn(ChatWorld world) async {
+  final agent = await world.launch();
+  world.terminals.status(agent.id, 'idle');
+  await until(
+    () => world.agents.agents[agent.id]?.status?.state == AgentState.idle,
+  );
+  return agent;
+}
+
+/// [agentId]'s transcript, at [path], labelled as its session's.
+Future<void> follow(ChatWorld world, String agentId, String path) =>
+    world.labelSession(agentId, sessionId: 's72-probe', path: path);
+
+/// What item [id] of [items] shows, its newest: its text, then its images.
+List<Object?> shown(List<ChatItem> items, String id) {
+  final item = items.lastWhere((item) => item.id == id);
+  return [item.text, item.images];
+}
+
+/// The items of [events], in order.
+List<ChatItem> itemsOf(List<ChatEvent> events) => [
+  for (final event in events) ...?event.items,
+];
+
+/// Claude's line queueing your message [prompt], one image's placeholder
+/// and its words, at [at] (SPEC §9.4).
+String enqueueLine(String prompt, DateTime at) => jsonEncode({
+  'type': 'queue-operation',
+  'operation': 'enqueue',
+  'timestamp': at.toIso8601String(),
+  'content': prompt,
+});
+
+/// Claude's line taking [prompt] from its queue mid-turn at [at], as
+/// delivery [id].
+String removeLine(String prompt, DateTime at, String id) => jsonEncode({
+  'type': 'queue-operation',
+  'operation': 'remove',
+  'timestamp': at.toIso8601String(),
+  'content': prompt,
+  'deliveryId': id,
+});
+
+/// Claude's line for [prompt] with its image, sent at [at] and taken
+/// mid-turn as delivery [id]: no path anywhere (probe 17).
+String takenLine(String id, String prompt, DateTime at) => jsonEncode({
+  'type': 'attachment',
+  'uuid': 'line-$id',
+  'timestamp': at.toIso8601String(),
+  'attachment': {
+    'type': 'queued_command',
+    'prompt': [
+      {'type': 'text', 'text': prompt},
+      {'type': 'image'},
+    ],
+    'delivery_id': id,
+    'commandMode': 'prompt',
+  },
+});
+
+/// Has [world]'s chat [chatId]'s agent typed [name] alone.
+Future<void> sendAlone(ChatWorld world, int chatId, String name) =>
+    world.agents.sendToChat(
+      chatId,
+      '',
+      images: [ChatImage(name: name, bytes: png)],
+    );
+
+/// A message's images read back (S72, probe 17): the chat shows the
+/// chat's own images a message of yours carried, by their ids, after its
+/// words. Claude attaches an image from a path on a line of its own and
+/// records its path on its next line when it takes the message at rest,
+/// and nowhere when it takes it mid-turn, where the server's note of what
+/// it typed tells them; Codex keeps a path among the words and opens it
+/// itself, or attaches one pasted alone with its path. An image that isn't
+/// the chat's own stays `[image]`.
+void main() {
+  withServerpod('Images read back', (builder, _) {
+    group(
+      'Given a Claude chat whose transcript is probe 17\'s, its images\' paths in the chat\'s folder,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final String images;
+          (world, images) = await imagesWorld(builder);
+          agent = await world.launch();
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(
+            path,
+            linesIn('claude/image_paths.jsonl', '$images/${agent.chatId}'),
+          );
+          await follow(world, agent.id, path);
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the message with words and an image shows the words and that image.',
+            () {
+              expect(shown(items, 'beffd05f-37f7-4e68-ad4f-5ee54b2cf85f'), [
+                'Reply with one word: the main color of this image.',
+                ['20261111T160000.000Z-claude-blue.png'],
+              ]);
+            },
+          );
+
+          test('then the image sent alone shows that image with no words.', () {
+            expect(shown(items, 'ee3d7e1f-a9ab-4025-a542-029f834faaa6'), [
+              '',
+              ['20261111T160100.000Z-claude-green.png'],
+            ]);
+          });
+
+          test(
+            'then the message with two images shows its words and both, in order.',
+            () {
+              expect(shown(items, '4414ccef-da05-45bc-aff8-df3cf317a2f8'), [
+                'Reply with two words: the main colors of these images, in order.',
+                [
+                  '20261111T160200.000Z-claude-yellow.png',
+                  '20261111T160300.000Z-claude-purple.png',
+                ],
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group('Given a watched Claude chat, its images kept in a folder,', () {
+      late String path;
+      late String images;
+      late int chatId;
+      late List<ChatEvent> events;
+
+      setUpAll(() async {
+        final ChatWorld world;
+        (world, images) = await imagesWorld(builder);
+        final agent = await world.launch();
+        chatId = agent.chatId;
+        path = '${(await scratchFolder()).path}/claude.jsonl';
+        await writeLines(path, []);
+        await follow(world, agent.id, path);
+        events = [];
+        final watch = world.streams.watch(chatId).listen(events.add);
+        addTearDown(watch.cancel);
+        await until(() => events.isNotEmpty);
+      });
+
+      group(
+        'when its transcript records probe 17\'s message with an image, then, later, the line naming its path,',
+        () {
+          setUpAll(() async {
+            final lines = linesIn(
+              'claude/image_paths.jsonl',
+              '$images/$chatId',
+            );
+            await appendLines(path, lines.take(8));
+            await until(
+              () =>
+                  itemsOf(
+                    events,
+                  ).any(
+                    (item) => item.id == 'beffd05f-37f7-4e68-ad4f-5ee54b2cf85f',
+                  ),
+            );
+            await appendLines(path, lines.skip(8).take(8));
+            await until(
+              () => itemsOf(events).any(
+                (item) =>
+                    item.id == 'beffd05f-37f7-4e68-ad4f-5ee54b2cf85f' &&
+                    item.images != null,
+              ),
+            );
+          });
+
+          test(
+            'then the stream sends the message again, showing its words and its image.',
+            () {
+              expect(
+                shown(itemsOf(events), 'beffd05f-37f7-4e68-ad4f-5ee54b2cf85f'),
+                [
+                  'Reply with one word: the main color of this image.',
+                  ['20261111T160000.000Z-claude-blue.png'],
+                ],
+              );
+            },
+          );
+        },
+      );
+    });
+
+    group(
+      'Given a watched Claude chat its agent was typed probe 17\'s two mid-turn messages into, '
+      '"Reply with one word: the main color of this image." with blue.png at 16:05:20.000 '
+      'and green.png alone at 16:05:20.050, both before Claude took either, '
+      'and whose transcript then recorded Claude queueing and taking both, as the watch saw,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          var now = DateTime.utc(2026, 11, 11, 16, 5, 20);
+          (world, _) = await imagesWorld(builder, now: () => now);
+          agent = await readyChatIn(world);
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          final events = <ChatEvent>[];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty);
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Reply with one word: the main color of this image.',
+            images: [ChatImage(name: 'blue.png', bytes: png)],
+          );
+          now = DateTime.utc(2026, 11, 11, 16, 5, 20, 50);
+          await world.agents.sendToChat(
+            agent.chatId,
+            '',
+            images: [ChatImage(name: 'green.png', bytes: png)],
+          );
+          await appendLines(
+            path,
+            fixtureLines('claude/image_paths_mid_turn.jsonl'),
+          );
+          await until(
+            () => itemsOf(
+              events,
+            ).any((item) => item.id == '1c807c28-3d13-4cef-a272-5d222fc2e704'),
+          );
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the message with words and an image shows the words and blue.png.',
+            () {
+              expect(shown(items, '37df2826-2393-41bf-a65c-8d9d07590e0b'), [
+                'Reply with one word: the main color of this image.',
+                ['20261111T160520.000Z-blue.png'],
+              ]);
+            },
+          );
+
+          test('then the image sent alone shows green.png, with no words.', () {
+            expect(shown(items, '1c807c28-3d13-4cef-a272-5d222fc2e704'), [
+              '',
+              ['20261111T160520.050Z-green.png'],
+            ]);
+          });
+        });
+      },
+    );
+
+    group(
+      'Given a live Claude chat its agent was typed "Reply with one word: the main color of this image." with blue.png, '
+      'which Claude still holds queued, as probe 17\'s mid-turn transcript records up to that message\'s enqueue,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, _) = await imagesWorld(
+            builder,
+            now: () => DateTime.utc(2026, 11, 11, 16, 5, 20, 100),
+          );
+          agent = await readyChatIn(world);
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Reply with one word: the main color of this image.',
+            images: [ChatImage(name: 'blue.png', bytes: png)],
+          );
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(
+            path,
+            fixtureLines('claude/image_paths_mid_turn.jsonl').take(39),
+          );
+          await follow(world, agent.id, path);
+        });
+
+        group('when the app opens its watch,', () {
+          late ChatEvent first;
+
+          setUpAll(() async {
+            first = await world.streams.watch(agent.chatId).first;
+          });
+
+          test(
+            'then its first event\'s queued message shows its words and blue.png.',
+            () {
+              final queued = first.items!.singleWhere((item) => item.queued);
+
+              expect(
+                [queued.text, queued.images],
+                [
+                  'Reply with one word: the main color of this image.',
+                  ['20261111T160520.100Z-blue.png'],
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a watched Claude chat at work, its images\' store\'s clock at 16:10:00.000,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late List<ChatEvent> events;
+        late DateTime now;
+
+        setUpAll(() async {
+          now = DateTime.utc(2026, 11, 11, 16, 10);
+          (world, _) = await imagesWorld(builder, now: () => now);
+          agent = await readyChatIn(world);
+          world.terminals.status(agent.id, 'working');
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          events = [];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty);
+        });
+
+        group(
+          'when its agent is typed first.png alone, then, at 16:10:00.020, second.png alone, '
+          'and Claude queues both, at 16:10:00.060 and 16:10:00.080,',
+          () {
+            setUpAll(() async {
+              await sendAlone(world, agent.chatId, 'first.png');
+              now = DateTime.utc(2026, 11, 11, 16, 10, 0, 20);
+              await sendAlone(world, agent.chatId, 'second.png');
+              await appendLines(path, [
+                enqueueLine(
+                  '[Image #1]',
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 60),
+                ),
+                enqueueLine(
+                  '[Image #1]',
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 80),
+                ),
+              ]);
+              await until(
+                () => itemsOf(events).where((item) => item.queued).length == 2,
+              );
+            });
+
+            test(
+              'then its queued messages show first.png, then second.png.',
+              () {
+                expect(
+                  [
+                    for (final item in itemsOf(events))
+                      if (item.queued) item.images,
+                  ],
+                  [
+                    ['20261111T161000.000Z-first.png'],
+                    ['20261111T161000.020Z-second.png'],
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a watched Claude chat at work whose agent was typed first.png alone at 16:10:00.000, '
+      'then second.png alone at 16:10:00.020, both queued by Claude,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late List<ChatEvent> events;
+
+        setUpAll(() async {
+          var now = DateTime.utc(2026, 11, 11, 16, 10);
+          (world, _) = await imagesWorld(builder, now: () => now);
+          agent = await readyChatIn(world);
+          world.terminals.status(agent.id, 'working');
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          events = [];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty);
+          await sendAlone(world, agent.chatId, 'first.png');
+          now = DateTime.utc(2026, 11, 11, 16, 10, 0, 20);
+          await sendAlone(world, agent.chatId, 'second.png');
+          await appendLines(path, [
+            enqueueLine(
+              '[Image #1]',
+              DateTime.utc(2026, 11, 11, 16, 10, 0, 60),
+            ),
+            enqueueLine(
+              '[Image #1]',
+              DateTime.utc(2026, 11, 11, 16, 10, 0, 80),
+            ),
+          ]);
+          await until(
+            () => itemsOf(events).where((item) => item.queued).length == 2,
+          );
+        });
+
+        group('when Claude takes both mid-turn, and its page is read,', () {
+          late List<ChatItem> page;
+
+          setUpAll(() async {
+            await appendLines(path, [
+              removeLine(
+                '[Image #1]',
+                DateTime.utc(2026, 11, 11, 16, 10, 20),
+                'first-taken',
+              ),
+              takenLine(
+                'first-taken',
+                '[Image #1]',
+                DateTime.utc(2026, 11, 11, 16, 10, 0, 30),
+              ),
+              removeLine(
+                '[Image #1]',
+                DateTime.utc(2026, 11, 11, 16, 10, 21),
+                'second-taken',
+              ),
+              takenLine(
+                'second-taken',
+                '[Image #1]',
+                DateTime.utc(2026, 11, 11, 16, 10, 0, 50),
+              ),
+            ]);
+            await until(
+              () => itemsOf(events).any((item) => item.id == 'second-taken'),
+            );
+            page = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the stream shows the first it took with first.png, the second with second.png.',
+            () {
+              expect(
+                [
+                  shown(itemsOf(events), 'first-taken'),
+                  shown(itemsOf(events), 'second-taken'),
+                ],
+                [
+                  [
+                    '',
+                    ['20261111T161000.000Z-first.png'],
+                  ],
+                  [
+                    '',
+                    ['20261111T161000.020Z-second.png'],
+                  ],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then the page shows the first it took with first.png, the second with second.png.',
+            () {
+              expect(
+                [shown(page, 'first-taken'), shown(page, 'second-taken')],
+                [
+                  [
+                    '',
+                    ['20261111T161000.000Z-first.png'],
+                  ],
+                  [
+                    '',
+                    ['20261111T161000.020Z-second.png'],
+                  ],
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a Claude chat at work whose transcript two more of the server\'s tails follow, the second\'s reads waiting until let go, '
+      'and whose agent was typed first.png alone at 16:10:00.000, then second.png alone at 16:10:00.020,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late List<ChatItem> firstTail;
+        late List<ChatItem> secondTail;
+        late Completer<void> waiting;
+        late Completer<void> letGo;
+
+        setUpAll(() async {
+          var now = DateTime.utc(2026, 11, 11, 16, 10);
+          (world, _) = await imagesWorld(builder, now: () => now);
+          agent = await readyChatIn(world);
+          world.terminals.status(agent.id, 'working');
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          final first = (await world.transcripts.follow(agent.chatId))!;
+          firstTail = [];
+          final firstReads = first.events.listen((event) {
+            if (event is TailItems) firstTail.addAll(event.items);
+          });
+          addTearDown(() async {
+            await firstReads.cancel();
+            await first.close();
+          });
+          waiting = Completer();
+          letGo = Completer();
+          addTearDown(() {
+            if (!letGo.isCompleted) letGo.complete();
+          });
+          final second = await followHeld(
+            world,
+            agent.chatId,
+            path,
+            held: () {
+              if (!waiting.isCompleted) waiting.complete();
+            },
+            release: () => letGo.future,
+          );
+          secondTail = [];
+          final secondReads = second.events.listen((event) {
+            if (event is TailItems) secondTail.addAll(event.items);
+          });
+          addTearDown(() async {
+            await secondReads.cancel();
+            await second.close();
+          });
+          await sendAlone(world, agent.chatId, 'first.png');
+          now = DateTime.utc(2026, 11, 11, 16, 10, 0, 20);
+          await sendAlone(world, agent.chatId, 'second.png');
+        });
+
+        group(
+          'when Claude queues and takes the first, which the first tail reads while the second waits, '
+          'then queues and takes the second, and the page is read,',
+          () {
+            late List<ChatItem> page;
+
+            setUpAll(() async {
+              await appendLines(path, [
+                enqueueLine(
+                  '[Image #1]',
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 60),
+                ),
+                removeLine(
+                  '[Image #1]',
+                  DateTime.utc(2026, 11, 11, 16, 10, 20),
+                  'first-taken',
+                ),
+                takenLine(
+                  'first-taken',
+                  '[Image #1]',
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 30),
+                ),
+              ]);
+              await waiting.future;
+              await until(
+                () => firstTail.any((item) => item.id == 'first-taken'),
+              );
+              letGo.complete();
+              await until(
+                () => secondTail.any((item) => item.id == 'first-taken'),
+              );
+              await appendLines(path, [
+                enqueueLine(
+                  '[Image #1]',
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 80),
+                ),
+                removeLine(
+                  '[Image #1]',
+                  DateTime.utc(2026, 11, 11, 16, 10, 21),
+                  'second-taken',
+                ),
+                takenLine(
+                  'second-taken',
+                  '[Image #1]',
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 50),
+                ),
+              ]);
+              await until(
+                () => [firstTail, secondTail].every(
+                  (items) => items.any((item) => item.id == 'second-taken'),
+                ),
+              );
+              page = (await world.streams.page(agent.chatId)).items;
+            });
+
+            test(
+              'then the first tail shows the second it took with second.png.',
+              () {
+                expect(shown(firstTail, 'second-taken'), [
+                  '',
+                  ['20261111T161000.020Z-second.png'],
+                ]);
+              },
+            );
+
+            test(
+              'then the second tail shows the second it took with second.png.',
+              () {
+                expect(shown(secondTail, 'second-taken'), [
+                  '',
+                  ['20261111T161000.020Z-second.png'],
+                ]);
+              },
+            );
+
+            test(
+              'then the page shows the first it took with first.png, the second with second.png.',
+              () {
+                expect(
+                  [shown(page, 'first-taken'), shown(page, 'second-taken')],
+                  [
+                    [
+                      '',
+                      ['20261111T161000.000Z-first.png'],
+                    ],
+                    [
+                      '',
+                      ['20261111T161000.020Z-second.png'],
+                    ],
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a watched Claude chat at work, its images kept in a folder,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+        late String images;
+        late String path;
+        late List<ChatEvent> events;
+
+        setUpAll(() async {
+          (world, images) = await imagesWorld(
+            builder,
+            now: () => DateTime.utc(2026, 11, 11, 16, 10),
+          );
+          agent = await readyChatIn(world);
+          world.terminals.status(agent.id, 'working');
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          events = [];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty);
+        });
+
+        group(
+          'when its agent is typed "Describe this receipt." with receipt.png, which Claude queues, then takes mid-turn, '
+          'and the files the server keeps beside the chat\'s images are read,',
+          () {
+            late List<String> kept;
+
+            setUpAll(() async {
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Describe this receipt.',
+                images: [ChatImage(name: 'receipt.png', bytes: png)],
+              );
+              await appendLines(path, [
+                enqueueLine(
+                  '[Image #1]Describe this receipt.',
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 30),
+                ),
+              ]);
+              await until(() => itemsOf(events).any((item) => item.queued));
+              await appendLines(path, [
+                removeLine(
+                  '[Image #1]Describe this receipt.',
+                  DateTime.utc(2026, 11, 11, 16, 10, 20),
+                  'receipt-taken',
+                ),
+                takenLine(
+                  'receipt-taken',
+                  '[Image #1]Describe this receipt.',
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 10),
+                ),
+              ]);
+              await until(
+                () => itemsOf(events).any((item) => item.id == 'receipt-taken'),
+              );
+              kept = [
+                for (final file in Directory(
+                  images,
+                ).listSync().whereType<File>())
+                  file.readAsStringSync(),
+              ];
+            });
+
+            test('then some are there, and none holds its words.', () {
+              expect(
+                [
+                  kept.isNotEmpty,
+                  kept.any((text) => text.contains('Describe this receipt.')),
+                ],
+                [true, false],
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a watched Claude chat whose agent was typed "Reply with one word: the main color of this image." with claude-blue.png at 16:00:00, '
+      'which Claude took at rest, naming its path, as probe 17\'s transcript records,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late List<ChatEvent> events;
+        late DateTime now;
+
+        setUpAll(() async {
+          now = DateTime.utc(2026, 11, 11, 16);
+          final String images;
+          (world, images) = await imagesWorld(builder, now: () => now);
+          agent = await readyChatIn(world);
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          events = [];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty);
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Reply with one word: the main color of this image.',
+            images: [ChatImage(name: 'claude-blue.png', bytes: png)],
+          );
+          await appendLines(
+            path,
+            linesIn(
+              'claude/image_paths.jsonl',
+              '$images/${agent.chatId}',
+            ).take(16),
+          );
+          await until(
+            () => itemsOf(events).any(
+              (item) =>
+                  item.id == 'beffd05f-37f7-4e68-ad4f-5ee54b2cf85f' &&
+                  item.images != null,
+            ),
+          );
+        });
+
+        group(
+          'when its agent is typed green.png alone at 16:00:30, which Claude queues at work,',
+          () {
+            setUpAll(() async {
+              world.terminals.status(agent.id, 'working');
+              now = DateTime.utc(2026, 11, 11, 16, 0, 30);
+              await sendAlone(world, agent.chatId, 'green.png');
+              await appendLines(path, [
+                enqueueLine(
+                  '[Image #1]',
+                  DateTime.utc(2026, 11, 11, 16, 0, 30, 30),
+                ),
+              ]);
+              await until(() => itemsOf(events).any((item) => item.queued));
+            });
+
+            test('then the queued message shows green.png.', () {
+              expect(
+                itemsOf(events).singleWhere((item) => item.queued).images,
+                ['20261111T160030.000Z-green.png'],
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude chat whose transcript is probe 17\'s mid-turn one, its agent typed no image,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, _) = await imagesWorld(builder);
+          agent = await world.launch();
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(
+            path,
+            fixtureLines('claude/image_paths_mid_turn.jsonl'),
+          );
+          await follow(world, agent.id, path);
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the message with an image shows its words, then [image].',
+            () {
+              expect(shown(items, '37df2826-2393-41bf-a65c-8d9d07590e0b'), [
+                'Reply with one word: the main color of this image.\n[image]',
+                null,
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a Codex chat whose transcript is probe 17\'s, its images\' paths in the chat\'s folder,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final String images;
+          (world, images) = await imagesWorld(builder);
+          agent = await world.launch(kind: AgentKind.codex);
+          final path = '${(await scratchFolder()).path}/codex.jsonl';
+          await writeLines(
+            path,
+            linesIn('codex/image_paths.jsonl', '$images/${agent.chatId}'),
+          );
+          await follow(world, agent.id, path);
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the message with words and an image\'s path shows the words and that image.',
+            () {
+              expect(shown(items, '01a1cb55-6f28-79f3-9ecd-2d1f6ac5c320'), [
+                'Reply with one word: the main color of this image.',
+                ['20261111T160400.000Z-codex-blue.png'],
+              ]);
+            },
+          );
+
+          test(
+            'then the image Codex attached from its path alone shows that image with no words.',
+            () {
+              expect(shown(items, '01a1cb55-8df6-7570-a163-10cbcdc0505f'), [
+                '',
+                ['20261111T160500.000Z-codex-green.png'],
+              ]);
+            },
+          );
+
+          test(
+            'then the message with two images\' paths shows its words and both, in order.',
+            () {
+              expect(shown(items, '01a1cb55-a273-7d70-a892-0f07d37a7b29'), [
+                'Reply with two words: the main colors of these images, in order.',
+                [
+                  '20261111T160600.000Z-codex-yellow.png',
+                  '20261111T160700.000Z-codex-purple.png',
+                ],
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a Codex chat whose transcript is probe 17\'s mid-turn one, its images\' paths in the chat\'s folder,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final String images;
+          (world, images) = await imagesWorld(builder);
+          agent = await world.launch(kind: AgentKind.codex);
+          final path = '${(await scratchFolder()).path}/codex.jsonl';
+          await writeLines(
+            path,
+            linesIn(
+              'codex/image_paths_mid_turn.jsonl',
+              '$images/${agent.chatId}',
+            ),
+          );
+          await follow(world, agent.id, path);
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the message it took mid-turn with words and an image\'s path shows the words and that image.',
+            () {
+              expect(shown(items, '01a1cb5c-1f36-7270-8df5-f14a7bc55276'), [
+                'Reply with one word: the main color of this image.',
+                ['20261111T160200.000Z-codex-mid-blue.png'],
+              ]);
+            },
+          );
+
+          test(
+            'then the image it attached mid-turn from its path alone shows that image with no words.',
+            () {
+              expect(shown(items, '01a1cb5c-6bb0-7df3-99c5-7b9b543e63b4'), [
+                '',
+                ['20261111T160300.000Z-codex-mid-green.png'],
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a Codex chat whose transcript is probe 17\'s, its images\' paths in another chat\'s folder,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+        late String other;
+
+        setUpAll(() async {
+          final String images;
+          (world, images) = await imagesWorld(builder);
+          agent = await world.launch(kind: AgentKind.codex);
+          other = '$images/${agent.chatId + 1}';
+          final path = '${(await scratchFolder()).path}/codex.jsonl';
+          await writeLines(path, linesIn('codex/image_paths.jsonl', other));
+          await follow(world, agent.id, path);
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the message with words and an image\'s path keeps that path among its words, and shows no image.',
+            () {
+              expect(shown(items, '01a1cb55-6f28-79f3-9ecd-2d1f6ac5c320'), [
+                'Reply with one word: the main color of this image.\n'
+                    '$other/20261111T160400.000Z-codex-blue.png',
+                null,
+              ]);
+            },
+          );
+
+          test(
+            'then the image Codex attached from its path alone shows [image].',
+            () {
+              expect(shown(items, '01a1cb55-8df6-7570-a163-10cbcdc0505f'), [
+                '[image]',
+                null,
+              ]);
+            },
+          );
+        });
+      },
+    );
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}

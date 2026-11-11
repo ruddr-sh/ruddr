@@ -5,6 +5,8 @@ config/passwords.yaml
 # SQLite databases: the server's own and the test runs' ephemeral ones.
 *.db
 *.db-*
-# The decisions and the state a development run keeps, beside its database.
+# The decisions, the state and your messages' images a development run
+# keeps, beside its database.
 /decisions/
 /state/
+/images/

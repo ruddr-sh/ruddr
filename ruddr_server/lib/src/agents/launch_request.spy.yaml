@@ -12,6 +12,10 @@ fields:
   effort: String?
   ### The first message. A session comes in without one.
   task: String?
+  ### The first message's images (S72), saved in the new chat's folder as
+  ### a message's are, each path on a line of its own after [task]. A
+  ### session comes in without them.
+  images: List<ChatImage>?
   ### A session to bring in (§8.5): a Claude session id or a Codex thread
   ### id, whose transcript is in [cwd].
   session: String?

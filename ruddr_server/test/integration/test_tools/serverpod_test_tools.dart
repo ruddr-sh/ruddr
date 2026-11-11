@@ -24,6 +24,8 @@ import 'package:ruddr_server/src/generated/agents/fleet_event.dart'
     as _ibu35xy6;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
+import 'package:ruddr_server/src/generated/agents/pulled_messages.dart'
+    as _i6kp6txl;
 import 'package:ruddr_server/src/generated/agents/screen_view.dart'
     as _ie7uk50v;
 import 'package:ruddr_server/src/generated/approvals/approval_answer.dart'
@@ -36,6 +38,7 @@ import 'package:ruddr_server/src/generated/calls/device_platform.dart'
     as _i1330vsi;
 import 'package:ruddr_server/src/generated/chats/chat_draft.dart' as _izce5nij;
 import 'package:ruddr_server/src/generated/chats/chat_event.dart' as _ifz8elbn;
+import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
     as _ib6n52i5;
 import 'package:ruddr_server/src/generated/decisions/decision_entry.dart'
@@ -502,7 +505,7 @@ class _AgentsEndpoint {
     });
   }
 
-  _ida.Future<String?> pullQueue(
+  _ida.Future<_i6kp6txl.PulledMessages?> pullQueue(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
   ) async {
@@ -525,7 +528,7 @@ class _AgentsEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<String?>);
+                as _ida.Future<_i6kp6txl.PulledMessages?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -699,8 +702,9 @@ class _AgentsEndpoint {
   _ida.Future<bool> sendToChat(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
-    String text,
-  ) async {
+    String text, {
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -715,6 +719,7 @@ class _AgentsEndpoint {
           parameters: _ist.testObjectToJson({
             'chatId': chatId,
             'text': text,
+            'images': images,
           }),
           serializationManager: _serializationManager,
         );
@@ -1048,6 +1053,41 @@ class _ChatEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_izce5nij.ChatDraft>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_idt.ByteData> image(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String imageId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'image',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'image',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'imageId': imageId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_idt.ByteData>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

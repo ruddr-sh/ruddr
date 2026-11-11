@@ -22,6 +22,8 @@ import 'package:ruddr_client/src/protocol/agents/bring_in_result.dart'
 import 'package:ruddr_client/src/protocol/agents/fleet_event.dart' as _iqv2yey6;
 import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
     as _i0ppx3sh;
+import 'package:ruddr_client/src/protocol/agents/pulled_messages.dart'
+    as _ivjgagnv;
 import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
 import 'package:ruddr_client/src/protocol/approvals/approval_answer.dart'
     as _i949cpe1;
@@ -33,6 +35,7 @@ import 'package:ruddr_client/src/protocol/calls/device_platform.dart'
     as _iqu4gab7;
 import 'package:ruddr_client/src/protocol/chats/chat_draft.dart' as _igtg7tjd;
 import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
+import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
 import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
@@ -86,7 +89,9 @@ class EndpointAgents extends _isc.EndpointRef {
       );
 
   /// Starts a chat's agent with the §8 recipe, and creates its chat row;
-  /// with a session, resumes it in the new chat (§8.5).
+  /// with a session, resumes it in the new chat (§8.5). One with a first
+  /// task, your first message, or its images (S72), refuses an agent's
+  /// process (§20, Only the app speaks for you).
   _ida.Future<_igaqg2b9.AgentView> launch(_i0ppx3sh.LaunchRequest request) =>
       caller.callServerEndpoint<_igaqg2b9.AgentView>(
         'agents',
@@ -120,6 +125,8 @@ class EndpointAgents extends _isc.EndpointRef {
   );
 
   /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
+  /// Your message: an agent's process is refused (§20, Only the app speaks
+  /// for you).
   _ida.Future<void> send(
     String agentId,
     String text, {
@@ -134,7 +141,7 @@ class EndpointAgents extends _isc.EndpointRef {
     },
   );
 
-  /// Presses the agent's stop key.
+  /// Presses the agent's stop key, as you: an agent's process is refused.
   _ida.Future<void> interrupt(String agentId) =>
       caller.callServerEndpoint<void>(
         'agents',
@@ -144,12 +151,13 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// Pulls chat [chatId]'s queued messages back, as Up does in Claude's box
   /// (S57): answers your messages that came back, oldest first, joined with
-  /// a line break, and leaves Claude's box empty; null when none came back.
+  /// a line break, with the images they carried (S72), and leaves Claude's
+  /// box empty; null when none came back.
   /// Refused for a Codex chat (`invalid`), with no live agent (`stopped`),
   /// while a dialog is open (`blocked`), and when Claude's box holds text
   /// typed in its terminal (`failed`).
-  _ida.Future<String?> pullQueue(int chatId) =>
-      caller.callServerEndpoint<String?>(
+  _ida.Future<_ivjgagnv.PulledMessages?> pullQueue(int chatId) =>
+      caller.callServerEndpoint<_ivjgagnv.PulledMessages?>(
         'agents',
         'pullQueue',
         {'chatId': chatId},
@@ -166,7 +174,7 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// Presses one key in the agent's terminal: a character, or `enter`,
   /// `esc`, `tab`, `shift+tab`, `backspace`, `up`, `down`, `left`, `right` or
-  /// `ctrl+c`. The chat shows it as a line.
+  /// `ctrl+c`. As you: an agent's process is refused.
   _ida.Future<void> keys(
     String agentId,
     String key,
@@ -216,16 +224,22 @@ class EndpointAgents extends _isc.EndpointRef {
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
   /// live and nothing waits, as [send]; else kept until it takes it, after
   /// what waits, and a paused agent resumes for it. Returns whether it
-  /// waits.
+  /// waits. Your message: an agent's process is refused (§20, Only the app
+  /// speaks for you), and reaches a chat with `ruddr agent send chat:<n>`.
+  /// Its [images] are saved in the chat's folder, and the agent gets each
+  /// one's path on a line of its own after the words (S72); one over 20 MB,
+  /// or not a PNG, JPEG, GIF or WebP by its bytes, refuses the message.
   _ida.Future<bool> sendToChat(
     int chatId,
-    String text,
-  ) => caller.callServerEndpoint<bool>(
+    String text, {
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<bool>(
     'agents',
     'sendToChat',
     {
       'chatId': chatId,
       'text': text,
+      'images': images,
     },
   );
 
@@ -256,7 +270,8 @@ class EndpointApprovals extends _isc.EndpointRef {
   /// wins: a later one gets `alreadyAnswered`, with the first.
   ///
   /// [message] is for a deny's reason; the hook gives Claude its own, "Denied
-  /// from the chat" (§8.4), so it isn't used yet.
+  /// from the chat" (§8.4), so it isn't used yet. The owner's answer: an
+  /// agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_i949cpe1.ApprovalAnswer> answer(
     String approvalId,
     bool allow, {
@@ -386,6 +401,21 @@ class EndpointChat extends _isc.EndpointRef {
     {
       'chatId': chatId,
       'text': text,
+    },
+  );
+
+  /// The bytes of chat [chatId]'s image [imageId], one a message of yours
+  /// carried (S72), as its item's `images` names it: from the chat's own
+  /// folder, never any other path; `notFound` for one that isn't there.
+  _ida.Future<_idt.ByteData> image(
+    int chatId,
+    String imageId,
+  ) => caller.callServerEndpoint<_idt.ByteData>(
+    'chat',
+    'image',
+    {
+      'chatId': chatId,
+      'imageId': imageId,
     },
   );
 }
@@ -721,7 +751,8 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// question's element, with that element: the one [path] finds on
   /// [pageVersion], the version of the page you saw, showing [element], at
   /// the page's [address] with its state. An app built before S64 calls
-  /// without them. Returns its entry.
+  /// without them. Returns its entry. An agent's process is refused (§20,
+  /// Only the app speaks for you).
   _ida.Future<_ieyncbfw.DecisionEntry> note(
     int decisionId,
     int version,
@@ -747,7 +778,8 @@ class EndpointDecisions extends _isc.EndpointRef {
   );
 
   /// Your answer to decision [decisionId]: [options] of [version], the
-  /// version you saw, with [note] or none. Returns its entry.
+  /// version you saw, with [note] or none. Returns its entry. An agent's
+  /// process is refused (§20, Only the app speaks for you).
   _ida.Future<_ieyncbfw.DecisionEntry> answer(
     int decisionId,
     int version,
@@ -934,7 +966,8 @@ class EndpointPages extends _isc.EndpointRef {
   /// Your note on page [pageId]'s element: the one [path] finds on
   /// [version], the version you saw, showing [element], at the page's
   /// [address] with its state, null for none; your [text]. Returns its
-  /// entry.
+  /// entry. An agent's process is refused (§20, Only the app speaks for
+  /// you).
   _ida.Future<_ie1o6zhp.PageEntry> note(
     int pageId,
     int version,
@@ -956,6 +989,7 @@ class EndpointPages extends _isc.EndpointRef {
   );
 
   /// Your [text] in [note]'s thread on page [pageId]. Returns its entry.
+  /// An agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> write(
     int pageId,
     String note,
@@ -1150,7 +1184,8 @@ class EndpointState extends _isc.EndpointRef {
   );
 
   /// Your question [text] on chat [chatId]'s block [block], typed into its
-  /// agent; [watch] tells the block with it. Returns the entry.
+  /// agent; [watch] tells the block with it. Returns the entry. An agent's
+  /// process is refused (§20, Only the app speaks for you).
   _ida.Future<_iyz7kafe.StateEntry> ask(
     int chatId,
     String block,
@@ -1251,8 +1286,9 @@ class EndpointTeam extends _isc.EndpointRef {
     },
   );
 
-  /// Types [text] into the agent of the team's [name], as from the caller.
-  /// Returns the CLI's line, that name and its chat ([sentLine]).
+  /// Types [text] into the agent of the team's [name], or of any chat by
+  /// its number, as `chat:5` (S68), as from the caller. Returns the CLI's
+  /// line, that name and its chat ([sentLine]).
   _ida.Future<String> send(
     String token,
     String name,

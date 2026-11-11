@@ -32,8 +32,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are twenty of them.', () {
-      expect(fixtures.length, 20);
+        'then there are twenty-four of them.', () {
+      expect(fixtures.length, 24);
     });
 
     test(
@@ -108,6 +108,8 @@ void main() {
           'isSidechain',
           'isMeta',
           'isCompactSummary',
+          'turnCompanion',
+          'promptId',
           'aiTitle',
           'durationMs',
           'frameUrl',
@@ -164,7 +166,9 @@ void main() {
           'payload.item.id',
           'payload.item.content',
           'payload.item.content[]',
+          'payload.item.content[].type',
           'payload.item.content[].text',
+          'payload.item.content[].path',
           'payload.item.summary_text',
           'payload.item.summary_text[]',
           'payload.item.summary_text[].text',

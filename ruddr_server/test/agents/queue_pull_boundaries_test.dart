@@ -42,7 +42,7 @@ void main() {
 
             final answer = await world.pulls.pull(world.agent.chatId);
 
-            expect(answer, 'Run tests.\nCheck lint.');
+            expect(answer?.text, 'Run tests.\nCheck lint.');
           },
         );
       },

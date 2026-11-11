@@ -44,9 +44,11 @@ final class QueuePulls {
   /// Pulls chat [chatId]'s queued messages back, as Up does in Claude's box,
   /// and answers your messages that came back, oldest first, each as you
   /// sent it (SPEC §9.4, pastes whole), joined with a line break as
-  /// Claude's box holds them. Claude's box is left empty. Answers null
-  /// when none came back: the agent took them first, or nothing of yours
-  /// was queued, and then no key is pressed.
+  /// Claude's box holds them, with the images they carried (S72): each
+  /// one's words as its queued item shows them, Claude's placeholders left
+  /// out. Claude's box is left empty. Answers null when none came back:
+  /// the agent took them first, or nothing of yours was queued, and then
+  /// no key is pressed.
   ///
   /// Another agent's message, the server's typed note or hc's notice that
   /// Up pulled back with yours is typed back at once, in order
@@ -59,7 +61,7 @@ final class QueuePulls {
   /// its choice; `failed` when Claude's box holds text typed in its
   /// terminal, or the screen shows no box; `unavailable` when hc can't be
   /// reached.
-  Future<String?> pull(int chatId) async {
+  Future<PulledMessages?> pull(int chatId) async {
     if (!agents.isLoaded) await agents.loaded;
     final chat = agents.chat(chatId);
     if (chat == null) {
@@ -84,7 +86,7 @@ final class QueuePulls {
     return agents.pulling(agent.id, () => _pull(chatId, agent.id));
   }
 
-  Future<String?> _pull(int chatId, String agentId) async {
+  Future<PulledMessages?> _pull(int chatId, String agentId) async {
     final tail = await transcripts.follow(chatId);
     if (tail == null) {
       throw AgentException(
@@ -140,14 +142,18 @@ final class QueuePulls {
           if (wasPulled && !queued.contains(message)) message,
       ];
       final yours = [
-        for (final message in pulled)
-          if (message.item != null) message.text,
+        for (final message in pulled) ?message.item,
       ];
       await agents.typeBack(chatId, agentId, [
         for (final message in pulled)
           if (message.item == null) message.text,
       ]);
-      return yours.isEmpty ? null : yours.join('\n');
+      return yours.isEmpty
+          ? null
+          : PulledMessages(
+              text: [for (final item in yours) item.text ?? ''].join('\n'),
+              images: [for (final item in yours) ...?item.images],
+            );
     } finally {
       await subscription.cancel();
       await tail.close();

@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/agents/queue_pulls.dart';
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 
 import '../../chats/support/chat_world.dart';
@@ -15,13 +16,15 @@ final class PullWorld {
 
   /// Starts the chat services, launches an agent of [kind], working, its
   /// transcript labelled; its pulls count a message unaccounted for
-  /// [accountWait] after Up as pulled.
+  /// [accountWait] after Up as pulled. Your messages' images are kept by
+  /// [images].
   static Future<PullWorld> start(
     TestSessionBuilder sessionBuilder, {
     AgentKind kind = AgentKind.claude,
     Duration accountWait = const Duration(seconds: 2),
+    ChatImages? images,
   }) async {
-    final chats = await ChatWorld.start(sessionBuilder);
+    final chats = await ChatWorld.start(sessionBuilder, images: images);
     final agent = await chats.launch(kind: kind);
     chats.terminals.status(agent.id, 'working');
     await until(

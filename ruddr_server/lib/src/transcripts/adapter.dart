@@ -309,6 +309,22 @@ ChatItem messageItem({
   );
 }
 
+/// What an image of a message of yours stands as in its text while the
+/// server can't show it (S72): one that isn't the chat's own, or not yet
+/// found.
+const imageMark = '[image]';
+
+/// A message's text: its [words], then [marks] [imageMark]s, each on a line
+/// of its own.
+String withImageMarks(String words, int marks) => [
+  if (words.isNotEmpty) words,
+  for (var i = 0; i < marks; i++) imageMark,
+].join('\n');
+
+/// The placeholders Claude writes before a message's words for the images
+/// it attached, `[Image #1] [Image #2]` (S72, probe 17).
+final leadingImagePlaceholders = RegExp(r'^(?:\[Image #\d+\] ?)+');
+
 /// The most of a tool's text a chat item carries, in UTF-8 bytes.
 const toolTextLimit = 4096;
 

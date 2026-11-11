@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -33,7 +36,7 @@ void main() {
         });
 
         group('when you pull its queue, and Up pulls both back,', () {
-          late String? answer;
+          late PulledMessages? answer;
 
           setUpAll(() async {
             world.onUp([
@@ -46,7 +49,7 @@ void main() {
           test(
             'then it answers both as you sent them, oldest first, joined with a line break.',
             () {
-              expect(answer, 'Fix the typo.\nColours:\nred\ngreen');
+              expect(answer?.text, 'Fix the typo.\nColours:\nred\ngreen');
             },
           );
 
@@ -82,7 +85,7 @@ void main() {
         });
 
         group('when you pull its queue, and Up pulls both back,', () {
-          late String? answer;
+          late PulledMessages? answer;
 
           setUpAll(() async {
             world.onUp([
@@ -96,7 +99,7 @@ void main() {
           });
 
           test('then it answers yours alone.', () {
-            expect(answer, 'Fix the typo.');
+            expect(answer?.text, 'Fix the typo.');
           });
 
           test(
@@ -132,7 +135,7 @@ void main() {
         });
 
         group('when you pull its queue, and Up pulls yours back,', () {
-          late String? answer;
+          late PulledMessages? answer;
 
           setUpAll(() async {
             world.onUp([claudePopAll('Fix the typo.', second(3))]);
@@ -140,7 +143,7 @@ void main() {
           });
 
           test('then it answers yours.', () {
-            expect(answer, 'Fix the typo.');
+            expect(answer?.text, 'Fix the typo.');
           });
 
           test(
@@ -178,7 +181,7 @@ void main() {
 
             final answer = await world.pulls.pull(world.agent.chatId);
 
-            expect(answer, 'Second.');
+            expect(answer?.text, 'Second.');
           },
         );
       },
@@ -206,7 +209,7 @@ void main() {
 
             final answer = await world.pulls.pull(world.agent.chatId);
 
-            expect(answer, 'Only.');
+            expect(answer?.text, 'Only.');
           },
         );
       },
@@ -227,7 +230,7 @@ void main() {
         });
 
         group('when two pulls of its queue go at once,', () {
-          late List<String?> answers;
+          late List<PulledMessages?> answers;
 
           setUpAll(() async {
             answers = await Future.wait([
@@ -237,7 +240,10 @@ void main() {
           });
 
           test('then the first answers it, and the second nothing.', () {
-            expect(answers, ['Fix the typo.', null]);
+            expect(
+              [for (final answer in answers) answer?.text],
+              ['Fix the typo.', null],
+            );
           });
 
           test('then Up goes in once.', () {
@@ -264,14 +270,14 @@ void main() {
         });
 
         group('when you pull its queue,', () {
-          late String? answer;
+          late PulledMessages? answer;
 
           setUpAll(() async {
             answer = await world.pulls.pull(world.agent.chatId);
           });
 
           test('then it answers nothing.', () {
-            expect(answer, isNull);
+            expect(answer?.text, isNull);
           });
 
           test('then no key is pressed.', () {
@@ -420,7 +426,7 @@ void main() {
 
             final answer = await world.pulls.pull(world.agent.chatId);
 
-            expect(answer, 'Fix the typo.');
+            expect(answer?.text, 'Fix the typo.');
           },
         );
       },
@@ -445,7 +451,7 @@ void main() {
         });
 
         group('when you pull its queue, and Up pulls both back,', () {
-          late String? answer;
+          late PulledMessages? answer;
           late List<HeldMessage> waiting;
           late List<ChatItem> shown;
 
@@ -466,7 +472,7 @@ void main() {
           });
 
           test('then it answers yours.', () {
-            expect(answer, 'Fix the typo.');
+            expect(answer?.text, 'Fix the typo.');
           });
 
           test(
@@ -528,6 +534,65 @@ void main() {
               '<hc from="t9 helper">Check the logs.</hc>',
             ]);
           });
+        });
+      },
+    );
+
+    group(
+      'Given a working Claude chat whose agent was typed "Look" with blue.png at 18:00, which Claude queued, its box empty,',
+      () {
+        late PullWorld world;
+
+        setUpAll(() async {
+          world = await PullWorld.start(
+            sessionBuilder,
+            images: ChatImages(
+              directory: '${(await scratchFolder()).path}/images',
+              now: () => at,
+            ),
+          );
+          await world.chats.agents.sendToChat(
+            world.agent.chatId,
+            'Look',
+            images: [
+              ChatImage(
+                name: 'blue.png',
+                bytes: ByteData.sublistView(
+                  Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10]),
+                ),
+              ),
+            ],
+          );
+          await appendLines(world.path, [
+            claudeEnqueue('[Image #1]Look', second(1)),
+          ]);
+          await until(
+            () =>
+                world.chats.transcripts.queueEmpty(world.agent.chatId) == false,
+          );
+          world.showBox('Press up to edit queued messages');
+        });
+
+        group('when you pull its queue, and Up pulls it back,', () {
+          late PulledMessages? answer;
+
+          setUpAll(() async {
+            world.onUp([claudePopAll('[Image #1]Look', second(2))]);
+            answer = await world.pulls.pull(world.agent.chatId);
+          });
+
+          test(
+            'then it answers its words, without Claude\'s placeholder, and blue.png.',
+            () {
+              expect(
+                [answer?.text, answer?.images],
+                [
+                  'Look',
+                  ['20261110T180000.000Z-blue.png'],
+                ],
+              );
+            },
+          );
         });
       },
     );

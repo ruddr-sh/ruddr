@@ -79,11 +79,7 @@ final class CodexAdapter implements TranscriptAdapter {
     ChatItem drawn(ChatItemKind kind, {String? text, String? messageId}) =>
         chatItem(id: id, kind: kind, at: at, text: text, messageId: messageId);
     return switch (item['type']) {
-      'UserMessage' => messageEntry(
-        id: id,
-        at: at,
-        text: _texts(item['content']),
-      ),
+      'UserMessage' => _userMessage(id, item['content'], at),
       'AgentMessage' => switch (_texts(item['content'])) {
         final text when isQuietEnd(text) => const Skipped(),
         final text => ItemEntry(
@@ -114,6 +110,35 @@ final class CodexAdapter implements TranscriptAdapter {
       _ => const Skipped(),
     };
   }
+
+  /// A message that went in, its parts [content]. Images Codex attached
+  /// itself, as from a path pasted alone (S72, probe 17), are its
+  /// `local_image` parts, each with its path, and a placeholder,
+  /// `[Image #1]`, among its words: each image is drawn `[image]` after the
+  /// words until the server finds it, its placeholder gone.
+  static TranscriptEntry _userMessage(String id, Object? content, DateTime at) {
+    final paths = [
+      if (content is List)
+        for (final part in content.whereType<Map>())
+          if (part['type'] == 'local_image') stringOf(part['path']),
+    ];
+    if (paths.isEmpty) {
+      return messageEntry(id: id, at: at, text: _texts(content));
+    }
+    final words = _texts(content).replaceAll(_placeholder, '').trim();
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.userText,
+        at: at,
+        text: withImageMarks(words, paths.length),
+      ),
+      images: MessageImages(words: words, paths: paths),
+    );
+  }
+
+  /// Codex's placeholder for an image it attached, where it stood.
+  static final _placeholder = RegExp(r'\[Image #\d+\] ?');
 
   TranscriptEntry _commandExecution(
     String id,

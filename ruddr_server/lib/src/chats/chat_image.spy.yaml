@@ -1,0 +1,8 @@
+### An image you send with a message (S72; shell.md, The composer): the
+### name the app gave it, such as `pasted-1432.png`, and its bytes. The
+### server saves it under its data directory, in the chat's folder, and the
+### agent gets its path.
+class: ChatImage
+fields:
+  name: String
+  bytes: ByteData

@@ -1,0 +1,492 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../generated/protocol.dart';
+
+/// Your messages' images (S72; BRIEF, A pasted image; shell.md, The
+/// composer): each saved in WSL under the server's data directory, in its
+/// chat's folder, `images/<chat>/`, named by when it came, in UTC, and its
+/// own name, as `20261111T150000.000Z-pasted-1432.png`. The agent gets its
+/// path; that name is the image's id, which the app reads it back by. They
+/// stay while their chat does.
+///
+/// Claude names no path for the images of a message it queues (probe 17),
+/// so the store notes each message with images the server types, in the
+/// order it types them: its images' ids and when, never its words (§1,
+/// §6). Claude takes what it is typed in that order, so the image message
+/// it queues next is the oldest noted that no line took yet ([queued]).
+/// Once a line draws the message, its note goes: a line that names the
+/// paths needs none, and one Claude drew a message taken mid-turn with
+/// keeps the images' ids by its id ([taken]), for the pages read later.
+final class ChatImages {
+  ChatImages({required String directory, DateTime Function()? now})
+    : directory = directory.endsWith('/')
+          ? directory.substring(0, directory.length - 1)
+          : directory,
+      _now = now ?? DateTime.now;
+
+  /// The images' folder, `<data>/images`, an absolute path: chat 17's are
+  /// in `17/` under it.
+  final String directory;
+
+  final DateTime Function() _now;
+
+  /// The most an image may hold: 20 MB.
+  static const maxBytes = 20 * 1024 * 1024;
+
+  /// An image's id: when it came, then its own name, kept to letters,
+  /// digits and `.-_`. No other name in a chat's folder is an image's.
+  static final _id = RegExp(r'^\d{8}T\d{6}\.\d{3}Z-[A-Za-z0-9._-]+$');
+
+  /// What an image's own name keeps.
+  static final _unsafe = RegExp(r'[^A-Za-z0-9._-]+');
+
+  /// The longest own name an id keeps, its end.
+  static const _longestName = 120;
+
+  /// The longest Claude takes to queue a message after the server noted
+  /// it typed: it records each as it comes. A message noted before that,
+  /// which no line took, never came, and its note goes ([queued]).
+  static const _comesWithin = Duration(minutes: 1);
+
+  /// Each chat's notes, as read from its files once.
+  final _notes = <int, _Notes>{};
+
+  /// The message the agent gets for your [text] with the images saved at
+  /// [paths]: the words, then each path alone on a line of its own, which
+  /// Claude attaches as it reads it and Codex opens with `view_image` (S72,
+  /// probe 17).
+  static String messageWith(String text, List<String> paths) =>
+      paths.isEmpty ? text : [if (text.isNotEmpty) text, ...paths].join('\n');
+
+  /// Refuses [images] as [save] does, saving nothing.
+  ///
+  /// Throws [AgentException] `invalid`.
+  static void check(List<ChatImage> images) {
+    for (final image in images) {
+      _formatOf(image);
+    }
+  }
+
+  /// Saves [images] in chat [chatId]'s folder, in order, and returns where
+  /// each went. An image is a PNG, JPEG, GIF or WebP by its bytes, of at
+  /// most [maxBytes]; one that isn't refuses them all, and none is saved.
+  /// An own name whose extension isn't its format's gets that one, so the
+  /// agents read it as what it is. It saves at once, with nothing awaited:
+  /// the message keeps its place among what goes into the agent (§22).
+  /// With [typed], for a message going in now, it notes that message as
+  /// [typed] does, at the time it saved them.
+  ///
+  /// Throws [AgentException] `invalid`.
+  List<String> save(
+    int chatId,
+    List<ChatImage> images, {
+    bool typed = false,
+  }) {
+    final formats = [for (final image in images) _formatOf(image)];
+    final folder = _folderOf(chatId);
+    Directory(folder).createSync(recursive: true);
+    // Each a millisecond after the one before: their names keep their order.
+    final savedAt = _now().toUtc();
+    var at = savedAt;
+    final paths = <String>[];
+    for (final (index, image) in images.indexed) {
+      final saved = _write(
+        folder,
+        at,
+        _ownName(image.name, formats[index]),
+        image.bytes,
+      );
+      paths.add(saved.path);
+      at = saved.at.add(const Duration(milliseconds: 1));
+    }
+    if (typed) {
+      _typed(chatId, [for (final path in paths) idOf(chatId, path)!], savedAt);
+    }
+    return paths;
+  }
+
+  /// Removes the images at [paths], chat [chatId]'s that a message which
+  /// never went in saved, with its note, and its folder when they were all
+  /// it held.
+  void drop(int chatId, List<String> paths) {
+    final dropped = <String>[];
+    for (final path in paths) {
+      final id = idOf(chatId, path);
+      if (id == null) continue;
+      dropped.add(id);
+      try {
+        File(path).deleteSync();
+      } on FileSystemException {
+        // Gone already.
+      }
+    }
+    _drop(chatId, dropped);
+    final folder = Directory(_folderOf(chatId));
+    try {
+      if (folder.listSync().isEmpty) folder.deleteSync();
+    } on FileSystemException {
+      // Gone, or not empty.
+    }
+  }
+
+  /// Notes that a message of yours with chat [chatId]'s images [ids] goes
+  /// into its agent now; one noted before with them, typed again, as one
+  /// refused while its agent started, is noted once, now.
+  void typed(int chatId, List<String> ids) =>
+      _typed(chatId, ids, _now().toUtc());
+
+  void _typed(int chatId, List<String> ids, DateTime at) {
+    if (ids.isEmpty) return;
+    final notes = _notesOf(chatId);
+    notes.forget((typed) => _same(typed.ids, ids));
+    notes.typed.add(_Typed(at.millisecondsSinceEpoch, ids));
+    _keep(notes);
+  }
+
+  /// The ids of the images of your message with [count] images that Claude
+  /// queued in chat [chatId] at [at], naming none: the oldest noted typed
+  /// ([typed]) that no line took, nor another queued message, when it came
+  /// before [at] with as many; else null. The same each time it is asked.
+  /// A message noted over a minute before [at] that none took never came,
+  /// and its note goes.
+  List<String>? queued(int chatId, DateTime at, int count) {
+    final notes = _notesOf(chatId);
+    final key = at.millisecondsSinceEpoch;
+    if (notes.queued[key] case final typed?) return typed.ids;
+    final since = at.subtract(_comesWithin).millisecondsSinceEpoch;
+    final claimed = notes.queued.values.toSet();
+    if (notes.forget((typed) => typed.at < since && !claimed.contains(typed))) {
+      _keep(notes);
+    }
+    final next = notes.typed.where((typed) => !claimed.contains(typed));
+    if (next.isEmpty) return null;
+    final typed = next.first;
+    if (typed.at > key || typed.ids.length != count) return null;
+    notes.queued[key] = typed;
+    return typed.ids;
+  }
+
+  /// The ids of the images of your message Claude queued in chat [chatId]
+  /// at [queuedAt] ([queued]) and took mid-turn, drawing it as line
+  /// [itemId]: kept for that line from now on, and its note goes. It stays
+  /// found for that queued message: another tail reads the same lines
+  /// after this one. Null for a message whose images it didn't find.
+  List<String>? taken(int chatId, DateTime queuedAt, String itemId) {
+    final notes = _notesOf(chatId);
+    if (notes.items[itemId] case final ids?) return ids;
+    final typed = notes.queued[queuedAt.millisecondsSinceEpoch];
+    if (typed == null) return null;
+    notes.typed.remove(typed);
+    notes.items[itemId] = typed.ids;
+    _keep(notes);
+    _writing(() {
+      File(notes.itemsPath).writeAsStringSync(
+        '${jsonEncode({'item': itemId, 'ids': typed.ids})}\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+    });
+    return typed.ids;
+  }
+
+  /// The ids of the images of the message Claude drew as line [itemId] in
+  /// chat [chatId], taken mid-turn, as [taken] kept them; else null.
+  List<String>? itemImages(int chatId, String itemId) =>
+      _notesOf(chatId).items[itemId];
+
+  /// A line of chat [chatId] named the paths of images [ids]: the message
+  /// that carried them came, and its note goes.
+  void came(int chatId, List<String> ids) => _drop(chatId, ids);
+
+  /// Forgets the notes of chat [chatId]'s messages that carried one of
+  /// [ids].
+  void _drop(int chatId, List<String> ids) {
+    if (ids.isEmpty) return;
+    final notes = _notesOf(chatId);
+    if (notes.forget((typed) => typed.ids.any(ids.contains))) _keep(notes);
+  }
+
+  /// Chat [chatId]'s notes, read from their files the first time.
+  _Notes _notesOf(int chatId) => _notes[chatId] ??= _Notes.read(
+    typedPath: '$directory/$chatId.typed.jsonl',
+    itemsPath: '$directory/$chatId.items.jsonl',
+  );
+
+  /// Writes [notes]' messages typed that no line took, in order, in place
+  /// of those its file held.
+  void _keep(_Notes notes) => _writing(() {
+    File(notes.typedPath).writeAsStringSync(
+      [
+        for (final typed in notes.typed)
+          '${jsonEncode({'at': typed.at, 'ids': typed.ids})}\n',
+      ].join(),
+      flush: true,
+    );
+  });
+
+  /// Runs [write], a write of the notes in [directory]. One that fails
+  /// leaves them as they are in memory: a note helps find a message's
+  /// images, and neither a send nor a read fails for want of it.
+  void _writing(void Function() write) {
+    try {
+      Directory(directory).createSync(recursive: true);
+      write();
+    } on FileSystemException {
+      // Kept in memory only.
+    }
+  }
+
+  static bool _same(List<String> a, List<String> b) =>
+      a.length == b.length && a.indexed.every((e) => b[e.$1] == e.$2);
+
+  /// The id of the image of chat [chatId] at [path], when [path] is one of
+  /// its folder's images; else null. Reads nothing.
+  String? idOf(int chatId, String path) {
+    final folder = '${_folderOf(chatId)}/';
+    if (!path.startsWith(folder)) return null;
+    final id = path.substring(folder.length);
+    return _id.hasMatch(id) ? id : null;
+  }
+
+  /// [text], a message of yours as it went to chat [chatId]'s agent, read
+  /// back: each line that is one of the chat's images' paths, alone, taken
+  /// out, its id among [ids] in order, and the line breaks it leaves at the
+  /// end gone.
+  ({String text, List<String> ids}) readBack(int chatId, String text) {
+    if (!text.contains('${_folderOf(chatId)}/')) {
+      return (text: text, ids: const []);
+    }
+    final kept = <String>[];
+    final ids = <String>[];
+    for (final line in text.split('\n')) {
+      switch (idOf(chatId, line.trim())) {
+        case final id?:
+          ids.add(id);
+        case null:
+          kept.add(line);
+      }
+    }
+    return (
+      text: kept.join('\n').replaceFirst(RegExp(r'\n+$'), ''),
+      ids: ids,
+    );
+  }
+
+  /// The bytes of chat [chatId]'s image [id]: only a file of its folder
+  /// named as an image is, reached through no link, the file's or the
+  /// folder's, nor any other path.
+  ///
+  /// Throws [AgentException] `notFound`.
+  Future<ByteData> read(int chatId, String id) async {
+    if (_id.hasMatch(id)) {
+      try {
+        final real = await File(
+          '${_folderOf(chatId)}/$id',
+        ).resolveSymbolicLinks();
+        final root = await Directory(directory).resolveSymbolicLinks();
+        if (real == '$root/$chatId/$id') {
+          return ByteData.sublistView(await File(real).readAsBytes());
+        }
+      } on FileSystemException {
+        // None there, or not a file: as none.
+      }
+    }
+    throw AgentException(
+      kind: AgentErrorKind.notFound,
+      message: 'no image $id in chat $chatId',
+    );
+  }
+
+  /// Removes chat [chatId]'s images, its folder and its notes with them.
+  Future<void> forget(int chatId) async {
+    _notes.remove(chatId);
+    final folder = Directory(_folderOf(chatId));
+    if (await folder.exists()) await folder.delete(recursive: true);
+    for (final notes in [
+      File('$directory/$chatId.typed.jsonl'),
+      File('$directory/$chatId.items.jsonl'),
+    ]) {
+      if (await notes.exists()) await notes.delete();
+    }
+  }
+
+  String _folderOf(int chatId) => '$directory/$chatId';
+
+  /// Writes [bytes] in [folder] as [name] after [at]'s time, a millisecond
+  /// later for each one there already of that time and name. Returns where
+  /// it went, and the time its name holds.
+  static ({String path, DateTime at}) _write(
+    String folder,
+    DateTime at,
+    String name,
+    ByteData bytes,
+  ) {
+    for (var time = at; ; time = time.add(const Duration(milliseconds: 1))) {
+      final file = File('$folder/${_stamp(time)}-$name');
+      try {
+        file.createSync(exclusive: true);
+      } on PathExistsException {
+        continue;
+      }
+      file.writeAsBytesSync(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        flush: true,
+      );
+      return (path: file.path, at: time);
+    }
+  }
+
+  /// [at], in UTC, as an id starts: `20261111T150000.000Z`.
+  static String _stamp(DateTime at) {
+    String digits(int value, int width) => value.toString().padLeft(width, '0');
+    return '${digits(at.year, 4)}${digits(at.month, 2)}${digits(at.day, 2)}'
+        'T${digits(at.hour, 2)}${digits(at.minute, 2)}${digits(at.second, 2)}'
+        '.${digits(at.millisecond, 3)}Z';
+  }
+
+  /// [name] as an id ends: each run of what it doesn't keep a `-`, with
+  /// [format]'s extension when it hasn't one of them, and at most
+  /// [_longestName] long, its end kept.
+  static String _ownName(String name, _Format format) {
+    var own = name.replaceAll(_unsafe, '-');
+    if (own.replaceAll('.', '').isEmpty) own = 'image';
+    final dot = own.lastIndexOf('.');
+    final extension = dot < 0 ? '' : own.substring(dot + 1).toLowerCase();
+    if (!format.extensions.contains(extension)) {
+      own = '$own.${format.extensions.first}';
+    }
+    return own.length <= _longestName
+        ? own
+        : own.substring(own.length - _longestName);
+  }
+
+  /// [image]'s format, by its bytes.
+  ///
+  /// Throws [AgentException] `invalid` for one over [maxBytes], or one that
+  /// isn't a PNG, JPEG, GIF or WebP.
+  static _Format _formatOf(ChatImage image) {
+    final bytes = image.bytes;
+    if (bytes.lengthInBytes > maxBytes) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'image ${image.name} is over 20 MB',
+      );
+    }
+    bool holds(List<int> magic, [int at = 0]) {
+      if (bytes.lengthInBytes < at + magic.length) return false;
+      for (var i = 0; i < magic.length; i++) {
+        if (bytes.getUint8(at + i) != magic[i]) return false;
+      }
+      return true;
+    }
+
+    final format = switch (null) {
+      _ when holds(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) =>
+        _Format.png,
+      _ when holds(const [0xFF, 0xD8, 0xFF]) => _Format.jpeg,
+      _ when holds('GIF87a'.codeUnits) || holds('GIF89a'.codeUnits) =>
+        _Format.gif,
+      _ when holds('RIFF'.codeUnits) && holds('WEBP'.codeUnits, 8) =>
+        _Format.webp,
+      _ => null,
+    };
+    return format ??
+        (throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message: '${image.name} is not a PNG, JPEG, GIF or WebP image',
+        ));
+  }
+}
+
+/// A chat's notes of its image messages (S72), beside its folder, which
+/// holds its images alone: `<chat>.typed.jsonl`, the messages the server
+/// typed that no line took, oldest first, each its time and its images'
+/// ids; `<chat>.items.jsonl`, each line Claude drew a message taken
+/// mid-turn with, its id and its images' ids. Neither holds a word.
+final class _Notes {
+  _Notes._(this.typedPath, this.itemsPath);
+
+  factory _Notes.read({
+    required String typedPath,
+    required String itemsPath,
+  }) {
+    final notes = _Notes._(typedPath, itemsPath);
+    for (final note in _lines(typedPath)) {
+      if (note case {'at': final int at, 'ids': final List<Object?> ids}) {
+        notes.typed.add(_Typed(at, ids.whereType<String>().toList()));
+      }
+    }
+    for (final note in _lines(itemsPath)) {
+      if (note case {'item': final String id, 'ids': final List<Object?> ids}) {
+        notes.items[id] = ids.whereType<String>().toList();
+      }
+    }
+    return notes;
+  }
+
+  final String typedPath;
+  final String itemsPath;
+
+  /// The messages typed that no line took, in the order typed.
+  final typed = <_Typed>[];
+
+  /// The images of the lines that drew messages taken mid-turn, by id.
+  final items = <String, List<String>>{};
+
+  /// The messages Claude queued, by when it queued them, in milliseconds,
+  /// each found once for the chat, whichever tail reads its line first,
+  /// and kept after it is taken, for the tails that read it later. Kept
+  /// while the server runs; those still queued are found again in order as
+  /// a tail reads the queue after a restart.
+  final queued = <int, _Typed>{};
+
+  /// Forgets the messages [gone] tells, queued or not; whether it did.
+  bool forget(bool Function(_Typed typed) gone) {
+    final going = typed.where(gone).toSet();
+    if (going.isEmpty) return false;
+    typed.removeWhere(going.contains);
+    queued.removeWhere((_, typed) => going.contains(typed));
+    return true;
+  }
+
+  /// The JSON objects of the file at [path], one a line; none when it
+  /// isn't there.
+  static Iterable<Object?> _lines(String path) sync* {
+    final List<String> lines;
+    try {
+      lines = File(path).readAsLinesSync();
+    } on FileSystemException {
+      return;
+    }
+    for (final line in lines) {
+      try {
+        yield jsonDecode(line);
+      } on FormatException {
+        // A line cut short: none.
+      }
+    }
+  }
+}
+
+/// A message of yours with images the server typed: when, in
+/// milliseconds, and its images' ids.
+final class _Typed {
+  _Typed(this.at, this.ids);
+
+  final int at;
+  final List<String> ids;
+}
+
+/// The formats both agents read (S72), by the extensions each goes by.
+enum _Format {
+  png(['png']),
+  jpeg(['jpg', 'jpeg']),
+  gif(['gif']),
+  webp(['webp']);
+
+  const _Format(this.extensions);
+
+  final List<String> extensions;
+}

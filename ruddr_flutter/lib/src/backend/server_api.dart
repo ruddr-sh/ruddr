@@ -210,7 +210,8 @@ class ClientApi implements ServerApi {
   Future<void> interrupt(String agentId) => client.agents.interrupt(agentId);
 
   @override
-  Future<String?> pullQueue(int chatId) => client.agents.pullQueue(chatId);
+  Future<String?> pullQueue(int chatId) async =>
+      (await client.agents.pullQueue(chatId))?.text;
 
   @override
   Future<wire.ApprovalAnswer> answer(

@@ -44,6 +44,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
     if (id is! String || message is! Map) return const Skipped();
     // Another Claude session's message, which Claude marks as its own.
     if (_originKind(json) == _peer) return _peerMessage(id, json, at);
+    // Where a message's images came from, after it.
+    if (json['isMeta'] == true && json['turnCompanion'] == true) {
+      return _imageSources(json, message['content']);
+    }
     // The compaction's summary is the agent's, never your message; the
     // compact_boundary before it draws the compaction line.
     if (json['isMeta'] == true || json['isCompactSummary'] == true) {
@@ -89,18 +93,63 @@ final class ClaudeAdapter implements TranscriptAdapter {
     if (images == 0) {
       return messageEntry(id: id, at: at, text: sentText(text));
     }
+    return _withImages(
+      id,
+      at,
+      text,
+      images,
+      prompt: stringOf(json['promptId']),
+    );
+  }
+
+  /// Your message [id] whose [text] holds [images] image blocks after its
+  /// words (S72): each drawn `[image]` until the server finds it, its
+  /// placeholders gone. One taken at rest is named by its [prompt], which
+  /// the line of its images' paths names too.
+  static TranscriptEntry _withImages(
+    String id,
+    DateTime at,
+    String text,
+    int images, {
+    String? prompt,
+  }) {
+    final words = sentText(text.replaceFirst(leadingImagePlaceholders, ''));
     return ItemEntry(
       chatItem(
         id: id,
         kind: ChatItemKind.userText,
         at: at,
-        text: [
-          sentText(text),
-          for (var i = 0; i < images; i++) '[image]',
-        ].where((part) => part.isNotEmpty).join('\n'),
+        text: withImageMarks(words, images),
+      ),
+      images: MessageImages(
+        words: words,
+        paths: List.filled(images, null),
+        prompt: prompt,
       ),
     );
   }
+
+  /// Claude's line after a message it took at rest whose images came from
+  /// paths (S72, probe 17): `[Image: source: <path>]`, a text block for
+  /// each, in order, with the message's `promptId`.
+  static TranscriptEntry _imageSources(
+    Map<String, Object?> json,
+    Object? content,
+  ) {
+    final prompt = stringOf(json['promptId']);
+    final paths = [
+      if (content is List)
+        for (final block in content.whereType<Map>())
+          if (block['type'] == 'text')
+            if (_imageSource.firstMatch('${block['text'] ?? ''}')
+                case final match?)
+              match[1]!,
+    ];
+    if (prompt == null || paths.isEmpty) return const Skipped();
+    return ImageSources(prompt: prompt, paths: paths);
+  }
+
+  static final _imageSource = RegExp(r'^\[Image: source: (.+)\]$');
 
   TranscriptEntry _toolResult(
     String id,
@@ -314,13 +363,16 @@ final class ClaudeAdapter implements TranscriptAdapter {
       // message: each names its own.
       case final operation && ('remove' || 'popAll'):
         final pulled = operation == 'popAll';
-        return switch (json['content']) {
-          null => Dequeued(pulled: pulled),
-          final content => Dequeued(
-            text: sentText(_promptText(content)),
-            pulled: pulled,
-          ),
-        };
+        final deliveryId = json['deliveryId'];
+        return Dequeued(
+          text: switch (json['content']) {
+            null => null,
+            final content => sentText(_promptText(content)),
+          },
+          pulled: pulled,
+          midTurn: !pulled,
+          deliveryId: deliveryId is String ? deliveryId : null,
+        );
       default:
         return const Skipped();
     }
@@ -338,11 +390,13 @@ final class ClaudeAdapter implements TranscriptAdapter {
       return ItemEntry(_notice(id, at, _promptText(attachment['prompt'])));
     }
     if (mode != null && mode != 'prompt') return const Skipped();
-    return messageEntry(
-      id: id,
-      at: at,
-      text: sentText(_promptText(attachment['prompt'])),
-    );
+    final prompt = attachment['prompt'];
+    final images = prompt is List
+        ? prompt.whereType<Map>().where((b) => b['type'] == 'image').length
+        : 0;
+    // Taken mid-turn: its images' paths are named nowhere.
+    if (images > 0) return _withImages(id, at, _promptText(prompt), images);
+    return messageEntry(id: id, at: at, text: sentText(_promptText(prompt)));
   }
 
   TranscriptEntry _frameLink(Map<String, Object?> json, DateTime at) {

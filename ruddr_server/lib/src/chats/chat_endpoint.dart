@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
@@ -20,4 +22,10 @@ class ChatEndpoint extends Endpoint {
   /// and its number, which the chat's watchers get as a `draft` event.
   Future<ChatDraft> setDraft(Session session, int chatId, String text) =>
       RuddrServices.agents.setDraft(chatId, text);
+
+  /// The bytes of chat [chatId]'s image [imageId], one a message of yours
+  /// carried (S72), as its item's `images` names it: from the chat's own
+  /// folder, never any other path; `notFound` for one that isn't there.
+  Future<ByteData> image(Session session, int chatId, String imageId) =>
+      RuddrServices.agents.image(chatId, imageId);
 }

@@ -28,6 +28,11 @@ fields:
   ### ready (SPEC §21), which Cancel deletes while it waits: queued, not
   ### yet Claude's own.
   held: bool, default=false
+  ### The chat's own images your message carried (S72), in order: their
+  ### ids, the names `chat.image` serves them by. The agent got each one's
+  ### path; the text keeps the words alone, and an image the transcript
+  ### holds that isn't the chat's own stays `[image]` in it.
+  images: List<String>?
   ### A message from another agent ([ChatItemKind.fromAgent]): the hc
   ### terminal that sent it, as hc wraps it (`t7`).
   fromTerminal: String?

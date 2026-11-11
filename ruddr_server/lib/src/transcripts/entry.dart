@@ -19,9 +19,25 @@ final class ItemEntry extends TranscriptEntry {
     this.context,
     this.peer,
     this.runsNoCommand = false,
+    this.images,
   });
 
   final ChatItem item;
+
+  /// The images a message of yours holds, when it holds any (S72): [item]
+  /// draws each as `[image]` after its words until the server finds the
+  /// chat's own among them.
+  final MessageImages? images;
+
+  /// This entry, drawing [item] instead.
+  ItemEntry drawing(ChatItem item) => ItemEntry(
+    item,
+    transient: transient,
+    context: context,
+    peer: peer,
+    runsNoCommand: runsNoCommand,
+    images: images,
+  );
 
   /// A call that runs no command of its own, as a Codex `exec` script that
   /// polls a running one with write_stdin (S58): drawn running as any call,
@@ -39,6 +55,30 @@ final class ItemEntry extends TranscriptEntry {
 
   /// The agent's context the line tells, as Claude's assistant lines do.
   final ContextReading? context;
+}
+
+/// The images a message of yours holds, as its line tells them (S72): its
+/// [words] alone, and for each image, in order, the path its line names, as
+/// Codex's `local_image` does, or null where it names none, as Claude's
+/// image blocks. Claude names the paths of a message it took at rest on a
+/// line of its own after it, [ImageSources] with the same [prompt]; one it
+/// took mid-turn has no [prompt], and its paths are named nowhere.
+final class MessageImages {
+  const MessageImages({required this.words, required this.paths, this.prompt});
+
+  final String words;
+  final List<String?> paths;
+  final String? prompt;
+}
+
+/// Claude's line after a message it took at rest whose images came from
+/// paths (S72, probe 17): those [paths], in order, for its message
+/// [prompt]. Draws nothing.
+final class ImageSources extends TranscriptEntry {
+  const ImageSources({required this.prompt, required this.paths});
+
+  final String prompt;
+  final List<String> paths;
 }
 
 /// Another Claude session, as a peer message names it: its process and its
@@ -147,7 +187,12 @@ final class Enqueued extends TranscriptEntry {
 /// the input to edit (`popAll`, one per message). The line that draws it, if
 /// any, comes on its own.
 final class Dequeued extends TranscriptEntry {
-  const Dequeued({this.text, this.pulled = false});
+  const Dequeued({
+    this.text,
+    this.pulled = false,
+    this.midTurn = false,
+    this.deliveryId,
+  });
 
   /// The text of the message that leaves, as its [Enqueued.text] has it;
   /// null for the oldest.
@@ -156,4 +201,13 @@ final class Dequeued extends TranscriptEntry {
   /// Whether Up pulled it back into the input (`popAll`, S57): no line
   /// draws it, and it may come back as a new message.
   final bool pulled;
+
+  /// Whether the agent took it mid-turn (`remove`): its `queued_command`
+  /// line draws it, that line's id [deliveryId] when the `remove` names it
+  /// (SPEC §9.4).
+  final bool midTurn;
+
+  /// The id of the line that draws a message taken mid-turn, as its
+  /// `remove` names it (`deliveryId`); null when it names none.
+  final String? deliveryId;
 }
