@@ -355,6 +355,124 @@ show();
   );
 }
 
+/// herdr's pages, as design page 9's *The chat's pages* lists them from
+/// Design pages: the decisions page at v2, with P9 open on it; Where things
+/// stand, opened after it but published before its v2, with two notes
+/// open; Brief's Projects page, with no title; and a page of pebble_sync's,
+/// which no herdr chat lists. The titles and notes are made up, the
+/// pages this repository's own.
+abstract final class HerdrPages {
+  /// The decisions page, its title as its file has it, at v2.
+  static final decisions = PagesPage.page.copyWith(
+    latestVersion: 2,
+    title: 'Decisions page',
+  );
+
+  /// Where things stand, Design pages' too, opened at 14:00.
+  static final state = AgentPage(
+    id: const PageId(2),
+    project: Projects.herdr.id,
+    topic: 'state',
+    chat: PagesPage.chat.id,
+    file: 'design/state/index.html',
+    latestVersion: 2,
+    openedAt: DateTime(2026, 11, 6, 14),
+    title: 'Where things stand',
+  );
+
+  /// Your two notes on Where things stand, and its v2 at 14:12, which
+  /// answers neither.
+  static final stateView = AgentPageView(
+    page: state.id,
+    version: 2,
+    file: state.file,
+    thread: [
+      PageEntry(
+        kind: PageEntryKind.note,
+        at: DateTime(2026, 11, 6, 14, 4),
+        id: 'n1',
+        note: 'n1',
+        words: 'Should reading all fold what is done too?',
+        version: 1,
+        path: '#desktop > div:nth-child(2)',
+        text: 'Mark all read',
+      ),
+      PageEntry(
+        kind: PageEntryKind.note,
+        at: DateTime(2026, 11, 6, 14, 6),
+        id: 'n2',
+        note: 'n2',
+        words: 'The waits-on-you tag could sit on the step.',
+        version: 1,
+        path: '#desktop > div:nth-child(3)',
+        text: 'Batch uploads',
+      ),
+      PageEntry(
+        kind: PageEntryKind.version,
+        at: DateTime(2026, 11, 6, 14, 12),
+        version: 2,
+        upTo: 0,
+      ),
+    ],
+  );
+
+  /// Brief's Projects page, whose file has no title, opened the day before.
+  static final projects = AgentPage(
+    id: const PageId(3),
+    project: Projects.herdr.id,
+    topic: 'projects',
+    chat: DecisionsPage.brief.id,
+    file: 'design/projects/index.html',
+    latestVersion: 1,
+    openedAt: DateTime(2026, 11, 5, 16, 20),
+  );
+
+  static const projectsView = AgentPageView(
+    page: PageId(3),
+    version: 1,
+    file: 'design/projects/index.html',
+  );
+
+  /// Retry fix's page, in pebble_sync.
+  static final offline = AgentPage(
+    id: const PageId(4),
+    project: Projects.pebbleSync.id,
+    topic: 'conflicts',
+    chat: ChatState.retryFix.id,
+    file: 'design/conflicts/index.html',
+    latestVersion: 1,
+    openedAt: DateTime(2026, 11, 6, 14, 15),
+    title: 'Conflict resolution',
+  );
+
+  static const offlineView = AgentPageView(
+    page: PageId(4),
+    version: 1,
+    file: 'design/conflicts/index.html',
+  );
+
+  /// A backend with the card state's chats and decisions, P9 open on the
+  /// decisions page, which v2 answered your note on, and herdr's pages and
+  /// pebble_sync's, the decisions page's card in Design pages' chat.
+  static FakeBackend backend() => FakeBackend(
+    chats: DecisionsPage.chats,
+    projects: Projects.all,
+    threads: {
+      PagesPage.chat.id: [PagesPage.card],
+    },
+    decisions: [...DecisionsPage.decisions, PagesPage.p9],
+    decisionViews: {...DecisionsPage.views, PagesPage.p9.id: PagesPage.p9View},
+    pages: [decisions, state, projects, offline],
+    pageViews: {
+      decisions.id: PagesPage.v2,
+      state.id: stateView,
+      projects.id: projectsView,
+      offline.id: offlineView,
+    },
+    pageFiles: PagesPage.files,
+  );
+}
+
 /// Elements as rendered from [elements], each its depth, tag and own text
 /// in document order, their paths as the app's script reads them.
 List<RenderedElement> renderedOf(List<(int, String, String)> elements) {

@@ -24,6 +24,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart';
+import 'chat_pages.dart';
 import 'composer.dart';
 import 'context_donut.dart';
 import 'empty_states.dart';
@@ -318,6 +319,9 @@ class _ChatView extends ConsumerWidget {
                       (null, null) => _Name(chat: chat),
                     },
                   ),
+                  // Pages after the chat's name, Pause last (design page 9,
+                  // The chat's pages, How it behaves 1).
+                  if (draft == null) PagesButton(chat: chat.id, gap: 10),
                   if (members.isNotEmpty) ...[
                     const SizedBox(width: 10),
                     TeamButton(

@@ -148,6 +148,34 @@ Future<void> drawDockedList(WidgetTester tester, Brightness brightness) async {
   await openThreads(tester);
 }
 
+/// Design pages' Pages, listing herdr's pages in the side panel (design
+/// page 9, *The chat's pages*): the decisions page and Where things stand,
+/// then Brief's Projects page.
+Future<void> drawChatPages(WidgetTester tester, Brightness brightness) async {
+  final web = FakePageWeb()..still = pageStill(2, width: 472);
+  setDesktopDrawingSize(tester);
+  setSystemBrightness(tester, brightness);
+  await pumpApp(
+    tester,
+    backend: HerdrPages.backend(),
+    frame: FakeFrame(),
+    clock: drawingClock(PagesPage.v2Entry.at.add(const Duration(minutes: 4))),
+    overrides: [pageWebProvider.overrideWithValue(web)],
+  );
+  await readDecisions(tester);
+  await showChat(tester, PagesPage.chat.id);
+  await openPages(tester);
+}
+
+/// Where things stand picked from Design pages' Pages: docked, its bar's
+/// back arrow to the list.
+Future<void> drawPickedPage(WidgetTester tester, Brightness brightness) async {
+  await drawChatPages(tester, brightness);
+  await tester.tap(find.text('Where things stand · v2 · 2 threads'));
+  await letPageSettle(tester);
+  await decodeStill(tester);
+}
+
 /// The page's card in Design pages' chat on the desktop, with the page's one
 /// row in Needs you, as its questions wait.
 Future<void> drawCard(WidgetTester tester, Brightness brightness) async {
@@ -319,6 +347,46 @@ void main() {
     await drawDockedList(tester, Brightness.dark);
 
     final size = await captureWindow(tester, 'pdock-list.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given Design pages' pages listed in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawChatPages(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'chatpages.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given Design pages' pages listed in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawChatPages(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'chatpages.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a page picked from the list in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawPickedPage(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'chatpages-pick.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a page picked from the list in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawPickedPage(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'chatpages-pick.dark');
 
     expect(size, desktopDrawing);
   });

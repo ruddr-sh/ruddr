@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
+import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
@@ -266,6 +267,29 @@ Future<void> openThreads(WidgetTester tester) async {
   await tester.tap(threadsButton);
   await letPageSettle(tester);
 }
+
+/// The chat's Pages in its header, which lists its pages in the side panel.
+Finder get pagesButton => find.widgetWithText(PagesButton, 'Pages');
+
+/// Clicks the chat's Pages, and waits out what it moves.
+Future<void> openPages(WidgetTester tester) async {
+  await tester.tap(pagesButton);
+  await letPageSettle(tester);
+}
+
+/// The chat's list of pages in the side panel.
+Finder get pagesList => find.byType(ChatPagesList);
+
+/// Every text of the chat's list of pages, in its order.
+List<String> pagesListed(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: pagesList, matching: find.byType(Text)),
+  ))
+    text.data ?? text.textSpan!.toPlainText(),
+];
+
+/// The page's bar's back arrow, to the list it was picked from.
+Finder get backToPages => inPage(find.byTooltip("The chat's pages"));
 
 /// What [finder] finds in the page's pane.
 Finder inPage(Finder finder) =>

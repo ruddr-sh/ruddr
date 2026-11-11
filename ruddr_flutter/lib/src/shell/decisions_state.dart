@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -148,8 +149,9 @@ final class PageQuestionShows extends PageShows {
 }
 
 /// What the side panel shows (shell.md, *One side panel*): a decision, in
-/// its Decisions tab, a page its agent draws, in its Artifacts tab, or
-/// nothing while it is closed; which of them shows, while it holds both;
+/// its Decisions tab, a page its agent draws or a chat's list of pages, in
+/// its Artifacts tab, or nothing while it is closed; which of them shows,
+/// while it holds both;
 /// whether Expand gave it the whole window;
 /// whether, expanded, the decision's thread shows as a column on its right
 /// (the decisions page's expanded state, How it behaves 5); the newest
@@ -169,6 +171,7 @@ class SidePanel {
     this.tab = PanelTab.decisions,
     this.pageShows = const PageList(),
     this.pageGoes = 0,
+    this.pagesOf,
   });
 
   /// The decision it holds, or null while it holds none.
@@ -205,19 +208,33 @@ class SidePanel {
   /// dot or a marker, takes the page to its element again.
   final int pageGoes;
 
-  /// Whether it is open: it holds a decision or a page.
-  bool get open => decision != null || agentPage != null;
+  /// The chat whose pages the Artifacts tab lists (design page 9, *The
+  /// chat's pages*): in [agentPage]'s place while it holds none, and the
+  /// list [agentPage] was picked from, which its bar goes back to, while it
+  /// holds one. Null for a page opened from anywhere else.
+  final ChatId? pagesOf;
+
+  /// Whether the Artifacts tab has something: a page, or a chat's list.
+  bool get hasArtifacts => agentPage != null || pagesOf != null;
+
+  /// Whether it is open: it holds a decision, a page or a chat's list.
+  bool get open => decision != null || hasArtifacts;
 
   /// The tab that shows: the one chosen, while it has something, else the
   /// other.
   PanelTab get shows => switch (tab) {
-    PanelTab.artifacts when agentPage != null => PanelTab.artifacts,
+    PanelTab.artifacts when hasArtifacts => PanelTab.artifacts,
     PanelTab.decisions when decision != null => PanelTab.decisions,
-    _ => agentPage != null ? PanelTab.artifacts : PanelTab.decisions,
+    _ => hasArtifacts ? PanelTab.artifacts : PanelTab.decisions,
   };
 
   /// The page that shows, while its tab does.
   PageId? get pageShown => shows == PanelTab.artifacts ? agentPage : null;
+
+  /// The chat whose list of pages shows, while its tab does and it holds no
+  /// page.
+  ChatId? get pagesShown =>
+      shows == PanelTab.artifacts && agentPage == null ? pagesOf : null;
 
   /// The decision that shows, while its tab does.
   DecisionId? get decisionShown =>
@@ -235,7 +252,8 @@ class SidePanel {
       other.agentPage == agentPage &&
       other.tab == tab &&
       other.pageShows == pageShows &&
-      other.pageGoes == pageGoes;
+      other.pageGoes == pageGoes &&
+      other.pagesOf == pagesOf;
 
   @override
   int get hashCode => Object.hash(
@@ -249,6 +267,7 @@ class SidePanel {
     tab,
     pageShows,
     pageGoes,
+    pagesOf,
   );
 }
 
@@ -295,26 +314,47 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       agentPage: state.agentPage,
       pageShows: state.pageShows,
       pageGoes: state.pageGoes,
+      pagesOf: state.pagesOf,
     );
   }
 
   /// Opens page [page] in the Artifacts tab (decisions.md, *The file*),
   /// docked beside the chat unless the panel has the window already, what
   /// [shows] names open beside it, and the page going to its element when
-  /// that is a note or a question.
+  /// that is a note or a question. Opened from anywhere but a chat's list,
+  /// it has no list to go back to.
   void openPage(PageId page, {PageShows shows = const PageList()}) =>
-      state = SidePanel(
-        decision: state.decision,
-        expanded: state.expanded,
-        thread: state.thread,
-        seenAtOpen: state.seenAtOpen,
-        page: state.page,
-        version: state.version,
-        agentPage: page,
-        tab: PanelTab.artifacts,
-        pageShows: shows,
-        pageGoes: state.pageGoes + 1,
-      );
+      _openPage(page, shows: shows, pagesOf: null);
+
+  /// Lists [chat]'s pages in the Artifacts tab, docked beside the chat, in
+  /// place of the page it held (design page 9, *The chat's pages*, How it
+  /// behaves 1).
+  void listPages(ChatId chat) => _listing(chat, expanded: false);
+
+  /// Opens page [page], picked from the list that shows, as the panel is:
+  /// its bar goes back to the list (How it behaves 2).
+  void pickPage(PageId page) =>
+      _openPage(page, shows: const PageList(), pagesOf: state.pagesOf);
+
+  /// Goes back from the page picked to the list it was picked from, docked
+  /// or with the window as the panel is.
+  void backToPages() {
+    final chat = state.pagesOf;
+    if (chat == null) return;
+    _listing(chat, expanded: state.expanded);
+  }
+
+  void _listing(ChatId chat, {required bool expanded}) => state = SidePanel(
+    decision: state.decision,
+    expanded: expanded,
+    thread: state.thread,
+    seenAtOpen: state.seenAtOpen,
+    page: state.page,
+    version: state.version,
+    tab: PanelTab.artifacts,
+    pageGoes: state.pageGoes,
+    pagesOf: chat,
+  );
 
   /// Shows what [shows] names beside the page: the page's list, or a note
   /// or a question, which takes the page to its element, docked or with the
@@ -326,8 +366,26 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       state = _showing(pageShows: shows);
       return;
     }
-    openPage(page, shows: shows);
+    _openPage(page, shows: shows, pagesOf: state.pagesOf);
   }
+
+  void _openPage(
+    PageId page, {
+    required PageShows shows,
+    required ChatId? pagesOf,
+  }) => state = SidePanel(
+    decision: state.decision,
+    expanded: state.expanded,
+    thread: state.thread,
+    seenAtOpen: state.seenAtOpen,
+    page: state.page,
+    version: state.version,
+    agentPage: page,
+    tab: PanelTab.artifacts,
+    pageShows: shows,
+    pageGoes: state.pageGoes + 1,
+    pagesOf: pagesOf,
+  );
 
   /// Shows [tab]'s, while it has something.
   void choose(PanelTab tab) => state = _showing(tab: tab);
@@ -400,6 +458,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       tab: tab ?? state.tab,
       pageShows: pageShows ?? state.pageShows,
       pageGoes: state.pageGoes,
+      pagesOf: state.pagesOf,
     );
   }
 }

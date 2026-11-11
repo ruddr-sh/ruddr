@@ -22,6 +22,7 @@ import '../widgets/least_height.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'chat_area.dart';
+import 'chat_pages.dart';
 import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
@@ -642,7 +643,7 @@ class _Covered extends StatelessWidget {
 /// The side panel (app.css's `.side`): its head, with its tabs, where what
 /// it shows comes from, Expand or Collapse, and ✕, over what its tab shows:
 /// a decision, its history, or one of its versions, in Decisions; a page its
-/// agent draws, in Artifacts. On the surface, set off by a line on its left
+/// agent draws, or a chat's list of pages, in Artifacts. On the surface, set off by a line on its left
 /// while it is docked. Another tab, another decision, the other layout, the
 /// history, a version and back each cross-fade in (motion.md, *Side panel*;
 /// decisions-app.md, A38's answer 9). A page stays as it was while the
@@ -678,7 +679,6 @@ class SidePanelView extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final tab = shown.shows;
-    final agentPage = shown.agentPage;
     final decision = shown.decision;
     return Container(
       decoration: BoxDecoration(
@@ -699,17 +699,13 @@ class SidePanelView extends HookConsumerWidget {
                 fit: StackFit.expand,
                 children: [
                   // Each tab keeps its own fade, whichever came first.
-                  if (agentPage != null)
+                  if (shown.hasArtifacts)
                     _TabShows(
                       key: const ValueKey(PanelTab.artifacts),
                       on: tab == PanelTab.artifacts,
                       fadesIn: decision != null,
-                      child: PagePane(
-                        key: ValueKey(agentPage),
-                        page: agentPage,
-                        expanded: shown.expanded,
-                        shows: shown.pageShows,
-                        goes: shown.pageGoes,
+                      child: _ArtifactsShows(
+                        shown: shown,
                         active: !leaving && tab == PanelTab.artifacts,
                       ),
                     ),
@@ -717,7 +713,7 @@ class SidePanelView extends HookConsumerWidget {
                     _TabShows(
                       key: const ValueKey(PanelTab.decisions),
                       on: tab == PanelTab.decisions,
-                      fadesIn: agentPage != null,
+                      fadesIn: shown.hasArtifacts,
                       child: _DecisionShows(
                         decision: decision,
                         shown: shown,
@@ -794,6 +790,53 @@ class _TabShowsState extends State<_TabShows>
   );
 }
 
+/// What the Artifacts tab shows: its page, or the chat's list of pages it
+/// was picked from or holds in its place, each cross-fading in as the other
+/// goes (motion.md, *Side panel*). Another page opened over a page takes
+/// its place at once, as it did before the list.
+class _ArtifactsShows extends ConsumerWidget {
+  const _ArtifactsShows({required this.shown, required this.active});
+
+  final SidePanel shown;
+
+  /// Whether it shows, in a panel that isn't on its way out.
+  final bool active;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final motion = Motion.of(context);
+    final SidePanel(:agentPage, :pagesOf) = shown;
+    return AnimatedSwitcher(
+      duration: motion.medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: switch ((agentPage, pagesOf)) {
+        (final page?, _) => KeyedSubtree(
+          key: const ValueKey(PagePane),
+          child: PagePane(
+            key: ValueKey(page),
+            page: page,
+            expanded: shown.expanded,
+            shows: shown.pageShows,
+            goes: shown.pageGoes,
+            active: active,
+            onBack: pagesOf == null
+                ? null
+                : ref.read(sidePanelProvider.notifier).backToPages,
+          ),
+        ),
+        (null, final chat?) => ChatPagesList(
+          key: ValueKey((ChatPagesList, chat)),
+          chat: chat,
+        ),
+        (null, null) => const SizedBox.shrink(),
+      },
+    );
+  }
+}
+
 /// What the Decisions tab shows of [decision]: the decision itself, its
 /// history, or one of its versions, as [shown] says, each cross-fading in;
 /// its replies and versions seen while it is [showing] the decision itself.
@@ -860,9 +903,14 @@ class _PanelHead extends ConsumerWidget {
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final tab = shown.shows;
-    final from = switch ((shown.pageShown, shown.decisionShown)) {
-      (final page?, _) => ref.watch(_pageFromProvider(page)),
-      (_, final decision?) => ref.watch(_fromProvider(decision)),
+    final from = switch ((
+      shown.pageShown,
+      shown.pagesShown,
+      shown.decisionShown,
+    )) {
+      (final page?, _, _) => ref.watch(_pageFromProvider(page)),
+      (_, final chat?, _) => ref.watch(_chatFromProvider(chat)),
+      (_, _, final decision?) => ref.watch(_fromProvider(decision)),
       _ => '',
     };
     return WindowDrag(
@@ -883,7 +931,7 @@ class _PanelHead extends ConsumerWidget {
               children: [
                 Tabs(
                   values: [
-                    if (shown.agentPage != null) PanelTab.artifacts,
+                    if (shown.hasArtifacts) PanelTab.artifacts,
                     if (shown.decision != null) PanelTab.decisions,
                   ],
                   chosen: tab,
@@ -941,6 +989,18 @@ final _fromProvider = Provider.autoDispose.family<String, DecisionId>((
       .firstOrNull;
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final chat = chats.where((chat) => chat.id == decision?.chat).firstOrNull;
+  if (chat == null) return '';
+  return '${chat.project} · ${listedChatOf(chat, chats).name}';
+});
+
+/// Where chat [id]'s list of pages comes from, as the panel's head says
+/// it: its project and the chat that lists its agent.
+final _chatFromProvider = Provider.autoDispose.family<String, ChatId>((
+  ref,
+  id,
+) {
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final chat = chats.where((chat) => chat.id == id).firstOrNull;
   if (chat == null) return '';
   return '${chat.project} · ${listedChatOf(chat, chats).name}';
 });

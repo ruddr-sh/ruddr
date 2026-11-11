@@ -448,6 +448,21 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-pages` (design page 9's): a sheet with its corner folded and two
+  /// lines, as a chat's Pages.
+  static const pages = GlyphData([
+    PathMark(
+      'M5 2.5h5.5L13 5v7.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z',
+      stroke: 1.3,
+      join: StrokeJoin.round,
+    ),
+    PathMark(
+      'M10.5 2.5V5H13M6.5 8h4M6.5 10.5h3',
+      stroke: 1.2,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
   /// `#i-msg`: words of yours on their way, as a note's line in a chat.
   static const message = GlyphData([
     PathMark(

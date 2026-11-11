@@ -26,6 +26,7 @@ wire.Page decisionsPageRow({int latestVersion = 2}) => wire.Page(
   heldSince: DateTime.utc(2026, 11, 6, 13, 58),
   seenVersion: 1,
   replyUnseen: true,
+  title: 'Decisions page',
 );
 
 /// The shell page's row: Design pages' too, opened after it, at v1.
@@ -127,7 +128,7 @@ void main() {
 
       test(
         'when their snapshot comes, '
-        'then the decisions page is as its row has it: in herdr, from Design pages, its file, at v2, opened at 13:58 UTC, seen up to v1, with a reply unseen.',
+        'then the decisions page is as its row has it: in herdr, from Design pages, its file, at v2, opened at 13:58 UTC, seen up to v1, with a reply unseen and its title.',
         () async {
           api.pageLists.last.add(pagesOf([decisionsPageRow(), shellPageRow()]));
           final listed = await lists.next;
@@ -144,6 +145,7 @@ void main() {
               openedAt: DateTime.utc(2026, 11, 6, 13, 58),
               seenVersion: 1,
               replyUnseen: true,
+              title: 'Decisions page',
             ),
           );
         },

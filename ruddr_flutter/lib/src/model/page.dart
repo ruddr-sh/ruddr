@@ -25,6 +25,7 @@ class AgentPage {
     this.openedAt,
     this.seenVersion = 0,
     this.replyUnseen = false,
+    this.title,
   });
 
   final PageId id;
@@ -59,14 +60,26 @@ class AgentPage {
   /// showed the page to you.
   final bool replyUnseen;
 
+  /// Its latest version's `<title>`, as the server reads it from its
+  /// folder: null for none.
+  final String? title;
+
   /// Its topic as its bar and its card say it, as `Decisions page`.
   String get topicLabel => topicLabelOf(topic);
+
+  /// What a list of pages calls it: its title, else its topic as its bar
+  /// says it.
+  String get titleLabel => switch (title?.trim()) {
+    final title? when title.isNotEmpty => title,
+    _ => topicLabel,
+  };
 
   AgentPage copyWith({
     ChatId? chat,
     int? latestVersion,
     int? seenVersion,
     bool? replyUnseen,
+    String? title,
   }) => AgentPage(
     id: id,
     project: project,
@@ -77,6 +90,7 @@ class AgentPage {
     openedAt: openedAt,
     seenVersion: seenVersion ?? this.seenVersion,
     replyUnseen: replyUnseen ?? this.replyUnseen,
+    title: title ?? this.title,
   );
 
   @override
@@ -90,7 +104,8 @@ class AgentPage {
       other.latestVersion == latestVersion &&
       other.openedAt == openedAt &&
       other.seenVersion == seenVersion &&
-      other.replyUnseen == replyUnseen;
+      other.replyUnseen == replyUnseen &&
+      other.title == title;
 
   @override
   int get hashCode => Object.hash(
@@ -103,6 +118,7 @@ class AgentPage {
     openedAt,
     seenVersion,
     replyUnseen,
+    title,
   );
 
   @override

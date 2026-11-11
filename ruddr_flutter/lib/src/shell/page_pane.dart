@@ -41,7 +41,8 @@ const pageColumnWidth = 376.0;
 /// A page its agent draws, in the side panel's Artifacts tab (decisions.md,
 /// *A page in the app*; the decisions page's group 4): its bar, with its
 /// topic, file and version, what changed since you looked and Seen, and
-/// Note; and the page itself, its latest version, with the app's layer on
+/// Note, and back to its chat's list once picked from it (design page 9,
+/// *The chat's pages*); and the page itself, its latest version, with the app's layer on
 /// it. Docked beside the chat, the page is laid out at the panel's own
 /// width (L46), and the bar's Threads opens its open questions and notes
 /// over it as a list, where a note's thread or a question opens too, as
@@ -63,6 +64,7 @@ class PagePane extends ConsumerStatefulWidget {
     required this.shows,
     required this.goes,
     this.active = true,
+    this.onBack,
   });
 
   final PageId page;
@@ -80,6 +82,11 @@ class PagePane extends ConsumerStatefulWidget {
   /// Whether it shows: its tab, in a panel that isn't on its way out. Only
   /// then is what it shows seen, and Alt heard.
   final bool active;
+
+  /// Back to the list it was picked from, in its bar's first place; null
+  /// for a page opened from anywhere else, whose bar has the page's icon
+  /// there.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<PagePane> createState() => _PagePaneState();
@@ -656,6 +663,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
               : () => unawaited(_seeIn(version: shown)),
           onNoting: _toggleNoting,
           onList: _toggleList,
+          onBack: widget.onBack,
         ),
         Expanded(
           child: ColoredBox(
@@ -838,6 +846,7 @@ class _PageBar extends StatelessWidget {
     required this.onSeen,
     required this.onNoting,
     required this.onList,
+    required this.onBack,
   });
 
   final AgentPage? page;
@@ -853,14 +862,19 @@ class _PageBar extends StatelessWidget {
   final VoidCallback onNoting;
   final VoidCallback onList;
 
+  /// Back to the chat's list; null for none.
+  final VoidCallback? onBack;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final page = this.page;
     final shown = this.shown;
+    final onBack = this.onBack;
     return Container(
       height: 40,
-      padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
+      // The back arrow's icon stands about where the page's would.
+      padding: EdgeInsets.fromLTRB(onBack == null ? 16 : 6, 0, 12, 0),
       decoration: BoxDecoration(
         color: palette.page,
         border: PixelBorder.of(
@@ -883,7 +897,13 @@ class _PageBar extends StatelessWidget {
               child: CutRow(
                 spacing: 8,
                 children: [
-                  Glyph(Glyphs.web, size: 14, color: palette.ink3),
+                  if (onBack != null)
+                    BackButtonGhost(
+                      label: "The chat's pages",
+                      onPressed: onBack,
+                    )
+                  else
+                    Glyph(Glyphs.web, size: 14, color: palette.ink3),
                   if (page != null) ...[
                     Text(
                       page.topicLabel,

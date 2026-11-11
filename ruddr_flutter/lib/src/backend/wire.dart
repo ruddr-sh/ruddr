@@ -328,6 +328,7 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
     openedAt: row.openedAt,
     seenVersion: row.seenVersion,
     replyUnseen: row.replyUnseen,
+    title: row.title,
   ),
   null => null,
 };
