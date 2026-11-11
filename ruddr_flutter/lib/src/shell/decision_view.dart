@@ -777,7 +777,8 @@ enum DecisionStands {
 }
 
 /// Where a decision stands, as its header's pill shows it, and its card's
-/// once it settled (the decisions page's `.dst`): its words after a dot.
+/// once it settled (the decisions page's `.dst`): its words after a dot, on
+/// one line, cut short where they don't fit.
 class DecisionPill extends StatelessWidget {
   const DecisionPill({super.key, required this.words, required this.look});
 
@@ -816,13 +817,18 @@ class DecisionPill extends StatelessWidget {
             ),
             child: const SizedBox.square(dimension: 7),
           ),
-          Text(
-            words,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              height: 1,
-              color: ground == null ? palette.ink2 : palette.ink,
+          Flexible(
+            child: Text(
+              words,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                height: 1,
+                color: ground == null ? palette.ink2 : palette.ink,
+              ),
             ),
           ),
         ],

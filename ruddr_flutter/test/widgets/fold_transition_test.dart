@@ -17,30 +17,63 @@ Widget foldAround(Animation<double> opening, {required EdgeInsets past}) =>
           child: FoldTransition(
             sizeFactor: opening,
             alignment: Alignment.topLeft,
-            child: SizedBox(
-              height: 40,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    left: -past.left,
-                    top: -past.top,
-                    right: -past.right,
-                    bottom: -past.bottom,
-                    child: const ColoredBox(
-                      key: groundKey,
-                      color: Color(0xFF000000),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            child: lineReaching(past),
           ),
         ),
       ),
     );
 
+/// A [Fold] that cuts what it shows once open or not, as [cutsOpen] says,
+/// opening [line] as it comes, or folding it away as it goes for null.
+Widget foldOf(Widget? line, {required bool cutsOpen}) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: MediaQuery(
+    data: const MediaQueryData(),
+    child: Center(
+      child: SizedBox(
+        width: 200,
+        child: Fold(cutsOpen: cutsOpen, child: line),
+      ),
+    ),
+  ),
+);
+
+/// A line whose ground reaches [past] it, as a line's ground under the
+/// pointer does.
+Widget lineReaching(EdgeInsets past) => SizedBox(
+  height: 40,
+  child: Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Positioned.fill(
+        left: -past.left,
+        top: -past.top,
+        right: -past.right,
+        bottom: -past.bottom,
+        child: const ColoredBox(key: groundKey, color: Color(0xFF000000)),
+      ),
+    ],
+  ),
+);
+
 void main() {
+  testWidgets("Given an empty fold that doesn't cut what it shows once open, "
+      'when it opens a line whose ground reaches 6 px past its sides and 2 px above and below it, '
+      'then once open, the ground shows whole.', (tester) async {
+    await tester.pumpWidget(foldOf(null, cutsOpen: false));
+
+    await tester.pumpWidget(
+      foldOf(
+        lineReaching(const EdgeInsets.symmetric(horizontal: 6, vertical: 2)),
+        cutsOpen: false,
+      ),
+    );
+    await tester.pump(motionLimit);
+
+    final ground = tester.getRect(find.byKey(groundKey));
+    expect(uncutOf(tester, find.byKey(groundKey)).intersect(ground), ground);
+  });
+
   testWidgets('Given an open fold around a line whose ground reaches 6 px '
       'past its sides and 2 px above and below it, '
       'when it folds halfway, '

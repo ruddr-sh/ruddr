@@ -10,7 +10,6 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
-import 'package:ruddr_flutter/src/widgets/fold.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -55,51 +54,50 @@ Finder get decisionCard => find.byType(DecisionCardView);
 /// The words the decision card draws, in reading order.
 List<String> cardWords(WidgetTester tester) => wordsIn(tester, decisionCard);
 
-/// How far the thread's piece that holds the decision card stands open: 1
-/// while the card stands, less as it folds away, and none once it has.
-double cardOpen(WidgetTester tester) {
-  final piece = find.ancestor(
-    of: decisionCard,
-    matching: find.byType(FoldTransition),
-  );
-  if (piece.evaluate().isEmpty) return 0;
-  return tester.widget<FoldTransition>(piece.first).sizeFactor.value;
-}
-
-/// How far the thread's piece that holds what [finder] finds stands open: 1
-/// while it stands, less while it opens in or folds away.
-double pieceOpen(WidgetTester tester, Finder finder) => tester
-    .widget<FoldTransition>(
-      find
-          .ancestor(
-            of: finder,
-            matching: find.descendant(
-              of: find.byType(ThreadView),
-              matching: find.byType(FoldTransition),
-            ),
-          )
-          .last,
+/// How far the decision card's head, which reads [head] after its kind,
+/// stands open: 1 while it stands, less as it folds away.
+double headOpen(WidgetTester tester, String head) => tester
+    .widget<SizeTransition>(
+      find.ancestor(
+        of: find.descendant(of: decisionCard, matching: find.text(head)),
+        matching: find.descendant(
+          of: decisionCard,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is SizeTransition,
+          ),
+        ),
+      ),
     )
     .sizeFactor
     .value;
 
-/// How far the thread's piece that holds P8's settled line stands open: 1
-/// once it stands, less while it opens in.
-double lineOpen(WidgetTester tester) =>
-    pieceOpen(tester, find.byType(SettledCardLine));
-
-/// The thread's information line for [item].
-Finder lineFor(ThreadItem item) => find.byWidgetPredicate(
-  (widget) => widget is InfoLine && widget.item.id == item.id,
-);
-
 /// Where the decision card's foot is, from the window's top.
 double cardFoot(WidgetTester tester) => tester.getBottomLeft(decisionCard).dy;
 
-/// The thread's information line that says [what], as `Settled P8`.
-Finder infoLine(String what) => find.byWidgetPredicate(
-  (widget) => widget is InfoLineRow && widget.what == what,
-);
+/// The thread's runs and its decision card from the top, as `card` and
+/// `run:` then each of its lines' ids.
+List<String> runsAndCard(WidgetTester tester) {
+  final pieces = [
+    for (final element
+        in find
+            .descendant(
+              of: find.byType(ThreadView),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is InfoRun || widget is DecisionCardView,
+              ),
+            )
+            .evaluate())
+      (
+        top: (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+        words: switch (element.widget) {
+          InfoRun(:final run) =>
+            'run: ${run.lines.map((line) => line.id).join(' ')}',
+          _ => 'card',
+        },
+      ),
+  ]..sort((a, b) => a.top.compareTo(b.top));
+  return [for (final piece in pieces) piece.words];
+}
 
 /// The words the decision lines in the open chat's thread draw, line by
 /// line from the top, as the thread reads them.
@@ -184,25 +182,32 @@ void main() {
       );
     });
 
+    testWidgets(
+      "when P8's agent settles it on A, its row naming A as chosen, "
+      'then once it has shrunk, the card reads its question and Settled · A · Docked, with Expand.',
+      (tester) async {
+        await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+        backend
+          ..tellView(DecisionsPage.p8.id, DecisionsPage.p8Settled)
+          ..decisions = DecisionsPage.decisionsWith(
+            DecisionsPage.p8.copyWith(
+              state: DecisionState.settled,
+              chosen: const [TitledOption('A', 'Docked, with Expand')],
+            ),
+          );
+        await deliver(tester);
+        await settle(tester);
+
+        expect(cardWords(tester), [
+          "Where does the live app's window go?",
+          'Settled · A · Docked, with Expand',
+        ]);
+      },
+    );
+
     testWidgets("when P8's agent settles it on A, "
-        'then once its card has folded away, none is left in the thread.', (
-      tester,
-    ) async {
-      await showChatOn(tester, backend, DecisionsPage.designPages.id);
-
-      backend
-        ..tellView(DecisionsPage.p8.id, DecisionsPage.p8Settled)
-        ..decisions = DecisionsPage.decisionsWith(
-          DecisionsPage.p8.copyWith(state: DecisionState.settled),
-        );
-      await deliver(tester);
-      await settle(tester);
-
-      expect(decisionCard, findsNothing);
-    });
-
-    testWidgets("when P8's agent settles it on A, "
-        'then halfway through its card has partly folded away.', (
+        "then halfway through, the card's head has partly folded away.", (
       tester,
     ) async {
       await showChatOn(tester, backend, DecisionsPage.designPages.id);
@@ -215,7 +220,7 @@ void main() {
       await deliver(tester);
       await tester.pump(midMotion);
 
-      expect(cardOpen(tester), inExclusiveRange(0, 1));
+      expect(headOpen(tester, 'topic: Shell · P8'), inExclusiveRange(0, 1));
     });
 
     testWidgets("when P8's agent settles it on A, "
@@ -238,8 +243,8 @@ void main() {
 
   testWidgets(
     "Given reduced motion, Design pages' thread with P8's card, P8 waiting at v2, "
-    "when P8's agent settles it on A, "
-    'then one frame folds its card away whole, and nothing moves.',
+    "when P8's agent settles it on A, its row naming A as chosen, "
+    'then one frame shrinks the card to its question and Settled · A · Docked, with Expand, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
       final backend = DecisionsPage.backend(
@@ -253,11 +258,18 @@ void main() {
       backend
         ..tellView(DecisionsPage.p8.id, DecisionsPage.p8Settled)
         ..decisions = DecisionsPage.decisionsWith(
-          DecisionsPage.p8.copyWith(state: DecisionState.settled),
+          DecisionsPage.p8.copyWith(
+            state: DecisionState.settled,
+            chosen: const [TitledOption('A', 'Docked, with Expand')],
+          ),
         );
       await deliver(tester);
 
-      expect((cardOpen(tester), tester.hasRunningAnimations), (0.0, false));
+      expect(cardWords(tester), [
+        "Where does the live app's window go?",
+        'Settled · A · Docked, with Expand',
+      ]);
+      expect(tester.hasRunningAnimations, isFalse);
     },
   );
 
@@ -273,9 +285,7 @@ void main() {
     );
 
     testWidgets("when P8's agent settles it on A, "
-        'then its card keeps its foot as it starts folding away.', (
-      tester,
-    ) async {
+        'then its card keeps its foot as it starts shrinking.', (tester) async {
       await showChatOn(tester, backend, DecisionsPage.designPages.id);
       final before = cardFoot(tester);
 
@@ -288,23 +298,9 @@ void main() {
     });
 
     testWidgets("when P8's agent settles it on A, "
-        'then halfway through, its line has partly opened in.', (tester) async {
+        'then once it has shrunk, its card keeps its foot.', (tester) async {
       await showChatOn(tester, backend, DecisionsPage.designPages.id);
-
-      backend.decisions = DecisionsPage.decisionsWith(
-        DecisionsPage.p8.copyWith(state: DecisionState.settled),
-      );
-      await deliver(tester);
-      await tester.pump(midMotion);
-
-      expect(lineOpen(tester), inExclusiveRange(0, 1));
-    });
-
-    testWidgets("when P8's agent settles it on A, "
-        'then once its card has folded away, its line stands whole.', (
-      tester,
-    ) async {
-      await showChatOn(tester, backend, DecisionsPage.designPages.id);
+      final before = cardFoot(tester);
 
       backend.decisions = DecisionsPage.decisionsWith(
         DecisionsPage.p8.copyWith(state: DecisionState.settled),
@@ -312,14 +308,14 @@ void main() {
       await deliver(tester);
       await settle(tester);
 
-      expect((lineOpen(tester), decisionCard.evaluate().length), (1.0, 0));
+      expect(cardFoot(tester), moreOrLessEquals(before));
     });
   });
 
   testWidgets(
     "Given reduced motion and P8's waiting card alone in Design pages' thread, "
     "when P8's agent settles it on A, "
-    'then one frame shows its line whole where its card stood, and nothing moves.',
+    'then one frame shrinks its card, its foot where it stood, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
       final backend = DecisionsPage.backend(
@@ -335,11 +331,11 @@ void main() {
       );
       await deliver(tester);
 
-      expect(lineOpen(tester), 1);
-      expect(
-        tester.getBottomLeft(find.byType(SettledCardLine)).dy,
-        moreOrLessEquals(before),
-      );
+      expect(cardWords(tester), [
+        "Where does the live app's window go?",
+        'Settled',
+      ]);
+      expect(cardFoot(tester), moreOrLessEquals(before));
       expect(tester.hasRunningAnimations, isFalse);
     },
   );
@@ -347,7 +343,7 @@ void main() {
   testWidgets(
     "Given P8's waiting card in Design pages' thread above the coordinator's reply and your answer's line, "
     "when P8's agent settles it on A, "
-    'then its card keeps its foot as it starts folding away.',
+    'then its card keeps its foot as it starts shrinking.',
     (tester) async {
       final backend = DecisionsPage.backend(
         threads: {
@@ -389,7 +385,7 @@ void main() {
       );
 
       testWidgets("when P8's agent settles it on A, "
-          'then its card keeps its foot as it starts folding away.', (
+          'then its card keeps its foot as it starts shrinking.', (
         tester,
       ) async {
         await showChatOn(tester, backend, DecisionsPage.designPages.id);
@@ -405,26 +401,7 @@ void main() {
 
       testWidgets(
         "when P8's agent settles it on A, "
-        'then halfway through, the run above it has partly folded away into the one below.',
-        (tester) async {
-          await showChatOn(tester, backend, DecisionsPage.designPages.id);
-
-          backend.decisions = DecisionsPage.decisionsWith(
-            DecisionsPage.p8.copyWith(state: DecisionState.settled),
-          );
-          await deliver(tester);
-          await tester.pump(midMotion);
-
-          expect(
-            pieceOpen(tester, lineFor(DecisionsPage.toPrototyper)),
-            inExclusiveRange(0, 1),
-          );
-        },
-      );
-
-      testWidgets(
-        "when P8's agent settles it on A, "
-        "then once its card has folded away, one run holds the word to the prototyper, P8's line, and the lines for your note and the patch.",
+        "then once it has shrunk, its card still stands between the two runs, the word to the prototyper's and your note's and the patch's.",
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
@@ -434,68 +411,12 @@ void main() {
           await deliver(tester);
           await settle(tester);
 
-          expect(
-            [
-              for (final run in find.byType(InfoRun).evaluate())
-                (run.widget as InfoRun).run.lines,
-            ],
-            [
-              [
-                isA<TeamCall>().having(
-                  (line) => line.id,
-                  'id',
-                  DecisionsPage.toPrototyper.id,
-                ),
-                isA<SettledCard>().having(
-                  (line) => line.card.id,
-                  'card',
-                  DecisionsPage.p8Card.id,
-                ),
-                isA<DecisionLine>().having(
-                  (line) => line.id,
-                  'id',
-                  DecisionsPage.p8NoteLine.id,
-                ),
-                isA<DecisionLine>().having(
-                  (line) => line.id,
-                  'id',
-                  DecisionsPage.p8PatchLine.id,
-                ),
-              ],
-            ],
-          );
+          expect(runsAndCard(tester), [
+            'run: ${DecisionsPage.toPrototyper.id}',
+            'card',
+            'run: ${DecisionsPage.p8NoteLine.id} ${DecisionsPage.p8PatchLine.id}',
+          ]);
         },
-      );
-    },
-  );
-
-  testWidgets(
-    "Given reduced motion and P8's waiting card in Design pages' thread between two runs, the coordinator's word to the prototyper above it and the lines for your note and the patch below it, "
-    "when P8's agent settles it on A, "
-    'then a frame later one run stands where the three did, and nothing moves.',
-    (tester) async {
-      setReducedMotion(tester);
-      final backend = DecisionsPage.backend(
-        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
-        threads: {
-          DecisionsPage.designPages.id: DecisionsPage.designPagesRunsThread,
-        },
-      );
-      await showChatOn(tester, backend, DecisionsPage.designPages.id);
-
-      backend.decisions = DecisionsPage.decisionsWith(
-        DecisionsPage.p8.copyWith(state: DecisionState.settled),
-      );
-      await deliver(tester);
-      await tester.pump();
-
-      expect(
-        (
-          find.byType(InfoRun).evaluate().length,
-          decisionCard.evaluate().length,
-          tester.hasRunningAnimations,
-        ),
-        (1, 0, false),
       );
     },
   );
@@ -556,7 +477,7 @@ void main() {
 
   testWidgets(
     "Given Design pages' thread once P8 settled on your answer of A, "
-    "when you open the run where its card stood, which rests on the coordinator's words on the settle, "
+    "when you open the run under its card, which rests on the coordinator's words on the settle, "
     "then your answer's line reads You answered P8, with A's title.",
     (tester) async {
       await showChatOn(
@@ -614,60 +535,37 @@ void main() {
 
       testWidgets(
         'when the chat shows, '
-        "then no card stands for P8, whose line is folded in the run where the card stood, resting on the coordinator's words.",
+        "then P8's card reads its question and Settled · A · Docked, with Expand.",
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
-          expect(
-            (
-              decisionCard.evaluate().length,
-              infoLine('Settled P8').evaluate().length,
-              find
-                  .textContaining("Settled P8 on A. B's captures are gone")
-                  .evaluate()
-                  .length,
-            ),
-            (0, 0, 1),
-          );
+          expect(cardWords(tester), [
+            "Where does the live app's window go?",
+            'Settled · A · Docked, with Expand',
+          ]);
         },
       );
 
       testWidgets(
-        'when you open the run where its card stood, in full, '
-        "then its first line reads Settled P8, then A with its title, above your note's.",
+        'when the chat shows, '
+        "then P8's card stands between the run of the word to the prototyper and the run under it, which rests on the coordinator's words on the settle.",
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
-          await tapLine(
-            tester,
-            "Settled P8 on A. B's captures are gone, and the implementer "
-            'builds A next.',
-          );
-          await tapLine(tester, '1 more');
-
-          expect(wordsIn(tester, infoLine('Settled P8')), [
-            'Settled P8',
-            'A · Docked, with Expand',
+          expect(runsAndCard(tester), [
+            'run: ${DecisionsPage.toPrototyper.id}',
+            'card',
+            'run: ${DecisionsPage.p8NoteLine.id} ${DecisionsPage.p8PatchLine.id} '
+                '${DecisionsPage.p8AnswerLine.id} settled-p8',
           ]);
-          expect(
-            tester.getTopLeft(infoLine('Settled P8')).dy,
-            lessThan(tester.getTopLeft(infoLine('Your note on P8 · A')).dy),
-          );
         },
       );
 
-      testWidgets('with the run where its card stood open in full, '
-          "when you click P8's line, "
+      testWidgets("when you click P8's card, "
           'then P8 opens in the side panel.', (tester) async {
         await showChatOn(tester, backend, DecisionsPage.designPages.id);
-        await tapLine(
-          tester,
-          "Settled P8 on A. B's captures are gone, and the implementer "
-          'builds A next.',
-        );
-        await tapLine(tester, '1 more');
 
-        await tester.tap(infoLine('Settled P8'));
+        await tester.tap(decisionCard);
         await settle(tester);
 
         expect(
@@ -680,8 +578,8 @@ void main() {
 
   testWidgets(
     "Given Design pages' thread once P8 was built on A, its row naming A as chosen, "
-    'when you open the run where its card stood, in full, '
-    'then its first line reads Built P8, then A with its title.',
+    'when the chat shows, '
+    "then P8's card reads its question and Built · A · Docked, with Expand.",
     (tester) async {
       await showChatOn(
         tester,
@@ -701,54 +599,62 @@ void main() {
         DecisionsPage.designPages.id,
       );
 
-      await tapLine(
-        tester,
-        "Settled P8 on A. B's captures are gone, and the implementer builds A "
-        'next.',
-      );
-      await tapLine(tester, '1 more');
-
-      expect(wordsIn(tester, infoLine('Built P8')), [
-        'Built P8',
-        'A · Docked, with Expand',
+      expect(cardWords(tester), [
+        "Where does the live app's window go?",
+        'Built · A · Docked, with Expand',
       ]);
     },
   );
 
   testWidgets(
-    "Given Observações's thread with its list's check card, the check done, its row naming its question, "
+    "Given Observações's thread with its list's check card among its agent's calls, the check done, "
     'when the chat shows, '
-    "then the card is a line that reads Done, then the check's question.",
+    "then the card reads the check's question and Done.",
     (tester) async {
       await showChatOn(
         tester,
         DecisionsPage.backend(
           decisions: DecisionsPage.decisionsWith(
-            DecisionsPage.listCheck.copyWith(
-              state: DecisionState.settled,
-              question: 'Observações list',
-            ),
+            DecisionsPage.listCheck.copyWith(state: DecisionState.settled),
           ),
           threads: {
-            ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+            ChatState.observacoes.id: [
+              ToolCall(
+                id: 'run',
+                at: DateTime(2026, 11, 6, 14, 5),
+                name: 'Bash',
+                summary: 'flutter run -d windows',
+              ),
+              DecisionsPage.listCheckCard,
+              ToolCall(
+                id: 'wait',
+                at: DateTime(2026, 11, 6, 14, 7),
+                name: 'Bash',
+                summary: 'ruddr decision wait c1',
+              ),
+              ToolCall(
+                id: 'status',
+                at: DateTime(2026, 11, 6, 14, 10),
+                name: 'Bash',
+                summary: 'git status',
+              ),
+            ],
           },
         ),
         ChatState.observacoes.id,
       );
 
-      expect(decisionCard, findsNothing);
-      expect(wordsIn(tester, infoLine('Done')), ['Done', 'Observações list']);
+      expect(cardWords(tester), ['Observações list', 'Done']);
     },
   );
 
-  testWidgets(
-    "Given the phone, Design pages' thread once P8 settled on your answer of A, the run where its card stood open in full, "
-    "when you tap P8's line, "
-    'then P8 opens on its own screen.',
-    (tester) async {
-      await showPhoneChatOn(
-        tester,
-        DecisionsPage.backend(
+  group(
+    "Given the phone, Design pages' thread once P8 settled on your answer of A, its row naming A as chosen,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
           decisions: DecisionsPage.decisionsWith(
             DecisionsPage.p8.copyWith(
               state: DecisionState.settled,
@@ -761,24 +667,35 @@ void main() {
                 DecisionsPage.designPagesSettledThread,
           },
         ),
-        DecisionsPage.designPages.id,
       );
-      await tapLine(
-        tester,
-        "Settled P8 on A. B's captures are gone, and the implementer builds A "
-        'next.',
-      );
-      await tapLine(tester, '1 more');
 
-      await tester.tap(infoLine('Settled P8'));
-      await tester.pump();
+      testWidgets(
+        'when the chat shows, '
+        "then P8's card reads its question and Settled · A · Docked, with Expand, as on the desktop.",
+        (tester) async {
+          await showPhoneChatOn(tester, backend, DecisionsPage.designPages.id);
 
-      expect(
-        ProviderScope.containerOf(
-          tester.element(find.byType(PhoneChat)),
-        ).read(phoneDecisionProvider),
-        DecisionsPage.p8.id,
+          expect(cardWords(tester), [
+            "Where does the live app's window go?",
+            'Settled · A · Docked, with Expand',
+          ]);
+        },
       );
+
+      testWidgets("when you tap P8's card, "
+          'then P8 opens on its own screen.', (tester) async {
+        await showPhoneChatOn(tester, backend, DecisionsPage.designPages.id);
+
+        await tester.tap(decisionCard);
+        await tester.pump();
+
+        expect(
+          ProviderScope.containerOf(
+            tester.element(find.byType(PhoneChat)),
+          ).read(phoneDecisionProvider),
+          DecisionsPage.p8.id,
+        );
+      });
     },
   );
 

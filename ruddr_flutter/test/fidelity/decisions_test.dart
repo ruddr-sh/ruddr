@@ -223,9 +223,9 @@ FakeBackend p8SettledBackend() => DecisionsPage.backend(
   },
 );
 
-/// Opens Design pages' run where P8's card stood, which rests on the
-/// coordinator's words on the settle, then shows it in full, as the settled
-/// drawing lists its lines, and waits out what each moves.
+/// Opens Design pages' run under P8's card, which rests on the
+/// coordinator's words on the settle, as the settled drawing lists its
+/// lines, and waits out what it moves.
 Future<void> openSettledRun(WidgetTester tester) async {
   await tester.tap(
     find.descendant(
@@ -235,11 +235,6 @@ Future<void> openSettledRun(WidgetTester tester) async {
         'A next.',
       ),
     ),
-  );
-  await tester.pump();
-  await tester.pump(motionLimit);
-  await tester.tap(
-    find.descendant(of: find.byType(ThreadView), matching: find.text('1 more')),
   );
   await tester.pump();
   await tester.pump(motionLimit);
@@ -490,7 +485,7 @@ void main() {
   });
 
   testWidgets(
-    'Given the settled drawing in the light theme, the run where its card stood open in full, '
+    'Given the settled drawing in the light theme, the run under its card open, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -511,7 +506,7 @@ void main() {
   );
 
   testWidgets(
-    'Given the settled drawing in the dark theme, the run where its card stood open in full, '
+    'Given the settled drawing in the dark theme, the run under its card open, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -526,6 +521,134 @@ void main() {
       await openSettledRun(tester);
 
       final size = await captureWindow(tester, 'settled-run.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' chat once P8 settled on your answer of A, its card shrunk to its question and Settled, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawChat(
+        tester,
+        Brightness.light,
+        backend: p8SettledBackend(),
+        chat: DecisionsPage.designPages.id,
+      );
+
+      final size = await captureWindow(tester, 'settled-card.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' chat once P8 settled on your answer of A, its card shrunk to its question and Settled, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawChat(
+        tester,
+        Brightness.dark,
+        backend: p8SettledBackend(),
+        chat: DecisionsPage.designPages.id,
+      );
+
+      final size = await captureWindow(tester, 'settled-card.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' chat on the phone once P8 settled on your answer of A, its card shrunk to its question and Settled, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's screen.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: p8SettledBackend(),
+        clock: drawingClock(DecisionsPage.drawnAt),
+      );
+      await readDecisions(tester);
+      await showChat(tester, DecisionsPage.designPages.id);
+
+      final size = await captureWindow(tester, 'settled-card.phone.light');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' chat on the phone once P8 settled on your answer of A, its card shrunk to its question and Settled, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's screen.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: p8SettledBackend(),
+        clock: drawingClock(DecisionsPage.drawnAt),
+      );
+      await readDecisions(tester);
+      await showChat(tester, DecisionsPage.designPages.id);
+
+      final size = await captureWindow(tester, 'settled-card.phone.dark');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's chat once its list's check is done, its card shrunk to its question and Done, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawChat(
+        tester,
+        Brightness.light,
+        backend: DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.listCheck.copyWith(state: DecisionState.settled),
+          ),
+          threads: {
+            ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+          },
+        ),
+        chat: ChatState.observacoes.id,
+      );
+
+      final size = await captureWindow(tester, 'check-done.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's chat once its list's check is done, its card shrunk to its question and Done, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawChat(
+        tester,
+        Brightness.dark,
+        backend: DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.listCheck.copyWith(state: DecisionState.settled),
+          ),
+          threads: {
+            ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+          },
+        ),
+        chat: ChatState.observacoes.id,
+      );
+
+      final size = await captureWindow(tester, 'check-done.dark');
 
       expect(size, desktopDrawing);
     },

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -10,7 +9,6 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
-import '../model/decision.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -154,19 +152,6 @@ class ThreadView extends HookConsumerWidget {
         chat.underway != null && chat.state != AgentState.stopped;
     final underway = useRef(underwayOf(chat));
     if (atEnd()) underway.value = underwayOf(chat);
-    // The decisions opened here that settled, whose cards are lines of their
-    // runs (decisions.md, *The agent settles, on your answer*). Another
-    // chat's decision changing rebuilds nothing here.
-    final settledHere = ref
-        .watch(
-          decisionsProvider.select(
-            (decisions) => _Settled({
-              for (final decision in decisions.value ?? const <Decision>[])
-                if (decision.chat == chat.id && !decision.open) decision.id,
-            }),
-          ),
-        )
-        .ids;
     // A turn whose start is on a page not read yet waits for it, undrawn,
     // while the thread reads on (K2); and the call the agent runs shows on
     // that line alone until it ends, whether the thread or the agent's state
@@ -180,7 +165,6 @@ class ThreadView extends HookConsumerWidget {
       waitsForStart: thread.waitsForStart,
       command: chat.command,
       commandSince: chat.commandSince,
-      settled: settledHere,
     );
 
     // What arrived and has opened in, so it doesn't open again when it is
@@ -264,27 +248,10 @@ class ThreadView extends HookConsumerWidget {
       for (final (key, _) in named.take(math.max(0, nowAt))) key,
     };
     hadNow.value = nowAt >= 0;
-    // A card shown as its decision settles folds away where it stood as its
-    // line opens in there (motion.md, *Cards*), when the line starts a run;
-    // one settled before the chat showed is just its line.
-    final settling = useMemoized(() => <String>{});
-    for (final (key, entry) in drawn.value) {
-      if (entry case DecisionCardPiece(
-        :final item,
-      ) when settledHere.contains(item.decision) && built.containsKey(key)) {
-        settling.add(SettledCard.idOf(item));
-      }
-    }
     final (keyed, leaving) = _withLeaving(
       named.reversed.toList(),
       drawn: drawn.value,
-      held: {
-        for (final item in thread.items)
-          // A settled decision's card leaves its piece, which folds away
-          // where it stood as its line takes its place (motion.md, *Cards*).
-          if (item is! DecisionCard || !settledHere.contains(item.decision))
-            item.id,
-      },
+      held: {for (final item in thread.items) item.id},
       built: built.containsKey,
       folded: folded,
     );
@@ -620,13 +587,10 @@ class ThreadView extends HookConsumerWidget {
                               (context, place) {
                                 final (key, entry) = keyed[last - place];
                                 // A message the agent took from your queue opens
-                                // in if its queued one arrived and never did. A
-                                // settled decision's line that starts a run opens
-                                // in as its card folds away.
+                                // in if its queued one arrived and never did.
                                 final came = arrivedAs(entry.id);
                                 final comes =
                                     entry is NowLine ||
-                                    settling.contains(entry.id) ||
                                     thread.arrived.contains(came) &&
                                         !settled.contains(came);
                                 final arrived = comes && opened.add(key);
@@ -679,22 +643,6 @@ class ThreadView extends HookConsumerWidget {
       ],
     );
   }
-}
-
-/// The decisions opened in a chat that settled, equal while their [ids]
-/// are, so that a listing that leaves them as they were rebuilds no thread.
-@immutable
-class _Settled {
-  const _Settled(this.ids);
-
-  final Set<DecisionId> ids;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Settled && setEquals(other.ids, ids);
-
-  @override
-  int get hashCode => Object.hashAllUnordered(ids);
 }
 
 /// Whether [entry] is a message you queued, or one on its way behind them,

@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
@@ -39,10 +40,13 @@ void openDecisionFromChat(BuildContext context, WidgetRef ref, DecisionId id) =>
 /// what its agent goes on with meanwhile; its question; a check's context;
 /// its options, each with how many captures it has; and Open decision, or,
 /// for a check, Done and Note. It is kept current from the decision, as its
-/// patches and its settle come, and any height it gains or loses glides
-/// (motion.md, *Cards*): settled, its foot says on what as it folds away into
-/// its line ([SettledCardLine]). Try it waits for a project's harness. On the
-/// phone, Open decision opens the decision on its own screen over the chat
+/// patches come, and any height a patch gives or takes glides. Once its
+/// decision settles, it stays a card where it stood, shrunk to its question
+/// and a clear Settled with the option chosen ([_settledWords]), and a click
+/// on it opens the decision (decisions.md, *The agent settles*): the rest
+/// folds away as its foot cross-fades into what the settle says (motion.md,
+/// *Cards*). Try it waits for a project's harness. On the phone, Open
+/// decision opens the decision on its own screen over the chat
 /// ([openDecisionFromChat]). Until the window has read the decision, it draws
 /// nothing.
 class DecisionCardView extends ConsumerWidget {
@@ -107,18 +111,12 @@ class DecisionCardView extends ConsumerWidget {
       (true, _) => Row(
         key: const ValueKey('settled'),
         children: [
-          DecisionPill(
-            words: check
-                ? 'Done'
-                : '${decision.state == DecisionState.built ? 'Built' : 'Settled'}'
-                      '${switch (view.settle) {
-                        final settle? => ' on ${settle.options.isEmpty ? 'none' : settle.options.join(', ')}',
-                        null => '',
-                      }}',
-            look: DecisionStands.done,
+          Flexible(
+            child: DecisionPill(
+              words: _settledWords(decision),
+              look: DecisionStands.done,
+            ),
           ),
-          const Spacer(),
-          Button(label: 'Open decision', small: true, onPressed: open),
         ],
       ),
       (false, true) => Row(
@@ -147,131 +145,181 @@ class DecisionCardView extends ConsumerWidget {
       ),
     };
 
+    final head = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
+      ),
+      child: Row(
+        children: [
+          KindTag(
+            label: check ? 'Check' : 'Decision',
+            dot: check ? palette.kind1 : palette.kind2,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'topic: ${decision.topicLabel} · '
+              '${decision.codeLabel}'
+              '${decision.kind == DecisionKind.several ? ' · several' : ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: meta,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(switch (decision) {
+            Decision(state: DecisionState.notBlocking, :final goesOnWith?)
+                when !check =>
+              'Not blocking · goes on with $goesOnWith',
+            _ => stampLabel(card.at, now),
+          }, style: meta),
+        ],
+      ),
+    );
+    final checkContext = check && view.context.isNotEmpty
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                height: 1.45,
+                color: palette.ink3,
+              ),
+              child: DecisionText(view.context, code: view.codeIn('ctx')),
+            ),
+          )
+        : null;
+    final options = view.options.isNotEmpty
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                for (final option in view.options)
+                  _CardOption(
+                    option: option,
+                    captures: captures
+                        .where(
+                          (capture) =>
+                              capture.option == option.id.toLowerCase(),
+                        )
+                        .length,
+                  ),
+              ],
+            ),
+          )
+        : null;
+
     return Align(
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
         // As wide as the thread on the phone (app.css's `.phone .card`).
         constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(Radii.float),
-          ),
-          child: GlideSize(
-            alignment: Alignment.topLeft,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    border: PixelBorder.of(
-                      context,
-                      bottom: BorderSide(color: palette.line),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      KindTag(
-                        label: check ? 'Check' : 'Decision',
-                        dot: check ? palette.kind1 : palette.kind2,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'topic: ${decision.topicLabel} · '
-                          '${decision.codeLabel}'
-                          '${decision.kind == DecisionKind.several ? ' · several' : ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: meta,
+        // Settled, it opens its decision wherever it is clicked.
+        child: MouseRegion(
+          cursor: settled ? SystemMouseCursors.click : MouseCursor.defer,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: settled ? open : null,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(Radii.float),
+              ),
+              // Settled, all but its question and its foot fold away, as
+              // its foot cross-fades into what the settle says, each drawn
+              // whole while it stands; the height a patch gives or takes
+              // glides.
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Fold(cutsOpen: false, child: settled ? null : head),
+                  GlideSize(
+                    alignment: Alignment.topLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                      child: Text(
+                        view.question,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                          color: palette.ink,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(switch (decision) {
-                        Decision(
-                          state: DecisionState.notBlocking,
-                          :final goesOnWith?,
-                        )
-                            when !check =>
-                          'Not blocking · goes on with $goesOnWith',
-                        _ => stampLabel(card.at, now),
-                      }, style: meta),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                  child: Text(
-                    view.question,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      height: 1.35,
-                      color: palette.ink,
                     ),
                   ),
-                ),
-                if (check && view.context.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        height: 1.45,
-                        color: palette.ink3,
-                      ),
-                      child: DecisionText(
-                        view.context,
-                        code: view.codeIn('ctx'),
-                      ),
-                    ),
-                  ),
-                if (view.options.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 4,
-                      children: [
-                        for (final option in view.options)
-                          _CardOption(
-                            option: option,
-                            captures: captures
-                                .where(
-                                  (capture) =>
-                                      capture.option == option.id.toLowerCase(),
-                                )
-                                .length,
+                  Fold(
+                    cutsOpen: false,
+                    child: settled || checkContext == null
+                        ? null
+                        : GlideSize(
+                            alignment: Alignment.topLeft,
+                            child: checkContext,
                           ),
-                      ],
+                  ),
+                  Fold(
+                    cutsOpen: false,
+                    child: settled || options == null
+                        ? null
+                        : GlideSize(
+                            alignment: Alignment.topLeft,
+                            child: options,
+                          ),
+                  ),
+                  // The foot that comes takes its height at once, gliding
+                  // there, as the one that goes fades over it.
+                  GlideSize(
+                    alignment: Alignment.topLeft,
+                    child: AnimatedSwitcher(
+                      duration: motion.medium,
+                      switchInCurve: Motion.curve,
+                      switchOutCurve: Motion.reverseCurve,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.topLeft,
+                        clipBehavior: Clip.none,
+                        children: [
+                          for (final each in previous)
+                            Positioned(left: 0, top: 0, right: 0, child: each),
+                          ?current,
+                        ],
+                      ),
+                      child: Padding(
+                        key: foot.key,
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                        child: foot,
+                      ),
                     ),
                   ),
-                // Its foot cross-fades into what the settle says.
-                AnimatedSwitcher(
-                  duration: motion.medium,
-                  switchInCurve: Motion.curve,
-                  switchOutCurve: Motion.reverseCurve,
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.topLeft,
-                    children: [...previous, ?current],
-                  ),
-                  child: Padding(
-                    key: foot.key,
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                    child: foot,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// What a settled [decision]'s card says of it, in its pill (decisions.md,
+/// *The agent settles*): Settled, or Built once a commit of it is on main,
+/// then the option chosen with its title, as `Settled · A · Docked, with
+/// Expand`, several by their numbers, or none; a check's Done.
+String _settledWords(Decision decision) {
+  if (decision.kind == DecisionKind.check) return 'Done';
+  final stands = decision.state == DecisionState.built ? 'Built' : 'Settled';
+  return switch (decision.chosen) {
+    null => stands,
+    [] => '$stands · none',
+    [final option] => '$stands · ${option.id} · ${option.title}',
+    final options =>
+      '$stands · ${[for (final option in options) option.id].join(', ')}',
+  };
 }
 
 /// One of the card's options (app.css's `.opt`): its letter or number on
@@ -339,57 +387,6 @@ class _CardOption extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// A settled decision's line in its chat, where its card stood (decisions.md,
-/// *The agent settles, on your answer*; the decisions page's settled state,
-/// 4): Settled and its code, then the option chosen, as `A · Docked, with
-/// Expand`, several by their numbers, or none; Built once a commit of it is
-/// on main; and a check's Done, with its question. It is a line of its run,
-/// which opens the decision as the card's Open decision did ([InfoLine]).
-class SettledCardLine extends ConsumerWidget {
-  const SettledCardLine({super.key, required this.line, this.resting = false});
-
-  final SettledCard line;
-
-  /// Whether it stands for its whole run, which it opens: a chevron takes
-  /// its icon's place.
-  final bool resting;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final id = line.card.decision;
-    final decision = ref.watch(
-      decisionsProvider.select(
-        (decisions) =>
-            decisions.value?.where((each) => each.id == id).firstOrNull,
-      ),
-    );
-    if (decision == null) return const SizedBox.shrink();
-    final glyph = resting ? Glyphs.chevronRight : Glyphs.decide;
-    if (decision.kind == DecisionKind.check) {
-      final question = decision.question;
-      return InfoLineRow(
-        glyph: glyph,
-        what: 'Done',
-        detail: question.isEmpty ? null : InfoDetail.plain(question),
-      );
-    }
-    return InfoLineRow(
-      glyph: glyph,
-      what:
-          '${decision.state == DecisionState.built ? 'Built' : 'Settled'} '
-          '${decision.codeLabel}',
-      detail: switch (decision.chosen) {
-        null => null,
-        [] => InfoDetail.plain('none'),
-        [final option] => InfoDetail.plain('${option.id} · ${option.title}'),
-        final options => InfoDetail.plain(
-          [for (final option in options) option.id].join(', '),
-        ),
-      },
     );
   }
 }

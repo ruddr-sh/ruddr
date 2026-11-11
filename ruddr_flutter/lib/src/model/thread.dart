@@ -404,21 +404,6 @@ final class DecisionCard extends ThreadItem {
   final DecisionId decision;
 }
 
-/// A decision card's line once its decision settled (decisions.md, *The
-/// agent settles, on your answer*): no item of the server's, but the card as
-/// [entriesOf] draws it, a line of its run where it stood, under an id of
-/// its own, so that the card's own piece folds away as its line takes its
-/// place (motion.md, *Cards*).
-final class SettledCard extends ThreadItem {
-  SettledCard(this.card) : super(id: idOf(card), at: card.at);
-
-  /// The id of [card]'s line.
-  static String idOf(DecisionCard card) => '${card.id} settled';
-
-  /// The card it stands for.
-  final DecisionCard card;
-}
-
 /// A line for one of your notes or answers on this chat's decision, or for
 /// one of its patches, at its time, from the decision's thread: never a copy
 /// of the talk (the decisions page's *Thread and patch*, How it behaves 5).
@@ -676,8 +661,9 @@ final class PauseLine extends ThreadEntry {
 }
 
 /// A decision's card, which stands alone, as an Allow?'s does, and never
-/// folds into a run while its decision is open (quiet.md, *A check is a
-/// decision whose one answer is Done*: it sits where it was raised).
+/// folds into a run (quiet.md, *A check is a decision whose one answer is
+/// Done*: it sits where it was raised), settled or not (decisions.md, *The
+/// agent settles*).
 final class DecisionCardPiece extends ThreadEntry {
   const DecisionCardPiece(this.item);
 
@@ -736,9 +722,8 @@ final class NowLine extends ThreadEntry {
 /// lines between them runs, a message from another agent and the lines for
 /// your notes and answers on a decision and for its patches among them, and
 /// each compaction, pause, Allow?, stop and decision card a piece of its
-/// own. The card of a decision that [settled] is a line of its run where it
-/// stood, its [SettledCard] (decisions.md, *The agent settles, on your
-/// answer*). Your queued
+/// own, a decision's card whether its decision settled or not (decisions.md,
+/// *The agent settles*). Your queued
 /// messages, and those the server keeps, wait at the end, as the agent's
 /// queue does, and so does one on its way behind them, where it will land.
 /// While the agent is [working], what it does now ends the rest,
@@ -799,7 +784,6 @@ List<ThreadEntry> entriesOf(
   bool waitsForStart = false,
   String? command,
   DateTime? commandSince,
-  Set<DecisionId> settled = const {},
 }) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
@@ -870,8 +854,6 @@ List<ThreadEntry> entriesOf(
         entries.add(PauseLine(item));
       case Asked() || ApprovalLine() || Stopped():
         entries.add(Attention(item));
-      case DecisionCard() when settled.contains(item.decision):
-        addLine(SettledCard(item));
       case DecisionCard():
         entries.add(DecisionCardPiece(item));
       case PageCard():
@@ -891,11 +873,7 @@ List<ThreadEntry> entriesOf(
         if (turnEnded) yours = false;
         turnEnded = false;
         addLine(item);
-      case Notice() ||
-          TooLarge() ||
-          DecisionLine() ||
-          SettledCard() ||
-          PageLine():
+      case Notice() || TooLarge() || DecisionLine() || PageLine():
         addLine(item);
       case ToolCall() || Artifact() || TeamCall() || StateChange():
         if (!running.contains(item.id)) addLine(item);
@@ -963,7 +941,6 @@ int? turnStartIn(List<ThreadItem> items) {
           Notice() ||
           TooLarge() ||
           DecisionCard() ||
-          SettledCard() ||
           DecisionLine() ||
           PageCard() ||
           PageLine():

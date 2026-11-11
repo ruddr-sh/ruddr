@@ -368,7 +368,6 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       AgentMessage() => _wordsLine(item),
       TeamCall() => _teamLine(item),
       DecisionLine() => DecisionLineView(line: item, resting: widget.resting),
-      SettledCard() => SettledCardLine(line: item, resting: widget.resting),
       PageLine() => PageLineView(line: item, resting: widget.resting),
       _ => InfoLineRow(
         glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(item),
@@ -376,18 +375,11 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         detail: _detailOf(item, widget.chat.folder),
       ),
     };
-    // A member's start opens its chat in place, once the server tells which,
-    // and a settled decision's line opens the decision, as its card's Open
-    // decision did.
+    // A member's start opens its chat in place, once the server tells which.
     final VoidCallback? open = switch (item) {
       TeamCall(kind: TeamCallKind.started, refusal: null, :final toChat?)
           when words == null =>
         () => ref.read(openChatIdProvider.notifier).open(toChat),
-      SettledCard(:final card) => () => openDecisionFromChat(
-        context,
-        ref,
-        card.decision,
-      ),
       _ => null,
     };
     if (open != null) {
@@ -612,11 +604,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Stopped() => 'Stopped',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
     // Each draws its own line.
-    DecisionCard() ||
-    DecisionLine() ||
-    SettledCard() ||
-    PageCard() ||
-    PageLine() => '',
+    DecisionCard() || DecisionLine() || PageCard() || PageLine() => '',
     // A change to the chat's state names its block as the page does,
     // Updated S24, and the headline, which is never dropped, as the
     // headline (quiet.md).

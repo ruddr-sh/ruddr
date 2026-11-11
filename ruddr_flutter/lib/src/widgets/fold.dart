@@ -9,13 +9,15 @@ import '../theme/motion.dart';
 /// away. It keeps its top as it opens or folds, or its foot under a
 /// [RestsOnFoot], so that what it shows stays where it is either way; across
 /// a row, as [axis] has it, it keeps its start, and what follows glides.
-/// One that [slides] brings what it shows down instead.
+/// One that [slides] brings what it shows down instead. Open, it cuts what it
+/// shows at its edges, unless it [cutsOpen] not.
 class Fold extends StatefulWidget {
   const Fold({
     super.key,
     this.child,
     this.axis = Axis.vertical,
     this.slides = false,
+    this.cutsOpen = true,
   });
 
   final Widget? child;
@@ -28,6 +30,12 @@ class Fold extends StatefulWidget {
   /// than showing in its place as it opens (motion.md, *The state and the
   /// team strip*). Down only.
   final bool slides;
+
+  /// Whether, open, it cuts what it shows at its edges, as it does while it
+  /// opens or folds. One that doesn't lets it draw whole, as a box's edge on
+  /// a fraction of a pixel is, as [FoldTransition] does. Down only, and not
+  /// where it [slides].
+  final bool cutsOpen;
 
   @override
   State<Fold> createState() => _FoldState();
@@ -98,6 +106,13 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final shown = _shown;
     if (shown == null) return const SizedBox.shrink();
+    if (!widget.cutsOpen && widget.axis == Axis.vertical && !widget.slides) {
+      return FoldTransition(
+        sizeFactor: _size,
+        alignment: RestsOnFoot.alignmentOf(context),
+        child: shown,
+      );
+    }
     return SizeTransition(
       sizeFactor: _size,
       axis: widget.axis,
