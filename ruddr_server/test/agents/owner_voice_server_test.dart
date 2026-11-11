@@ -1,0 +1,208 @@
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+import '../hc/support/fake_core.dart';
+import '../hc/support/waits.dart';
+import '../server_start_test.dart' show StartedServer;
+
+/// Each call that speaks or answers for the owner, made by a script on
+/// ruddr_client against the server given first, with ids no chat or
+/// decision has, as an agent's own script would on the app's client: a
+/// message, keys, a launch's first task, an Allow, a decision's note and
+/// answer, a page's note and write, a question on the state. Then a launch
+/// with no task, which speaks for no one. One line each:
+/// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
+const ownerCalls = r'''
+import 'package:ruddr_client/ruddr_client.dart';
+
+Future<void> main(List<String> args) async {
+  final client = Client(args.first);
+  Future<void> call(String name, Future<Object?> Function() run) async {
+    try {
+      await run();
+      print('$name ok');
+    } on AgentException catch (error) {
+      print('$name ${error.kind.name}: ${error.message}');
+    } on Object catch (error) {
+      print('$name failed: ${error.runtimeType}');
+    }
+  }
+
+  try {
+    await call('agents.send', () => client.agents.send('t-s71', 'Hi'));
+    await call(
+      'agents.sendToChat',
+      () => client.agents.sendToChat(999999, 'Hi'),
+    );
+    await call('agents.keys', () => client.agents.keys('t-s71', 'enter'));
+    await call('agents.interrupt', () => client.agents.interrupt('t-s71'));
+    await call(
+      'agents.launch with a task',
+      () => client.agents.launch(
+        LaunchRequest(kind: AgentKind.claude, cwd: '/s71-none', task: 'Hi'),
+      ),
+    );
+    await call(
+      'approvals.answer',
+      () => client.approvals.answer('a-s71', true),
+    );
+    await call(
+      'decisions.note',
+      () => client.decisions.note(999999, 1, 'q', 'Hi'),
+    );
+    await call(
+      'decisions.answer',
+      () => client.decisions.answer(999999, 1, ['A'], null),
+    );
+    await call(
+      'pages.note',
+      () => client.pages.note(999999, 1, 'body', 'div', null, 'Hi'),
+    );
+    await call('pages.write', () => client.pages.write(999999, 'n1', 'Hi'));
+    await call('state.ask', () => client.state.ask(999999, 'build', 'Hi'));
+    await call(
+      'agents.launch with no task',
+      () => client.agents.launch(
+        LaunchRequest(kind: AgentKind.claude, cwd: '/s71-none'),
+      ),
+    );
+  } finally {
+    client.close();
+  }
+}
+''';
+
+/// The calls [ownerCalls] makes that speak for the owner, in its order.
+const spoken = [
+  'agents.send',
+  'agents.sendToChat',
+  'agents.keys',
+  'agents.interrupt',
+  'agents.launch with a task',
+  'approvals.answer',
+  'decisions.note',
+  'decisions.answer',
+  'pages.note',
+  'pages.write',
+  'state.ask',
+];
+
+/// Only the app speaks for the owner (SPEC §20, Only the app speaks for
+/// you): against the server on the port it bound, each call that speaks or
+/// answers for the owner is refused to a process carrying `RUDDR_AGENT`,
+/// the connection's peer on this machine, and goes on for the app's.
+void main() {
+  final client = '${Directory.current.parent.path}/ruddr_client';
+  late StartedServer server;
+  late String script;
+
+  setUpAll(() async {
+    final core = await FakeHcCore.start();
+    addTearDown(core.stop);
+    server = await StartedServer.start(
+      environment: {'HC_SOCKET': core.socketPath},
+    );
+    addTearDown(server.stop);
+    await until(() => core.connections > 0);
+    final folder = await Directory.systemTemp.createTemp('owner.');
+    addTearDown(() => folder.delete(recursive: true));
+    script = '${folder.path}/owner_calls.dart';
+    await File(script).writeAsString(ownerCalls);
+  });
+
+  /// [ownerCalls]' lines, run in a process whose environment is
+  /// [environment] alone, by call.
+  Future<Map<String, String>> callsWith(Map<String, String> environment) async {
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      [
+        '--packages=$client/.dart_tool/package_config.json',
+        script,
+        'http://127.0.0.1:${server.port}/',
+      ],
+      environment: environment,
+      includeParentEnvironment: false,
+      stdoutEncoding: utf8,
+    );
+    if (result.exitCode != 0) {
+      throw StateError('The calls failed: ${result.stderr}');
+    }
+    return {
+      for (final line in (result.stdout as String).trim().split('\n'))
+        for (final name in [...spoken, 'agents.launch with no task'])
+          if (line.startsWith('$name ')) name: line.substring(name.length + 1),
+    };
+  }
+
+  group(
+    'Given the server, when a process carrying RUDDR_AGENT=1, an agent\'s, makes each call that speaks for the owner, and a launch with no task,',
+    () {
+      late Map<String, String> answers;
+
+      setUpAll(() async {
+        answers = await callsWith({'RUDDR_AGENT': '1'});
+      });
+
+      test(
+        'then each call that speaks for the owner is refused as the owner\'s voice, naming `ruddr agent send chat:<n>`.',
+        () {
+          expect(
+            {for (final name in spoken) name: answers[name]},
+            {
+              for (final name in spoken)
+                name:
+                    'unauthorized: that\'s the owner\'s voice: use '
+                    '`ruddr agent send chat:<n>`',
+            },
+          );
+        },
+      );
+
+      test(
+        'then its launch with no task goes on, refused only for its folder.',
+        () {
+          expect(
+            answers['agents.launch with no task'],
+            'invalid: no folder at /s71-none',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server, when a process with no agent\'s marker, as the app, makes the same calls,',
+    () {
+      late Map<String, String> answers;
+
+      setUpAll(() async {
+        answers = await callsWith({});
+      });
+
+      test('then none is refused as the owner\'s voice.', () {
+        expect(
+          [
+            for (final name in spoken)
+              if (answers[name]?.contains('owner\'s voice') ?? true) name,
+          ],
+          isEmpty,
+        );
+      });
+
+      test(
+        'then its launch with a task goes on, refused only for its folder.',
+        () {
+          expect(
+            answers['agents.launch with a task'],
+            'invalid: no folder at /s71-none',
+          );
+        },
+      );
+    },
+  );
+}

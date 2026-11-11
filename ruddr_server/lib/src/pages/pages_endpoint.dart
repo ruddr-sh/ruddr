@@ -69,7 +69,8 @@ class PagesEndpoint extends Endpoint {
   /// Your note on page [pageId]'s element: the one [path] finds on
   /// [version], the version you saw, showing [element], at the page's
   /// [address] with its state, null for none; your [text]. Returns its
-  /// entry.
+  /// entry. An agent's process is refused (§20, Only the app speaks for
+  /// you).
   Future<PageEntry> note(
     Session session,
     int pageId,
@@ -78,22 +79,29 @@ class PagesEndpoint extends Endpoint {
     String element,
     String? address,
     String text,
-  ) => RuddrServices.pages.note(
-    pageId,
-    version: version,
-    path: path,
-    element: element,
-    address: address,
-    text: text,
-  );
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.pages.note(
+      pageId,
+      version: version,
+      path: path,
+      element: element,
+      address: address,
+      text: text,
+    );
+  }
 
   /// Your [text] in [note]'s thread on page [pageId]. Returns its entry.
+  /// An agent's process is refused (§20, Only the app speaks for you).
   Future<PageEntry> write(
     Session session,
     int pageId,
     String note,
     String text,
-  ) => RuddrServices.pages.write(pageId, note, text);
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.pages.write(pageId, note, text);
+  }
 
   /// Clears page [pageId]'s mark for a reply you haven't seen, and with
   /// [version], the version you looked at, keeps the newest you have, never

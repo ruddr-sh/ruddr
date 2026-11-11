@@ -162,7 +162,8 @@ class DecisionsEndpoint extends Endpoint {
   /// question's element, with that element: the one [path] finds on
   /// [pageVersion], the version of the page you saw, showing [element], at
   /// the page's [address] with its state. An app built before S64 calls
-  /// without them. Returns its entry.
+  /// without them. Returns its entry. An agent's process is refused (§20,
+  /// Only the app speaks for you).
   Future<DecisionEntry> note(
     Session session,
     int decisionId,
@@ -173,31 +174,38 @@ class DecisionsEndpoint extends Endpoint {
     String? element,
     String? address,
     int? pageVersion,
-  }) => RuddrServices.decisions.note(
-    decisionId,
-    version: version,
-    pin: pin,
-    text: text,
-    path: path,
-    element: element,
-    address: address,
-    pageVersion: pageVersion,
-  );
+  }) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.decisions.note(
+      decisionId,
+      version: version,
+      pin: pin,
+      text: text,
+      path: path,
+      element: element,
+      address: address,
+      pageVersion: pageVersion,
+    );
+  }
 
   /// Your answer to decision [decisionId]: [options] of [version], the
-  /// version you saw, with [note] or none. Returns its entry.
+  /// version you saw, with [note] or none. Returns its entry. An agent's
+  /// process is refused (§20, Only the app speaks for you).
   Future<DecisionEntry> answer(
     Session session,
     int decisionId,
     int version,
     List<String> options,
     String? note,
-  ) => RuddrServices.decisions.answer(
-    decisionId,
-    version: version,
-    options: options,
-    note: note,
-  );
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.decisions.answer(
+      decisionId,
+      version: version,
+      options: options,
+      note: note,
+    );
+  }
 
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, and
   /// with [version], the version the app showed you, keeps the newest you've

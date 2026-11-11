@@ -64,6 +64,23 @@ Future<void> main(List<String> args) async {
 }
 ''';
 
+/// The app's question on a block, as a script on ruddr_client: state.ask
+/// on chat `<chat>`'s block `<block>`. Its arguments: the server, the
+/// chat, the block, the text.
+const appAsk = r'''
+import 'package:ruddr_client/ruddr_client.dart';
+
+Future<void> main(List<String> args) async {
+  final [server, chat, block, text] = args;
+  final client = Client(server);
+  try {
+    await client.state.ask(int.parse(chat), block, text);
+  } finally {
+    client.close();
+  }
+}
+''';
+
 /// `ruddr_client/bin/ruddr.dart`, the agents' CLI (SPEC §20), against the
 /// server on the port it bound, with a fake hc core: each call carries the
 /// agent's RUDDR_TOKEN, prints one line, and exits 0, or 1 when refused.
@@ -76,6 +93,7 @@ void main() {
   late StartedServer server;
   late String appNoteScript;
   late String appRowScript;
+  late String appAskScript;
 
   setUpAll(() async {
     core = await FakeHcCore.start();
@@ -95,6 +113,8 @@ void main() {
     await File(appNoteScript).writeAsString(appNote);
     appRowScript = '${folder.path}/app_row.dart';
     await File(appRowScript).writeAsString(appRow);
+    appAskScript = '${folder.path}/app_ask.dart';
+    await File(appAskScript).writeAsString(appAsk);
   });
 
   /// Runs the CLI with [args] and [token], piping in [input], in
@@ -182,18 +202,24 @@ void main() {
   }
 
   /// Asks [text] on chat [chatId]'s block [block], as the app does.
+  /// The app's process carries no agent's marker: only the app speaks for
+  /// you (SPEC §20), and a test run by an agent carries one.
   Future<void> askAsTheApp(int chatId, String block, String text) async {
-    final http = HttpClient();
-    addTearDown(() => http.close(force: true));
-    final request = await http.post('127.0.0.1', server.port, '/state/ask');
-    request.headers.contentType = ContentType.json;
-    request.write(
-      jsonEncode({'chatId': chatId, 'block': block, 'text': text}),
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      [
+        '--packages=$client/.dart_tool/package_config.json',
+        appAskScript,
+        'http://127.0.0.1:${server.port}/',
+        '$chatId',
+        block,
+        text,
+      ],
+      environment: {},
+      includeParentEnvironment: false,
     );
-    final response = await request.close();
-    final body = await response.transform(utf8.decoder).join();
-    if (response.statusCode != HttpStatus.ok) {
-      throw StateError('The question answered ${response.statusCode}: $body');
+    if (result.exitCode != 0) {
+      throw StateError('The question failed: ${result.stderr}');
     }
   }
 
@@ -230,15 +256,21 @@ void main() {
     String pin,
     String text,
   ) async {
-    final result = await Process.run(Platform.resolvedExecutable, [
-      '--packages=$client/.dart_tool/package_config.json',
-      appNoteScript,
-      'http://127.0.0.1:${server.port}/',
-      topic,
-      code,
-      pin,
-      text,
-    ]);
+    // The app's process: no agent's marker (SPEC §20).
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      [
+        '--packages=$client/.dart_tool/package_config.json',
+        appNoteScript,
+        'http://127.0.0.1:${server.port}/',
+        topic,
+        code,
+        pin,
+        text,
+      ],
+      environment: {},
+      includeParentEnvironment: false,
+    );
     if (result.exitCode != 0) {
       throw StateError('The app\'s note failed: ${result.stderr}');
     }

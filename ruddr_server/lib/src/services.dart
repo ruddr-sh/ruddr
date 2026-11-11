@@ -1,4 +1,5 @@
 import 'agents/agent_service.dart';
+import 'agents/owner_voice.dart';
 import 'agents/queue_pulls.dart';
 import 'approvals/approval_service.dart';
 import 'calls/call_service.dart';
@@ -19,6 +20,11 @@ import 'transcripts/transcript_service.dart';
 /// The services the endpoints share, set up by `run` (lib/server.dart), or
 /// by a test.
 abstract final class RuddrServices {
+  /// Who may speak for the owner (§20, Only the app speaks for you): the
+  /// calls that do refuse an agent's process. Reads this machine's
+  /// processes until `run` or a test sets another.
+  static OwnerVoice ownerVoice = OwnerVoice();
+
   static AgentService? _agents;
 
   /// The agents. Throws [StateError] before `run` set it up.

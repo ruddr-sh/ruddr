@@ -11,9 +11,15 @@ class AgentsEndpoint extends Endpoint {
       RuddrServices.agents.watchFleet();
 
   /// Starts a chat's agent with the §8 recipe, and creates its chat row;
-  /// with a session, resumes it in the new chat (§8.5).
-  Future<AgentView> launch(Session session, LaunchRequest request) =>
-      RuddrServices.agents.launch(request);
+  /// with a session, resumes it in the new chat (§8.5). One with a first
+  /// task, your first message, refuses an agent's process (§20, Only the
+  /// app speaks for you).
+  Future<AgentView> launch(Session session, LaunchRequest request) async {
+    if (request.task?.trim().isNotEmpty ?? false) {
+      await RuddrServices.ownerVoice.check(session);
+    }
+    return RuddrServices.agents.launch(request);
+  }
 
   /// Brings [request]'s session in (§8.5), again as often as it's asked:
   /// into a new chat, or the chat that holds it, its agent there already
@@ -30,20 +36,27 @@ class AgentsEndpoint extends Endpoint {
   ) => RuddrServices.agents.sessions(kind, folder);
 
   /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
+  /// Your message: an agent's process is refused (§20, Only the app speaks
+  /// for you).
   Future<void> send(
     Session session,
     String agentId,
     String text, {
     bool? interrupt,
-  }) => RuddrServices.agents.send(
-    agentId,
-    text,
-    interrupt: interrupt ?? false,
-  );
+  }) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.agents.send(
+      agentId,
+      text,
+      interrupt: interrupt ?? false,
+    );
+  }
 
-  /// Presses the agent's stop key.
-  Future<void> interrupt(Session session, String agentId) =>
-      RuddrServices.agents.interrupt(agentId);
+  /// Presses the agent's stop key, as you: an agent's process is refused.
+  Future<void> interrupt(Session session, String agentId) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.agents.interrupt(agentId);
+  }
 
   /// Pulls chat [chatId]'s queued messages back, as Up does in Claude's box
   /// (S57): answers your messages that came back, oldest first, joined with
@@ -61,9 +74,11 @@ class AgentsEndpoint extends Endpoint {
 
   /// Presses one key in the agent's terminal: a character, or `enter`,
   /// `esc`, `tab`, `shift+tab`, `backspace`, `up`, `down`, `left`, `right` or
-  /// `ctrl+c`. The chat shows it as a line.
-  Future<void> keys(Session session, String agentId, String key) =>
-      RuddrServices.agents.keys(agentId, key);
+  /// `ctrl+c`. As you: an agent's process is refused.
+  Future<void> keys(Session session, String agentId, String key) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.agents.keys(agentId, key);
+  }
 
   /// Ends the agent's program and removes its terminal.
   Future<void> stop(Session session, String agentId) =>
@@ -86,9 +101,12 @@ class AgentsEndpoint extends Endpoint {
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
   /// live and nothing waits, as [send]; else kept until it takes it, after
   /// what waits, and a paused agent resumes for it. Returns whether it
-  /// waits.
-  Future<bool> sendToChat(Session session, int chatId, String text) =>
-      RuddrServices.agents.sendToChat(chatId, text);
+  /// waits. Your message: an agent's process is refused (§20, Only the app
+  /// speaks for you), and reaches a chat with `ruddr agent send chat:<n>`.
+  Future<bool> sendToChat(Session session, int chatId, String text) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.agents.sendToChat(chatId, text);
+  }
 
   /// Cancels chat [chatId]'s waiting message [messageId], the id its item
   /// has, before it is marked going in (§21).

@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart';
 import 'src/agents/agent_service.dart';
 import 'src/agents/codex_skills.dart';
 import 'src/agents/outside_sessions.dart';
+import 'src/agents/owner_voice.dart';
 import 'src/agents/queue_pulls.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
@@ -70,6 +71,10 @@ Future<Serverpod> run(List<String> args) async {
 
   final environment = Platform.environment;
   final home = environment['HOME'];
+  // Only the app speaks for you (§20): its refusals are logged.
+  RuddrServices.ownerVoice = OwnerVoice(
+    log: (message) => stderr.writeln('owner: $message'),
+  );
   // Beside the hooks: the checkout's own, or the service's (README).
   final roles = RuddrServices.roles = Roles(
     directory: '${pod.serverDirectory.path}/roles',

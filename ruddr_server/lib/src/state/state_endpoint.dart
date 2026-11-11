@@ -55,13 +55,17 @@ class StateEndpoint extends Endpoint {
   ) => RuddrServices.state.reply(token, block, question, markdown);
 
   /// Your question [text] on chat [chatId]'s block [block], typed into its
-  /// agent; [watch] tells the block with it. Returns the entry.
+  /// agent; [watch] tells the block with it. Returns the entry. An agent's
+  /// process is refused (§20, Only the app speaks for you).
   Future<StateEntry> ask(
     Session session,
     int chatId,
     String block,
     String text,
-  ) => RuddrServices.state.ask(chatId, block, text);
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.state.ask(chatId, block, text);
+  }
 
   /// Chat [chatId]'s state: a snapshot of its blocks and of when you last
   /// looked, then each block changed, each one gone and each move of the
