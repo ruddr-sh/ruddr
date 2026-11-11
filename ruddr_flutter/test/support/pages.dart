@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +13,6 @@ import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
-import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -29,6 +29,16 @@ class FakePageSurface implements PageSurface {
   FakePageSurface({this.still});
 
   final Uint8List? still;
+
+  /// Where each note's element is in the page's window, by its number, and
+  /// each question's, by its decision's id, as the page tells it once the
+  /// layer is put: one it hasn't doesn't show at the page's state.
+  final notePlaces = <String, Rect>{};
+  final questionPlaces = <String, Rect>{};
+
+  /// What each question's element is called, by its decision's id, as its
+  /// selector finds it: one it hasn't, no element, nothing.
+  final questionsOn = <String, String>{};
   final _events = StreamController<PageEvent>.broadcast();
 
   /// The names of the page's states, by their addresses, as its tabs say.
@@ -59,10 +69,14 @@ class FakePageSurface implements PageSurface {
   /// Each size the page was laid out at, in turn.
   final sizes = <Size>[];
 
+  /// As a page's window does, a new size has it tell where its elements
+  /// are.
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, room) {
+      final resized = sizes.isNotEmpty && sizes.last != room.biggest;
       sizes.add(room.biggest);
+      if (resized) scheduleMicrotask(tellPlaces);
       return switch (still) {
         final still? => Image.memory(
           still,
@@ -95,10 +109,12 @@ class FakePageSurface implements PageSurface {
   Future<void> theme(Map<String, String> colors) async => themes.add(colors);
 
   /// Finds each note where the layer gives it, but those of [goneNotes],
-  /// and each question with an element, after the notes.
+  /// and each question with an element, after the notes, called as
+  /// [questionsOn] has it; then tells where each shows.
   @override
   Future<LayerFound> layer(PageLayer layer) async {
     layers.add(layer);
+    tellPlaces();
     return LayerFound(
       notes: {
         for (final (index, note) in layer.notes.indexed)
@@ -108,8 +124,40 @@ class FakePageSurface implements PageSurface {
         for (final (index, question) in layer.questions.indexed)
           question.id: question.on == null ? null : 100 + index,
       },
+      questionsOn: {
+        for (final question in layer.questions)
+          if (question.on != null && questionsOn[question.id] != null)
+            question.id: questionsOn[question.id]!,
+      },
       changes: layer.changes.length,
     );
+  }
+
+  /// Has the page tell where each of the last layer's notes and questions
+  /// is, in a window as big as it was last laid out, as its script does.
+  void tellPlaces() {
+    if (layers.isEmpty) return;
+    final layer = layers.last;
+    tell(
+      PagePlaces(
+        notes: {for (final note in layer.notes) note.id: notePlaces[note.id]},
+        questions: {
+          for (final question in layer.questions)
+            question.id: questionPlaces[question.id],
+        },
+        viewport: sizes.isEmpty ? Size.zero : sizes.last,
+      ),
+    );
+  }
+
+  /// Scrolls the page [dy] down: each element moves up as far, and the
+  /// page tells where each is now.
+  void scrollBy(double dy) {
+    y += dy;
+    for (final places in [notePlaces, questionPlaces]) {
+      places.updateAll((_, rect) => rect.translate(0, -dy));
+    }
+    tellPlaces();
   }
 
   @override
@@ -164,6 +212,13 @@ class FakePageWeb implements PageWeb {
   /// The notes whose elements each new surface's page hasn't.
   final goneNotes = <String>{};
 
+  /// Where each note's and question's element is in each new surface's
+  /// page window, as it tells once the layer is put, and what each
+  /// question's element is called.
+  final notePlaces = <String, Rect>{};
+  final questionPlaces = <String, Rect>{};
+  final questionsOn = <String, String>{};
+
   final surfaces = <FakePageSurface>[];
   final renders = <Uri>[];
 
@@ -183,7 +238,10 @@ class FakePageWeb implements PageWeb {
   PageSurface surface() {
     final surface = FakePageSurface(still: still)
       ..stateNames.addAll(stateNames)
-      ..goneNotes.addAll(goneNotes);
+      ..goneNotes.addAll(goneNotes)
+      ..notePlaces.addAll(notePlaces)
+      ..questionPlaces.addAll(questionPlaces)
+      ..questionsOn.addAll(questionsOn);
     surfaces.add(surface);
     return surface;
   }
@@ -258,9 +316,19 @@ Future<void> openPageExpanded(
   await letPageSettle(tester);
 }
 
-/// The bar's Threads, which opens the page's questions and notes as a list
-/// over it, docked.
-Finder get threadsButton => inPage(find.widgetWithText(Button, 'Threads'));
+/// The bar's Threads, which opens the page's questions and threads as a
+/// list over it: by its words given the window, by its tip docked, where
+/// it shows its icon alone.
+Finder get threadsButton => inPage(
+  find.byWidgetPredicate(
+    (widget) =>
+        (widget is Tooltip && widget.message == 'Threads') ||
+        (widget is Text && widget.data == 'Threads'),
+  ),
+);
+
+/// The bar's Note, which turns note mode on and off.
+Finder get noteButton => inPage(find.text('Note'));
 
 /// Clicks Threads, and waits out what it moves.
 Future<void> openThreads(WidgetTester tester) async {

@@ -1,0 +1,306 @@
+import 'dart:convert';
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
+
+import '../support/chromium.dart';
+import 'page_hover_test.dart'
+    show liesBetween, onWholeDevicePixels, standsAround, threeRules;
+
+// The layer the app's script puts on an agent's page beside its margin
+// (design page 9; L47), in headless Chromium, which runs the script as
+// WebView2 does: the ring on what you have open, gliding from one element
+// to the next as focus moves on, and no dot or marker on the page, but
+// where each note's and question's element is, told to the app.
+
+/// The ring on what you have open, as the page has it now: how many the
+/// layer holds, whether it is the one [markRing] marked, where it is in CSS
+/// pixels, when each of its moves under way ends, in milliseconds from its
+/// start, and the page's device pixels a CSS pixel.
+typedef Ring = ({
+  int count,
+  bool marked,
+  Rect rect,
+  List<double> ends,
+  double pixelRatio,
+});
+
+Future<Ring> ringOf(ChromiumPage page) async {
+  final read =
+      await page.evaluate('''(() => {
+        const rings = Array.from(document.querySelector('ruddr-layer').shadowRoot.querySelectorAll('.ring'));
+        const ring = rings[rings.length - 1];
+        const r = ring.getBoundingClientRect();
+        return {
+          count: rings.length,
+          marked: ring === window.markedRing,
+          rect: [r.left, r.top, r.right, r.bottom],
+          ends: ring.getAnimations().filter((a) => a.playState === 'running')
+            .map((a) => a.effect.getComputedTiming().endTime),
+          pixelRatio: devicePixelRatio,
+        };
+      })()''')
+          as Map<String, Object?>;
+  final [left, top, right, bottom] = [
+    for (final edge in read['rect']! as List<Object?>)
+      (edge! as num).toDouble(),
+  ];
+  return (
+    count: read['count']! as int,
+    marked: read['marked']! as bool,
+    rect: Rect.fromLTRB(left, top, right, bottom),
+    ends: [
+      for (final end in read['ends']! as List<Object?>)
+        (end! as num).toDouble(),
+    ],
+    pixelRatio: (read['pixelRatio']! as num).toDouble(),
+  );
+}
+
+/// Puts the app's layer on the page with the ring on the element at
+/// [selector], or none, and waits for the frames that draw it.
+Future<void> ringOn(ChromiumPage page, String? selector) async {
+  final ring = selector == null ? null : {'path': selector, 'text': ''};
+  await page.evaluate('__ruddr.layer(${jsonEncode({'ring': ring})}), true');
+  await page.nextFrame();
+}
+
+/// Marks the ring the page has now, for [Ring.marked].
+Future<void> markRing(ChromiumPage page) => page.evaluate(
+  "window.markedRing = document.querySelector('ruddr-layer').shadowRoot.querySelector('.ring'); true",
+);
+
+/// Holds each of the ring's moves at [fraction] of its time.
+Future<void> holdRingAt(ChromiumPage page, double fraction) =>
+    page.evaluate('''(() => {
+      const ring = document.querySelector('ruddr-layer').shadowRoot.querySelector('.ring');
+      for (const move of ring.getAnimations()) {
+        move.pause();
+        move.currentTime = move.effect.getComputedTiming().activeDuration * $fraction;
+      }
+      return true;
+    })()''');
+
+/// Waits for each of the ring's moves to end.
+Future<void> ringSettles(ChromiumPage page) => page.evaluate('''(() => {
+      const ring = document.querySelector('ruddr-layer').shadowRoot.querySelector('.ring');
+      return Promise.all(ring.getAnimations().map((move) => move.finished)).then(() => true);
+    })()''');
+
+void main() {
+  late Chromium chromium;
+
+  setUpAll(() async => chromium = await Chromium.start(pixelRatio: Shell.zoom));
+
+  tearDownAll(() => chromium.close());
+
+  group("Given a page at the app's zoom, its first rule ringed,", () {
+    late ChromiumPage page;
+    late Rect first;
+    late Rect next;
+    late Rect last;
+    late Ring before;
+
+    setUp(() async {
+      page = await chromium.show(threeRules);
+      first = await page.rectOf('#first');
+      next = await page.rectOf('#next');
+      last = await page.rectOf('#last');
+      await ringOn(page, '#first');
+      await markRing(page);
+      before = await ringOf(page);
+    });
+
+    tearDown(() => page.close());
+
+    group('when what you have open moves on to the next rule,', () {
+      late Ring after;
+
+      setUp(() async {
+        await ringOn(page, '#next');
+        after = await ringOf(page);
+      });
+
+      test('then the page has one ring, the one its first rule had.', () {
+        expect((after.count, after.marked), (1, true));
+      });
+
+      test("then the ring's move takes motion's medium time.", () {
+        expect(after.ends, isNotEmpty);
+        expect(
+          after.ends,
+          everyElement(Motion.full.medium.inMilliseconds.toDouble()),
+        );
+      });
+    });
+
+    group(
+      "when what you have open moves on to the next rule, halfway through the ring's move,",
+      () {
+        late Ring halfway;
+        late Ring end;
+
+        setUp(() async {
+          await ringOn(page, '#next');
+          await holdRingAt(page, 0.5);
+          halfway = await ringOf(page);
+          await holdRingAt(page, 1);
+          end = await ringOf(page);
+        });
+
+        test(
+          'then the ring lies between where it stood and where it ends.',
+          () {
+            expect(halfway.rect, liesBetween(before.rect, end.rect));
+          },
+        );
+      },
+    );
+
+    group(
+      "when what you have open moves on to the next rule, and the ring's move ends,",
+      () {
+        late Ring settled;
+
+        setUp(() async {
+          await ringOn(page, '#next');
+          await ringSettles(page);
+          settled = await ringOf(page);
+        });
+
+        test(
+          'then the ring stands around the next rule, each edge on a whole device pixel.',
+          () {
+            expect(settled.rect, standsAround(next, clearOf: first));
+            expect(settled.rect, onWholeDevicePixels(settled.pixelRatio));
+          },
+        );
+      },
+    );
+
+    group('when nothing is open, and then the last rule,', () {
+      late Ring after;
+
+      setUp(() async {
+        await ringOn(page, null);
+        await ringOn(page, '#last');
+        after = await ringOf(page);
+      });
+
+      test('then the ring stands around the last rule at once.', () {
+        expect(after.ends, isEmpty);
+        expect(after.rect, standsAround(last, clearOf: next));
+      });
+    });
+  });
+
+  group(
+    "Given a page at the app's zoom, telling the app what it tells, your notes on its first rule and its last, and a question on the next,",
+    () {
+      late ChromiumPage page;
+      late Rect first;
+      late Rect next;
+      late Rect last;
+
+      setUp(() async {
+        page = await chromium.show(threeRules);
+        first = await page.rectOf('#first');
+        next = await page.rectOf('#next');
+        last = await page.rectOf('#last');
+        await page.evaluate('''(() => {
+          window.told = [];
+          window.flutter_inappwebview = {
+            callHandler: (name, data) => window.told.push([name, data]),
+          };
+          return true;
+        })()''');
+      });
+
+      tearDown(() => page.close());
+
+      group('when the layer is put on the page,', () {
+        late Map<String, Object?> found;
+        late int boxes;
+        late Map<String, Object?> places;
+
+        setUp(() async {
+          found =
+              await page.evaluate(
+                    '__ruddr.layer(${jsonEncode({
+                      'notes': [
+                        {'id': 'n1', 'path': '#first', 'text': ''},
+                        {'id': 'n2', 'path': '#last', 'text': ''},
+                      ],
+                      'questions': [
+                        {'id': '9', 'on': '#next'},
+                      ],
+                    })})',
+                  )
+                  as Map<String, Object?>;
+          await page.nextFrame();
+          boxes =
+              await page.evaluate(
+                    "document.querySelector('ruddr-layer').shadowRoot.querySelectorAll('div').length",
+                  )
+                  as int;
+          places =
+              await page.evaluate('''(() => {
+                const told = window.told.filter(([name]) => name === 'ruddrPlaces');
+                return told[told.length - 1][1];
+              })()''')
+                  as Map<String, Object?>;
+        });
+
+        test('then the layer draws nothing on the page.', () {
+          expect(boxes, 0);
+        });
+
+        test("then the page tells where each note's element and the "
+            "question's is.", () {
+          Rect rectOf(Object? json) {
+            final [x, y, w, h] = [
+              for (final value in json! as List<Object?>)
+                (value! as num).toDouble(),
+            ];
+            return Rect.fromLTWH(x, y, w, h);
+          }
+
+          final notes = places['notes']! as Map<String, Object?>;
+          final questions = places['questions']! as Map<String, Object?>;
+          expect(
+            [rectOf(notes['n1']), rectOf(notes['n2']), rectOf(questions['9'])],
+            [rectsNear(first), rectsNear(last), rectsNear(next)],
+          );
+        });
+
+        test("then it says what the question's element is called: its tag "
+            'and its words.', () {
+          final question =
+              (found['questions']! as Map<String, Object?>)['9']!
+                  as Map<String, Object?>;
+          expect(
+            (question['tag'], question['text']),
+            (
+              'li',
+              "Try it opens that option in the App tab, at the bar's state, "
+                  'screen and theme.',
+            ),
+          );
+        });
+      });
+    },
+  );
+}
+
+/// Where [rect] is, to the tenth of a CSS pixel the script tells it in.
+Matcher rectsNear(Rect rect) => predicate<Rect>(
+  (told) => [
+    (told.left, rect.left),
+    (told.top, rect.top),
+    (told.width, rect.width),
+    (told.height, rect.height),
+  ].every((pair) => (pair.$1 - pair.$2).abs() <= .05),
+  'within a tenth of a pixel of $rect',
+);

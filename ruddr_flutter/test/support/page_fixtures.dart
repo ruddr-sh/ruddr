@@ -111,6 +111,29 @@ abstract final class PagesPage {
     thread: [note, reply, addIt],
   );
 
+  /// Your second note on v1, n4, still open, on the page's first rule,
+  /// written after your Add it in n1 (design page 9's margin).
+  static final n4 = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 14, 12),
+    id: 'n4',
+    note: 'n4',
+    words: 'Should the card say who opened it?',
+    version: 1,
+    path: '#rules > li:nth-child(1)',
+    text: "A decision opens from its chat's card.",
+    address: '#d-card',
+  );
+
+  /// v1 with your two notes, both open: n1, which its agent replied to, and
+  /// n4, newer, with no reply.
+  static final v1TwoNotes = AgentPageView(
+    page: id,
+    version: 1,
+    file: file,
+    thread: [note, reply, addIt, n4],
+  );
+
   /// v2, which answered your note.
   static final v2 = AgentPageView(
     page: id,

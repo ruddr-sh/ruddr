@@ -16,12 +16,15 @@ import '../theme/motion.dart';
 ///   the pointer rests on it, which glides from one element to the next
 ///   (A49, A51).
 /// - **The layer:** the app's own, in a shadow root outside the page's
-///   body, which the page's styles never reach: each note's dot, each
-///   question's marker, which the app hears as `ruddrPick`, the ring on what
-///   you have open, and the outlines of what changed since you last looked.
-///   It follows scroll, resize, the page's own changes and its states, and
-///   finds each element again as the page changes, by its text first, then
-///   its path, telling the app `ruddrFound` when what it finds changes.
+///   body, which the page's styles never reach: the ring on what you have
+///   open, which glides to the next as that changes, and the outlines of
+///   what changed since you last looked. No dots or markers (L47): it tells
+///   the app `ruddrPlaces`, where each note's and question's element is in
+///   the page's window, or that it doesn't show, for the cards the app sets
+///   level with them. It follows scroll, resize, the page's own changes and
+///   its states, and finds each element again as the page changes, by its
+///   text first, then its path, telling the app `ruddrFound` when what it
+///   finds changes, with each question's element's words.
 /// - **Where the page is:** `ruddrAddress` as the page loads and at each
 ///   address it goes to, with the state's name: the text of the page's tab
 ///   for it (`[role=tab]`), as design pages mark them.
@@ -57,8 +60,8 @@ const _script = r'''
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const state = { noting: false, alt: false, hovered: null, ready: false };
   const theme = {
-    accent: '#F7A400', ink2: '#A1A1AA', surface: '#1C1D21', line2: '#3F3F46',
-    ink: '#F4F4F5', shadow: '0 1px 2px rgba(0,0,0,.3)',
+    accent: '#F7A400', ink2: '#A1A1AA', ink3: '#71717A', surface: '#1C1D21',
+    line2: '#3F3F46', ink: '#F4F4F5', shadow: '0 1px 2px rgba(0,0,0,.3)',
   };
 
   // ---- Where an element is, and its words.
@@ -153,16 +156,12 @@ const _script = r'''
       .hover.glide { transition: transform ${times.glide}ms cubic-bezier(.2, 0, 0, 1),
         width ${times.glide}ms cubic-bezier(.2, 0, 0, 1), height ${times.glide}ms cubic-bezier(.2, 0, 0, 1); }
       @media (prefers-reduced-motion: reduce) { .hover.glide { transition: none; } }
-      .ring { border: 2px solid var(--ink2); }
+      .ring { left: 0; top: 0; border: 1.5px solid var(--ink3); border-radius: 6px; }
+      /* motion.md's medium time on the app's one curve, as focus moves on */
+      .ring.glide { transition: transform ${times.glide}ms cubic-bezier(.2, 0, 0, 1),
+        width ${times.glide}ms cubic-bezier(.2, 0, 0, 1), height ${times.glide}ms cubic-bezier(.2, 0, 0, 1); }
+      @media (prefers-reduced-motion: reduce) { .ring.glide { transition: none; } }
       .chg { border: 2px solid var(--accent); }
-      .dot, .mark { position: fixed; pointer-events: auto; cursor: pointer; box-sizing: border-box;
-        background: var(--surface); box-shadow: 0 0 0 1px var(--line2), var(--shadow); color: var(--ink2); }
-      .dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; }
-      .dot svg { width: 12px; height: 12px; }
-      .dot.done { opacity: .55; }
-      .mark { height: 22px; padding: 0 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
-        font: 600 11px/1 ui-monospace, 'Geist Mono', monospace; color: var(--ink); white-space: nowrap; }
-      .mark::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
       .off { display: none; }`;
     root.appendChild(style);
     paint();
@@ -173,18 +172,19 @@ const _script = r'''
     const host = root.host;
     for (const [k, v] of Object.entries(theme)) host.style.setProperty('--' + k, v);
   }
-  const user = '<svg viewBox="0 0 16 16"><circle cx="8" cy="5.6" r="2.8" fill="currentColor"/><path d="M2.8 14a5.2 5.2 0 0 1 10.4 0z" fill="currentColor"/></svg>';
   const inLayer = (el) => !!(el && el.closest && el.closest('ruddr-layer'));
 
-  // What the layer shows: each a box or a pin over an element of the page,
-  // as the app gave it. Each finds its element again whenever the page
-  // changes or goes to another state, never keeping the one it found: a
-  // page's script may build a state anew, with the same path and text.
+  // What the layer follows: each note's and question's element, whose
+  // place it tells, and each box over an element of the page, as the app
+  // gave them. Each finds its element again whenever the page changes or
+  // goes to another state, never keeping the one it found: a page's script
+  // may build a state anew, with the same path and text.
   const layer = { notes: [], marks: [], changes: [], ring: null, anchor: null, anchorRect: '' };
   // Whether the page changed since the layer's elements were found, and
-  // what the app was last told it found.
+  // what the app was last told it found, and where.
   let stale = false;
   let foundSaid = '';
+  let placesSaid = '';
   function orderOf() {
     const order = new Map();
     let i = 0;
@@ -192,8 +192,8 @@ const _script = r'''
     return order;
   }
   // Finds each of the layer's elements again, and says what it found: each
-  // note's place in the page and its path, each question's place, and how
-  // many changes it has.
+  // note's place in the page and its path, each question's place, its tag
+  // and its words, and how many changes it has.
   function refind() {
     stale = false;
     const order = orderOf();
@@ -205,7 +205,7 @@ const _script = r'''
     for (const m of layer.marks) {
       m.el = null;
       try { m.el = m.on ? document.querySelector(m.on) : null; } catch (_) {}
-      out.questions[m.id] = m.el ? { order: order.get(m.el) } : null;
+      out.questions[m.id] = m.el ? { order: order.get(m.el), tag: m.el.localName, text: textOf(m.el) } : null;
     }
     for (const c of layer.changes) {
       const el = byIndexPath(c.path);
@@ -214,9 +214,7 @@ const _script = r'''
     }
     if (layer.ring) layer.ring.el = find(layer.ring.path, layer.ring.text);
     if (layer.anchor) layer.anchor.el = find(layer.anchor.path, layer.anchor.text);
-    for (const item of [...layer.notes, ...layer.marks, ...layer.changes, layer.ring]) {
-      if (item) boxed(item);
-    }
+    for (const item of layer.changes) boxed(item);
     return out;
   }
   // An item's box shows while its element is found, and goes once it isn't.
@@ -250,33 +248,26 @@ const _script = r'''
     item.box.style.width = (r.width + 2 * pad) + 'px';
     item.box.style.height = (r.height + 2 * pad) + 'px';
   }
-  // A pin just past an element's top right, kept inside the window, and
-  // moved down past the pins before it on that spot.
-  function pinBeside(item, taken) {
-    if (!item.box) return;
-    if (!shows(item.el)) { item.box.classList.add('off'); return; }
-    item.box.classList.remove('off');
-    const r = item.el.getBoundingClientRect();
-    const w = item.box.offsetWidth || 22;
-    let left = Math.min(r.right + 10, innerWidth - w - 4);
-    let top = r.top + 1;
-    const key = Math.round(left) + ':' + Math.round(top);
-    const n = taken.get(key) || 0;
-    taken.set(key, n + 1);
-    top += n * 26;
-    item.box.style.left = left + 'px';
-    item.box.style.top = top + 'px';
+  // Where each note's and question's element is in the window, or null
+  // while it doesn't show, as the app's cards stand level with them.
+  function tellPlaces() {
+    const at = (item) => (shows(item.el) ? rectOf(item.el) : null);
+    const places = { notes: {}, questions: {}, viewport: [innerWidth, innerHeight] };
+    for (const n of layer.notes) places.notes[n.id] = at(n);
+    for (const m of layer.marks) places.questions[m.id] = at(m);
+    const said = JSON.stringify(places);
+    if (said === placesSaid) return;
+    placesSaid = said;
+    send('ruddrPlaces', places);
   }
   let placing = 0;
   function place() {
     placing = 0;
     fresh();
     for (const c of layer.changes) boxOver(c, 3);
-    if (layer.ring) boxOver(layer.ring, 4);
+    ringed();
     outlined();
-    const taken = new Map();
-    for (const m of layer.marks) pinBeside(m, taken);
-    for (const d of layer.notes) pinBeside(d, taken);
+    tellPlaces();
     if (layer.anchor) {
       const rect = shows(layer.anchor.el) ? rectOf(layer.anchor.el) : null;
       const said = JSON.stringify(rect);
@@ -299,6 +290,39 @@ const _script = r'''
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 
   function clear(list) { for (const item of list) if (item.box) item.box.remove(); list.length = 0; }
+
+  // The ring on what you have open, 4 px off its element and 6 px past its
+  // sides (design page 9's `.ring`): one box for the page's life, on its
+  // element as the page scrolls and changes, which glides to the next
+  // element over motion.md's medium time as what you have open moves on
+  // from one to another, and comes and goes at once. Its edges stand on
+  // whole device pixels.
+  const ring = { box: null, el: null, at: '' };
+  function ringed() {
+    const el = layer.ring ? layer.ring.el : null;
+    if (!el || !shows(el)) {
+      ring.el = null;
+      ring.at = '';
+      if (ring.box) ring.box.classList.add('off');
+      return;
+    }
+    if (!ring.box) ring.box = made('box ring off');
+    const r = el.getBoundingClientRect();
+    const px = (v) => Math.round(v * devicePixelRatio) / devicePixelRatio;
+    const left = px(r.left - 6);
+    const top = px(r.top - 4);
+    const at = [left, top, px(r.right + 6) - left, px(r.bottom + 4) - top];
+    const glides = ring.el !== null && ring.el !== el;
+    ring.el = el;
+    if (!glides && at.join() === ring.at) return;
+    ring.at = at.join();
+    const box = ring.box;
+    box.classList.toggle('glide', glides);
+    box.classList.remove('off');
+    box.style.transform = 'translate(' + at[0] + 'px, ' + at[1] + 'px)';
+    box.style.width = at[2] + 'px';
+    box.style.height = at[3] + 'px';
+  }
 
   // The outline on what's under the pointer, with note mode on or Alt
   // held: one box for the page's life. It goes to an element only once the
@@ -443,37 +467,23 @@ const _script = r'''
       if (!on && !state.noting) hoverOn(null);
       return state.alt;
     },
-    // Puts the layer as the app has it: each note's dot, each question's
-    // marker, the outlines of what changed, by their paths as rendered,
-    // and the ring. Says which it found, and where each is in the page.
+    // Puts the layer as the app has it: each note's element and each
+    // question's, whose places it tells, the outlines of what changed, by
+    // their paths as rendered, and the ring. Says which it found, and where
+    // each is in the page's order.
     layer(spec) {
       layerRoot();
       clear(layer.notes); clear(layer.marks); clear(layer.changes);
       for (const n of spec.notes || []) {
-        const make = () => {
-          const box = made('dot' + (n.open ? '' : ' done'), user);
-          box.title = n.title || '';
-          box.addEventListener('click', (e) => { e.stopPropagation(); send('ruddrPick', { kind: 'note', id: n.id }); });
-          return box;
-        };
-        layer.notes.push({ id: n.id, path: n.path, text: n.text, make, box: null, el: null });
+        layer.notes.push({ id: n.id, path: n.path, text: n.text, el: null });
       }
       for (const q of spec.questions || []) {
-        const make = () => {
-          const box = made('mark');
-          box.textContent = q.code;
-          box.addEventListener('click', (e) => { e.stopPropagation(); send('ruddrPick', { kind: 'question', id: q.id }); });
-          return box;
-        };
-        layer.marks.push({ id: q.id, on: q.on, make, box: null, el: null });
+        layer.marks.push({ id: q.id, on: q.on, el: null });
       }
       for (const p of spec.changes || []) {
         layer.changes.push({ path: p, make: () => made('box chg'), box: null, el: null });
       }
-      if (layer.ring && layer.ring.box) layer.ring.box.remove();
-      layer.ring = spec.ring
-        ? { path: spec.ring.path, text: spec.ring.text, make: () => made('box ring'), box: null, el: null }
-        : null;
+      layer.ring = spec.ring ? { path: spec.ring.path, text: spec.ring.text, el: null } : null;
       const out = refind();
       foundSaid = JSON.stringify(out);
       place();

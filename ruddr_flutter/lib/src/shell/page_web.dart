@@ -89,89 +89,74 @@ final class PageFound extends PageEvent {
   final LayerFound found;
 }
 
-/// You clicked a note's dot or a question's marker on the page.
-final class PagePick extends PageEvent {
-  const PagePick({required this.question, required this.id});
+/// Where each note's element and each question's is now, in the page's
+/// window, which is [viewport] big, as the page scrolls, resizes and
+/// changes: null for one that doesn't show at the state the page is at.
+/// The app sets each one's card level with it (L47).
+final class PagePlaces extends PageEvent {
+  const PagePlaces({
+    this.notes = const {},
+    this.questions = const {},
+    required this.viewport,
+  });
 
-  /// Whether it is a question's marker, rather than a note's dot.
-  final bool question;
+  /// By the note's number, as `n3`.
+  final Map<String, Rect?> notes;
 
-  /// The note's number, as `n3`, or the question's decision's id.
-  final String id;
+  /// By the question's decision's id.
+  final Map<String, Rect?> questions;
+
+  final Size viewport;
 }
 
-/// A note as the layer pins it: its dot on its element, found again by its
-/// text first, then its path.
+/// A note as the layer follows it: its element, found again by its text
+/// first, then its path.
 @immutable
 class LayerNote {
-  const LayerNote({
-    required this.id,
-    required this.path,
-    required this.text,
-    required this.open,
-    this.title = '',
-  });
+  const LayerNote({required this.id, required this.path, required this.text});
 
   final String id;
   final String path;
   final String text;
-  final bool open;
 
-  /// What the dot says as you hover it.
-  final String title;
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'path': path,
-    'text': text,
-    'open': open,
-    'title': title,
-  };
+  Map<String, Object?> toJson() => {'id': id, 'path': path, 'text': text};
 
   @override
   bool operator ==(Object other) =>
       other is LayerNote &&
       other.id == id &&
       other.path == path &&
-      other.text == text &&
-      other.open == open &&
-      other.title == title;
+      other.text == text;
 
   @override
-  int get hashCode => Object.hash(id, path, text, open, title);
+  int get hashCode => Object.hash(id, path, text);
 }
 
-/// A question as the layer marks it: its code on the element it decides.
+/// A question as the layer follows it: the element it decides.
 @immutable
 class LayerQuestion {
-  const LayerQuestion({required this.id, required this.code, this.on});
+  const LayerQuestion({required this.id, this.on});
 
   /// Its decision's id.
   final String id;
 
-  /// Its code as its marker says it, as `P9`.
-  final String code;
-
   /// The element it decides, by its selector.
   final String? on;
 
-  Map<String, Object?> toJson() => {'id': id, 'code': code, 'on': on};
+  Map<String, Object?> toJson() => {'id': id, 'on': on};
 
   @override
   bool operator ==(Object other) =>
-      other is LayerQuestion &&
-      other.id == id &&
-      other.code == code &&
-      other.on == on;
+      other is LayerQuestion && other.id == id && other.on == on;
 
   @override
-  int get hashCode => Object.hash(id, code, on);
+  int get hashCode => Object.hash(id, on);
 }
 
-/// The app's layer on a page as it puts it: each note's dot, each
-/// question's marker, the outlines of what changed since you last looked,
-/// by their paths as rendered, and the ring on the element of what you
-/// have open, by its path and text.
+/// The app's layer on a page as it puts it: each note's element and each
+/// question's, whose places it tells, the outlines of what changed since
+/// you last looked, by their paths as rendered, and the ring on the element
+/// of what you have open, by its path and text.
 @immutable
 class PageLayer {
   const PageLayer({
@@ -215,12 +200,14 @@ class PageLayer {
 
 /// What the layer found on the page: each note's place in it by its number,
 /// null for one whose element is gone; each question's, null for one whose
-/// element the page hasn't; and how many changes it outlined.
+/// element the page hasn't, and what that element is called, as a note
+/// calls its own; and how many changes it outlined.
 @immutable
 class LayerFound {
   const LayerFound({
     this.notes = const {},
     this.questions = const {},
+    this.questionsOn = const {},
     this.changes = 0,
   });
 
@@ -230,6 +217,7 @@ class LayerFound {
       {'order': final num order} => order.toInt(),
       _ => null,
     };
+    final questions = (json['questions'] as Map?) ?? const {};
     return LayerFound(
       notes: {
         for (final MapEntry(:key, :value)
@@ -237,9 +225,16 @@ class LayerFound {
           key as String: place(value),
       },
       questions: {
-        for (final MapEntry(:key, :value)
-            in ((json['questions'] as Map?) ?? const {}).entries)
+        for (final MapEntry(:key, :value) in questions.entries)
           key as String: place(value),
+      },
+      questionsOn: {
+        for (final MapEntry(:key, :value) in questions.entries)
+          if (value case {'tag': final String tag})
+            key as String: elementNameOf(
+              value['text'] is String ? value['text'] as String : '',
+              tag,
+            ),
       },
       changes: (json['changes'] as num?)?.toInt() ?? 0,
     );
@@ -247,6 +242,11 @@ class LayerFound {
 
   final Map<String, int?> notes;
   final Map<String, int?> questions;
+
+  /// What each question's element is called, by its decision's id, for
+  /// one the page has.
+  final Map<String, String> questionsOn;
+
   final int changes;
 }
 
@@ -623,11 +623,18 @@ class _WebSurface implements PageSurface {
       ),
     );
     on('ruddrFound', (json) => PageFound(LayerFound.fromJson(json)));
-    on(
-      'ruddrPick',
-      (json) =>
-          PagePick(question: json['kind'] == 'question', id: '${json['id']}'),
-    );
+    on('ruddrPlaces', (json) {
+      Map<String, Rect?> rects(Object? json) => {
+        if (json is Map)
+          for (final MapEntry(:key, :value) in json.entries)
+            '$key': _rectOf(value),
+      };
+      return PagePlaces(
+        notes: rects(json['notes']),
+        questions: rects(json['questions']),
+        viewport: _sizeOf(json['viewport']),
+      );
+    });
   }
 
   static Rect? _rectOf(Object? json) => switch (json) {

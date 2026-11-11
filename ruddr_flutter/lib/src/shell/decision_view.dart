@@ -622,28 +622,7 @@ class DecisionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (words, look) = switch (decision) {
-      Decision(state: DecisionState.waiting) => (
-        'Waiting',
-        DecisionStands.waits,
-      ),
-      Decision(state: DecisionState.notBlocking, :final goesOnWith?)
-          when decision.kind != DecisionKind.check =>
-        ('Goes on with $goesOnWith', DecisionStands.goes),
-      Decision(state: DecisionState.notBlocking) => (
-        'Not blocking',
-        DecisionStands.goes,
-      ),
-      Decision(state: DecisionState.settled, kind: DecisionKind.check) => (
-        'Done',
-        DecisionStands.done,
-      ),
-      Decision(state: DecisionState.settled) => (
-        'Settled',
-        DecisionStands.done,
-      ),
-      Decision(state: DecisionState.built) => ('Built', DecisionStands.done),
-    };
+    final (words, look) = standsOf(decision);
     // Back stands in the room before the code, as the page's `.dec-h`
     // draws it.
     final back = this.back;
@@ -763,6 +742,25 @@ class BackButtonGhost extends ConsumerWidget {
     ),
   );
 }
+
+/// Where [decision] stands, as its pill says it, and how the pill looks:
+/// its header's, and its card's and its row's beside a page (L47).
+(String, DecisionStands) standsOf(Decision decision) => switch (decision) {
+  Decision(state: DecisionState.waiting) => ('Waiting', DecisionStands.waits),
+  Decision(state: DecisionState.notBlocking, :final goesOnWith?)
+      when decision.kind != DecisionKind.check =>
+    ('Goes on with $goesOnWith', DecisionStands.goes),
+  Decision(state: DecisionState.notBlocking) => (
+    'Not blocking',
+    DecisionStands.goes,
+  ),
+  Decision(state: DecisionState.settled, kind: DecisionKind.check) => (
+    'Done',
+    DecisionStands.done,
+  ),
+  Decision(state: DecisionState.settled) => ('Settled', DecisionStands.done),
+  Decision(state: DecisionState.built) => ('Built', DecisionStands.done),
+};
 
 /// How a decision's pill looks for where it stands.
 enum DecisionStands {

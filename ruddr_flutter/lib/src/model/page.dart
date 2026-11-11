@@ -417,3 +417,10 @@ String tagOfPath(String path) {
   final tag = end < 0 ? last : last.substring(0, end);
   return tag.startsWith('#') ? '' : tag;
 }
+
+/// What an element is called, as a note or a question on it says it: its
+/// [text], on one line, or its [tag] while it has none.
+String elementNameOf(String text, String tag) {
+  final line = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return line.isNotEmpty ? line : tag;
+}

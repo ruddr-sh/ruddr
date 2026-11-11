@@ -438,12 +438,30 @@ abstract final class Glyphs {
     PathMark('M1.6 8h3.9M10.5 8h3.9', stroke: 1.4, cap: StrokeCap.round),
   ]);
 
-  /// `#i-comment` (the GitHub page's): a thread of words, as a page's
-  /// Threads.
-  static const comment = GlyphData([
+  /// `#i-thread` (design page 9's): a bubble of words, its corners round,
+  /// as a page's Threads and a thread in its list.
+  static const thread = GlyphData([
     PathMark(
-      'M2.8 3.1h10.4v7.3H7.5l-3 2.4v-2.4H2.8z',
-      stroke: 1.35,
+      'M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 14v-2.5H3'
+      'a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z',
+      stroke: 1.3,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-plus` as design page 9 draws it, its arms a little longer than
+  /// the new chat's: a page's Note.
+  static const notePlus = GlyphData([
+    PathMark('M8 3v10M3 8h10', stroke: 1.5, cap: StrokeCap.round),
+  ]);
+
+  /// `#i-send` as design page 9 draws it: an arrow up, as a thread's field
+  /// in a page's margin sends.
+  static const sendUp = GlyphData([
+    PathMark(
+      'M8 13V3.5M3.8 7.6L8 3.4l4.2 4.2',
+      stroke: 1.8,
+      cap: StrokeCap.round,
       join: StrokeJoin.round,
     ),
   ]);

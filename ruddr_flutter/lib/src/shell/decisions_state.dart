@@ -369,6 +369,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     _openPage(page, shows: shows, pagesOf: state.pagesOf);
   }
 
+  /// Shows what [shows] names beside the page where the page is, without
+  /// taking it anywhere (L47): a note's card in the margin, focused level
+  /// with its element, or none focused.
+  void focusOnPage(PageShows shows) {
+    if (state.agentPage == null) return;
+    state = _showing(pageShows: shows);
+  }
+
   void _openPage(
     PageId page, {
     required PageShows shows,
