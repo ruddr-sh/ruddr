@@ -24,7 +24,10 @@ Usage:
       (chat N), already in (chat N) when its chat's agent runs it, or
       replayed (chat N) when its chat's launch got stuck and went again.
       With --stop, a Claude session that runs is stopped where it runs once
-      it's idle, then comes in.
+      it's idle, then comes in. A Codex session open elsewhere, as in Codex
+      Desktop, is refused: close it there first. It's in once its agent
+      loaded the session: a resume that fails is refused with the agent's
+      words, and its chat goes.
 The server is RUDDR_SERVER, else http://localhost:8740/.''';
 
 Future<void> main(List<String> args) async {

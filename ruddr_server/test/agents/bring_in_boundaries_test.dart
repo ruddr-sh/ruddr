@@ -69,7 +69,7 @@ void main() {
             );
             core = await FakeHcCore.start();
             addTearDown(core.stop);
-            FakeTerminals(core);
+            FakeTerminals(core, outside: homes.sessions);
             agents = await start(
               homes,
               core,
@@ -154,7 +154,7 @@ void main() {
             await homes.codexRollout(session, cwd: folder);
             core = await FakeHcCore.start();
             addTearDown(core.stop);
-            FakeTerminals(core);
+            FakeTerminals(core, outside: homes.sessions);
             first = await start(homes, core);
             original = await first.launch(
               LaunchRequest(
@@ -233,7 +233,7 @@ void main() {
             await homes.codexRollout(session, cwd: folder);
             core = await FakeHcCore.start();
             addTearDown(core.stop);
-            final terminals = FakeTerminals(core);
+            final terminals = FakeTerminals(core, outside: homes.sessions);
             var published = false;
             agents = await start(
               homes,
@@ -322,7 +322,7 @@ void main() {
             ).writeAsString('{}');
             core = await FakeHcCore.start();
             addTearDown(core.stop);
-            FakeTerminals(core);
+            FakeTerminals(core, outside: homes.sessions);
             agents = await start(homes, core);
           });
 

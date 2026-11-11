@@ -45,7 +45,7 @@ void main() {
             await homes.codexRollout(session, cwd: folder);
             core = await FakeHcCore.start();
             addTearDown(core.stop);
-            FakeTerminals(core);
+            FakeTerminals(core, outside: homes.sessions);
             normal = core.onCall;
             var holdFirst = true;
             core.onCall = (method, params) {

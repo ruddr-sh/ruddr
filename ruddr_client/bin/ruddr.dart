@@ -64,7 +64,10 @@ Usage:
       <name> in <role>: Claude's, or Codex's with --codex. It resumes in its
       own folder with its own model, effort and context, and no first
       message. With --stop, a Claude session that runs is stopped there once
-      it's idle, then comes in. Prints `brought in <name>, chat <id>`; a
+      it's idle, then comes in; a Codex session open elsewhere, as in Codex
+      Desktop, is refused: close it there first. It's in once its agent
+      loaded the session: a resume that fails is refused with the agent's
+      words, and its chat goes. Prints `brought in <name>, chat <id>`; a
       session it brought in already prints `<name> is in already, chat <id>`.
   $cliName agent send <name> <<'MD'
       Sends the member the message you pipe in, and prints

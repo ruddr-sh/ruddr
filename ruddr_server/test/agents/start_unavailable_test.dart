@@ -43,7 +43,7 @@ void main() {
           );
           core = await FakeHcCore.start();
           addTearDown(core.stop);
-          FakeTerminals(core);
+          FakeTerminals(core, outside: homes.sessions);
           core.holdSubscribeReply = true;
           agents = AgentService(
             gateway: HcGateway(

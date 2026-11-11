@@ -49,7 +49,7 @@ void main() {
           await homes.codexRollout(thread, cwd: folder);
           core = await FakeHcCore.start();
           addTearDown(core.stop);
-          FakeTerminals(core);
+          FakeTerminals(core, outside: homes.sessions);
           final earlier = server();
           addTearDown(earlier.close);
           await earlier.start();

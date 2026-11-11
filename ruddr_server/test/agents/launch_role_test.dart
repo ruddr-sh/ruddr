@@ -46,7 +46,7 @@ void main() {
       final homes = await OutsideHomes.create();
       final core = await FakeHcCore.start();
       addTearDown(core.stop);
-      final terminals = FakeTerminals(core);
+      final terminals = FakeTerminals(core, outside: homes.sessions);
       final agents = AgentService(
         gateway: HcGateway(
           socketPath: core.socketPath,

@@ -18,7 +18,7 @@ void main() {
     Future<_World> start(OutsideHomes homes) async {
       final core = await FakeHcCore.start();
       addTearDown(core.stop);
-      final world = _World(core, FakeTerminals(core));
+      final world = _World(core, FakeTerminals(core, outside: homes.sessions));
       world.agents = AgentService(
         gateway: HcGateway(socketPath: core.socketPath),
         hooksDirectory: '/scratch/ruddr/hooks',

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:test/test.dart';
 
 /// Scratch homes for Claude and Codex, with sessions and records the test
@@ -23,6 +24,10 @@ final class OutsideHomes {
 
   String get claude => '$root/claude';
   String get codex => '$root/codex';
+
+  /// The sessions these homes hold, as the server reads them.
+  OutsideSessions get sessions =>
+      OutsideSessions(claudeHome: claude, codexHome: codex);
 
   /// A new folder for sessions to have run in.
   Future<String> folder(String name) async =>
@@ -198,16 +203,23 @@ final class OutsideProcess {
   /// ends with [arguments], as a Claude launched with them shows its own.
   /// With [appendOnTerm], it appends that text to its scratch transcript
   /// before exiting, to exercise a read after the outside process stops.
+  /// With [holding], it holds that file open, and locked, until it ends, as
+  /// Codex Desktop's daemon holds the writer lock of a thread it opened.
   static Future<OutsideProcess> start({
     bool ignoringTerm = false,
     List<String> arguments = const [],
     ({String path, String text})? appendOnTerm,
+    String? holding,
   }) async {
     final process = await Process.start('/usr/bin/python3', [
       '-c',
       '''
+import fcntl
+import os
 import signal
 import sys
+
+${holding == null ? '' : 'os.makedirs(os.path.dirname(${jsonEncode(holding)}), exist_ok=True)\nheld = open(${jsonEncode(holding)}, "a")\nfcntl.flock(held, fcntl.LOCK_EX)'}
 
 def end(signum, frame):
     ${appendOnTerm == null ? 'pass' : 'with open(${jsonEncode(appendOnTerm.path)}, "a") as transcript:\n        transcript.write(${jsonEncode(appendOnTerm.text)})'}

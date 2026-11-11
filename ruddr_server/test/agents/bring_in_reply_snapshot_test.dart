@@ -48,7 +48,7 @@ void main() {
             );
             core = await FakeHcCore.start();
             addTearDown(core.stop);
-            terminals = FakeTerminals(core);
+            terminals = FakeTerminals(core, outside: homes.sessions);
             final normal = core.onCall;
             core.onCall = (method, params) {
               if (method != 'terminal.run') return normal(method, params);

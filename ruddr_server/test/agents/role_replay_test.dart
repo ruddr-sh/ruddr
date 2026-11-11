@@ -31,7 +31,7 @@ void main() {
       ).writeAsString('---\nagent: claude\n---\n$currentBody\n');
       final core = await FakeHcCore.start();
       addTearDown(core.stop);
-      FakeTerminals(core);
+      FakeTerminals(core, outside: homes.sessions);
       final agents = AgentService(
         gateway: HcGateway(socketPath: core.socketPath),
         hooksDirectory: '/srv/ruddr/hooks',

@@ -31,7 +31,7 @@ void main() {
           final path = await homes.codexRollout(session, cwd: folder);
           core = await FakeHcCore.start();
           addTearDown(core.stop);
-          final terminals = FakeTerminals(core);
+          final terminals = FakeTerminals(core, outside: homes.sessions);
           AgentService server() => AgentService(
             gateway: HcGateway(
               socketPath: core.socketPath,

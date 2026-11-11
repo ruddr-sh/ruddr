@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 
 import '../../hc/support/fake_core.dart';
 
@@ -6,12 +10,29 @@ import '../../hc/support/fake_core.dart';
 /// `rm`, `get`, `label`, `read` and `keys` act on them and push the events a
 /// core would.
 final class FakeTerminals {
-  FakeTerminals(this.core) {
+  FakeTerminals(this.core, {this.outside}) {
     core.onCall = _onCall;
   }
 
   final FakeHcCore core;
+
+  /// The homes the agents it runs keep their sessions in, as the server
+  /// reads them. With them, an agent resuming a session loads it as the
+  /// real ones show it (SPEC §8.5, In only once loaded): Claude's
+  /// SessionStart hook labels its terminal with the session, and Codex runs
+  /// as this process, which holds the thread's writer lock open until its
+  /// terminal ends. Without them, a resume loads nothing. Set once known,
+  /// as a started server's scratch home is.
+  OutsideSessions? outside;
+
+  /// Whether the agent of the next resume loads its session, once: a
+  /// failed resume's agent runs on without it, and holds nothing.
+  bool nextLoads = true;
+
   final records = <String, Map<String, Object?>>{};
+
+  /// The writer locks the Codex agents hold, by terminal.
+  final _locks = <String, ({String path, RandomAccessFile file})>{};
   var _next = 1;
 
   /// The error kind `terminal.send` answers with, such as `blocked`.
@@ -108,12 +129,88 @@ final class FakeTerminals {
     push(terminal, 'labels', {'labels': now});
   }
 
+  /// Ends [terminal]'s program with [exitCode], as hc reports one that
+  /// exited.
+  void exit(String terminal, {int exitCode = 1}) {
+    final finished = DateTime.now().millisecondsSinceEpoch;
+    records[terminal]!
+      ..['state'] = 'finished'
+      ..['reason'] = 'exited'
+      ..['exit_code'] = exitCode
+      ..['finished_ms'] = finished;
+    core.terminals = records.values.toList();
+    _letGo(terminal);
+    push(terminal, 'finished', {
+      'exit_code': exitCode,
+      'finished_ms': finished,
+      'reason': 'exited',
+      'signal': null,
+    });
+  }
+
+  /// The session [argv] resumes, with its agent's kind, or null.
+  static ({String agent, String session})? _resumeIn(List<Object?> argv) {
+    final args = argv.whereType<String>().toList();
+    final claude = args.indexOf('--resume');
+    if (claude >= 0 && claude + 1 < args.length) {
+      return (agent: 'claude', session: args[claude + 1]);
+    }
+    final codex = args.indexOf('resume');
+    if (args.contains('codex') && codex >= 0 && codex + 1 < args.length) {
+      return (agent: 'codex', session: args[codex + 1]);
+    }
+    return null;
+  }
+
+  /// [terminal]'s agent loads [resumed], run in [cwd], from [outside]'s
+  /// homes, as [outside] tells.
+  void _load(
+    String terminal,
+    ({String agent, String session}) resumed,
+    String cwd,
+    OutsideSessions outside,
+  ) {
+    final session = resumed.session;
+    if (resumed.agent == 'codex') {
+      final path = '${outside.codexHome}/thread-writer-locks/$session.lock';
+      final file = (File(path)..createSync(recursive: true)).openSync(
+        mode: FileMode.append,
+      );
+      _locks[terminal] = (path: path, file: file);
+      return;
+    }
+    // As the SessionStart hook labels it (hooks/on-session-start.sh).
+    final transcript =
+        '${outside.claudeHome}/projects/'
+        '${OutsideSessions.claudeProjectOf(cwd)}/$session.jsonl';
+    label(terminal, {
+      'ruddr.s.$session': jsonEncode({
+        'path': transcript,
+        'source': 'resume',
+        'at': DateTime.now().millisecondsSinceEpoch,
+      }),
+    });
+  }
+
+  /// [terminal]'s Codex lets its thread go, as its process ends: its lock
+  /// closed and removed.
+  void _letGo(String terminal) {
+    final lock = _locks.remove(terminal);
+    if (lock == null) return;
+    lock.file.closeSync();
+    final file = File(lock.path);
+    if (file.existsSync()) file.deleteSync();
+  }
+
   Object? _onCall(String method, Map<String, Object?> params) {
     final terminal = params['terminal'] as String?;
     switch (method) {
       case 'terminal.run':
         if (refuseRun != null) throw FakeHcError(refuseRun!, 'refused');
         final address = 't${_next++}';
+        final resumed = _resumeIn(params['argv'] as List);
+        final loads = outside != null && resumed != null && nextLoads;
+        if (resumed != null) nextLoads = true;
         final record = {
           ...terminalRecord(
             address,
@@ -122,12 +219,13 @@ final class FakeTerminals {
           'argv': params['argv'],
           'cwd': params['cwd'],
           'created_ms': DateTime.now().millisecondsSinceEpoch,
-          'pid': ?nextPid,
+          'pid': ?(nextPid ?? (loads && resumed.agent == 'codex' ? pid : null)),
         };
         nextPid = null;
         records[address] = record;
         core.terminals = records.values.toList();
         push(address, 'created', record);
+        if (loads) _load(address, resumed, params['cwd'] as String, outside!);
         onRun?.call(address);
         return record;
       case 'terminal.send':
@@ -149,7 +247,8 @@ final class FakeTerminals {
           ..['state'] = 'finished'
           ..['reason'] = 'killed'
           ..['signal'] = 1;
-        push(terminal!, 'finished', {
+        _letGo(terminal!);
+        push(terminal, 'finished', {
           'exit_code': null,
           'finished_ms': DateTime.now().millisecondsSinceEpoch,
           'reason': 'killed',
@@ -157,9 +256,10 @@ final class FakeTerminals {
         });
         return record;
       case 'terminal.rm':
+        _letGo(terminal!);
         records.remove(terminal);
         core.terminals = records.values.toList();
-        push(terminal!, 'removed', <String, Object?>{});
+        push(terminal, 'removed', <String, Object?>{});
         return {'removed': terminal};
       case 'terminal.get':
         final record = records[terminal];

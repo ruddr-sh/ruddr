@@ -496,6 +496,92 @@ void main() {
       );
 
       group(
+        'Given a coordinator, and a Codex thread of the folder "held-work" that another process holds, as Codex Desktop\'s daemon holds one it opened,',
+        () {
+          late OutsideHomes homes;
+          late ChatWorld world;
+          late Teammate coordinator;
+          late String thread;
+          late OutsideProcess holder;
+
+          setUpAll(() async {
+            homes = await OutsideHomes.create();
+            world = await worldOn(homes);
+            coordinator = await coordinatorIn(world);
+            final folder = await homes.folder('held-work');
+            thread = newSession();
+            await homes.codexRollout(thread, cwd: folder);
+            holder = await OutsideProcess.start(
+              holding: '${homes.codex}/thread-writer-locks/$thread.lock',
+            );
+          });
+
+          group(
+            'when the coordinator brings it in as "held-reviewer", in the role "reviewer",',
+            () {
+              late Object? refusal;
+
+              setUpAll(() async {
+                refusal = await world.team
+                    .bringInMember(
+                      coordinator.token,
+                      role: 'reviewer',
+                      name: 'held-reviewer',
+                      session: thread,
+                      kind: AgentKind.codex,
+                    )
+                    .then<Object?>(
+                      (_) => null,
+                      onError: (Object error) => error,
+                    );
+              });
+
+              test('then it is refused as running: it\'s open elsewhere.', () {
+                expect(
+                  refusal,
+                  isA<AgentException>()
+                      .having(
+                        (error) => error.kind,
+                        'kind',
+                        AgentErrorKind.running,
+                      )
+                      .having(
+                        (error) => error.message,
+                        'message',
+                        'it\'s open elsewhere: close it there first',
+                      ),
+                );
+              });
+
+              test('then the team gains no member for it.', () {
+                expect(
+                  world.agents.chats.values.where(
+                    (chat) => chat.sessionId == thread,
+                  ),
+                  isEmpty,
+                );
+              });
+
+              test('then hc runs nothing for it.', () {
+                expect(
+                  world.core.calls.where(
+                    (call) =>
+                        call.$1 == 'terminal.run' &&
+                        (call.$2['argv'] as List).contains(thread),
+                  ),
+                  isEmpty,
+                );
+              });
+
+              test('then the process that holds it runs on.', () {
+                expect(holder.running, isTrue);
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given a coordinator in a world with no sessions from outside,',
         () {
           late OutsideHomes homes;

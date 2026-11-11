@@ -45,7 +45,7 @@ void main() {
           );
           core = await FakeHcCore.start();
           addTearDown(core.stop);
-          FakeTerminals(core);
+          FakeTerminals(core, outside: homes.sessions);
           agents = AgentService(
             gateway: HcGateway(socketPath: core.socketPath),
             hooksDirectory: '/srv/ruddr/hooks',

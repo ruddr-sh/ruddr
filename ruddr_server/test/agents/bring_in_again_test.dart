@@ -34,7 +34,7 @@ void main() {
       final homes = await OutsideHomes.create();
       final core = await FakeHcCore.start();
       addTearDown(core.stop);
-      final terminals = FakeTerminals(core);
+      final terminals = FakeTerminals(core, outside: homes.sessions);
       final normal = core.onCall;
       final world = _World(homes, core, terminals, normal);
       core.onCall = (method, params) {
@@ -75,17 +75,22 @@ void main() {
       return world;
     }
 
-    /// Brings [session] in through [world], its launch's answer lost and
-    /// its wait for the terminal run out, so its chat ends holding it:
-    /// stuck. Returns the chat's id.
-    Future<int> stuck(_World world, String session, String folder) async {
+    /// Brings [session], of [kind], in through [world], its launch's answer
+    /// lost and its wait for the terminal run out, so its chat ends holding
+    /// it: stuck. Returns the chat's id.
+    Future<int> stuck(
+      _World world,
+      String session,
+      String folder, {
+      AgentKind kind = AgentKind.claude,
+    }) async {
       world.loseFirstRun = true;
       final launching = world.wait.run(
         () => world.answer.run(
           () => _outcome(
             world.agents.bringIn(
               LaunchRequest(
-                kind: AgentKind.claude,
+                kind: kind,
                 cwd: folder,
                 session: session,
               ),
@@ -740,6 +745,67 @@ void main() {
 
           test('then the process is never signalled.', () {
             expect(outside.running, isTrue);
+          });
+        });
+      },
+    );
+
+    group(
+      'Given a stuck Codex thread that another process holds, as Codex Desktop\'s daemon holds one it opened, hc showing nothing of it,',
+      () {
+        late _World world;
+        late String folder;
+        late String thread;
+        late OutsideProcess holder;
+
+        setUpAll(() async {
+          world = await start();
+          folder = await world.homes.folder('stuck-held');
+          thread = newSession();
+          await world.homes.codexRollout(thread, cwd: folder);
+          await stuck(world, thread, folder, kind: AgentKind.codex);
+          holder = await OutsideProcess.start(
+            holding: '${world.homes.codex}/thread-writer-locks/$thread.lock',
+          );
+        });
+
+        group('when it is brought in again,', () {
+          late Object again;
+          late int runs;
+
+          setUpAll(() async {
+            final runsBefore = world.runs;
+            again = await _outcome(
+              world.agents.bringIn(
+                LaunchRequest(
+                  kind: AgentKind.codex,
+                  cwd: folder,
+                  session: thread,
+                ),
+              ),
+            );
+            runs = world.runs - runsBefore;
+          });
+
+          test('then it is refused as running: it\'s open elsewhere.', () {
+            expect(
+              again,
+              isA<AgentException>()
+                  .having((error) => error.kind, 'kind', AgentErrorKind.running)
+                  .having(
+                    (error) => error.message,
+                    'message',
+                    'it\'s open elsewhere: close it there first',
+                  ),
+            );
+          });
+
+          test('then nothing is launched.', () {
+            expect(runs, 0);
+          });
+
+          test('then the process that holds it runs on.', () {
+            expect(holder.running, isTrue);
           });
         });
       },

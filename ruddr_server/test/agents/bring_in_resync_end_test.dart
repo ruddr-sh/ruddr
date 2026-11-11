@@ -43,7 +43,7 @@ void main() {
         );
         core = await FakeHcCore.start();
         addTearDown(core.stop);
-        terminals = FakeTerminals(core);
+        terminals = FakeTerminals(core, outside: homes.sessions);
         Completer<void>? nextWrite;
         final entered = Completer<void>();
         agents = AgentService(

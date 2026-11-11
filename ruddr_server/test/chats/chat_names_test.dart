@@ -277,7 +277,11 @@ void main() {
       final homes = await OutsideHomes.create();
       final core = await FakeHcCore.start();
       addTearDown(core.stop);
-      final held = _Held(homes, core, FakeTerminals(core));
+      final held = _Held(
+        homes,
+        core,
+        FakeTerminals(core, outside: homes.sessions),
+      );
       final gateway = HcGateway(socketPath: core.socketPath);
       Future<T> withSession<T>(Future<T> Function(Session) action) async {
         if (held.holdWhen case final due? when due()) {

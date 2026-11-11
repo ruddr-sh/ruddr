@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
@@ -103,6 +104,11 @@ void main() {
       environment: {'HC_SOCKET': core.socketPath},
     );
     addTearDown(server.stop);
+    // Its agents load their sessions from the homes the server reads.
+    terminals.outside = OutsideSessions(
+      claudeHome: '${server.home}/.claude',
+      codexHome: '${server.home}/.codex',
+    );
     await until(() => core.connections > 0);
   });
 

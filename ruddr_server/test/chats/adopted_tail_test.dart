@@ -47,7 +47,7 @@ void main() {
           );
           core = await FakeHcCore.start();
           addTearDown(core.stop);
-          terminals = FakeTerminals(core);
+          terminals = FakeTerminals(core, outside: homes.sessions);
           terminals.records['t1'] = terminalRecord(
             't1',
             state: 'finished',

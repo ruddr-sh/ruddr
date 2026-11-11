@@ -25,7 +25,7 @@ void main() {
     homes = await OutsideHomes.create();
     core = await FakeHcCore.start();
     addTearDown(core.stop);
-    FakeTerminals(core);
+    FakeTerminals(core, outside: homes.sessions);
     server = await StartedServer.start(
       environment: {
         'HC_SOCKET': core.socketPath,

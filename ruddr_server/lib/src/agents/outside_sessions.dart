@@ -208,15 +208,95 @@ final class OutsideSessions {
   /// When process [pid] started, in clock ticks since boot, as its `stat`
   /// says, which Claude's records call `procStart`; null when it's gone.
   String? startOf(int pid) {
+    final fields = _statOf(pid);
+    // The start is the 22nd field.
+    return fields != null && fields.length > 19 ? fields[19] : null;
+  }
+
+  /// The parent of process [pid], as its `stat` says; null when it's gone.
+  int? parentOf(int pid) {
+    final fields = _statOf(pid);
+    return fields != null && fields.length > 1 ? int.tryParse(fields[1]) : null;
+  }
+
+  /// Whether process [pid] is [ancestor] or runs under it, as the parents
+  /// their `stat` files name tell.
+  bool runsUnder(int pid, int ancestor) {
+    int? current = pid;
+    for (var depth = 0; depth < 64 && current != null && current > 0; depth++) {
+      if (current == ancestor) return true;
+      current = parentOf(current);
+    }
+    return false;
+  }
+
+  /// The fields of process [pid]'s `stat` from its state on, or null when
+  /// it's gone.
+  List<String>? _statOf(int pid) {
     try {
       final stat = File('$procRoot/$pid/stat').readAsStringSync();
       // The command may hold spaces and parentheses: the fields after it
-      // start past its last `)`; the start is the 22nd field.
-      final fields = stat.substring(stat.lastIndexOf(')') + 2).split(' ');
-      return fields.length > 19 ? fields[19] : null;
+      // start past its last `)`.
+      final end = stat.lastIndexOf(')');
+      if (end < 0 || end + 2 > stat.length) return null;
+      return stat.substring(end + 2).split(' ');
     } on FileSystemException {
       return null;
     }
+  }
+
+  /// The writer lock Codex holds on thread [thread] while a process writes
+  /// it (SPEC §8.5): `<codexHome>/thread-writer-locks/<thread>.lock`.
+  String codexLockOf(String thread) =>
+      '$codexHome/thread-writer-locks/$thread.lock';
+
+  /// The processes that hold Codex's thread [thread], lowest first: the
+  /// ones with its writer lock open, read from `<procRoot>/<pid>/fd` as
+  /// `fuser` reads them (SPEC §8.5). The lock itself is never opened, let
+  /// alone taken: its holder may be writing the thread. None when there is
+  /// no lock file, as Codex removes it once it lets the thread go
+  /// (docs/probes/s70-probe.txt). A process whose descriptors can't be read,
+  /// as one that ended meanwhile, holds nothing.
+  List<int> codexHolders(String thread) {
+    if (!sessionIdPattern.hasMatch(thread)) return const [];
+    final lock = codexLockOf(thread);
+    final String resolved;
+    try {
+      resolved = File(lock).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return const [];
+    }
+    final holders = <int>[];
+    final List<FileSystemEntity> processes;
+    try {
+      processes = Directory(procRoot).listSync(followLinks: false);
+    } on FileSystemException {
+      return const [];
+    }
+    for (final process in processes) {
+      final name = process.path.substring(process.path.lastIndexOf('/') + 1);
+      final pid = int.tryParse(name);
+      if (pid == null) continue;
+      try {
+        for (final fd in Directory(
+          '${process.path}/fd',
+        ).listSync(followLinks: false)) {
+          final String target;
+          try {
+            target = Link(fd.path).targetSync();
+          } on FileSystemException {
+            continue;
+          }
+          if (target == lock || target == resolved) {
+            holders.add(pid);
+            break;
+          }
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+    return holders..sort();
   }
 
   /// A record's JSON, read again while it's being written: none when it

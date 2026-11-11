@@ -65,7 +65,7 @@ void main() {
           );
           core = await FakeHcCore.start();
           addTearDown(core.stop);
-          FakeTerminals(core);
+          FakeTerminals(core, outside: homes.sessions);
           // Its next look at the record never comes: the server is gone.
           final poll = TimerGate(const Duration(hours: 1));
           final first = await poll.run(

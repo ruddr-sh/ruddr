@@ -63,7 +63,7 @@ final class ChatWorld {
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
-    final terminals = FakeTerminals(core);
+    final terminals = FakeTerminals(core, outside: outside);
     final gateway = HcGateway(
       socketPath: core.socketPath,
       minBackoff: const Duration(milliseconds: 10),
