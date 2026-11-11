@@ -8,8 +8,8 @@
 ///   page never sees it, and the app hears `ruddrNote` with the element's
 ///   id-anchored path, its tag, its text, its rect, the page's address
 ///   with its state's name, and the question whose element holds it, if
-///   one does. Alt held outlines the element under the pointer, as note
-///   mode does.
+///   one does. With either, what's under the pointer takes an outline,
+///   which glides from one element to the next (A49).
 /// - **The layer:** the app's own, in a shadow root outside the page's
 ///   body, which the page's styles never reach: each note's dot, each
 ///   question's marker, which the app hears as `ruddrPick`, the ring on what
@@ -128,7 +128,11 @@ const pageScript = r'''
     const style = document.createElement('style');
     style.textContent = `
       .box { position: fixed; box-sizing: border-box; pointer-events: none; border-radius: 5px; }
-      .hover { border: 1.5px dashed var(--ink2); }
+      .hover { left: 0; top: 0; border: 1.5px solid var(--ink2); border-radius: 7px; }
+      /* motion.md's short time on the app's one curve, as app.css writes them */
+      .hover.glide { transition: transform 160ms cubic-bezier(.2, 0, 0, 1),
+        width 160ms cubic-bezier(.2, 0, 0, 1), height 160ms cubic-bezier(.2, 0, 0, 1); }
+      @media (prefers-reduced-motion: reduce) { .hover.glide { transition: none; } }
       .ring { border: 2px solid var(--ink2); }
       .chg { border: 2px solid var(--accent); }
       .dot, .mark { position: fixed; pointer-events: auto; cursor: pointer; box-sizing: border-box;
@@ -156,7 +160,7 @@ const pageScript = r'''
   // as the app gave it. Each finds its element again whenever the page
   // changes or goes to another state, never keeping the one it found: a
   // page's script may build a state anew, with the same path and text.
-  const layer = { notes: [], marks: [], changes: [], ring: null, hover: null, anchor: null, anchorRect: '' };
+  const layer = { notes: [], marks: [], changes: [], ring: null, anchor: null, anchorRect: '' };
   // Whether the page changed since the layer's elements were found, and
   // what the app was last told it found.
   let stale = false;
@@ -249,7 +253,7 @@ const pageScript = r'''
     fresh();
     for (const c of layer.changes) boxOver(c, 3);
     if (layer.ring) boxOver(layer.ring, 4);
-    if (layer.hover) boxOver(layer.hover, 2);
+    outlined();
     const taken = new Map();
     for (const m of layer.marks) pinBeside(m, taken);
     for (const d of layer.notes) pinBeside(d, taken);
@@ -275,11 +279,45 @@ const pageScript = r'''
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 
   function clear(list) { for (const item of list) if (item.box) item.box.remove(); list.length = 0; }
+
+  // The outline on what's under the pointer, with note mode on or Alt
+  // held: one box for the page's life, taken to the pointer's element once
+  // a frame. It comes and goes at once, and follows its element at once
+  // through scrolls and the page's changes, but glides from one element to
+  // the next. Its edges stand on whole device pixels: a line between two
+  // smears.
+  const outline = { box: null, el: null, next: null, at: '' };
   function hoverOn(el) {
-    if (layer.hover && layer.hover.el === el) return;
-    if (layer.hover) layer.hover.box.remove();
-    layer.hover = el ? { el, box: made('box hover') } : null;
-    soon();
+    if (el === outline.next) return;
+    outline.next = el;
+    if (el) soon();
+    else unoutline();
+  }
+  function unoutline() {
+    outline.el = null;
+    outline.at = '';
+    if (outline.box) outline.box.classList.add('off');
+  }
+  function outlined() {
+    const el = outline.next;
+    if (!el) return;
+    if (!shows(el)) { unoutline(); return; }
+    if (!outline.box) outline.box = made('box hover off');
+    const r = el.getBoundingClientRect();
+    const px = (v) => Math.round(v * devicePixelRatio) / devicePixelRatio;
+    const left = px(r.left - 2);
+    const top = px(r.top - 2);
+    const at = [left, top, px(r.right + 2) - left, px(r.bottom + 2) - top];
+    const glides = outline.el !== null && outline.el !== el;
+    outline.el = el;
+    if (!glides && at.join() === outline.at) return;
+    outline.at = at.join();
+    const box = outline.box;
+    box.classList.toggle('glide', glides);
+    box.classList.remove('off');
+    box.style.transform = 'translate(' + at[0] + 'px, ' + at[1] + 'px)';
+    box.style.width = at[2] + 'px';
+    box.style.height = at[3] + 'px';
   }
 
   // ---- Clicks to note: with note mode on or Alt held, the page never

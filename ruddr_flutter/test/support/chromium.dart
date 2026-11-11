@@ -1,0 +1,335 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui';
+
+import 'package:ruddr_flutter/src/shell/page_script.dart';
+
+import 'captures.dart';
+
+// Headless Chromium over its DevTools protocol, for what only a browser
+// shows: an agent's page with the app's script on it, as WebView2, a
+// Chromium too, runs it on Windows.
+
+/// A headless Chromium of the test's own, on a profile of its own and its
+/// DevTools on a free port, closed with its profile gone.
+class Chromium {
+  Chromium._(this._process, this._profile, this._devTools);
+
+  final Process _process;
+  final Directory _profile;
+  final _DevTools _devTools;
+
+  /// Starts one that draws its pages at [pixelRatio] device pixels a CSS
+  /// pixel, laid out in device pixels, as WebView2 lays out a page at the
+  /// app's zoom: the DevTools' own device scale lays it out in CSS pixels
+  /// instead, and so draws a border between two device pixels where
+  /// WebView2 draws it on one. Its profile goes under the home folder,
+  /// where snap's Chromium may write.
+  static Future<Chromium> start({required double pixelRatio}) async {
+    final profile = Directory(
+      Platform.environment['HOME']!,
+    ).createTempSync('ruddr-chromium-');
+    final Process process;
+    try {
+      process = await Process.start('chromium', [
+        '--headless=new',
+        '--remote-debugging-port=0',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-gpu',
+        '--disable-extensions',
+        '--hide-scrollbars',
+        '--force-device-scale-factor=$pixelRatio',
+        '--user-data-dir=${profile.path}',
+        'about:blank',
+      ]);
+    } on Object {
+      profile.deleteSync(recursive: true);
+      rethrow;
+    }
+    unawaited(process.stdout.drain<void>());
+    final listening = Completer<String>();
+    process.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) {
+          final address = RegExp(
+            r'DevTools listening on (ws://\S+)',
+          ).firstMatch(line)?[1];
+          if (address != null && !listening.isCompleted) {
+            listening.complete(address);
+          }
+        });
+    try {
+      final address = await listening.future.timeout(
+        const Duration(seconds: 30),
+      );
+      return Chromium._(process, profile, await _DevTools.connect(address));
+    } on Object {
+      process.kill(ProcessSignal.sigkill);
+      await process.exitCode;
+      profile.deleteSync(recursive: true);
+      rethrow;
+    }
+  }
+
+  /// Shows [html] in a tab of its own as the app shows an agent's page: the
+  /// app's script added before the page's own. The tab is [size] big in CSS
+  /// pixels, under the system's reduced motion when [reducedMotion] and its
+  /// dark theme when [dark].
+  Future<ChromiumPage> show(
+    String html, {
+    bool reducedMotion = false,
+    bool dark = false,
+    Size size = const Size(800, 600),
+  }) async {
+    final created = await _devTools.send(
+      'Target.createTarget',
+      params: {'url': 'about:blank'},
+    );
+    final target = created['targetId'] as String;
+    final attached = await _devTools.send(
+      'Target.attachToTarget',
+      params: {'targetId': target, 'flatten': true},
+    );
+    final page = ChromiumPage._(
+      _devTools,
+      target,
+      attached['sessionId'] as String,
+    );
+    await page._send('Page.enable');
+    await page._send(
+      'Emulation.setDeviceMetricsOverride',
+      // No device scale of the DevTools' own: the browser's.
+      params: {
+        'width': size.width.round(),
+        'height': size.height.round(),
+        'deviceScaleFactor': 0,
+        'mobile': false,
+      },
+    );
+    await page._send(
+      'Emulation.setEmulatedMedia',
+      params: {
+        'features': [
+          {
+            'name': 'prefers-reduced-motion',
+            'value': reducedMotion ? 'reduce' : 'no-preference',
+          },
+          {'name': 'prefers-color-scheme', 'value': dark ? 'dark' : 'light'},
+        ],
+      },
+    );
+    await page._send(
+      'Page.addScriptToEvaluateOnNewDocument',
+      params: {'source': pageScript},
+    );
+    final loaded = _devTools.events.firstWhere(
+      (event) =>
+          event['sessionId'] == page._session &&
+          event['method'] == 'Page.loadEventFired',
+    );
+    await page._send(
+      'Page.navigate',
+      params: {
+        'url': Uri.dataFromBytes(
+          utf8.encode(html),
+          mimeType: 'text/html',
+          parameters: {'charset': 'utf-8'},
+        ).toString(),
+      },
+    );
+    await loaded.timeout(const Duration(seconds: 30));
+    return page;
+  }
+
+  /// Closes it as its window would, and if it lingers, stops it by its pid.
+  Future<void> close() async {
+    try {
+      await _devTools.send('Browser.close').timeout(const Duration(seconds: 5));
+    } on Object {
+      // It may go before it answers.
+    }
+    await _devTools.close();
+    await _process.exitCode.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () {
+        _process.kill(ProcessSignal.sigkill);
+        return _process.exitCode;
+      },
+    );
+    _profile.deleteSync(recursive: true);
+  }
+}
+
+/// A tab of [Chromium.show], with its page.
+class ChromiumPage {
+  ChromiumPage._(this._devTools, this._target, this._session);
+
+  final _DevTools _devTools;
+  final String _target;
+  final String _session;
+
+  Future<Map<String, dynamic>> _send(
+    String method, {
+    Map<String, Object?> params = const {},
+  }) => _devTools.send(method, params: params, session: _session);
+
+  /// What [expression] comes to in the page, once the promise it may give
+  /// settles, as JSON gives it.
+  Future<Object?> evaluate(String expression) async {
+    final result = await _send(
+      'Runtime.evaluate',
+      params: {
+        'expression': expression,
+        'awaitPromise': true,
+        'returnByValue': true,
+      },
+    );
+    if (result['exceptionDetails'] case final Map<String, dynamic> details) {
+      final exception = details['exception'] as Map<String, dynamic>?;
+      throw StateError(
+        'the page threw: ${exception?['description'] ?? details['text']}',
+      );
+    }
+    return (result['result'] as Map<String, dynamic>)['value'];
+  }
+
+  /// Where the page's element at [selector] is, in CSS pixels.
+  Future<Rect> rectOf(String selector) async {
+    final rect =
+        await evaluate('''(() => {
+          const r = document.querySelector(${jsonEncode(selector)}).getBoundingClientRect();
+          return [r.left, r.top, r.right, r.bottom];
+        })()''')
+            as List<Object?>;
+    final [left, top, right, bottom] = [
+      for (final edge in rect) (edge! as num).toDouble(),
+    ];
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  /// Moves the mouse to [at], in CSS pixels, as the system's pointer does.
+  Future<void> movePointer(Offset at) => _send(
+    'Input.dispatchMouseEvent',
+    params: {'type': 'mouseMoved', 'x': at.dx, 'y': at.dy},
+  );
+
+  /// Waits for the page's next frame and the one after it: what came before
+  /// is taken in the first and drawn.
+  Future<void> nextFrame() => evaluate(
+    'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))',
+  );
+
+  /// The page's pixels in [clip], in CSS pixels, as a PNG of its device
+  /// pixels.
+  Future<Uint8List> pixels(Rect clip) async {
+    final shot = await _send(
+      'Page.captureScreenshot',
+      params: {
+        'format': 'png',
+        'clip': {
+          'x': clip.left,
+          'y': clip.top,
+          'width': clip.width,
+          'height': clip.height,
+          'scale': 1,
+        },
+      },
+    );
+    return base64Decode(shot['data'] as String);
+  }
+
+  /// Closes the tab.
+  Future<void> close() =>
+      _devTools.send('Target.closeTarget', params: {'targetId': _target});
+}
+
+/// Writes the page's pixels in [clip] as `<CAPTURES_DIR>/<name>.png` when
+/// the run names a captures folder.
+///
+/// Returns the size of the capture, in pixels.
+Future<Size> capturePage(ChromiumPage page, String name, Rect clip) async {
+  final png = await page.pixels(clip);
+  if (capturesDir.isNotEmpty) {
+    File('$capturesDir/$name.png')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(png);
+  }
+  // A PNG's header gives its width, then its height.
+  final header = ByteData.sublistView(png, 16, 24);
+  return Size(header.getUint32(0).toDouble(), header.getUint32(4).toDouble());
+}
+
+/// Chromium's DevTools, over their socket: each call answered by its id,
+/// and the events, each with the session of the tab it is from.
+class _DevTools {
+  _DevTools._(this._socket) {
+    _socket.listen(
+      (data) {
+        final message = jsonDecode(data as String) as Map<String, dynamic>;
+        if (message['id'] case final int id) {
+          _answers.remove(id)?.complete(message);
+        } else {
+          _events.add(message);
+        }
+      },
+      onDone: () {
+        for (final answer in _answers.values) {
+          answer.completeError(StateError('Chromium closed its DevTools'));
+        }
+        _answers.clear();
+        unawaited(_events.close());
+      },
+    );
+  }
+
+  /// Connects to [address]. The test binding answers every request a test
+  /// makes with 400; this one goes to Chromium.
+  static Future<_DevTools> connect(String address) async => _DevTools._(
+    await WebSocket.connect(
+      address,
+      customClient: HttpOverrides.runWithHttpOverrides(
+        HttpClient.new,
+        _Network(),
+      ),
+    ),
+  );
+
+  final WebSocket _socket;
+  final _answers = <int, Completer<Map<String, dynamic>>>{};
+  final _events = StreamController<Map<String, dynamic>>.broadcast();
+  var _calls = 0;
+
+  Stream<Map<String, dynamic>> get events => _events.stream;
+
+  Future<Map<String, dynamic>> send(
+    String method, {
+    Map<String, Object?> params = const {},
+    String? session,
+  }) async {
+    final id = ++_calls;
+    final answer = Completer<Map<String, dynamic>>();
+    _answers[id] = answer;
+    _socket.add(
+      jsonEncode({
+        'id': id,
+        'method': method,
+        'params': params,
+        'sessionId': ?session,
+      }),
+    );
+    final message = await answer.future.timeout(const Duration(seconds: 30));
+    if (message['error'] case final Map<String, dynamic> error) {
+      throw StateError('$method: ${error['message']}');
+    }
+    return message['result'] as Map<String, dynamic>? ?? const {};
+  }
+
+  Future<void> close() => _socket.close();
+}
+
+/// No overrides: an HTTP client that goes to the network.
+class _Network extends HttpOverrides {}
