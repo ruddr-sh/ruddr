@@ -111,8 +111,41 @@ def fail(message, code=1):
 
 def load():
     if ROSTER.exists():
-        return json.loads(ROSTER.read_text())
+        return follow(json.loads(ROSTER.read_text()))
     return {'coordinator': None, 'members': {}}
+
+
+def follow(roster):
+    """Each member at its chat's live terminal. The app relaunches a member's
+    agent in a new terminal when a change needs it (SPEC §8.6), so the roster
+    keeps each member's chat while its terminal lives, and once that terminal
+    is gone, follows the chat to its new one, as the mail follows the
+    coordinator's."""
+    changed = False
+    for found in roster.get('members', {}).values():
+        address = found.get('address')
+        if not address:
+            continue
+        record = terminal(address)
+        if record is not None:
+            chat = (record.get('labels') or {}).get('ruddr.chat')
+            if chat and found.get('chat') != chat:
+                found['chat'] = chat
+                changed = True
+            continue
+        if not found.get('chat'):
+            continue
+        listed = hc('ls', '--json', '--label', f'ruddr.chat={found["chat"]}', check=False)
+        try:
+            live = json.loads(listed.stdout or '{}').get('terminals') or []
+        except ValueError:
+            live = []
+        if live and live[0]['address'] != address:
+            found['address'] = live[0]['address']
+            changed = True
+    if changed:
+        save(roster)
+    return roster
 
 
 def write(path, text):
