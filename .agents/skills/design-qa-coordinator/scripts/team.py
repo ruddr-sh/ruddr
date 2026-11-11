@@ -692,6 +692,10 @@ def land(units, message, check=None, keep=False):
              f'push it, then send {" and ".join(author for author, _, _ in recipients)} '
              f'"committed {names} as {sha}"')
 
+    # The check can outlast a member's terminal, as a relaunch moves it to a
+    # new one (SPEC §8.6): read where each member is now.
+    roster = load()
+    addresses = [member(roster, author)['address'] for author, _, _ in recipients]
     undelivered = 0
     fresh = []
     for (author, _, fyi), address in zip(recipients, addresses):
