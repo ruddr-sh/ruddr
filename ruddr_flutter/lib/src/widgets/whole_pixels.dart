@@ -118,6 +118,61 @@ class _RenderWholePixelAlign extends RenderPositionedBox {
   }
 }
 
+/// What it holds, in a square as many whole pixels of the screen across as
+/// its own box, to the nearest, centred in its box as [WholePixelAlign]
+/// centres, and so on whole pixels of the screen: a circle that fills it
+/// starts and ends on whole pixels and draws as sharp on every side, as a
+/// browser snaps a round box's edges. On the desktop ([screenRatioOf]),
+/// whose zoom would draw a 32 pt circle 35.2 px wide from between two
+/// pixels; on the phone, whose screen has about three a point, it fills its
+/// box.
+class WholePixelSquare extends SingleChildRenderObjectWidget {
+  const WholePixelSquare({super.key, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWholePixelSquare(
+        ratio: MediaQuery.devicePixelRatioOf(context),
+        screenRatio: screenRatioOf(context),
+      );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderWholePixelSquare)
+      ..ratio = MediaQuery.devicePixelRatioOf(context)
+      ..screenRatio = screenRatioOf(context);
+  }
+}
+
+class _RenderWholePixelSquare extends _RenderWholePixelAlign {
+  _RenderWholePixelSquare({required super.ratio, required super.screenRatio});
+
+  /// The screen's pixels a point of the window, which sizes its square as
+  /// well as places it.
+  @override
+  set screenRatio(double? value) {
+    if (value == _screenRatio) return;
+    super.screenRatio = value;
+    markNeedsLayout();
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    final child = this.child;
+    if (child == null) return;
+    final side = switch (_screenRatio) {
+      null => size.shortestSide,
+      _ => onWholePixels(size.shortestSide, _ratio),
+    };
+    child.layout(BoxConstraints.tight(Size.square(side)), parentUsesSize: true);
+    alignChild();
+  }
+}
+
 /// [at], in [object]'s own coordinates, moved to the nearest whole pixel of a
 /// screen that draws [screenRatio] pixels a point of the window, from where
 /// [object] stands in the window.

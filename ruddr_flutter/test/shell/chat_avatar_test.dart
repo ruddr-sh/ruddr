@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
@@ -12,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
@@ -102,6 +104,73 @@ Future<List<Face>> facesOver(
   return faces;
 }
 
+/// What each draw on [canvas] lies inside, from the outermost: `clip` for a
+/// clip and `layer` for a layer, each numbered in the order it began, from 1,
+/// so that draws inside the same one name it alike. A save that only moves or
+/// turns what follows adds nothing.
+List<List<String>> drawnInside(TestRecordingCanvas canvas) {
+  const draws = {
+    #drawRect,
+    #drawRRect,
+    #drawDRRect,
+    #drawPath,
+    #drawOval,
+    #drawCircle,
+    #drawArc,
+    #drawLine,
+    #drawPaint,
+  };
+  final saves = <List<String>>[[]];
+  var clips = 0;
+  var layers = 0;
+  final inside = <List<String>>[];
+  for (final call in canvas.invocations.map((each) => each.invocation)) {
+    switch (call.memberName) {
+      case #save:
+        saves.add([]);
+      case #saveLayer:
+        saves.add(['layer ${++layers}']);
+      case #restore:
+        saves.removeLast();
+      case #clipPath || #clipRect || #clipRRect:
+        saves.last.add('clip ${++clips}');
+      case final name when draws.contains(name):
+        inside.add([for (final save in saves) ...save]);
+    }
+  }
+  return inside;
+}
+
+/// Each avatar in the window: its size, and the box of the circle it draws,
+/// in the window's pixels.
+List<({double size, Rect circle})> avatarCircles(WidgetTester tester) {
+  final avatars = find.byType(Avatar);
+  return [
+    for (var i = 0; i < avatars.evaluate().length; i++)
+      (
+        size: tester.widget<Avatar>(avatars.at(i)).size,
+        circle: tester.getRect(
+          find.descendant(
+            of: avatars.at(i),
+            matching: find.byType(CustomPaint),
+          ),
+        ),
+      ),
+  ];
+}
+
+/// Whether a box's four edges stand on whole pixels, within the hair that
+/// the zoom's arithmetic leaves.
+final standsOnWholePixels = predicate<Rect>(
+  (box) => [
+    box.left,
+    box.top,
+    box.right,
+    box.bottom,
+  ].every((edge) => (edge - edge.roundToDouble()).abs() < 1e-6),
+  'starts and ends on whole pixels',
+);
+
 /// Design pages' agent at work with nothing running, [silent] after its
 /// latest message.
 Chat workingFor(Duration silent) => ChatState.designPages.copyWith(
@@ -138,6 +207,80 @@ void main() {
 
     expect(dashes, isNotEmpty);
     expect(dashes, everyElement(greaterThan(0)));
+  });
+
+  testWidgets(
+    'Given a working agent, '
+    'when its avatar is painted, '
+    'then everything its beam draws goes into one layer inside its circle\'s clip.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+      );
+      final painter = find.descendant(
+        of: rowAvatar('Design pages · herdr'),
+        matching: find.byType(CustomPaint),
+      );
+      final canvas = TestRecordingCanvas();
+
+      tester
+          .widget<CustomPaint>(painter)
+          .painter!
+          .paint(canvas, tester.getSize(painter));
+      final inside = drawnInside(canvas);
+
+      expect(inside, isNotEmpty);
+      expect(inside, everyElement(['clip 1', 'layer 1']));
+    },
+  );
+
+  group('Given agents at rest in a desktop window at the drawing\'s size,', () {
+    testWidgets('when the app starts, '
+        'then each avatar\'s circle starts and ends on whole pixels.', (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+      );
+
+      final circles = [
+        for (final avatar in avatarCircles(tester)) avatar.circle,
+      ];
+
+      expect(circles, isNotEmpty);
+      expect(circles, everyElement(standsOnWholePixels));
+    });
+
+    testWidgets(
+      'when the app starts, '
+      'then each avatar\'s circle is as many pixels across as its size at the zoom, to the nearest.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ChatState.atRest),
+          frame: FakeFrame(),
+        );
+
+        final avatars = avatarCircles(tester);
+
+        expect(avatars, isNotEmpty);
+        expect(
+          [for (final avatar in avatars) avatar.circle.width],
+          [
+            for (final avatar in avatars)
+              moreOrLessEquals(
+                (avatar.size * Shell.zoom).roundToDouble(),
+                epsilon: 1e-6,
+              ),
+          ],
+        );
+      },
+    );
   });
 
   testWidgets('Given a chat whose agent asks an Allow?, '

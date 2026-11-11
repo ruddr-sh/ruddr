@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import 'beam.dart';
+import 'whole_pixels.dart';
 
 /// The dot on an avatar, its one mark besides moving (shell.md, *Avatars*).
 enum AvatarMark {
@@ -159,13 +160,22 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
     return Motion.loopCurve.transform(t < .5 ? 2 * t : 2 - 2 * t);
   }
 
-  /// The avatar on [ground], with its [mark] and its loops.
+  /// The avatar on [ground], with its [mark] and its loops: on whole pixels
+  /// of the screen, so that its rim is as sharp on every side, and rising
+  /// from there through fractions of a pixel.
   Widget _marked(Color ground, Color? mark, bool moves) {
     final palette = Palette.of(context);
     return SizedBox.square(
       dimension: widget.size,
-      child: Stack(
+      child: WholePixelSquare(child: _parts(ground, mark, moves, palette)),
+    );
+  }
+
+  /// Its beam, its rings and its dot, filling its square.
+  Widget _parts(Color ground, Color? mark, bool moves, Palette palette) =>
+      Stack(
         clipBehavior: Clip.none,
+        fit: StackFit.expand,
         children: [
           if (widget.working && !widget.quiet && !moves)
             // Working where nothing may move: a ring of the ground, then one
@@ -200,7 +210,6 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
                       : null,
                 ),
                 child: CustomPaint(
-                  size: Size.square(widget.size),
                   painter: _AvatarPainter(
                     beam: _beam,
                     look: _look,
@@ -232,9 +241,7 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
               ),
             ),
         ],
-      ),
-    );
-  }
+      );
 }
 
 /// A working avatar's loop of [period], from 0 to 1 and over again: where the
@@ -297,6 +304,12 @@ class _AvatarPainter extends CustomPainter {
     }
     canvas.save();
     canvas.clipPath(Path()..addOval(circle));
+    // The beam drawn into one layer that the clip cuts once, as
+    // Clip.antiAliasWithSaveLayer does: cut part by part, each blends into
+    // the rim's pixels on its own, so that the beam's ground and what lies
+    // under the avatar show through its edge, more as it rises between
+    // pixels.
+    canvas.saveLayer(circle, Paint());
     canvas.translate(circle.left, circle.top);
     canvas.scale(side / Beam.size);
     final glance = moves ? _glance(look.value) : 0.0;
@@ -306,6 +319,7 @@ class _AvatarPainter extends CustomPainter {
       tilt: glance * _tilt,
       shut: moves ? _shut(look.value * round.inMilliseconds) : 0,
     );
+    canvas.restore();
     canvas.restore();
     if (quiet) {
       canvas.restore();
