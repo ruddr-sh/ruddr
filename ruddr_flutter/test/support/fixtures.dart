@@ -375,6 +375,55 @@ abstract final class QuietState {
       text: 'Both captures are in `search-empty-state`.',
     ),
   ];
+
+  /// Search's thread with a job the agent left running in a turn of yours
+  /// after its reply to you (A58): your message asking for the integration
+  /// tests on B, the call that left them running and the agent's reply,
+  /// then, as they end, their job's notice naming that call, a look at
+  /// their output and the agent's words on them, which answer you.
+  static final jobThread = <ThreadItem>[
+    ...ChatState.searchThread,
+    YourMessage(
+      id: 'job-1',
+      at: DateTime(2026, 11, 6, 14, 35),
+      text:
+          'B. Run the integration tests on it in the background, '
+          'and tell me how they went.',
+    ),
+    ToolCall(
+      id: 'job-2',
+      at: DateTime(2026, 11, 6, 14, 36),
+      name: 'Bash',
+      summary: 'Run the integration tests on B',
+      callId: 'toolu_01IntegrationTests',
+    ),
+    AgentMessage(
+      id: 'job-3',
+      at: DateTime(2026, 11, 6, 14, 36),
+      text:
+          'They run in the background, about ten minutes. '
+          "I'll tell you how they went.",
+    ),
+    Notice(
+      id: 'job-4',
+      at: DateTime(2026, 11, 6, 14, 47),
+      text:
+          'Background command "Run the integration tests on B" completed '
+          '(exit code 0)',
+      callId: 'toolu_01IntegrationTests',
+    ),
+    ToolCall(
+      id: 'job-5',
+      at: DateTime(2026, 11, 6, 14, 47),
+      name: 'Bash',
+      summary: "Show the end of the integration tests' output",
+    ),
+    AgentMessage(
+      id: 'job-6',
+      at: DateTime(2026, 11, 6, 14, 48),
+      text: 'All 42 integration tests pass on B, its empty state included.',
+    ),
+  ];
 }
 
 /// The shell page's formatted state (`design/shell/index.html#d-formatted`)

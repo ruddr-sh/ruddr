@@ -534,12 +534,14 @@ ThreadItem? itemOf(wire.ChatItem item) {
     // Only the live tail brings an item whose id starts with `live:` (SPEC
     // §12.3), such as the line of a session that waits to come in,
     // `live:bring:…`, or of a second agent the server stopped,
-    // `live:second:…`.
+    // `live:second:…`. A finished job's notice names the call that left the
+    // job running (S69).
     wire.ChatItemKind.notice => Notice(
       id: id,
       at: at,
       text: text ?? '',
       live: id.startsWith('live:'),
+      callId: item.toolCallId,
     ),
     wire.ChatItemKind.tooLarge => TooLarge(id: id, at: at),
     // hc names the terminal of each message it wraps (SPEC §9.4).

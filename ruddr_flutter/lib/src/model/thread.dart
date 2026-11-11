@@ -187,6 +187,7 @@ final class Notice extends ThreadItem {
     required super.at,
     required this.text,
     this.live = false,
+    this.callId,
   });
 
   final String text;
@@ -194,6 +195,11 @@ final class Notice extends ThreadItem {
   /// Whether only the live tail brings it, as it brings the server's lines
   /// (SPEC §12.3): no page holds it, so none can bring it back.
   final bool live;
+
+  /// The id of the call that left running the job it says ended, as a
+  /// finished job's notice names it (S69); null for another notice, or one
+  /// that names none.
+  final String? callId;
 }
 
 /// A transcript line too large to read.
@@ -802,6 +808,12 @@ final class NowLine extends ThreadEntry {
 /// came in, as you read it in its terminal (quiet.md, *Only your words and
 /// the agent's replies to them are bubbles*).
 ///
+/// So is a turn a finished job's notice starts when the call that left the
+/// job running, its [Notice.callId], was made in a turn of yours: the job
+/// answers you as it ends (quiet.md, the same rule). One whose call's turn
+/// the [items] don't tell, as when the call is on a page not read yet,
+/// starts a turn you didn't start.
+///
 /// What comes before the first turn's start the [items] tell
 /// ([turnStartIn]), a turn whose start is on a page not read yet, waits
 /// undrawn while the thread [waitsForStart], so that no piece turns from the
@@ -843,6 +855,8 @@ List<ThreadEntry> entriesOf(
       : 0;
   // Whether the turn is yours.
   var yours = true;
+  // The ids of the calls made in turns of yours, whose jobs answer you.
+  final yourCalls = <String>{};
   // Whether a user line now starts a turn: the agent's latest step is its
   // words, or nothing came before it in the chat, or it is the turn's start
   // the thread begins with.
@@ -901,13 +915,16 @@ List<ThreadEntry> entriesOf(
       // in once the agent's words end its turn, starts a turn you didn't
       // start, as a member's mail does; one the agent waited for in a call
       // stays in its turn. One from before the chat was made starts a turn
-      // of yours.
+      // of yours, and so does a finished job's notice whose call was made
+      // in one.
       case FromAgent() ||
           Notice(live: false) ||
           DecisionLine(yours: true) ||
           PageLine(yours: true):
         if (turnEnded) {
-          yours = createdAt != null && item.at.isBefore(createdAt);
+          yours =
+              (createdAt != null && item.at.isBefore(createdAt)) ||
+              (item is Notice && yourCalls.contains(item.callId));
         }
         turnEnded = false;
         addLine(item);
@@ -916,6 +933,9 @@ List<ThreadEntry> entriesOf(
       case ToolCall() || Artifact() || TeamCall() || StateChange():
         if (!running.contains(item.id)) addLine(item);
         turnEnded = false;
+        if (item case ToolCall(:final callId?) when yours) {
+          yourCalls.add(callId);
+        }
     }
   }
   final told =

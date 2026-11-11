@@ -309,6 +309,82 @@ void main() {
       expect(size, phoneDrawing);
     },
   );
+
+  testWidgets(
+    "Given Search's words as the job it left running in your turn ended, after the job's run, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(
+        tester,
+        chats: ChatState.chats,
+        thread: QuietState.jobThread,
+      );
+
+      final size = await captureWindow(tester, 'quiet-job-answers.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's words as the job it left running in your turn ended, after the job's run, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await openOnDesktop(
+        tester,
+        chats: ChatState.chats,
+        thread: QuietState.jobThread,
+      );
+
+      final size = await captureWindow(tester, 'quiet-job-answers.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's words as the job it left running in your turn ended, after the job's run, on the phone, in the light theme, "
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s drawing.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnPhone(
+        tester,
+        chats: ChatState.chats,
+        thread: QuietState.jobThread,
+      );
+
+      final size = await captureWindow(tester, 'phone-quiet-job-answers.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's words as the job it left running in your turn ended, after the job's run, on the phone, in the dark theme, "
+    'when the screen is captured, '
+    'then the capture is the size of the phone\'s drawing.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await openOnPhone(
+        tester,
+        chats: ChatState.chats,
+        thread: QuietState.jobThread,
+      );
+
+      final size = await captureWindow(tester, 'phone-quiet-job-answers.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
 }
 
 /// Starts the app as a desktop drawing in its window's frame on [backend],
