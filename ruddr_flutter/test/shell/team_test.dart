@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/side_lines.dart' show restMouse;
 import '../support/system.dart';
 import 'from_agents_test.dart' show foldOf;
 import 'new_chat_test.dart' as fresh;
@@ -39,6 +41,23 @@ List<String> seedsIn(WidgetTester tester, Finder within) => [
   ))
     avatar.seed,
 ];
+
+/// The ground the header's team button draws, and the rings of its avatars.
+({Color ground, Set<Color?> rings}) teamButtonLookOf(WidgetTester tester) {
+  final button = find.byType(TeamButton);
+  final ground = tester.widget<DecoratedBox>(
+    find.descendant(of: button, matching: find.byType(DecoratedBox)).first,
+  );
+  return (
+    ground: (ground.decoration as BoxDecoration).color!,
+    rings: {
+      for (final avatar in tester.widgetList<Avatar>(
+        find.descendant(of: button, matching: find.byType(Avatar)),
+      ))
+        avatar.ring,
+    },
+  );
+}
 
 /// The avatar of [chat]'s row in the list.
 Avatar rowAvatar(WidgetTester tester, Chat chat) =>
@@ -380,6 +399,39 @@ void main() {
       TeamState.implementer.avatarSeed,
       TeamState.reviewer.avatarSeed,
     ]);
+  });
+
+  testWidgets(
+    'Given Search open with its team at rest, '
+    'when the window shows it, '
+    "then its team button has no ground, its avatars ringed on the header's page.",
+    (tester) async {
+      await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+
+      await queue.showChat(tester, TeamState.search.id);
+
+      final palette = Palette.of(tester.element(find.byType(TeamButton)));
+      final look = teamButtonLookOf(tester);
+      expect(look.ground.a, 0);
+      expect(look.rings, {palette.page});
+    },
+  );
+
+  testWidgets('Given Search open with its team at rest, '
+      'when the mouse rests on its team button, '
+      "then it takes the hover's ground, its avatars ringed on it.", (
+    tester,
+  ) async {
+    await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+    await queue.showChat(tester, TeamState.search.id);
+
+    await restMouse(tester, tester.getCenter(find.byType(TeamButton)));
+    await tester.pump(motionLimit);
+
+    final palette = Palette.of(tester.element(find.byType(TeamButton)));
+    final look = teamButtonLookOf(tester);
+    expect(look.ground, palette.hoverRaised);
+    expect(look.rings, {palette.hoverRaised});
   });
 
   testWidgets(

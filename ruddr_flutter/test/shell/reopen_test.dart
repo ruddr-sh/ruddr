@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,37 @@ void main() {
       expect(
         tester.getRect(reopen).right,
         moreOrLessEquals(buttonsOf(tester).left),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a desktop window running one build, with another installed, '
+    'when the app starts, '
+    "then Reopen is golden, on the accent's fill in the ink drawn on it.",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+      await settle(tester);
+
+      final palette = Palette.of(tester.element(reopen));
+      final ground = tester.widget<DecoratedBox>(
+        find.descendant(of: reopen, matching: find.byType(DecoratedBox)).first,
+      );
+      final word = tester.widget<Text>(
+        find.descendant(of: reopen, matching: find.text(ReopenButton.label)),
+      );
+      expect(
+        (
+          fill: (ground.decoration as BoxDecoration).color,
+          ink: word.style?.color,
+        ),
+        (fill: palette.accent, ink: palette.onAccent),
       );
     },
   );

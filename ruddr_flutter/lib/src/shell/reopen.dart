@@ -163,8 +163,8 @@ class Reopener extends Notifier<bool> {
   }
 }
 
-/// Reopen in the window's bar, once another build is installed: quiet, as
-/// a ghost button is, never amber.
+/// Reopen in the window's bar, once another build is installed: golden, as
+/// a primary button is (shell.md, Reopen is golden).
 class ReopenButton extends ConsumerWidget {
   const ReopenButton({super.key});
 
@@ -177,7 +177,7 @@ class ReopenButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Button(
     label: label,
-    look: ButtonLook.ghost,
+    look: ButtonLook.primary,
     small: true,
     onPressed: () => unawaited(ref.read(reopenProvider.notifier).reopen()),
   );

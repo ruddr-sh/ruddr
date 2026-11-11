@@ -360,7 +360,8 @@ class MemberAvatar extends StatelessWidget {
 }
 
 /// The header's team button (app.css's `.teambtn`): every member's avatar,
-/// on the surface, raised as it is hovered. It opens the team's strip.
+/// on no ground of its own until it is hovered, as a ghost button is
+/// (shell.md, The team button has no ground). It opens the team's strip.
 class TeamButton extends StatefulWidget {
   const TeamButton({super.key, required this.members, required this.onTap});
 
@@ -390,25 +391,27 @@ class _TeamButtonState extends State<TeamButton> {
             onTap: widget.onTap,
             child: StateFade(
               on: _hovered,
-              builder: (context, t, _) {
-                final ground = Color.lerp(
-                  palette.surface,
-                  palette.hoverRaised,
-                  t,
-                )!;
-                return Container(
-                  height: 28,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: ground,
-                    borderRadius: BorderRadius.circular(Radii.control),
+              builder: (context, t, _) => Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: Color.lerp(
+                    palette.hoverRaised.withValues(alpha: 0),
+                    palette.hoverRaised,
+                    t,
                   ),
-                  child: Center(
-                    widthFactor: 1,
-                    child: TeamAvatars(members: widget.members, ring: ground),
+                  borderRadius: BorderRadius.circular(Radii.control),
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  // Ringed on the header's page at rest, the phone's as the
+                  // desktop's, and on the hover's ground under the pointer.
+                  child: TeamAvatars(
+                    members: widget.members,
+                    ring: Color.lerp(palette.page, palette.hoverRaised, t)!,
                   ),
-                );
-              },
+                ),
+              ),
             ),
           ),
         ),
