@@ -5,14 +5,18 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/phone.dart';
 import '../support/system.dart';
+import 'team_lines_test.dart' show wordsOf;
 
 /// Finds [text] on the line of what the agent does now.
 Finder onLine(String text) =>
@@ -24,7 +28,23 @@ Finder inThread(String text) =>
 
 /// Finds [text] on a line of a run in the open chat's thread.
 Finder inRun(String text) =>
-    find.descendant(of: find.byType(InfoLine), matching: find.text(text));
+    find.descendant(of: find.byType(InfoRun), matching: find.text(text));
+
+/// The Stop on the line of what the agent does now.
+final lineStop = find.descendant(
+  of: find.byType(LiveLine),
+  matching: find.byTooltip('Stop'),
+);
+
+/// Clicks the line of what the agent does now, which opens the run over it
+/// or folds it back, and waits out motion.md's limit: the agent's avatar
+/// moves as it works, so its motion is waited out rather than settled.
+Future<void> clickLiveLine(WidgetTester tester) async {
+  await tester.tap(find.byType(LiveLine));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
 
 /// How far the line of what the agent does now has opened, from 0 folded to
 /// 1 whole.
@@ -202,6 +222,58 @@ void main() {
       expect(onLine('1:12'), findsOneWidget);
     });
 
+    testWidgets('when its chat opens, '
+        "then the line's time keeps to its right end.", (tester) async {
+      await pumpApp(tester, backend: backend);
+
+      await showChat(tester, ChatState.designPages.id);
+
+      expect(
+        tester.getRect(onLine('6 s')).right,
+        moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
+      );
+    });
+
+    testWidgets('when its chat opens, '
+        "then a Stop stands just before the line's time, after its words.", (
+      tester,
+    ) async {
+      await pumpApp(tester, backend: backend);
+
+      await showChat(tester, ChatState.designPages.id);
+
+      final words = tester.getRect(onLine('Drawing the Projects view'));
+      final stop = tester.getRect(lineStop);
+      final time = tester.getRect(onLine('6 s'));
+      expect(stop.left, greaterThanOrEqualTo(words.right));
+      expect(time.left - stop.right, inInclusiveRange(0, stop.width));
+    });
+
+    testWidgets('when its chat opens, '
+        'then the line, its Stop on it, is as tall as a line of its words.', (
+      tester,
+    ) async {
+      await pumpApp(tester, backend: backend);
+
+      await showChat(tester, ChatState.designPages.id);
+
+      expect(
+        tester.getSize(find.byType(LiveLine)).height,
+        FontSizes.s * Fonts.height,
+      );
+    });
+
+    testWidgets('when its Stop is tapped, '
+        "then the agent's stop key is pressed once.", (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      await tester.tap(lineStop);
+      await tester.pump();
+
+      expect(backend.interrupted, [ChatState.designPages.id]);
+    });
+
     group('its call of dart test since 14:29:48 with no result yet,', () {
       final dartTest = ToolCall(
         id: 'dart-test',
@@ -228,34 +300,42 @@ void main() {
         expect(onLine('dart test'), findsOneWidget);
       });
 
-      testWidgets('when the transcript brings the call before the agent\'s '
-          'state says it runs it, '
-          'then the call is no line of the thread.', (tester) async {
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.designPages.id);
+      testWidgets(
+        "when the transcript brings the call before the agent's state says it runs it, and the line is clicked, "
+        'then the call is no line of the thread.',
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
 
-        backend.write(ChatState.designPages.id, [dartTest]);
-        await deliver(tester);
+          backend.write(ChatState.designPages.id, [dartTest]);
+          await deliver(tester);
+          await clickLiveLine(tester);
 
-        expect(inRun('dart test'), findsNothing);
-      });
+          expect(inRun('dart test'), findsNothing);
+        },
+      );
 
-      testWidgets('when the agent\'s state says it runs the call before the '
-          'transcript brings it, '
-          'then the call is no line of the thread.', (tester) async {
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.designPages.id);
+      testWidgets(
+        "when the agent's state says it runs the call before the transcript brings it, and the line is clicked, "
+        'then the call is no line of the thread.',
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
 
-        backend.chats = chatsWith(runningIt);
-        await deliver(tester);
-        backend.write(ChatState.designPages.id, [dartTest]);
-        await deliver(tester);
+          backend.chats = chatsWith(runningIt);
+          await deliver(tester);
+          backend.write(ChatState.designPages.id, [dartTest]);
+          await deliver(tester);
+          await clickLiveLine(tester);
 
-        expect(inRun('dart test'), findsNothing);
-      });
+          expect(inRun('dart test'), findsNothing);
+        },
+      );
 
-      testWidgets('when the call ends, '
-          'then it joins the thread as one line.', (tester) async {
+      testWidgets('when the call ends and the line is clicked, '
+          'then the call shows in the run over the line, as one line.', (
+        tester,
+      ) async {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.designPages.id);
         backend.write(ChatState.designPages.id, [dartTest]);
@@ -265,6 +345,7 @@ void main() {
         backend.endCall(ChatState.designPages.id, 'toolu-dart-test');
         backend.chats = chatsWith(drawing);
         await deliver(tester);
+        await clickLiveLine(tester);
 
         expect(inRun('dart test'), findsOneWidget);
       });
@@ -613,6 +694,21 @@ void main() {
       expect(onLine('Ending its turn, then pausing'), findsOneWidget);
     });
 
+    testWidgets('when its row says pausing, its turn still running, '
+        'then its time alone ends the line, with no Stop.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      backend.chats = chatsWith(drawing.copyWith(pausing: true));
+      await deliver(tester);
+
+      expect(lineStop, findsNothing);
+      expect(
+        tester.getRect(onLine('6 s')).right,
+        moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
+      );
+    });
+
     group('its call of dart test since 14:30:30 with no result yet,', () {
       final dartTest = ToolCall(
         id: 'dart-test',
@@ -636,13 +732,14 @@ void main() {
         );
       });
 
-      testWidgets('when its row says pausing, '
+      testWidgets('when its row says pausing and the line is clicked, '
           'then the call is a line of its run.', (tester) async {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.designPages.id);
 
         backend.chats = chatsWith(runningIt.copyWith(pausing: true));
         await deliver(tester);
+        await clickLiveLine(tester);
 
         expect(inRun('dart test'), findsOneWidget);
       });
@@ -729,6 +826,26 @@ void main() {
       await deliver(tester);
 
       expect(onLine('30 s'), findsOneWidget);
+    });
+
+    testWidgets('when its row says its pause compacts it, since 14:30:30, '
+        'then its time alone ends the line, with no Stop.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      backend.chats = chatsWith(
+        drawing.copyWith(
+          pausing: true,
+          compactingSince: DateTime(2026, 11, 6, 14, 30, 30),
+        ),
+      );
+      await deliver(tester);
+
+      expect(lineStop, findsNothing);
+      expect(
+        tester.getRect(onLine('30 s')).right,
+        moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
+      );
     });
 
     testWidgets('when its turn ends with its row saying pausing, '
@@ -822,6 +939,31 @@ void main() {
           expect(onLine('30 s'), findsOneWidget);
         },
       );
+
+      testWidgets(
+        'when it works on a compaction you asked for, since 14:30:30, '
+        'then its time alone ends the line, with no Stop.',
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+
+          backend.chats = chatsWith(
+            resting.copyWith(
+              state: AgentState.working,
+              since: DateTime(2026, 11, 6, 14, 30, 54),
+              compactingSince: DateTime(2026, 11, 6, 14, 30, 30),
+            ),
+          );
+          await deliver(tester);
+          await tester.pump(motionLimit);
+
+          expect(lineStop, findsNothing);
+          expect(
+            tester.getRect(onLine('30 s')).right,
+            moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
+          );
+        },
+      );
     },
   );
 
@@ -867,4 +1009,148 @@ void main() {
 
     expect(find.byType(LiveLine), findsNothing);
   });
+
+  testWidgets(
+    'Given Design pages open, its agent at work on more than its line holds, '
+    'when its chat opens, '
+    "then its Stop and its time keep to the line's end, its words giving way before them.",
+    (tester) async {
+      const words =
+          "Capturing the Projects view in both themes at the drawing's size, "
+          "then comparing each capture with the page's own, pixel by pixel, "
+          'before writing up whatever differs';
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: chatsWith(
+            ChatState.designPages.copyWith(
+              status: words,
+              since: DateTime(2026, 11, 6, 14, 30, 54),
+            ),
+          ),
+        ),
+      );
+
+      await showChat(tester, ChatState.designPages.id);
+
+      final stop = tester.getRect(lineStop);
+      expect(
+        stop.left - tester.getRect(onLine(words)).right,
+        inInclusiveRange(0, stop.width),
+      );
+      expect(
+        tester.getRect(onLine('6 s')).right,
+        moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
+      );
+    },
+  );
+
+  group(
+    'Given Design pages open in its folder, its agent writing ruddr_flutter/lib/src/shell/live_line.dart since 14:29:48,',
+    () {
+      const path =
+          '${FileState.folder}/ruddr_flutter/lib/src/shell/live_line.dart';
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          chats: [
+            for (final chat in FileState.chats)
+              if (chat.id == FileState.designPages.id)
+                FileState.designPages.copyWith(
+                  state: AgentState.working,
+                  command: path,
+                  commandSince: DateTime(2026, 11, 6, 14, 29, 48),
+                )
+              else
+                chat,
+          ],
+          threads: {
+            FileState.designPages.id: [
+              YourMessage(
+                id: 'ask',
+                at: DateTime(2026, 11, 6, 14, 20),
+                text: 'Draw the live line as its run draws it.',
+              ),
+              ToolCall(
+                id: 'write',
+                at: DateTime(2026, 11, 6, 14, 29, 48),
+                name: 'Write',
+                summary: path,
+                callId: 'toolu-write',
+                running: true,
+              ),
+            ],
+          },
+        );
+      });
+
+      testWidgets(
+        'when its chat opens, '
+        'then the line reads Write, live_line.dart and ruddr_flutter/lib/src/shell.',
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+
+          await showChat(tester, FileState.designPages.id);
+
+          expect(wordsOf(tester, 'Write'), [
+            'Write',
+            'live_line.dart',
+            'ruddr_flutter/lib/src/shell',
+          ]);
+        },
+      );
+
+      testWidgets("when the pointer rests on its file's name on the desktop, "
+          'then its tip shows the whole path alone, with no Click to copy.', (
+        tester,
+      ) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, FileState.designPages.id);
+
+        final pointer = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        addTearDown(pointer.removePointer);
+        await pointer.addPointer(location: Offset.zero);
+        await pointer.moveTo(tester.getCenter(onLine('live_line.dart')));
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(find.byTooltip(path), findsOneWidget);
+        expect(find.text(path, findRichText: true), findsOneWidget);
+      });
+    },
+  );
+
+  testWidgets(
+    "Given the phone, Design pages' agent working on the Projects view for six seconds, "
+    'when its chat opens, '
+    "then a Stop stands just before the line's time.",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: chatsWith(
+            ChatState.designPages.copyWith(
+              status: 'Drawing the Projects view',
+              since: DateTime(2026, 11, 6, 14, 30, 54),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Design pages · herdr'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final stop = tester.getRect(lineStop);
+      expect(
+        tester.getRect(onLine('6 s')).left - stop.right,
+        inInclusiveRange(0, stop.width),
+      );
+    },
+  );
 }

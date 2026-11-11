@@ -321,6 +321,9 @@ abstract final class Glyphs {
     PathMark('M5.5 3.5v9M10.5 3.5v9', stroke: 1.8, cap: StrokeCap.round),
   ]);
 
+  /// `#i-stop`: the live line's Stop, a rounded square, filled (A56).
+  static const stop = GlyphData([RectMark(4.5, 4.5, 7, 7, radius: 1.5)]);
+
   /// Resume, and a resume's line: a play triangle, in the line `#i-pause`
   /// and `#i-alert` are drawn in, which the page has no symbol for.
   static const resume = GlyphData([

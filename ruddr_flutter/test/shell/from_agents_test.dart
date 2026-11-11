@@ -14,6 +14,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import 'live_line_test.dart' show clickLiveLine;
 import 'queue_test.dart' as queue;
 
 /// The first line of the reviewer's report, which its line quotes.
@@ -320,9 +321,9 @@ void main() {
   });
 
   testWidgets(
-    'Given Search\'s agent at work, its members\' reports passing by at the thread\'s end, '
-    'when you click the reviewer\'s report, '
-    'then its message stays folded.',
+    'Given Search\'s agent at work, its members\' reports folded into the line of what it does now at the thread\'s end, '
+    'when you open them from that line and click the reviewer\'s report, '
+    'then its message opens under it.',
     (tester) async {
       await openSearch(
         tester,
@@ -334,14 +335,16 @@ void main() {
                 : chat,
         ],
       );
-      final passing = queue.inThread('From prototyper').evaluate().length;
 
+      await clickLiveLine(tester);
       await tester.tap(queue.inThread('From reviewer'));
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(passing, 1);
-      expect(queue.inThread(ChatState.reviewerReport.text), findsNothing);
+      expect(
+        tester.getRect(queue.inThread(ChatState.reviewerReport.text)).top,
+        greaterThan(tester.getRect(queue.inThread('From reviewer')).bottom),
+      );
     },
   );
 

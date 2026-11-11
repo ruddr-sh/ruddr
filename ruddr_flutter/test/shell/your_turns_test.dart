@@ -21,6 +21,7 @@ import '../support/phone.dart';
 import '../support/thread_pages.dart';
 import 'decision_card_test.dart' show showChatOn, showPhoneChatOn;
 import 'from_agents_test.dart' show faceOf, lineOf, openSearch, tapLine;
+import 'live_line_test.dart' show clickLiveLine;
 import 'queue_test.dart' show inThread;
 
 /// A backend that brings the newest page and the [comes] pages before it,
@@ -302,8 +303,8 @@ void main() {
 
   testWidgets(
     'Given Search at work on a turn the reviewer\'s mail started after the agent\'s reply to you, '
-    'when the agent\'s words arrive, '
-    'then they pass by in its run as a line.',
+    'when the agent\'s words arrive and the line of what it does now is clicked, '
+    'then they show in its run as a line.',
     (tester) async {
       final backend = FakeBackend(
         chats: [
@@ -331,6 +332,7 @@ void main() {
       // waited out rather than settled.
       await tester.pump(motionLimit);
       await tester.pump();
+      await clickLiveLine(tester);
 
       expect(lineOf('B holds with no history.'), findsOneWidget);
       expect(bubbleOf('B holds with no history.'), findsNothing);
@@ -590,8 +592,8 @@ void main() {
       });
 
       testWidgets(
-        "when the next member's mail and the coordinator's words on it arrive as it works, "
-        "then they pass by in the run of its words on your note.",
+        "when the next member's mail and the coordinator's words on it arrive as it works, and the line of what it does now is clicked, "
+        "then they show in the run of its words on your note.",
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
@@ -620,6 +622,7 @@ void main() {
           // motion is waited out rather than settled.
           await tester.pump(motionLimit);
           await tester.pump();
+          await clickLiveLine(tester);
 
           Finder runOf(String words) =>
               find.ancestor(of: lineOf(words), matching: find.byType(InfoRun));
@@ -634,8 +637,8 @@ void main() {
 
   testWidgets(
     "Given Design pages at work after P8's card, the prototyper's mail and the coordinator's words on it, and your note on P8 typed in after those words, "
-    "when the coordinator's reply in P8's thread and its words on it arrive, "
-    'then its words pass by in the run as a line.',
+    "when the coordinator's reply in P8's thread and its words on it arrive, and the line of what it does now is clicked, "
+    'then its words show in the run as a line.',
     (tester) async {
       final backend = DecisionsPage.backend(
         views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
@@ -664,6 +667,7 @@ void main() {
       // is waited out rather than settled.
       await tester.pump(motionLimit);
       await tester.pump();
+      await clickLiveLine(tester);
 
       expect(lineOf(DecisionsPage.repliedWords), findsOneWidget);
       expect(bubbleOf(DecisionsPage.repliedWords), findsNothing);

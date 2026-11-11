@@ -6,41 +6,44 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
+import 'live_line_test.dart' show clickLiveLine;
 import 'opens_in_place_test.dart' as arrival;
 import 'queue_test.dart' as queue;
 import 'thread_view_test.dart' as thread;
 
 void main() {
-  testWidgets('Given a working agent whose run has one call at the thread end, '
-      'when its second call arrives and the run gains its frame, '
-      'then the new line opens where it ends up with its foot fixed.', (
-    tester,
-  ) async {
-    final backend = FakeBackend(
-      chats: ChatState.chats,
-      threads: {
-        ChatState.designPages.id: [
-          queue.asked('Draw the Projects view.'),
-          queue.bash('list', 'cmdr agent ls'),
-        ],
-      },
-    );
-    await pumpApp(tester, backend: backend);
-    await queue.showChat(tester, ChatState.designPages.id);
-    const command = 'cmdr agent start prototyper';
+  testWidgets(
+    'Given a working agent whose run has one call at the thread end, opened from the line of what it does now, '
+    'when its second call arrives and the run gains its frame, '
+    'then the new line opens where it ends up with its foot fixed.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [
+            queue.asked('Draw the Projects view.'),
+            queue.bash('list', 'cmdr agent ls'),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await queue.showChat(tester, ChatState.designPages.id);
+      await clickLiveLine(tester);
+      const command = 'cmdr agent start prototyper';
 
-    backend.write(ChatState.designPages.id, [queue.bash('start', command)]);
-    await deliver(tester);
-    await tester.pump(midMotion);
-    final opening = tester.getRect(queue.inThread(command));
-    final shown = thread.shownOf(tester, command);
-    await tester.pump(motionLimit);
-    final settled = tester.getRect(queue.inThread(command));
+      backend.write(ChatState.designPages.id, [queue.bash('start', command)]);
+      await deliver(tester);
+      await tester.pump(midMotion);
+      final opening = tester.getRect(queue.inThread(command));
+      final shown = thread.shownOf(tester, command);
+      await tester.pump(motionLimit);
+      final settled = tester.getRect(queue.inThread(command));
 
-    expect(shown, inExclusiveRange(0, thread.shownOf(tester, command)));
-    expect(opening.bottom, moreOrLessEquals(settled.bottom));
-    expect(thread.threadMoves(tester), isFalse);
-  });
+      expect(shown, inExclusiveRange(0, thread.shownOf(tester, command)));
+      expect(opening.bottom, moreOrLessEquals(settled.bottom));
+      expect(thread.threadMoves(tester), isFalse);
+    },
+  );
 
   testWidgets('Given a resting run of two calls at the thread end, '
       'when you open it from its last line, '
@@ -115,7 +118,7 @@ void main() {
   });
 
   testWidgets(
-    'Given a fifth call still opening in a working run, '
+    'Given a fifth call still opening in a working run opened from the line of what the agent does now, '
     'when the live tail takes it away before it has opened, '
     'then it shrinks at the same foot and disappears within the motion limit.',
     (tester) async {
@@ -133,6 +136,7 @@ void main() {
       );
       await pumpApp(tester, backend: backend);
       await queue.showChat(tester, ChatState.designPages.id);
+      await clickLiveLine(tester);
       const command = 'cmdr agent capture prototyper';
       backend.write(ChatState.designPages.id, [queue.bash('capture', command)]);
       await deliver(tester);

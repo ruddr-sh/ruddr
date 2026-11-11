@@ -700,10 +700,19 @@ final class Attention extends ThreadEntry {
 /// says Thinking while the agent's latest step is a thinking, and names the
 /// call it runs (*Its next step*).
 final class NowLine extends ThreadEntry {
-  const NowLine({this.thinking = false, this.command, this.commandSince});
+  const NowLine({
+    this.thinking = false,
+    this.call,
+    this.command,
+    this.commandSince,
+  });
 
   /// Whether the agent thinks now.
   final bool thinking;
+
+  /// The call the agent runs now, once the thread has it, which the line
+  /// draws as its run would (chat.md, *Thinking*, 6).
+  final ToolCall? call;
 
   /// The call the agent runs now, as its card names it, and since when; null
   /// while it runs none.
@@ -901,6 +910,7 @@ List<ThreadEntry> entriesOf(
                     )
                     .lastOrNull
                 is Thinking,
+        call: now,
         command: now?.command ?? (told ? null : command),
         commandSince: now?.at ?? (told ? null : commandSince),
       ),

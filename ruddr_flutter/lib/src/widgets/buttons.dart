@@ -15,6 +15,7 @@ class IconButtonGhost extends StatefulWidget {
     required this.glyph,
     required this.label,
     this.small = true,
+    this.color,
     this.onPressed,
   });
 
@@ -26,6 +27,9 @@ class IconButtonGhost extends StatefulWidget {
   /// Whether it is `.btn.sm.icon` with a small icon (`.ico.s`): 24 px with a
   /// 14 px icon, instead of 28 px with a 16 px one.
   final bool small;
+
+  /// Its icon's ink: the second, unless given.
+  final Color? color;
 
   final VoidCallback? onPressed;
 
@@ -72,7 +76,7 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
                 child: Glyph(
                   widget.glyph,
                   size: widget.small ? 14 : 16,
-                  color: palette.ink2,
+                  color: widget.color ?? palette.ink2,
                 ),
               ),
             ),

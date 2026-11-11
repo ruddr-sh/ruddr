@@ -416,7 +416,10 @@ class ThreadView extends HookConsumerWidget {
       }
     }
 
-    // The piece above it is live: its lines pass by.
+    // The piece above it is live: a run there, whose lines arrive, lies
+    // folded into the line of what the agent does now, which alone says it,
+    // and each click on that line opens the run or folds it back (shell.md,
+    // *Information lines pass by*).
     final live = working.value
         ? keyed.lastIndexWhere(
             (each) =>
@@ -425,6 +428,8 @@ class ThreadView extends HookConsumerWidget {
                 !leaving.contains(each.$1),
           )
         : -1;
+    final liveRun = live >= 0 && keyed[live].$2 is Run;
+    final liveClicks = useValueNotifier(0);
     // Scrolled up, a button waits just above the composer at its right edge
     // and brings you back to the latest (chat.md, *Scrolled up*). Above it,
     // in a place of its own, which it keeps while the latest's fades, a
@@ -602,6 +607,8 @@ class ThreadView extends HookConsumerWidget {
                                   built: built,
                                   first: place == last,
                                   live: last - place == live,
+                                  liveClicks: liveClicks,
+                                  opensRun: liveRun,
                                   now: now,
                                   arrivals: thread.arrived,
                                   chat: chat,
@@ -716,6 +723,8 @@ class _Entry extends StatefulWidget {
     required this.built,
     required this.first,
     required this.live,
+    required this.liveClicks,
+    required this.opensRun,
     required this.now,
     required this.arrivals,
     required this.chat,
@@ -750,6 +759,13 @@ class _Entry extends StatefulWidget {
 
   /// Whether it ends the thread while the agent works.
   final bool live;
+
+  /// The clicks on the line of what the agent does now, each opening the
+  /// live run over it or folding it back.
+  final ValueNotifier<int> liveClicks;
+
+  /// Whether a run is live over that line, for its click to open.
+  final bool opensRun;
 
   final DateTime now;
 
@@ -833,18 +849,19 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final gap = widget.first ? 0.0 : Sizes.of(context).threadGap;
     final piece = FoldTransition(
       sizeFactor: _opening,
       // In the thread it keeps its foot as it opens or folds, so what it
       // shows stays where it is while what's above glides (motion.md). Open,
       // what it shows may draw past the column, as a line's ground does.
       alignment: RestsOnFoot.alignmentOf(context),
-      // Each piece is the column's width (app.css's `.thread > *`).
+      // Each piece is the column's width (app.css's `.thread > *`). A run
+      // keeps the room over it itself, which folds with it into the line
+      // of what the agent does now.
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.only(
-          top: widget.first ? 0 : Sizes.of(context).threadGap,
-        ),
+        padding: EdgeInsets.only(top: widget.entry is Run ? 0 : gap),
         child: switch (widget.entry) {
           final Bubble bubble => BubbleView(
             bubble: bubble,
@@ -869,6 +886,8 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             run: run,
             chat: widget.chat,
             live: widget.live,
+            toggle: widget.live ? widget.liveClicks : null,
+            gap: gap,
           ),
           Attention(:final item) => AttentionPiece(
             item: item,
@@ -882,8 +901,13 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           // As it folds away, it keeps what it said, but a call it named,
           // which has joined its run or which the line opening in under a
           // message you queued names now, and its avatar rests once the
-          // agent does.
-          NowLine(:final thinking, :final command, :final commandSince) =>
+          // agent does; and it opens and stops nothing.
+          NowLine(
+            :final thinking,
+            :final call,
+            :final command,
+            :final commandSince,
+          ) =>
             LiveLine(
               chat: widget.leaving
                   ? _chat.copyWith(
@@ -892,8 +916,13 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
                     )
                   : widget.chat,
               thinking: thinking,
+              call: widget.leaving ? null : call,
               command: widget.leaving ? null : command,
               commandSince: commandSince,
+              onTap: widget.opensRun && !widget.leaving
+                  ? () => widget.liveClicks.value++
+                  : null,
+              onStop: widget.leaving ? null : widget.onInterrupt,
             ),
           // The decision its agent opened here, kept current.
           DecisionCardPiece(:final item) => DecisionCardView(
@@ -937,8 +966,8 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 
 /// Presses the stop key of [chat]'s agent, as Esc does in the TUI (SPEC
 /// §9.6): Claude sends what you queued as the next turn. Interrupt and send
-/// presses it each time it's tapped, and Ctrl+Enter in an empty composer
-/// too. One the server refuses is reported.
+/// presses it each time it's tapped, the live line's Stop too, and
+/// Ctrl+Enter in an empty composer. One the server refuses is reported.
 Future<void> pressStopKey(WidgetRef ref, ChatId chat) async {
   try {
     await ref.read(backendProvider).interrupt(chat);

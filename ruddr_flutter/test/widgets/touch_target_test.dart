@@ -572,7 +572,15 @@ void main() {
       await pumpSearch(tester);
 
       await tester.tapAt(
-        tester.getRect(find.byType(InfoRun)).topCenter - const Offset(0, 8),
+        tester
+                .getRect(
+                  find.descendant(
+                    of: find.byType(InfoRun),
+                    matching: find.byType(InfoLine),
+                  ),
+                )
+                .topCenter -
+            const Offset(0, 8),
       );
       await tester.pump();
       await tester.pump(motionLimit);

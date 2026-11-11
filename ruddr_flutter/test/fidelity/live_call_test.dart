@@ -1,12 +1,15 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/live_line.dart';
 
 import '../shell/from_agents_captures_test.dart'
     show openOnDesktop, openOnPhone;
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 
@@ -51,7 +54,199 @@ final chats = [
       chat,
 ];
 
+/// Search's thread as the page draws it, then your next ask, five calls that
+/// ended and its capture of B, which runs on.
+final longThread = [
+  ...ChatState.searchThread,
+  YourMessage(
+    id: 'search-8',
+    at: DateTime(2026, 11, 6, 14, 30),
+    text: 'Capture B with no search history too.',
+  ),
+  for (final (n, name, summary) in [
+    (9, 'Read', '~/code/Larch/lib/search/empty_state.dart'),
+    (10, 'Grep', 'recent searches'),
+    (11, 'Edit', '~/code/Larch/lib/search/empty_state.dart'),
+    (12, 'Bash', 'Run the search tests'),
+    (13, 'Read', '~/code/Larch/lib/search/search_history.dart'),
+  ])
+    ToolCall(
+      id: 'search-$n',
+      at: DateTime(2026, 11, 6, 14, 30, n),
+      name: name,
+      summary: summary,
+      callId: 'toolu-$n',
+    ),
+  ToolCall(
+    id: 'search-14',
+    at: DateTime(2026, 11, 6, 14, 30, 40),
+    name: 'Bash',
+    summary: 'Capture B with no search history',
+    callId: 'toolu-capture',
+    running: true,
+  ),
+];
+
+/// Search's thread as the page draws it, then your next ask, its capture of
+/// B, which ended, and its Read of empty_state.dart, which runs on.
+final readingThread = [
+  ...ChatState.searchThread,
+  YourMessage(
+    id: 'search-8',
+    at: DateTime(2026, 11, 6, 14, 30),
+    text: 'Capture B with no search history too.',
+  ),
+  ToolCall(
+    id: 'search-9',
+    at: DateTime(2026, 11, 6, 14, 30, 20),
+    name: 'Bash',
+    summary: 'Capture B with no search history',
+    callId: 'toolu-capture',
+  ),
+  ToolCall(
+    id: 'search-10',
+    at: DateTime(2026, 11, 6, 14, 30, 40),
+    name: 'Read',
+    summary: '~/code/Larch/lib/search/empty_state.dart',
+    callId: 'toolu-read',
+    running: true,
+  ),
+];
+
+/// The chats, Search's agent at work on that Read since 14:30:40.
+final readingChats = [
+  for (final chat in ChatState.chats)
+    if (chat.id == ChatState.search.id)
+      chat.copyWith(
+        state: AgentState.working,
+        since: DateTime(2026, 11, 6, 14, 30),
+        running: true,
+        command: '~/code/Larch/lib/search/empty_state.dart',
+        commandSince: DateTime(2026, 11, 6, 14, 30, 40),
+      )
+    else
+      chat,
+];
+
+/// Clicks the line of what the agent does now, which opens the run over it,
+/// and waits out the motion: the agent's avatar never comes to rest.
+Future<void> openTheRun(WidgetTester tester) async {
+  await tester.tap(find.byType(LiveLine));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// Rests the pointer on [text] on the line of what the agent does now, and
+/// waits out its tip's coming in.
+Future<void> pointAt(WidgetTester tester, String text) async {
+  final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(pointer.removePointer);
+  await pointer.addPointer(location: Offset.zero);
+  await pointer.moveTo(
+    tester.getCenter(
+      find.descendant(of: find.byType(LiveLine), matching: find.text(text)),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
 void main() {
+  testWidgets(
+    'Given Search\'s agent reading empty_state.dart, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(tester, chats: readingChats, thread: readingThread);
+
+      final size = await captureWindow(tester, 'live-file.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s agent reading empty_state.dart, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await openOnDesktop(tester, chats: readingChats, thread: readingThread);
+
+      final size = await captureWindow(tester, 'live-file.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s agent reading empty_state.dart, the pointer on its name on the line of what it does now, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(tester, chats: readingChats, thread: readingThread);
+      await pointAt(tester, 'empty_state.dart');
+
+      final size = await captureWindow(tester, 'live-file-tip.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s agent running a call after five, its run opened from the line of what it does now, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(tester, chats: chats, thread: longThread);
+      await openTheRun(tester);
+
+      final size = await captureWindow(tester, 'live-run-open.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s agent running a call after five, its run opened from the line of what it does now, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await openOnDesktop(tester, chats: chats, thread: longThread);
+      await openTheRun(tester);
+
+      final size = await captureWindow(tester, 'live-run-open.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s agent running a call after five, its run folded into the line of what it does now, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(tester, chats: chats, thread: longThread);
+
+      final size = await captureWindow(tester, 'live-run-folded.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
   testWidgets(
     'Given Search\'s agent running a call that its thread holds, in the light theme, '
     'when the window is captured, '

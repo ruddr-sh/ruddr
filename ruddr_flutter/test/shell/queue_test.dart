@@ -11,6 +11,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
+import 'live_line_test.dart' show clickLiveLine;
 
 /// Finds [text] in the open chat's thread.
 Finder inThread(String text) =>
@@ -240,28 +241,32 @@ void main() {
       );
     });
 
-    testWidgets('when you send a message and the agent goes on, '
-        'then your message waits at the end.', (tester) async {
-      final backend = FakeBackend(
-        chats: ChatState.chats,
-        threads: {
-          ChatState.designPages.id: [asked('Draw the Projects view.')],
-        },
-      );
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.designPages.id);
-      await sendFromComposer(tester, 'And the same in dark theme.');
-      await deliver(tester);
+    testWidgets(
+      'when you send a message, the agent goes on, and you open its run from the line of what it does now, '
+      'then your message waits at the end.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [asked('Draw the Projects view.')],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        await sendFromComposer(tester, 'And the same in dark theme.');
+        await deliver(tester);
 
-      backend.write(ChatState.designPages.id, [bash('ls', 'cmdr agent ls')]);
-      await deliver(tester);
-      await tester.pump(motionLimit);
+        backend.write(ChatState.designPages.id, [bash('ls', 'cmdr agent ls')]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+        await clickLiveLine(tester);
 
-      expect(
-        bubbleRect(tester, 'And the same in dark theme.').top,
-        greaterThan(tester.getRect(inThread('cmdr agent ls')).bottom),
-      );
-    });
+        expect(
+          bubbleRect(tester, 'And the same in dark theme.').top,
+          greaterThan(tester.getRect(inThread('cmdr agent ls')).bottom),
+        );
+      },
+    );
 
     testWidgets('when you send a message and tap Interrupt and send, '
         'then the agent\'s stop key is pressed.', (tester) async {
@@ -284,34 +289,38 @@ void main() {
     });
   });
 
-  testWidgets('Given an agent at work whose run of four calls ends the thread, '
-      'when you queue a message, '
-      'then the run still shows its four lines.', (tester) async {
-    final backend = FakeBackend(
-      chats: ChatState.chats,
-      threads: {
-        ChatState.designPages.id: [
-          asked('Draw the Projects view.'),
-          bash('ls', 'cmdr agent ls'),
-          bash('start', 'cmdr agent start prototyper'),
-          bash('send', 'cmdr agent send prototyper'),
-          bash('status', 'cmdr agent status prototyper'),
-        ],
-      },
-    );
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, ChatState.designPages.id);
+  testWidgets(
+    'Given an agent at work whose run of four calls ends the thread, opened from the line of what it does now, '
+    'when you queue a message, '
+    'then the run still shows its four lines.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [
+            asked('Draw the Projects view.'),
+            bash('ls', 'cmdr agent ls'),
+            bash('start', 'cmdr agent start prototyper'),
+            bash('send', 'cmdr agent send prototyper'),
+            bash('status', 'cmdr agent status prototyper'),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      await clickLiveLine(tester);
 
-    await sendFromComposer(tester, 'And the same in dark theme.');
-    await deliver(tester);
-    await tester.pump(motionLimit);
-    await tester.pump();
+      await sendFromComposer(tester, 'And the same in dark theme.');
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
 
-    expect(inThread('cmdr agent ls'), findsOneWidget);
-    expect(inThread('cmdr agent start prototyper'), findsOneWidget);
-    expect(inThread('cmdr agent send prototyper'), findsOneWidget);
-    expect(inThread('cmdr agent status prototyper'), findsOneWidget);
-  });
+      expect(inThread('cmdr agent ls'), findsOneWidget);
+      expect(inThread('cmdr agent start prototyper'), findsOneWidget);
+      expect(inThread('cmdr agent send prototyper'), findsOneWidget);
+      expect(inThread('cmdr agent status prototyper'), findsOneWidget);
+    },
+  );
 
   testWidgets('Given your message queued in Design pages before you open it, '
       'when the chat opens, '

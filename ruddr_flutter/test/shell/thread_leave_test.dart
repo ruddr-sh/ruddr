@@ -15,6 +15,7 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import 'queue_bound_test.dart' as bound;
 import 'queue_test.dart' as queue;
+import 'thread_view_test.dart' show runFold;
 
 /// What you asked Search's agent.
 final ask = YourMessage(
@@ -359,7 +360,7 @@ void main() {
   testWidgets(
     'Given Design pages at work, with its reply under a run of its calls, '
     'when the live tail takes the reply away, '
-    'then the run shows its lines passing by as the reply folds away.',
+    'then the run starts folding into the line of what the agent does now as the reply folds away.',
     (tester) async {
       final backend = FakeBackend(
         chats: ChatState.chats,
@@ -384,7 +385,13 @@ void main() {
       await deliver(tester);
       await tester.pump(midMotion);
 
-      expect(queue.inThread('Step 1 of the drawing'), findsOneWidget);
+      expect(
+        tester
+            .widget<SizeTransition>(runFold('Step 3 of the drawing'))
+            .sizeFactor
+            .status,
+        AnimationStatus.reverse,
+      );
     },
   );
 

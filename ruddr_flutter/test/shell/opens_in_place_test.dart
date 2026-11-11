@@ -14,6 +14,7 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import 'attention_test.dart' as attention;
 import 'card_place_test.dart' as card;
+import 'live_line_test.dart' show clickLiveLine;
 import 'needs_you_test.dart' as needs;
 import 'queue_test.dart' as queue;
 import 'thread_leave_test.dart' as leaves;
@@ -155,36 +156,40 @@ void main() {
     expect(thread.threadMoves(tester), isFalse);
   });
 
-  testWidgets('Given an agent at work whose run of four calls ends the thread, '
-      'when a call arrives, '
-      'then its line opens in where it ends up.', (tester) async {
-    final backend = FakeBackend(
-      chats: ChatState.chats,
-      threads: {
-        ChatState.designPages.id: [
-          queue.asked('Draw the Projects view.'),
-          queue.bash('ls', 'cmdr agent ls'),
-          queue.bash('start', 'cmdr agent start prototyper'),
-          queue.bash('send', 'cmdr agent send prototyper'),
-          queue.bash('status', 'cmdr agent status prototyper'),
-        ],
-      },
-    );
-    await pumpApp(tester, backend: backend);
-    await queue.showChat(tester, ChatState.designPages.id);
-    const command = 'cmdr agent capture prototyper';
+  testWidgets(
+    'Given an agent at work whose run of four calls ends the thread, opened from the line of what it does now, '
+    'when a call arrives, '
+    'then its line opens in where it ends up.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [
+            queue.asked('Draw the Projects view.'),
+            queue.bash('ls', 'cmdr agent ls'),
+            queue.bash('start', 'cmdr agent start prototyper'),
+            queue.bash('send', 'cmdr agent send prototyper'),
+            queue.bash('status', 'cmdr agent status prototyper'),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await queue.showChat(tester, ChatState.designPages.id);
+      await clickLiveLine(tester);
+      const command = 'cmdr agent capture prototyper';
 
-    backend.write(ChatState.designPages.id, [queue.bash('capture', command)]);
-    await deliver(tester);
-    await tester.pump(midMotion);
-    final opening = topOf(tester, command);
-    final shown = thread.shownOf(tester, command);
-    await tester.pump(motionLimit);
+      backend.write(ChatState.designPages.id, [queue.bash('capture', command)]);
+      await deliver(tester);
+      await tester.pump(midMotion);
+      final opening = topOf(tester, command);
+      final shown = thread.shownOf(tester, command);
+      await tester.pump(motionLimit);
 
-    expect(opening, moreOrLessEquals(topOf(tester, command)));
-    expect(shown, inExclusiveRange(0, thread.shownOf(tester, command)));
-    expect(thread.threadMoves(tester), isFalse);
-  });
+      expect(opening, moreOrLessEquals(topOf(tester, command)));
+      expect(shown, inExclusiveRange(0, thread.shownOf(tester, command)));
+      expect(thread.threadMoves(tester), isFalse);
+    },
+  );
 
   testWidgets('Given Retry fix\'s Allow? alone in Needs you, '
       'when Search asks an Allow? too, '

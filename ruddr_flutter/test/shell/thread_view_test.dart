@@ -5,6 +5,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/info_run.dart';
+import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
@@ -17,6 +19,7 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/thread_pages.dart';
+import 'live_line_test.dart' show clickLiveLine, lineStop;
 
 /// A block of the agent's message whose blocks lie on four pages.
 AgentMessage _block(String id, String text) => AgentMessage(
@@ -65,6 +68,16 @@ double shownOf(WidgetTester tester, String text) => tester
           .first,
     )
     .height;
+
+/// The fold of the run that holds [text], which opens it from the line of
+/// what the agent does now and folds it back into that line, or opens it in
+/// on its last line once its lines stop arriving.
+Finder runFold(String text) => find
+    .descendant(
+      of: find.ancestor(of: inThread(text), matching: find.byType(InfoRun)),
+      matching: find.bySubtype<SizeTransition>(),
+    )
+    .first;
 
 /// Checks that the last bubble sits at the foot with a small inset.
 void expectAtThreadEnd(WidgetTester tester, String text) {
@@ -218,35 +231,13 @@ void main() {
     expect(inThread('Earlier'), findsOneWidget);
   });
 
-  testWidgets('Given a live run of five calls, '
-      'when its ⋯ is tapped, '
-      'then all five lines show.', (tester) async {
-    setReducedMotion(tester);
-    final backend = FakeBackend(
-      chats: ChatState.chats,
-      threads: {
-        ChatState.designPages.id: [
-          for (var i = 1; i <= 5; i++) bash('call-$i', 'call $i'),
-        ],
-      },
-    );
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, ChatState.designPages.id);
-
-    await tester.tap(find.byTooltip('Show the rest'));
-    await tester.pump();
-
-    for (var i = 1; i <= 5; i++) {
-      expect(inThread('call $i'), findsOneWidget);
-    }
-    expect(find.byTooltip('Show the rest'), findsNothing);
-  });
-
-  group('Given a live run of five calls opened from its ⋯,', () {
-    late FakeBackend backend;
-
-    setUp(() {
-      backend = FakeBackend(
+  testWidgets(
+    'Given a live run of five calls opened from the line of what the agent does now, '
+    'when its ⋯ is tapped, '
+    'then all five lines show.',
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = FakeBackend(
         chats: ChatState.chats,
         threads: {
           ChatState.designPages.id: [
@@ -254,80 +245,117 @@ void main() {
           ],
         },
       );
-    });
-
-    Future<void> openFromItsRest(WidgetTester tester) async {
-      setReducedMotion(tester);
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
+      await tester.tap(find.byType(LiveLine));
+      await tester.pump();
+
       await tester.tap(find.byTooltip('Show the rest'));
       await tester.pump();
-    }
-
-    testWidgets('when a call arrives, '
-        'then all six lines show.', (tester) async {
-      await openFromItsRest(tester);
-
-      backend.write(ChatState.designPages.id, [bash('call-6', 'call 6')]);
-      await deliver(tester);
-      await settle(tester);
-
-      for (var i = 1; i <= 6; i++) {
-        expect(inThread('call $i'), findsOneWidget);
-      }
-    });
-
-    testWidgets('when the agent stops working, '
-        'then all five lines still show.', (tester) async {
-      await openFromItsRest(tester);
-
-      backend.chats = ChatState.atRest;
-      await deliver(tester);
-      await settle(tester);
 
       for (var i = 1; i <= 5; i++) {
         expect(inThread('call $i'), findsOneWidget);
       }
-    });
+      expect(find.byTooltip('Show the rest'), findsNothing);
+    },
+  );
 
-    testWidgets('when one of its lines is tapped, '
-        'then it passes its last four lines again.', (tester) async {
-      await openFromItsRest(tester);
+  group(
+    'Given a live run of five calls opened from the line of what the agent does now, then from its ⋯,',
+    () {
+      late FakeBackend backend;
 
-      await tester.tap(inThread('call 3'));
-      await tester.pump();
-      await settle(tester);
+      setUp(() {
+        backend = FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [
+              for (var i = 1; i <= 5; i++) bash('call-$i', 'call $i'),
+            ],
+          },
+        );
+      });
 
-      expect(inThread('call 1'), findsNothing);
-      for (var i = 2; i <= 5; i++) {
-        expect(inThread('call $i'), findsOneWidget);
+      Future<void> openFromItsRest(WidgetTester tester) async {
+        setReducedMotion(tester);
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        await tester.tap(find.byType(LiveLine));
+        await tester.pump();
+        await tester.tap(find.byTooltip('Show the rest'));
+        await tester.pump();
       }
-    });
-  });
 
-  testWidgets('Given an agent at work whose run of five calls has its '
-      'thinking among them, '
-      'when the chat opens, '
-      'then ⋯ counts the one call it stands for.', (tester) async {
-    final backend = FakeBackend(
-      chats: ChatState.chats,
-      threads: {
-        ChatState.designPages.id: [
-          bash('call-1', 'call 1'),
-          bash('call-2', 'call 2'),
-          Thinking(id: 'think', at: DateTime(2026, 11, 6, 14, 12)),
-          bash('call-3', 'call 3'),
-          bash('call-4', 'call 4'),
-          bash('call-5', 'call 5'),
-        ],
-      },
-    );
-    await pumpApp(tester, backend: backend);
+      testWidgets('when a call arrives, '
+          'then all six lines show.', (tester) async {
+        await openFromItsRest(tester);
 
-    await showChat(tester, ChatState.designPages.id);
+        backend.write(ChatState.designPages.id, [bash('call-6', 'call 6')]);
+        await deliver(tester);
+        await settle(tester);
 
-    expect(inThread('1 more'), findsOneWidget);
-  });
+        for (var i = 1; i <= 6; i++) {
+          expect(inThread('call $i'), findsOneWidget);
+        }
+      });
+
+      testWidgets('when the agent stops working, '
+          'then all five lines still show.', (tester) async {
+        await openFromItsRest(tester);
+
+        backend.chats = ChatState.atRest;
+        await deliver(tester);
+        await settle(tester);
+
+        for (var i = 1; i <= 5; i++) {
+          expect(inThread('call $i'), findsOneWidget);
+        }
+      });
+
+      testWidgets(
+        'when one of its lines is tapped, '
+        'then it lies folded into the line of what the agent does now again.',
+        (tester) async {
+          await openFromItsRest(tester);
+
+          await tester.tap(inThread('call 3'));
+          await tester.pump();
+          await settle(tester);
+
+          for (var i = 1; i <= 5; i++) {
+            expect(inThread('call $i'), findsNothing);
+          }
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given an agent at work whose run of five calls has its thinking among them, '
+    'when the line of what it does now is clicked, '
+    'then ⋯ counts the one call it stands for.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [
+            bash('call-1', 'call 1'),
+            bash('call-2', 'call 2'),
+            Thinking(id: 'think', at: DateTime(2026, 11, 6, 14, 12)),
+            bash('call-3', 'call 3'),
+            bash('call-4', 'call 4'),
+            bash('call-5', 'call 5'),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      await clickLiveLine(tester);
+
+      expect(inThread('1 more'), findsOneWidget);
+    },
+  );
 
   testWidgets('Given an open run at an older-page boundary, '
       'drawn as three pages brought no turn\'s start, '
@@ -951,133 +979,243 @@ void main() {
   });
 
   group('Given an agent at work whose run of four calls ends the thread,', () {
-    testWidgets('when the chat opens, '
-        'then the run shows its four lines.', (tester) async {
-      final designThread = <ThreadItem>[
-        YourMessage(
-          id: 'ask',
-          at: DateTime(2026, 11, 6, 14, 10),
-          text: 'Draw the Projects view.',
-        ),
-        bash('ls', 'cmdr agent ls'),
-        bash('start', 'cmdr agent start prototyper'),
-        bash('send', 'cmdr agent send prototyper'),
-        bash('status', 'cmdr agent status prototyper'),
-      ];
+    final designThread = <ThreadItem>[
+      YourMessage(
+        id: 'ask',
+        at: DateTime(2026, 11, 6, 14, 10),
+        text: 'Draw the Projects view.',
+      ),
+      bash('ls', 'cmdr agent ls'),
+      bash('start', 'cmdr agent start prototyper'),
+      bash('send', 'cmdr agent send prototyper'),
+      bash('status', 'cmdr agent status prototyper'),
+    ];
+    const calls = [
+      'cmdr agent ls',
+      'cmdr agent start prototyper',
+      'cmdr agent send prototyper',
+      'cmdr agent status prototyper',
+    ];
+    late FakeBackend backend;
 
-      final backend = FakeBackend(
+    setUp(() {
+      backend = FakeBackend(
         chats: ChatState.chats,
         threads: {ChatState.designPages.id: designThread},
       );
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.designPages.id);
-
-      for (final command in [
-        'cmdr agent ls',
-        'cmdr agent start prototyper',
-        'cmdr agent send prototyper',
-        'cmdr agent status prototyper',
-      ]) {
-        expect(inThread(command), findsOneWidget);
-      }
-    });
-
-    testWidgets('when a call arrives, '
-        'then its line starts opening in at the run\'s end.', (tester) async {
-      final designThread = <ThreadItem>[
-        YourMessage(
-          id: 'ask',
-          at: DateTime(2026, 11, 6, 14, 10),
-          text: 'Draw the Projects view.',
-        ),
-        bash('ls', 'cmdr agent ls'),
-        bash('start', 'cmdr agent start prototyper'),
-        bash('send', 'cmdr agent send prototyper'),
-        bash('status', 'cmdr agent status prototyper'),
-      ];
-
-      final backend = FakeBackend(
-        chats: ChatState.chats,
-        threads: {ChatState.designPages.id: designThread},
-      );
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.designPages.id);
-
-      backend.write(ChatState.designPages.id, [
-        bash('capture', 'cmdr agent capture prototyper'),
-      ]);
-      await deliver(tester);
-      final moving = threadMoves(tester);
-      await tester.pump(midMotion);
-      final shown = shownOf(tester, 'cmdr agent capture prototyper');
-      await tester.pump(motionLimit);
-      final full = shownOf(tester, 'cmdr agent capture prototyper');
-
-      expect(moving, isTrue);
-      expect(threadMoves(tester), isFalse);
-      expect(shown, inExclusiveRange(0, full));
-      expect(
-        tester.getRect(inThread('cmdr agent capture prototyper')).top,
-        greaterThan(
-          tester.getRect(inThread('cmdr agent status prototyper')).top,
-        ),
-      );
-    });
-
-    testWidgets('when a call arrives, '
-        'then within the limit the oldest of the four has gone into ⋯.', (
-      tester,
-    ) async {
-      final designThread = <ThreadItem>[
-        YourMessage(
-          id: 'ask',
-          at: DateTime(2026, 11, 6, 14, 10),
-          text: 'Draw the Projects view.',
-        ),
-        bash('ls', 'cmdr agent ls'),
-        bash('start', 'cmdr agent start prototyper'),
-        bash('send', 'cmdr agent send prototyper'),
-        bash('status', 'cmdr agent status prototyper'),
-      ];
-
-      final backend = FakeBackend(
-        chats: ChatState.chats,
-        threads: {ChatState.designPages.id: designThread},
-      );
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.designPages.id);
-
-      backend.write(ChatState.designPages.id, [
-        bash('capture', 'cmdr agent capture prototyper'),
-      ]);
-      await deliver(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
-
-      expect(inThread('cmdr agent ls'), findsNothing);
-      expect(find.byTooltip('Show the rest'), findsOneWidget);
     });
 
     testWidgets(
-      'when the agent\'s reply arrives, '
-      'then its lines start folding and the run rests on its last line within the limit.',
+      'when the chat opens, '
+      "then none of the run's lines show over the line of what it does now.",
       (tester) async {
-        final designThread = <ThreadItem>[
-          YourMessage(
-            id: 'ask',
-            at: DateTime(2026, 11, 6, 14, 10),
-            text: 'Draw the Projects view.',
-          ),
-          bash('ls', 'cmdr agent ls'),
-          bash('start', 'cmdr agent start prototyper'),
-          bash('send', 'cmdr agent send prototyper'),
-          bash('status', 'cmdr agent status prototyper'),
-        ];
+        await pumpApp(tester, backend: backend);
 
-        final backend = FakeBackend(
-          chats: ChatState.chats,
-          threads: {ChatState.designPages.id: designThread},
+        await showChat(tester, ChatState.designPages.id);
+
+        for (final call in calls) {
+          expect(inThread(call), findsNothing);
+        }
+      },
+    );
+
+    testWidgets(
+      'when a call arrives, '
+      "then its line doesn't show over the line of what the agent does now.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.write(ChatState.designPages.id, [
+          bash('capture', 'cmdr agent capture prototyper'),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(inThread('cmdr agent capture prototyper'), findsNothing);
+      },
+    );
+
+    testWidgets('when the line of what it does now is clicked, '
+        'then the run starts opening over it.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      await tester.tap(find.byType(LiveLine));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final shown = tester.getSize(runFold('cmdr agent status prototyper'));
+      await tester.pump(motionLimit);
+      final full = tester.getSize(runFold('cmdr agent status prototyper'));
+
+      expect(shown.height, inExclusiveRange(0, full.height));
+    });
+
+    testWidgets('when the line of what it does now is clicked, '
+        'then within the limit the run shows its four lines over it.', (
+      tester,
+    ) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      await clickLiveLine(tester);
+
+      final live = tester.getRect(find.byType(LiveLine));
+      expect(threadMoves(tester), isFalse);
+      for (final call in calls) {
+        expect(tester.getRect(inThread(call)).bottom, lessThan(live.top));
+      }
+    });
+
+    testWidgets(
+      'when the line of what it does now is clicked and a call arrives, '
+      "then the call's line starts opening in at the run's end.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        await clickLiveLine(tester);
+
+        backend.write(ChatState.designPages.id, [
+          bash('capture', 'cmdr agent capture prototyper'),
+        ]);
+        await deliver(tester);
+        final moving = threadMoves(tester);
+        await tester.pump(midMotion);
+        final shown = shownOf(tester, 'cmdr agent capture prototyper');
+        await tester.pump(motionLimit);
+        final full = shownOf(tester, 'cmdr agent capture prototyper');
+
+        expect(moving, isTrue);
+        expect(threadMoves(tester), isFalse);
+        expect(shown, inExclusiveRange(0, full));
+        expect(
+          tester.getRect(inThread('cmdr agent capture prototyper')).top,
+          greaterThan(
+            tester.getRect(inThread('cmdr agent status prototyper')).top,
+          ),
         );
+      },
+    );
+
+    testWidgets(
+      'when the line of what it does now is clicked and a call arrives, '
+      'then within the limit the oldest of the four has gone into ⋯.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        await clickLiveLine(tester);
+
+        backend.write(ChatState.designPages.id, [
+          bash('capture', 'cmdr agent capture prototyper'),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        expect(inThread('cmdr agent ls'), findsNothing);
+        expect(find.byTooltip('Show the rest'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when the line of what it does now is clicked, a call arrives, and its turn ends, '
+      'then the run stays open on its newest four lines, ⋯ for the one more.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        await clickLiveLine(tester);
+        backend.write(ChatState.designPages.id, [
+          bash('capture', 'cmdr agent capture prototyper'),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+        backend.chats = ChatState.atRest;
+        await deliver(tester);
+        await settle(tester);
+
+        expect(inThread('cmdr agent ls'), findsNothing);
+        for (final call in [
+          'cmdr agent start prototyper',
+          'cmdr agent send prototyper',
+          'cmdr agent status prototyper',
+          'cmdr agent capture prototyper',
+        ]) {
+          expect(inThread(call), findsOneWidget);
+        }
+        expect(inThread('1 more'), findsOneWidget);
+      },
+    );
+
+    testWidgets('when the line of what it does now is clicked twice, '
+        'then the run starts folding back into it.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      await clickLiveLine(tester);
+      final full = tester.getSize(runFold('cmdr agent status prototyper'));
+
+      await tester.tap(find.byType(LiveLine));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(
+        tester.getSize(runFold('cmdr agent status prototyper')).height,
+        inExclusiveRange(0, full.height),
+      );
+    });
+
+    testWidgets('when the line of what it does now is clicked twice, '
+        'then within the limit the run lies folded into it again.', (
+      tester,
+    ) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      await clickLiveLine(tester);
+      await clickLiveLine(tester);
+
+      for (final call in calls) {
+        expect(inThread(call), findsNothing);
+      }
+    });
+
+    testWidgets(
+      "when the line of what it does now is clicked and one of the run's lines is tapped, "
+      'then within the limit the run lies folded into that line again.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        await clickLiveLine(tester);
+        await tester.tap(inThread('cmdr agent send prototyper'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        for (final call in calls) {
+          expect(inThread(call), findsNothing);
+        }
+      },
+    );
+
+    testWidgets("when the line's Stop is tapped, "
+        'then the run stays folded into that line.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      await tester.tap(lineStop);
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      for (final call in calls) {
+        expect(inThread(call), findsNothing);
+      }
+    });
+
+    testWidgets(
+      "when the agent's reply arrives, "
+      "then the run's last line starts opening in over the reply, and within the limit the run rests on it.",
+      (tester) async {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.designPages.id);
 
@@ -1090,108 +1228,64 @@ void main() {
           ),
         ]);
         await deliver(tester);
-        final folding = tester
-            .widget<SizeTransition>(
-              find
-                  .ancestor(
-                    of: inThread('cmdr agent ls'),
-                    matching: find.bySubtype<SizeTransition>(),
-                  )
-                  .first,
-            )
+        final opening = tester
+            .widget<SizeTransition>(runFold('cmdr agent status prototyper'))
             .sizeFactor
             .status;
         await tester.pump(motionLimit);
         await tester.pump();
 
-        expect(folding, AnimationStatus.reverse);
+        expect(opening, AnimationStatus.forward);
         expect(threadMoves(tester), isFalse);
         expect(inThread('cmdr agent ls'), findsNothing);
-        expect(inThread('cmdr agent status prototyper'), findsOneWidget);
+        expect(
+          tester.getRect(inThread('cmdr agent status prototyper')).bottom,
+          lessThan(bubbleRect(tester, 'Drawing the Projects view.').top),
+        );
         expect(findGlyph(Glyphs.chevronRight), findsOneWidget);
       },
     );
 
     testWidgets(
       'when the agent stops working, '
-      'then its lines start folding and the run rests on its last line within the limit.',
+      "then the run's last line starts opening in, and within the limit the run rests on it.",
       (tester) async {
-        final designThread = <ThreadItem>[
-          YourMessage(
-            id: 'ask',
-            at: DateTime(2026, 11, 6, 14, 10),
-            text: 'Draw the Projects view.',
-          ),
-          bash('ls', 'cmdr agent ls'),
-          bash('start', 'cmdr agent start prototyper'),
-          bash('send', 'cmdr agent send prototyper'),
-          bash('status', 'cmdr agent status prototyper'),
-        ];
-
-        final backend = FakeBackend(
-          chats: ChatState.chats,
-          threads: {ChatState.designPages.id: designThread},
-        );
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.designPages.id);
 
         backend.chats = ChatState.atRest;
         await deliver(tester);
-        final folding = tester
-            .widget<SizeTransition>(
-              find
-                  .ancestor(
-                    of: inThread('cmdr agent ls'),
-                    matching: find.bySubtype<SizeTransition>(),
-                  )
-                  .first,
-            )
+        final opening = tester
+            .widget<SizeTransition>(runFold('cmdr agent status prototyper'))
             .sizeFactor
             .status;
         await settle(tester);
 
-        expect(folding, AnimationStatus.reverse);
+        expect(opening, AnimationStatus.forward);
         expect(threadMoves(tester), isFalse);
         expect(inThread('cmdr agent ls'), findsNothing);
         expect(inThread('cmdr agent status prototyper'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'when the line of what it does now is clicked twice and the agent stops working, '
+      'then the run rests on its last line all the same.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        await clickLiveLine(tester);
+        await clickLiveLine(tester);
+        backend.chats = ChatState.atRest;
+        await deliver(tester);
+        await settle(tester);
+
+        expect(inThread('cmdr agent ls'), findsNothing);
+        expect(inThread('cmdr agent status prototyper'), findsOneWidget);
+      },
+    );
   });
-
-  testWidgets(
-    'Given an agent at work whose run ends the thread and a tap on a passing line, '
-    'when the agent stops working, '
-    'then the run rests on its last line all the same.',
-    (tester) async {
-      final designThread = <ThreadItem>[
-        YourMessage(
-          id: 'ask',
-          at: DateTime(2026, 11, 6, 14, 10),
-          text: 'Draw the Projects view.',
-        ),
-        bash('ls', 'cmdr agent ls'),
-        bash('start', 'cmdr agent start prototyper'),
-        bash('send', 'cmdr agent send prototyper'),
-        bash('status', 'cmdr agent status prototyper'),
-      ];
-
-      final backend = FakeBackend(
-        chats: ChatState.chats,
-        threads: {ChatState.designPages.id: designThread},
-      );
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.designPages.id);
-      await tester.tap(inThread('cmdr agent send prototyper'));
-      await tester.pump();
-
-      backend.chats = ChatState.atRest;
-      await deliver(tester);
-      await settle(tester);
-
-      expect(inThread('cmdr agent ls'), findsNothing);
-      expect(inThread('cmdr agent status prototyper'), findsOneWidget);
-    },
-  );
 
   testWidgets(
     'Given a run opened to all five lines before a later working turn ended, '
@@ -1301,23 +1395,25 @@ void main() {
       );
     });
 
-    testWidgets('when its next call arrives, '
-        'then the thread no longer says it thinks, and keeps its calls.', (
-      tester,
-    ) async {
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.designPages.id);
+    testWidgets(
+      'when its next call arrives and the line of what it does now is clicked, '
+      'then the thread no longer says it thinks, and its run keeps its calls.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
 
-      backend.write(ChatState.designPages.id, [
-        bash('start', 'cmdr agent start prototyper'),
-      ]);
-      await deliver(tester);
-      await settle(tester);
+        backend.write(ChatState.designPages.id, [
+          bash('start', 'cmdr agent start prototyper'),
+        ]);
+        await deliver(tester);
+        await settle(tester);
+        await clickLiveLine(tester);
 
-      expect(inThread('Thinking'), findsNothing);
-      expect(inThread('cmdr agent ls'), findsOneWidget);
-      expect(inThread('cmdr agent start prototyper'), findsOneWidget);
-    });
+        expect(inThread('Thinking'), findsNothing);
+        expect(inThread('cmdr agent ls'), findsOneWidget);
+        expect(inThread('cmdr agent start prototyper'), findsOneWidget);
+      },
+    );
 
     testWidgets('when you queue a message, '
         'then the thread still says it thinks.', (tester) async {
@@ -1934,6 +2030,31 @@ void main() {
 
       expect(tester.hasRunningAnimations, isFalse);
       expect(inThread('Start a reviewer'), findsOneWidget);
+    });
+
+    testWidgets('when the line of what an agent at work does now is clicked, '
+        'then one frame opens the run over it and nothing moves.', (
+      tester,
+    ) async {
+      setReducedMotion(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [
+              for (var i = 1; i <= 4; i++) bash('call-$i', 'call $i'),
+            ],
+          },
+        ),
+      );
+      await showChat(tester, ChatState.designPages.id);
+
+      await tester.tap(find.byType(LiveLine));
+      await tester.pump();
+
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(inThread('call 1'), findsOneWidget);
     });
   });
 

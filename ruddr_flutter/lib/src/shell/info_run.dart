@@ -28,23 +28,26 @@ import 'file_place.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
 
-/// How many lines a run shows while open, or while its lines arrive.
-const passingLines = 4;
+/// How many lines a run shows open: its last four.
+const openLines = 4;
 
 /// A run of information lines (shell.md, *Information lines pass by*). It
-/// rests collapsed into its last line, which opens it. Open, or while its
-/// lines arrive, it shows the last four passing by, with ⋯ above for the
-/// rest, and how many they are, which shows them all. Open, it closes again
-/// from its lines, and what they opened folds away. While its lines pass by,
-/// they take no tap, and once they stop it folds into its last line; but
-/// the ⋯ opens it all as they pass, and it stays open as they arrive and
-/// after they stop, until you fold it (chat.md, *The live run opens too*).
+/// rests collapsed into its last line, which opens it. Open, it shows its
+/// last four, with ⋯ above for the rest, and how many they are, which shows
+/// them all; and it closes again from its lines, what they opened folding
+/// away. While its lines arrive, it lies folded into the live line under
+/// it, which alone says what the agent does: a click on that line opens it
+/// ([toggle]) and folds it back. Open, it stays open as they arrive and
+/// after they stop, until you fold it (chat.md, *The live run opens too*);
+/// folded, it rests in its last line once they stop.
 class InfoRun extends StatefulWidget {
   const InfoRun({
     super.key,
     required this.run,
     required this.chat,
     this.live = false,
+    this.toggle,
+    this.gap = 0,
   });
 
   final Run run;
@@ -54,16 +57,23 @@ class InfoRun extends StatefulWidget {
   final Chat chat;
 
   /// Whether its lines are arriving: it ends the thread while the agent
-  /// works.
+  /// works, over the live line.
   final bool live;
+
+  /// What tells it of each click on the live line under it, which opens it
+  /// while its lines arrive, or folds it back.
+  final Listenable? toggle;
+
+  /// The room over it in the thread, which folds with it into the live line.
+  final double gap;
 
   @override
   State<InfoRun> createState() => _InfoRunState();
 }
 
 class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
-  /// Whether you opened it: from its last line, or from its ⋯ while its
-  /// lines pass by.
+  /// Whether you opened it: from its last line, or from the live line while
+  /// its lines arrive.
   var _open = false;
 
   /// Whether you asked for all of it.
@@ -77,7 +87,17 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
   late final _framing = Motion.curved(_frame);
 
   /// Whether it shows more than its last line.
-  bool get _expanded => (_open || widget.live) && widget.run.lines.length > 1;
+  bool get _expanded => _open && widget.run.lines.length > 1;
+
+  /// Whether it lies folded into the live line: its lines arrive, and you
+  /// haven't opened it.
+  bool get _folded => widget.live && !_open;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.toggle?.addListener(_toggled);
+  }
 
   @override
   void didChangeDependencies() {
@@ -88,12 +108,27 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(InfoRun oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.toggle != oldWidget.toggle) {
+      oldWidget.toggle?.removeListener(_toggled);
+      widget.toggle?.addListener(_toggled);
+    }
     if (widget.live && !oldWidget.live) {
-      // Its lines pass by now, and it rests when they stop.
+      // Its lines arrive now: it folds into the live line, and rests in its
+      // last line once they stop.
       _open = false;
       _all = false;
     }
     _frameIt();
+  }
+
+  /// Opens it from the live line, or folds it back, while its lines arrive.
+  void _toggled() {
+    if (!widget.live) return;
+    setState(() {
+      _open = !_open;
+      _all = false;
+      _frameIt();
+    });
   }
 
   void _frameIt() {
@@ -106,6 +141,7 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    widget.toggle?.removeListener(_toggled);
     _framing.dispose();
     _frame.dispose();
     super.dispose();
@@ -113,19 +149,24 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    // Folded into the live line, the room over it with it, it opens from
+    // that line and folds back into it, keeping its foot on it (motion.md).
+    return Fold(cutsOpen: false, child: _folded ? null : _framed(context));
+  }
+
+  /// Its lines, in their frame once it is open, under the room over it.
+  Widget _framed(BuildContext context) {
     final lines = widget.run.lines;
     final expanded = _expanded;
     final shown = switch ((expanded, _all)) {
       (false, _) => [lines.last],
       (true, true) => lines,
-      (true, false) => lines.sublist(math.max(0, lines.length - passingLines)),
+      (true, false) => lines.sublist(math.max(0, lines.length - openLines)),
     };
     final resting = !expanded && lines.length > 1;
-    // Lines that arrive pass by on their own, until you open them all;
-    // otherwise the run opens and closes from its lines. The column stays
-    // put either way, so that its lines fold and open as the run does.
-    final passing = widget.live && !_open;
-    final toggles = !passing && lines.length > 1;
+    // The run opens and closes from its lines. The column stays put either
+    // way, so that its lines fold and open as the run does.
+    final toggles = lines.length > 1;
     final column = TouchTarget(
       active: toggles,
       child: MouseRegion(
@@ -158,7 +199,6 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
                   item: line,
                   chat: widget.chat,
                   resting: resting,
-                  passing: passing,
                 ),
             ],
           ),
@@ -166,23 +206,26 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
       ),
     );
     final line = Palette.of(context).line2;
-    return AnimatedBuilder(
-      animation: _framing,
-      builder: (context, column) {
-        final shown = _framing.value;
-        return CustomPaint(
-          painter: _Side(line.withValues(alpha: line.a * shown)),
-          // Its frame takes room above and beside its lines only, so that
-          // nothing under them changes height and they keep their foot in
-          // the thread (motion.md). Open, it sits 4 px closer to what follows
-          // than app.css's `.info-run`.
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(12 * shown, 4 * shown, 0, 0),
-            child: column,
-          ),
-        );
-      },
-      child: column,
+    return Padding(
+      padding: EdgeInsets.only(top: widget.gap),
+      child: AnimatedBuilder(
+        animation: _framing,
+        builder: (context, column) {
+          final shown = _framing.value;
+          return CustomPaint(
+            painter: _Side(line.withValues(alpha: line.a * shown)),
+            // Its frame takes room above and beside its lines only, so that
+            // nothing under them changes height and they keep their foot in
+            // the thread (motion.md). Open, it sits 4 px closer to what
+            // follows than app.css's `.info-run`.
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12 * shown, 4 * shown, 0, 0),
+              child: column,
+            ),
+          );
+        },
+        child: column,
+      ),
     );
   }
 }
@@ -310,7 +353,7 @@ class InfoLine extends ConsumerStatefulWidget {
     required this.item,
     required this.chat,
     this.resting = false,
-    this.passing = false,
+    this.live = false,
   });
 
   final ThreadItem item;
@@ -323,9 +366,10 @@ class InfoLine extends ConsumerStatefulWidget {
   /// its icon's place, and what it opened folds away.
   final bool resting;
 
-  /// Whether it passes by in a run whose lines arrive, where a tap does
-  /// nothing.
-  final bool passing;
+  /// Whether it is the call the live line names, where a click opens the
+  /// run over that line (chat.md, *Thinking*, 6 and 7): it copies nothing,
+  /// though a file's tip still shows its whole path on the desktop.
+  final bool live;
 
   @override
   ConsumerState<InfoLine> createState() => _InfoLineState();
@@ -383,7 +427,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       _ => null,
     };
     if (open != null) {
-      final opens = !widget.resting && !widget.passing;
+      final opens = !widget.resting && !widget.live;
       return TouchTarget(
         active: opens,
         child: MouseRegion(
@@ -407,7 +451,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       _ => file,
     };
     if (path != null) {
-      final copies = !widget.resting && !widget.passing;
+      final copies = !widget.resting && !widget.live;
       final desktop = FormFactor.of(context) != FormFactor.phone;
       final copying = TouchTarget(
         active: copies,
@@ -427,15 +471,21 @@ class _InfoLineState extends ConsumerState<InfoLine> {
           ),
         ),
       );
+      // On the live line, a file's tip shows its whole path, which a click
+      // there doesn't copy: it opens the run over that line.
+      if (desktop && widget.live && file != null) {
+        return _PathTip(path: file, copies: false, child: copying);
+      }
       if (!copies || !desktop) return copying;
       return file == null
           ? Tooltip(message: 'Copy the path', child: copying)
           : _PathTip(path: file, child: copying);
     }
     if (words == null) return line;
-    // A resting line's tap opens its run, and a passing line's does nothing.
-    // Either keeps its fold, so that what it opened folds away in place.
-    final toggles = !widget.resting && !widget.passing;
+    // A resting line's tap opens its run, and the live line's opens the run
+    // over it. Either keeps its fold, so that what it opened folds away in
+    // place.
+    final toggles = !widget.resting && !widget.live;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -776,12 +826,16 @@ class _File extends StatelessWidget {
 }
 
 /// A file's whole path as its line's tip on the desktop, and Click to copy
-/// under it, as the chat page's tip draws it: in the page's colour on its
-/// ink, at most as wide as the page's.
+/// under it where a click copies it, as the chat page's tip draws it: in the
+/// page's colour on its ink, at most as wide as the page's.
 class _PathTip extends StatelessWidget {
-  const _PathTip({required this.path, required this.child});
+  const _PathTip({required this.path, this.copies = true, required this.child});
 
   final String path;
+
+  /// Whether a click on its line copies the path.
+  final bool copies;
+
   final Widget child;
 
   /// The page's tip's width.
@@ -804,22 +858,23 @@ class _PathTip extends StatelessWidget {
     return Tooltip(
       richMessage: TextSpan(
         children: [
-          TextSpan(text: '$path\n'),
+          TextSpan(text: copies ? '$path\n' : path),
           // Its line holds the gap above it, and as much under it, which
           // the tip's foot gives back.
-          TextSpan(
-            text: 'Click to copy',
-            style: TextStyle(
-              fontFamily: Fonts.ui,
-              fontWeight: FontWeight.w500,
-              height: (_size * _hint + 2 * _gap) / _size,
-              color: palette.page.withValues(alpha: .72),
+          if (copies)
+            TextSpan(
+              text: 'Click to copy',
+              style: TextStyle(
+                fontFamily: Fonts.ui,
+                fontWeight: FontWeight.w500,
+                height: (_size * _hint + 2 * _gap) / _size,
+                color: palette.page.withValues(alpha: .72),
+              ),
             ),
-          ),
         ],
       ),
       textStyle: pathStyle,
-      padding: const EdgeInsets.fromLTRB(10, 7, 10, 7 - _gap),
+      padding: EdgeInsets.fromLTRB(10, 7, 10, copies ? 7 - _gap : 7),
       constraints: const BoxConstraints(maxWidth: _width),
       decoration: BoxDecoration(
         color: palette.ink,

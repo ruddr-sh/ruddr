@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +12,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
-import 'live_line_test.dart' show inThread, onLine, openOf;
+import 'live_line_test.dart' show inThread, lineStop, onLine, openOf;
 import 'queue_test.dart' as queue;
 import 'screen_view_test.dart' show inScreenView, openScreen;
 import 'team_test.dart'
@@ -149,6 +150,22 @@ void main() {
       await queue.showChat(tester, reviewer.id);
 
       expect(onLine('12:00'), findsOneWidget);
+    });
+
+    testWidgets("when the reviewer's chat opens, "
+        'then its time alone ends the line, with no Stop.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: chats, threads: threads),
+      );
+
+      await queue.showChat(tester, reviewer.id);
+
+      expect(lineStop, findsNothing);
+      expect(
+        tester.getRect(onLine('12:00')).right,
+        moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
+      );
     });
   });
 
