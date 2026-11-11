@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'phone/phone_shell.dart';
 import 'shell.dart';
@@ -11,6 +12,7 @@ import 'theme/sizes.dart';
 import 'theme/theme.dart';
 import 'widgets/system_bars.dart';
 import 'widgets/touch_target.dart';
+import 'widgets/window_focus.dart';
 import 'widgets/zoom.dart';
 
 /// The app's name, in its title bar and its runners.
@@ -61,8 +63,10 @@ class _Frame extends StatelessWidget {
 /// turns, and whose type is a little larger on the phone; and the desktop
 /// window's zoom, [Shell.zoom], over everything it draws, its menus and tips
 /// included. A phone turned sideways, which has the desktop's frame but no
-/// window of a desktop's, keeps its sizes.
-class AppRoot extends ConsumerWidget {
+/// window of a desktop's, keeps its sizes. It tells whether the window has
+/// the focus, which a working avatar moves only with: the desktop window's
+/// own, and on the phone, which has none, while the app is in front.
+class AppRoot extends HookConsumerWidget {
   const AppRoot({super.key, required this.child});
 
   final Widget child;
@@ -70,33 +74,51 @@ class AppRoot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final formFactor = FormFactor.ofWidth(MediaQuery.sizeOf(context).width);
-    final window = ref.watch(windowFrameProvider) != null;
+    final frame = ref.watch(windowFrameProvider);
+    final window = frame != null;
+    final windowFocused = useValueListenable(frame?.focused ?? _noWindow);
+    // The window reads its focus once it shows, after its first frame: it
+    // counts as having it until then, so it doesn't open on avatars at rest.
+    final hadFocus = useRef(false);
+    if (windowFocused) hadFocus.value = true;
+    final lifecycle = useAppLifecycleState();
     final theme = Theme.of(context);
-    return FormFactorScope(
-      formFactor: formFactor,
-      child: TouchTargets(
-        enabled: formFactor == FormFactor.phone,
-        child: AnimatedTheme(
-          data: switch (formFactor) {
-            FormFactor.desktop => theme,
-            // What sets no size of its own takes the phone's.
-            FormFactor.phone => theme.copyWith(
-              textTheme: theme.textTheme.copyWith(
-                bodyMedium: theme.textTheme.bodyMedium!.copyWith(
-                  fontSize: Sizes.phone.base,
+    return WindowFocus(
+      focused: window
+          ? windowFocused || !hadFocus.value
+          : lifecycle == null || lifecycle == AppLifecycleState.resumed,
+      child: FormFactorScope(
+        formFactor: formFactor,
+        child: TouchTargets(
+          enabled: formFactor == FormFactor.phone,
+          child: AnimatedTheme(
+            data: switch (formFactor) {
+              FormFactor.desktop => theme,
+              // What sets no size of its own takes the phone's.
+              FormFactor.phone => theme.copyWith(
+                textTheme: theme.textTheme.copyWith(
+                  bodyMedium: theme.textTheme.bodyMedium!.copyWith(
+                    fontSize: Sizes.phone.base,
+                  ),
                 ),
               ),
+            },
+            duration: Motion.of(context).short,
+            curve: Motion.curve,
+            // The phone zooms its screens itself, under its title bar.
+            child: Zoom(
+              factor: formFactor == FormFactor.desktop && window
+                  ? Shell.zoom
+                  : 1,
+              child: child,
             ),
-          },
-          duration: Motion.of(context).short,
-          curve: Motion.curve,
-          // The phone zooms its screens itself, under its title bar.
-          child: Zoom(
-            factor: formFactor == FormFactor.desktop && window ? Shell.zoom : 1,
-            child: child,
           ),
         ),
       ),
     );
   }
 }
+
+/// What a phone, with no window, reads for its window's focus: its
+/// lifecycle tells instead.
+final _noWindow = ValueNotifier(false);

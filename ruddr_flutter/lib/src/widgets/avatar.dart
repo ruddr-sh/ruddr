@@ -1,13 +1,17 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import 'beam.dart';
+import 'shown_fade.dart';
 import 'whole_pixels.dart';
+import 'window_focus.dart';
 
 /// The dot on an avatar, its one mark besides moving (shell.md, *Avatars*).
 enum AvatarMark {
@@ -20,8 +24,9 @@ enum AvatarMark {
 
 /// An agent's avatar: its beam in its project's colours. A working agent's
 /// rises and falls slowly, blinks, and glances aside now and then, tilting
-/// toward its look, each on its own time (avatars.md); a quiet one fades
-/// behind a dashed ring, and a dot marks one that needs you or stopped.
+/// toward its look, each on its own time, a step at a time, while the window
+/// has the focus (avatars.md); a quiet one fades behind a dashed ring, and a
+/// dot marks one that needs you or stopped.
 class Avatar extends StatefulWidget {
   const Avatar({
     super.key,
@@ -46,7 +51,7 @@ class Avatar extends StatefulWidget {
   final AvatarMark? mark;
 
   /// Whether its agent works. It moves, or wears a still ring under reduced
-  /// motion, unless it is [quiet].
+  /// motion and while the window isn't focused, unless it is [quiet].
   final bool working;
 
   /// Whether its agent has been quiet: working, with nothing running and
@@ -74,10 +79,15 @@ class Avatar extends StatefulWidget {
   State<Avatar> createState() => _AvatarState();
 }
 
-class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
-  late final _bob = AnimationController(vsync: this);
-  late final _look = AnimationController(vsync: this);
+class _AvatarState extends State<Avatar> {
+  /// Where it stands in its beat and in its glance's round, each from 0 to
+  /// 1, as of the latest step: 0 while it stands still.
+  final _bob = ValueNotifier(0.0);
+  final _look = ValueNotifier(0.0);
   late Beam _beam = Beam(widget.seed, widget.colors);
+
+  /// The motion its loops step by, while it moves.
+  Motion? _stepping;
 
   @override
   void didChangeDependencies() {
@@ -94,32 +104,44 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
     _move();
   }
 
-  /// Whether it moves: the system allows motion and its agent works without
-  /// being quiet.
+  /// Whether it moves: the system allows motion, the window has the focus,
+  /// and its agent works without being quiet.
   bool get _moves =>
-      widget.working && !widget.quiet && Motion.of(context).bob > Duration.zero;
+      widget.working &&
+      !widget.quiet &&
+      Motion.of(context).bob > Duration.zero &&
+      WindowFocus.of(context);
 
-  /// Runs the loops while it moves, each where the clock every avatar shares
-  /// and its seed set it, and stops them at rest otherwise. The beat runs up
-  /// and back down in one round.
+  /// Steps the loops while it moves, and stands them at rest otherwise.
   void _move() {
-    final motion = Motion.of(context);
     if (_moves) {
-      if (!_bob.isAnimating) {
-        final beat = motion.bob * 2;
-        _bob.animateWith(_Loop(beat, _beam.startOf(beat)));
-      }
-      if (!_look.isAnimating) {
-        _look.animateWith(_Loop(motion.look, _beam.startOf(motion.look)));
-      }
+      if (_stepping == null) _Steps.instance.join(_step);
+      _stepping = Motion.of(context);
+      _step();
     } else {
+      if (_stepping != null) _Steps.instance.leave(_step);
+      _stepping = null;
       _bob.value = 0;
       _look.value = 0;
     }
   }
 
+  /// Sets each loop where the steps' clock, which every avatar shares, and
+  /// its seed stand it, from 0 to 1 and over again (avatars.md, *Its own
+  /// time*): two avatars of one seed stand at the same point whenever each
+  /// was drawn. The beat runs up and back down in one round.
+  void _step() {
+    final motion = _stepping!;
+    final now = _Steps.instance.now.inMicroseconds;
+    double at(Duration loop) =>
+        (now / loop.inMicroseconds + _beam.startOf(loop)) % 1;
+    _bob.value = at(motion.bob * 2);
+    _look.value = at(motion.look);
+  }
+
   @override
   void dispose() {
+    if (_stepping != null) _Steps.instance.leave(_step);
     _bob.dispose();
     _look.dispose();
     super.dispose();
@@ -177,17 +199,22 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
         clipBehavior: Clip.none,
         fit: StackFit.expand,
         children: [
-          if (widget.working && !widget.quiet && !moves)
-            // Working where nothing may move: a ring of the ground, then one
-            // of ink (app.css, reduced motion).
+          if (widget.working && !widget.quiet)
+            // Working where nothing may move, or while the window isn't
+            // focused: a ring of the ground, then one of ink (app.css,
+            // reduced motion), which comes and goes as a small change of
+            // state does (motion.md).
             Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(color: palette.ink3, spreadRadius: 3),
-                    BoxShadow(color: ground, spreadRadius: 1.5),
-                  ],
+              child: ShownFade(
+                shown: !moves,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(color: palette.ink3, spreadRadius: 3),
+                      BoxShadow(color: ground, spreadRadius: 1.5),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -250,33 +277,67 @@ class _AvatarState extends State<Avatar> with TickerProviderStateMixin {
       );
 }
 
-/// A working avatar's loop of [period], from 0 to 1 and over again: where the
-/// frames' clock, which every avatar shares, stands in it, moved on by
-/// [start], its seed's point (avatars.md, *Its own time*). Two avatars of one
-/// seed stand at the same point whenever each was drawn, as the page runs
-/// them all on one clock, and the clock starts with the app.
-class _Loop extends Simulation {
-  _Loop(this.period, this.start);
+/// The clock working avatars' loops step on (avatars.md, *Light on the
+/// GPU*): every [Motion.loopStep], not at every frame, so that between steps
+/// the app asks no frame, and one for every avatar, so that one frame draws
+/// them all. It tells the frames' clock, as the page runs every avatar on
+/// one, which starts with the app; it runs while an avatar moves, and set
+/// going again, it stands where that clock does.
+class _Steps {
+  _Steps._();
 
-  final Duration period;
-  final double start;
+  static final instance = _Steps._();
 
-  @override
-  double x(double time) {
-    final scheduler = SchedulerBinding.instance;
-    // Between frames there is no frame's time, and the next frame's tick
-    // sets the loop before anything paints.
-    if (scheduler.schedulerPhase == SchedulerPhase.idle) return start;
-    final now = scheduler.currentFrameTimeStamp.inMicroseconds;
-    return (now / period.inMicroseconds + start) % 1;
+  /// The frames' clock at the latest step.
+  Duration now = Duration.zero;
+
+  /// What each moving avatar steps by.
+  final _avatars = <VoidCallback>{};
+
+  Timer? _timer;
+
+  /// The frame the step due asked, until it comes.
+  int? _frame;
+
+  /// Steps [avatar] with the others from now on.
+  void join(VoidCallback avatar) {
+    if (_avatars.isEmpty) _start();
+    _avatars.add(avatar);
   }
 
-  @override
-  double dx(double time) =>
-      Duration.microsecondsPerSecond / period.inMicroseconds;
+  /// Steps [avatar] no more; the clock stops with the last.
+  void leave(VoidCallback avatar) {
+    _avatars.remove(avatar);
+    if (_avatars.isNotEmpty) return;
+    _timer?.cancel();
+    _timer = null;
+    if (_frame case final frame?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(frame);
+    }
+    _frame = null;
+  }
 
-  @override
-  bool isDone(double time) => false;
+  void _start() {
+    final scheduler = SchedulerBinding.instance;
+    // An avatar joins as it builds, in a frame but for the app's first,
+    // which the clock starts with.
+    if (scheduler.schedulerPhase != SchedulerPhase.idle) {
+      now = scheduler.currentFrameTimeStamp;
+    }
+    _timer = Timer.periodic(Motion.loopStep, (_) {
+      _frame ??= scheduler.scheduleFrameCallback(_step);
+    });
+  }
+
+  /// Steps every avatar to [time], the frame's, before the frame builds and
+  /// paints them.
+  void _step(Duration time) {
+    _frame = null;
+    now = time;
+    for (final avatar in [..._avatars]) {
+      avatar();
+    }
+  }
 }
 
 class _AvatarPainter extends CustomPainter {
@@ -293,7 +354,7 @@ class _AvatarPainter extends CustomPainter {
 
   /// Where it is in its glance's [round], from 0 to 1, which its blink and
   /// its tilt ride too.
-  final Animation<double> look;
+  final ValueListenable<double> look;
   final Duration round;
   final bool moves;
   final bool quiet;

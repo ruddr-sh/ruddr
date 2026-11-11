@@ -39,6 +39,23 @@ Rect uncutOf(WidgetTester tester, Finder finder) {
   return uncut;
 }
 
+/// How many frames the app asks for while [time] passes, looking every
+/// millisecond and drawing each frame as it is asked: one a step while a
+/// working avatar moves (avatars.md, *Light on the GPU*), none while nothing
+/// moves, and one every millisecond for what moves at every frame.
+Future<int> framesAskedOver(WidgetTester tester, Duration time) async {
+  const look = Duration(milliseconds: 1);
+  var asked = 0;
+  for (var passed = Duration.zero; passed < time; passed += look) {
+    await tester.binding.delayed(look);
+    if (tester.binding.hasScheduledFrame) {
+      asked++;
+      await tester.pump();
+    }
+  }
+  return asked;
+}
+
 /// How opaque what [finder] finds is drawn, through every fade around it.
 double opacityOf(WidgetTester tester, Finder finder) {
   final element = tester.element(finder);

@@ -61,6 +61,11 @@ class Motion {
   /// out to.
   static const Curve loopCurve = Curves.easeInOut;
 
+  /// How long a loop stands between its steps: 20 to the second, not at
+  /// every frame, as a browser moves such a loop's layer without drawing it
+  /// again (avatars.md, *Light on the GPU*).
+  static const loopStep = Duration(milliseconds: 50);
+
   Duration _of(int milliseconds) {
     return _instant ? Duration.zero : Duration(milliseconds: milliseconds);
   }

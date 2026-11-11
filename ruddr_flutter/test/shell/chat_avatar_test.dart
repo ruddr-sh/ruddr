@@ -16,6 +16,7 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/phone.dart';
 import '../support/system.dart';
 
 /// The avatar on the row whose first line reads [line].
@@ -78,6 +79,26 @@ double riseOf(WidgetTester tester, Finder avatar) {
   );
   return -rise.transform.getTranslation().y;
 }
+
+/// The ink ring around [avatar], which a working one wears while it stands
+/// still.
+Finder inkRingOn(WidgetTester tester, Finder avatar) {
+  final ink = Palette.of(tester.element(avatar)).ink3;
+  return find.descendant(
+    of: avatar,
+    matching: find.byWidgetPredicate(
+      (widget) => switch (widget) {
+        DecoratedBox(decoration: BoxDecoration(boxShadow: [final ring, ...])) =>
+          ring.color == ink,
+        _ => false,
+      },
+    ),
+  );
+}
+
+/// Where [avatar] stands in its loops: how high it has risen, and its face.
+({double rise, Face face}) pointOf(WidgetTester tester, Finder avatar) =>
+    (rise: riseOf(tester, avatar), face: faceOf(tester, avatar));
 
 /// A beam's face as its avatar draws it: how far it looks aside of its own
 /// place, in the beam's units, right above 0; how far it tilts past its own
@@ -566,12 +587,156 @@ void main() {
     });
   });
 
+  group('Given Design pages at work in a focused desktop window,', () {
+    testWidgets('when a step of its loops passes, '
+        'then the app asks one frame, for the step.', (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+        frame: FakeFrame(),
+      );
+      await tester.pump(motionLimit);
+
+      final asked = await framesAskedOver(tester, Motion.loopStep);
+
+      expect(asked, 1);
+    });
+
+    testWidgets('when the window loses the focus, '
+        'then its avatar wears its ink ring.', (tester) async {
+      final frame = FakeFrame();
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+        frame: frame,
+      );
+
+      frame.focused.value = false;
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        opacityOf(tester, inkRingOn(tester, rowAvatar('Design pages · herdr'))),
+        1,
+      );
+    });
+
+    testWidgets('when the window loses the focus, '
+        'then the app asks no frame as the steps of its loops pass.', (
+      tester,
+    ) async {
+      final frame = FakeFrame();
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+        frame: frame,
+      );
+
+      frame.focused.value = false;
+      await tester.pump();
+      await tester.pump(motionLimit);
+      final asked = await framesAskedOver(tester, Motion.loopStep * 2);
+
+      expect(asked, 0);
+    });
+
+    testWidgets('when the window loses the focus and has it again, '
+        'then its ink ring goes.', (tester) async {
+      final frame = FakeFrame();
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+        frame: frame,
+      );
+
+      frame.focused.value = false;
+      await tester.pump();
+      await tester.pump(motionLimit);
+      frame.focused.value = true;
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        opacityOf(tester, inkRingOn(tester, rowAvatar('Design pages · herdr'))),
+        0,
+      );
+    });
+
+    testWidgets('when the window loses the focus and has it again, '
+        'then its avatar moves again, a frame a step.', (tester) async {
+      final frame = FakeFrame();
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+        frame: frame,
+      );
+      final avatar = rowAvatar('Design pages · herdr');
+
+      frame.focused.value = false;
+      await tester.pump();
+      await tester.pump(motionLimit);
+      frame.focused.value = true;
+      await tester.pump();
+      await tester.pump(motionLimit);
+      final before = pointOf(tester, avatar);
+      final asked = await framesAskedOver(tester, Motion.loopStep);
+      final after = pointOf(tester, avatar);
+
+      expect(after, isNot(before));
+      expect(asked, 1);
+    });
+  });
+
+  testWidgets(
+    'Given Design pages at work in a desktop window that opens before it has the focus, '
+    'when a step of its loops passes, '
+    'then its avatar moves.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [ChatState.designPages]),
+        frame: FakeFrame(focused: false),
+      );
+      final avatar = rowAvatar('Design pages · herdr');
+      final before = pointOf(tester, avatar);
+
+      await tester.pump(Motion.loopStep);
+
+      expect(pointOf(tester, avatar), isNot(before));
+    },
+  );
+
+  testWidgets('Given Design pages at work on the phone, '
+      'when the app is no longer in front, '
+      'then its avatar wears its ink ring.', (tester) async {
+    setPhoneDrawingSize(tester);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    await pumpApp(tester, backend: FakeBackend(chats: [ChatState.designPages]));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    await tester.pump(motionLimit);
+
+    expect(
+      opacityOf(tester, inkRingOn(tester, rowAvatar('Design pages · herdr'))),
+      1,
+    );
+  });
+
   testWidgets('Given agents that don\'t work, '
       'when the app starts, '
       'then nothing moves.', (tester) async {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
+    await tester.pump(motionLimit);
+    final asked = await framesAskedOver(tester, Motion.loopStep * 2);
+
     expect(tester.hasRunningAnimations, isFalse);
+    expect(asked, 0);
   });
 
   testWidgets('Given reduced motion and a working agent, '
@@ -594,8 +759,11 @@ void main() {
         )
         .map((box) => box.decoration as BoxDecoration)
         .where((ring) => ring.boxShadow?.first.color == ink);
+    await tester.pump(motionLimit);
+    final asked = await framesAskedOver(tester, Motion.loopStep * 2);
 
     expect(tester.hasRunningAnimations, isFalse);
+    expect(asked, 0);
     expect(rings, hasLength(1));
   });
 
@@ -631,8 +799,10 @@ void main() {
 
       await tester.pump(const Duration(minutes: 1));
       await tester.pump();
+      final asked = await framesAskedOver(tester, Motion.loopStep * 2);
 
       expect(tester.hasRunningAnimations, isFalse);
+      expect(asked, 0);
     });
   });
 
@@ -659,13 +829,16 @@ void main() {
     );
     await pumpApp(tester, backend: backend);
     final quiet = avatarOf(tester, 'Design pages · herdr').quiet;
+    final avatar = rowAvatar('Design pages · herdr');
 
     backend.chats = [workingFor(Duration.zero)];
     await deliver(tester);
+    final before = pointOf(tester, avatar);
+    await tester.pump(Motion.loopStep);
 
     expect(quiet, isTrue);
     expect(avatarOf(tester, 'Design pages · herdr').quiet, isFalse);
-    expect(tester.hasRunningAnimations, isTrue);
+    expect(pointOf(tester, avatar), isNot(before));
   });
 
   testWidgets('Given chats and none open, '
