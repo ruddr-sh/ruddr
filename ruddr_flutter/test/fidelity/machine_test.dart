@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
@@ -12,17 +13,17 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 
-/// The shell page's chats with Search's thread, and its machine.
-FakeBackend pageBackend() => FakeBackend(
+/// The shell page's chats with Search's thread, and [machine].
+FakeBackend pageBackend(Machine machine) => FakeBackend(
   chats: ChatState.chats,
   threads: {ChatState.search.id: ChatState.searchThread},
-  machine: MachinePage.drawn,
+  machine: machine,
 );
 
-/// Starts the app as a desktop drawing on the page's chats and machine, and
-/// opens Search, as the page's chat and machine states draw it.
-Future<void> showSearchWithMachine(WidgetTester tester) async {
-  await showDesktop(tester, pageBackend());
+/// Starts the app as a desktop drawing on the page's chats and [machine],
+/// and opens Search, as the page's chat and machine states draw it.
+Future<void> showSearchWithMachine(WidgetTester tester, Machine machine) async {
+  await showDesktop(tester, pageBackend(machine));
   openChat(tester, ChatState.search.id);
   // Design pages' agent works and its avatar never comes to rest, so the
   // capture waits out the rest's motion instead.
@@ -32,9 +33,9 @@ Future<void> showSearchWithMachine(WidgetTester tester) async {
 }
 
 /// Starts the app at the phone drawing's size on the page's chats and
-/// machine, as the page's home draws it.
-Future<void> showHomeWithMachine(WidgetTester tester) async {
-  await showPhone(tester, pageBackend());
+/// [machine], as the page's home draws it.
+Future<void> showHomeWithMachine(WidgetTester tester, Machine machine) async {
+  await showPhone(tester, pageBackend(machine));
   // The working avatar keeps moving; wait only for finite transitions.
   await tester.pump(motionLimit);
   await tester.pump();
@@ -47,7 +48,7 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await showSearchWithMachine(tester);
+      await showSearchWithMachine(tester, MachinePage.drawn);
 
       final size = await captureWindow(tester, 'machine-bar.light');
 
@@ -61,7 +62,7 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await showSearchWithMachine(tester);
+      await showSearchWithMachine(tester, MachinePage.drawn);
 
       final size = await captureWindow(tester, 'machine-bar.dark');
 
@@ -75,7 +76,7 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await showSearchWithMachine(tester);
+      await showSearchWithMachine(tester, MachinePage.drawn);
       await openMachinePanel(tester, findGlyph(Glyphs.cpu));
 
       final size = await captureWindow(tester, 'machine-panel.light');
@@ -90,7 +91,7 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await showSearchWithMachine(tester);
+      await showSearchWithMachine(tester, MachinePage.drawn);
       await openMachinePanel(tester, findGlyph(Glyphs.cpu));
 
       final size = await captureWindow(tester, 'machine-panel.dark');
@@ -105,7 +106,7 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await showSearchWithMachine(tester);
+      await showSearchWithMachine(tester, MachinePage.drawn);
       await openMachinePanel(tester, findGlyph(Glyphs.claude));
 
       final size = await captureWindow(tester, 'machine-panel-left.light');
@@ -120,10 +121,40 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await showSearchWithMachine(tester);
+      await showSearchWithMachine(tester, MachinePage.drawn);
       await openMachinePanel(tester, findGlyph(Glyphs.claude));
 
       final size = await captureWindow(tester, 'machine-panel-left.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the Machine panel open over Search's chat drawing, with WSL's disk under C:, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, MachinePage.withWslDisk);
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+      final size = await captureWindow(tester, 'machine-panel-wsl-disk.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the Machine panel open over Search's chat drawing, with WSL's disk under C:, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showSearchWithMachine(tester, MachinePage.withWslDisk);
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+      final size = await captureWindow(tester, 'machine-panel-wsl-disk.dark');
 
       expect(size, desktopDrawing);
     },
@@ -135,7 +166,7 @@ void main() {
     "then the capture is the size of the phone's drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await showHomeWithMachine(tester);
+      await showHomeWithMachine(tester, MachinePage.drawn);
 
       final size = await captureWindow(tester, 'phone-machine-home.light');
 
@@ -149,7 +180,7 @@ void main() {
     "then the capture is the size of the phone's drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await showHomeWithMachine(tester);
+      await showHomeWithMachine(tester, MachinePage.drawn);
 
       final size = await captureWindow(tester, 'phone-machine-home.dark');
 
@@ -161,7 +192,7 @@ void main() {
       'when the screen is captured, '
       "then the capture is the size of the phone's drawing.", (tester) async {
     setSystemBrightness(tester, Brightness.light);
-    await showHomeWithMachine(tester);
+    await showHomeWithMachine(tester, MachinePage.drawn);
     await openMachineSheet(tester);
 
     final size = await captureWindow(tester, 'phone-machine-sheet.light');
@@ -173,11 +204,47 @@ void main() {
       'when the screen is captured, '
       "then the capture is the size of the phone's drawing.", (tester) async {
     setSystemBrightness(tester, Brightness.dark);
-    await showHomeWithMachine(tester);
+    await showHomeWithMachine(tester, MachinePage.drawn);
     await openMachineSheet(tester);
 
     final size = await captureWindow(tester, 'phone-machine-sheet.dark');
 
     expect(size, phoneDrawing);
   });
+
+  testWidgets(
+    "Given the Machine panel's sheet over Home, with WSL's disk under C:, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showHomeWithMachine(tester, MachinePage.withWslDisk);
+      await openMachineSheet(tester);
+
+      final size = await captureWindow(
+        tester,
+        'phone-machine-sheet-wsl-disk.light',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the Machine panel's sheet over Home, with WSL's disk under C:, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showHomeWithMachine(tester, MachinePage.withWslDisk);
+      await openMachineSheet(tester);
+
+      final size = await captureWindow(
+        tester,
+        'phone-machine-sheet-wsl-disk.dark',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
 }

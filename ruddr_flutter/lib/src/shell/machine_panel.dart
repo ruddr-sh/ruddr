@@ -15,11 +15,13 @@ import 'time.dart';
 /// The Machine panel (the shell page's machine state, its `.drawer`): This
 /// PC, then Remaining, each figure in the same row's shape (shell.md,
 /// *Systemic text*). This PC holds Windows' CPU, RAM as really used with
-/// Windows' own figure under it, and how full C: is; Remaining, each
-/// vendor's week, its models' own windows and its five hours, each with
-/// when it resets. Only here is a figure coloured, by its fixed levels
-/// (*Machine colours, in the panel only*); Windows' own figure stays plain.
-/// A figure the server doesn't have reads –, on an empty bar.
+/// Windows' own figure under it, and how full C: is with WSL's disk under
+/// it, once both of its figures are read (*Only the main disk*);
+/// Remaining, each vendor's week, its models' own windows and its five
+/// hours, each with when it resets. Only here is a figure coloured, by its
+/// fixed levels (*Machine colours, in the panel only*); Windows' own figure
+/// and WSL's disk's stay plain. A figure the server doesn't have reads –,
+/// on an empty bar.
 ///
 /// It floats over the end of the status bar whose figure opened it, 8 px in
 /// from the window's edge there, [width] wide; in the phone's sheet it spans
@@ -107,6 +109,12 @@ class MachinePanel extends HookConsumerWidget {
                           figure: diskOf(machine),
                           words: diskDetail(machine),
                         ),
+                        if (wslDiskDetail(machine) case final words?)
+                          _Row(
+                            part: 'WSL',
+                            figure: wslDiskOf(machine),
+                            words: words,
+                          ),
                       ],
                     ),
                     _Section(

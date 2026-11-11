@@ -433,6 +433,8 @@ Machine machineOf(wire.Machine machine) => Machine(
   wslUses: machine.wslUses,
   diskTotal: machine.diskTotal,
   diskFree: machine.diskFree,
+  wslDiskHolds: machine.wslDiskHolds,
+  wslDiskUses: machine.wslDiskUses,
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])
       ?usageWindowOf(window),

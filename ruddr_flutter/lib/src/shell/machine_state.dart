@@ -64,6 +64,11 @@ Figure diskOf(Machine machine) => _inUse(
   redOver: 90,
 );
 
+/// What WSL's disk image holds of C:'s size (shell.md, *Only the main
+/// disk*): plain, as the panel draws it under C:'s figure.
+Figure wslDiskOf(Machine machine) =>
+    Figure(_percentOf(machine.wslDiskHolds, machine.diskTotal));
+
 /// How much of [window] is left: orange under 50%, red under 20%; none
 /// without the window.
 Figure leftOf(UsageWindow? window) {
@@ -191,6 +196,16 @@ String? diskDetail(Machine machine) =>
     switch ((machine.diskFree, machine.diskTotal)) {
       (final free?, final total?) =>
         '${gigabytes(free)} of ${gigabytes(total)} GB free',
+      _ => null,
+    };
+
+/// WSL's disk's line in the Machine panel, under C:: what its image holds
+/// of C:, and what its disk uses inside, in GB; none without both, and
+/// then no row.
+String? wslDiskDetail(Machine machine) =>
+    switch ((machine.wslDiskHolds, machine.wslDiskUses)) {
+      (final holds?, final uses?) =>
+        'holds ${gigabytes(holds)} GB, uses ${gigabytes(uses)}',
       _ => null,
     };
 

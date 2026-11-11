@@ -55,6 +55,22 @@ void main() {
       },
     );
 
+    test(
+      "when a reading comes with WSL's disk image's size on C: and its disk's use inside, "
+      'then the machine has what the image holds of C: and what the disk uses inside, as read.',
+      () async {
+        await api.tellMachine(
+          reading(wire.Machine(wslDiskHolds: 486 * gb, wslDiskUses: 346 * gb)),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          (machine.wslDiskHolds, machine.wslDiskUses),
+          (486 * gb, 346 * gb),
+        );
+      },
+    );
+
     test('when a reading comes before Windows has any figure, '
         'then none of its figures is there, rather than 0.', () async {
       await api.tellMachine(reading(wire.Machine(remaining: [])));
@@ -69,6 +85,8 @@ void main() {
         machine.wslUses,
         machine.diskTotal,
         machine.diskFree,
+        machine.wslDiskHolds,
+        machine.wslDiskUses,
       ], everyElement(isNull));
     });
 

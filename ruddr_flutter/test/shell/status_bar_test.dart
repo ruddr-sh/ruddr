@@ -498,6 +498,92 @@ void main() {
     expect(first, tester.getRect(machinePanel));
   });
 
+  testWidgets(
+    "Given the page's machine with WSL's disk image holding 486 GB of C: and its disk using 346 GB inside, "
+    'when you click CPU, '
+    "then a WSL row under Disk's C: reads the image's 52% of C:, plain, with what it holds and what its disk uses inside.",
+    (tester) async {
+      await showDesktop(
+        tester,
+        FakeBackend(
+          machine: MachinePage.drawnWith(
+            cpu: 48,
+            wslDiskHolds: 486 * MachinePage.gb,
+            wslDiskUses: 346 * MachinePage.gb,
+          ),
+        ),
+      );
+
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+      final words = panelWords(tester);
+      expect(words.sublist(words.indexOf('Disk'), words.indexOf('REMAINING')), [
+        'Disk',
+        'C:',
+        '87%',
+        '124 of 930 GB free',
+        'WSL',
+        '52%',
+        'holds 486 GB, uses 346',
+      ]);
+      expect(colourIn(tester, '52%'), paletteOf(tester).ink);
+    },
+  );
+
+  testWidgets(
+    "Given the page's machine with WSL's disk image holding 486 GB of C: and no reading of its disk's use inside, "
+    'when you click CPU, '
+    "then This PC ends with Disk's C:, with no WSL row.",
+    (tester) async {
+      await showDesktop(
+        tester,
+        FakeBackend(
+          machine: MachinePage.drawnWith(
+            cpu: 48,
+            wslDiskHolds: 486 * MachinePage.gb,
+          ),
+        ),
+      );
+
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+      final words = panelWords(tester);
+      expect(words.sublist(words.indexOf('Disk'), words.indexOf('REMAINING')), [
+        'Disk',
+        'C:',
+        '87%',
+        '124 of 930 GB free',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given the page's machine with WSL's disk using 346 GB inside and its image not found on C:, "
+    'when you click CPU, '
+    "then This PC ends with Disk's C:, with no WSL row.",
+    (tester) async {
+      await showDesktop(
+        tester,
+        FakeBackend(
+          machine: MachinePage.drawnWith(
+            cpu: 48,
+            wslDiskUses: 346 * MachinePage.gb,
+          ),
+        ),
+      );
+
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+      final words = panelWords(tester);
+      expect(words.sublist(words.indexOf('Disk'), words.indexOf('REMAINING')), [
+        'Disk',
+        'C:',
+        '87%',
+        '124 of 930 GB free',
+      ]);
+    },
+  );
+
   group('Given no reading yet,', () {
     late FakeBackend backend;
 

@@ -55,8 +55,22 @@ abstract final class MachinePage {
   /// Claude's five hours, its week and Fable's, then Codex's week.
   static final drawn = drawnWith(cpu: 48);
 
-  /// The machine as drawn, with its CPU at [cpu]% instead.
-  static Machine drawnWith({required double cpu}) => Machine(
+  /// The machine as drawn, with WSL's disk under C: (A55): its image holding
+  /// 486 GB of C:, 52% of it, while its disk uses 346 GB inside.
+  static final withWslDisk = drawnWith(
+    cpu: 48,
+    wslDiskHolds: 486 * gb,
+    wslDiskUses: 346 * gb,
+  );
+
+  /// The machine as drawn, with its CPU at [cpu]% instead, and WSL's disk
+  /// read as [wslDiskHolds], what its image holds of C:, and [wslDiskUses],
+  /// what its disk uses inside, which the drawing doesn't read.
+  static Machine drawnWith({
+    required double cpu,
+    int? wslDiskHolds,
+    int? wslDiskUses,
+  }) => Machine(
     cpu: cpu,
     ramTotal: 80 * gb,
     ramUsed: 44 * gb,
@@ -65,6 +79,8 @@ abstract final class MachinePage {
     wslUses: 13 * gb,
     diskTotal: 930 * gb,
     diskFree: 124 * gb,
+    wslDiskHolds: wslDiskHolds,
+    wslDiskUses: wslDiskUses,
     remaining: [claudeFiveHours, claudeWeek, fable, codexWeek],
   );
 }

@@ -3,8 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'chat.dart';
 
 /// The machine as the server last read it (SPEC §23; shell.md, *RAM as
-/// really used*, *Only the main disk*): Windows' CPU, RAM and C:, WSL's use,
-/// and each vendor's remaining. A figure no source gave is null.
+/// really used*, *Only the main disk*): Windows' CPU, RAM and C:, WSL's use
+/// of RAM and of its disk, and each vendor's remaining. A figure no source
+/// gave is null.
 @immutable
 class Machine {
   const Machine({
@@ -16,6 +17,8 @@ class Machine {
     this.wslUses,
     this.diskTotal,
     this.diskFree,
+    this.wslDiskHolds,
+    this.wslDiskUses,
     this.remaining = const [],
   });
 
@@ -44,6 +47,14 @@ class Machine {
 
   /// C:'s free space, in bytes.
   final int? diskFree;
+
+  /// What WSL's disk image holds of C:, the file's size, in bytes (S65).
+  /// Freeing space inside never shrinks it; only compacting it from Windows
+  /// does.
+  final int? wslDiskHolds;
+
+  /// What WSL's disk uses inside, as df reads `/`, in bytes.
+  final int? wslDiskUses;
 
   /// Each vendor's windows, as last read: none for a vendor not read yet.
   final List<UsageWindow> remaining;
