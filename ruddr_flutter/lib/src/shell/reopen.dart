@@ -146,6 +146,7 @@ List<String> reopenArgs({
         ],
         PageList() => const <String>[],
       },
+      if (panel.pageThreads) '--page-threads',
       if (spot != null) ...[
         '--page-at=${spot.address}',
         '--page-y=${spot.y}',
@@ -219,6 +220,7 @@ SidePanel? _panelOf(
       (_, final question?) => PageQuestionShows(DecisionId(question)),
       _ => const PageList(),
     },
+    pageThreads: page != null && named.containsKey('page-threads'),
     pagesOf: pagesOf == null ? null : ChatId(pagesOf),
     // A page of the app's holds the tab before a web page.
     webPage: page == null ? web : null,

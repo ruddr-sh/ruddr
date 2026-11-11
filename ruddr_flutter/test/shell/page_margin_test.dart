@@ -778,7 +778,8 @@ void main() {
     Finder n1Row() =>
         inPage(find.text('On “${PagesPage.ruleText}” · From the card'));
 
-    testWidgets("when Threads is opened, then the dot marks n1's row alone.", (
+    testWidgets('when Threads is opened, '
+        "then in the list over the page the dot marks n1's row alone.", (
       tester,
     ) async {
       await startWithPage(tester, backend, webWith());
@@ -786,14 +787,29 @@ void main() {
 
       await openThreads(tester);
 
-      expect(unreadDots, findsOneWidget);
+      final dots = inList(unreadDot);
+      expect(dots, findsOneWidget);
       expect(
-        tester.getCenter(unreadDots).dy,
+        tester.getCenter(dots).dy,
         inInclusiveRange(
-          tester.getTopLeft(inPage(find.text(PagesPage.noteWords))).dy,
+          tester.getTopLeft(inList(find.text(PagesPage.noteWords))).dy,
           tester.getBottomLeft(n1Row()).dy,
         ),
       );
+    });
+
+    testWidgets('when Threads is opened, '
+        "then in the margin the dot marks n1's folded card alone.", (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, webWith());
+      await openPageIn(tester);
+
+      await openThreads(tester);
+
+      expect(find.descendant(of: n1Card, matching: unreadDot), findsOneWidget);
+      expect(n4Card, findsOneWidget);
+      expect(find.descendant(of: n4Card, matching: unreadDot), findsNothing);
     });
 
     testWidgets("when Threads is opened and n1's row is picked, "

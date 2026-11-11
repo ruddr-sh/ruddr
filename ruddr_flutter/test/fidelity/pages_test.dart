@@ -24,10 +24,11 @@ const firstRule = Rect.fromLTWH(98, 86, 592, 22);
 const thirdRule = Rect.fromLTWH(98, 138, 592, 22);
 
 /// Draws a state of the decisions page's group 4 in [brightness]: the
-/// window as a desktop drawing, Design pages open, on [backend], and the
-/// page given the window, beside its margin showing [shows], or [docked]
-/// beside the chat, as wide as the panel, with the page's [still] where
-/// the WebView goes. The page tells its notes' elements and its
+/// window as a desktop drawing, or as big as [window], Design pages open,
+/// on [backend], and the page given the window, beside its margin showing
+/// [shows], or [docked] beside the chat, as wide as the panel, with the
+/// page's [still] where the WebView goes, [stillWidth] wide, or as wide as
+/// the page is laid out. The page tells its notes' elements and its
 /// questions' are at [notePlaces] and [questionPlaces].
 Future<FakePageWeb> drawPage(
   WidgetTester tester,
@@ -36,14 +37,19 @@ Future<FakePageWeb> drawPage(
   PageShows shows = const PageList(),
   int still = 1,
   bool docked = false,
+  Size window = desktopDrawing,
+  int? stillWidth,
   Map<String, Rect> notePlaces = const {},
   Map<String, Rect> questionPlaces = const {},
 }) async {
   final web = FakePageWeb()
-    ..still = docked ? pageStill(still, width: 472) : pageStill(still)
+    ..still = pageStill(still, width: stillWidth ?? (docked ? 472 : 904))
     ..notePlaces.addAll(notePlaces)
     ..questionPlaces.addAll(questionPlaces);
-  setDesktopDrawingSize(tester);
+  tester.view
+    ..physicalSize = window
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   setSystemBrightness(tester, brightness);
   await pumpApp(
     tester,
@@ -246,14 +252,19 @@ Future<void> drawUnread(WidgetTester tester, Brightness brightness) => drawPage(
 );
 
 /// The page docked, its list from Threads with n1's reply one you haven't
-/// read (design page 9, *Its threads*): P9, then n4, then n1, the dot
-/// before its reply.
+/// read (design page 9, *Its threads*; L57): in the drawing's window, too
+/// narrow for the margin beside the chat, the panel takes the window, the
+/// page laid out as given it, and the list stands over the page beside
+/// the margin: P9, then n4, then n1, the dot before its reply.
 Future<void> drawUnreadList(WidgetTester tester, Brightness brightness) async {
   await drawPage(
     tester,
     brightness,
     backend: repliedBackend({'n1'}),
     docked: true,
+    stillWidth: 904,
+    notePlaces: {'n4': firstRule, 'n1': thirdRule},
+    questionPlaces: {'9': thirdRule},
   );
   await openThreads(tester);
 }
@@ -269,68 +280,157 @@ Future<void> drawDocked(WidgetTester tester, Brightness brightness) => drawPage(
   docked: true,
 );
 
-/// The page docked, its questions and threads in the sheet over its lower
-/// half, from Threads (design page 9, *Its threads*): P9 and P10, then
-/// Resolved.
+/// The page docked, its questions and threads from Threads (design page
+/// 9, *Its threads*; L57): in the drawing's window, too narrow for the
+/// margin beside the chat, the panel takes the window, the page laid out
+/// as given it, and the list stands over the page beside the margin, P9's
+/// card in it at its rule, as given the window: P9 and P10, then Resolved.
 Future<void> drawDockedList(WidgetTester tester, Brightness brightness) async {
-  await drawDocked(tester, brightness);
+  await drawPage(
+    tester,
+    brightness,
+    backend: waitingBackend(),
+    still: 2,
+    docked: true,
+    stillWidth: 904,
+    notePlaces: {'n1': thirdRule},
+    questionPlaces: {'9': thirdRule},
+  );
   await openThreads(tester);
 }
 
-/// Where the docked page's first rule is in its window [web] shows, as its
-/// still, as wide as the panel rests, draws it in its middle: n4 is on it.
-Rect dockedFirstRule(FakePageWeb web) =>
-    Rect.fromLTWH((web.shown.sizes.last.width - 472) / 2 + 24, 86, 326, 16);
+/// n4's row in the list over the page.
+Finder get n4Row =>
+    inList(find.text('On “${PagesPage.n4.text}” · From the card'));
 
-/// A thread docked, in the sheet (design page 9, *A thread*; L55): v1, your
-/// two notes each with its agent's reply, n4 picked from Threads, the
-/// second of the two, its rule ringed above the sheet with the light line.
+/// A thread docked (design page 9, *A thread focused*; L57): v1, your two
+/// notes each with its agent's reply, n4 picked from Threads, in the
+/// drawing's window, which the panel takes: n4's card whole in the margin,
+/// level with its rule, the light line to it, the list gone.
 Future<void> drawDockedThread(
   WidgetTester tester,
   Brightness brightness,
 ) async {
-  final web = await drawPage(
+  await drawPage(
     tester,
     brightness,
     backend: repliedBackend(const {}),
     docked: true,
+    stillWidth: 904,
+    notePlaces: {'n4': firstRule, 'n1': thirdRule},
+    questionPlaces: {'9': thirdRule},
   );
-  web.shown
-    ..notePlaces['n4'] = dockedFirstRule(web)
-    ..tellPlaces();
   await openThreads(tester);
-  await tester.tap(
-    inPage(find.text('On “${PagesPage.n4.text}” · From the card')),
-  );
+  await tester.tap(n4Row);
   await letPageSettle(tester);
 }
 
-/// A new note docked, in the sheet (design page 9, *The page*, How it
-/// behaves 3; L55): v1, a rule low in the page's window Ctrl+clicked, where
-/// the sheet would cover it, your words written. The page's stand-in
-/// neither scrolls nor rings: the page taken above the sheet is the
-/// pane's tests'.
+/// A new note docked (design page 9, *A new note*; L57): v1, the Try it
+/// rule Ctrl+clicked in the drawing's window, which the panel takes, your
+/// words written in its card in the margin, level with the rule. The page
+/// tells where the ringed rule is once laid out anew, as its script does.
 Future<void> drawDockedNote(WidgetTester tester, Brightness brightness) async {
   final web = await drawPage(
     tester,
     brightness,
     backend: PagesPage.backend(row: PagesPage.page.copyWith(seenVersion: 1)),
     docked: true,
+    stillWidth: 904,
   );
-  final window = web.shown.sizes.last;
   web.shown.tell(
     PageNoteClick(
-      path: PagesPage.n4.path!,
+      path: PagesPage.rulePath,
       tag: 'li',
-      text: PagesPage.n4.text!,
-      rect: dockedFirstRule(web).translate(0, window.height - 200),
-      viewport: window,
+      text: PagesPage.ruleText,
+      rect: thirdRule,
+      viewport: web.shown.sizes.last,
       address: '#d-card',
       name: 'From the card',
     ),
   );
   await letPageSettle(tester);
-  await tester.enterText(pageWords, PagesPage.n4.words!);
+  web.shown.tell(PageRect(rect: thirdRule, viewport: web.shown.sizes.last));
+  await letPageSettle(tester);
+  await tester.enterText(pageWords, PagesPage.noteWords);
+  await tester.pump();
+}
+
+/// Where the docked page's rule [index], from 0, is in its window [web]
+/// shows, as its still, as wide as the panel rests, draws it in its middle.
+Rect dockedRule(FakePageWeb web, int index) => Rect.fromLTWH(
+  (web.shown.sizes.last.width - 472) / 2 + 24,
+  86.0 + 26 * index,
+  326,
+  16,
+);
+
+/// The page docked in a full-HD window, wide enough for its margin beside
+/// the chat (L57): v2, laid out at the panel's width, your answered note
+/// and P9 on its Try it rule, and the panel widened by the margin from
+/// Threads, the chat narrowing as much: the list over the page beside the
+/// margin, P9's card in it at its rule.
+Future<void> drawWideList(WidgetTester tester, Brightness brightness) async {
+  final web = await drawPage(
+    tester,
+    brightness,
+    backend: waitingBackend(),
+    still: 2,
+    docked: true,
+    window: wideWindow,
+  );
+  web.shown
+    ..notePlaces['n1'] = dockedRule(web, 2)
+    ..questionPlaces['9'] = dockedRule(web, 2)
+    ..tellPlaces();
+  await openThreads(tester);
+}
+
+/// A thread docked in a full-HD window (L57): v1, your two notes each with
+/// its agent's reply, n4 picked from Threads, its card whole in the margin
+/// the panel widened by, level with the page's first rule, the light line
+/// to it, then P9's and n1's folded, pushed down from the Try it rule.
+Future<void> drawWideThread(WidgetTester tester, Brightness brightness) async {
+  final web = await drawPage(
+    tester,
+    brightness,
+    backend: repliedBackend(const {}),
+    docked: true,
+    window: wideWindow,
+  );
+  web.shown
+    ..notePlaces['n4'] = dockedRule(web, 0)
+    ..notePlaces['n1'] = dockedRule(web, 2)
+    ..questionPlaces['9'] = dockedRule(web, 2)
+    ..tellPlaces();
+  await openThreads(tester);
+  await tester.tap(n4Row);
+  await letPageSettle(tester);
+}
+
+/// A new note docked in a full-HD window (L57): v1, the Try it rule
+/// Ctrl+clicked, the panel widened by the margin, your words written in
+/// the new note's card, level with the rule.
+Future<void> drawWideNote(WidgetTester tester, Brightness brightness) async {
+  final web = await drawPage(
+    tester,
+    brightness,
+    backend: PagesPage.backend(row: PagesPage.page.copyWith(seenVersion: 1)),
+    docked: true,
+    window: wideWindow,
+  );
+  web.shown.tell(
+    PageNoteClick(
+      path: PagesPage.rulePath,
+      tag: 'li',
+      text: PagesPage.ruleText,
+      rect: dockedRule(web, 2),
+      viewport: web.shown.sizes.last,
+      address: '#d-card',
+      name: 'From the card',
+    ),
+  );
+  await letPageSettle(tester);
+  await tester.enterText(pageWords, PagesPage.noteWords);
   await tester.pump();
 }
 
@@ -748,7 +848,7 @@ void main() {
     expect(size, desktopDrawing);
   });
 
-  testWidgets("Given a docked page's thread in the sheet in the light theme, "
+  testWidgets("Given a docked page's thread in the margin in the light theme, "
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await drawDockedThread(tester, Brightness.light);
@@ -758,7 +858,7 @@ void main() {
     expect(size, desktopDrawing);
   });
 
-  testWidgets("Given a docked page's thread in the sheet in the dark theme, "
+  testWidgets("Given a docked page's thread in the margin in the dark theme, "
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await drawDockedThread(tester, Brightness.dark);
@@ -768,7 +868,7 @@ void main() {
     expect(size, desktopDrawing);
   });
 
-  testWidgets('Given a new note docked in the sheet in the light theme, '
+  testWidgets('Given a new note docked in the margin in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await drawDockedNote(tester, Brightness.light);
@@ -778,7 +878,7 @@ void main() {
     expect(size, desktopDrawing);
   });
 
-  testWidgets('Given a new note docked in the sheet in the dark theme, '
+  testWidgets('Given a new note docked in the margin in the dark theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await drawDockedNote(tester, Brightness.dark);
@@ -786,6 +886,72 @@ void main() {
     final size = await captureWindow(tester, 'pdock-note.dark');
 
     expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the docked page's list in a full-HD window in the light "
+      'theme, '
+      'when the window is captured, '
+      'then the capture is the size of the window.', (tester) async {
+    await drawWideList(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pwide-list.light');
+
+    expect(size, wideWindow);
+  });
+
+  testWidgets("Given the docked page's list in a full-HD window in the dark "
+      'theme, '
+      'when the window is captured, '
+      'then the capture is the size of the window.', (tester) async {
+    await drawWideList(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pwide-list.dark');
+
+    expect(size, wideWindow);
+  });
+
+  testWidgets("Given a docked page's thread in a full-HD window in the light "
+      'theme, '
+      'when the window is captured, '
+      'then the capture is the size of the window.', (tester) async {
+    await drawWideThread(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pwide-thread.light');
+
+    expect(size, wideWindow);
+  });
+
+  testWidgets("Given a docked page's thread in a full-HD window in the dark "
+      'theme, '
+      'when the window is captured, '
+      'then the capture is the size of the window.', (tester) async {
+    await drawWideThread(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pwide-thread.dark');
+
+    expect(size, wideWindow);
+  });
+
+  testWidgets('Given a new note docked in a full-HD window in the light '
+      'theme, '
+      'when the window is captured, '
+      'then the capture is the size of the window.', (tester) async {
+    await drawWideNote(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pwide-note.light');
+
+    expect(size, wideWindow);
+  });
+
+  testWidgets('Given a new note docked in a full-HD window in the dark '
+      'theme, '
+      'when the window is captured, '
+      'then the capture is the size of the window.', (tester) async {
+    await drawWideNote(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pwide-note.dark');
+
+    expect(size, wideWindow);
   });
 
   testWidgets("Given Design pages' pages listed in the light theme, "

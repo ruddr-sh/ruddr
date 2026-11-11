@@ -77,8 +77,8 @@ void main() {
       );
 
       testWidgets(
-        'when words are sent and P10 is opened from Threads, '
-        "then P10's thread shows your note on the row, as a note's card does.",
+        'when words are sent, '
+        "then P10's thread, staying in the margin, shows your note on the row, as a note's card does.",
         (tester) async {
           await startWithPage(tester, backend, web);
           await openPageIn(tester);
@@ -88,9 +88,6 @@ void main() {
           await letPageSettle(tester);
 
           await sendNote(tester, 'What opens when clicking here?');
-          await openThreads(tester);
-          await tester.tap(inPage(find.text('P10 · ${PagesPage.p10Question}')));
-          await letPageSettle(tester);
 
           expect(
             find.descendant(

@@ -180,8 +180,9 @@ class PageSpot {
 /// (the decisions page's expanded state, How it behaves 5); the newest
 /// version of the decision you had seen as it opened; whether it shows the
 /// decision, its history or one of its versions; what the page's column
-/// shows, and how many times you picked where the page goes; and where the
-/// page opens, as the window that handed the panel over left it.
+/// shows, and how many times you picked where the page goes; whether,
+/// docked, the page's threads stand beside it; and where the page opens, as
+/// the window that handed the panel over left it.
 @immutable
 class SidePanel {
   const SidePanel({
@@ -195,6 +196,7 @@ class SidePanel {
     this.tab = PanelTab.decisions,
     this.pageShows = const PageList(),
     this.pageGoes = 0,
+    this.pageThreads = false,
     this.pagesOf,
     this.spot,
     this.webPage,
@@ -234,6 +236,14 @@ class SidePanel {
   /// How many times you picked where the page goes: each pick, of a row, a
   /// dot or a marker, takes the page to its element again.
   final int pageGoes;
+
+  /// Whether, docked, [agentPage]'s threads stand in the margin beside it
+  /// (decisions.md, *A note is its thread, beside its element*; L57): from
+  /// Threads, a thread or a question picked to show, or a new note, until
+  /// Threads again or Escape. The panel widens by the margin meanwhile, or
+  /// takes the window when the chat can't keep its least beside it. Given
+  /// the window, the margin stands there anyway.
+  final bool pageThreads;
 
   /// The chat whose pages the Artifacts tab lists (design page 9, *The
   /// chat's pages*): in [agentPage]'s place while it holds none, and the
@@ -302,6 +312,7 @@ class SidePanel {
       other.tab == tab &&
       other.pageShows == pageShows &&
       other.pageGoes == pageGoes &&
+      other.pageThreads == pageThreads &&
       other.pagesOf == pagesOf &&
       other.spot == spot &&
       other.webPage == webPage &&
@@ -319,6 +330,7 @@ class SidePanel {
     tab,
     pageShows,
     pageGoes,
+    pageThreads,
     pagesOf,
     spot,
     webPage,
@@ -410,6 +422,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       tab: PanelTab.artifacts,
       pageShows: state.pageShows,
       pageGoes: state.pageGoes,
+      pageThreads: state.pageThreads,
       pagesOf: state.pagesOf,
       webPage: state.webPage,
       webFrom: state.webFrom,
@@ -449,6 +462,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       agentPage: state.agentPage,
       pageShows: state.pageShows,
       pageGoes: state.pageGoes,
+      pageThreads: state.pageThreads,
       pagesOf: state.pagesOf,
       webPage: state.webPage,
       webFrom: state.webFrom,
@@ -519,7 +533,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Shows what [shows] names beside the page: the page's list, or a note
   /// or a question, which takes the page to its element, docked or with the
-  /// window as the panel is.
+  /// window as the panel is, docked in the margin it stands the threads in.
   void showOnPage(PageShows shows) {
     final page = state.agentPage;
     if (page == null) return;
@@ -538,6 +552,20 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     state = _showing(pageShows: shows);
   }
 
+  /// Docked, stands the page's threads in the margin beside it, the panel
+  /// widening by it (L57), as Threads or a new note does.
+  void openPageThreads() {
+    if (state.agentPage == null || state.pageThreads) return;
+    state = _showing(pageThreads: true);
+  }
+
+  /// Docked, puts the page's threads away, giving the panel's width back,
+  /// as Threads again or Escape does: nothing on the page stays focused.
+  void closePageThreads() {
+    if (!state.pageThreads) return;
+    state = _showing(pageThreads: false, pageShows: const PageList());
+  }
+
   void _openPage(
     PageId page, {
     required PageShows shows,
@@ -553,6 +581,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     tab: PanelTab.artifacts,
     pageShows: shows,
     pageGoes: state.pageGoes + 1,
+    pageThreads: shows is! PageList,
     pagesOf: pagesOf,
   );
 
@@ -614,6 +643,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     int? version,
     PanelTab? tab,
     PageShows? pageShows,
+    bool? pageThreads,
     Uri? webPage,
   }) {
     final shown = page ?? state.page;
@@ -628,6 +658,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       tab: tab ?? state.tab,
       pageShows: pageShows ?? state.pageShows,
       pageGoes: state.pageGoes,
+      pageThreads: pageThreads ?? state.pageThreads,
       pagesOf: state.pagesOf,
       webPage: webPage ?? state.webPage,
       webFrom: state.webFrom,

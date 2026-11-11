@@ -375,15 +375,19 @@ final _pagesTime = PagesPage.v2Entry.at.add(const Duration(minutes: 4));
 /// Starts the app as a desktop drawing on [backend], its pages on [web],
 /// telling the time by the decisions page's, with Design pages open, and
 /// lets its decisions and the page's row come; in a window of [frame] when
-/// given, with any other [overrides].
+/// given, [size] big, with any other [overrides].
 Future<void> startWithPage(
   WidgetTester tester,
   FakeBackend backend,
   FakePageWeb web, {
   WindowFrame? frame,
+  Size size = desktopDrawing,
   List<Override> overrides = const [],
 }) async {
-  setDesktopDrawingSize(tester);
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await pumpApp(
     tester,
     backend: backend,
@@ -469,11 +473,23 @@ Finder get threadsButton => inPage(
   ),
 ).first;
 
-/// The sheet the page's threads and a new note come up in, docked.
+/// The sheet the page's threads and a new note come up in on the phone.
 Finder get theSheet => inPage(find.bySemanticsLabel("The page's sheet"));
 
 /// The page itself, in its pane.
 Finder get thePage => inPage(find.bySemanticsLabel('The page'));
+
+/// The list of the page's questions and threads over the page, beside the
+/// margin.
+Finder get listOverPage => inPage(find.byType(ListView));
+
+/// A window wide enough for the docked panel to widen by a page's margin
+/// beside the chat: a full-HD screen's. The drawing's is too narrow.
+const wideWindow = Size(1920, 1080);
+
+/// [finder]'s widgets in the list over the page.
+Finder inList(Finder finder) =>
+    find.descendant(of: listOverPage, matching: finder);
 
 /// The bar's Note, which turns note mode on and off.
 Finder get noteButton => inPage(find.text('Note'));

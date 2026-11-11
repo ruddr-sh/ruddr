@@ -14,6 +14,7 @@ import '../backend/backend.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -52,28 +53,34 @@ const pageColumnWidth = 376.0;
 /// Note, and back to its chat's list once picked from it (design page 9,
 /// *The chat's pages*); and the page itself, its latest version, with the
 /// app's layer on it. Docked beside the chat, the page is laid out at the
-/// panel's own width (L46), and Threads brings its questions and threads up
-/// in a sheet over the page's lower half, the page in sight above it, where
-/// a note's thread opens too, as what's picked for it to show does, its
-/// element ringed above the sheet with the light line to it; a question
-/// opens over the whole page (design page 9, *Its threads*; L55). Given the
-/// window, a margin stands beside the page, coming in from the panel's end
-/// as it grows (design page 9, L47): each open question and note whose
-/// element shows at the page's state a card level with it, in page order,
-/// pushed down rather than overlapping, and moving with the page as it
-/// scrolls; the list over the page names them all. A note's card is its
-/// thread, one whole at a time: the focused one, else the newest open one.
-/// A click focuses a card, which draws a light line to its element, as the
-/// element takes the ring; a question's card opens the question in the
-/// margin.
+/// panel's own width (L46). Given the window, a margin stands beside the
+/// page, coming in from the panel's end as it grows (design page 9, L47):
+/// each open question and note whose element shows at the page's state a
+/// card level with it, in page order, pushed down rather than overlapping,
+/// and moving with the page as it scrolls; Threads brings the list over the
+/// page, which names them all. A note's card is its thread, one whole at a
+/// time: the focused one, else the newest open one. A click focuses a card,
+/// which draws a light line to its element, as the element takes the ring;
+/// a question's card opens the question in the margin. Docked, the margin
+/// stands beside the page while its [PagePane.threads] do (decisions.md, *A
+/// note is its thread, beside its element*; L57): Threads brings it with
+/// the list over the page, and puts both away, as Escape does; a note or a
+/// question picked to show, and a new note, bring it alone. Meanwhile the
+/// panel widens by it, or takes the window, and the page stays laid out at
+/// its docked width, the margin coming in from the panel's end.
+///
+/// On the phone, the threads come up in a sheet over the page's lower half
+/// instead, the page in sight above it, where a note's thread opens too, as
+/// what's picked for it to show does, its element ringed above the sheet
+/// with the light line to it (design page 9 v3, *Phone*; L55).
 ///
 /// With Note on, a click on the page pins a note to what it clicks; with it
 /// off, a click works the page, and Ctrl+click still notes, the element
 /// under the pointer outlined while Ctrl is held alone: with another key,
-/// it is a shortcut, and the outline goes. A new note comes up in the
-/// sheet, docked, its element ringed, and taken above the sheet once the
-/// sheet would cover it, and is a focused card in the margin, level with
-/// it, given the window; sent, it leaves the page where it was.
+/// it is a shortcut, and the outline goes. A new note is a focused card in
+/// the margin, level with what it's on, which takes the ring; in the sheet,
+/// what it's on is taken above the sheet once the sheet would cover it.
+/// Sent, it leaves the page where it was, its card focused in the margin.
 /// A new version reloads where you were, at your state and as far down,
 /// once a note you're writing is sent or closed, and outlines what changed
 /// since the version you saw, until Seen; the first you see outlines
@@ -83,6 +90,7 @@ class PagePane extends ConsumerStatefulWidget {
     super.key,
     required this.page,
     required this.expanded,
+    this.threads = false,
     required this.shows,
     required this.goes,
     this.active = true,
@@ -92,8 +100,12 @@ class PagePane extends ConsumerStatefulWidget {
 
   final PageId page;
 
-  /// Whether it has the whole window, the page beside its column.
+  /// Whether Expand gave it the whole window, the page beside its column.
   final bool expanded;
+
+  /// Whether, docked, its threads stand in the margin beside the page
+  /// ([SidePanel.pageThreads]).
+  final bool threads;
 
   /// What its column shows.
   final PageShows shows;
@@ -184,12 +196,25 @@ class _PagePaneState extends ConsumerState<PagePane> {
   /// Where the margin last laid its cards out, by their keys.
   final _cards = ValueNotifier<Map<String, Rect>>(const {});
 
-  /// Whether the page's questions and notes show: docked, in the sheet, or
-  /// a question over the whole page; given the window, as a list over it.
-  /// Once Threads opens them, or, docked, a note or a question is picked to
-  /// show, or as it was handed over.
+  /// Whether the page's questions and notes show as a list over the page,
+  /// beside the margin; on the phone, in the sheet, or a question over the
+  /// whole page. Once Threads opens them, or, in the sheet, a note or a
+  /// question is picked to show, or as it was handed over.
   late bool _listOpen =
-      _handed?.listOpen ?? (!widget.expanded && widget.shows is! PageList);
+      _handed?.listOpen ?? (_sheeted && widget.shows is! PageList);
+
+  /// Whether the threads come up in the sheet, as on the phone (L55), with
+  /// no room for the margin.
+  bool get _sheeted =>
+      !widget.expanded && FormFactor.of(context) == FormFactor.phone;
+
+  /// Whether the margin stands beside the page: given the window, or
+  /// docked while its threads do (L57); never in the sheet.
+  bool get _margin => !_sheeted && (widget.expanded || widget.threads);
+
+  /// Whether it is docked beside the chat on a desktop's window, where its
+  /// threads widen it by the margin.
+  bool get _docked => !widget.expanded && !_sheeted;
 
   @override
   void initState() {
@@ -233,11 +258,12 @@ class _PagePaneState extends ConsumerState<PagePane> {
       unawaited(_quietly(_surface.ctrl(false), 'while letting Ctrl go'));
     }
     // What's picked for it to show opens in the sheet, or a question over
-    // the page, docked; given the window, the margin shows it, and the list
-    // gives way to it.
+    // the page; beside the page, the margin shows it, and the list gives way
+    // to it, as it does to the threads put away.
     if (widget.goes != oldWidget.goes) {
-      _listOpen = !widget.expanded && widget.shows is! PageList;
-    } else if (widget.expanded && !oldWidget.expanded) {
+      _listOpen = _sheeted && widget.shows is! PageList;
+    } else if ((widget.expanded && !oldWidget.expanded) ||
+        (oldWidget.threads && !_margin)) {
       _listOpen = false;
     }
   }
@@ -418,13 +444,19 @@ class _PagePaneState extends ConsumerState<PagePane> {
 
   /// Tells the page Ctrl is held alone, or not, while it shows: the page
   /// itself may not hear it, under the window's keys. Another key with it
-  /// makes it a shortcut's, which notes nothing. Escape puts the sheet or
-  /// the list over the page away, or else lets the focused card go,
-  /// wherever the focus is, while no note is being written.
+  /// makes it a shortcut's, which notes nothing. Escape puts the threads
+  /// away: docked, the margin and the list, on the phone the sheet, and the
+  /// list over the page given the window,
+  /// or else lets the focused card go, wherever the focus is, while no note
+  /// is being written.
   bool _key(KeyEvent event) {
     if (!mounted) return false;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (event is! KeyDownEvent || !widget.active || _composing) return false;
+      if (_docked && (widget.threads || _listOpen)) {
+        _putThreadsAway();
+        return true;
+      }
       if (_listOpen) {
         _putListAway();
         return true;
@@ -452,10 +484,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
     return false;
   }
 
-  /// Lets the focused card go, given the window: none is focused, and the
+  /// Lets the focused card go, in the margin: none is focused, and the
   /// newest open note shows whole again. Whether one was.
   bool _unfocus() {
-    if (!widget.expanded || widget.shows is! PageNoteShows) return false;
+    if (!_margin || widget.shows is! PageNoteShows) return false;
     ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
     return true;
   }
@@ -465,19 +497,33 @@ class _PagePaneState extends ConsumerState<PagePane> {
     if (!_composing) _unfocus();
   }
 
+  /// Threads: docked, stands the threads in the margin with their list over
+  /// the page, widening the panel, or puts them away (L57); otherwise brings
+  /// the list, or the sheet, or puts it away.
   void _toggleList() {
-    if (_listOpen) {
+    if (_docked) {
+      if (widget.threads || _listOpen) return _putThreadsAway();
+      setState(() => _listOpen = true);
+      ref.read(sidePanelProvider.notifier).openPageThreads();
+    } else if (_listOpen) {
       _putListAway();
     } else {
       setState(() => _listOpen = true);
     }
   }
 
-  /// Puts the sheet, or the list over the page, away. Docked, what it
+  /// Docked, puts the threads away with their list, giving the panel's
+  /// width back: nothing stays focused, and the ring goes.
+  void _putThreadsAway() {
+    setState(() => _listOpen = false);
+    ref.read(sidePanelProvider.notifier).closePageThreads();
+  }
+
+  /// Puts the sheet, or the list over the page, away. In the sheet, what it
   /// showed goes with it: nothing stays focused, and the ring goes.
   void _putListAway() {
     setState(() => _listOpen = false);
-    if (!widget.expanded && widget.shows is! PageList) {
+    if (_sheeted && widget.shows is! PageList) {
       ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
     }
   }
@@ -559,7 +605,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
           to(found.address),
           path: found.path,
           text: found.text,
-          covered: widget.expanded ? 0 : _sheetShare,
+          covered: _sheeted ? _sheetShare : 0,
         );
       case PageQuestionShows(:final question):
         final decision = _decision(question);
@@ -613,9 +659,11 @@ class _PagePaneState extends ConsumerState<PagePane> {
         'while following a note',
       ),
     );
-    // Docked, an element the sheet would cover is taken above it first, as
-    // a picked thread's is, so you see what you note as you write (L55).
-    if (!widget.expanded &&
+    // Docked, the threads stand beside the page for it (L57).
+    if (_docked) ref.read(sidePanelProvider.notifier).openPageThreads();
+    // In the sheet, an element it would cover is taken above it first, as a
+    // picked thread's is, so you see what you note as you write (L55).
+    if (_sheeted &&
         click.rect.bottom > click.viewport.height * (1 - _sheetShare)) {
       unawaited(
         _quietly(
@@ -639,9 +687,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
     setState(() {
       _composing = false;
       _refusal = null;
-      // Docked, the sheet keeps the note as it goes; given the window, its
-      // card folds away first.
-      if (!widget.expanded) _note = null;
+      // The sheet keeps the note as it goes; in the margin, its card folds
+      // away first.
+      if (_sheeted) _note = null;
     });
     unawaited(_quietly(_surface.anchor(null), 'while following a note'));
     if (ref.read(pageViewProvider(widget.page)).value case final latest?) {
@@ -714,12 +762,12 @@ class _PagePaneState extends ConsumerState<PagePane> {
 
   /// Closes the composer on the note just sent, which went to [to], and
   /// leaves the page where it was (decisions.md, *A note is its thread*;
-  /// L55): docked, the sheet goes with it, and nothing stays focused;
-  /// given the window, what it went to is focused in the margin, where its
-  /// card stays.
+  /// L55, L57): what it went to is focused in the margin, where its card
+  /// stays; in the sheet, the sheet goes with it, and nothing stays
+  /// focused.
   void _sent(PageShows? to) {
     _closeComposer();
-    if (!widget.expanded) {
+    if (_sheeted) {
       _putListAway();
     } else if (to != null) {
       ref.read(sidePanelProvider.notifier).focusOnPage(to);
@@ -761,6 +809,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
     _changes = changes;
     final notes = view?.notes ?? const <PageNote>[];
     final expanded = widget.expanded;
+    final margin = _margin;
     final click = _note;
     _wanted = PageLayer(
       notes: [
@@ -774,7 +823,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
       ],
       changes: changes?.outline ?? const [],
       // The element a new note is on takes the ring, as its card is focused
-      // in the margin, or, docked, as it comes up in the sheet.
+      // in the margin, or, on the phone, as it comes up in the sheet.
       ring: switch (widget.shows) {
         _ when _composing && click != null => (
           path: click.path,
@@ -814,7 +863,8 @@ class _PagePaneState extends ConsumerState<PagePane> {
             canSee: shown != null && seen > 0 && seen < shown,
             noting: _noting,
             threads: threads,
-            listOpen: _listOpen,
+            // Docked, it is on while the threads stand beside the page.
+            listOpen: _docked ? widget.threads || _listOpen : _listOpen,
             onSeen: shown == null
                 ? null
                 : () => unawaited(_seeIn(version: shown)),
@@ -831,17 +881,32 @@ class _PagePaneState extends ConsumerState<PagePane> {
                 // it lays out once as the panel moves, not at each of its
                 // widths, and the motion uncovers it (L45). Docked, that is
                 // the panel's own width, as a drag on its line leaves it
-                // (L46).
+                // (L46), its threads beside it or not (L57).
                 final widths = PanelWidths.of(context);
                 final whole = widths?.whole ?? room.maxWidth;
                 final docked = widths?.docked ?? room.maxWidth;
-                final pageWidth = expanded
+                // The window it has, from Expand, or from its threads
+                // where the chat can't keep its least beside them.
+                final grows =
+                    expanded ||
+                    (margin &&
+                        !WindowBody.widensIn(
+                          context,
+                          ref.watch(sideWidthsProvider),
+                        ));
+                final pageWidth = grows
                     ? math.max(whole - pageColumnWidth, _narrowest)
                     : docked;
-                // Given the window, the margin comes in from the panel's
-                // end as the panel grows to it.
-                final grown = !expanded
+                // The margin comes in from the panel's end as the panel
+                // grows to the window, or widens by it.
+                final grown = !margin
                     ? 0.0
+                    : !grows
+                    ? clampDouble(
+                        (room.maxWidth - docked) / pageColumnWidth,
+                        0,
+                        1,
+                      )
                     : whole - docked > 1
                     ? clampDouble(
                         (room.maxWidth - docked) / (whole - docked),
@@ -870,9 +935,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
                     child: _surface.build(context),
                   ),
                 );
-                // Docked, what the sheet holds: a new note, as it's
-                // written, else the list or a note's thread from Threads.
-                final Widget? sheet = expanded
+                // In the sheet, what it holds: a new note, as it's written,
+                // else the list or a note's thread from Threads.
+                final Widget? sheet = !_sheeted
                     ? null
                     : switch (widget.shows) {
                         _ when _composing && click != null => _NewNoteCard(
@@ -903,10 +968,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
                         ),
                         PageQuestionShows() => null,
                       };
-                // Docked, the thread the sheet holds draws its line.
+                // In the sheet, the thread it holds draws its line.
                 final sheetThread = switch (widget.shows) {
                   PageNoteShows(:final note)
-                      when !expanded && _listOpen && !_composing =>
+                      when _sheeted && _listOpen && !_composing =>
                     '$_noteKey$note',
                   _ => null,
                 };
@@ -927,8 +992,8 @@ class _PagePaneState extends ConsumerState<PagePane> {
                         ),
                       ),
                     ),
-                    // Docked, the sheet over the page's lower half (design
-                    // page 9, *Its threads* and *A thread*; L55).
+                    // On the phone, the sheet over the page's lower half
+                    // (design page 9, *Its threads* and *A thread*; L55).
                     Positioned.fill(
                       child: _PageSheet(
                         line: (sheetAt, moving) => PageThreadLine(
@@ -944,7 +1009,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
                         child: sheet,
                       ),
                     ),
-                    if (expanded)
+                    if (margin)
                       Positioned(
                         left: marginLeft,
                         top: 0,
@@ -984,7 +1049,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
                                 ),
                         ),
                       ),
-                    if (expanded)
+                    if (margin)
                       Positioned.fill(
                         child: IgnorePointer(
                           child: PageThreadLine(
@@ -997,9 +1062,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
                           ),
                         ),
                       ),
-                    // Given the window, the list over the page, from Threads
+                    // Beside the margin, the list over the page, from Threads
                     // at the bar's end, what's picked from it showing in
-                    // the margin; docked, a question over the whole page.
+                    // the margin; in the sheet, a question over the whole page.
                     Positioned(
                       left: 0,
                       top: 0,
@@ -1023,7 +1088,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
                         ),
                         child: switch (widget.shows) {
                           _ when !_listOpen => const SizedBox.shrink(),
-                          _ when expanded => _ListOver(
+                          _ when margin => _ListOver(
                             key: const ValueKey('list'),
                             child: _PageList(page: widget.page),
                           ),
@@ -1076,7 +1141,7 @@ const _composerKey = 'composer';
 /// its file, and the version it shows, cut at its end in a narrow panel;
 /// once a version came since the one you saw, how many changes it outlines
 /// and Seen; then Threads, which counts the page's open questions and
-/// threads and brings them up, in the sheet docked and as a list over the
+/// threads and brings them up, in the sheet on the phone and as a list over the
 /// page given the window, and puts them away, its icon alone docked
 /// (`#d-docked`), and Note, which turns note mode on and off.
 class _PageBar extends StatelessWidget {
@@ -1477,7 +1542,7 @@ String elementTitleOf(String text, String path) =>
 
 /// What lies over the page (design page 9's `.dlist`): the page's whole
 /// room, raised over it, holding the list from the bar's Threads given the
-/// window, or, docked, a question picked from the sheet.
+/// window or docked, or, on the phone, a question picked from the sheet.
 class _ListOver extends StatelessWidget {
   const _ListOver({super.key, required this.child});
 
@@ -1497,7 +1562,7 @@ class _ListOver extends StatelessWidget {
   }
 }
 
-/// What's on the page, as the list over it, or [inSheet], docked, in the
+/// What's on the page, as the list over it, or [inSheet], on the phone, in the
 /// sheet, as tall as it is up to the sheet's room (design page 9, *Its
 /// threads*): its open questions first, each with its code and its
 /// question, where it stands, and what it's on at which state; then its
@@ -1921,7 +1986,7 @@ DecisionId? _firstOpened(WidgetRef ref, AgentPage? page, PageEntry entry) {
       ?.id;
 }
 
-/// How much of the page's room the sheet takes at most, docked, from its
+/// How much of the page's room the sheet takes at most, on the phone, from its
 /// foot (design page 9, *Its threads*): its lower half, above which a
 /// note's element is brought.
 const _sheetShare = .5;
@@ -1956,8 +2021,8 @@ const _sheetFirstLine =
     _onSheetTop +
     FontSizes.xs * 1.35 / 2;
 
-/// The sheet a page's threads come up in, docked, over the page's lower
-/// half, the page in sight above it, as on the phone (design page 9, *Its
+/// The sheet a page's threads come up in on the phone, over the page's lower
+/// half, the page in sight above it (design page 9, *Its
 /// threads* and *A thread*; L55): on the surface, raised, its top corners
 /// round, with its grab, holding [child], the list, a thread or a new
 /// note, as tall as it is up to [_sheetShare] of the room, one
@@ -2196,7 +2261,7 @@ class _RenderLaidOut extends RenderProxyBox {
   }
 }
 
-/// A note's thread in the sheet, docked (design page 9, *A thread*): its
+/// A note's thread in the sheet, on the phone (design page 9, *A thread*): its
 /// head, then the thread on the sheet itself, as its card in the margin
 /// holds it but with no box of its own, and its field, the one box
 /// (decisions.md, *A note is its thread*). Showing, its replies are read.
@@ -3376,10 +3441,10 @@ class _CardWords extends StatelessWidget {
 
 /// A new note's card in the margin, focused, level with what you clicked
 /// (design page 9, *A new note*), or, not [boxed], the new note on the
-/// sheet itself, docked, its field the one box (L55): what it's on at which
-/// state, and the field, with Send; what the note goes to, when it goes to
-/// a question, and why the last didn't go, when it didn't. Enter sends on
-/// the desktop, as the decision's field does, and Escape closes it.
+/// sheet itself, on the phone, its field the one box (L55): what it's on
+/// at which state, and the field, with Send; what the note goes to, when it
+/// goes to a question, and why the last didn't go, when it didn't. Enter
+/// sends on the desktop, as the decision's field does, and Escape closes it.
 class _NewNoteCard extends StatelessWidget {
   const _NewNoteCard({
     super.key,
@@ -3563,7 +3628,7 @@ class _QuestionCard extends HookWidget {
 /// while it is focused (design page 9, *A thread focused*, How it behaves
 /// 1): from the card's edge at its first line to just past the ring on its
 /// element, curving there, as the margin lays the card out and as the page
-/// tells where the element is. Docked, it rises from the [sheet]'s thread
+/// tells where the element is. On the phone, it rises from the [sheet]'s thread
 /// instead, at its first line by the sheet's edge, to the ring above the
 /// sheet (design page 9, *A thread*; L55). It fades in and out; focusing
 /// another card glides it to that card's element over motion.md's medium
@@ -3592,8 +3657,8 @@ class PageThreadLine extends StatefulWidget {
   final double pageWidth;
   final double marginLeft;
 
-  /// Docked, where the sheet stands now, in the line's room, as [moving]
-  /// tells it moves; null given the window.
+  /// On the phone, where the sheet stands now, in the line's room, as [moving]
+  /// tells it moves; null with the margin.
   final Rect? Function()? sheet;
   final Listenable? moving;
 
@@ -3682,7 +3747,7 @@ class _PageThreadLineState extends State<PageThreadLine>
 
   /// Where the line for [card] goes, as [line] lays it out: null while the
   /// card or its element isn't laid out, or the element reaches the card,
-  /// or, docked, stands under the sheet.
+  /// or, on the phone, stands under the sheet.
   static _Ends? _endsOf(String card, PageThreadLine line) {
     final placed = line.places.value;
     final scale = placed != null && placed.viewport.width > 0

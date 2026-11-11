@@ -73,8 +73,11 @@ class SideWidthsNotifier extends Notifier<SideWidths> {
 /// for the rail, the panel and the chat's least ([besideIn]) it takes the
 /// chat's place instead, the rail kept (decisions-app.md, A36's answer 4).
 /// Expand grows it from its place to the whole body, and Collapse returns
-/// it (motion.md, *Side panel*). What it covers keeps its state, and takes
-/// no taps, keys or animations.
+/// it (motion.md, *Side panel*). Docked, a page's threads beside it widen it
+/// by their margin, gliding over motion's medium time, while the chat keeps
+/// its least beside it ([widensIn]); where it can't, they grow the panel to
+/// the whole body, as Expand does, until they're put away (L57). What it
+/// covers keeps its state, and takes no taps, keys or animations.
 ///
 /// On a desktop's window, the line between the rail and the chat, and the
 /// one between the chat and the panel docked beside it, take a drag, which
@@ -104,6 +107,13 @@ class WindowBody extends HookConsumerWidget {
   static bool besideIn(BuildContext context, SideWidths widths) =>
       widths.fitIn(_roomOf(context));
 
+  /// Whether [context]'s window holds the rail and the panel at [widths],
+  /// widened by a page's margin, with the chat's least, so that the docked
+  /// panel widens beside the chat for the page's threads rather than taking
+  /// the window (L57).
+  static bool widensIn(BuildContext context, SideWidths widths) =>
+      besideIn(context, widths.copyWith(panel: widths.panel + pageColumnWidth));
+
   /// How wide [context]'s window is between Android's bars, in its own
   /// pixels.
   static double _roomOf(BuildContext context) {
@@ -132,16 +142,28 @@ class WindowBody extends HookConsumerWidget {
     final last = useRef(panel);
     if (showing) last.value = panel;
     final shown = last.value;
+    // Docked, a page's threads widen the panel by its margin while they
+    // stand beside it, or, where the chat can't keep its least beside that,
+    // give it the window, as Expand does (L57).
+    final threads =
+        shown.pageThreads && shown.pageShown != null && !shown.expanded;
+    final widens = threads && widensIn(context, widths);
+    final grows = shown.expanded || (threads && !widens);
     final opening = useAnimationController(
       duration: motion.long,
       initialValue: showing ? 1 : 0,
     );
     final expanding = useAnimationController(
       duration: motion.long,
-      initialValue: shown.expanded ? 1 : 0,
+      initialValue: grows ? 1 : 0,
+    );
+    final widening = useAnimationController(
+      duration: motion.medium,
+      initialValue: widens ? 1 : 0,
     );
     opening.duration = motion.long;
     expanding.duration = motion.long;
+    widening.duration = motion.medium;
     useEffect(() {
       showing ? opening.forward() : opening.reverse();
       return null;
@@ -149,21 +171,30 @@ class WindowBody extends HookConsumerWidget {
     // Closed, it keeps its layout as it slides out.
     useEffect(() {
       if (!showing) return null;
-      shown.expanded ? expanding.forward() : expanding.reverse();
+      grows ? expanding.forward() : expanding.reverse();
       return null;
-    }, [shown.expanded, showing]);
+    }, [grows, showing]);
+    useEffect(() {
+      if (!showing) return null;
+      widens ? widening.forward() : widening.reverse();
+      return null;
+    }, [widens, showing]);
     // Once it is out, it is docked again for the next one it shows.
     useEffect(() {
       void out(AnimationStatus status) {
-        if (status.isDismissed) expanding.value = 0;
+        if (!status.isDismissed) return;
+        expanding.value = 0;
+        widening.value = 0;
       }
 
       opening.addStatusListener(out);
       return () => opening.removeStatusListener(out);
-    }, [opening, expanding]);
+    }, [opening, expanding, widening]);
     final open = _useCurved(opening);
     final expanded = _useCurved(expanding);
+    final widened = _useCurved(widening);
     final opened = _useStatus(opening);
+    final widenedBy = _useStatus(widening);
     final growing = _useStatus(expanding);
     final whole = growing.isCompleted;
     // The rail and the panel as wide as they were left, as a drag on the
@@ -215,6 +246,7 @@ class WindowBody extends HookConsumerWidget {
         delegate: _BodyLayout(
           open: open,
           expanded: expanded,
+          widened: widened,
           beside: beside,
           rail: railWidth,
           panel: panelWidth,
@@ -267,7 +299,9 @@ class WindowBody extends HookConsumerWidget {
                 onDrawn: () => kept.leaveRail(SideWidths.drawnRail),
               ),
             ),
-          if (lines && beside && opened.isCompleted)
+          // Not while a page's margin widens it, which its drag would cut
+          // into.
+          if (lines && beside && opened.isCompleted && widenedBy.isDismissed)
             LayoutId(
               id: _Part.panelLine,
               child: _SideLine(
@@ -355,7 +389,8 @@ enum _Part { rail, chat, panel, railLine, panelLine, buttons }
 /// and grows [expanded] of the way: the rail at the left, [rail] wide and
 /// as tall as the body; the chat beside it, narrowed by what the panel
 /// takes when it sits [beside] the chat; and the panel at the right, [panel]
-/// wide, or over the chat's place, growing to the whole body, its end
+/// wide and [widened] of the way by a page's margin, or over the chat's
+/// place, growing to the whole body, its end
 /// [overhang] past the body's as it slides. The rail ends, and the panel
 /// docked beside the chat starts, on a whole pixel of a screen that draws
 /// [ratio] pixels a point, so that the chat starts and ends on one. The
@@ -367,6 +402,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
   _BodyLayout({
     required this.open,
     required this.expanded,
+    required this.widened,
     required this.beside,
     required this.rail,
     required this.panel,
@@ -374,10 +410,17 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     required this.overhang,
     required this.wholeWidth,
     required this.dockedWidth,
-  }) : super(relayout: Listenable.merge([open, expanded, rail, panel]));
+  }) : super(
+         relayout: Listenable.merge([open, expanded, widened, rail, panel]),
+       );
 
   final Animation<double> open;
   final Animation<double> expanded;
+
+  /// How far the docked panel has widened by a page's margin beside the
+  /// chat (L57).
+  final Animation<double> widened;
+
   final bool beside;
   final Animation<double> rail;
   final Animation<double> panel;
@@ -405,7 +448,9 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     );
     final chat = size.width - rail;
     final panelWidth = onWholePixels(panel.value, ratio);
-    final taken = beside ? panelWidth * open.value : 0.0;
+    // Widened by a page's margin, beside the chat alone.
+    final margin = beside ? pageColumnWidth * widened.value : 0.0;
+    final taken = beside ? (panelWidth + margin) * open.value : 0.0;
     layoutChild(
       _Part.chat,
       BoxConstraints.tightFor(
@@ -438,7 +483,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       return;
     }
     final docked = beside
-        ? Rect.fromLTWH(size.width - taken, 0, panelWidth, size.height)
+        ? Rect.fromLTWH(size.width - taken, 0, panelWidth + margin, size.height)
         : Rect.fromLTWH(
             rail + chat * (1 - open.value),
             0,
@@ -448,8 +493,9 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     // Over the whole window, it slides in and out whole.
     final whole = Offset(size.width * (1 - open.value), 0) & size;
     final at = Rect.lerp(docked, whole, expanded.value)!;
-    // Read as the panel lays out, below.
-    dockedWidth.value = docked.width;
+    // Read as the panel lays out, below: the docked width without a page's
+    // margin, at which the page is laid out.
+    dockedWidth.value = docked.width - margin;
     // Only what the panel's head draws hears it, as it paints.
     overhang.value = math.max(0, at.right - size.width);
     layoutChild(_Part.panel, BoxConstraints.tight(at.size));
@@ -469,6 +515,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
   bool shouldRelayout(_BodyLayout oldDelegate) =>
       oldDelegate.open != open ||
       oldDelegate.expanded != expanded ||
+      oldDelegate.widened != widened ||
       oldDelegate.beside != beside ||
       oldDelegate.rail != rail ||
       oldDelegate.panel != panel ||
@@ -826,6 +873,7 @@ class _ArtifactsShows extends ConsumerWidget {
             key: ValueKey(page),
             page: page,
             expanded: shown.expanded,
+            threads: shown.pageThreads,
             shows: shown.pageShows,
             goes: shown.pageGoes,
             active: active,

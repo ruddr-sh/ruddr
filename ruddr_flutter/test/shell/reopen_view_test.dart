@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 
 import '../support/app.dart';
@@ -148,6 +149,43 @@ void main() {
       );
 
       expect(tester.widget<PagePane>(find.byType(PagePane)).expanded, isTrue);
+      expect(inPage(find.text('THREADS')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages, its questions and threads listed over it and the panel widened by its margin, in a window wide enough for it, with another build installed, '
+    'when Reopen is clicked and the app it starts comes up, '
+    'then the panel stands docked, widened by the margin, the list over the page.',
+    (tester) async {
+      final backend = HerdrPages.backend();
+      final install = FakeInstall(build: 'b2');
+      await startWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+        size: wideWindow,
+      );
+      await openPageIn(tester);
+      await openThreads(tester);
+
+      final args = await clickReopen(tester, install);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: FakePageWeb(),
+      );
+
+      expect(tester.widget<PagePane>(find.byType(PagePane)).expanded, isFalse);
+      // The docked width comes back as its share of the window, to a pixel.
+      expect(
+        tester.getSize(find.byType(SidePanelView)).width,
+        moreOrLessEquals(SideWidths.drawnPanel + pageColumnWidth, epsilon: 1),
+      );
       expect(inPage(find.text('THREADS')), findsOneWidget);
     },
   );
