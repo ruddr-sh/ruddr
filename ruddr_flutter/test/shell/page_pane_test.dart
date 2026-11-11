@@ -236,7 +236,7 @@ void main() {
 
     testWidgets(
       'when the page opens and Threads is clicked, '
-      'then its list says how to pin a note, with Note on or with Alt+click.',
+      'then its list says how to pin a note, with Note on or with Ctrl+click.',
       (tester) async {
         await startWithPage(tester, backend, web);
         await openPageIn(tester);
@@ -247,7 +247,7 @@ void main() {
           inPage(
             find.text(
               'Turn Note on and click anything on the page to pin a note to '
-              'it, or Alt+click it.',
+              'it, or Ctrl+click it.',
             ),
           ),
           findsOneWidget,
@@ -266,28 +266,43 @@ void main() {
       expect(web.shown.notings, [false, true]);
     });
 
-    testWidgets('when Alt is held, '
+    testWidgets('when Ctrl is held, '
         'then the page is told so, as it may not hear it.', (tester) async {
       await startWithPage(tester, backend, web);
       await openPageIn(tester);
 
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.pump();
 
-      expect(web.shown.alts, [true]);
+      expect(web.shown.ctrls, [true]);
     });
 
-    testWidgets('when Alt is held and let go, '
+    testWidgets('when Ctrl is held and let go, '
         'then the page is told both.', (tester) async {
       await startWithPage(tester, backend, web);
       await openPageIn(tester);
 
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pump();
 
-      expect(web.shown.alts, [true, false]);
+      expect(web.shown.ctrls, [true, false]);
     });
+
+    testWidgets(
+      'when Ctrl is held and C pressed with it, '
+      "then the page is told Ctrl isn't held alone any more, as a shortcut's.",
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.keyC);
+        await tester.pump();
+
+        expect(web.shown.ctrls, [true, false]);
+      },
+    );
 
     testWidgets('when the page tells a click to note the rule, '
         'then the composer names the rule, its state and who it goes to.', (

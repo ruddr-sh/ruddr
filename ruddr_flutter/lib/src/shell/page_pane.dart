@@ -66,8 +66,9 @@ const pageColumnWidth = 376.0;
 /// card opens the question in the margin.
 ///
 /// With Note on, a click on the page pins a note to what it clicks; with it
-/// off, a click works the page, and Alt+click still notes, the element under
-/// the pointer outlined while Alt is held. A note's composer floats over the
+/// off, a click works the page, and Ctrl+click still notes, the element
+/// under the pointer outlined while Ctrl is held alone: with another key,
+/// it is a shortcut, and the outline goes. A note's composer floats over the
 /// page, over its element, docked, and is a focused card in the margin,
 /// level with it, given the window. A new version reloads where you were,
 /// at your state and as far down, once a note you're writing is sent or
@@ -98,7 +99,7 @@ class PagePane extends ConsumerStatefulWidget {
   final int goes;
 
   /// Whether it shows: its tab, in a panel that isn't on its way out. Only
-  /// then is what it shows seen, and Alt heard.
+  /// then is what it shows seen, and Ctrl heard.
   final bool active;
 
   /// Back to the list it was picked from, in its bar's first place; null
@@ -146,7 +147,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
   PageChanges? _changes;
 
   bool _noting = false;
-  bool _alt = false;
+  bool _ctrl = false;
 
   /// The colours the page's layer was last given.
   Map<String, String>? _themed;
@@ -221,10 +222,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
   @override
   void didUpdateWidget(PagePane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Alt let go while the page hid stays let go.
-    if (oldWidget.active && !widget.active && _alt) {
-      _alt = false;
-      unawaited(_quietly(_surface.alt(false), 'while letting Alt go'));
+    // Ctrl let go while the page hid stays let go.
+    if (oldWidget.active && !widget.active && _ctrl) {
+      _ctrl = false;
+      unawaited(_quietly(_surface.ctrl(false), 'while letting Ctrl go'));
     }
     // What's picked for it to show opens over the page, docked; given the
     // window, the margin shows it, and the list gives way to it.
@@ -409,8 +410,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
         );
   }
 
-  /// Tells the page Alt is held, or let go, while it shows: the page itself
-  /// may not hear it, under the window's keys. Escape closes the list over
+  /// Tells the page Ctrl is held alone, or not, while it shows: the page
+  /// itself may not hear it, under the window's keys. Another key with it
+  /// makes it a shortcut's, which notes nothing. Escape closes the list over
   /// the page, or else lets the focused card go, wherever the focus is,
   /// while no note is being written.
   bool _key(KeyEvent event) {
@@ -423,15 +425,23 @@ class _PagePaneState extends ConsumerState<PagePane> {
       }
       return _unfocus();
     }
-    final alt =
-        event.logicalKey == LogicalKeyboardKey.altLeft ||
-        event.logicalKey == LogicalKeyboardKey.altRight ||
-        event.logicalKey == LogicalKeyboardKey.alt;
-    if (!alt) return false;
-    final held = widget.active && HardwareKeyboard.instance.isAltPressed;
-    if (held != _alt) {
-      _alt = held;
-      unawaited(_quietly(_surface.alt(held), 'while telling the page Alt'));
+    final ctrl =
+        event.logicalKey == LogicalKeyboardKey.controlLeft ||
+        event.logicalKey == LogicalKeyboardKey.controlRight ||
+        event.logicalKey == LogicalKeyboardKey.control;
+    final bool held;
+    if (ctrl) {
+      if (event is KeyRepeatEvent) return false;
+      held = widget.active && HardwareKeyboard.instance.isControlPressed;
+    } else if (event is KeyDownEvent) {
+      // A shortcut's.
+      held = false;
+    } else {
+      return false;
+    }
+    if (held != _ctrl) {
+      _ctrl = held;
+      unawaited(_quietly(_surface.ctrl(held), 'while telling the page Ctrl'));
     }
     return false;
   }
@@ -1739,7 +1749,7 @@ class _PageList extends HookConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: Text(
               'Turn Note on and click anything on the page to pin a note to '
-              'it, or Alt+click it.',
+              'it, or Ctrl+click it.',
               style: TextStyle(
                 fontSize: FontSizes.xs,
                 height: 1.4,
@@ -2702,7 +2712,7 @@ class _MarginCards extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
               child: Text(
                 'Turn Note on and click anything on the page to pin a note '
-                'to it, or Alt+click it.',
+                'to it, or Ctrl+click it.',
                 style: TextStyle(
                   fontSize: FontSizes.xs,
                   height: 1.4,

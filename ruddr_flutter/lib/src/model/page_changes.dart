@@ -69,8 +69,9 @@ class RenderedElement {
 
 /// What changed from one version of a page to another, as the newer one
 /// renders: the elements that changed in themselves and those that came,
-/// the topmost of each new subtree, by their paths in the newer version,
-/// scripts left out, as the app outlines and counts them.
+/// the topmost of each new subtree, never one inside another, by their
+/// paths in the newer version, scripts left out, as the app outlines and
+/// counts them.
 @immutable
 class PageChanges {
   const PageChanges(this.outline);
@@ -97,7 +98,11 @@ class PageChanges {
 /// among rows alike stands as the one that came; then each that didn't
 /// align is read: one at a path the older had too changed in itself when
 /// its own signature differs, and only holds a change otherwise; one at a
-/// path the older hadn't came. Null when more than [maxEdits] differ.
+/// path the older hadn't came. Of an element so read and one inside it,
+/// only the outer is outlined, unless it changed in its attributes alone,
+/// as a drawing's list of states does: then what changed inside it is
+/// (decisions.md, *One version per round*). Null when more than
+/// [maxEdits] differ.
 PageChanges? changesOf(
   List<RenderedElement> older,
   List<RenderedElement> newer, {
@@ -112,12 +117,15 @@ PageChanges? changesOf(
   final gone = {for (final i in diff.deleted) older[i].path: i};
   final came = <int>[];
   final changed = <int>[];
+  // Those changed in their attributes alone.
+  final restyled = <String>{};
   for (final j in diff.inserted) {
     switch (gone[newer[j].path]) {
       case null:
         came.add(j);
       case final i when older[i].signature != newer[j].signature:
         changed.add(j);
+        if (older[i].ownText == newer[j].ownText) restyled.add(newer[j].path);
     }
   }
   final cameAt = {for (final j in came) newer[j].path};
@@ -125,11 +133,27 @@ PageChanges? changesOf(
     for (final j in came)
       if (!cameAt.contains(parentPathOf(newer[j].path))) j,
   ];
-  final outlined = [...changed, ...topmost]..sort();
-  return PageChanges([
-    for (final j in outlined)
-      if (newer[j].tag != 'script') newer[j].path,
-  ]);
+  final candidates = [
+    for (final j in [...changed, ...topmost]..sort())
+      if (newer[j].tag != 'script') newer[j],
+  ];
+  // Never one outline inside another: of an element and one inside it, the
+  // outer is outlined, but one changed in its attributes alone gives way to
+  // what changed inside it. In document order, what's inside an element
+  // comes right after it.
+  final outline = <String>[];
+  String? outer;
+  for (final (n, element) in candidates.indexed) {
+    final path = element.path;
+    if (outer != null && path.startsWith('$outer>')) continue;
+    final next = n + 1 < candidates.length ? candidates[n + 1].path : null;
+    if (restyled.contains(path) && (next?.startsWith('$path>') ?? false)) {
+      continue;
+    }
+    outline.add(path);
+    outer = path;
+  }
+  return PageChanges(outline);
 }
 
 /// The path of the element that holds the one at [path]; empty for the

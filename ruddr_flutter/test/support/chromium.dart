@@ -254,6 +254,57 @@ class ChromiumPage {
     params: {'type': 'mouseMoved', 'x': at.dx, 'y': at.dy},
   );
 
+  /// Clicks the mouse's main button at [at], in CSS pixels, with Ctrl held
+  /// when [ctrl] and Alt when [alt].
+  Future<void> click(Offset at, {bool ctrl = false, bool alt = false}) async {
+    for (final type in ['mousePressed', 'mouseReleased']) {
+      await _send(
+        'Input.dispatchMouseEvent',
+        params: {
+          'type': type,
+          'x': at.dx,
+          'y': at.dy,
+          'button': 'left',
+          'clickCount': 1,
+          'modifiers': (ctrl ? _ctrlModifier : 0) | (alt ? _altModifier : 0),
+        },
+      );
+    }
+  }
+
+  /// Presses Ctrl on the keyboard, as the system's does, and holds it.
+  Future<void> holdCtrl() => _send('Input.dispatchKeyEvent', params: _ctrlKey);
+
+  /// Presses the letter [key], `c` and the like, and lets it go, with Ctrl
+  /// held when [ctrl].
+  Future<void> pressLetter(String key, {bool ctrl = false}) async {
+    for (final type in ['rawKeyDown', 'keyUp']) {
+      await _send(
+        'Input.dispatchKeyEvent',
+        params: {
+          'type': type,
+          'key': key,
+          'code': 'Key${key.toUpperCase()}',
+          'windowsVirtualKeyCode': key.toUpperCase().codeUnitAt(0),
+          'modifiers': ctrl ? _ctrlModifier : 0,
+        },
+      );
+    }
+  }
+
+  /// The DevTools' bits for Alt and Ctrl among an event's modifiers.
+  static const _altModifier = 1;
+  static const _ctrlModifier = 2;
+
+  /// Ctrl's key going down, as the DevTools send it.
+  static const _ctrlKey = {
+    'type': 'rawKeyDown',
+    'key': 'Control',
+    'code': 'ControlLeft',
+    'windowsVirtualKeyCode': 17,
+    'modifiers': _ctrlModifier,
+  };
+
   /// Waits for the page's next frame and the one after it: what came before
   /// is taken in the first and drawn.
   Future<void> nextFrame() => evaluate(

@@ -10,8 +10,8 @@ import '../support/chromium.dart';
 
 // Captures of the outline the app's script draws on an agent's page around
 // what's under the pointer, with Note on (A49), once the pointer rests there
-// (A51): at the app's zoom, in headless Chromium, which runs the script as
-// WebView2 does.
+// (A51), in the ring's grey at half strength (L54): at the app's zoom, in
+// headless Chromium, which runs the script as WebView2 does.
 
 /// A design page's rules, on its ground in the system's theme, light or
 /// dark, as design pages follow it.
@@ -51,12 +51,12 @@ Future<ChromiumPage> showHovered(
     dark: brightness == Brightness.dark,
     holdTimers: true,
   );
-  final ink2 = switch (brightness) {
-    Brightness.light => Palette.light.ink2,
-    Brightness.dark => Palette.dark.ink2,
+  final ink3 = switch (brightness) {
+    Brightness.light => Palette.light.ink3,
+    Brightness.dark => Palette.dark.ink3,
   };
-  final hex = (ink2.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
-  await page.evaluate('__ruddr.theme(${jsonEncode({'ink2': '#$hex'})})');
+  final hex = (ink3.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+  await page.evaluate('__ruddr.theme(${jsonEncode({'ink3': '#$hex'})})');
   await page.evaluate('__ruddr.noting(true)');
   await page.movePointer(
     (await page.rectOf('#rules > li:nth-child(2)')).center,

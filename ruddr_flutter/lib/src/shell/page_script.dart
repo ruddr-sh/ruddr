@@ -8,13 +8,15 @@ import '../theme/motion.dart';
 /// Windows. It talks to the app through JavaScript handlers, and the app to
 /// it by calling `window.__ruddr`:
 ///
-/// - **Notes:** with note mode on, or Alt held, a click pins a note: the
-///   page never sees it, and the app hears `ruddrNote` with the element's
-///   id-anchored path, its tag, its text, its rect, the page's address
-///   with its state's name, and the question whose element holds it, if
-///   one does. With either, what's under the pointer takes an outline once
-///   the pointer rests on it, which glides from one element to the next
-///   (A49, A51).
+/// - **Notes:** with note mode on, or Ctrl held alone, a click pins a
+///   note: the page never sees it, and the app hears `ruddrNote` with the
+///   element's id-anchored path, its tag, its text, its rect, the page's
+///   address with its state's name, and the question whose element holds
+///   it, if one does. With either, what's under the pointer takes an
+///   outline once the pointer rests on it, which glides from one element
+///   to the next (A49, A51). Ctrl with another key is a shortcut: the
+///   outline goes at once, and clicks are the page's until Ctrl is let go
+///   (decisions.md, *Ctrl to note*).
 /// - **The layer:** the app's own, in a shadow root outside the page's
 ///   body, which the page's styles never reach: the ring on what you have
 ///   open, which glides to the next as that changes, and the outlines of
@@ -58,7 +60,9 @@ const _script = r'''
     try { window.flutter_inappwebview.callHandler(name, data); } catch (_) {}
   };
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const state = { noting: false, alt: false, hovered: null, ready: false };
+  // Ctrl, held alone, notes as note mode does; [spent] once it goes with
+  // another key, as a shortcut, until it is let go.
+  const state = { noting: false, ctrl: false, spent: false, under: null, ready: false };
   const theme = {
     accent: '#F7A400', ink2: '#A1A1AA', ink3: '#71717A', surface: '#1C1D21',
     line2: '#3F3F46', ink: '#F4F4F5', shadow: '0 1px 2px rgba(0,0,0,.3)',
@@ -151,7 +155,8 @@ const _script = r'''
     const style = document.createElement('style');
     style.textContent = `
       .box { position: fixed; box-sizing: border-box; pointer-events: none; border-radius: 5px; }
-      .hover { left: 0; top: 0; border: 1.5px solid var(--ink2); border-radius: 7px; }
+      /* the ring's grey at half strength, lighter than a focused thread's ring */
+      .hover { left: 0; top: 0; border: 1.5px solid color-mix(in srgb, var(--ink3) 50%, transparent); border-radius: 7px; }
       /* motion.md's medium time on the app's one curve, as app.css writes it */
       .hover.glide { transition: transform ${times.glide}ms cubic-bezier(.2, 0, 0, 1),
         width ${times.glide}ms cubic-bezier(.2, 0, 0, 1), height ${times.glide}ms cubic-bezier(.2, 0, 0, 1); }
@@ -324,8 +329,8 @@ const _script = r'''
     box.style.height = at[3] + 'px';
   }
 
-  // The outline on what's under the pointer, with note mode on or Alt
-  // held: one box for the page's life. It goes to an element only once the
+  // The outline on what's under the pointer, with note mode on or Ctrl
+  // held alone: one box for the page's life. It goes to an element only once the
   // pointer has rested there, so what the pointer crosses on its way moves
   // nothing (A51), and is taken there at the next frame: it shows at once
   // around the first, glides from one element to the next, and follows its
@@ -373,10 +378,20 @@ const _script = r'''
     box.style.height = at[3] + 'px';
   }
 
-  // ---- Clicks to note: with note mode on or Alt held, the page never
-  // sees them.
+  // ---- Clicks to note: with note mode on or Ctrl held alone, the page
+  // never sees them. A pointer's own Ctrl counts too, for a Ctrl+click
+  // that comes before the page is told of the key.
 
-  const noting = (e) => state.noting || state.alt || e.altKey;
+  const noting = (e) => state.noting || state.ctrl || (!!e && e.ctrlKey && !state.spent);
+  // Ctrl held alone, or not: held, what's under the pointer takes the
+  // outline as it rests there; let go, or gone with another key as a
+  // shortcut, the outline goes at once.
+  function ctrlHeld(held, spent) {
+    state.ctrl = held;
+    state.spent = spent;
+    if (held) hoverOn(state.under);
+    else if (!state.noting) hoverOn(null);
+  }
   const swallow = (e) => {
     if (inLayer(e.target) || !noting(e)) return;
     e.preventDefault();
@@ -403,17 +418,22 @@ const _script = r'''
     });
   }, true);
   addEventListener('pointermove', (e) => {
-    const el = noting(e) && e.target instanceof Element && !inLayer(e.target) ? e.target : null;
-    hoverOn(el);
+    // A pointer without Ctrl tells it was let go.
+    if (!e.ctrlKey) state.spent = false;
+    state.under = e.target instanceof Element && !inLayer(e.target) ? e.target : null;
+    hoverOn(noting(e) ? state.under : null);
   }, true);
-  addEventListener('keydown', (e) => { if (e.key === 'Alt') { state.alt = true; e.preventDefault(); } }, true);
-  addEventListener('keyup', (e) => {
-    if (e.key !== 'Alt') return;
-    state.alt = false;
-    e.preventDefault();
-    if (!state.noting) hoverOn(null);
+  // The pointer gone off the page leaves nothing under it for Ctrl.
+  addEventListener('pointerout', (e) => { if (!e.relatedTarget) state.under = null; }, true);
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Control') {
+      if (!e.repeat) ctrlHeld(true, false);
+    } else if (state.ctrl || e.ctrlKey) {
+      ctrlHeld(false, true);
+    }
   }, true);
-  addEventListener('blur', () => { state.alt = false; if (!state.noting) hoverOn(null); });
+  addEventListener('keyup', (e) => { if (e.key === 'Control') ctrlHeld(false, false); }, true);
+  addEventListener('blur', () => ctrlHeld(false, false));
 
   // ---- Where the page is.
 
@@ -456,16 +476,17 @@ const _script = r'''
     // Note mode, which the bar's toggle sets.
     noting(on) {
       state.noting = !!on;
-      if (!on && !state.alt) hoverOn(null);
+      if (!on && !state.ctrl) hoverOn(null);
       return state.noting;
     },
     // The layer's colours: the app's, in its theme.
     theme(colors) { Object.assign(theme, colors); paint(); return true; },
-    // Alt as the app's window holds it, where the page has no keys.
-    alt(on) {
-      state.alt = !!on;
-      if (!on && !state.noting) hoverOn(null);
-      return state.alt;
+    // Ctrl as the app's window holds it, where the page has no keys: held
+    // alone, or not, let go or gone with another key, until the pointer
+    // tells it was let go.
+    ctrl(held) {
+      ctrlHeld(!!held, !held);
+      return state.ctrl;
     },
     // Puts the layer as the app has it: each note's element and each
     // question's, whose places it tells, the outlines of what changed, by

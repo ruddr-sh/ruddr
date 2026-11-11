@@ -506,8 +506,13 @@ abstract final class HerdrPages {
 }
 
 /// Elements as rendered from [elements], each its depth, tag and own text
-/// in document order, their paths as the app's script reads them.
-List<RenderedElement> renderedOf(List<(int, String, String)> elements) {
+/// in document order, their paths as the app's script reads them, and
+/// their attributes by their paths in [attributes], none for those it
+/// doesn't name.
+List<RenderedElement> renderedOf(
+  List<(int, String, String)> elements, {
+  Map<String, String> attributes = const {},
+}) {
   final paths = <int, String>{};
   final counts = <int, int>{};
   return [
@@ -521,7 +526,7 @@ List<RenderedElement> renderedOf(List<(int, String, String)> elements) {
           depth: depth,
           path: path,
           tag: tag,
-          attributes: '',
+          attributes: attributes[path] ?? '',
           ownText: text,
           textStart: text,
         );

@@ -34,7 +34,7 @@ final class PageReady extends PageEvent {
   final String? name;
 }
 
-/// You clicked an element to note it, with note mode on or Alt held: its
+/// You clicked an element to note it, with note mode on or Ctrl held: its
 /// path, tag and text, where it is in the page's window, which is
 /// [viewport] big, the page's address and state's name then, and the
 /// question whose element holds it, if one does.
@@ -264,9 +264,10 @@ abstract class PageSurface {
   /// Turns note mode on or off: on, a click pins a note.
   Future<void> noting(bool on);
 
-  /// Tells the page Alt is held in the window, or let go: held, a click
-  /// pins a note, as it does with note mode on.
-  Future<void> alt(bool held);
+  /// Tells the page Ctrl is held alone in the window, or not, let go or
+  /// gone with another key as a shortcut: held, a click pins a note, as it
+  /// does with note mode on.
+  Future<void> ctrl(bool held);
 
   /// The layer's colours, by their names in the script: the app's own.
   Future<void> theme(Map<String, String> colors);
@@ -740,7 +741,7 @@ class _WebSurface implements PageSurface {
   Future<void> noting(bool on) => _call('noting(on)', {'on': on});
 
   @override
-  Future<void> alt(bool held) => _call('alt(held)', {'held': held});
+  Future<void> ctrl(bool held) => _call('ctrl(held)', {'held': held});
 
   @override
   Future<void> theme(Map<String, String> colors) =>

@@ -66,6 +66,98 @@ void main() {
     expect(changes?.outline, ['html>ul:2']);
   });
 
+  test('Given a rule rewritten, and its emphasis in it rewritten too, '
+      'when what changed is read, '
+      'then the rule alone is outlined.', () {
+    final older = renderedOf(const [
+      (0, 'html', ''),
+      (1, 'li', 'Try it opens in the App tab'),
+      (2, 'em', 'the App tab'),
+    ]);
+    final newer = renderedOf(const [
+      (0, 'html', ''),
+      (1, 'li', 'Try it opens over the window'),
+      (2, 'em', 'over the window'),
+    ]);
+
+    final changes = changesOf(older, newer);
+
+    expect(changes?.outline, ['html>li:1']);
+  });
+
+  test('Given a rule rewritten, and a note that came in it, '
+      'when what changed is read, '
+      'then the rule alone is outlined.', () {
+    final older = renderedOf(const [
+      (0, 'html', ''),
+      (1, 'li', 'Try it opens in the App tab'),
+    ]);
+    final newer = renderedOf(const [
+      (0, 'html', ''),
+      (1, 'li', 'Try it opens over the window'),
+      (2, 'small', 'P9'),
+    ]);
+
+    final changes = changesOf(older, newer);
+
+    expect(changes?.outline, ['html>li:1']);
+  });
+
+  test(
+    'Given a drawing whose list of states changed, and a rule in it rewritten, '
+    'when what changed is read, '
+    'then the rule alone is outlined.',
+    () {
+      final older = renderedOf(
+        const [
+          (0, 'html', ''),
+          (1, 'section', ''),
+          (2, 'li', 'Try it opens in the App tab'),
+        ],
+        attributes: const {'html>section:1': 'data-states=d-rest d-hover'},
+      );
+      final newer = renderedOf(
+        const [
+          (0, 'html', ''),
+          (1, 'section', ''),
+          (2, 'li', 'Try it opens over the window'),
+        ],
+        attributes: const {
+          'html>section:1': 'data-states=d-rest d-hover d-new',
+        },
+      );
+
+      final changes = changesOf(older, newer);
+
+      expect(changes?.outline, ['html>section:1>li:1']);
+    },
+  );
+
+  test('Given a drawing whose list of states changed, and nothing in it, '
+      'when what changed is read, '
+      'then the drawing is outlined.', () {
+    final older = renderedOf(
+      const [
+        (0, 'html', ''),
+        (1, 'section', ''),
+        (2, 'li', 'Try it opens in the App tab'),
+      ],
+      attributes: const {'html>section:1': 'data-states=d-rest d-hover'},
+    );
+    final newer = renderedOf(
+      const [
+        (0, 'html', ''),
+        (1, 'section', ''),
+        (2, 'li', 'Try it opens in the App tab'),
+      ],
+      attributes: const {'html>section:1': 'data-states=d-rest d-hover d-new'},
+    );
+
+    final changes = changesOf(older, newer);
+
+    expect(changes?.outline, ['html>section:1']);
+  });
+
   test('Given a script that came, '
       'when what changed is read, '
       'then it is left out.', () {

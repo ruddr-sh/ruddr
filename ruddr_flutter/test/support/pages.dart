@@ -55,7 +55,7 @@ class FakePageSurface implements PageSurface {
 
   final loads = <Uri>[];
   final notings = <bool>[];
-  final alts = <bool>[];
+  final ctrls = <bool>[];
   final themes = <Map<String, String>>[];
   final layers = <PageLayer>[];
   final wentTo = <({String? address, String? path, String? text})>[];
@@ -106,7 +106,7 @@ class FakePageSurface implements PageSurface {
   Future<void> noting(bool on) async => notings.add(on);
 
   @override
-  Future<void> alt(bool held) async => alts.add(held);
+  Future<void> ctrl(bool held) async => ctrls.add(held);
 
   @override
   Future<void> theme(Map<String, String> colors) async => themes.add(colors);

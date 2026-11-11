@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:ui';
 
@@ -10,9 +11,10 @@ import '../support/chromium.dart';
 import '../support/motion.dart';
 
 // The outline the app's script draws on an agent's page around what's
-// under the pointer, with Note on (A49), once the pointer rests there
-// (A51), in headless Chromium, which runs the script as WebView2 does. The
-// page's timers are held: time passes on them only as a test passes it.
+// under the pointer, with Note on (A49) or Ctrl held (L54), once the
+// pointer rests there (A51), and Ctrl+click to note, in headless Chromium,
+// which runs the script as WebView2 does. The page's timers are held: time
+// passes on them only as a test passes it.
 
 /// A page with three of a design page's rules, apart and of different
 /// sizes, each standing between device pixels at the app's zoom.
@@ -126,6 +128,86 @@ Future<void> outlineSettles(ChromiumPage page) => page.evaluate('''(() => {
       const box = document.querySelector('ruddr-layer').shadowRoot.querySelector('.hover');
       return Promise.all(box.getAnimations().map((move) => move.finished)).then(() => true);
     })()''');
+
+/// The colour of the line of the layer's box of [kind], `hover` for the
+/// outline or `ring` for the ring, as the page draws it.
+Future<Color> lineColourOf(ChromiumPage page, String kind) async => cssColour(
+  await page.evaluate('''(() => {
+        const box = document.querySelector('ruddr-layer').shadowRoot.querySelector('.$kind');
+        return getComputedStyle(box).borderTopColor;
+      })()''')
+      as String,
+);
+
+/// [css], a colour as the browser computes it: `rgb()`, `rgba()` or
+/// `color(srgb …)`.
+Color cssColour(String css) {
+  const number = r'([\d.e+-]+)';
+  if (RegExp(
+        '^color\\(srgb $number $number $number(?: / $number)?\\)\$',
+      ).firstMatch(css)
+      case final srgb?) {
+    return Color.from(
+      alpha: double.parse(srgb[4] ?? '1'),
+      red: double.parse(srgb[1]!),
+      green: double.parse(srgb[2]!),
+      blue: double.parse(srgb[3]!),
+    );
+  }
+  if (RegExp(
+        '^rgba?\\($number, $number, $number(?:, $number)?\\)\$',
+      ).firstMatch(css)
+      case final rgb?) {
+    return Color.from(
+      alpha: double.parse(rgb[4] ?? '1'),
+      red: double.parse(rgb[1]!) / 255,
+      green: double.parse(rgb[2]!) / 255,
+      blue: double.parse(rgb[3]!) / 255,
+    );
+  }
+  throw ArgumentError.value(css, 'css', 'not a colour of the browser');
+}
+
+/// [expected] to within one step of a channel's 255.
+Matcher closeToColour(Color expected) => predicate<Color>(
+  (colour) => [
+    (colour.a, expected.a),
+    (colour.r, expected.r),
+    (colour.g, expected.g),
+    (colour.b, expected.b),
+  ].every((channel) => (channel.$1 - channel.$2).abs() <= 1 / 255),
+  'within a step of $expected',
+);
+
+/// Takes the notes the page's script tells the app of, in place of the
+/// app's handlers, for [notesHeard].
+Future<void> hearAsApp(ChromiumPage page) => page.evaluate('''(() => {
+      window.heardNotes = [];
+      window.flutter_inappwebview = {
+        callHandler: (name, data) => { if (name === 'ruddrNote') window.heardNotes.push(data.path); },
+      };
+      return true;
+    })()''');
+
+/// The paths of the elements the app heard notes on, in turn.
+Future<List<String>> notesHeard(ChromiumPage page) async => [
+  for (final path in await page.evaluate('window.heardNotes') as List<Object?>)
+    path! as String,
+];
+
+/// Has the page's own script count the clicks on its element at
+/// [selector], for [clicksCounted].
+Future<void> countClicks(ChromiumPage page, String selector) =>
+    page.evaluate('''(() => {
+      window.pageClicks = 0;
+      document.querySelector(${jsonEncode(selector)})
+        .addEventListener('click', () => { window.pageClicks++; });
+      return true;
+    })()''');
+
+/// How many clicks the page's own script heard.
+Future<int> clicksCounted(ChromiumPage page) async =>
+    await page.evaluate('window.pageClicks') as int;
 
 /// Holds [element] whole, and stays clear of [clearOf].
 Matcher standsAround(Rect element, {required Rect clearOf}) => predicate<Rect>(
@@ -415,5 +497,119 @@ void main() {
 
       expect((resting, rested), (false, true));
     });
+
+    test(
+      'when its first rule is ringed and the pointer rests over the next, '
+      "then the outline is the ring's grey at half its strength, lighter.",
+      () async {
+        await page.evaluate("__ruddr.layer({ ring: { path: '#first' } })");
+        await restPointer(page, (await page.rectOf('#next')).center, hoverRest);
+        final ring = await lineColourOf(page, 'ring');
+        final outline = await lineColourOf(page, 'hover');
+
+        expect(outline, closeToColour(ring.withValues(alpha: ring.a / 2)));
+      },
+    );
   });
+
+  group(
+    "Given a page at the app's zoom with Note off, the pointer resting over its first rule,",
+    () {
+      late Chromium chromium;
+      late ChromiumPage page;
+      late Rect first;
+
+      setUpAll(
+        () async => chromium = await Chromium.start(pixelRatio: Shell.zoom),
+      );
+
+      tearDownAll(() => chromium.close());
+
+      setUp(() async {
+        page = await chromium.show(threeRules, holdTimers: true);
+        await page.evaluate('__ruddr.noting(false)');
+        await hearAsApp(page);
+        await countClicks(page, '#first');
+        first = await page.rectOf('#first');
+        await restPointer(page, first.center, hoverRest);
+      });
+
+      tearDown(() => page.close());
+
+      test('when Ctrl is held, '
+          'then the rule takes the outline once the rest is over.', () async {
+        await page.holdCtrl();
+        await page.nextFrame();
+        final resting = await outlineShows(page);
+        await page.elapse(hoverRest);
+        final rested = await outlineShows(page);
+
+        expect((resting, rested), (false, true));
+      });
+
+      test('when Ctrl is held, the rule outlined, and C is pressed with it, '
+          'then the outline goes at once.', () async {
+        await page.holdCtrl();
+        await page.elapse(hoverRest);
+        final held = await outlineShows(page);
+        await page.pressLetter('c', ctrl: true);
+        await page.nextFrame();
+        final pressed = await outlineShows(page);
+
+        expect((held, pressed), (true, false));
+      });
+
+      group('when the rule is clicked with Ctrl held,', () {
+        setUp(() async {
+          await page.holdCtrl();
+          await page.click(first.center, ctrl: true);
+          await page.nextFrame();
+        });
+
+        test('then the app hears a note on the rule.', () async {
+          expect(await notesHeard(page), ['#first']);
+        });
+
+        test("then the page's own script hears no click.", () async {
+          expect(await clicksCounted(page), 0);
+        });
+      });
+
+      group('when the rule is clicked without Ctrl,', () {
+        setUp(() async {
+          await page.click(first.center);
+          await page.nextFrame();
+        });
+
+        test("then the page's own script hears the click.", () async {
+          expect(await clicksCounted(page), 1);
+        });
+
+        test('then the app hears no note.', () async {
+          expect(await notesHeard(page), isEmpty);
+        });
+      });
+
+      test('when the rule is clicked with Alt held, '
+          "then the page's own script hears the click.", () async {
+        await page.click(first.center, alt: true);
+        await page.nextFrame();
+
+        expect(await clicksCounted(page), 1);
+      });
+
+      test(
+        'when Ctrl is held, C pressed with it, and the rule clicked with Ctrl still held, '
+        "then the page's own script hears the click.",
+        () async {
+          await page.holdCtrl();
+          await page.pressLetter('c', ctrl: true);
+          await page.click(first.center, ctrl: true);
+          await page.nextFrame();
+
+          expect(await clicksCounted(page), 1);
+        },
+      );
+    },
+  );
 }
