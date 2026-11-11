@@ -20,9 +20,9 @@ import 'time.dart';
 /// A page's card in the chat whose agent put it there (decisions.md, *A page
 /// in the app*; A43's default 8): the decision card's frame, with Page, its
 /// topic and version, and when it opened; its file; and Open page, with how
-/// many of its questions wait. It is kept current from the page. On the
-/// phone, which draws no page, it has no Open page. Until the window has the
-/// page, it draws nothing.
+/// many of its questions wait. It is kept current from the page. Open page
+/// opens it in the side panel, or on the phone full screen (L56). Until the
+/// window has the page, it draws nothing.
 class PageCardView extends ConsumerWidget {
   const PageCardView({super.key, required this.card, required this.now});
 
@@ -34,7 +34,6 @@ class PageCardView extends ConsumerWidget {
     final page = ref.watch(agentPageProvider(card.page));
     if (page == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
-    final phone = FormFactor.of(context) == FormFactor.phone;
     final waiting = ref
         .watch(pageQuestionsProvider(card.page))
         .where((question) => question.state == DecisionState.waiting)
@@ -116,16 +115,15 @@ class PageCardView extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                 child: Row(
                   children: [
-                    if (!phone)
-                      Button(
-                        label: 'Open page',
-                        look: ButtonLook.primary,
-                        small: true,
-                        onPressed: () => ref
-                            .read(sidePanelProvider.notifier)
-                            .openPage(page.id),
-                      ),
-                    if (!phone && waits != null) const SizedBox(width: 10),
+                    Button(
+                      label: 'Open page',
+                      look: ButtonLook.primary,
+                      small: true,
+                      onPressed: () => ref
+                          .read(sidePanelProvider.notifier)
+                          .openPage(page.id),
+                    ),
+                    if (waits != null) const SizedBox(width: 10),
                     ?waits,
                   ],
                 ),
@@ -182,7 +180,8 @@ class PageLineView extends ConsumerWidget {
       PageEntryKind.read => null,
     };
     if (row == null) return const SizedBox.shrink();
-    // Resting, the line opens its run; the phone draws no page.
+    // Resting, the line opens its run; on the phone, a page opens from its
+    // card, its questions and the chat's Pages (L56).
     if (resting || FormFactor.of(context) == FormFactor.phone || page == null) {
       return row;
     }

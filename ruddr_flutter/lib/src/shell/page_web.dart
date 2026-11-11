@@ -955,7 +955,16 @@ class _WebViewState extends State<_WebView> {
             injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
           ),
       ]),
-      initialSettings: InAppWebViewSettings(isInspectable: kDebugMode),
+      initialSettings: InAppWebViewSettings(
+        isInspectable: kDebugMode,
+        // On the phone, the page is laid out at the view's own width, as
+        // WebView2 lays it out docked, never at a desktop's width zoomed
+        // out to fit, which drew its words a few pixels high; a pinch still
+        // zooms it (design page 9 v3, *Phone*, rule 1; L56). WebView2 has
+        // neither setting.
+        useWideViewPort: false,
+        loadWithOverviewMode: false,
+      ),
       onWebViewCreated: (controller) =>
           widget.onCreated(controller as PlatformInAppWebViewController),
       onUpdateVisitedHistory: (_, url, _) {

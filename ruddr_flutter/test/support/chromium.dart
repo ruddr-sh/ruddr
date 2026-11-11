@@ -272,6 +272,51 @@ class ChromiumPage {
     }
   }
 
+  /// Clicks the mouse's second button at [at], in CSS pixels, as a right
+  /// click does.
+  Future<void> rightClick(Offset at) async {
+    for (final type in ['mousePressed', 'mouseReleased']) {
+      await _send(
+        'Input.dispatchMouseEvent',
+        params: {
+          'type': type,
+          'x': at.dx,
+          'y': at.dy,
+          'button': 'right',
+          'clickCount': 1,
+        },
+      );
+    }
+  }
+
+  /// Long-presses [at], in CSS pixels, as Android's web view tells a long
+  /// press: a finger down, the context menu it opens while the finger is
+  /// held, then the finger's touch cancelled for the menu. Chromium on
+  /// Linux opens no menu for a held finger, so the menu's event is sent
+  /// from the page, as Android's comes, to what's under the finger.
+  Future<void> longPress(Offset at) async {
+    await _send(
+      'Input.dispatchTouchEvent',
+      params: {
+        'type': 'touchStart',
+        'touchPoints': [
+          {'x': at.dx, 'y': at.dy},
+        ],
+      },
+    );
+    await evaluate('''(() => {
+      document.elementFromPoint(${at.dx}, ${at.dy}).dispatchEvent(new PointerEvent('contextmenu', {
+        bubbles: true, cancelable: true, composed: true, pointerType: 'touch',
+        clientX: ${at.dx}, clientY: ${at.dy},
+      }));
+      return true;
+    })()''');
+    await _send(
+      'Input.dispatchTouchEvent',
+      params: {'type': 'touchCancel', 'touchPoints': <Object>[]},
+    );
+  }
+
   /// Presses Ctrl on the keyboard, as the system's does, and holds it.
   Future<void> holdCtrl() => _send('Input.dispatchKeyEvent', params: _ctrlKey);
 

@@ -6,12 +6,16 @@ import '../model/chat.dart';
 import '../shell/chat_area.dart';
 import '../shell/chat_avatar.dart';
 import '../shell/chat_name.dart';
+import '../shell/chat_pages.dart';
+import '../shell/decisions_state.dart';
 import '../shell/new_chat.dart';
 import '../shell/pause.dart';
 import '../shell/state_strip.dart';
 import '../shell/team.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import 'app_bar.dart';
 
@@ -24,9 +28,10 @@ import 'app_bar.dart';
 /// A coordinator's app bar has its team's avatars, which open its team's
 /// strip as a sheet (the phone page's chat, note 1). A member's chat comes
 /// over its coordinator's, and its app bar has its name in the team over
-/// its title, muted. Pause, or Resume once its agent paused, ends the app
-/// bar's actions, as it ends the desktop's header. With the chat's state
-/// open over its thread, Back closes it, and the next Back leaves the chat.
+/// its title, muted. Pause, or Resume once its agent paused, follows, as it
+/// ends the desktop's header, and ⋮ ends them for a chat with pages, its
+/// Pages listing them (L56). With the chat's state open over its thread,
+/// Back closes it, and the next Back leaves the chat.
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({
     super.key,
@@ -88,6 +93,19 @@ class ChatScreen extends ConsumerWidget {
               // Pause, or Resume once paused, as in the desktop's header.
               if (draft == null)
                 PauseButton(chat: chat, coordinator: coordinator),
+              // Then ⋮, with the chat's pages, for a chat with any (L56).
+              if (draft == null &&
+                  ref.watch(chatPageCountProvider(chat.id)) > 0)
+                Popover(
+                  anchor: (context, toggle) => IconButtonGhost(
+                    glyph: Glyphs.more,
+                    label: 'More',
+                    small: false,
+                    onPressed: toggle,
+                  ),
+                  panel: (context, close) =>
+                      _MoreSheet(chat: chat.id, onPicked: close),
+                ),
             ],
             title: Row(
               children: [
@@ -164,6 +182,37 @@ class ChatScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The app bar's ⋮ as the phone's sheet (design page 9 v3, *Phone*; L56):
+/// Pages, with how many the chat holds, which lists them over the chat and
+/// closes the sheet. It reads the count itself, so it follows the chat's
+/// pages while it's open.
+class _MoreSheet extends ConsumerWidget {
+  const _MoreSheet({required this.chat, required this.onPicked});
+
+  final ChatId chat;
+  final VoidCallback onPicked;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(chatPageCountProvider(chat));
+    return MenuPanel(
+      children: [
+        MenuItem(
+          label: 'Pages',
+          trailing: Text(
+            '$count',
+            style: TextStyle(color: Palette.of(context).ink3),
+          ),
+          onTap: () {
+            onPicked();
+            ref.read(sidePanelProvider.notifier).listPages(chat);
+          },
+        ),
+      ],
     );
   }
 }

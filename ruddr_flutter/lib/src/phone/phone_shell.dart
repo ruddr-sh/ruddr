@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../shell/chat_name.dart';
 import '../shell/context_donut.dart';
+import '../shell/decisions_state.dart';
 import '../shell/input_while_shown.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
@@ -24,6 +25,7 @@ import 'chat_screen.dart';
 import 'decision_screen.dart';
 import 'emergency_screen.dart';
 import 'home.dart';
+import 'page_screen.dart';
 import 'phone_page.dart';
 
 /// The window's content on the phone: Home, and the chat open over it, between
@@ -38,15 +40,18 @@ import 'phone_page.dart';
 /// What is open pushes its screen: a chat whose row you tap, or the new chat
 /// that + opens, and over a chat its agent's screen, from Open screen on its
 /// card. A member's chat comes over its coordinator's, which Back goes back
-/// to. A decision comes over all of them, from its row on Home or its card
-/// in its chat (decisions-app.md, A39's answers), and what's under it takes
-/// nothing while it shows. Back, from the app bar's ← or Android's, takes
-/// the top one off and closes it. A screen takes the keyboard, clicks and
-/// taps only while what is open shows it, as the desktop's chat area does,
-/// so one on its way out takes none, its menus and sheets included, and a
-/// chat takes none while its agent's screen is asked for or over it. Back
-/// gives the chat its keyboard again, if it had it as the screen was asked
-/// for.
+/// to. Over them, a chat's pages, from its app bar's ⋮, and a page full
+/// screen, from its card, that list, or one of its questions, as the side
+/// panel holds them (L56). A decision comes over all of them, from its row
+/// on Home, its card in its chat (decisions-app.md, A39's answers), or a
+/// page's list, and what's under it takes nothing while it shows, nor
+/// what's under a page or the chat's pages. Back, from the app bar's ← or
+/// Android's, takes the top one off and closes it. A screen takes the
+/// keyboard, clicks and taps only while what is open shows it, as the
+/// desktop's chat area does, so one on its way out takes none, its menus and
+/// sheets included, and a chat takes none while its agent's screen is asked
+/// for or over it. Back gives the chat its keyboard again, if it had it as
+/// the screen was asked for.
 ///
 /// Every screen and sheet draws at [zoom] times its sizes, as the shell
 /// page's phone does (app.css's `.ph-screen`), while Android's bars, and a
@@ -73,6 +78,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// The decision over what opened it: one at most.
   static const _decision = ValueKey(DecisionScreen);
 
+  /// A chat's pages, and a page full screen, over what opened them (L56).
+  static const _pages = ValueKey(PagesScreen);
+  static const _page = ValueKey(PageScreen);
+
   @override
   Widget build(BuildContext context) {
     final frame = ref.watch(windowFrameProvider);
@@ -86,14 +95,28 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     ref.listen(keptNamesProvider, (_, _) {});
     ref.listen(keptRulesProvider, (_, _) {});
     ref.listen(keptPausesProvider, (_, _) {});
+    // And the pages, from the start, as a page's question opens its page
+    // (L56).
+    ref.listen(agentPagesProvider, (_, _) {});
     final draft = ref.watch(newChatProvider);
     final chat = ref.watch(openChatProvider);
     final keys = ref.watch(chatKeysProvider);
     final screen = ref.watch(openScreenProvider);
     final decision = ref.watch(phoneDecisionProvider);
+    final panel = ref.watch(sidePanelProvider);
+    final pages = pagesListedOn(panel);
+    final page = panel.pageShown;
     final palette = Palette.of(context);
-    // What's under a decision takes nothing while it shows.
+    // What's under a decision takes nothing while it shows, nor what's
+    // under a page or a chat's pages.
     bool undecided(WidgetRef ref) => ref.read(phoneDecisionProvider) == null;
+    bool uncovered(WidgetRef ref) {
+      final panel = ref.read(sidePanelProvider);
+      return undecided(ref) &&
+          pagesListedOn(panel) == null &&
+          panel.pageShown == null;
+    }
+
     // A new chat keeps its key once it starts, so its chat carries on in
     // the screen it opened in.
     final open = switch ((draft, chat)) {
@@ -147,7 +170,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             // shows it.
                             child: InputWhileShown(
                               shows: (ref) =>
-                                  undecided(ref) &&
+                                  uncovered(ref) &&
                                   chatAreaShows(
                                     ref,
                                     keys[under.id] ?? under.id,
@@ -172,7 +195,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             // from the list, or as it takes its new chat's key.
                             child: InputWhileShown(
                               shows: (ref) =>
-                                  undecided(ref) &&
+                                  uncovered(ref) &&
                                   chatAreaShows(ref, open.known),
                               child: _KeyboardBack(child: open.screen),
                             ),
@@ -195,13 +218,46 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             // its chat goes from the list.
                             child: InputWhileShown(
                               shows: (ref) =>
-                                  undecided(ref) &&
+                                  uncovered(ref) &&
                                   chatAreaShows(
                                     ref,
                                     keys[chat.id] ?? chat.id,
                                     screen: true,
                                   ),
                               child: EmergencyScreen(chat: chat),
+                            ),
+                          ),
+                        ),
+                      if (pages != null)
+                        PhonePage(
+                          key: _pages,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while a page is over it.
+                            child: InputWhileShown(
+                              shows: (ref) {
+                                final panel = ref.read(sidePanelProvider);
+                                return undecided(ref) &&
+                                    panel.pageShown == null &&
+                                    pagesListedOn(panel) == pages;
+                              },
+                              child: PagesScreen(chat: pages),
+                            ),
+                          ),
+                        ),
+                      if (page != null)
+                        PhonePage(
+                          key: _page,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while a question is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  ref.read(sidePanelProvider).pageShown == page,
+                              child: PageScreen(page: page),
                             ),
                           ),
                         ),
@@ -234,12 +290,23 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   }
 
   /// Back took [page] off: what it showed closes, the agent's screen back to
-  /// its chat, a member's chat back to its coordinator's under it, and a
-  /// chat so that Home holds none open.
+  /// its chat, a member's chat back to its coordinator's under it, a page
+  /// back to the chat's pages it was picked from, or else to what opened
+  /// it, as the chat's pages go back to their chat, and a chat so that Home
+  /// holds none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
     if (page.key == _decision) {
       ref.read(phoneDecisionProvider.notifier).close();
+      return;
+    }
+    if (page.key == _page || page.key == _pages) {
+      final panel = ref.read(sidePanelProvider.notifier);
+      if (page.key == _page && ref.read(sidePanelProvider).pagesOf != null) {
+        panel.backToPages();
+      } else {
+        panel.close();
+      }
       return;
     }
     final chat = ref.read(openChatProvider);

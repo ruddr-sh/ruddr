@@ -549,6 +549,95 @@ Future<void> drawPhoneQuestion(
   );
 }
 
+/// Draws the decisions page on the phone in [brightness] (design page 9
+/// v3, *Phone*; L56): Design pages open on [backend], and the page full
+/// screen from its card, its [still] laid out at the phone's width where
+/// the web view goes. The page tells its notes' elements and its
+/// questions' are at [notePlaces] and [questionPlaces].
+Future<FakePageWeb> drawPhonePage(
+  WidgetTester tester,
+  Brightness brightness, {
+  required FakeBackend backend,
+  int still = 1,
+  Map<String, Rect> notePlaces = const {},
+  Map<String, Rect> questionPlaces = const {},
+}) async {
+  final web = FakePageWeb()
+    ..still = pageStill(
+      still,
+      width: phoneDrawing.width.round(),
+      height: phoneDrawing.height.round(),
+    )
+    ..notePlaces.addAll(notePlaces)
+    ..questionPlaces.addAll(questionPlaces);
+  setSystemBrightness(tester, brightness);
+  await startPhoneWithPage(tester, backend, web);
+  await showChat(tester, PagesPage.chat.id);
+  await tester.tap(find.text('Open page'));
+  await letPageSettle(tester);
+  await decodeStill(tester);
+  return web;
+}
+
+/// Where the page's rule [index], from 0, is in its window on the phone, as
+/// its still, as wide as the phone, draws it.
+Rect phoneRule(int index) => Rect.fromLTWH(24, 86.0 + 26 * index, 326, 16);
+
+/// The page on the phone (v3's *The page*): v1, P9 and your two notes open
+/// on it, its bar's Threads counting the three.
+Future<void> drawPhoneOpen(WidgetTester tester, Brightness brightness) =>
+    drawPhonePage(tester, brightness, backend: repliedBackend(const {}));
+
+/// Its threads on the phone (v3's *Its threads*): v1, your two notes each
+/// with its agent's reply, from Threads in the sheet over the page's lower
+/// half: P9, then n4 and n1 in page order, n1's reply one you haven't read.
+Future<void> drawPhoneList(WidgetTester tester, Brightness brightness) async {
+  await drawPhonePage(
+    tester,
+    brightness,
+    backend: repliedBackend(const {'n1'}),
+    notePlaces: {'n4': phoneRule(0), 'n1': phoneRule(2)},
+    questionPlaces: {'9': phoneRule(2)},
+  );
+  await openThreads(tester);
+}
+
+/// A thread on the phone (v3's *A thread*): n4 picked from Threads, its
+/// thread whole in the sheet, its agent's reply in it, and the light line
+/// from the sheet to its rule above it.
+Future<void> drawPhoneThread(WidgetTester tester, Brightness brightness) async {
+  await drawPhoneList(tester, brightness);
+  await tester.tap(
+    inPage(find.text('On “${PagesPage.n4.text}” · From the card')),
+  );
+  await letPageSettle(tester);
+}
+
+/// A new note on the phone (v3's *A new note*): v1, its Try it rule
+/// long-pressed, the sheet up on a new note on it, your words written.
+Future<void> drawPhoneNote(WidgetTester tester, Brightness brightness) async {
+  final web = await drawPhonePage(
+    tester,
+    brightness,
+    backend: PagesPage.backend(row: PagesPage.page.copyWith(seenVersion: 1)),
+  );
+  web.shown.tell(
+    PageNoteClick(
+      path: PagesPage.rulePath,
+      tag: 'li',
+      text: PagesPage.ruleText,
+      rect: phoneRule(2),
+      viewport: web.shown.sizes.last,
+      address: '#d-card',
+      name: 'From the card',
+    ),
+  );
+  await letPageSettle(tester);
+  await tester.enterText(pageWords, PagesPage.noteWords);
+  // The sheet grows to hold the words.
+  await letPageSettle(tester);
+}
+
 void main() {
   testWidgets('Given the page drawing in the light theme, '
       'when the window is captured, '
@@ -1102,6 +1191,92 @@ void main() {
     await drawPhoneQuestion(tester, Brightness.dark, PagesPage.p10.id);
 
     final size = await captureWindow(tester, 'phone-page-p10.dark');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets('Given the page full screen on the phone in the light theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawPhoneOpen(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pphone-page.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets('Given the page full screen on the phone in the dark theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawPhoneOpen(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pphone-page.dark');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets("Given the page's threads in its sheet on the phone in the "
+      'light theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawPhoneList(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pphone-list.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets("Given the page's threads in its sheet on the phone in the "
+      'dark theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawPhoneList(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pphone-list.dark');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets("Given a page's thread in its sheet on the phone in the light "
+      'theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawPhoneThread(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pphone-thread.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets("Given a page's thread in its sheet on the phone in the dark "
+      'theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawPhoneThread(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pphone-thread.dark');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets('Given a new note in the sheet on the phone in the light '
+      'theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawPhoneNote(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pphone-note.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets('Given a new note in the sheet on the phone in the dark '
+      'theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawPhoneNote(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pphone-note.dark');
 
     expect(size, phoneDrawing);
   });

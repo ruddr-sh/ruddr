@@ -41,11 +41,13 @@ dependencies:
   firebase_messaging: 17.0.1
   flutter_local_notifications: 22.3.3
   # A page in the app (decisions.md, *A page in the app*; pages.md, K4):
-  # WebView2 on Windows, with the app's script in the page's world and its
-  # JavaScript handlers. Pinned, as it draws the agent's page. The Windows
-  # part and its interface only, not the umbrella package: the phone never
-  # opens a page, and the umbrella's Android part doesn't build on AGP 9.
+  # WebView2 on Windows, and Android's WebView on the phone (L56), with the
+  # app's script in the page's world and its JavaScript handlers. Pinned, as
+  # it draws the agent's page. The Windows and Android parts and their
+  # interface only, not the umbrella package; the Android part as the app
+  # forks it, as pub.dev's doesn't build on AGP 9.
   flutter_inappwebview_platform_interface: 1.3.0+1
+  flutter_inappwebview_android: 1.1.3
   flutter_inappwebview_windows: 0.6.0
 
 dependency_overrides:
@@ -55,6 +57,9 @@ dependency_overrides:
   # agents publish nothing.
   flutter_inappwebview_windows:
     path: third_party/flutter_inappwebview_windows
+  # The Android part as the app forks it (L56; its FORK.md): built on AGP 9.
+  flutter_inappwebview_android:
+    path: third_party/flutter_inappwebview_android
 
 dev_dependencies:
   flutter_test:

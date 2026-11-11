@@ -21,6 +21,7 @@ import 'app.dart';
 import 'captures.dart';
 import 'motion.dart';
 import 'page_fixtures.dart';
+import 'phone.dart';
 
 // The page in the side panel, as its tests show it, on a stand-in for the
 // WebView that tells what the window asked of it.
@@ -397,6 +398,24 @@ Future<void> startWithPage(
   );
   await readDecisions(tester);
   await showChat(tester, PagesPage.chat.id);
+}
+
+/// Starts the app on the phone, at its drawing's size, on [backend], its
+/// pages on [web], telling the time by the decisions page's, and lets Home
+/// read the decisions (L56).
+Future<void> startPhoneWithPage(
+  WidgetTester tester,
+  FakeBackend backend,
+  FakePageWeb web,
+) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: drawingClock(_pagesTime),
+    overrides: [pageWebProvider.overrideWithValue(web)],
+  );
+  await readDecisions(tester);
 }
 
 /// Starts the app in the window's place as `main` starts it with [args],

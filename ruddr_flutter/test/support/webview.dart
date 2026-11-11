@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart';
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -80,10 +81,45 @@ class WebViewChannels {
   ];
 }
 
-/// Shows a page's view on WebView2, as the app does, [size] big in the
-/// app's points, at the window's top left, under the app's zoom of [zoom],
-/// on a screen of a pixel a point, and lets WebView2 take its size. Returns
-/// the view's middle, in the window's points.
+/// The settings a page's view is made with on Android's web view, as the
+/// app makes it on the phone (L56): the plugin, as the app forks it, over
+/// Flutter's platform views, whose `create` the test answers and keeps.
+class AndroidWebViewCreation {
+  /// The settings the view was made with, by their names, as the plugin
+  /// sends them to Android.
+  final settings = <String, Object?>{};
+
+  /// Answers the platform views' channel, still as the view goes, after the
+  /// test.
+  void answer(WidgetTester tester) {
+    AndroidInAppWebViewPlatform.registerWith();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform_views,
+      (call) async {
+        if (call.method != 'create') return null;
+        final params =
+            const StandardMessageCodec().decodeMessage(
+                  ByteData.sublistView(
+                    (call.arguments as Map)['params'] as Uint8List,
+                  ),
+                )
+                as Map;
+        settings.addAll({
+          for (final MapEntry(:key, :value)
+              in (params['initialSettings'] as Map).entries)
+            '$key': value,
+        });
+        return null;
+      },
+    );
+  }
+}
+
+/// Shows a page's view on the plugin's platform the test answers, WebView2's
+/// ([WebViewChannels]) or Android's ([AndroidWebViewCreation]), as the app
+/// does, [size] big in the app's points, at the window's top left, under the
+/// app's zoom of [zoom], on a screen of a pixel a point, and lets the view
+/// take its size. Returns the view's middle, in the window's points.
 Future<Offset> showPageView(
   WidgetTester tester, {
   required Size size,

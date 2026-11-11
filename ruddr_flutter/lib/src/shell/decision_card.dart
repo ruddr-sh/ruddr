@@ -23,15 +23,16 @@ import 'decision_thread.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
-import 'phone_decision.dart';
+import 'open_item.dart';
 import 'time.dart';
 
 /// Opens decision [id] from its chat, as its card's Open decision does: on
 /// its own screen over the chat on the phone (decisions-app.md, A39's
-/// answers), and in the side panel on the desktop.
+/// answers), or a page's question its page full screen (L56), and in the
+/// side panel on the desktop.
 void openDecisionFromChat(BuildContext context, WidgetRef ref, DecisionId id) =>
     FormFactor.of(context) == FormFactor.phone
-    ? ref.read(phoneDecisionProvider.notifier).open(id)
+    ? openOnPhone(ref, id)
     : ref.read(sidePanelProvider.notifier).open(id);
 
 /// A decision's card in the chat whose agent opened it (app.css's `.card`;

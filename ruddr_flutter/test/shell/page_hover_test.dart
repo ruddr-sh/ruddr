@@ -12,9 +12,10 @@ import '../support/motion.dart';
 
 // The outline the app's script draws on an agent's page around what's
 // under the pointer, with Note on (A49) or Ctrl held (L54), once the
-// pointer rests there (A51), and Ctrl+click to note, in headless Chromium,
-// which runs the script as WebView2 does. The page's timers are held: time
-// passes on them only as a test passes it.
+// pointer rests there (A51), Ctrl+click to note, and on the phone a long
+// press (L56), in headless Chromium, which runs the script as WebView2 and
+// Android's web view do. The page's timers are held: time passes on them
+// only as a test passes it.
 
 /// A page with three of a design page's rules, apart and of different
 /// sizes, each standing between device pixels at the app's zoom.
@@ -208,6 +209,21 @@ Future<void> countClicks(ChromiumPage page, String selector) =>
 /// How many clicks the page's own script heard.
 Future<int> clicksCounted(ChromiumPage page) async =>
     await page.evaluate('window.pageClicks') as int;
+
+/// Has the page's own script take the context menu of its element at
+/// [selector] for itself, as a page with a menu of its own does, counting
+/// each, for [menusTaken].
+Future<void> takeMenus(ChromiumPage page, String selector) =>
+    page.evaluate('''(() => {
+      window.pageMenus = 0;
+      document.querySelector(${jsonEncode(selector)})
+        .addEventListener('contextmenu', (e) => { e.preventDefault(); window.pageMenus++; });
+      return true;
+    })()''');
+
+/// How many context menus the page's own script took.
+Future<int> menusTaken(ChromiumPage page) async =>
+    await page.evaluate('window.pageMenus') as int;
 
 /// Holds [element] whole, and stays clear of [clearOf].
 Matcher standsAround(Rect element, {required Rect clearOf}) => predicate<Rect>(
@@ -612,4 +628,78 @@ void main() {
       );
     },
   );
+
+  group('Given a page with Note off, on a touch screen,', () {
+    late Chromium chromium;
+    late ChromiumPage page;
+    late Rect first;
+
+    setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
+
+    tearDownAll(() => chromium.close());
+
+    setUp(() async {
+      page = await chromium.show(threeRules, holdTimers: true);
+      await page.evaluate('__ruddr.noting(false)');
+      await hearAsApp(page);
+      first = await page.rectOf('#first');
+    });
+
+    tearDown(() => page.close());
+
+    test('when its first rule is long-pressed, '
+        'then the app hears a note on the rule.', () async {
+      await page.longPress(first.center);
+      await page.nextFrame();
+
+      expect(await notesHeard(page), ['#first']);
+    });
+
+    test('when its first rule is right-clicked with the mouse, '
+        'then the app hears no note.', () async {
+      await page.rightClick(first.center);
+      await page.nextFrame();
+
+      expect(await notesHeard(page), isEmpty);
+    });
+  });
+
+  group('Given a page with Note off, on a touch screen, '
+      "its own script taking its first rule's context menu for itself,", () {
+    late Chromium chromium;
+    late ChromiumPage page;
+    late Rect first;
+
+    setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
+
+    tearDownAll(() => chromium.close());
+
+    setUp(() async {
+      page = await chromium.show(threeRules, holdTimers: true);
+      await page.evaluate('__ruddr.noting(false)');
+      await hearAsApp(page);
+      await takeMenus(page, '#first');
+      first = await page.rectOf('#first');
+    });
+
+    tearDown(() => page.close());
+
+    group('when its first rule is long-pressed,', () {
+      setUp(() async {
+        await page.longPress(first.center);
+        await page.nextFrame();
+      });
+
+      test(
+        "then the page's own script takes the press's context menu.",
+        () async {
+          expect(await menusTaken(page), 1);
+        },
+      );
+
+      test('then the app hears no note.', () async {
+        expect(await notesHeard(page), isEmpty);
+      });
+    });
+  });
 }

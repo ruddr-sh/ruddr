@@ -76,14 +76,14 @@ void main() {
   group("Given the page's card in Design pages' chat,", () {
     testWidgets(
       'when the chat shows on the phone, '
-      'then the card shows the page with no Open page, as the phone draws no page.',
+      'then the card shows the page with Open page, which opens it full screen (L56).',
       (tester) async {
         await showHome(tester, PagesPage.backend());
 
         await showChat(tester, PagesPage.chat.id);
 
         expect(find.text('topic: Decisions page · v1'), findsOneWidget);
-        expect(find.widgetWithText(Button, 'Open page'), findsNothing);
+        expect(find.widgetWithText(Button, 'Open page'), findsOneWidget);
       },
     );
 

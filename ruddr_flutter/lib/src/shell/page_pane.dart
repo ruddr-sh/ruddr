@@ -14,6 +14,7 @@ import '../backend/backend.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import '../phone/app_bar.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -28,6 +29,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/zoom.dart';
 import 'decision_field.dart';
 import 'decision_seen.dart';
 import 'decision_thread.dart';
@@ -38,6 +40,7 @@ import 'info_run.dart';
 import 'message_text.dart';
 import 'page_web.dart';
 import 'pages_state.dart';
+import 'phone_decision.dart';
 import 'queue_link.dart';
 import 'side_panel.dart';
 import 'time.dart';
@@ -85,6 +88,15 @@ const pageColumnWidth = 376.0;
 /// once a note you're writing is sent or closed, and outlines what changed
 /// since the version you saw, until Seen; the first you see outlines
 /// nothing, and is seen as it shows.
+///
+/// On the phone it is the whole screen (design page 9 v3, *Phone*; L56):
+/// the phone's app bar, with ←, its title over its version and its chat,
+/// and Threads; the page laid out at the screen's own width, as the phone's
+/// browser lays it out, the app's zoom aside; and its threads in the sheet,
+/// as docked, which the keyboard pushes up. A question picked there opens
+/// on its own screen, and one the page opens for takes the page to its
+/// element, ringed, with the sheet up on the list. A long press notes, and
+/// Back puts the sheet away first. Nothing outlines what changed.
 class PagePane extends ConsumerStatefulWidget {
   const PagePane({
     super.key,
@@ -359,6 +371,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
       ?.where((each) => each.id == id)
       .firstOrNull;
 
+  /// Whether it is the phone's whole screen.
+  bool get _phone => FormFactor.of(context) == FormFactor.phone;
+
   /// The layer's colours, the app's own in its theme, as CSS: a
   /// translucent one, as the lines are, keeps its alpha.
   static Map<String, String> _colorsOf(Palette palette) {
@@ -591,7 +606,8 @@ class _PagePaneState extends ConsumerState<PagePane> {
 
   /// Takes the page to what [shows] names: its state, then its element in
   /// the window's middle, or, docked, a note's in the middle of the room
-  /// above the sheet its thread comes up in.
+  /// above the sheet its thread comes up in, and on the phone a question's
+  /// too, above the sheet its list comes up in.
   Future<void> _go(PageShows shows) async {
     // The page's own start, from another state.
     String? to(String address) =>
@@ -610,7 +626,12 @@ class _PagePaneState extends ConsumerState<PagePane> {
       case PageQuestionShows(:final question):
         final decision = _decision(question);
         if (decision == null) return;
-        await _surface.go(to(decision.pageAt ?? ''), path: decision.pageOn);
+        // On the phone, the sheet comes up on the list under it.
+        await _surface.go(
+          to(decision.pageAt ?? ''),
+          path: decision.pageOn,
+          covered: _phone ? _sheetShare : 0,
+        );
       case PageList():
         return;
     }
@@ -803,7 +824,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
     final reading = ref.watch(pageReadingProvider(widget.page));
     final shown = _shown;
     final seen = page?.seenVersion ?? 0;
-    final changes = shown != null && seen > 0 && seen < shown
+    final phone = _phone;
+    // The phone outlines nothing that changed, and has no Seen.
+    final changes = !phone && shown != null && seen > 0 && seen < shown
         ? ref.watch(pageChangesProvider((widget.page, seen, shown))).value
         : null;
     _changes = changes;
@@ -850,28 +873,37 @@ class _PagePaneState extends ConsumerState<PagePane> {
     void showVersion() =>
         unawaited(_quietly(_surface.firstChange(), 'while showing a change'));
     final threads = questions.length + notes.where((note) => note.open).length;
-    return ColoredBox(
+    final pane = ColoredBox(
       color: palette.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _PageBar(
-            page: page,
-            shown: shown,
-            expanded: expanded,
-            changes: changes?.count ?? 0,
-            canSee: shown != null && seen > 0 && seen < shown,
-            noting: _noting,
-            threads: threads,
-            // Docked, it is on while the threads stand beside the page.
-            listOpen: _docked ? widget.threads || _listOpen : _listOpen,
-            onSeen: shown == null
-                ? null
-                : () => unawaited(_seeIn(version: shown)),
-            onNoting: _toggleNoting,
-            onList: _toggleList,
-            onBack: widget.onBack,
-          ),
+          if (phone)
+            _PhoneBar(
+              page: page,
+              shown: shown,
+              threads: threads,
+              listOpen: _listOpen,
+              onList: _toggleList,
+            )
+          else
+            _PageBar(
+              page: page,
+              shown: shown,
+              expanded: expanded,
+              changes: changes?.count ?? 0,
+              canSee: shown != null && seen > 0 && seen < shown,
+              noting: _noting,
+              threads: threads,
+              // Docked, it is on while the threads stand beside the page.
+              listOpen: _docked ? widget.threads || _listOpen : _listOpen,
+              onSeen: shown == null
+                  ? null
+                  : () => unawaited(_seeIn(version: shown)),
+              onNoting: _toggleNoting,
+              onList: _toggleList,
+              onBack: widget.onBack,
+            ),
           Expanded(
             child: LayoutBuilder(
               builder: (context, room) {
@@ -928,15 +960,30 @@ class _PagePaneState extends ConsumerState<PagePane> {
                         at.width * scale,
                         at.height * scale,
                       );
+                final surface = _surface.build(context);
                 final pageView = ColoredBox(
                   color: palette.well,
                   child: Listener(
                     onPointerDown: _pageDown,
-                    child: _surface.build(context),
+                    // On the phone, the page is laid out at the screen's own
+                    // width and drawn at its own pixels, as the phone's
+                    // browser does, under none of the app's zoom.
+                    child: phone
+                        ? Zoom(
+                            factor: 1 / Zoom.factorOf(context),
+                            child: surface,
+                          )
+                        : surface,
                   ),
                 );
                 // In the sheet, what it holds: a new note, as it's written,
-                // else the list or a note's thread from Threads.
+                // else the list or a note's thread from Threads, and the
+                // list under a question picked to show.
+                final list = _PageList(
+                  key: const ValueKey(PageList()),
+                  page: widget.page,
+                  inSheet: true,
+                );
                 final Widget? sheet = !_sheeted
                     ? null
                     : switch (widget.shows) {
@@ -954,11 +1001,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
                           boxed: false,
                         ),
                         _ when !_listOpen => null,
-                        PageList() => _PageList(
-                          key: const ValueKey(PageList()),
-                          page: widget.page,
-                          inSheet: true,
-                        ),
+                        PageList() => list,
                         PageNoteShows(:final note) => _SheetThread(
                           key: ValueKey(widget.shows),
                           page: widget.page,
@@ -966,7 +1009,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
                           active: widget.active,
                           onShowVersion: showVersion,
                         ),
-                        PageQuestionShows() => null,
+                        PageQuestionShows() => list,
                       };
                 // In the sheet, the thread it holds draws its line.
                 final sheetThread = switch (widget.shows) {
@@ -1092,14 +1135,15 @@ class _PagePaneState extends ConsumerState<PagePane> {
                             key: const ValueKey('list'),
                             child: _PageList(page: widget.page),
                           ),
-                          PageQuestionShows(:final question) => _ListOver(
-                            key: ValueKey(widget.shows),
-                            child: _PageQuestion(
-                              page: widget.page,
-                              id: question,
-                              active: widget.active,
+                          PageQuestionShows(:final question) when !phone =>
+                            _ListOver(
+                              key: ValueKey(widget.shows),
+                              child: _PageQuestion(
+                                page: widget.page,
+                                id: question,
+                                active: widget.active,
+                              ),
                             ),
-                          ),
                           _ => const SizedBox.shrink(),
                         },
                       ),
@@ -1111,6 +1155,21 @@ class _PagePaneState extends ConsumerState<PagePane> {
           ),
         ],
       ),
+    );
+    if (!phone) return pane;
+    // On the phone, Back puts the sheet away first, a note's with it, as it
+    // closes what's over a screen, and the next Back leaves the page.
+    return PopScope(
+      canPop: !_listOpen && !_composing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_composing) {
+          _closeComposer();
+        } else {
+          _putListAway();
+        }
+      },
+      child: pane,
     );
   }
 
@@ -1313,10 +1372,99 @@ class _PageBar extends StatelessWidget {
   }
 }
 
+/// The page's bar on the phone (design page 9 v3, *Phone*): the phone's app
+/// bar, with ←, which goes Back; the page's title over the version it shows
+/// and its chat, muted; and Threads, its icon and its count, as docked,
+/// which brings the page's questions and threads up in the sheet and puts
+/// them away.
+class _PhoneBar extends ConsumerWidget {
+  const _PhoneBar({
+    required this.page,
+    required this.shown,
+    required this.threads,
+    required this.listOpen,
+    required this.onList,
+  });
+
+  final AgentPage? page;
+  final int? shown;
+  final int threads;
+  final bool listOpen;
+  final VoidCallback onList;
+
+  /// The type size of the title (`.ab-t b`).
+  static const _titleSize = 16.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final page = this.page;
+    final chat = page?.chat;
+    final chatName = chat == null
+        ? null
+        : ref.watch(
+            chatsProvider.select(
+              (chats) => chats.value
+                  ?.where((each) => each.id == chat)
+                  .firstOrNull
+                  ?.name,
+            ),
+          );
+    final under = [if (shown != null) 'v$shown', ?chatName].join(' · ');
+    return PhoneAppBar(
+      onBack: () => Navigator.of(context).maybePop(),
+      title: DefaultTextStyle.merge(
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              page?.titleLabel ?? '',
+              style: TextStyle(
+                fontSize: _titleSize,
+                fontWeight: FontWeight.w600,
+                height: 1.25,
+                color: palette.ink,
+              ),
+            ),
+            if (under.isNotEmpty)
+              Text(
+                under,
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  height: 1.25,
+                  color: palette.ink3,
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        _BarButton(
+          glyph: Glyphs.thread,
+          label: 'Threads',
+          shows: false,
+          count: threads,
+          on: listOpen,
+          ghost: true,
+          // As tall as the phone's other bar buttons (`.phone .appbar
+          // .tbtn`).
+          height: 32,
+          onPressed: onList,
+        ),
+      ],
+    );
+  }
+}
+
 /// A button of the page's bar (design page 9's `.tbtn`): its icon, its
 /// words while it [shows] them, with its tip while it doesn't, and its
 /// [count], when it has one; on the raised ground, or on none until
-/// hovered as a [ghost] one, and in the ink while [on], as a toggle.
+/// hovered as a [ghost] one, and in the ink while [on], as a toggle; 28
+/// points tall, unless given its [height].
 class _BarButton extends StatefulWidget {
   const _BarButton({
     required this.glyph,
@@ -1326,6 +1474,7 @@ class _BarButton extends StatefulWidget {
     this.shows = true,
     this.count,
     this.ghost = false,
+    this.height = 28,
   });
 
   final GlyphData glyph;
@@ -1334,6 +1483,7 @@ class _BarButton extends StatefulWidget {
   final int? count;
   final bool on;
   final bool ghost;
+  final double height;
   final VoidCallback onPressed;
 
   @override
@@ -1374,7 +1524,7 @@ class _BarButtonState extends State<_BarButton> {
             child: StateFade(
               on: _hovered,
               builder: (context, t, row) => Container(
-                height: 28,
+                height: widget.height,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: Color.lerp(ground, hover, t),
@@ -1581,6 +1731,7 @@ class _PageList extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final reading = ref.watch(pageReadingProvider(page));
     final view = ref.watch(pageViewProvider(page)).value;
     final resolvedOpen = useState(false);
@@ -1635,7 +1786,13 @@ class _PageList extends HookConsumerWidget {
                 reading.questionsOn[question.id],
                 reading.nameOf(question.pageAt ?? ''),
               ),
-              onTap: () => panel.showOnPage(PageQuestionShows(question.id)),
+              // On the phone, a question opens on its own screen, as Needs
+              // you opens it.
+              onTap: phone
+                  ? () => ref
+                        .read(phoneDecisionProvider.notifier)
+                        .open(question.id)
+                  : () => panel.showOnPage(PageQuestionShows(question.id)),
             ),
         ],
         _Section(
@@ -1646,8 +1803,10 @@ class _PageList extends HookConsumerWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: Text(
-              'Turn Note on and click anything on the page to pin a note to '
-              'it, or Ctrl+click it.',
+              phone
+                  ? 'Long-press anything on the page to pin a note to it.'
+                  : 'Turn Note on and click anything on the page to pin a '
+                        'note to it, or Ctrl+click it.',
               style: TextStyle(
                 fontSize: FontSizes.xs,
                 height: 1.4,
@@ -2028,7 +2187,8 @@ const _sheetFirstLine =
 /// note, as tall as it is up to [_sheetShare] of the room, one
 /// cross-fading into the next as the sheet glides to its height. It rises
 /// from the room's foot as it comes, and goes back down once [child] is
-/// null, holding what it held (motion.md, *Phone*). While it holds
+/// null, holding what it held (motion.md, *Phone*). It stands on the
+/// phone's keyboard while that is up (L56). While it holds
 /// something, [line] draws the light line from it, told where the sheet
 /// stands in the room and what tells it moved.
 class _PageSheet extends StatefulWidget {
@@ -2122,6 +2282,8 @@ class _PageSheetState extends State<_PageSheet>
       ),
       child: held,
     );
+    // The keyboard, up, pushes it up to stand on it (L56).
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return LayoutBuilder(
       builder: (context, room) => Stack(
         fit: StackFit.expand,
@@ -2129,7 +2291,7 @@ class _PageSheetState extends State<_PageSheet>
           Positioned(
             left: 0,
             right: 0,
-            bottom: 0,
+            bottom: keyboard,
             // Below the room's foot, it doesn't show.
             child: ClipRect(
               clipper: const _AboveFoot(),

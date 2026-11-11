@@ -514,6 +514,14 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-more` (the chat page's phone): three dots, one over the other, as
+  /// an app bar's ⋮.
+  static const more = GlyphData([
+    CircleMark(8, 3.5, 1.3),
+    CircleMark(8, 8, 1.3),
+    CircleMark(8, 12.5, 1.3),
+  ]);
+
   /// `#i-msg`: words of yours on their way, as a note's line in a chat.
   static const message = GlyphData([
     PathMark(

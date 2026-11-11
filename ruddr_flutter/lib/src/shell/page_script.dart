@@ -16,7 +16,8 @@ import '../theme/motion.dart';
 ///   outline once the pointer rests on it, which glides from one element
 ///   to the next (A49, A51). Ctrl with another key is a shortcut: the
 ///   outline goes at once, and clicks are the page's until Ctrl is let go
-///   (decisions.md, *Ctrl to note*).
+///   (decisions.md, *Ctrl to note*). On the phone, a long press notes what
+///   it's on, unless the page took its context menu for itself (L56).
 /// - **The layer:** the app's own, in a shadow root outside the page's
 ///   body, which the page's styles never reach: the ring on what you have
 ///   open, which glides to the next as that changes, and the outlines of
@@ -400,11 +401,8 @@ const _script = r'''
   for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'auxclick', 'contextmenu']) {
     addEventListener(type, swallow, true);
   }
-  addEventListener('click', (e) => {
-    if (inLayer(e.target) || !noting(e)) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (e.button !== 0) return;
+  // Tells the app of a note on what [e] is on.
+  function noteOn(e) {
     const first = e.composedPath()[0];
     const el = first instanceof Element ? first : e.target;
     if (!(el instanceof Element)) return;
@@ -416,7 +414,24 @@ const _script = r'''
       address: location.hash, name: nameOf(location.hash) || nearestName(el),
       viewport: [innerWidth, innerHeight], question: on ? on.id : null,
     });
+  }
+  addEventListener('click', (e) => {
+    if (inLayer(e.target) || !noting(e)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.button !== 0) return;
+    noteOn(e);
   }, true);
+  // A long press notes what it's on, as a touch's context menu comes after
+  // the page's own handlers, unless one of them took it for the page
+  // (L56): a mouse's right click stays the page's.
+  let touched = false;
+  addEventListener('pointerdown', (e) => { touched = e.pointerType === 'touch'; }, true);
+  addEventListener('contextmenu', (e) => {
+    if (!touched || e.defaultPrevented || inLayer(e.target)) return;
+    e.preventDefault();
+    noteOn(e);
+  });
   addEventListener('pointermove', (e) => {
     // A pointer without Ctrl tells it was let go.
     if (!e.ctrlKey) state.spent = false;

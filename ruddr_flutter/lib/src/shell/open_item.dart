@@ -1,12 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../theme/form_factor.dart';
 import 'decisions_state.dart';
 import 'open_chat.dart';
+import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'side_panel.dart';
 
@@ -49,10 +51,10 @@ final decisionOverChatProvider = Provider.family<DecisionId?, DecisionShows>(
 
 /// The page over the chat, in a window that shows decisions as [shows]
 /// says: the side panel's while its tab shows, given the window, or docked
-/// in the chat's place; none on the phone, which draws no page.
+/// in the chat's place; on the phone, the one on its own screen (L56).
 final pageOverChatProvider = Provider.family<PageId?, DecisionShows>(
   (ref, shows) => switch (shows) {
-    DecisionShows.ownScreen => null,
+    DecisionShows.ownScreen => ref.watch(sidePanelProvider).pageShown,
     DecisionShows.inChatsPlace => ref.watch(sidePanelProvider).pageShown,
     DecisionShows.besideChat => switch (ref.watch(sidePanelProvider)) {
       SidePanel(expanded: true, :final pageShown) => pageShown,
@@ -72,7 +74,8 @@ final pageOverChatProvider = Provider.family<PageId?, DecisionShows>(
 /// closes the decision over the chat, on its own screen on the phone, and
 /// in the side panel on the desktop, expanded or docked in the chat's place,
 /// and so the page over it. A page's question opens its page, the question
-/// beside it, on the desktop ([SidePanelNotifier.open]).
+/// beside it, on the desktop ([SidePanelNotifier.open]), and on the phone
+/// the page full screen ([openOnPhone]).
 void openItem(
   WidgetRef ref,
   ChatId chat, {
@@ -81,8 +84,13 @@ void openItem(
 }) {
   if (shows == DecisionShows.ownScreen) {
     final screen = ref.read(phoneDecisionProvider.notifier);
-    if (decision != null) return screen.open(decision);
+    if (decision != null) return openOnPhone(ref, decision);
     screen.close();
+    // So does a page over it, or the chat's pages.
+    if (ref.read(pageOverChatProvider(shows)) != null ||
+        ref.read(sidePanelProvider).pagesShown != null) {
+      ref.read(sidePanelProvider.notifier).close();
+    }
     ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
     return;
   }
@@ -94,4 +102,26 @@ void openItem(
       ref.read(pageOverChatProvider(shows)) != null) {
     panel.close();
   }
+}
+
+/// Opens decision [id] on the phone, on its own screen (A39's answers); a
+/// page's question opens its page full screen instead, at the question's
+/// element, ringed, with its threads up in the sheet (L56), whose row
+/// opens the question on its own screen.
+void openOnPhone(WidgetRef ref, DecisionId id) {
+  final screen = ref.read(phoneDecisionProvider.notifier);
+  final decision = ref
+      .read(decisionsProvider)
+      .value
+      ?.where((each) => each.id == id)
+      .firstOrNull;
+  final pages = ref.read(agentPagesProvider).value;
+  if (decision != null &&
+      pages != null &&
+      pageOfQuestion(pages, decision) != null) {
+    screen.close();
+    ref.read(sidePanelProvider.notifier).open(id);
+    return;
+  }
+  screen.open(id);
 }
