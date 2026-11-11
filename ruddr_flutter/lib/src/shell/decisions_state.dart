@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +8,10 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import 'new_chat.dart';
+import 'open_chat.dart';
+import 'pages_state.dart';
+import 'rail_state.dart';
 
 // What the window keeps of the decisions (decisions.md): each one's view,
 // read as its panel or its row needs it, the side panel that shows one, and
@@ -252,8 +258,9 @@ class SidePanel {
   final ChatId? pagesOf;
 
   /// Where [agentPage] opens, as the window Reopen replaced left it (A54),
-  /// rather than at what [pageShows] names; null for a page opened in this
-  /// window. What the panel shows next forgets it.
+  /// or as the chat area left it to show another's panel (A60), rather than
+  /// at what [pageShows] names; null for a page opened since. What the panel
+  /// shows next forgets it.
   final PageSpot? spot;
 
   /// The web page the Artifacts tab holds in a page's place, by its address
@@ -299,6 +306,27 @@ class SidePanel {
   DecisionId? get decisionShown =>
       shows == PanelTab.decisions ? decision : null;
 
+  /// It as it is, its page to open where [spot] says, as the chat area or a
+  /// window left it (A54, A60), or at what it shows of it when [spot] is
+  /// null.
+  SidePanel at(PageSpot? spot) => SidePanel(
+    decision: decision,
+    expanded: expanded,
+    thread: thread,
+    seenAtOpen: seenAtOpen,
+    page: page,
+    version: version,
+    agentPage: agentPage,
+    tab: tab,
+    pageShows: pageShows,
+    pageGoes: pageGoes,
+    pageThreads: pageThreads,
+    pagesOf: pagesOf,
+    spot: spot,
+    webPage: webPage,
+    webFrom: webFrom,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is SidePanel &&
@@ -338,43 +366,69 @@ class SidePanel {
   );
 }
 
-/// The side panel a window opens with, which `main` sets from what started
-/// the app: the one Reopen handed over from the window it replaced (A54),
-/// or none.
-final startPanelProvider = Provider<SidePanel?>((ref) => null);
+/// What a side panel belongs to (shell.md, *One side panel*; A60): what the
+/// chat area shows, each with a panel of its own. A chat, by its id; a new
+/// chat, by its key until its agent starts; one of a project's views, by
+/// its project and the view; or nothing, null, while it shows none.
+final panelOwnerProvider = Provider<Object?>((ref) {
+  final draft = ref.watch(newChatProvider);
+  if (draft != null) return draft.started ?? draft.key;
+  if (ref.watch(openPageProvider) case (final project, final page)) {
+    return (project.id, page);
+  }
+  return ref.watch(openChatIdProvider);
+});
 
-/// The side panel, closed at launch but as Reopen handed it over
-/// ([startPanelProvider]). It stays open as other chats open, until it is
-/// closed.
-final sidePanelProvider = NotifierProvider<SidePanelNotifier, SidePanel>(
-  SidePanelNotifier.new,
+/// The side panels a window opens with, by what each belongs to, which
+/// `main` sets from what started the app: each chat's, as Reopen handed
+/// them over from the window it replaced (A54, A60), or none.
+final startPanelsProvider = Provider<Map<Object?, SidePanel>>(
+  (ref) => const {},
 );
 
-class SidePanelNotifier extends Notifier<SidePanel> {
+/// Every side panel, by what it belongs to ([panelOwnerProvider]): those
+/// Reopen handed over, then each as it was left. One that holds nothing
+/// isn't kept. Leaving one that holds a page keeps where the page stands,
+/// for it to open there again as you come back (A54's spots).
+final sidePanelsProvider =
+    NotifierProvider<SidePanels, Map<Object?, SidePanel>>(SidePanels.new);
+
+class SidePanels extends Notifier<Map<Object?, SidePanel>> {
   @override
-  SidePanel build() {
-    final start = ref.read(startPanelProvider);
-    if (start == null) return const SidePanel();
+  Map<Object?, SidePanel> build() {
+    ref.listen(panelOwnerProvider, (left, _) => _leave(left));
+    final start = ref.read(startPanelsProvider);
+    if (start.isEmpty) return const {};
     // What the window it replaced showed that has gone since goes, as near
     // as it stands, once the window reads the server's first lists (A54).
     _onFirst(agentPagesProvider, (pages) {
-      final page = start.agentPage;
-      if (page == null || state.agentPage != page) return;
-      if (!pages.any((each) => each.id == page)) _pageGone();
+      for (final MapEntry(key: owner, value: started) in start.entries) {
+        final page = started.agentPage;
+        final panel = state[owner];
+        if (page == null || panel == null || panel.agentPage != page) continue;
+        if (!pages.any((each) => each.id == page)) {
+          _put(owner, panel._withoutPage());
+        }
+      }
     });
     _onFirst(decisionsProvider, (decisions) {
       bool gone(DecisionId? id) =>
           id != null && !decisions.any((each) => each.id == id);
-      if (start.decision == state.decision && gone(state.decision)) {
-        _decisionGone();
-      }
-      if (state.pageShows case PageQuestionShows(
-        :final question,
-      ) when start.pageShows == state.pageShows && gone(question)) {
-        state = _showing(pageShows: const PageList());
+      for (final MapEntry(key: owner, value: started) in start.entries) {
+        var panel = state[owner];
+        if (panel == null) continue;
+        if (started.decision == panel.decision && gone(panel.decision)) {
+          panel = panel._withoutDecision();
+        }
+        if (panel.pageShows case PageQuestionShows(
+          :final question,
+        ) when started.pageShows == panel.pageShows && gone(question)) {
+          panel = panel._showing(pageShows: const PageList());
+        }
+        _put(owner, panel);
       }
     });
-    return start;
+    return {...start};
   }
 
   /// Calls [then] with [list]'s first list, once it comes.
@@ -392,42 +446,55 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     });
   }
 
-  /// Lets the page go, which has gone: the chat's list it was picked from
-  /// shows in its place, else its decision, else the panel closes.
-  void _pageGone() {
-    if (state.pagesOf case final chat?) {
-      _listing(chat, expanded: state.expanded);
-    } else if (state.decision == null) {
-      close();
-    } else {
-      state = SidePanel(
-        decision: state.decision,
-        expanded: state.expanded,
-        thread: state.thread,
-        seenAtOpen: state.seenAtOpen,
-        page: state.page,
-        version: state.version,
-        pageGoes: state.pageGoes,
-      );
-    }
+  /// Keeps [panel] as [owner]'s; one that holds nothing goes.
+  void _put(Object? owner, SidePanel panel) {
+    if (state[owner] == panel) return;
+    state = {
+      for (final MapEntry(:key, :value) in state.entries)
+        if (key != owner) key: value,
+      if (panel.open) owner: panel,
+    };
   }
 
-  /// Lets the decision go, which has gone: the page or the chat's list
-  /// shows, else the panel closes.
-  void _decisionGone() {
-    if (!state.hasArtifacts) return close();
-    state = SidePanel(
-      expanded: state.expanded,
-      agentPage: state.agentPage,
-      tab: PanelTab.artifacts,
-      pageShows: state.pageShows,
-      pageGoes: state.pageGoes,
-      pageThreads: state.pageThreads,
-      pagesOf: state.pagesOf,
-      webPage: state.webPage,
-      webFrom: state.webFrom,
+  /// Keeps where the page in [owner]'s panel stands as the chat area leaves
+  /// it, as its pane last heard it, for the page to open there as you come
+  /// back: its state, as far down, and its threads open or not.
+  void _leave(Object? owner) {
+    final page = state[owner]?.agentPage;
+    if (page == null) return;
+    final spot = ref.read(pageSpotsProvider).here(page);
+    if (spot == null) return;
+    // Kept after what read the owner, which may be the window building.
+    scheduleMicrotask(() {
+      if (!ref.mounted) return;
+      final panel = state[owner];
+      if (panel == null || panel.agentPage != page) return;
+      _put(owner, panel.at(spot));
+    });
+  }
+}
+
+/// The side panel of what the chat area shows ([panelOwnerProvider]), as
+/// it was left there, or closed: each chat has its own, and so do a new
+/// chat and a project's views (shell.md, *One side panel*; A60). What
+/// opens in it opens in that one's.
+final sidePanelProvider = NotifierProvider<SidePanelNotifier, SidePanel>(
+  SidePanelNotifier.new,
+);
+
+class SidePanelNotifier extends Notifier<SidePanel> {
+  @override
+  SidePanel build() {
+    final owner = ref.watch(panelOwnerProvider);
+    return ref.watch(
+      sidePanelsProvider.select((panels) => panels[owner] ?? const SidePanel()),
     );
   }
+
+  /// Shows [panel] as the panel of what the chat area shows.
+  set _panel(SidePanel panel) => ref
+      .read(sidePanelsProvider.notifier)
+      ._put(ref.read(panelOwnerProvider), panel);
 
   /// Shows [decision] itself, beside the chat or, expanded, still over the
   /// window, its thread's column as it was. One it shows already keeps what
@@ -452,7 +519,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         return openPage(page.id, shows: PageQuestionShows(decision));
       }
     }
-    state = SidePanel(
+    _panel = SidePanel(
       decision: decision,
       expanded: state.expanded,
       thread: state.thread,
@@ -473,7 +540,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// or the list it held (decisions.md, *Any page by its address*), docked
   /// beside the chat unless the panel has the window already; [from], the
   /// chat it was opened from, names where it comes from.
-  void openWeb(Uri url, {ChatId? from}) => state = SidePanel(
+  void openWeb(Uri url, {ChatId? from}) => _panel = SidePanel(
     decision: state.decision,
     expanded: state.expanded,
     thread: state.thread,
@@ -490,7 +557,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// it, for Reopen to hand over.
   void webAt(Uri url) {
     if (state.webPage == null || state.webPage == url) return;
-    state = _showing(webPage: url);
+    _panel = state._showing(webPage: url);
   }
 
   /// Opens page [page] in the Artifacts tab (decisions.md, *The file*),
@@ -504,7 +571,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Lists [chat]'s pages in the Artifacts tab, docked beside the chat, in
   /// place of the page it held (design page 9, *The chat's pages*, How it
   /// behaves 1).
-  void listPages(ChatId chat) => _listing(chat, expanded: false);
+  void listPages(ChatId chat) => _panel = state._listing(chat, expanded: false);
 
   /// Opens page [page], picked from the list that shows, as the panel is:
   /// its bar goes back to the list (How it behaves 2).
@@ -516,20 +583,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   void backToPages() {
     final chat = state.pagesOf;
     if (chat == null) return;
-    _listing(chat, expanded: state.expanded);
+    _panel = state._listing(chat, expanded: state.expanded);
   }
-
-  void _listing(ChatId chat, {required bool expanded}) => state = SidePanel(
-    decision: state.decision,
-    expanded: expanded,
-    thread: state.thread,
-    seenAtOpen: state.seenAtOpen,
-    page: state.page,
-    version: state.version,
-    tab: PanelTab.artifacts,
-    pageGoes: state.pageGoes,
-    pagesOf: chat,
-  );
 
   /// Shows what [shows] names beside the page: the page's list, or a note
   /// or a question, which takes the page to its element, docked or with the
@@ -538,7 +593,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     final page = state.agentPage;
     if (page == null) return;
     if (shows is PageList) {
-      state = _showing(pageShows: shows);
+      _panel = state._showing(pageShows: shows);
       return;
     }
     _openPage(page, shows: shows, pagesOf: state.pagesOf);
@@ -549,28 +604,28 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// with its element, or none focused.
   void focusOnPage(PageShows shows) {
     if (state.agentPage == null) return;
-    state = _showing(pageShows: shows);
+    _panel = state._showing(pageShows: shows);
   }
 
   /// Docked, stands the page's threads in the margin beside it, the panel
   /// widening by it (L57), as Threads or a new note does.
   void openPageThreads() {
     if (state.agentPage == null || state.pageThreads) return;
-    state = _showing(pageThreads: true);
+    _panel = state._showing(pageThreads: true);
   }
 
   /// Docked, puts the page's threads away, giving the panel's width back,
   /// as Threads again or Escape does: nothing on the page stays focused.
   void closePageThreads() {
     if (!state.pageThreads) return;
-    state = _showing(pageThreads: false, pageShows: const PageList());
+    _panel = state._showing(pageThreads: false, pageShows: const PageList());
   }
 
   void _openPage(
     PageId page, {
     required PageShows shows,
     required ChatId? pagesOf,
-  }) => state = SidePanel(
+  }) => _panel = SidePanel(
     decision: state.decision,
     expanded: state.expanded,
     thread: state.thread,
@@ -586,28 +641,28 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   );
 
   /// Shows [tab]'s, while it has something.
-  void choose(PanelTab tab) => state = _showing(tab: tab);
+  void choose(PanelTab tab) => _panel = state._showing(tab: tab);
 
   /// Closes the panel, docked again for the next one it shows.
-  void close() => state = const SidePanel();
+  void close() => _panel = const SidePanel();
 
   /// Gives the panel the whole window.
   void expand() {
     if (!state.open) return;
-    state = _showing(expanded: true);
+    _panel = state._showing(expanded: true);
   }
 
   /// Docks the panel beside the chat again.
-  void collapse() => state = _showing(expanded: false);
+  void collapse() => _panel = state._showing(expanded: false);
 
   /// Opens the expanded decision's thread column, or closes it.
-  void toggleThread() => state = _showing(thread: !state.thread);
+  void toggleThread() => _panel = state._showing(thread: !state.thread);
 
   /// Shows the decision's history in its place (the decisions page's
   /// history state).
   void history() {
     if (state.decision == null) return;
-    state = _showing(page: PanelPage.history);
+    _panel = state._showing(page: PanelPage.history);
   }
 
   /// Shows [version] of the decision, from its history, read-only (the
@@ -621,21 +676,26 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         ?.where((each) => each.id == decision)
         .firstOrNull
         ?.latestVersion;
-    state = version == latest
-        ? _showing(page: PanelPage.decision)
-        : _showing(page: PanelPage.version, version: version);
+    _panel = version == latest
+        ? state._showing(page: PanelPage.decision)
+        : state._showing(page: PanelPage.version, version: version);
   }
 
   /// Goes back from a version to the history, and from the history to the
   /// decision.
-  void back() => state = switch (state.page) {
-    PanelPage.version => _showing(page: PanelPage.history),
+  void back() => _panel = switch (state.page) {
+    PanelPage.version => state._showing(page: PanelPage.history),
     PanelPage.history ||
-    PanelPage.decision => _showing(page: PanelPage.decision),
+    PanelPage.decision => state._showing(page: PanelPage.decision),
   };
+}
 
-  /// What the panel shows now, with what's given in its place: a page other
-  /// than a version forgets the version.
+/// How a side panel changes, as each panel's own: what it shows next,
+/// what goes from it, and where its page opens.
+extension _Changes on SidePanel {
+  /// It as it shows now, with what's given in its place: a page other than
+  /// a version forgets the version, and its page forgets where it was
+  /// handed over to open.
   SidePanel _showing({
     bool? expanded,
     bool? thread,
@@ -646,22 +706,69 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     bool? pageThreads,
     Uri? webPage,
   }) {
-    final shown = page ?? state.page;
+    final shown = page ?? this.page;
     return SidePanel(
-      decision: state.decision,
-      expanded: expanded ?? state.expanded,
-      thread: thread ?? state.thread,
-      seenAtOpen: state.seenAtOpen,
+      decision: decision,
+      expanded: expanded ?? this.expanded,
+      thread: thread ?? this.thread,
+      seenAtOpen: seenAtOpen,
       page: shown,
-      version: shown == PanelPage.version ? version ?? state.version : null,
-      agentPage: state.agentPage,
-      tab: tab ?? state.tab,
-      pageShows: pageShows ?? state.pageShows,
-      pageGoes: state.pageGoes,
-      pageThreads: pageThreads ?? state.pageThreads,
-      pagesOf: state.pagesOf,
-      webPage: webPage ?? state.webPage,
-      webFrom: state.webFrom,
+      version: shown == PanelPage.version ? version ?? this.version : null,
+      agentPage: agentPage,
+      tab: tab ?? this.tab,
+      pageShows: pageShows ?? this.pageShows,
+      pageGoes: pageGoes,
+      pageThreads: pageThreads ?? this.pageThreads,
+      pagesOf: pagesOf,
+      webPage: webPage ?? this.webPage,
+      webFrom: webFrom,
+    );
+  }
+
+  /// It listing [chat]'s pages in the Artifacts tab, in place of the page
+  /// it held, given the window when [expanded].
+  SidePanel _listing(ChatId chat, {required bool expanded}) => SidePanel(
+    decision: decision,
+    expanded: expanded,
+    thread: thread,
+    seenAtOpen: seenAtOpen,
+    page: page,
+    version: version,
+    tab: PanelTab.artifacts,
+    pageGoes: pageGoes,
+    pagesOf: chat,
+  );
+
+  /// It without its page, which has gone: the chat's list it was picked
+  /// from in its place, else its decision, else nothing.
+  SidePanel _withoutPage() {
+    if (pagesOf case final chat?) return _listing(chat, expanded: expanded);
+    if (decision == null) return const SidePanel();
+    return SidePanel(
+      decision: decision,
+      expanded: expanded,
+      thread: thread,
+      seenAtOpen: seenAtOpen,
+      page: page,
+      version: version,
+      pageGoes: pageGoes,
+    );
+  }
+
+  /// It without its decision, which has gone: its page, a web page or the
+  /// chat's list, else nothing.
+  SidePanel _withoutDecision() {
+    if (!hasArtifacts) return const SidePanel();
+    return SidePanel(
+      expanded: expanded,
+      agentPage: agentPage,
+      tab: PanelTab.artifacts,
+      pageShows: pageShows,
+      pageGoes: pageGoes,
+      pageThreads: pageThreads,
+      pagesOf: pagesOf,
+      webPage: webPage,
+      webFrom: webFrom,
     );
   }
 }

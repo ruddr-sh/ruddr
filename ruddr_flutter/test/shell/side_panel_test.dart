@@ -137,12 +137,13 @@ void main() {
   );
 
   testWidgets('Given P8 in the side panel beside Design pages, '
-      'when Retry fix opens, '
-      'then the panel still shows P8.', (tester) async {
+      'when Retry fix opens, then Design pages again, '
+      'then the panel shows P8 again.', (tester) async {
     await openDesignPages(tester);
     await showP8(tester);
 
     await showChat(tester, ChatState.retryFix.id);
+    await showChat(tester, DecisionsPage.designPages.id);
 
     expect(
       find.byWidgetPredicate(

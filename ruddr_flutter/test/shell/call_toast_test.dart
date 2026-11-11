@@ -10,7 +10,6 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/phone_decision.dart';
-import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 
 import '../support/app.dart';
@@ -437,7 +436,7 @@ void main() {
   testWidgets(
     "Given Search's chat in a window as wide as a drawing, Observações's check docked beside it, and Retry fix's Allow? in a toast, "
     'when you click its Open, '
-    "then Retry fix's chat shows, the check still beside it.",
+    "then Retry fix's chat shows, with no panel beside it, the check being Search's.",
     (tester) async {
       setDesktopDrawingSize(tester);
       final backend = callsBackend();
@@ -451,11 +450,7 @@ void main() {
       await settle(tester);
 
       expect(inChatArea('Retry fix').hitTestable(), findsOneWidget);
-      expect(find.byType(SidePanelView).hitTestable(), findsOneWidget);
-      expect(
-        containerOf(tester).read(sidePanelProvider).decision,
-        DecisionsPage.listCheck.id,
-      );
+      expect(find.byType(SidePanelView), findsNothing);
     },
   );
 
@@ -483,7 +478,7 @@ void main() {
   testWidgets(
     "Given Observações's check docked in place of Search's chat, in a window snapped to half a screen, and Retry fix's Allow? in a toast, "
     'when you click its Open, '
-    "then midway the check is sliding out of the chat's place to the window's right.",
+    "then midway the check stands in the chat's place, fading out, as Search's chat goes.",
     (tester) async {
       setWindowSize(tester, halfScreenWindow);
       final backend = callsBackend();
@@ -492,16 +487,16 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
       await callIn(tester, backend, CallsPage.retryPush);
-      final rail = tester.getRect(find.byType(Rail)).right;
-      final right = tester.getRect(find.byType(WindowBody)).right;
+      final stood = tester.getRect(find.byType(SidePanelView));
 
       await tester.tap(toastOpen);
       await tester.pump();
       await tester.pump(midMotion);
 
+      expect(tester.getRect(find.byType(SidePanelView)), stood);
       expect(
-        tester.getRect(find.byType(SidePanelView)).left,
-        inExclusiveRange(rail, right),
+        opacityOf(tester, find.byType(SidePanelView)),
+        inExclusiveRange(0, 1),
       );
     },
   );

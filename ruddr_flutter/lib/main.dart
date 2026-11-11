@@ -76,7 +76,7 @@ Future<void> main(List<String> args) async {
           desktop ? InstalledApp(Platform.resolvedExecutable) : null,
         ),
         startChatProvider.overrideWithValue(start.chat),
-        startPanelProvider.overrideWithValue(start.panel),
+        startPanelsProvider.overrideWithValue(start.panels),
       ],
       child: const RuddrApp(),
     ),

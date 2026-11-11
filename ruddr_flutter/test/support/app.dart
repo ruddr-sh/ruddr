@@ -276,6 +276,6 @@ List<Override> startedWith(List<String> args) {
   final start = startViewOf(args);
   return [
     startChatProvider.overrideWithValue(start.chat),
-    startPanelProvider.overrideWithValue(start.panel),
+    startPanelsProvider.overrideWithValue(start.panels),
   ];
 }

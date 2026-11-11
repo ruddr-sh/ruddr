@@ -255,10 +255,11 @@ const _script = r'''
     item.box.style.height = (r.height + 2 * pad) + 'px';
   }
   // Where each note's and question's element is in the window, or null
-  // while it doesn't show, as the app's cards stand level with them.
+  // while it doesn't show, as the app's cards stand level with them, and
+  // how far down the page is, which the app keeps as it leaves the page.
   function tellPlaces() {
     const at = (item) => (shows(item.el) ? rectOf(item.el) : null);
-    const places = { notes: {}, questions: {}, viewport: [innerWidth, innerHeight] };
+    const places = { notes: {}, questions: {}, viewport: [innerWidth, innerHeight], y: scrollY };
     for (const n of layer.notes) places.notes[n.id] = at(n);
     for (const m of layer.marks) places.questions[m.id] = at(m);
     const said = JSON.stringify(places);

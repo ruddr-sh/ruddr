@@ -28,13 +28,23 @@ import 'side_panel.dart';
 /// Threads, versions or Seen, and no layer of the app's in it. Its links go
 /// on in it, and where they take it is kept, for Reopen to hand over.
 class WebPagePane extends ConsumerStatefulWidget {
-  const WebPagePane({super.key, required this.url, required this.expanded});
+  const WebPagePane({
+    super.key,
+    required this.url,
+    required this.expanded,
+    this.kept = true,
+  });
 
   /// Where it goes: where it opens, then where its links take it.
   final Uri url;
 
   /// Whether it has the whole window.
   final bool expanded;
+
+  /// Whether where its links take it is kept as the panel's: not as it
+  /// leaves, closed or fading out with the panel of a view the chat area
+  /// left (A60), when the panel that shows is another's.
+  final bool kept;
 
   @override
   ConsumerState<WebPagePane> createState() => _WebPagePaneState();
@@ -86,7 +96,7 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
       _canForward = at.canForward;
     });
     if (!_typing.hasFocus) _address.text = addressShownOf(at.url);
-    ref.read(sidePanelProvider.notifier).webAt(at.url);
+    if (widget.kept) ref.read(sidePanelProvider.notifier).webAt(at.url);
   }
 
   /// Goes to the address typed in the field, on Enter; one that names no

@@ -162,6 +162,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
   /// Where the page is, as it last told.
   String _address = '';
 
+  /// How far down the page is, as it last told as it scrolled, or as far
+  /// as it was last taken.
+  double _y = 0;
+
   /// The [PagePane.goes] it went for last.
   int _wentFor = -1;
 
@@ -236,7 +240,8 @@ class _PagePaneState extends ConsumerState<PagePane> {
     if (_handed != null) _wentFor = widget.goes;
     _surface = ref.read(pageWebProvider).surface();
     _heard = _surface.events.listen(_hear);
-    _spots = ref.read(pageSpotsProvider)..tell(widget.page, _spotNow);
+    _spots = ref.read(pageSpotsProvider)
+      ..tell(widget.page, _spotNow, here: _spotHere);
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(pageViewProvider(widget.page), (_, next) {
       if (next.value case final view?) _loadIfNew(view);
@@ -326,7 +331,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
       await _theme();
       if (!mounted) return;
       await _surface.noting(_noting);
-      if (y != null) await _surface.scrollTo(y);
+      if (y != null) {
+        await _surface.scrollTo(y);
+        _y = y;
+      }
       if (!mounted) return;
       setState(() {
         _shown = view.version;
@@ -354,6 +362,14 @@ class _PagePaneState extends ConsumerState<PagePane> {
       y: await _surface.scrollY(),
       listOpen: _listOpen,
     );
+  }
+
+  /// Where the page stands as the pane last heard it, at once, for the
+  /// panel the chat area leaves to keep (A60): as [_spotNow], as far down
+  /// as the page last told as it scrolled.
+  PageSpot? _spotHere() {
+    if (_shown == null) return _handed;
+    return PageSpot(address: _address, y: _y, listOpen: _listOpen);
   }
 
   /// Where the page opens for [shows]: a note's state or a question's, else
@@ -414,7 +430,17 @@ class _PagePaneState extends ConsumerState<PagePane> {
         });
       case PageFound(:final found):
         _placed(found);
-      case PagePlaces(:final notes, :final questions):
+      case PagePlaces(:final notes, :final questions, :final y):
+        _y = y;
+        // As far down alone, the page scrolling with nothing on it to
+        // follow, moves nothing of the app's.
+        final last = _places.value;
+        if (last != null &&
+            mapEquals(last.notes, notes) &&
+            mapEquals(last.questions, questions) &&
+            last.viewport == event.viewport) {
+          return;
+        }
         _places.value = event;
         Set<String> showing(Map<String, Rect?> places) => {
           for (final MapEntry(:key, :value) in places.entries)

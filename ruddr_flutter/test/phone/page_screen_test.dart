@@ -1,13 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
+import '../shell/call_toast_test.dart' show callIn, toastOpen;
 import '../shell/page_margin_test.dart'
     show endsBeside, onScreen, twoNotesBackend, webWith;
 import '../shell/page_docked_test.dart' show n4Row;
 import '../shell/page_pane_test.dart' show pageWords, sendNote, threadOn;
 import '../support/app.dart';
+import '../support/calls.dart';
+import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
@@ -282,7 +287,76 @@ void main() {
       expect(onDecision(find.text(PagesPage.p9Question)), findsNothing);
       expect(theSheet, findsOneWidget);
     });
+
+    testWidgets('when its row is tapped and then ← twice, the sheet going '
+        'first, then the page, '
+        'then Design pages shows, the page having stood over it in its own '
+        'panel, as on the desktop.', (tester) async {
+      await tapP9sRow(tester);
+
+      await goBack(tester, pageBack);
+      await goBack(tester, pageBack);
+
+      expect(find.byType(PagePane), findsNothing);
+      expect(find.text('Open page'), findsOneWidget);
+    });
   });
+
+  group(
+    "Given the decisions page full screen over Design pages on the phone, and Retry fix's Allow? in a toast over it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = twoNotesBackend());
+
+      Future<void> pageThenCall(WidgetTester tester) async {
+        await startPhoneWithPage(
+          tester,
+          backend,
+          webWith(n4: n4OnPhone, n1: n1OnPhone),
+        );
+        await showChat(tester, PagesPage.chat.id);
+        await tester.tap(find.text('Open page'));
+        await letPageSettle(tester);
+        await callIn(tester, backend, CallsPage.retryPush);
+      }
+
+      testWidgets('when its Open is tapped, '
+          "then Retry fix's chat shows, with no page over it.", (tester) async {
+        await pageThenCall(tester);
+
+        await tester.tap(toastOpen);
+        await letPageSettle(tester);
+
+        expect(find.byType(PagePane), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(PhoneAppBar),
+            matching: find.text(ChatState.retryFix.name),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        'when its Open is tapped and Design pages opens again, '
+        'then the decisions page stands full screen over it again, as it was left.',
+        (tester) async {
+          await pageThenCall(tester);
+
+          await tester.tap(toastOpen);
+          await letPageSettle(tester);
+          await showChat(tester, PagesPage.chat.id);
+          await letPageSettle(tester);
+
+          expect(
+            tester.getRect(find.byType(PagePane)),
+            Offset.zero & phoneDrawing,
+          );
+        },
+      );
+    },
+  );
 
   group('Given the decisions page full screen on the phone, P9 and your two '
       "open notes on it, n1 first in page order, n4's element 30 points "

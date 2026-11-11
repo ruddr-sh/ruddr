@@ -139,7 +139,8 @@ class FakePageSurface implements PageSurface {
   }
 
   /// Has the page tell where each of the last layer's notes and questions
-  /// is, in a window as big as it was last laid out, as its script does.
+  /// is, in a window as big as it was last laid out, and how far down it
+  /// is, as its script does.
   void tellPlaces() {
     if (layers.isEmpty) return;
     final layer = layers.last;
@@ -151,6 +152,7 @@ class FakePageSurface implements PageSurface {
             question.id: questionPlaces[question.id],
         },
         viewport: sizes.isEmpty ? Size.zero : sizes.last,
+        y: y,
       ),
     );
   }

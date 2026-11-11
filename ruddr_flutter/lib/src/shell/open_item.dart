@@ -73,9 +73,10 @@ final pageOverChatProvider = Provider.family<PageId?, DecisionShows>(
 /// Whatever it names shows (calls.md, A42's corrections): a chat's item
 /// closes the decision over the chat, on its own screen on the phone, and
 /// in the side panel on the desktop, expanded or docked in the chat's place,
-/// and so the page over it. A page's question opens its page, the question
-/// beside it, on the desktop ([SidePanelNotifier.open]), and on the phone
-/// the page full screen ([openOnPhone]).
+/// and so the page over it, its panel's (A60). A page's question opens its
+/// page, the question beside it, on the desktop ([SidePanelNotifier.open]),
+/// and on the phone the page full screen ([openOnPhone]), each in [chat]'s
+/// panel.
 void openItem(
   WidgetRef ref,
   ChatId chat, {
@@ -84,14 +85,14 @@ void openItem(
 }) {
   if (shows == DecisionShows.ownScreen) {
     final screen = ref.read(phoneDecisionProvider.notifier);
-    if (decision != null) return openOnPhone(ref, decision);
+    if (decision != null) return openOnPhone(ref, decision, chat: chat);
     screen.close();
+    ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
     // So does a page over it, or the chat's pages.
     if (ref.read(pageOverChatProvider(shows)) != null ||
         ref.read(sidePanelProvider).pagesShown != null) {
       ref.read(sidePanelProvider.notifier).close();
     }
-    ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
     return;
   }
   ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
@@ -107,8 +108,11 @@ void openItem(
 /// Opens decision [id] on the phone, on its own screen (A39's answers); a
 /// page's question opens its page full screen instead, at the question's
 /// element, ringed, with its threads up in the sheet (L56), whose row
-/// opens the question on its own screen.
-void openOnPhone(WidgetRef ref, DecisionId id) {
+/// opens the question on its own screen. The page is the side panel's of
+/// the chat it shows over: [chat], opened under it, as a Needs you row or
+/// a call names it, as the desktop opens it in [chat]'s panel (A60), or
+/// else the chat open.
+void openOnPhone(WidgetRef ref, DecisionId id, {ChatId? chat}) {
   final screen = ref.read(phoneDecisionProvider.notifier);
   final decision = ref
       .read(decisionsProvider)
@@ -120,6 +124,9 @@ void openOnPhone(WidgetRef ref, DecisionId id) {
       pages != null &&
       pageOfQuestion(pages, decision) != null) {
     screen.close();
+    if (chat != null) {
+      ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
+    }
     ref.read(sidePanelProvider.notifier).open(id);
     return;
   }

@@ -312,6 +312,30 @@ void main() {
         expect(rule.center.dy, closeTo(window / 4, 1));
       },
     );
+
+    test(
+      'when it scrolls 300 px down, telling the app what it tells, '
+      'then it tells the app how far down it stands, for the panel the chat area leaves to keep (A60).',
+      () async {
+        await page.evaluate('''(() => {
+          window.told = [];
+          window.flutter_inappwebview = {
+            callHandler: (name, data) => window.told.push([name, data]),
+          };
+          scrollTo(0, 300);
+          return true;
+        })()''');
+        await page.nextFrame();
+
+        final stands = (await page.evaluate('scrollY') as num).toDouble();
+        final told = await page.evaluate('''(() => {
+          const told = window.told.filter(([name]) => name === 'ruddrPlaces');
+          return told.length ? told[told.length - 1][1].y : null;
+        })()''');
+        expect(stands, greaterThan(0));
+        expect((told as num?)?.toDouble(), stands);
+      },
+    );
   });
 }
 

@@ -79,6 +79,13 @@ class SideWidthsNotifier extends Notifier<SideWidths> {
 /// the whole body, as Expand does, until they're put away (L57). What it
 /// covers keeps its state, and takes no taps, keys or animations.
 ///
+/// The panel is that of what the chat area shows: each chat has its own,
+/// and so do a new chat and each of a project's views (A60). As the chat
+/// area shows another, the panel changes as the chat area's view does,
+/// with no slide of its own: the one left fades out where it stood as the
+/// next one fades in, as wide as that one stands, and the chat takes the
+/// room the next one leaves it.
+///
 /// On a desktop's window, the line between the rail and the chat, and the
 /// one between the chat and the panel docked beside it, take a drag, which
 /// sets the width as it follows the pointer, and a double click, which
@@ -114,6 +121,21 @@ class WindowBody extends HookConsumerWidget {
   static bool widensIn(BuildContext context, SideWidths widths) =>
       besideIn(context, widths.copyWith(panel: widths.panel + pageColumnWidth));
 
+  /// How [panel] stands in [context]'s window at [widths] (L57): docked, a
+  /// page's threads widen it by their margin while they stand beside it,
+  /// or, where the chat can't keep its least beside that, give it the
+  /// window, as Expand does.
+  static ({bool widens, bool grows}) _standOf(
+    BuildContext context,
+    SidePanel panel,
+    SideWidths widths,
+  ) {
+    final threads =
+        panel.pageThreads && panel.pageShown != null && !panel.expanded;
+    final widens = threads && widensIn(context, widths);
+    return (widens: widens, grows: panel.expanded || (threads && !widens));
+  }
+
   /// How wide [context]'s window is between Android's bars, in its own
   /// pixels.
   static double _roomOf(BuildContext context) {
@@ -131,6 +153,7 @@ class WindowBody extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.watch(sidePanelProvider);
+    final owner = ref.watch(panelOwnerProvider);
     final frame = ref.watch(windowFrameProvider);
     final widths = ref.watch(sideWidthsProvider);
     final motion = Motion.of(context);
@@ -140,19 +163,26 @@ class WindowBody extends HookConsumerWidget {
     // agent's page and its column, and what you had seen of it, so that
     // nothing of it changes on its way.
     final last = useRef(panel);
-    if (showing) last.value = panel;
-    final shown = last.value;
-    // Docked, a page's threads widen the panel by its margin while they
-    // stand beside it, or, where the chat can't keep its least beside that,
-    // give it the window, as Expand does (L57).
-    final threads =
-        shown.pageThreads && shown.pageShown != null && !shown.expanded;
-    final widens = threads && widensIn(context, widths);
-    final grows = shown.expanded || (threads && !widens);
     final opening = useAnimationController(
       duration: motion.long,
       initialValue: showing ? 1 : 0,
     );
+    // Each chat has its own panel, and so do a new chat and a project's
+    // views (A60): as the chat area shows another, its panel comes as
+    // that one's view does, with no slide of its own. The one it left, as
+    // it showed, fades out where it stood as the next one fades in.
+    final lastOwner = useRef(owner);
+    final left = useRef<_LeftPanel?>(null);
+    final switched = lastOwner.value != owner;
+    if (switched) {
+      left.value = last.value.open && !opening.isDismissed
+          ? (owner: lastOwner.value, panel: last.value)
+          : null;
+      lastOwner.value = owner;
+    }
+    if (showing) last.value = panel;
+    final shown = last.value;
+    final (:widens, :grows) = _standOf(context, shown, widths);
     final expanding = useAnimationController(
       duration: motion.long,
       initialValue: grows ? 1 : 0,
@@ -161,9 +191,25 @@ class WindowBody extends HookConsumerWidget {
       duration: motion.medium,
       initialValue: widens ? 1 : 0,
     );
+    final switching = useAnimationController(
+      duration: motion.medium,
+      initialValue: 1,
+    );
     opening.duration = motion.long;
     expanding.duration = motion.long;
     widening.duration = motion.medium;
+    switching.duration = motion.medium;
+    // Shown at once as the next one stands, as wide as it does, or none.
+    useEffect(() {
+      if (!switched) return null;
+      opening.value = showing ? 1 : 0;
+      expanding.value = showing && grows ? 1 : 0;
+      widening.value = showing && widens ? 1 : 0;
+      if (left.value != null || showing) {
+        unawaited(switching.forward(from: 0));
+      }
+      return null;
+    }, [owner]);
     useEffect(() {
       showing ? opening.forward() : opening.reverse();
       return null;
@@ -197,6 +243,10 @@ class WindowBody extends HookConsumerWidget {
     final widenedBy = _useStatus(widening);
     final growing = _useStatus(expanding);
     final whole = growing.isCompleted;
+    // The panel left stays in the panel's place while it fades out.
+    final faded = _useStatus(switching).isCompleted;
+    final held = left.value != null && !faded;
+    if (!held) left.value = null;
     // The rail and the panel as wide as they were left, as a drag on the
     // line between either and the chat moves one, and as a double click's
     // brings it back to the width drawn.
@@ -216,6 +266,11 @@ class WindowBody extends HookConsumerWidget {
       ).fitIn(room),
     );
     final panelShows = shown.open && !opened.isDismissed;
+    // Alone in the panel's place, the panel left fades out as it stood:
+    // widened by its page's margin, or over the whole window.
+    final alone = held && !panelShows
+        ? _standOf(context, left.value!.panel, widths)
+        : null;
     final ratio = MediaQuery.devicePixelRatioOf(context);
     // The lines take a drag on a desktop's window, while the panel has
     // none of the rail's room; the panel's while it is docked beside the
@@ -241,12 +296,15 @@ class WindowBody extends HookConsumerWidget {
     final reopenWidth = frame == null ? 0.0 : ReopenButton.widthOf(context);
     final body = ClipRect(
       // What slides in from past the body's edge shows only within it.
-      clipBehavior: panelShows ? Clip.hardEdge : Clip.none,
+      clipBehavior: panelShows || held ? Clip.hardEdge : Clip.none,
       child: CustomMultiChildLayout(
         delegate: _BodyLayout(
           open: open,
           expanded: expanded,
           widened: widened,
+          held: held,
+          heldWidened: alone?.widens ?? false,
+          heldWhole: alone?.grows ?? false,
           beside: beside,
           rail: railWidth,
           panel: panelWidth,
@@ -276,15 +334,18 @@ class WindowBody extends HookConsumerWidget {
               child: const ChatArea(),
             ),
           ),
-          if (panelShows)
+          if (panelShows || held)
             LayoutId(
               id: _Part.panel,
               child: PanelWidths(
                 whole: wholeWidth,
                 docked: dockedWidth,
-                child: SidePanelView(
-                  shown: shown,
-                  leaving: !showing,
+                child: _PanelPlace(
+                  switching: switching,
+                  left: held ? left.value : null,
+                  shown: panelShows
+                      ? (owner: owner, panel: shown, leaving: !showing)
+                      : null,
                   edge: !whole,
                 ),
               ),
@@ -397,12 +458,18 @@ enum _Part { rail, chat, panel, railLine, panelLine, buttons }
 /// lines' reach stands across the rail's end and the docked panel's start.
 /// The window's corner stands at the top right, over the chat's header
 /// row, and over the panel's once it is open: the window's buttons at their
-/// own size, and Reopen before them once another build is installed.
+/// own size, and Reopen before them once another build is installed. While
+/// [held], the panel the chat area left stands where it stood as it fades
+/// out, open, whatever room the chat takes: widened by its page's margin
+/// when [heldWidened], and over the whole body when [heldWhole] (A60).
 class _BodyLayout extends MultiChildLayoutDelegate {
   _BodyLayout({
     required this.open,
     required this.expanded,
     required this.widened,
+    required this.held,
+    required this.heldWidened,
+    required this.heldWhole,
     required this.beside,
     required this.rail,
     required this.panel,
@@ -421,6 +488,9 @@ class _BodyLayout extends MultiChildLayoutDelegate {
   /// chat (L57).
   final Animation<double> widened;
 
+  final bool held;
+  final bool heldWidened;
+  final bool heldWhole;
   final bool beside;
   final Animation<double> rail;
   final Animation<double> panel;
@@ -449,7 +519,9 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     final chat = size.width - rail;
     final panelWidth = onWholePixels(panel.value, ratio);
     // Widened by a page's margin, beside the chat alone.
-    final margin = beside ? pageColumnWidth * widened.value : 0.0;
+    final margin = beside
+        ? pageColumnWidth * (heldWidened ? 1 : widened.value)
+        : 0.0;
     final taken = beside ? (panelWidth + margin) * open.value : 0.0;
     layoutChild(
       _Part.chat,
@@ -482,17 +554,25 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       overhang.value = 0;
       return;
     }
+    // How far in it stands: as far as it opened, or all the way while the
+    // panel left fades out there.
+    final slid = held ? 1.0 : open.value;
     final docked = beside
-        ? Rect.fromLTWH(size.width - taken, 0, panelWidth + margin, size.height)
+        ? Rect.fromLTWH(
+            size.width - (panelWidth + margin) * slid,
+            0,
+            panelWidth + margin,
+            size.height,
+          )
         : Rect.fromLTWH(
-            rail + chat * (1 - open.value),
+            rail + chat * (1 - slid),
             0,
             math.max(0, chat),
             size.height,
           );
     // Over the whole window, it slides in and out whole.
-    final whole = Offset(size.width * (1 - open.value), 0) & size;
-    final at = Rect.lerp(docked, whole, expanded.value)!;
+    final whole = Offset(size.width * (1 - slid), 0) & size;
+    final at = Rect.lerp(docked, whole, heldWhole ? 1 : expanded.value)!;
     // Read as the panel lays out, below: the docked width without a page's
     // margin, at which the page is laid out.
     dockedWidth.value = docked.width - margin;
@@ -516,6 +596,9 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.open != open ||
       oldDelegate.expanded != expanded ||
       oldDelegate.widened != widened ||
+      oldDelegate.held != held ||
+      oldDelegate.heldWidened != heldWidened ||
+      oldDelegate.heldWhole != heldWhole ||
       oldDelegate.beside != beside ||
       oldDelegate.rail != rail ||
       oldDelegate.panel != panel ||
@@ -688,6 +771,71 @@ class _Covered extends StatelessWidget {
   );
 }
 
+/// The panel the chat area left, by what it belonged to, as it showed.
+typedef _LeftPanel = ({Object? owner, SidePanel panel});
+
+/// What stands in the side panel's place (A60): the panel of what the
+/// chat area shows, [shown], whether it is [leaving] as it slides out, and,
+/// while [switching] runs as the chat area shows another, the one it
+/// [left]. Each is known by what it belongs to, so that each keeps all it
+/// holds as it goes from one to the other. The one left fades out under
+/// the one shown fading in, as the chat area's views do, and takes nothing.
+class _PanelPlace extends HookWidget {
+  const _PanelPlace({
+    required this.switching,
+    this.left,
+    this.shown,
+    required this.edge,
+  });
+
+  final AnimationController switching;
+  final _LeftPanel? left;
+  final ({Object? owner, SidePanel panel, bool leaving})? shown;
+
+  /// Whether the line on the panel's left shows: not once it has the whole
+  /// window.
+  final bool edge;
+
+  @override
+  Widget build(BuildContext context) {
+    final coming = _useCurved(switching);
+    final going = useMemoized(() => ReverseAnimation(coming), [coming]);
+    Widget panelOf(
+      Object? owner,
+      SidePanel panel, {
+      required bool goes,
+      required bool leaving,
+    }) => KeyedSubtree(
+      key: ValueKey(('panel', owner)),
+      child: FadeTransition(
+        opacity: goes ? going : coming,
+        child: _Covered(
+          covered: goes,
+          child: SidePanelView(
+            shown: panel,
+            leaving: goes || leaving,
+            edge: edge,
+          ),
+        ),
+      ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (left case final left?)
+          panelOf(left.owner, left.panel, goes: true, leaving: true),
+        if (shown case final shown?)
+          panelOf(
+            shown.owner,
+            shown.panel,
+            goes: false,
+            leaving: shown.leaving,
+          ),
+      ],
+    );
+  }
+}
+
 /// The side panel (app.css's `.side`): its head, with its tabs, where what
 /// it shows comes from, Expand or Collapse, and ✕, over what its tab shows:
 /// a decision, its history, or one of its versions, in Decisions; a page its
@@ -756,6 +904,7 @@ class SidePanelView extends HookConsumerWidget {
                       child: _ArtifactsShows(
                         shown: shown,
                         active: !leaving && tab == PanelTab.artifacts,
+                        leaving: leaving,
                       ),
                     ),
                   if (decision != null)
@@ -845,12 +994,20 @@ class _TabShowsState extends State<_TabShows>
 /// page opened over a page takes its place at once, as it did before the
 /// list, and another web page goes to its address in the same view.
 class _ArtifactsShows extends ConsumerWidget {
-  const _ArtifactsShows({required this.shown, required this.active});
+  const _ArtifactsShows({
+    required this.shown,
+    required this.active,
+    required this.leaving,
+  });
 
   final SidePanel shown;
 
   /// Whether it shows, in a panel that isn't on its way out.
   final bool active;
+
+  /// Whether its panel is on its way out: closed, or left by the chat area
+  /// for another's.
+  final bool leaving;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -865,7 +1022,11 @@ class _ArtifactsShows extends ConsumerWidget {
       child: switch ((agentPage, pagesOf)) {
         _ when webPage != null => KeyedSubtree(
           key: const ValueKey(WebPagePane),
-          child: WebPagePane(url: webPage, expanded: shown.expanded),
+          child: WebPagePane(
+            url: webPage,
+            expanded: shown.expanded,
+            kept: !leaving,
+          ),
         ),
         (final page?, _) => KeyedSubtree(
           key: const ValueKey(PagePane),

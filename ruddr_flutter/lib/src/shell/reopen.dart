@@ -116,72 +116,108 @@ class InstalledApp implements Install {
 }
 
 /// What Reopen starts the installed app with: the view as it stands, for
-/// its window to open to (A54): the open [chat], and the side [panel] as it
-/// stands, with where its page stands, [spot], or the web page it holds, by
-/// its address (L52). Each is a flag of its own, so that a build that reads
-/// some of them opens to those.
+/// its window to open to (A54): the open [chat], its side [panel] as it
+/// stands, with where its page stands, its spot, or the web page it holds,
+/// by its address (L52), and each [other] chat's panel as it was left
+/// (A60), its flags named for its chat, as `--page@12=4`. Each is a flag of
+/// its own, so that a build that reads some of them opens to those.
 List<String> reopenArgs({
   ChatId? chat,
   SidePanel panel = const SidePanel(),
-  PageSpot? spot,
+  Map<ChatId, SidePanel> other = const {},
 }) => [
   if (chat != null) '--chat=${chat.value}',
-  if (panel.open) ...[
-    '--panel=${panel.tab.name}',
-    if (panel.expanded) '--expanded',
-    if (panel.thread) '--thread',
+  ..._panelArgs(panel),
+  for (final MapEntry(key: of, value: panel) in other.entries)
+    if (of != chat) ..._panelArgs(panel, of: of),
+];
+
+/// [panel]'s flags, as Reopen hands it over, each named for chat [of] when
+/// it is another's than the open chat's: none for one that holds nothing.
+List<String> _panelArgs(SidePanel panel, {ChatId? of}) {
+  if (!panel.open) return const [];
+  final at = of == null ? '' : '@${of.value}';
+  String flag(String name, [Object? value]) =>
+      value == null ? '--$name$at' : '--$name$at=$value';
+  return [
+    flag('panel', panel.tab.name),
+    if (panel.expanded) flag('expanded'),
+    if (panel.thread) flag('thread'),
     if (panel.decision case final decision?) ...[
-      '--decision=${decision.value}',
+      flag('decision', decision.value),
       if (panel.page != PanelPage.decision)
-        '--decision-shows=${panel.page.name}',
-      if (panel.version case final version?) '--decision-version=$version',
-      if (panel.seenAtOpen case final seen?) '--decision-seen=$seen',
+        flag('decision-shows', panel.page.name),
+      if (panel.version case final version?) flag('decision-version', version),
+      if (panel.seenAtOpen case final seen?) flag('decision-seen', seen),
     ],
     if (panel.agentPage case final page?) ...[
-      '--page=${page.value}',
+      flag('page', page.value),
       ...switch (panel.pageShows) {
-        PageNoteShows(:final note) => ['--page-note=$note'],
+        PageNoteShows(:final note) => [flag('page-note', note)],
         PageQuestionShows(:final question) => [
-          '--page-question=${question.value}',
+          flag('page-question', question.value),
         ],
         PageList() => const <String>[],
       },
-      if (panel.pageThreads) '--page-threads',
-      if (spot != null) ...[
-        '--page-at=${spot.address}',
-        '--page-y=${spot.y}',
-        if (spot.listOpen) '--page-list',
+      if (panel.pageThreads) flag('page-threads'),
+      if (panel.spot case final spot?) ...[
+        flag('page-at', spot.address),
+        flag('page-y', spot.y),
+        if (spot.listOpen) flag('page-list'),
       ],
     ],
-    if (panel.pagesOf case final chat?) '--pages-of=${chat.value}',
+    if (panel.pagesOf case final chat?) flag('pages-of', chat.value),
     if (panel.webPage case final url?) ...[
-      '--web=$url',
-      if (panel.webFrom case final chat?) '--web-from=${chat.value}',
+      flag('web', url),
+      if (panel.webFrom case final chat?) flag('web-from', chat.value),
     ],
-  ],
-];
+  ];
+}
 
 /// The view a window started with [args] opens to, as Reopen handed it
-/// ([reopenArgs]): its chat, and its side panel, open; what [args] don't
-/// name, or name as this build can't read, it opens without.
-({ChatId? chat, SidePanel? panel}) startViewOf(List<String> args) {
+/// ([reopenArgs]): its chat, and each side panel, open, by what it belongs
+/// to: the open chat's, or none's while none is open, and each other
+/// chat's. What [args] don't name, or name as this build can't read, it
+/// opens without.
+({ChatId? chat, Map<Object?, SidePanel> panels}) startViewOf(
+  List<String> args,
+) {
   final named = <String, String>{};
+  final others = <ChatId, Map<String, String>>{};
   for (final arg in args) {
     if (!arg.startsWith('--')) continue;
     final equals = arg.indexOf('=');
-    named[arg.substring(2, equals < 0 ? null : equals)] = equals < 0
-        ? ''
-        : arg.substring(equals + 1);
+    final name = arg.substring(2, equals < 0 ? null : equals);
+    final value = equals < 0 ? '' : arg.substring(equals + 1);
+    final at = name.indexOf('@');
+    if (at < 0) {
+      named[name] = value;
+    } else if (int.tryParse(name.substring(at + 1)) case final chat?) {
+      (others[ChatId(chat)] ??= {})[name.substring(0, at)] = value;
+    }
   }
-  int? number(String flag) => int.tryParse(named[flag] ?? '');
-  final chat = number('chat');
+  final chat = switch (int.tryParse(named['chat'] ?? '')) {
+    final id? => ChatId(id),
+    null => null,
+  };
   return (
-    chat: chat == null ? null : ChatId(chat),
-    panel: switch (PanelTab.values.asNameMap()[named['panel']]) {
-      final tab? => _panelOf(named, tab, number),
-      null => null,
+    chat: chat,
+    panels: <Object?, SidePanel>{
+      for (final MapEntry(key: other, value: flags) in others.entries)
+        if (other != chat) other: ?_panelIn(flags),
+      chat: ?_panelIn(named),
     },
   );
+}
+
+/// The side panel the flags [named] hand over; null for one that holds
+/// nothing, or none.
+SidePanel? _panelIn(Map<String, String> named) {
+  int? number(String flag) => int.tryParse(named[flag] ?? '');
+  return switch (PanelTab.values.asNameMap()[named['panel']]) {
+    final tab? => _panelOf(named, tab, number),
+    null => null,
+  };
 }
 
 /// The side panel [named] hands over, its tab [tab]; null for one that
@@ -254,11 +290,24 @@ class Reopener extends Notifier<bool> {
     final frame = ref.read(windowFrameProvider);
     if (state || install == null || frame == null) return;
     state = true;
-    final panel = ref.read(sidePanelProvider);
+    final chat = ref.read(openChatProvider)?.id;
+    final panels = ref.read(sidePanelsProvider);
+    final shows = ref.read(panelOwnerProvider);
+    // The panel that shows tells where its page stands now; each other,
+    // where its page stood as the chat area left it.
+    Future<SidePanel> handed(Object? owner) async {
+      final panel = panels[owner] ?? const SidePanel();
+      if (owner != shows) return panel;
+      return panel.at(await _spotOf(panel.agentPage));
+    }
+
     final args = reopenArgs(
-      chat: ref.read(openChatProvider)?.id,
-      panel: panel,
-      spot: await _spotOf(panel.agentPage),
+      chat: chat,
+      panel: await handed(chat),
+      other: {
+        for (final owner in panels.keys)
+          if (owner is ChatId && owner != chat) owner: await handed(owner),
+      },
     );
     try {
       await install.start(args);

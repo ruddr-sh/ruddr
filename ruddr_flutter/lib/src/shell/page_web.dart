@@ -92,12 +92,14 @@ final class PageFound extends PageEvent {
 /// Where each note's element and each question's is now, in the page's
 /// window, which is [viewport] big, as the page scrolls, resizes and
 /// changes: null for one that doesn't show at the state the page is at.
-/// The app sets each one's card level with it (L47).
+/// The app sets each one's card level with it (L47). And how far down the
+/// page is, [y], for the panel the chat area leaves to keep (A60).
 final class PagePlaces extends PageEvent {
   const PagePlaces({
     this.notes = const {},
     this.questions = const {},
     required this.viewport,
+    this.y = 0,
   });
 
   /// By the note's number, as `n3`.
@@ -107,6 +109,7 @@ final class PagePlaces extends PageEvent {
   final Map<String, Rect?> questions;
 
   final Size viewport;
+  final double y;
 }
 
 /// A note as the layer follows it: its element, found again by its text
@@ -703,6 +706,7 @@ class _WebSurface implements PageSurface {
         notes: rects(json['notes']),
         questions: rects(json['questions']),
         viewport: _sizeOf(json['viewport']),
+        y: (json['y'] as num?)?.toDouble() ?? 0,
       );
     });
   }

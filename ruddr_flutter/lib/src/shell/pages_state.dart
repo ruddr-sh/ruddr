@@ -170,24 +170,38 @@ class PageReadingNotifier extends Notifier<PageReading> {
 }
 
 /// Where each page in the side panel stands, as its pane tells while it
-/// shows, for Reopen to hand over (A54).
+/// shows, for Reopen to hand over (A54), and for the panel the chat area
+/// leaves to keep (A60).
 final pageSpotsProvider = Provider<PageSpots>((ref) => PageSpots());
 
 class PageSpots {
-  final _panes = <PageId, Future<PageSpot?> Function()>{};
+  final _panes =
+      <
+        PageId,
+        ({Future<PageSpot?> Function() spot, PageSpot? Function() here})
+      >{};
 
-  /// Has [spot] tell where page [page] stands, while its pane shows it.
-  void tell(PageId page, Future<PageSpot?> Function() spot) =>
-      _panes[page] = spot;
+  /// Has [spot] tell where page [page] stands, while its pane shows it, as
+  /// the page says it, and [here] as the pane last heard it.
+  void tell(
+    PageId page,
+    Future<PageSpot?> Function() spot, {
+    required PageSpot? Function() here,
+  }) => _panes[page] = (spot: spot, here: here);
 
   /// Stops [spot] telling where page [page] stands, as its pane goes.
   void forget(PageId page, Future<PageSpot?> Function() spot) {
-    if (_panes[page] == spot) _panes.remove(page);
+    if (_panes[page]?.spot == spot) _panes.remove(page);
   }
 
   /// Where page [page] stands now; null while no pane shows it, or it
   /// can't tell yet.
-  Future<PageSpot?> of(PageId page) async => await _panes[page]?.call();
+  Future<PageSpot?> of(PageId page) async => await _panes[page]?.spot();
+
+  /// Where page [page] stands as its pane last heard it, at once: its
+  /// state, as far down as the page last told as it scrolled, and its list
+  /// over it or not; null while no pane shows it.
+  PageSpot? here(PageId page) => _panes[page]?.here();
 }
 
 /// [notes] as the page's list shows them (the decisions page's *A note on
