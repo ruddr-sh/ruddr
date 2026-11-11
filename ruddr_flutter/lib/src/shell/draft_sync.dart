@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/thread.dart';
 import 'composer.dart';
 import 'new_chat.dart';
 
@@ -56,12 +57,18 @@ class DraftSync {
     writes.typed = false;
   }
 
-  /// Sends [text] to [chat]'s agent once what this device wrote to it
-  /// before has gone, so that the clear the send makes lands after the
-  /// write before it, and the next write after the clear.
-  Future<void> send(ChatId chat, String text) {
+  /// Sends [text] to [chat]'s agent, with [images], once what this device
+  /// wrote to it before has gone, so that the clear the send makes lands
+  /// after the write before it, and the next write after the clear.
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+  }) {
     final backend = _ref.read(backendProvider);
-    return _writesOf(_keyOf(chat)).send(() => backend.send(chat, text));
+    return _writesOf(
+      _keyOf(chat),
+    ).send(() => backend.send(chat, text, images: images));
   }
 
   /// [chat]'s stream brought [draft]. Its composer takes it when it is past

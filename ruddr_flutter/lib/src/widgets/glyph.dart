@@ -400,6 +400,16 @@ abstract final class Glyphs {
     PathMark('M4.5 4.5l7 7M11.5 4.5l-7 7', stroke: 1.5, cap: StrokeCap.round),
   ]);
 
+  /// `#i-clip`: attaches an image, a paper clip.
+  static const clip = GlyphData([
+    PathMark(
+      'M10.6 5.4l-4.7 4.7a1.3 1.3 0 0 0 1.8 1.8l5-5a2.8 2.8 0 0 0-4-4l-5 5'
+      'a4.2 4.2 0 0 0 6 6l4-4',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
   /// `#i-pop`: opens a page in your browser.
   static const pop = GlyphData([
     PathMark(

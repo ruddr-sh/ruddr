@@ -30,20 +30,31 @@ abstract interface class Backend {
   Stream<ThreadChange> watchThread(ChatId chat);
 
   /// Sends [text] to [chat]'s agent, straight in even while it works: it
-  /// takes it at its next step (shell.md, *Send as in the TUI*).
-  Future<void> send(ChatId chat, String text);
+  /// takes it at its next step (shell.md, *Send as in the TUI*). Its
+  /// [images] go with it: the server keeps each in the chat's folder, and
+  /// the agent gets their paths after the words (S72). One the server
+  /// refuses, over 20 MB or not an image by its bytes, refuses it all.
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+  });
+
+  /// The bytes of [chat]'s image [id], one a message of yours carried, as
+  /// [YourMessage.images] names it.
+  Future<Uint8List> image(ChatId chat, String id);
 
   /// Presses [chat]'s agent's stop key, which ends its turn: what you queued
   /// goes in as its next one (SPEC §9.4).
   Future<void> interrupt(ChatId chat);
 
   /// Pulls [chat]'s queued messages back, as Up does in Claude's own box
-  /// (shell.md, *Up takes the queue back*), and answers with their text,
-  /// the oldest first, a line apart, or null when none came back: the
-  /// thread's change names them [ThreadChange.pulled]. One the server
-  /// refuses, as for a Codex agent, or while a dialog is open, is
-  /// [Refused].
-  Future<String?> pullQueue(ChatId chat);
+  /// (shell.md, *Up takes the queue back*), and answers with their words,
+  /// the oldest first, a line apart, and the images they carried, which
+  /// [image] reads (S72), or null when none came back: the thread's change
+  /// names them [ThreadChange.pulled]. One the server refuses, as for a
+  /// Codex agent, or while a dialog is open, is [Refused].
+  Future<PulledMessages?> pullQueue(ChatId chat);
 
   /// Answers [approval], an Allow? of [chat]'s agent: Allow or Deny. The
   /// first answer counts, from any device; the Allow? leaves the chat once the
@@ -61,16 +72,17 @@ abstract interface class Backend {
   /// by*).
   Future<void> keys(ChatId chat, String key);
 
-  /// Starts [kind]'s agent in [folder] with [task] as its first message, in a
-  /// new chat whose avatar is drawn from [seed], in [role], a role's name, or
-  /// in none when it's null, and returns that chat. A role the server hasn't
-  /// got fails it.
+  /// Starts [kind]'s agent in [folder] with [task] as its first message, and
+  /// [images] with it as [send] sends them, in a new chat whose avatar is
+  /// drawn from [seed], in [role], a role's name, or in none when it's null,
+  /// and returns that chat. A role the server hasn't got fails it.
   Future<ChatId> launch({
     required AgentKind kind,
     required String folder,
     required String task,
     required String seed,
     String? role,
+    List<YourImage> images = const [],
   });
 
   /// The roles a new chat can start in, as the server reads its roles/

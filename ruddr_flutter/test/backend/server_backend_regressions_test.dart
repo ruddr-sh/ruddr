@@ -12,7 +12,11 @@ class FailingApi extends FakeApi {
   final wire.AgentException failure;
 
   @override
-  Future<bool> sendToChat(int chatId, String text) async => throw failure;
+  Future<bool> sendToChat(
+    int chatId,
+    String text, {
+    List<wire.ChatImage> images = const [],
+  }) async => throw failure;
 
   @override
   Future<wire.AgentView> launch(wire.LaunchRequest request) async =>

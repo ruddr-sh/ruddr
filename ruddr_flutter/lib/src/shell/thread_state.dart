@@ -782,10 +782,11 @@ class ThreadNotifier extends Notifier<Thread> {
   /// it*). The first of yours with its words that comes after it takes its
   /// place. A send the server refuses leaves none of it, and throws. A
   /// command, for the agent's screen (/) or its shell (!), goes alone: the
-  /// transcript never brings it back as yours, so none of it shows.
-  Future<void> send(String text) async {
+  /// transcript never brings it back as yours, so none of it shows. Its
+  /// [images] go with it, and it shows them on its way.
+  Future<void> send(String text, {List<YourImage> images = const []}) async {
     if (text.startsWith('/') || text.startsWith('!')) {
-      return ref.read(draftSyncProvider).send(chat, text);
+      return ref.read(draftSyncProvider).send(chat, text, images: images);
     }
     final id = 'sending:${_sent++}';
     final working =
@@ -808,6 +809,7 @@ class ThreadNotifier extends Notifier<Thread> {
                   item is YourMessage &&
                   (item.queued || (item.sending?.behind ?? false)),
             ),
+        images: images,
       ),
     );
     _kept ??= ref.keepAlive();
@@ -818,13 +820,13 @@ class ThreadNotifier extends Notifier<Thread> {
       ], ref.read(attentionsProvider)[chat] ?? const []),
       arrived: {...state.arrived, if (state.loaded) id},
     );
-    await _sendOut(id, text);
+    await _sendOut(id, text, images);
   }
 
   /// Sends [id], a message of yours on its way that wasn't sent, again as it
-  /// was, where it is: its line goes, and the first of yours with its words
-  /// has 10 s again once the send went through. A send the server refuses
-  /// leaves none of it, and throws.
+  /// was, where it is, its images too: its line goes, and the first of yours
+  /// with its words has 10 s again once the send went through. A send the
+  /// server refuses leaves none of it, and throws.
   Future<void> sendAgain(String id) async {
     final message = state.items
         .whereType<YourMessage>()
@@ -832,16 +834,16 @@ class ThreadNotifier extends Notifier<Thread> {
         .firstOrNull;
     if (message == null) return;
     _restate(id, notSent: false);
-    await _sendOut(id, message.text);
+    await _sendOut(id, message.text, message.sending!.images);
   }
 
-  /// Gives [text], the message [id] on its way, to the server: once the send
-  /// went through, the first of yours with its words has 10 s to come, and
-  /// then its line says it wasn't sent. One the server refuses leaves the
-  /// thread, and what it threw goes on.
-  Future<void> _sendOut(String id, String text) async {
+  /// Gives [text] and [images], the message [id] on its way, to the server:
+  /// once the send went through, the first of yours with its words has 10 s
+  /// to come, and then its line says it wasn't sent. One the server refuses
+  /// leaves the thread, and what it threw goes on.
+  Future<void> _sendOut(String id, String text, List<YourImage> images) async {
     try {
-      await ref.read(draftSyncProvider).send(chat, text);
+      await ref.read(draftSyncProvider).send(chat, text, images: images);
     } catch (_) {
       if (ref.mounted) {
         state = state.copyWith(
@@ -870,7 +872,11 @@ class ThreadNotifier extends Notifier<Thread> {
               id: item.id,
               at: item.at,
               text: item.text,
-              sending: Sending(behind: sending.behind, notSent: notSent),
+              sending: Sending(
+                behind: sending.behind,
+                notSent: notSent,
+                images: sending.images,
+              ),
             )
           else
             item,

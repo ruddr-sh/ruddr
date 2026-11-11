@@ -38,6 +38,7 @@ class FakeBackend implements Backend {
     Map<(DecisionId, int), DecisionView> decisionVersions = const {},
     Map<(String, ProjectId?), List<DecisionMatch>> decisionFinds = const {},
     Map<(DecisionId, String), Uint8List> captures = const {},
+    Map<(ChatId, String), Uint8List> images = const {},
     Map<ChatId, StateView> states = const {},
     List<AgentPage> pages = const [],
     Map<PageId, AgentPageView> pageViews = const {},
@@ -51,6 +52,7 @@ class FakeBackend implements Backend {
        _versions = {...decisionVersions},
        _finds = {...decisionFinds},
        _captures = {...captures},
+       _images = {...images},
        _pages = List.unmodifiable(pages),
        _pageViews = {...pageViews},
        _pageFiles = {...pageFiles},
@@ -106,6 +108,14 @@ class FakeBackend implements Backend {
 
   /// What was sent, in order.
   final sent = <(ChatId, String)>[];
+
+  /// The images sends and launches carried, in order, each by its chat.
+  final sentImages = <(ChatId, YourImage)>[];
+
+  /// The images of messages of yours the server keeps, by their chat and
+  /// id, which [image] reads: those set, and each one a send or a launch
+  /// carried, kept as the server keeps it.
+  final Map<(ChatId, String), Uint8List> _images;
 
   /// The chats whose agents' stop key was pressed, in order.
   final interrupted = <ChatId>[];
@@ -357,10 +367,16 @@ class FakeBackend implements Backend {
   /// (SPEC §21): one paused or pausing, which it resumes, one still
   /// starting, until [ready], or one an @ in it names among a coordinator's
   /// paused members; and what comes after a message it keeps waits behind
-  /// it. Either way, it clears the chat's draft (SPEC §6).
+  /// it. Either way, it clears the chat's draft (SPEC §6). Its [images] are
+  /// kept as the server keeps them, and its message carries their ids (S72).
   @override
-  Future<void> send(ChatId chat, String text) async {
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+  }) async {
     sent.add((chat, text));
+    final kept = _keepImages(chat, images);
     _storeDraft(chat, '');
     final to = _chats.where((each) => each.id == chat).firstOrNull;
     final named = to == null ? null : _pausedNamedIn(to, text);
@@ -378,6 +394,7 @@ class FakeBackend implements Backend {
           id: 'held:${_made++}',
           at: _clock.now(),
           text: text,
+          images: kept,
           queued: true,
           held: true,
           heldFor: named?.id,
@@ -398,10 +415,46 @@ class FakeBackend implements Backend {
         id: working ? 'live:q:${_made++}' : 'm:${_made++}',
         at: _clock.now(),
         text: text,
+        images: kept,
         queued: working,
       ),
     ]);
   }
+
+  /// Keeps [images], sent to [chat], as the server keeps them, each by an
+  /// id as the server names it, when it came, in UTC, then its own name, as
+  /// `20261111T150000.000Z-pasted-1432.png` (S72), and returns their ids,
+  /// in order. Each comes a millisecond after the one before, or later
+  /// still where the chat holds that name then.
+  List<String> _keepImages(ChatId chat, List<YourImage> images) {
+    if (images.isEmpty) return const [];
+    String idOf(DateTime at, String name) =>
+        '${at.toIso8601String().replaceAll(RegExp('[-:]'), '')}-$name';
+    final now = _clock.now().toUtc();
+    var at = DateTime.fromMillisecondsSinceEpoch(
+      now.millisecondsSinceEpoch,
+      isUtc: true,
+    );
+    final ids = <String>[];
+    for (final image in images) {
+      sentImages.add((chat, image));
+      while (_images.containsKey((chat, idOf(at, image.name)))) {
+        at = at.add(const Duration(milliseconds: 1));
+      }
+      final id = idOf(at, image.name);
+      _images[(chat, id)] = image.bytes;
+      ids.add(id);
+      at = at.add(const Duration(milliseconds: 1));
+    }
+    return List.unmodifiable(ids);
+  }
+
+  /// The bytes of the image [id] of a message of yours in [chat], as the
+  /// server keeps them: one set, or one a send or a launch carried.
+  @override
+  Future<Uint8List> image(ChatId chat, String id) async =>
+      _images[(chat, id)] ??
+      (throw StateError('no image $id in chat ${chat.value}'));
 
   /// Ends the turn as Claude's Esc does: what was queued goes in as the next
   /// one.
@@ -418,19 +471,25 @@ class FakeBackend implements Backend {
       chat,
       [
         for (final item in queued)
-          YourMessage(id: 'm:${_made++}', at: _clock.now(), text: item.text),
+          YourMessage(
+            id: 'm:${_made++}',
+            at: _clock.now(),
+            text: item.text,
+            images: item.images,
+          ),
       ],
       gone: [for (final item in queued) item.id],
     );
   }
 
   /// Pulls back what waits in Claude's queue, as Up does in its box, as the
-  /// server does (S57): the queued messages go, pulled back, and their text
-  /// comes the oldest first, a line apart, or null when nothing waits. What
-  /// the server keeps until an agent is up isn't in Claude's queue, and a
-  /// Codex agent's pull is refused.
+  /// server does (S57): the queued messages go, pulled back, and their
+  /// words come the oldest first, a line apart, with the images they
+  /// carried (S72), or null when nothing waits. What the server keeps until
+  /// an agent is up isn't in Claude's queue, and a Codex agent's pull is
+  /// refused.
   @override
-  Future<String?> pullQueue(ChatId chat) async {
+  Future<PulledMessages?> pullQueue(ChatId chat) async {
     pulledFrom.add(chat);
     if (_chats.where((each) => each.id == chat).firstOrNull?.kind ==
         AgentKind.codex) {
@@ -445,7 +504,10 @@ class FakeBackend implements Backend {
     if (queued.isEmpty) return null;
     final ids = [for (final item in queued) item.id];
     write(chat, const [], gone: ids, pulled: ids);
-    return [for (final item in queued) item.text].join('\n');
+    return PulledMessages(
+      text: [for (final item in queued) item.text].join('\n'),
+      images: [for (final item in queued) ...item.images],
+    );
   }
 
   /// Takes your answer as the agent does: the Allow? leaves its chat, with
@@ -497,7 +559,8 @@ class FakeBackend implements Backend {
   /// Starts a chat as the server does: its row says New chat until the agent
   /// names it, and your task is its first message, which the server keeps
   /// until the agent is ready, at its first idle, which [ready] brings (SPEC
-  /// §8.3, §21). Its stream starts with its draft, empty (SPEC §6).
+  /// §8.3, §21), with its [images] kept as [send] keeps them. Its stream
+  /// starts with its draft, empty (SPEC §6).
   @override
   Future<ChatId> launch({
     required AgentKind kind,
@@ -505,6 +568,7 @@ class FakeBackend implements Backend {
     required String task,
     required String seed,
     String? role,
+    List<YourImage> images = const [],
   }) async {
     if (!folders.contains(folder) &&
         !_chats.any((c) => c.folder == folder) &&
@@ -544,6 +608,7 @@ class FakeBackend implements Backend {
         id: 'held:${_made++}',
         at: now,
         text: task,
+        images: _keepImages(id, images),
         queued: true,
         held: true,
       ),
@@ -587,7 +652,12 @@ class FakeBackend implements Backend {
         to,
         [
           for (final item in going)
-            YourMessage(id: 'm:${_made++}', at: at, text: item.text),
+            YourMessage(
+              id: 'm:${_made++}',
+              at: at,
+              text: item.text,
+              images: item.images,
+            ),
         ],
         gone: [for (final item in going) item.id],
       );

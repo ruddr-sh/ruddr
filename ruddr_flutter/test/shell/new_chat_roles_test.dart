@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,6 +48,7 @@ class HeldRolesAndStarts extends HeldRoles {
     required String task,
     required String seed,
     String? role,
+    List<YourImage> images = const [],
   }) async {
     await _starts.future;
     return super.launch(
@@ -55,6 +57,7 @@ class HeldRolesAndStarts extends HeldRoles {
       task: task,
       seed: seed,
       role: role,
+      images: images,
     );
   }
 

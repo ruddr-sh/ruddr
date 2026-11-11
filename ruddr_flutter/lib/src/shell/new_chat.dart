@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
+import '../model/thread.dart';
 import 'draft_sync.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
@@ -304,11 +305,15 @@ class NewChatNotifier extends Notifier<NewChat?> {
     _starting = null;
   }
 
-  /// Sends [text] from the new chat known by [key]: the first message starts
-  /// the agent with it, and later ones go to that agent once it has started.
-  /// Once its chat has taken its place, which its composer shows from the
-  /// next frame, they go to the chat, which keeps its key.
-  Future<void> send(Object key, String text) async {
+  /// Sends [text] from the new chat known by [key], with [images]: the first
+  /// message starts the agent with it, and later ones go to that agent once
+  /// it has started. Once its chat has taken its place, which its composer
+  /// shows from the next frame, they go to the chat, which keeps its key.
+  Future<void> send(
+    Object key,
+    String text, {
+    List<YourImage> images = const [],
+  }) async {
     final draft = state;
     if (draft == null || draft.key != key) {
       final started = ref
@@ -317,12 +322,14 @@ class NewChatNotifier extends Notifier<NewChat?> {
           .where((kept) => kept.value == key)
           .firstOrNull;
       if (started == null) return;
-      return ref.read(draftSyncProvider).send(started.key, text);
+      return ref
+          .read(draftSyncProvider)
+          .send(started.key, text, images: images);
     }
     final starting = _starting;
     if (starting != null) {
       final chat = await starting;
-      return ref.read(draftSyncProvider).send(chat, text);
+      return ref.read(draftSyncProvider).send(chat, text, images: images);
     }
     final folder = draft.folder;
     if (folder == null) return;
@@ -334,6 +341,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
           task: text,
           seed: draft.seed,
           role: draft.role,
+          images: images,
         );
     _starting = launch;
     final ChatId chat;

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/call.dart';
@@ -484,6 +486,18 @@ wire.AgentKind wireKindOf(AgentKind kind) => switch (kind) {
 Role roleOf(wire.AgentRole role) =>
     Role(name: role.name, agent: kindOf(role.agent));
 
+/// [images], each by its name and bytes, as a message carries them to the
+/// server (S72).
+List<wire.ChatImage> wireImagesOf(List<YourImage> images) => [
+  for (final image in images)
+    wire.ChatImage(name: image.name, bytes: ByteData.sublistView(image.bytes)),
+];
+
+/// [pulled], what Up took back from a chat's queue: its words, and the
+/// images they carried, by their ids, in order (S72).
+PulledMessages pulledMessagesOf(wire.PulledMessages pulled) =>
+    PulledMessages(text: pulled.text, images: List.unmodifiable(pulled.images));
+
 /// [item] as the thread draws it, or null for what it doesn't: a call's
 /// result, which ends the call it names, a line of the chat's state, which
 /// the thread doesn't draw yet, the line of a key you pressed on the agent's
@@ -495,10 +509,12 @@ ThreadItem? itemOf(wire.ChatItem item) {
   return switch (item.kind) {
     // One the server keeps until its agent is ready is marked held, and
     // names the paused member its @ woke, which it waits for (SPEC §21).
+    // Its images are the chat's own it carried, by their ids (S72).
     wire.ChatItemKind.userText => YourMessage(
       id: id,
       at: at,
       text: text ?? '',
+      images: List.unmodifiable(item.images ?? const <String>[]),
       queued: item.queued,
       held: item.held,
       heldFor: switch (item.toChatId) {

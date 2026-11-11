@@ -9,6 +9,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/line_box.dart';
 import 'composer.dart';
+import 'composer_images.dart';
 import 'new_chat.dart';
 import 'queue_link.dart';
 import 'thread_state.dart';
@@ -17,8 +18,8 @@ import 'thread_state.dart';
 /// in the 10 s after the send went through, in place of Queued and Interrupt
 /// and send: Not sent, then Send again, which sends it as it was (chat.md,
 /// *Your message shows as you send it*). A Send again the server refuses
-/// brings its words back to the composer, as a refused send does, and the
-/// message leaves the thread.
+/// brings its words and its images back to the composer, as a refused send
+/// does, and the message leaves the thread.
 class NotSentLine extends ConsumerWidget {
   const NotSentLine({super.key, required this.chat, required this.message});
 
@@ -43,7 +44,12 @@ class NotSentLine extends ConsumerWidget {
             .read(threadProvider(chat).notifier)
             .sendAgain(message.id)
             .catchError((Object error, StackTrace stack) {
-              drafts.restore(composer, message.text);
+              if (message.text.isNotEmpty) {
+                drafts.restore(composer, message.text);
+              }
+              ref
+                  .read(composerImagesProvider.notifier)
+                  .restore(composer, message.sending?.images ?? const []);
               FlutterError.reportError(
                 FlutterErrorDetails(
                   exception: error,

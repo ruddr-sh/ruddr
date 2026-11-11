@@ -62,6 +62,36 @@ class Pixels {
         .takeBytes();
   }
 
+  /// The pixels as a BMP's bytes, as Windows' clipboard holds a bitmap and
+  /// pasteboard hands it over: 24 bits a pixel, with no alpha, its rows
+  /// from the bottom up.
+  Uint8List get bmp {
+    final row = (width * 3 + 3) & ~3;
+    final size = 54 + row * height;
+    final data = ByteData(size)
+      ..setUint8(0, 0x42)
+      ..setUint8(1, 0x4D)
+      ..setUint32(2, size, Endian.little)
+      ..setUint32(10, 54, Endian.little)
+      ..setUint32(14, 40, Endian.little)
+      ..setInt32(18, width, Endian.little)
+      ..setInt32(22, height, Endian.little)
+      ..setUint16(26, 1, Endian.little)
+      ..setUint16(28, 24, Endian.little)
+      ..setUint32(34, row * height, Endian.little);
+    for (var y = 0; y < height; y++) {
+      final at = 54 + (height - 1 - y) * row;
+      for (var x = 0; x < width; x++) {
+        final from = (y * width + x) * 4;
+        data
+          ..setUint8(at + x * 3, _rgba[from + 2])
+          ..setUint8(at + x * 3 + 1, _rgba[from + 1])
+          ..setUint8(at + x * 3 + 2, _rgba[from]);
+      }
+    }
+    return data.buffer.asUint8List();
+  }
+
   static Uint8List _chunk(String type, List<int> data) {
     final typed = [...type.codeUnits, ...data];
     final length = ByteData(4)..setUint32(0, data.length);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -25,6 +26,7 @@ class FirstStartWaits extends HeldRoles {
     required String task,
     required String seed,
     String? role,
+    List<YourImage> images = const [],
   }) {
     if (!_attempted) {
       _attempted = true;
@@ -37,6 +39,7 @@ class FirstStartWaits extends HeldRoles {
       task: task,
       seed: seed,
       role: role,
+      images: images,
     );
   }
 }

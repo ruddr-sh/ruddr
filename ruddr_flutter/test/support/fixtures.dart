@@ -321,6 +321,23 @@ abstract final class ChatState {
     reviewerReport,
     searchThread.last,
   ];
+
+  /// The id the server keeps the screen of Search's first message by, as it
+  /// names a message's image: when it came, in UTC, then its own name (S72).
+  static const searchShotId = '20261106T131000.000Z-search-today.png';
+
+  /// Search's thread as the page draws it, its first message carrying the
+  /// screen it says looks so today (the shell page's chat drawing, its
+  /// `.shot`), which the server keeps by [searchShotId].
+  static final searchThreadWithShot = <ThreadItem>[
+    YourMessage(
+      id: 'search-1',
+      at: DateTime(2026, 11, 6, 14, 10),
+      text: 'Next: the empty state for Search. This is how it looks today.',
+      images: const [searchShotId],
+    ),
+    ...searchThread.skip(1),
+  ];
 }
 
 /// The quiet page's run (`design/quiet/index.html#d-run`) in Search's words:

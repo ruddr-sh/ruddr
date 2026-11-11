@@ -12,8 +12,12 @@ import 'thread_end_test.dart' as ended;
 /// settles (SPEC §9.6): it reports each send as not sent.
 class StillStarting extends FakeApi {
   @override
-  Future<bool> sendToChat(int chatId, String text) async {
-    await super.sendToChat(chatId, text);
+  Future<bool> sendToChat(
+    int chatId,
+    String text, {
+    List<wire.ChatImage> images = const [],
+  }) async {
+    await super.sendToChat(chatId, text, images: images);
     throw wire.AgentException(
       kind: wire.AgentErrorKind.failed,
       message: 'still starting… nothing was typed',
@@ -27,8 +31,12 @@ class PendingSend extends FakeApi {
   var sends = 0;
 
   @override
-  Future<bool> sendToChat(int chatId, String text) async {
-    await super.sendToChat(chatId, text);
+  Future<bool> sendToChat(
+    int chatId,
+    String text, {
+    List<wire.ChatImage> images = const [],
+  }) async {
+    await super.sendToChat(chatId, text, images: images);
     if (sends++ == 0) await first.future;
     return false;
   }

@@ -32,6 +32,7 @@ import 'info_run.dart';
 import 'jump_button.dart';
 import 'live_line.dart';
 import 'message_frame.dart';
+import 'message_images.dart';
 import 'message_text.dart';
 import 'not_sent_line.dart';
 import 'pause.dart';
@@ -866,6 +867,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
         padding: EdgeInsets.only(top: widget.entry is Run ? 0 : gap),
         child: switch (widget.entry) {
           final Bubble bubble => BubbleView(
+            chat: widget.chat.id,
             bubble: bubble,
             now: widget.now,
             arrivals: widget.arrivals,
@@ -996,10 +998,12 @@ Future<void> pressStopKey(WidgetRef ref, ChatId chat) async {
 /// One on its way from this window is dimmed as a queued one is, with
 /// nothing under it until [line] says it wasn't sent (chat.md, *Your message
 /// shows as you send it*). In yours, an @ naming one of [names] is semibold
-/// (the shell page, pauseone).
+/// (the shell page, pauseone), and the images it carried are under its
+/// words, or alone.
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
+    required this.chat,
     required this.bubble,
     required this.now,
     this.arrivals = const {},
@@ -1007,6 +1011,9 @@ class BubbleView extends StatefulWidget {
     this.onInterrupt,
     this.line,
   });
+
+  /// The chat whose thread it is in, which keeps its images.
+  final ChatId chat;
 
   final Bubble bubble;
   final DateTime now;
@@ -1053,24 +1060,44 @@ class _BubbleViewState extends State<BubbleView> {
     );
     final paragraphs = [
       for (final (index, block) in bubble.blocks.indexed)
-        _Paragraph(
-          key: ValueKey(block.id),
-          text: _textOf(block),
-          // As far apart as a block's own paragraphs.
-          gap: index == 0 ? 0 : MessageText.blockGap,
-          onPage: !yours,
-          names: yours ? widget.names : const {},
-          joins:
-              widget.arrivals.contains(block.id) && !_shown.contains(block.id),
-        ),
+        // A message of images alone has no words to draw.
+        if (block is! YourMessage ||
+            block.text.isNotEmpty ||
+            !MessageImages.any(block))
+          _Paragraph(
+            key: ValueKey(block.id),
+            text: _textOf(block),
+            // As far apart as a block's own paragraphs.
+            gap: index == 0 ? 0 : MessageText.blockGap,
+            onPage: !yours,
+            names: yours ? widget.names : const {},
+            joins:
+                widget.arrivals.contains(block.id) &&
+                !_shown.contains(block.id),
+          ),
     ];
     _shown.addAll(bubble.blocks.map((block) => block.id));
+    // Your images under your words (the shell page's `.shot`), 6 px under
+    // them.
+    final shots = [
+      for (final block in bubble.blocks)
+        if (block is YourMessage && MessageImages.any(block))
+          Padding(
+            key: ValueKey(('images', block.id)),
+            padding: EdgeInsets.only(top: paragraphs.isEmpty ? 0 : 6),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              child: MessageImages(chat: widget.chat, message: block),
+            ),
+          ),
+    ];
     final words = DefaultTextStyle.merge(
       style: text,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: paragraphs,
+        children: [...paragraphs, ...shots],
       ),
     );
     final who = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);

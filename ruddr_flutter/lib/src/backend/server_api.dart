@@ -14,8 +14,16 @@ abstract interface class ServerApi {
   /// `chat.page(chatId, before)`.
   Future<wire.ChatPage> page(int chatId, {String? before});
 
-  /// `agents.sendToChat(chatId, text)`: whether it waits for the agent.
-  Future<bool> sendToChat(int chatId, String text);
+  /// `agents.sendToChat(chatId, text, images:)`: whether it waits for the
+  /// agent.
+  Future<bool> sendToChat(
+    int chatId,
+    String text, {
+    List<wire.ChatImage> images = const [],
+  });
+
+  /// `chat.image(chatId, imageId)`.
+  Future<ByteData> chatImage(int chatId, String imageId);
 
   /// `agents.cancel(chatId, messageId)`.
   Future<void> cancel(int chatId, String messageId);
@@ -29,9 +37,9 @@ abstract interface class ServerApi {
   /// `agents.interrupt(agentId)`.
   Future<void> interrupt(String agentId);
 
-  /// `agents.pullQueue(chatId)`: your queued messages that came back, a
-  /// line apart, or null when none did.
-  Future<String?> pullQueue(int chatId);
+  /// `agents.pullQueue(chatId)`: your queued messages that came back, their
+  /// words a line apart, with their images, or null when none did.
+  Future<wire.PulledMessages?> pullQueue(int chatId);
 
   /// `approvals.answer(approvalId, allow)`.
   Future<wire.ApprovalAnswer> answer(String approvalId, {required bool allow});
@@ -193,8 +201,20 @@ class ClientApi implements ServerApi {
       client.chat.page(chatId, before: before);
 
   @override
-  Future<bool> sendToChat(int chatId, String text) =>
-      client.agents.sendToChat(chatId, text);
+  Future<bool> sendToChat(
+    int chatId,
+    String text, {
+    List<wire.ChatImage> images = const [],
+  }) => client.agents.sendToChat(
+    chatId,
+    text,
+    // A message without images goes as one did before them.
+    images: images.isEmpty ? null : images,
+  );
+
+  @override
+  Future<ByteData> chatImage(int chatId, String imageId) =>
+      client.chat.image(chatId, imageId);
 
   @override
   Future<void> cancel(int chatId, String messageId) =>
@@ -210,8 +230,8 @@ class ClientApi implements ServerApi {
   Future<void> interrupt(String agentId) => client.agents.interrupt(agentId);
 
   @override
-  Future<String?> pullQueue(int chatId) async =>
-      (await client.agents.pullQueue(chatId))?.text;
+  Future<wire.PulledMessages?> pullQueue(int chatId) =>
+      client.agents.pullQueue(chatId);
 
   @override
   Future<wire.ApprovalAnswer> answer(

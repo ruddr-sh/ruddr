@@ -23,13 +23,21 @@ final class YourMessage extends ThreadItem {
     required super.id,
     required super.at,
     required this.text,
+    this.images = const [],
     this.queued = false,
     this.held = false,
     this.heldFor,
     this.sending,
   });
 
+  /// Its words, which may be none when it carried images alone.
   final String text;
+
+  /// The images it carried, in order, by the ids the server keeps them by
+  /// in its chat's folder, which `chat.image` serves (S72): none for most.
+  /// One on its way shows its own until the server's message takes its
+  /// place ([Sending.images]).
+  final List<String> images;
 
   /// Whether it waits for the agent to take it: you sent it while the agent
   /// worked (shell.md, *Send as in the TUI*). It goes, and the message comes
@@ -58,7 +66,11 @@ final class YourMessage extends ThreadItem {
 /// window holds it, in memory.
 @immutable
 final class Sending {
-  const Sending({required this.behind, this.notSent = false});
+  const Sending({
+    required this.behind,
+    this.notSent = false,
+    this.images = const [],
+  });
 
   /// Whether it waits under the line of what the agent does now, with what
   /// you queued, as a message sent while the agent works lands; one sent
@@ -68,6 +80,65 @@ final class Sending {
   /// Whether none came in the 10 s after the send went through, so that its
   /// line says so, and Send again sends it as it was.
   final bool notSent;
+
+  /// The images it carries, as you added them, which it shows, and which
+  /// Send again sends again.
+  final List<YourImage> images;
+}
+
+/// An image you send with a message (S72; shell.md, *The composer*): the
+/// name it goes by, as its chip shows it, such as `pasted-1432.png`, and its
+/// bytes, a PNG, JPEG, GIF or WebP. Two with the same name and bytes are
+/// equal; each chip is its own, as a paste twice makes two.
+@immutable
+final class YourImage {
+  const YourImage({required this.name, required this.bytes});
+
+  final String name;
+  final Uint8List bytes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is YourImage &&
+      other.name == name &&
+      listEquals(other.bytes, bytes);
+
+  @override
+  int get hashCode => Object.hash(name, bytes.length);
+
+  @override
+  String toString() => 'YourImage($name, ${bytes.length} bytes)';
+}
+
+/// The name the image [id], one of a message of yours that the server
+/// keeps ([YourMessage.images]), was sent by, after the time the server
+/// saved it at (S72), as `pasted-1432.png`: what a screen reader calls it,
+/// and its chip once Up brings it back.
+String imageNameOf(String id) =>
+    id.replaceFirst(RegExp(r'^\d{8}T\d{6}\.\d{3}Z-'), '');
+
+/// Your messages Up took back from a chat's queue (shell.md, *Up takes the
+/// queue back*): their words, the oldest first, a line apart, as Claude's
+/// box holds them, and the images they carried, by their ids, in order
+/// (S72).
+@immutable
+final class PulledMessages {
+  const PulledMessages({required this.text, this.images = const []});
+
+  final String text;
+  final List<String> images;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PulledMessages &&
+      other.text == text &&
+      listEquals(other.images, images);
+
+  @override
+  int get hashCode => Object.hash(text, Object.hashAll(images));
+
+  @override
+  String toString() => 'PulledMessages($text, $images)';
 }
 
 /// A block of the agent's reply. The blocks of one message share

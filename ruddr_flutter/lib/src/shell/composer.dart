@@ -6,16 +6,20 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'composer_images.dart';
 import 'composer_text.dart';
 import 'draft_sync.dart';
+import 'time.dart';
 import 'window_frame.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
@@ -66,6 +70,13 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
 /// sends on the desktop, Shift+Enter writes*). On the desktop, Up with
 /// nothing written takes what you queued back to edit (shell.md, *Up takes
 /// the queue back*).
+///
+/// Images wait over what you write as chips, each with × to drop it (the
+/// shell page's chat drawing): Ctrl+V pastes the clipboard's, with no legend
+/// to say so, the clip before Send picks image files, and the phone's
+/// keyboard inserts its own. Send takes them with your words, or alone, and
+/// Up brings back those of what you queued with its words. They come and go
+/// at once.
 class Composer extends HookConsumerWidget {
   const Composer({
     super.key,
@@ -88,9 +99,9 @@ class Composer extends HookConsumerWidget {
   /// What the empty field says.
   final String hint;
 
-  /// Sends what you wrote, which leaves the field at once and comes back if
-  /// sending fails, so nothing you wrote is lost.
-  final Future<void> Function(String text) onSend;
+  /// Sends what you wrote, with the images waiting, which leave the field at
+  /// once and come back if sending fails, so nothing you wrote is lost.
+  final Future<void> Function(String text, List<YourImage> images) onSend;
 
   /// Whether what you wrote can go now. When it can't, it stays, as while a
   /// new chat asks for its folder.
@@ -108,10 +119,10 @@ class Composer extends HookConsumerWidget {
   final bool Function()? queued;
 
   /// Pulls what you sent back out of the agent's queue, as Up does in
-  /// Claude's own box, and answers with its text, or null when none came
-  /// back, for Up with nothing written while [queued] says something waits:
-  /// null where nothing can wait, as in a new chat.
-  final Future<String?> Function()? pull;
+  /// Claude's own box, and answers with its words and its images, or null
+  /// when none came back, for Up with nothing written while [queued] says
+  /// something waits: null where nothing can wait, as in a new chat.
+  final Future<PulledBack?> Function()? pull;
 
   /// What sits before Send, as the context donut does (the shell page's
   /// compaction state).
@@ -150,6 +161,10 @@ class Composer extends HookConsumerWidget {
     final controller = useComposerText(
       text: ref.read(composerDraftsProvider)[draft] ?? '',
     );
+    final images = ref.read(composerImagesProvider.notifier);
+    final waiting = ref.watch(
+      composerImagesProvider.select((all) => all[draft] ?? const <YourImage>[]),
+    );
     final focus = useFocusNode();
     final focused = useListenable(focus).hasFocus;
     // Each ask puts you in the field, the one it's built with too, which
@@ -180,21 +195,28 @@ class Composer extends HookConsumerWidget {
       );
     });
 
+    // Whether anything waits to go: words, or an image.
+    bool written() =>
+        controller.text.trim().isNotEmpty ||
+        (ref.read(composerImagesProvider)[draft]?.isNotEmpty ?? false);
+
     // What you typed goes as you typed it, since its spaces and line breaks
     // can be its Markdown (shell.md, *Formatted messages*); spaces alone
-    // don't go. Whether it went.
+    // don't go, and images go alone without them. Whether it went.
     Future<bool> send() async {
-      final text = controller.text;
-      if (text.trim().isEmpty || !(ready?.call() ?? true)) return false;
+      if (!written() || !(ready?.call() ?? true)) return false;
+      final text = controller.text.trim().isEmpty ? '' : controller.text;
       // The chat the message is from, whichever is open when it fails.
       final from = draft;
       drafts.sent(from);
       controller.clear();
+      final going = images.take(from);
       try {
-        await onSend(text);
+        await onSend(text, going);
         return true;
       } catch (error, stack) {
-        drafts.restore(from, text);
+        if (text.isNotEmpty) drafts.restore(from, text);
+        images.restore(from, going);
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -211,21 +233,77 @@ class Composer extends HookConsumerWidget {
     // while it works; with nothing written, the stop key, if anything you
     // sent waits in its queue, so that the agent takes it as its next turn.
     Future<void> ctrlEnter() async {
-      if (controller.text.trim().isNotEmpty) {
+      if (written()) {
         await send();
       } else if (queued?.call() ?? false) {
         await interrupt?.call();
       }
     }
 
-    // What Up pulls back comes into the field of the chat it was pulled
-    // from, ahead of anything written since, as a message that didn't go
-    // does. A pull refused, as for a Codex agent, or one that found
-    // nothing, leaves the field as it was.
+    // An image that couldn't be read is reported; nothing waits for it.
+    void reportImageError(Object error, StackTrace stack, String doing) =>
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'ruddr',
+            context: ErrorDescription(doing),
+          ),
+        );
+
+    // The images that come in wait in the composer of the chat they came
+    // to, whichever is open once they are read. Ctrl+V's is named by the
+    // time it came; with none, or one the clipboard can't give, the field
+    // pastes the clipboard's text.
+    Future<bool> pasteImage() async {
+      final to = draft;
+      final Uint8List? bytes;
+      try {
+        bytes = await ref.read(imageSourcesProvider).pasted();
+      } catch (error, stack) {
+        reportImageError(error, stack, 'while pasting an image');
+        return false;
+      }
+      if (bytes == null) return false;
+      final at = ref.read(clockProvider).now();
+      images.add(to, [
+        YourImage(name: pastedImageName(at, bytes), bytes: bytes),
+      ]);
+      return true;
+    }
+
+    // The clip's files, by their own names.
+    Future<void> pickImages() async {
+      final to = draft;
+      try {
+        images.add(to, await ref.read(imageSourcesProvider).picked());
+      } catch (error, stack) {
+        reportImageError(error, stack, 'while picking images');
+      }
+    }
+
+    // An image the phone's keyboard inserts, named as a pasted one.
+    void inserted(KeyboardInsertedContent content) {
+      final bytes = content.data;
+      if (bytes == null || imageExtensionOf(bytes) == null) return;
+      final at = ref.read(clockProvider).now();
+      images.add(draft, [
+        YourImage(name: pastedImageName(at, bytes), bytes: bytes),
+      ]);
+    }
+
+    // What Up pulls back comes into the composer of the chat it was pulled
+    // from, ahead of anything written or added since, as a message that
+    // didn't go does: its words in the field, and its images as chips
+    // again. Images alone bring no words back. A pull refused, as for a
+    // Codex agent, or one that found nothing, leaves the composer as it was.
     Future<void> pullBack() async {
       final from = draft;
       try {
-        if (await pull!() case final text?) drafts.restore(from, text);
+        if (await pull!() case (:final text, images: final back)?) {
+          if (text.trim().isNotEmpty) drafts.restore(from, text);
+          images.restore(from, back);
+        }
       } on Refused {
         // Nothing came back.
       } catch (error, stack) {
@@ -280,15 +358,29 @@ class Composer extends HookConsumerWidget {
                 ),
               ),
               // What you write takes the room the composer is given over
-              // Send, which stays whole under it.
+              // Send, which stays whole under it, under the images waiting.
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (waiting.isNotEmpty) ...[
+                    ImageChips(
+                      images: waiting,
+                      onDrop: (image) => images.drop(draft, image),
+                    ),
+                    const SizedBox(height: _gap),
+                  ],
                   Flexible(child: ComposerMarks(child: column!)),
                   const SizedBox(height: _gap),
                   Row(
                     children: [
+                      // The clip, which picks image files (the shell page's
+                      // `.btn.sm.icon.ghost`).
+                      IconButtonGhost(
+                        glyph: Glyphs.clip,
+                        label: 'Attach an image',
+                        onPressed: () => unawaited(pickImages()),
+                      ),
                       const Spacer(),
                       // What sits before Send fades in once there is
                       // something, and out once there isn't (motion.md).
@@ -357,38 +449,46 @@ class Composer extends HookConsumerWidget {
                 // composer draws its own ground.
                 child: Material(
                   type: MaterialType.transparency,
-                  child: TextField(
-                    controller: controller,
-                    focusNode: focus,
-                    autofocus: autofocus,
-                    minLines: 1,
-                    maxLines: 10,
-                    keyboardType: TextInputType.multiline,
-                    textInputAction: TextInputAction.newline,
-                    cursorColor: palette.ink,
-                    cursorWidth: 1.5,
-                    cursorHeight: 17,
-                    // Material's field starts from its own type, so
-                    // the window's is set again in full.
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      letterSpacing: 0,
-                      height: Fonts.height,
-                      leadingDistribution: TextLeadingDistribution.even,
-                      color: palette.ink,
-                    ),
-                    // No label, so nothing floats as it takes the
-                    // focus, and the hint goes as a page's placeholder
-                    // does, at the first key.
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      contentPadding: EdgeInsets.zero,
-                      border: InputBorder.none,
-                      floatingLabelBehavior: FloatingLabelBehavior.never,
-                      hintText: hint,
-                      hintStyle: TextStyle(color: palette.ink3),
-                      hintFadeDuration: Duration.zero,
+                  child: Actions(
+                    actions: {PasteTextIntent: PasteImageAction(pasteImage)},
+                    child: TextField(
+                      controller: controller,
+                      focusNode: focus,
+                      autofocus: autofocus,
+                      minLines: 1,
+                      maxLines: 10,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
+                      contentInsertionConfiguration:
+                          ContentInsertionConfiguration(
+                            onContentInserted: inserted,
+                            allowedMimeTypes: keyboardImageTypes,
+                          ),
+                      cursorColor: palette.ink,
+                      cursorWidth: 1.5,
+                      cursorHeight: 17,
+                      // Material's field starts from its own type, so
+                      // the window's is set again in full.
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
+                        letterSpacing: 0,
+                        height: Fonts.height,
+                        leadingDistribution: TextLeadingDistribution.even,
+                        color: palette.ink,
+                      ),
+                      // No label, so nothing floats as it takes the
+                      // focus, and the hint goes as a page's placeholder
+                      // does, at the first key.
+                      decoration: InputDecoration(
+                        isCollapsed: true,
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        floatingLabelBehavior: FloatingLabelBehavior.never,
+                        hintText: hint,
+                        hintStyle: TextStyle(color: palette.ink3),
+                        hintFadeDuration: Duration.zero,
+                      ),
                     ),
                   ),
                 ),

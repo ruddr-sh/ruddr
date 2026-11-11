@@ -359,8 +359,18 @@ final class ServerBackend implements Backend {
   /// To the chat, which the server gives its agent straight, or keeps for it
   /// while it is paused, starting or behind what waits (SPEC §21).
   @override
-  Future<void> send(ChatId chat, String text) async {
-    await _api.sendToChat(chat.value, text);
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+  }) async {
+    await _api.sendToChat(chat.value, text, images: wireImagesOf(images));
+  }
+
+  @override
+  Future<Uint8List> image(ChatId chat, String id) async {
+    final bytes = await _api.chatImage(chat.value, id);
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
   @override
@@ -370,9 +380,12 @@ final class ServerBackend implements Backend {
   /// chat, with no live agent, while a dialog is open, or when Claude's box
   /// holds text typed in its terminal (S57).
   @override
-  Future<String?> pullQueue(ChatId chat) async {
+  Future<PulledMessages?> pullQueue(ChatId chat) async {
     try {
-      return await _api.pullQueue(chat.value);
+      return switch (await _api.pullQueue(chat.value)) {
+        final pulled? => pulledMessagesOf(pulled),
+        null => null,
+      };
     } on wire.AgentException catch (error) {
       throw Refused(error.message);
     }
@@ -410,12 +423,15 @@ final class ServerBackend implements Backend {
     required String task,
     required String seed,
     String? role,
+    List<YourImage> images = const [],
   }) async {
     final agent = await _api.launch(
       wire.LaunchRequest(
         kind: wireKindOf(kind),
         cwd: folder,
         task: task,
+        // A first message without images goes as one did before them.
+        images: images.isEmpty ? null : wireImagesOf(images),
         avatarSeed: seed,
         role: role,
       ),

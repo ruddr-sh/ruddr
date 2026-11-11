@@ -14,7 +14,10 @@ void main() {
 
     setUp(() {
       api = FakeApi()
-        ..pulls[2] = 'And the same in dark theme.\nThen the phone width.';
+        ..pulls[2] = wire.PulledMessages(
+          text: 'And the same in dark theme.\nThen the phone width.',
+          images: [],
+        );
     });
 
     test('when Up pulls them back, '
@@ -28,20 +31,54 @@ void main() {
 
     test('when Up pulls them back, '
         'then their text comes back as the server answered it.', () async {
-      final text = await backendOver(api).pullQueue(ChatState.search.id);
+      final pulled = await backendOver(api).pullQueue(ChatState.search.id);
 
-      expect(text, 'And the same in dark theme.\nThen the phone width.');
+      expect(
+        pulled,
+        const PulledMessages(
+          text: 'And the same in dark theme.\nThen the phone width.',
+        ),
+      );
     });
   });
+
+  test(
+    "Given your message with two screenshots in Search's queue on the server, "
+    'when Up pulls it back, '
+    'then its words come back with both images, by their ids, in order.',
+    () async {
+      final api = FakeApi()
+        ..pulls[2] = wire.PulledMessages(
+          text: 'Both widths, side by side.',
+          images: [
+            '20261106T143000.000Z-search-light.png',
+            '20261106T143000.001Z-search-dark.png',
+          ],
+        );
+
+      final pulled = await backendOver(api).pullQueue(ChatState.search.id);
+
+      expect(
+        pulled,
+        const PulledMessages(
+          text: 'Both widths, side by side.',
+          images: [
+            '20261106T143000.000Z-search-light.png',
+            '20261106T143000.001Z-search-dark.png',
+          ],
+        ),
+      );
+    },
+  );
 
   test("Given nothing of yours in Search's queue on the server, "
       'when Up pulls it back, '
       'then nothing comes back.', () async {
     final api = FakeApi();
 
-    final text = await backendOver(api).pullQueue(ChatState.search.id);
+    final pulled = await backendOver(api).pullQueue(ChatState.search.id);
 
-    expect(text, isNull);
+    expect(pulled, isNull);
   });
 
   test("Given a dialog open in Search's agent, "

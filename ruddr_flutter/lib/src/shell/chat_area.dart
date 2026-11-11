@@ -26,6 +26,7 @@ import 'chat_avatar.dart';
 import 'chat_name.dart';
 import 'chat_pages.dart';
 import 'composer.dart';
+import 'composer_images.dart';
 import 'context_donut.dart';
 import 'empty_states.dart';
 import 'input_while_shown.dart';
@@ -434,10 +435,15 @@ class ChatBody extends ConsumerWidget {
           : null,
       // What you send shows in the thread at once, on its way (chat.md,
       // *Your message shows as you send it*); a new chat's first message
-      // starts its agent, and shows once the server has it.
+      // starts its agent, and shows once the server has it. Its images go
+      // with it.
       onSend: draft == null
-          ? (text) => ref.read(threadProvider(chat.id).notifier).send(text)
-          : (text) => ref.read(newChatProvider.notifier).send(draft.key, text),
+          ? (text, images) => ref
+                .read(threadProvider(chat.id).notifier)
+                .send(text, images: images)
+          : (text, images) => ref
+                .read(newChatProvider.notifier)
+                .send(draft.key, text, images: images),
       ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
       // Ctrl+Enter's stop key goes only to an agent at work, and never cuts
       // the turn end a pause waits on.
@@ -451,9 +457,10 @@ class ChatBody extends ConsumerWidget {
           .read(threadProvider(chat.id))
           .items
           .any((item) => item is YourMessage && item.queued && !item.held),
-      // Up takes back what you queued (shell.md, *Up takes the queue back*).
+      // Up takes back what you queued (shell.md, *Up takes the queue back*),
+      // with its images.
       pull: draft == null
-          ? () => ref.read(backendProvider).pullQueue(chat.id)
+          ? () => pullBackFrom(ref.read(backendProvider), chat.id)
           : null,
       // Its agent's context, once the server knows it (SPEC §22).
       beside: switch (chat.context) {

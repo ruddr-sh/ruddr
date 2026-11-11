@@ -38,7 +38,7 @@ class EmptyPulls extends FakeBackend {
   EmptyPulls({super.chats, super.threads});
 
   @override
-  Future<String?> pullQueue(ChatId chat) async {
+  Future<PulledMessages?> pullQueue(ChatId chat) async {
     pulledFrom.add(chat);
     return null;
   }
@@ -49,7 +49,7 @@ class FailingPulls extends FakeBackend {
   FailingPulls({super.chats, super.threads});
 
   @override
-  Future<String?> pullQueue(ChatId chat) async =>
+  Future<PulledMessages?> pullQueue(ChatId chat) async =>
       throw StateError('The server is down.');
 }
 

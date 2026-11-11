@@ -24,9 +24,13 @@ class HeldDrafts extends FakeBackend {
   }
 
   @override
-  Future<void> send(ChatId chat, String text) {
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+  }) {
     reached.add(('send', text));
-    return super.send(chat, text);
+    return super.send(chat, text, images: images);
   }
 
   /// Lets the draft writes through.
@@ -67,10 +71,14 @@ class HeldSends extends FakeBackend {
   }
 
   @override
-  Future<void> send(ChatId chat, String text) async {
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+  }) async {
     await _gate.future;
     reached.add(('send', text));
-    return super.send(chat, text);
+    return super.send(chat, text, images: images);
   }
 
   /// Lets the messages through.

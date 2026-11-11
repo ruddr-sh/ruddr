@@ -53,9 +53,37 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<bool> sendToChat(int chatId, String text) async {
-    calls.add(['sendToChat', chatId, text]);
+  Future<bool> sendToChat(
+    int chatId,
+    String text, {
+    List<wire.ChatImage> images = const [],
+  }) async {
+    calls.add([
+      'sendToChat',
+      chatId,
+      text,
+      // Its images, when it carries any, each by its name and bytes.
+      if (images.isNotEmpty)
+        [
+          for (final image in images)
+            [image.name, Uint8List.sublistView(image.bytes)],
+        ],
+    ]);
     return false;
+  }
+
+  /// The images of messages of yours the server keeps, by their chat and id,
+  /// which [chatImage] reads.
+  final chatImages = <(int, String), ByteData>{};
+
+  @override
+  Future<ByteData> chatImage(int chatId, String imageId) async {
+    calls.add(['chatImage', chatId, imageId]);
+    return chatImages[(chatId, imageId)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'no image $imageId in chat $chatId',
+        ));
   }
 
   @override
@@ -84,13 +112,13 @@ class FakeApi implements ServerApi {
 
   /// What [pullQueue] pulls back from each chat's queue; nothing comes back
   /// from any other.
-  final pulls = <int, String>{};
+  final pulls = <int, wire.PulledMessages>{};
 
   /// What [pullQueue] answers when set, as the server refusing it.
   Object? pullRefusal;
 
   @override
-  Future<String?> pullQueue(int chatId) async {
+  Future<wire.PulledMessages?> pullQueue(int chatId) async {
     calls.add(['pullQueue', chatId]);
     if (pullRefusal case final refusal?) throw refusal;
     return pulls[chatId];
@@ -130,6 +158,13 @@ class FakeApi implements ServerApi {
       request.task,
       request.avatarSeed,
       request.role,
+      // Its first message's images, when it carries any, each by its name
+      // and bytes.
+      if (request.images case final images? when images.isNotEmpty)
+        [
+          for (final image in images)
+            [image.name, Uint8List.sublistView(image.bytes)],
+        ],
     ]);
     return wire.AgentView(
       id: 't9',

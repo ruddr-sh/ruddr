@@ -26,7 +26,11 @@ class Unwritten extends FakeBackend {
   Object? refusal;
 
   @override
-  Future<void> send(ChatId chat, String text) async {
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+  }) async {
     sent.add((chat, text));
     if (refusal case final refusal?) throw refusal;
   }
@@ -40,7 +44,11 @@ class SlowToAnswer extends FakeBackend {
   final _waiting = <Completer<void>>[];
 
   @override
-  Future<void> send(ChatId chat, String text) {
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+  }) {
     sent.add((chat, text));
     final answer = Completer<void>();
     _waiting.add(answer);
