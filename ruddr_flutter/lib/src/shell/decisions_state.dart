@@ -150,7 +150,7 @@ final class PageQuestionShows extends PageShows {
 /// What the side panel shows (shell.md, *One side panel*): a decision, in
 /// its Decisions tab, a page its agent draws, in its Artifacts tab, or
 /// nothing while it is closed; which of them shows, while it holds both;
-/// whether Expand gave it the whole window, as a page always opens;
+/// whether Expand gave it the whole window;
 /// whether, expanded, the decision's thread shows as a column on its right
 /// (the decisions page's expanded state, How it behaves 5); the newest
 /// version of the decision you had seen as it opened; whether it shows the
@@ -298,13 +298,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     );
   }
 
-  /// Opens page [page] in the Artifacts tab, given the window (decisions.md,
-  /// *The file*), its column showing [shows], and the page going to its
-  /// element when that is a note or a question.
+  /// Opens page [page] in the Artifacts tab (decisions.md, *The file*),
+  /// docked beside the chat unless the panel has the window already, what
+  /// [shows] names open beside it, and the page going to its element when
+  /// that is a note or a question.
   void openPage(PageId page, {PageShows shows = const PageList()}) =>
       state = SidePanel(
         decision: state.decision,
-        expanded: true,
+        expanded: state.expanded,
         thread: state.thread,
         seenAtOpen: state.seenAtOpen,
         page: state.page,
@@ -315,9 +316,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         pageGoes: state.pageGoes + 1,
       );
 
-  /// Shows what [shows] names in the page's column: the page's list, or a
-  /// note or a question, which gives the page the window again and takes it
-  /// to its element.
+  /// Shows what [shows] names beside the page: the page's list, or a note
+  /// or a question, which takes the page to its element, docked or with the
+  /// window as the panel is.
   void showOnPage(PageShows shows) {
     final page = state.agentPage;
     if (page == null) return;

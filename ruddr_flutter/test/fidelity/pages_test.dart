@@ -16,16 +16,19 @@ import '../support/system.dart';
 
 /// Draws a state of the decisions page's group 4 in [brightness]: the
 /// window as a desktop drawing, Design pages open, on [backend], and the
-/// page given the window, its column showing [shows], with the page's
-/// [still] where the WebView goes.
+/// page given the window, its column showing [shows], or [docked] beside
+/// the chat, as wide as the panel, with the page's [still] where the
+/// WebView goes.
 Future<FakePageWeb> drawPage(
   WidgetTester tester,
   Brightness brightness, {
   required FakeBackend backend,
   PageShows shows = const PageList(),
   int still = 1,
+  bool docked = false,
 }) async {
-  final web = FakePageWeb()..still = pageStill(still);
+  final web = FakePageWeb()
+    ..still = docked ? pageStill(still, width: 472) : pageStill(still);
   setDesktopDrawingSize(tester);
   setSystemBrightness(tester, brightness);
   await pumpApp(
@@ -37,7 +40,11 @@ Future<FakePageWeb> drawPage(
   );
   await readDecisions(tester);
   await showChat(tester, PagesPage.chat.id);
-  await openPageIn(tester, shows: shows);
+  if (docked) {
+    await openPageIn(tester, shows: shows);
+  } else {
+    await openPageExpanded(tester, shows: shows);
+  }
   await decodeStill(tester);
   return web;
 }
@@ -123,6 +130,23 @@ FakeBackend waitingBackend() => PagesPage.backend(
 /// questions open on it and your note.
 Future<void> drawList(WidgetTester tester, Brightness brightness) =>
     drawPage(tester, brightness, backend: waitingBackend(), still: 2);
+
+/// The page docked beside the chat: v2, laid out at the panel's width
+/// (L46).
+Future<void> drawDocked(WidgetTester tester, Brightness brightness) => drawPage(
+  tester,
+  brightness,
+  backend: waitingBackend(),
+  still: 2,
+  docked: true,
+);
+
+/// The page docked, its questions and notes as a list over it, from
+/// Threads.
+Future<void> drawDockedList(WidgetTester tester, Brightness brightness) async {
+  await drawDocked(tester, brightness);
+  await openThreads(tester);
+}
 
 /// The page's card in Design pages' chat on the desktop, with the page's one
 /// row in Needs you, as its questions wait.
@@ -255,6 +279,46 @@ void main() {
     await drawList(tester, Brightness.dark);
 
     final size = await captureWindow(tester, 'plist.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the page docked in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDocked(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pdock.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the page docked in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDocked(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pdock.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the docked page's list in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDockedList(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pdock-list.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the docked page's list in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawDockedList(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pdock-list.dark');
 
     expect(size, desktopDrawing);
   });

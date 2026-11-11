@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/model/page_changes.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -238,6 +239,32 @@ Future<void> letPageSettle(WidgetTester tester) async {
   await tester.pump(motionLimit);
   await tester.pump();
   await tester.pump();
+}
+
+/// Opens page [id] given the window, as Expand does once it opens docked,
+/// its column showing [shows], and waits out what that moves.
+Future<void> openPageExpanded(
+  WidgetTester tester, {
+  PageId id = PagesPage.id,
+  PageShows shows = const PageList(),
+}) async {
+  final panel = ProviderScope.containerOf(
+    tester.element(find.byType(RuddrApp)),
+  ).read(sidePanelProvider.notifier);
+  panel.openPage(id, shows: shows);
+  await letPageSettle(tester);
+  panel.expand();
+  await letPageSettle(tester);
+}
+
+/// The bar's Threads, which opens the page's questions and notes as a list
+/// over it, docked.
+Finder get threadsButton => inPage(find.widgetWithText(Button, 'Threads'));
+
+/// Clicks Threads, and waits out what it moves.
+Future<void> openThreads(WidgetTester tester) async {
+  await tester.tap(threadsButton);
+  await letPageSettle(tester);
 }
 
 /// What [finder] finds in the page's pane.

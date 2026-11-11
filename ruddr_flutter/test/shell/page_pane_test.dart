@@ -115,8 +115,25 @@ void main() {
       web = FakePageWeb();
     });
 
+    testWidgets(
+      'when Open page is clicked, '
+      'then the panel docks the page beside the chat, in its Artifacts tab.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+
+        await tester.tap(find.widgetWithText(Button, 'Open page'));
+        await letPageSettle(tester);
+
+        expect(
+          tester.getRect(find.byType(SidePanelView)).width,
+          SideWidths.drawnPanel,
+        );
+        expect(find.text('Artifacts'), findsOneWidget);
+      },
+    );
+
     testWidgets('when Open page is clicked, '
-        'then the panel gives the page the window, in its Artifacts tab.', (
+        'then the page itself shows in the panel, as wide as the panel is.', (
       tester,
     ) async {
       await startWithPage(tester, backend, web);
@@ -125,10 +142,9 @@ void main() {
       await letPageSettle(tester);
 
       expect(
-        tester.getRect(find.byType(PagePane)).width,
-        tester.getRect(find.byType(WindowBody)).width,
+        tester.getSize(inPage(find.bySemanticsLabel('The page'))).width,
+        tester.getRect(find.byType(SidePanelView)).width,
       );
-      expect(find.text('Artifacts'), findsOneWidget);
     });
 
     testWidgets('when Open page is clicked, '
@@ -218,12 +234,13 @@ void main() {
     });
 
     testWidgets(
-      'when the page opens, '
-      'then its column says how to pin a note, with Note on or with Alt+click.',
+      'when the page opens and Threads is clicked, '
+      'then its list says how to pin a note, with Note on or with Alt+click.',
       (tester) async {
         await startWithPage(tester, backend, web);
-
         await openPageIn(tester);
+
+        await openThreads(tester);
 
         expect(
           inPage(
@@ -394,7 +411,7 @@ void main() {
     );
 
     testWidgets('when words are written and sent, '
-        "then the column shows the note's thread.", (tester) async {
+        "then the note's thread opens over the page.", (tester) async {
       await compose(tester);
 
       await tester.enterText(pageWords, 'Too hard for real projects?');
@@ -494,7 +511,7 @@ void main() {
 
     testWidgets(
       'when words are sent, '
-      'then they go to P9 as a note on its question, and the column shows P9.',
+      'then they go to P9 as a note on its question, and P9 opens over the page.',
       (tester) async {
         await startWithPage(tester, backend, web);
         await openPageIn(tester);
@@ -629,10 +646,11 @@ void main() {
         web.goneNotes.add('n5');
         await startWithPage(tester, backend, web);
         await openPageIn(tester);
+        await openThreads(tester);
       }
 
       testWidgets(
-        'when the page shows, '
+        'when Threads is clicked, '
         'then the list holds the questions in page order, and after them the open note, the answered one and the gone one.',
         (tester) async {
           await show(tester);
@@ -650,7 +668,7 @@ void main() {
         },
       );
 
-      testWidgets('when the page shows, '
+      testWidgets('when Threads is clicked, '
           'then the gone note is marked Gone, and the answered one Resolved.', (
         tester,
       ) async {
@@ -699,7 +717,7 @@ void main() {
 
       testWidgets(
         "when the open note's row is picked, "
-        'then the column shows its thread, and the page goes to its state and element.',
+        'then its thread shows over the page, and the page goes to its state and element.',
         (tester) async {
           await show(tester);
 
@@ -746,7 +764,9 @@ void main() {
       );
 
       testWidgets("when P9's marker is clicked on the page, "
-          'then the column shows P9, with Back to the list.', (tester) async {
+          'then P9 shows over the page, with Back to the list.', (
+        tester,
+      ) async {
         await show(tester);
 
         web.shown.tell(const PagePick(question: true, id: '9'));
@@ -872,6 +892,141 @@ void main() {
     });
   });
 
+  group(
+    'Given v2 docked beside the chat, with P9 open on it and your note,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+          view: PagesPage.v2,
+          questions: [PagesPage.p9],
+        );
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPageIn(tester);
+      }
+
+      testWidgets('when it shows, '
+          'then neither its questions nor its notes cover the page.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        expect(inPage(find.text(PagesPage.p9Question)), findsNothing);
+      });
+
+      testWidgets('when Threads is clicked, '
+          'then its questions and notes show as a list over the page.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        await openThreads(tester);
+
+        expect(inPage(find.text(PagesPage.p9Question)), findsOneWidget);
+        expect(inPage(find.text(PagesPage.noteWords)), findsOneWidget);
+      });
+
+      testWidgets('when Threads is clicked, '
+          'then the list grows in within the motion limit.', (tester) async {
+        await show(tester);
+
+        await tester.tap(threadsButton);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final growing = opacityOf(
+          tester,
+          inPage(find.text(PagesPage.p9Question)),
+        );
+        await tester.pump(motionLimit - midMotion);
+
+        expect(growing, inExclusiveRange(0, 1));
+        expect(opacityOf(tester, inPage(find.text(PagesPage.p9Question))), 1);
+      });
+
+      testWidgets('when Threads is clicked twice, '
+          'then the list folds away.', (tester) async {
+        await show(tester);
+        await openThreads(tester);
+
+        await openThreads(tester);
+
+        expect(inPage(find.text(PagesPage.p9Question)), findsNothing);
+      });
+
+      testWidgets('when Threads is clicked and Escape is pressed, '
+          'then the list folds away.', (tester) async {
+        await show(tester);
+        await openThreads(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+
+        expect(inPage(find.text(PagesPage.p9Question)), findsNothing);
+      });
+
+      testWidgets('when Threads is clicked and then the page, '
+          'then the list folds away.', (tester) async {
+        await show(tester);
+        await openThreads(tester);
+
+        await tester.tapAt(
+          tester.getBottomLeft(inPage(find.bySemanticsLabel('The page'))) +
+              const Offset(20, -20),
+        );
+        await letPageSettle(tester);
+
+        expect(inPage(find.text(PagesPage.p9Question)), findsNothing);
+      });
+
+      testWidgets('when Expand is clicked, '
+          "then the column comes in from the panel's end within the motion "
+          'limit, to stand beside the page.', (tester) async {
+        await show(tester);
+
+        await tester.tap(find.bySemanticsLabel('Expand'));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final coming = tester.getTopLeft(inPage(find.text('On this page'))).dx;
+        await tester.pump(motionLimit);
+        final standing = tester
+            .getTopLeft(inPage(find.text('On this page')))
+            .dx;
+
+        expect(coming, greaterThan(standing));
+        expect(
+          tester.getTopRight(inPage(find.bySemanticsLabel('The page'))).dx,
+          lessThanOrEqualTo(standing),
+        );
+      });
+    },
+  );
+
+  testWidgets('Given v2 docked beside the chat and reduced motion, '
+      'when Threads is clicked, '
+      'then one frame shows the list whole.', (tester) async {
+    setReducedMotion(tester);
+    await startWithPage(
+      tester,
+      PagesPage.backend(
+        row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+        view: PagesPage.v2,
+        questions: [PagesPage.p9],
+      ),
+      FakePageWeb(),
+    );
+    await openPageIn(tester);
+
+    await tester.tap(threadsButton);
+    await tester.pump();
+
+    expect(opacityOf(tester, inPage(find.text(PagesPage.p9Question))), 1);
+  });
+
   group('Given the page given the window,', () {
     late FakeBackend backend;
     late FakePageWeb web;
@@ -885,11 +1040,11 @@ void main() {
     });
 
     testWidgets('when Collapse is clicked, '
-        'then the column shows alone beside the chat, and the page is kept.', (
+        'then the page docks beside the chat, on the one surface.', (
       tester,
     ) async {
       await startWithPage(tester, backend, web);
-      await openPageIn(tester);
+      await openPageExpanded(tester);
 
       await tester.tap(find.bySemanticsLabel('Collapse'));
       await letPageSettle(tester);
@@ -901,15 +1056,30 @@ void main() {
       expect((web.surfaces.length, web.shown.disposed), (1, false));
     });
 
-    testWidgets("when Collapse is clicked and the note's row is picked, "
+    testWidgets('when Collapse is clicked and Expand again, '
         "then the page's view keeps its resting size as the panel grows "
         'back to the window.', (tester) async {
       await startWithPage(tester, backend, web);
-      await openPageIn(tester);
+      await openPageExpanded(tester);
       await tester.tap(find.bySemanticsLabel('Collapse'));
       await letPageSettle(tester);
+      web.shown.sizes.clear();
 
-      await tester.tap(inPage(find.text(PagesPage.noteWords)));
+      await tester.tap(find.bySemanticsLabel('Expand'));
+      await settle(tester);
+
+      final resting = tester.getSize(inPage(find.bySemanticsLabel('The page')));
+      expect(web.shown.sizes.toSet(), {resting});
+    });
+
+    testWidgets('when Collapse is clicked, '
+        "then the page's view keeps its docked size as the panel shrinks "
+        'beside the chat.', (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageExpanded(tester);
+      web.shown.sizes.clear();
+
+      await tester.tap(find.bySemanticsLabel('Collapse'));
       await settle(tester);
 
       final resting = tester.getSize(inPage(find.bySemanticsLabel('The page')));
@@ -917,18 +1087,23 @@ void main() {
     });
 
     testWidgets("when Collapse is clicked and the note's row is picked, "
-        'then the page has the window again.', (tester) async {
+        'then the page stays docked, its thread over it.', (tester) async {
       await startWithPage(tester, backend, web);
-      await openPageIn(tester);
+      await openPageExpanded(tester);
       await tester.tap(find.bySemanticsLabel('Collapse'));
       await letPageSettle(tester);
+      await openThreads(tester);
 
       await tester.tap(inPage(find.text(PagesPage.noteWords)));
       await letPageSettle(tester);
 
       expect(
-        tester.getRect(find.byType(PagePane)).width,
-        tester.getRect(find.byType(WindowBody)).width,
+        tester.getRect(find.byType(SidePanelView)).width,
+        SideWidths.drawnPanel,
+      );
+      expect(
+        inPage(find.text('Note on ${PagesPage.ruleText}')),
+        findsOneWidget,
       );
     });
 
@@ -1141,6 +1316,7 @@ void main() {
       FakePageWeb(),
     );
     await openPageIn(tester);
+    await openThreads(tester);
 
     await tester.tap(inPage(find.text(PagesPage.noteWords)));
     await tester.pump();
@@ -1228,7 +1404,7 @@ void main() {
 
   testWidgets("Given P9 waiting on the page, and its card's question opened, "
       'when the panel opens it, '
-      'then it opens the page with P9 beside it.', (tester) async {
+      'then it opens the page docked, P9 over it.', (tester) async {
     final backend = PagesPage.backend(
       row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
       view: PagesPage.v2,
@@ -1244,8 +1420,12 @@ void main() {
       const PageQuestionShows(DecisionId(9)),
     );
     expect(
-      tester.getRect(find.byType(PagePane)).width,
-      tester.getRect(find.byType(WindowBody)).width,
+      tester.getRect(find.byType(SidePanelView)).width,
+      SideWidths.drawnPanel,
+    );
+    expect(
+      tester.widget<DecisionPane>(find.byType(DecisionPane)).onPage,
+      isTrue,
     );
   });
 

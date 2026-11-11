@@ -191,6 +191,7 @@ class WindowBody extends HookConsumerWidget {
     final kept = ref.read(sideWidthsProvider.notifier);
     final overhang = useValueNotifier(0.0);
     final wholeWidth = useValueNotifier(0.0);
+    final dockedWidth = useValueNotifier(0.0);
     // Reopen opens in before the window's buttons once another build is
     // installed, as what ends the header rows glides aside.
     final renewed = ref.watch(newBuildProvider);
@@ -218,6 +219,7 @@ class WindowBody extends HookConsumerWidget {
           ratio: ratio,
           overhang: overhang,
           wholeWidth: wholeWidth,
+          dockedWidth: dockedWidth,
         ),
         children: [
           LayoutId(
@@ -243,8 +245,9 @@ class WindowBody extends HookConsumerWidget {
           if (panelShows)
             LayoutId(
               id: _Part.panel,
-              child: PanelWhole(
-                width: wholeWidth,
+              child: PanelWidths(
+                whole: wholeWidth,
+                docked: dockedWidth,
                 child: SidePanelView(
                   shown: shown,
                   leaving: !showing,
@@ -368,6 +371,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     required this.ratio,
     required this.overhang,
     required this.wholeWidth,
+    required this.dockedWidth,
   }) : super(relayout: Listenable.merge([open, expanded, rail, panel]));
 
   final Animation<double> open;
@@ -383,6 +387,10 @@ class _BodyLayout extends MultiChildLayoutDelegate {
 
   /// How wide the panel is once it has the whole body: the body's width.
   final ValueNotifier<double> wholeWidth;
+
+  /// How wide the panel is docked: beside the chat, as wide as it was left,
+  /// or in the chat's place, as wide as the chat.
+  final ValueNotifier<double> dockedWidth;
 
   @override
   void performLayout(Size size) {
@@ -438,6 +446,8 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     // Over the whole window, it slides in and out whole.
     final whole = Offset(size.width * (1 - open.value), 0) & size;
     final at = Rect.lerp(docked, whole, expanded.value)!;
+    // Read as the panel lays out, below.
+    dockedWidth.value = docked.width;
     // Only what the panel's head draws hears it, as it paints.
     overhang.value = math.max(0, at.right - size.width);
     layoutChild(_Part.panel, BoxConstraints.tight(at.size));
@@ -462,26 +472,38 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.panel != panel ||
       oldDelegate.ratio != ratio ||
       oldDelegate.overhang != overhang ||
-      oldDelegate.wholeWidth != wholeWidth;
+      oldDelegate.wholeWidth != wholeWidth ||
+      oldDelegate.dockedWidth != dockedWidth;
 }
 
-/// How wide the side panel is once it has the whole window: the window
-/// body's [width], as the body lays out, before the panel does. What the
-/// panel lays out at its resting size from the start of its motion reads it
-/// as it lays out (L45: the agent's page, laid out once as the panel grows,
-/// not at each of its widths).
-class PanelWhole extends InheritedWidget {
-  const PanelWhole({super.key, required this.width, required super.child});
+/// How wide the side panel is at rest, as the window's body lays out,
+/// before the panel does: [whole], once it has the whole window, the body's
+/// width, and [docked], as wide as it is docked, which a drag on its line
+/// sets. What the panel lays out at its resting size from the start of its
+/// motion reads them as it lays out (L45: the agent's page, laid out once
+/// as the panel grows, not at each of its widths).
+class PanelWidths extends InheritedWidget {
+  const PanelWidths({
+    super.key,
+    required this.whole,
+    required this.docked,
+    required super.child,
+  });
 
-  final ValueListenable<double> width;
+  final ValueListenable<double> whole;
+  final ValueListenable<double> docked;
 
-  /// The panel's whole width over [context], as its body last laid out, if
-  /// it is in a window's body.
-  static double? widthOf(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<PanelWhole>()?.width.value;
+  /// The panel's widths over [context], whole and docked, as its body last
+  /// laid out, if it is in a window's body.
+  static ({double whole, double docked})? of(BuildContext context) {
+    final widths = context.getInheritedWidgetOfExactType<PanelWidths>();
+    if (widths == null) return null;
+    return (whole: widths.whole.value, docked: widths.docked.value);
+  }
 
   @override
-  bool updateShouldNotify(PanelWhole oldWidget) => width != oldWidget.width;
+  bool updateShouldNotify(PanelWidths oldWidget) =>
+      whole != oldWidget.whole || docked != oldWidget.docked;
 }
 
 /// The line between the rail or the side panel and the chat, as a drag

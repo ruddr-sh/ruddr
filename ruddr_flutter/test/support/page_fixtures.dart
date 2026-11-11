@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Color, Rect;
 
@@ -387,7 +388,9 @@ Uint8List pageStill(int version, {int width = 904, int height = 720}) {
   const on = Color(0xFF18181B);
   const ink = Color(0xFFD4D4D8);
   const soft = Color(0xFFE4E4E7);
-  final left = (width - 640) / 2 + 24;
+  // The page's sheet is 640 wide, centred, and starts at its padding in
+  // a narrower window.
+  final left = math.max(24.0, (width - 640) / 2 + 24);
   final pixels = Pixels(width, height)
     ..fill(Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), ground)
     ..fill(Rect.fromLTWH(left, 18, 96, 22), on, radius: 11)

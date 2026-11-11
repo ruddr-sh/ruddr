@@ -438,6 +438,16 @@ abstract final class Glyphs {
     PathMark('M1.6 8h3.9M10.5 8h3.9', stroke: 1.4, cap: StrokeCap.round),
   ]);
 
+  /// `#i-comment` (the GitHub page's): a thread of words, as a page's
+  /// Threads.
+  static const comment = GlyphData([
+    PathMark(
+      'M2.8 3.1h10.4v7.3H7.5l-3 2.4v-2.4H2.8z',
+      stroke: 1.35,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-msg`: words of yours on their way, as a note's line in a chat.
   static const message = GlyphData([
     PathMark(

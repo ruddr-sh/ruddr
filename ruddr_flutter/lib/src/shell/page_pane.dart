@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show clampDouble, mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -33,17 +33,20 @@ import 'queue_link.dart';
 import 'side_panel.dart';
 import 'team.dart';
 import 'time.dart';
+import 'window_bar.dart';
 
 /// How wide the page's column is beside it (the decisions page's `.pg`).
 const pageColumnWidth = 376.0;
 
 /// A page its agent draws, in the side panel's Artifacts tab (decisions.md,
-/// *A page in the app*; the decisions page's group 4): given the window,
-/// its bar, with its topic, file and version, what changed since you looked
-/// and Seen, and Note; the page itself, its latest version, with the app's
-/// layer on it; and beside it, a column of its open questions and notes, a
-/// note's thread, or a question. Docked beside the chat, the column shows
-/// alone, and the page waits behind it as it was.
+/// *A page in the app*; the decisions page's group 4): its bar, with its
+/// topic, file and version, what changed since you looked and Seen, and
+/// Note; and the page itself, its latest version, with the app's layer on
+/// it. Docked beside the chat, the page is laid out at the panel's own
+/// width (L46), and the bar's Threads opens its open questions and notes
+/// over it as a list, where a note's thread or a question opens too, as
+/// what's picked for it to show does. Given the window, a column of them
+/// stands beside the page, coming in from the panel's end as it grows.
 ///
 /// With Note on, a click on the page pins a note to what it clicks; with it
 /// off, a click works the page, and Alt+click still notes, the element under
@@ -133,6 +136,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
   final _words = TextEditingController();
   final _focus = FocusNode();
 
+  /// Whether the page's questions and notes show as a list over it, docked:
+  /// once Threads opens it, or a note or a question is picked to show.
+  late bool _listOpen = !widget.expanded && widget.shows is! PageList;
+
   @override
   void initState() {
     super.initState();
@@ -169,6 +176,13 @@ class _PagePaneState extends ConsumerState<PagePane> {
     if (oldWidget.active && !widget.active && _alt) {
       _alt = false;
       unawaited(_quietly(_surface.alt(false), 'while letting Alt go'));
+    }
+    // What's picked for it to show opens over the page, docked; given the
+    // window, the column shows it, and the list gives way to it.
+    if (widget.goes != oldWidget.goes) {
+      _listOpen = !widget.expanded && widget.shows is! PageList;
+    } else if (widget.expanded && !oldWidget.expanded) {
+      _listOpen = false;
     }
   }
 
@@ -308,13 +322,21 @@ class _PagePaneState extends ConsumerState<PagePane> {
       );
 
   /// Tells the page Alt is held, or let go, while it shows: the page itself
-  /// may not hear it, under the window's keys.
+  /// may not hear it, under the window's keys. Escape closes the list over
+  /// the page, wherever the focus is, while no note is being written.
   bool _key(KeyEvent event) {
+    if (!mounted) return false;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (event is! KeyDownEvent || !widget.active || _composing) return false;
+      if (!_listOpen) return false;
+      setState(() => _listOpen = false);
+      return true;
+    }
     final alt =
         event.logicalKey == LogicalKeyboardKey.altLeft ||
         event.logicalKey == LogicalKeyboardKey.altRight ||
         event.logicalKey == LogicalKeyboardKey.alt;
-    if (!alt || !mounted) return false;
+    if (!alt) return false;
     final held = widget.active && HardwareKeyboard.instance.isAltPressed;
     if (held != _alt) {
       _alt = held;
@@ -322,6 +344,13 @@ class _PagePaneState extends ConsumerState<PagePane> {
     }
     return false;
   }
+
+  /// A click on the page closes the list over it.
+  void _pageDown(PointerDownEvent _) {
+    if (_listOpen) setState(() => _listOpen = false);
+  }
+
+  void _toggleList() => setState(() => _listOpen = !_listOpen);
 
   void _toggleNoting() {
     setState(() => _noting = !_noting);
@@ -600,11 +629,13 @@ class _PagePaneState extends ConsumerState<PagePane> {
     );
     _scheduleSync();
 
-    final column = _PageColumn(
+    final expanded = widget.expanded;
+    final motion = Motion.of(context);
+    Widget columnOf({required bool hug}) => _PageColumn(
       page: widget.page,
       shows: widget.shows,
-      expanded: widget.expanded,
       active: widget.active,
+      hug: hug,
       onShowVersion: () =>
           unawaited(_quietly(_surface.firstChange(), 'while showing a change')),
     );
@@ -618,10 +649,13 @@ class _PagePaneState extends ConsumerState<PagePane> {
           changes: changes?.count ?? 0,
           canSee: shown != null && seen > 0 && seen < shown,
           noting: _noting,
+          // Given the window, the column beside the page is the list.
+          listOpen: expanded ? null : _listOpen,
           onSeen: shown == null
               ? null
               : () => unawaited(_seeIn(version: shown)),
           onNoting: _toggleNoting,
+          onList: _toggleList,
         ),
         Expanded(
           child: ColoredBox(
@@ -636,7 +670,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    _surface.build(context),
+                    Listener(
+                      onPointerDown: _pageDown,
+                      child: _surface.build(context),
+                    ),
                     if (click != null && at != null)
                       CustomSingleChildLayout(
                         delegate: _NextToElement(
@@ -668,6 +705,48 @@ class _PagePaneState extends ConsumerState<PagePane> {
                           ),
                         ),
                       ),
+                    // Docked, the list, as tall as what it holds, grows
+                    // from Threads at the bar's end.
+                    if (!expanded)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        width: math.min(
+                          pageColumnWidth,
+                          math.max(0, room.maxWidth - 16),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: math.max(0, room.maxHeight - 16),
+                          ),
+                          child: AnimatedSwitcher(
+                            duration: motion.medium,
+                            switchInCurve: Motion.curve,
+                            switchOutCurve: Motion.reverseCurve,
+                            layoutBuilder: (current, previous) => Stack(
+                              alignment: Alignment.topRight,
+                              children: [...previous, ?current],
+                            ),
+                            transitionBuilder: (child, shows) => FadeTransition(
+                              opacity: shows,
+                              child: ScaleTransition(
+                                scale: Tween(
+                                  begin: .96,
+                                  end: 1.0,
+                                ).animate(shows),
+                                alignment: Alignment.topRight,
+                                child: child,
+                              ),
+                            ),
+                            child: _listOpen
+                                ? _ListOver(
+                                    key: const ValueKey('list'),
+                                    child: columnOf(hug: true),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
                   ],
                 );
               },
@@ -676,76 +755,78 @@ class _PagePaneState extends ConsumerState<PagePane> {
         ),
       ],
     );
-    final expanded = widget.expanded;
     return ColoredBox(
       color: palette.page,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Docked, the page waits behind the column as it was.
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            right: expanded ? pageColumnWidth : 0,
-            child: Offstage(
-              offstage: !expanded,
-              child: TickerMode(
-                enabled: expanded,
-                // The page is laid out at the width it has once the panel
-                // has the whole window, from the start of the panel's
-                // motion, and shows as much of it as the room lets: it
-                // lays out once as the panel grows, not at each of its
-                // widths, and the motion uncovers it (L45).
-                child: LayoutBuilder(
-                  builder: (context, room) {
-                    final whole = PanelWhole.widthOf(context);
-                    final width = math.max(
-                      whole == null ? room.maxWidth : whole - pageColumnWidth,
-                      _narrowest,
-                    );
-                    return ClipRect(
-                      child: OverflowBox(
-                        alignment: Alignment.topLeft,
-                        minWidth: width,
-                        maxWidth: width,
-                        child: main,
-                      ),
-                    );
-                  },
+      child: LayoutBuilder(
+        builder: (context, room) {
+          // The page is laid out at the width it has once the panel rests,
+          // docked or given the window, from the start of the panel's
+          // motion, and shows as much of it as the room lets: it lays out
+          // once as the panel moves, not at each of its widths, and the
+          // motion uncovers it (L45). Docked, that is the panel's own
+          // width, as a drag on its line leaves it (L46).
+          final widths = PanelWidths.of(context);
+          final whole = widths?.whole ?? room.maxWidth;
+          final docked = widths?.docked ?? room.maxWidth;
+          final width = expanded
+              ? math.max(whole - pageColumnWidth, _narrowest)
+              : docked;
+          // Given the window, the column comes in from the panel's end as
+          // the panel grows to it.
+          final grown = !expanded
+              ? 0.0
+              : whole - docked > 1
+              ? clampDouble((room.maxWidth - docked) / (whole - docked), 0, 1)
+              : 1.0;
+          final columnLeft = room.maxWidth - pageColumnWidth * grown;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: math.max(0, columnLeft),
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    minWidth: width,
+                    maxWidth: width,
+                    child: main,
+                  ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            bottom: 0,
-            right: 0,
-            width: expanded ? pageColumnWidth : null,
-            left: expanded ? null : 0,
-            child: Container(
-              decoration: BoxDecoration(
-                color: palette.page,
-                border: expanded
-                    ? PixelBorder.of(
+              if (expanded)
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  left: columnLeft,
+                  width: pageColumnWidth,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: palette.page,
+                      border: PixelBorder.of(
                         context,
                         left: BorderSide(color: palette.line),
-                      )
-                    : null,
-              ),
-              child: column,
-            ),
-          ),
-        ],
+                      ),
+                    ),
+                    child: columnOf(hug: false),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
 /// The page's bar (the decisions page's `.pg-bar`): its topic, its file
-/// and the version it shows; once a version came since the one you saw,
-/// how many changes it outlines and Seen; then Note, which turns note mode
-/// on and off.
+/// and the version it shows, cut at its end in a narrow panel; once a
+/// version came since the one you saw, how many changes it outlines and
+/// Seen; then Note, which turns note mode on and off, and, docked, Threads,
+/// which opens the page's questions and notes as a list over it, and
+/// closes it (L46).
 class _PageBar extends StatelessWidget {
   const _PageBar({
     required this.page,
@@ -753,8 +834,10 @@ class _PageBar extends StatelessWidget {
     required this.changes,
     required this.canSee,
     required this.noting,
+    required this.listOpen,
     required this.onSeen,
     required this.onNoting,
+    required this.onList,
   });
 
   final AgentPage? page;
@@ -762,8 +845,13 @@ class _PageBar extends StatelessWidget {
   final int changes;
   final bool canSee;
   final bool noting;
+
+  /// Whether the list shows over the page; null while there's no Threads.
+  final bool? listOpen;
+
   final VoidCallback? onSeen;
   final VoidCallback onNoting;
+  final VoidCallback onList;
 
   @override
   Widget build(BuildContext context) {
@@ -785,13 +873,14 @@ class _PageBar extends StatelessWidget {
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
-        child: Row(
-          spacing: 8,
+        child: CustomMultiChildLayout(
+          delegate: _BarLayout(),
           children: [
             // What the page is takes the room the rest leaves, its file
-            // cut short first.
-            Expanded(
-              child: Row(
+            // cut short first, then its end.
+            LayoutId(
+              id: _BarPart.title,
+              child: CutRow(
                 spacing: 8,
                 children: [
                   Glyph(Glyphs.web, size: 14, color: palette.ink3),
@@ -818,33 +907,59 @@ class _PageBar extends StatelessWidget {
               ),
             ),
             if (canSee && changes > 0)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  WholePixelBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: palette.accent,
+              LayoutId(
+                id: _BarPart.changes,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    WholePixelBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: palette.accent,
+                      ),
+                      child: const SizedBox.square(dimension: 7),
                     ),
-                    child: const SizedBox.square(dimension: 7),
-                  ),
-                  Text(
-                    '$changes ${changes == 1 ? 'change' : 'changes'} '
-                    'since you looked',
-                    style: TextStyle(color: palette.ink2),
-                  ),
-                ],
+                    Flexible(
+                      child: Text(
+                        '$changes ${changes == 1 ? 'change' : 'changes'} '
+                        'since you looked',
+                        style: TextStyle(color: palette.ink2),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            if (canSee) Button(label: 'Seen', small: true, onPressed: onSeen),
-            Semantics(
-              toggled: noting,
-              child: Button(
-                label: 'Note',
-                glyph: Glyphs.pin,
-                small: true,
-                look: noting ? ButtonLook.primary : ButtonLook.plain,
-                onPressed: onNoting,
+            LayoutId(
+              id: _BarPart.buttons,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  if (canSee)
+                    Button(label: 'Seen', small: true, onPressed: onSeen),
+                  Semantics(
+                    toggled: noting,
+                    child: Button(
+                      label: 'Note',
+                      glyph: Glyphs.pin,
+                      small: true,
+                      look: noting ? ButtonLook.primary : ButtonLook.plain,
+                      onPressed: onNoting,
+                    ),
+                  ),
+                  if (listOpen case final open?)
+                    Semantics(
+                      toggled: open,
+                      child: Button(
+                        label: 'Threads',
+                        glyph: Glyphs.comment,
+                        small: true,
+                        look: open ? ButtonLook.primary : ButtonLook.plain,
+                        onPressed: onList,
+                      ),
+                    ),
+                ],
               ),
             ),
           ],
@@ -852,6 +967,49 @@ class _PageBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The bar's parts, as [_BarLayout] places them.
+enum _BarPart { title, changes, buttons }
+
+/// Lays the bar out as a row 8 apart: the buttons at its end, whole; what
+/// changed before them, whole while it fits, cut short once the panel is
+/// too narrow for it; and what the page is in the room left, cut first.
+class _BarLayout extends MultiChildLayoutDelegate {
+  _BarLayout();
+
+  static const _gap = 8.0;
+
+  @override
+  void performLayout(Size size) {
+    Offset centred(Size child, double left) =>
+        Offset(left, (size.height - child.height) / 2);
+    final loose = BoxConstraints(maxHeight: size.height);
+    final buttons = layoutChild(
+      _BarPart.buttons,
+      loose.copyWith(maxWidth: size.width),
+    );
+    var end = math.max(0.0, size.width - buttons.width);
+    positionChild(_BarPart.buttons, centred(buttons, end));
+    if (hasChild(_BarPart.changes)) {
+      final changes = layoutChild(
+        _BarPart.changes,
+        loose.copyWith(maxWidth: math.max(0.0, end - _gap)),
+      );
+      end = math.max(0.0, end - _gap - changes.width);
+      positionChild(_BarPart.changes, centred(changes, end));
+    }
+    final title = layoutChild(
+      _BarPart.title,
+      BoxConstraints.tightFor(
+        width: math.max(0.0, end - _gap),
+      ).copyWith(maxHeight: size.height),
+    );
+    positionChild(_BarPart.title, centred(title, 0));
+  }
+
+  @override
+  bool shouldRelayout(_BarLayout oldDelegate) => false;
 }
 
 /// Lays the composer over the element it notes, [element] in the page's
@@ -1098,20 +1256,22 @@ String elementTitleOf(String text, String path) {
 }
 
 /// The page's column (the decisions page's `.pg-side`): its open questions
-/// and notes, a note's thread, or a question, each cross-fading in.
+/// and notes, a note's thread, or a question, each cross-fading in; beside
+/// the page given the window, or over it docked, where it [hug]s what it
+/// holds.
 class _PageColumn extends StatelessWidget {
   const _PageColumn({
     required this.page,
     required this.shows,
-    required this.expanded,
     required this.active,
+    required this.hug,
     required this.onShowVersion,
   });
 
   final PageId page;
   final PageShows shows;
-  final bool expanded;
   final bool active;
+  final bool hug;
   final VoidCallback onShowVersion;
 
   @override
@@ -1121,14 +1281,19 @@ class _PageColumn extends StatelessWidget {
       duration: motion.medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
-      layoutBuilder: (current, previous) =>
-          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      layoutBuilder: (current, previous) => hug
+          ? Stack(
+              alignment: Alignment.topCenter,
+              children: [...previous, ?current],
+            )
+          : Stack(fit: StackFit.expand, children: [...previous, ?current]),
       child: switch (shows) {
-        PageList() => _PageList(key: ValueKey(shows), page: page),
+        PageList() => _PageList(key: ValueKey(shows), page: page, hug: hug),
         PageNoteShows(:final note) => _NoteThread(
           key: ValueKey(shows),
           page: page,
           note: note,
+          hug: hug,
           onShowVersion: onShowVersion,
         ),
         PageQuestionShows(:final question) => _PageQuestion(
@@ -1138,6 +1303,30 @@ class _PageColumn extends StatelessWidget {
           active: active,
         ),
       },
+    );
+  }
+}
+
+/// What floats over the page from the bar's Threads, docked (L46): a card
+/// holding the page's column.
+class _ListOver extends StatelessWidget {
+  const _ListOver({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: palette.page,
+        borderRadius: BorderRadius.circular(Radii.float),
+        border: PixelBorder.allOf(context, color: palette.line),
+        boxShadow: palette.shadow2,
+      ),
+      // Over the page, it takes every tap.
+      child: GestureDetector(behavior: HitTestBehavior.opaque, child: child),
     );
   }
 }
@@ -1177,9 +1366,12 @@ class _ColumnHead extends StatelessWidget {
 /// whose element is gone. Picking one opens it in the column and takes the
 /// page to it. With no notes, it says how to pin one.
 class _PageList extends ConsumerWidget {
-  const _PageList({super.key, required this.page});
+  const _PageList({super.key, required this.page, required this.hug});
 
   final PageId page;
+
+  /// Whether it is as tall as its rows, over the page.
+  final bool hug;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1203,6 +1395,7 @@ class _PageList extends ConsumerWidget {
       color: palette.ink3,
     );
     return Column(
+      mainAxisSize: hug ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ColumnHead(
@@ -1213,8 +1406,10 @@ class _PageList extends ConsumerWidget {
             ),
           ],
         ),
-        Expanded(
+        Flexible(
+          fit: hug ? FlexFit.loose : FlexFit.tight,
           child: ListView(
+            shrinkWrap: hug,
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
             children: [
               if (questions.isNotEmpty) ...[
@@ -1399,11 +1594,17 @@ class _NoteThread extends HookConsumerWidget {
     super.key,
     required this.page,
     required this.note,
+    required this.hug,
     required this.onShowVersion,
   });
 
   final PageId page;
   final String note;
+
+  /// Whether it is as tall as what it holds, over the page: its field
+  /// under its last entry rather than at the column's foot.
+  final bool hug;
+
   final VoidCallback onShowVersion;
 
   @override
@@ -1459,6 +1660,7 @@ class _NoteThread extends HookConsumerWidget {
     };
     final latest = row?.latestVersion;
     return Column(
+      mainAxisSize: hug ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ColumnHead(
@@ -1485,8 +1687,10 @@ class _NoteThread extends HookConsumerWidget {
             ?pill,
           ],
         ),
-        Expanded(
+        Flexible(
+          fit: hug ? FlexFit.loose : FlexFit.tight,
           child: ListView(
+            shrinkWrap: hug,
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
             children: [
               for (final (index, entry) in entries.indexed)
