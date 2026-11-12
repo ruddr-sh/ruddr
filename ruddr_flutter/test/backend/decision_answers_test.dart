@@ -313,4 +313,27 @@ void main() {
 
     expect(decision?.seenVersion, 1);
   });
+
+  test("Given P8's row waiting on you again since its agent's reply at 17:40, "
+      'when the app maps it, '
+      'then the decision waits on you since 17:40.', () {
+    final decision = decisionOf(
+      wire.Decision(
+        id: 8,
+        projectId: 3,
+        topic: 'shell',
+        code: 'p8',
+        chatId: 3,
+        state: wire.DecisionState.waiting,
+        kind: wire.DecisionKind.one,
+        latestVersion: 1,
+        folder: 'decisions/3/shell/p8',
+        openedAt: DateTime.utc(2026, 11, 6, 17, 31),
+        waitsOn: wire.DecisionWaitsOn.you,
+        waitsSince: DateTime.utc(2026, 11, 6, 17, 40),
+      ),
+    );
+
+    expect(decision?.waitsSince, DateTime.utc(2026, 11, 6, 17, 40));
+  });
 }

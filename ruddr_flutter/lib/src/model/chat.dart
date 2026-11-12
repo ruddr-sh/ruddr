@@ -248,6 +248,8 @@ class Chat {
     this.compactingSince,
     this.resuming = false,
     this.createdAt,
+    this.seenAt,
+    this.answeredAt,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -407,6 +409,18 @@ class Chat {
   /// app started has nothing before it. Null when unknown.
   final DateTime? createdAt;
 
+  /// When you last saw it (S82, chats.seen), on any device: as it showed in
+  /// the chat area, and as it stopped showing. Null before you ever did, and
+  /// where the server doesn't say. News after it marks its row in the list
+  /// (round 2, rlist 4 and 5).
+  final DateTime? seenAt;
+
+  /// When a turn your message started last ended with its agent's reply
+  /// (S82): an answer to you, which marks its row in the list until you see
+  /// the chat, where an update its agent gives on its own doesn't (round 2,
+  /// rlist 5 and 7). Null before one did.
+  final DateTime? answeredAt;
+
   /// Whether its agent is paused, resuming or not.
   bool get paused => pausedAt != null;
 
@@ -503,6 +517,8 @@ class Chat {
     Object? compactingSince = _same,
     bool? resuming,
     Object? stopForward = _same,
+    DateTime? seenAt,
+    DateTime? answeredAt,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -549,6 +565,8 @@ class Chat {
         : compactingSince as DateTime?,
     resuming: resuming ?? this.resuming,
     createdAt: createdAt,
+    seenAt: seenAt ?? this.seenAt,
+    answeredAt: answeredAt ?? this.answeredAt,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -581,6 +599,8 @@ class Chat {
     cacheWarmUntil: cacheWarmUntil,
     autoCompact: autoCompact,
     createdAt: createdAt,
+    seenAt: seenAt,
+    answeredAt: answeredAt,
   );
 }
 

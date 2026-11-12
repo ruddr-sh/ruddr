@@ -20,6 +20,18 @@ void main() {
     ]);
   });
 
+  test('Given Search listed, '
+      'when the window says you see it, '
+      'then the server is told you saw its chat.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).seeChat(ChatState.search.id);
+
+    expect(api.calls, [
+      ['seenChat', 2],
+    ]);
+  });
+
   test('Given Search named by you, '
       'when you clear its name, '
       "then the server is asked to clear its chat's name.", () async {

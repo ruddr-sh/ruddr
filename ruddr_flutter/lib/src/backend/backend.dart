@@ -203,6 +203,12 @@ abstract interface class Backend {
   /// shows, keeps the newest you've seen on its row, never moved back.
   Future<void> seeDecision(DecisionId id, {int? version});
 
+  /// Tells the server you see chat [id] (S82's chats.seen): the window does
+  /// as it shows the chat and as it stops showing it, so that its row's
+  /// seenAt, on every device, is when you last saw it, and news after it
+  /// marks the chat in the list (round 2 of design page 2, rlist 4 and 5).
+  Future<void> seeChat(ChatId id);
+
   /// Every page agents put on their chats (pages.md, *S52's rule* 1 and 7),
   /// in the order they were opened: the list now, then the list again after
   /// each change, such as a new version, a reply, or Seen.

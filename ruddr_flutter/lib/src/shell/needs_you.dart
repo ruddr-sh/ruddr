@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -9,7 +11,11 @@ import '../model/page.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../theme/motion.dart';
+import '../widgets/buttons.dart';
+import '../widgets/floating.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -18,92 +24,117 @@ import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_list.dart';
 import 'decisions_state.dart';
+import 'news.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
 import 'team.dart';
 import 'time.dart';
 
-/// What waits on you: an agent's stop, one of its Allow?s, a decision of
-/// its, waiting for your answer or not blocking it, or a page of its with
-/// questions of one or the other.
+/// What waits on you: an agent's stop, one of its Allow?s, or a chat's
+/// decisions, those that wait on you or those its agent goes on without,
+/// as one row (round 2 of design page 2, rlist 1 and 3).
 @immutable
 class Need {
   const Need(this.chat, [this.approval])
-    : decision = null,
-      page = null,
-      questions = const [];
+    : entries = const [],
+      notBlocking = false;
 
-  /// [listed], a decision of [chat]'s agent.
-  const Need.decision(this.chat, ListedDecision listed)
-    : decision = listed,
-      approval = null,
-      page = null,
-      questions = const [];
+  /// [chat]'s [entries], its decisions and pages that wait on you, or with
+  /// [notBlocking] that its agent goes on without: one row however many.
+  const Need.decisions(this.chat, this.entries, {this.notBlocking = false})
+    : approval = null;
 
-  /// [page], with [questions], its questions that wait alike, of [chat]'s
-  /// agent: one row however many (decisions.md, *Questions as decisions on
-  /// the page*).
-  const Need.page(this.chat, AgentPage this.page, this.questions)
-    : decision = null,
-      approval = null;
-
+  /// The chat whose agent stopped or asks, or whose decisions they are: the
+  /// one the list shows, a member's coordinator's.
   final Chat chat;
 
-  /// The Allow? it is, or null for the agent's stop, a decision or a page.
+  /// The Allow? it is, or null for the agent's stop or a chat's decisions.
   final Approval? approval;
 
-  /// The decision it is, or null for the agent's stop, an Allow? or a page.
-  final ListedDecision? decision;
+  /// A chat's decisions and pages, the oldest first; none for a stop or an
+  /// Allow?.
+  final List<NeedEntry> entries;
 
-  /// The page it is, or null for anything else.
-  final AgentPage? page;
+  /// Whether [entries] go on without you, as Not blocking lists them.
+  final bool notBlocking;
 
-  /// The page's questions it stands for, in the order they were opened.
-  final List<ListedDecision> questions;
-
-  /// What it is known by while it lasts, which its row keeps.
-  String get id => switch ((approval, decision, page)) {
-    (final approval?, _, _) => 'ask:${approval.id}',
-    (_, final listed?, _) => 'decision:${listed.decision.id.value}',
-    (_, _, final page?) =>
-      'page:${page.id.value}:${questions.first.decision.state.name}',
-    _ => 'stop:${chat.id.value}',
+  /// What it is known by while it lasts, which its row keeps: a chat's row
+  /// stays as its count changes.
+  String get id => switch (approval) {
+    final approval? => 'ask:${approval.id}',
+    null when entries.isNotEmpty =>
+      '${notBlocking ? 'goes' : 'decisions'}:${chat.id.value}',
+    null => 'stop:${chat.id.value}',
   };
 
-  /// Since when it has waited on you, when that is known: a decision's,
-  /// since its agent opened it, which a wait keeps; a page's, since its
-  /// first question was opened.
-  DateTime? get since => switch ((decision, page)) {
-    (final listed?, _) => listed.decision.openedAt,
-    (_, _?) =>
-      questions
-          .map((listed) => listed.decision.openedAt)
-          .nonNulls
-          .fold(
-            null,
-            (DateTime? first, at) =>
-                first == null || at.isBefore(first) ? at : first,
-          ),
-    _ => approval?.requestedAt ?? chat.since,
+  /// The entry its row stands for and opens: what waited longest, or of
+  /// what goes on without you, the newest; null for a stop or an Allow?.
+  NeedEntry? get lead => entries.isEmpty
+      ? null
+      : notBlocking
+      ? entries.last
+      : entries.first;
+
+  /// Since when it has waited on you, when that is known: a chat's, since
+  /// its [lead] was asked, which a wait keeps.
+  DateTime? get since => switch (lead) {
+    final lead? => lead.since,
+    null => approval?.requestedAt ?? chat.since,
   };
 
   /// Why a member's Allow? or stop reaches you, which its row says under the
   /// rest: its coordinator's note, or the server's reason ([Approval.forward],
   /// [Chat.stopForward]). Null for anything else.
-  String? get forward => switch ((approval, decision, page)) {
-    (final approval?, _, _) => approval.forward,
-    (_, _?, _) || (_, _, _?) => null,
-    _ => chat.stopForward,
+  String? get forward => switch ((approval, entries)) {
+    (final approval?, _) => approval.forward,
+    (null, []) => chat.stopForward,
+    _ => null,
   };
 }
 
-/// What Needs you lists (shell.md, *Needs you is what blocks*): each stopped
-/// agent, then each Allow?, then each decision its agent waits for, each
-/// kind oldest first. Claude's own dialog is an Allow?, which stands for the
-/// stop it caused. A member's stop and Allow?s go to its coordinator first,
-/// and are listed once they reach you. A decision is listed as [decisions]
-/// have it, once its question is read, and while [chats] have its chat. With
-/// [pages], as on the desktop, a page's questions are one row, the page's.
+/// One of a chat's rows' entries: a decision, or a page with its
+/// [questions], however many, as one (decisions.md, *Questions as decisions
+/// on the page*).
+@immutable
+class NeedEntry {
+  const NeedEntry.decision(ListedDecision this.decision)
+    : page = null,
+      questions = const [];
+
+  const NeedEntry.page(AgentPage this.page, this.questions) : decision = null;
+
+  final ListedDecision? decision;
+  final AgentPage? page;
+
+  /// The page's questions it stands for, in the order they were opened.
+  final List<ListedDecision> questions;
+
+  /// The decisions it holds: its own, or its page's questions.
+  List<Decision> get decisions => switch (decision) {
+    final listed? => [listed.decision],
+    null => [for (final listed in questions) listed.decision],
+  };
+
+  /// When it was asked, when that is known: a page's, its first question.
+  DateTime? get since => decisions
+      .map((decision) => decision.openedAt)
+      .nonNulls
+      .fold(
+        null,
+        (DateTime? first, at) =>
+            first == null || at.isBefore(first) ? at : first,
+      );
+}
+
+/// What Needs you lists (shell.md, *Needs you is what blocks*; round 2 of
+/// design page 2, rlist 1): each stopped agent, then each Allow?, then a
+/// row for each chat with decisions waiting on you, each kind oldest first.
+/// Claude's own dialog is an Allow?, which stands for the stop it caused. A
+/// member's stop and Allow?s go to its coordinator first, and are listed
+/// once they reach you; its decisions count in its coordinator's row. A
+/// decision is listed as [decisions] have it, once its question is read,
+/// and while [chats] have its chat. With [pages], a page's questions count
+/// once, as the page.
 List<Need> needsOf(
   List<Chat> chats, [
   List<ListedDecision> decisions = const [],
@@ -118,52 +149,88 @@ List<Need> needsOf(
       for (final approval in chat.approvalsReachingYou) Need(chat, approval),
   ], _oldestFirst),
   ..._sorted(
-    _decisionNeeds(chats, decisions, DecisionState.waiting, pages),
+    _chatNeeds(chats, decisions, DecisionState.waiting, pages),
     _oldestFirst,
   ),
 ];
 
-/// What Not blocking lists (shell.md, *Needs you is what blocks*): each
-/// decision and check its agent goes on without, the newest first; with
-/// [pages], a page's questions as one row, the page's.
+/// What Not blocking lists (shell.md, *Needs you is what blocks*; round 2,
+/// rlist 3): a row for each chat with decisions and checks its agent goes
+/// on without, the chat with the newest first; with [pages], a page's
+/// questions count once, as the page.
 List<Need> notBlockingOf(
   List<Chat> chats,
   List<ListedDecision> decisions, [
   List<AgentPage>? pages,
 ]) => _sorted(
-  _decisionNeeds(chats, decisions, DecisionState.notBlocking, pages),
+  _chatNeeds(chats, decisions, DecisionState.notBlocking, pages),
   _newestFirst,
 );
 
-/// [decisions] in [state] that wait on you, each with its chat as [chats]
-/// have it; with [pages], those on a page of theirs as one, the page's. One
-/// you answered, or wrote to, waits on its agent, out of both lists, until
-/// it replies (design page 2's round 2).
-List<Need> _decisionNeeds(
+/// A row for each chat with [decisions] in [state] that wait on you, the
+/// chat as [chats] list it, a member's its coordinator's; with [pages],
+/// those on a page of theirs as one entry, the page's. One you answered, or
+/// wrote to, waits on its agent, out of both lists, until it replies
+/// (design page 2's round 2).
+List<Need> _chatNeeds(
   List<Chat> chats,
   List<ListedDecision> decisions,
   DecisionState state,
   List<AgentPage>? pages,
 ) {
   final byId = {for (final chat in chats) chat.id: chat};
-  final needs = <Need>[];
-  final onPages = <PageId, (AgentPage, Chat, List<ListedDecision>)>{};
+  final rows = <ChatId, (Chat, List<NeedEntry>, Map<PageId, NeedEntry>)>{};
   for (final listed in decisions) {
     if (listed.decision.state != state || !listed.decision.onYou) continue;
-    final chat = byId[listed.decision.chat];
-    if (chat == null) continue;
+    final own = byId[listed.decision.chat];
+    if (own == null) continue;
+    final chat = listedChatOf(own, chats);
+    final (_, entries, onPages) = rows.putIfAbsent(
+      chat.id,
+      () => (chat, [], {}),
+    );
     final page = pages == null ? null : pageOfQuestion(pages, listed.decision);
     if (page == null) {
-      needs.add(Need.decision(chat, listed));
+      entries.add(NeedEntry.decision(listed));
     } else {
-      onPages.putIfAbsent(page.id, () => (page, chat, [])).$3.add(listed);
+      final questions = [...?onPages[page.id]?.questions, listed];
+      final entry = NeedEntry.page(page, questions);
+      final at = entries.indexWhere((each) => each.page?.id == page.id);
+      if (at < 0) {
+        entries.add(entry);
+      } else {
+        entries[at] = entry;
+      }
+      onPages[page.id] = entry;
     }
   }
+  int oldestFirst(NeedEntry a, NeedEntry b) => switch ((a.since, b.since)) {
+    (final a?, final b?) => a.compareTo(b),
+    (null, null) => 0,
+    (null, _) => 1,
+    (_, null) => -1,
+  };
   return [
-    ...needs,
-    for (final (page, chat, questions) in onPages.values)
-      Need.page(chat, page, questions),
+    for (final (chat, entries, _) in rows.values)
+      Need.decisions(
+        chat,
+        _sortedEntries(entries, oldestFirst),
+        notBlocking: state == DecisionState.notBlocking,
+      ),
   ];
+}
+
+/// [entries] in [order], those it puts level keeping theirs.
+List<NeedEntry> _sortedEntries(
+  List<NeedEntry> entries,
+  int Function(NeedEntry, NeedEntry) order,
+) {
+  final indexed = entries.indexed.toList()
+    ..sort((a, b) {
+      final ordered = order(a.$2, b.$2);
+      return ordered != 0 ? ordered : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, entry) in indexed) entry];
 }
 
 /// The older first, and one whose time isn't known after those whose is.
@@ -191,6 +258,60 @@ List<Need> _sorted(List<Need> needs, int Function(Need, Need) order) {
       return ordered != 0 ? ordered : a.$1.compareTo(b.$1);
     });
   return [for (final (_, need) in indexed) need];
+}
+
+/// What a chat's row of Needs you says under the chat (round 2, rlist 1, 8
+/// and 9; A67b's answer 3): its one decision's question, as a Decision or a
+/// Check, its page's name and how many of its questions wait, or for more,
+/// Decisions and the oldest's.
+String needsWords(Need need) {
+  final lead = need.lead!;
+  final what = switch (lead) {
+    NeedEntry(:final page?, :final questions) =>
+      '${page.topicLabel}, ${questions.length} '
+          '${questions.length == 1 ? 'question' : 'questions'}',
+    NeedEntry(:final decision?) => decision.question,
+    _ => '',
+  };
+  final kind = switch (need.entries) {
+    [NeedEntry(page: _?)] => 'Page',
+    [
+      NeedEntry(
+        decision: ListedDecision(decision: Decision(kind: DecisionKind.check)),
+      ),
+    ] =>
+      'Check',
+    [_] => 'Decision',
+    _ => 'Decisions',
+  };
+  return '$kind · $what';
+}
+
+/// What a chat's row of Not blocking says its agent goes on with (round 2,
+/// rlist 3; A67b's answer 4): the options its decisions go on with, each
+/// once, then its checks, as `Goes on with A and B, and a check`, or its
+/// checks alone, as `2 checks`.
+String goesOnWords(Need need) {
+  final decisions = [for (final entry in need.entries) ...entry.decisions];
+  final options = {
+    for (final decision in decisions)
+      if (decision.kind != DecisionKind.check) ?decision.goesOnWith,
+  }.toList();
+  final checks = decisions
+      .where((decision) => decision.kind == DecisionKind.check)
+      .length;
+  final checked = checks == 1 ? 'a check' : '$checks checks';
+  final goes = switch (options) {
+    [] => null,
+    [final one] => 'Goes on with $one',
+    [...final rest, final last] => 'Goes on with ${rest.join(', ')} and $last',
+  };
+  return switch ((goes, checks)) {
+    (null, 0) => 'Goes on without you',
+    (null, _) => checked[0].toUpperCase() + checked.substring(1),
+    (final goes?, 0) => goes,
+    (final goes?, _) => '$goes, and $checked',
+  };
 }
 
 /// Needs you, what waits on you, then Not blocking, the decisions agents go
@@ -281,22 +402,42 @@ class _Heading extends StatelessWidget {
   );
 }
 
-/// A row of Needs you or Not blocking (app.css's `.lrow`): the asking
-/// agent's avatar, what it asks to run, why it stopped or the decision's
-/// question, how long it has waited, and what it is in which chat: a
-/// member's, its coordinator's, which the list shows, and the option its
-/// agent goes on with meanwhile. Under them, a member's Allow? or stop says
+/// A row of Needs you or Not blocking (app.css's `.lrow`). An Allow?'s or a
+/// stop's: the asking agent's avatar, what it asks to run or why it
+/// stopped, how long it has waited, and what it is in which chat, a
+/// member's coordinator's, which the list shows; under them, a member's says
 /// why it reaches you, as it came: its coordinator's note, or the server's
-/// reason ([Need.forward]). Tapping it opens the agent's chat, a
-/// member's in place, where its card answers it; a decision's opens the
-/// decision beside it too, in the side panel (decisions-app.md, A36's
-/// answer 8), and on the phone, the decision itself, not its chat, on its
-/// own screen (A39's answers). An Allow?'s or a stop's closes a decision
-/// that covers the chat ([openItem]).
+/// reason ([Need.forward]). A chat's decisions' (round 2 of design page 2,
+/// rlist 1, 3, 8 to 10): the chat's avatar, its name with its project muted,
+/// how long its oldest has waited, or of Not blocking's, its newest, what
+/// they are ([needsWords], [goesOnWords]) and how many, a page counted once,
+/// and a dot on its avatar once its agent changed that count, until you
+/// rest on the row or open it ([needDotsProvider]).
+///
+/// Tapping it opens the agent's chat, a member's in place, where its card
+/// answers it; a chat's decisions' opens the oldest beside it, or Not
+/// blocking's newest, in the side panel, a page at its first open question
+/// (decisions-app.md, A36's answer 8), and on the phone, the decision
+/// itself, not its chat, on its own screen (A39's answers), a page full
+/// screen. An Allow?'s or a stop's closes a decision that covers the chat
+/// ([openItem]). On the desktop, resting on a row of Needs you's shows what
+/// waits there in a card beside it ([NeedCard]).
 class NeedRow extends HookConsumerWidget {
   const NeedRow({super.key, required this.need});
 
   final Need need;
+
+  /// From the row's right edge to its card: the rail's room beside its
+  /// rows, its line and the gap past it (round2.html's `.hq`).
+  static const cardGap = 8.0 + 1 + 8;
+
+  /// How long the pointer rests on a row before its card shows and its dot
+  /// goes.
+  static const rest = Duration(milliseconds: 300);
+
+  /// How long its card stays once the pointer leaves the row or the card,
+  /// for it to cross the gap between them.
+  static const leave = Duration(milliseconds: 120);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -315,63 +456,128 @@ class NeedRow extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => since == null ? null : waitLabelChanges(since, now),
     );
+    final shows = DecisionShows.of(context, ref);
+    final decides = need.entries.isNotEmpty;
+    final row = (chat: chat.id, notBlocking: need.notBlocking);
+    final dotted =
+        decides &&
+        ref.watch(needDotsProvider.select((dots) => dots.contains(row)));
+    // The card beside it, of what waits in a chat, on the desktop.
+    final carded =
+        decides && !need.notBlocking && shows != DecisionShows.ownScreen;
+    // It grows from the row as it shows, and folds back there as it goes
+    // (motion.md's sheets, menus and popovers).
+    final motion = Motion.of(context);
+    final portal = useMemoized(OverlayPortalController.new);
+    final growth = useAnimationController(duration: motion.short);
+    growth.duration = motion.short;
+    final growing = useMemoized(() => Motion.curved(growth), [growth]);
+    useEffect(() {
+      void ended(AnimationStatus status) {
+        if (status.isDismissed && portal.isShowing) portal.hide();
+      }
+
+      growth.addStatusListener(ended);
+      return () => growth.removeStatusListener(ended);
+    }, [growth]);
+    final carding = useListenableSelector(
+      growth,
+      () => growth.status.isForwardOrCompleted,
+    );
+    void showCard() {
+      if (!carded) return;
+      portal.show();
+      unawaited(growth.forward());
+    }
+
+    void hideCard() {
+      if (!portal.isShowing) return;
+      unawaited(growth.reverse());
+      // A reverse that takes no time doesn't report it ended.
+      if (growth.isDismissed) portal.hide();
+    }
+
+    final resting = useRef<Timer?>(null);
+    final leaving = useRef<Timer?>(null);
+    useEffect(
+      () => () {
+        resting.value?.cancel();
+        leaving.value?.cancel();
+      },
+      const [],
+    );
+    void stay() => leaving.value?.cancel();
+    void go() {
+      leaving.value?.cancel();
+      leaving.value = Timer(leave, () {
+        if (context.mounted) hideCard();
+      });
+    }
+
+    void enter() {
+      hovered.value = true;
+      stay();
+      resting.value?.cancel();
+      resting.value = Timer(rest, () {
+        if (!context.mounted) return;
+        if (decides) ref.read(needDotsProvider.notifier).seen(row);
+        showCard();
+      });
+    }
+
+    void exit() {
+      hovered.value = false;
+      resting.value?.cancel();
+      if (portal.isShowing) go();
+    }
+
     final approval = need.approval;
-    final decision = need.decision?.decision;
-    final page = need.page;
-    final (what, kind) = switch ((approval, need.decision)) {
-      _ when page != null => (
-        page.topicLabel,
-        'Page · ${need.questions.length} '
-            '${need.questions.length == 1 ? 'question' : 'questions'}',
-      ),
-      (_, final listed?) => (
-        listed.question,
-        switch (listed.decision.kind) {
-          DecisionKind.check => 'Check',
-          DecisionKind.one || DecisionKind.several => 'Decision',
-        },
+    final muted = TextStyle(color: palette.ink3);
+    final (what, under) = switch ((approval, need.lead)) {
+      (_, _?) => (
+        chat.name,
+        need.notBlocking ? goesOnWords(need) : needsWords(need),
       ),
       (null, _) => (
         stopReason(chat.stop ?? AgentStop.error, chat.kind),
-        'Stopped',
+        'Stopped · $listed',
       ),
       (Approval(kind: ApprovalKind.dialog, :final summary), _) => (
         summary,
-        "Allow?, at Claude's dialog",
+        "Allow?, at Claude's dialog · $listed",
       ),
-      (Approval(:final summary), _) => (summary, 'Allow?'),
+      (Approval(:final summary), _) => (summary, 'Allow? · $listed'),
     };
-    final goesOn = switch (decision) {
-      Decision(state: DecisionState.notBlocking, :final goesOnWith?) =>
-        ' goes on with $goesOnWith',
-      _ => '',
-    };
-    final muted = TextStyle(color: palette.ink3);
     // What an Allow? asks to run is code, a size down on the phone too
     // (app.css's `.ln.mono`).
     final whatSize = approval == null ? sizes.rowName : FontSizes.s;
-    final shows = DecisionShows.of(context, ref);
-    return TouchTarget(
+    final whatStyle = TextStyle(
+      fontFamily: approval == null ? null : Fonts.mono,
+      fontSize: whatSize,
+      fontWeight: FontWeight.w500,
+    );
+    void open() {
+      if (decides) ref.read(needDotsProvider.notifier).seen(row);
+      hideCard();
+      switch (need.lead) {
+        case final lead?:
+          openEntry(ref, lead, shows);
+        case null:
+          openItem(ref, chat.id, shows: shows);
+      }
+    }
+
+    final project = decides && chat.project.isNotEmpty;
+    final rowWidget = TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
+        onEnter: (_) => enter(),
+        onExit: (_) => exit(),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => openItem(
-            ref,
-            chat.id,
-            decision: switch (page) {
-              // A page's opens it at its first question, in page order.
-              final page? => questionsInPageOrder([
-                for (final listed in need.questions) listed.decision,
-              ], ref.read(pageReadingProvider(page.id))).first.id,
-              null => decision?.id,
-            },
-            shows: shows,
-          ),
+          onTap: open,
           child: StateFade(
-            on: hovered.value,
+            on: hovered.value || carding,
             builder: (context, t, row) => Container(
               padding: sizes.rowPadding,
               decoration: BoxDecoration(
@@ -386,7 +592,8 @@ class NeedRow extends HookConsumerWidget {
                   chat: chat,
                   size: sizes.avatar,
                   dot: false,
-                  ring: rowRing(context, ground: hovered.value),
+                  need: dotted,
+                  ring: rowRing(context, ground: hovered.value || carding),
                 ),
                 SizedBox(width: sizes.rowSpacing),
                 Expanded(
@@ -401,18 +608,29 @@ class NeedRow extends HookConsumerWidget {
                         children: [
                           LineBox(
                             fontSize: whatSize,
-                            child: Text(
-                              what,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: approval == null
-                                    ? null
-                                    : Fonts.mono,
-                                fontSize: whatSize,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
+                            child: project
+                                ? Text.rich(
+                                    TextSpan(
+                                      text: '$what ',
+                                      style: whatStyle,
+                                      children: [
+                                        TextSpan(
+                                          text: '· ${chat.project}',
+                                          style: muted.copyWith(
+                                            fontWeight: FontWeight.w400,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  )
+                                : Text(
+                                    what,
+                                    style: whatStyle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                           ),
                           Padding(
                             padding: EdgeInsets.only(left: sizes.rowSpacing),
@@ -437,14 +655,26 @@ class NeedRow extends HookConsumerWidget {
                             child: LineBox(
                               fontSize: sizes.rowText,
                               child: Text(
-                                '$kind · $listed$goesOn',
+                                under,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: muted.copyWith(fontSize: sizes.rowText),
                               ),
                             ),
                           ),
-                          const SizedBox.shrink(),
+                          if (decides)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                left: sizes.rowSpacing,
+                                top: 1,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: NeedCount(need.entries.length),
+                              ),
+                            )
+                          else
+                            const SizedBox.shrink(),
                         ],
                       ),
                       if (need.forward case final forward?)
@@ -472,6 +702,273 @@ class NeedRow extends HookConsumerWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+    if (!carded) return rowWidget;
+    // Beside the row, past the rail's edge, level with its top as far as
+    // the window lets it, and no taller than the window.
+    return Floating(
+      controller: portal,
+      place: const FloatBeside(gap: cardGap),
+      growth: growing,
+      floating: (context) => MouseRegion(
+        onEnter: (_) => stay(),
+        onExit: (_) => go(),
+        child: NeedCard(
+          need: need,
+          onOpen: (entry) {
+            hideCard();
+            openEntry(ref, entry, shows);
+          },
+        ),
+      ),
+      child: rowWidget,
+    );
+  }
+}
+
+/// Opens [entry] of a chat's row, as [shows] says the window shows
+/// decisions: its decision, or its page at its first open question in page
+/// order, in its chat ([openItem]).
+void openEntry(WidgetRef ref, NeedEntry entry, DecisionShows shows) {
+  final decisions = entry.decisions;
+  final id = switch (entry.page) {
+    final page? => questionsInPageOrder(
+      decisions,
+      ref.read(pageReadingProvider(page.id)),
+    ).first.id,
+    null => decisions.first.id,
+  };
+  openItem(ref, decisions.first.chat, decision: id, shows: shows);
+}
+
+/// How many entries a chat's row holds (round 2's `.cnt`): a count in a
+/// ring.
+class NeedCount extends StatelessWidget {
+  const NeedCount(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 18),
+      height: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(9),
+        border: PixelBorder.allOf(context, color: palette.line2),
+      ),
+      child: Text(
+        '$count',
+        style: TextStyle(
+          fontSize: 11,
+          height: 1,
+          fontWeight: FontWeight.w600,
+          color: palette.ink2,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+/// What waits on you in a chat, beside its row of Needs you as you rest on
+/// it (round 2 of design page 2, rlist 2 and 8; `.hq`): the chat and how
+/// many, then each entry, the oldest first, with its age: a decision's code
+/// and question, or a page's name, how many of its questions wait and Open
+/// page. A click on one opens it in its chat's panel, a page at its first
+/// open question ([onOpen]).
+class NeedCard extends HookConsumerWidget {
+  const NeedCard({super.key, required this.need, required this.onOpen});
+
+  final Need need;
+  final ValueChanged<NeedEntry> onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final count = need.entries.length;
+    final waits = '$count ${count == 1 ? 'waits' : 'wait'} on you';
+    return Container(
+      width: 400,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: palette.page,
+        borderRadius: BorderRadius.circular(Radii.float),
+        boxShadow: Shadows.float(Theme.of(context).brightness),
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 1,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                spacing: 8,
+                children: [
+                  // A long name gives way, the count kept whole.
+                  Flexible(
+                    child: Text(
+                      need.chat.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: palette.ink,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    [
+                      if (need.chat.project.isNotEmpty) need.chat.project,
+                      waits,
+                    ].join(' · '),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(color: palette.ink3),
+                  ),
+                ],
+              ),
+            ),
+            // Past the window's height, what waits scrolls under the
+            // heading, with no scrollbar, as Needs you's rows do.
+            Flexible(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 1,
+                    children: [
+                      for (final entry in need.entries)
+                        _CardEntry(entry: entry, onOpen: () => onOpen(entry)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// An entry of a chat's card (`.hq-r`): a decision's code and question, or
+/// a page's glyph, name, how many of its questions wait and Open page, then
+/// its age.
+class _CardEntry extends HookConsumerWidget {
+  const _CardEntry({required this.entry, required this.onOpen});
+
+  final NeedEntry entry;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final since = entry.since;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => since == null ? null : waitLabelChanges(since, now),
+    );
+    final page = entry.page;
+    final decision = entry.decision;
+    final questions = entry.questions.length;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onOpen,
+        child: StateFade(
+          on: hovered.value,
+          builder: (context, t, row) => Container(
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: palette.hover.withValues(alpha: palette.hover.a * t),
+              borderRadius: BorderRadius.circular(Radii.control),
+            ),
+            child: row,
+          ),
+          child: Row(
+            spacing: 8,
+            children: [
+              SizedBox(
+                width: 34,
+                child: page != null
+                    ? Center(
+                        child: Glyph(Glyphs.web, size: 14, color: palette.ink3),
+                      )
+                    : Text(
+                        decision!.decision.codeLabel,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          fontFamily: Fonts.mono,
+                          fontSize: 12,
+                          height: 1,
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink,
+                        ),
+                      ),
+              ),
+              Expanded(
+                child: page != null
+                    ? Text.rich(
+                        TextSpan(
+                          text: '${page.topicLabel}  ',
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                          children: [
+                            TextSpan(
+                              text:
+                                  '$questions '
+                                  '${questions == 1 ? 'question' : 'questions'}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w400,
+                                color: palette.ink3,
+                              ),
+                            ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      )
+                    : Text(
+                        decision!.question,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+              ),
+              if (page != null)
+                Button(label: 'Open page', small: true, onPressed: onOpen),
+              Text(
+                since == null ? '' : waitLabel(since, now),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: 11,
+                  color: palette.ink3,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -29,6 +29,10 @@ const aWords =
 const bWords =
     'Home, Needs you, GitHub and Machine, one tap apart from anywhere.';
 
+/// Design pages' row in Needs you on Home, which says P13 alone waits
+/// there.
+final p13sRow = find.text('Decision · ${PhoneDecisionPage.p13Question}');
+
 /// After P13 settled, as the page's Answered draws it.
 final afterTheSettle = DateTime(2026, 11, 6, 14, 35);
 
@@ -42,7 +46,7 @@ void main() {
         'then its own screen shows its question.', (tester) async {
       await showHome(tester, backend);
 
-      await tapAndSettle(tester, find.text(PhoneDecisionPage.p13Question));
+      await tapAndSettle(tester, p13sRow);
 
       expect(
         onDecision(find.text(PhoneDecisionPage.p13Question)),
@@ -54,7 +58,7 @@ void main() {
         'then its chat stays closed.', (tester) async {
       await showHome(tester, backend);
 
-      await tapAndSettle(tester, find.text(PhoneDecisionPage.p13Question));
+      await tapAndSettle(tester, p13sRow);
 
       expect(find.byType(ChatScreen), findsNothing);
     });
@@ -63,7 +67,7 @@ void main() {
         'then midway its screen is sliding in from the right.', (tester) async {
       await showHome(tester, backend);
 
-      await tester.tap(find.text(PhoneDecisionPage.p13Question));
+      await tester.tap(p13sRow);
       await tester.pump();
       await tester.pump(midMotion);
 
@@ -84,7 +88,7 @@ void main() {
       );
       await showHome(tester, backend);
 
-      await tapAndSettle(tester, find.text(PhoneDecisionPage.p13Question));
+      await tapAndSettle(tester, p13sRow);
       await chooseOn(tester, option: 'A', pages: 1);
       await tapAndSettle(tester, inSheet(find.text('Answer')));
 
@@ -108,7 +112,7 @@ void main() {
           'then its own screen shows its question.', (tester) async {
         await showHome(tester, backend);
 
-        await tapAndSettle(tester, find.text('Observações: sort order'));
+        await tapAndSettle(tester, find.text('Goes on with A, and a check'));
 
         expect(onDecision(find.text('Observações: sort order')), findsOneWidget);
       });
@@ -117,7 +121,7 @@ void main() {
           'then Home shows again.', (tester) async {
         await showHome(tester, backend);
 
-        await tapAndSettle(tester, find.text('Observações: sort order'));
+        await tapAndSettle(tester, find.text('Goes on with A, and a check'));
         await chooseOn(tester, option: 'A', pages: 1);
         await tapAndSettle(tester, inSheet(find.text('Answer')));
 
@@ -1260,7 +1264,10 @@ void main() {
           backend.replyToDecision(DecisionsPage.p3.id, 'Which goes first?');
           await deliver(tester);
           await settle(tester);
-          await tapAndSettle(tester, find.text(DecisionsPage.p3Question));
+          await tapAndSettle(
+            tester,
+            find.text('Decision · ${DecisionsPage.p3Question}'),
+          );
           for (var page = 0; page < 3; page++) {
             await swipeLeft(tester);
           }

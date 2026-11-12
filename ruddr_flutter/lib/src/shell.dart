@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shell/chat_name.dart';
 import 'shell/context_donut.dart';
+import 'shell/news.dart';
 import 'shell/pause.dart';
 import 'shell/side_panel.dart';
 import 'shell/status_bar.dart';
@@ -42,6 +43,11 @@ class Shell extends ConsumerWidget {
     ref.listen(keptNamesProvider, (_, _) {});
     ref.listen(keptRulesProvider, (_, _) {});
     ref.listen(keptPausesProvider, (_, _) {});
+    // The server hears as you see a chat and stop seeing it, and the rows of
+    // Needs you and Not blocking whose count an agent changed are kept from
+    // the start (round 2 of design page 2).
+    ref.listen(chatSeenProvider, (_, _) {});
+    ref.listen(needDotsProvider, (_, _) {});
     // Android counts the gesture bar the keyboard covers out of the bars'
     // room, so the two never add up: the room the keyboard took of it is
     // what it has risen into so far.

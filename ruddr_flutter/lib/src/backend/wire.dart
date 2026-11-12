@@ -121,6 +121,10 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     resuming: row.resuming ?? false,
     // A session brought in reads as yours up to when it came in (quiet.md).
     createdAt: row.createdAt,
+    // When you last saw it on any device, and when its agent last answered
+    // a message of yours, for the list's dot (S82; round 2, rlist 4 and 5).
+    seenAt: row.seenAt,
+    answeredAt: row.answeredAt,
   );
 }
 
@@ -231,6 +235,7 @@ Decision? decisionOf(wire.Decision row) {
       wire.DecisionWaitsOn.agent => WaitsOn.agent,
       wire.DecisionWaitsOn.unknown || null => null,
     },
+    waitsSince: row.waitsSince,
     answered: switch (row.answered) {
       final answered? => _titledOf(answered),
       null => null,

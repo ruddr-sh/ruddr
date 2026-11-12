@@ -1190,6 +1190,7 @@ class FakeBackend implements Backend {
           each.id == id
               ? each.copyWith(
                   waitsOn: () => WaitsOn.agent,
+                  waitsSince: () => null,
                   answered: entry.kind == DecisionEntryKind.answer
                       ? () => [
                           for (final option in entry.options)
@@ -1213,7 +1214,8 @@ class FakeBackend implements Backend {
 
   /// Decision [id]'s agent replies [text] in its thread, as `ruddr decision
   /// reply` does: its view's thread gains the reply, and its row waits on
-  /// you again, with a reply you haven't seen and no answer (S76).
+  /// you again, since now (S82), with a reply you haven't seen and no answer
+  /// (S76).
   void replyToDecision(DecisionId id, String text) {
     final view = _views[id]!;
     final entry = DecisionEntry(
@@ -1233,8 +1235,24 @@ class FakeBackend implements Backend {
                 waitsOn: () => WaitsOn.you,
                 answered: () => null,
                 replyUnseen: true,
+                waitsSince: () => _clock.now(),
               )
             : each,
+    ];
+  }
+
+  /// The chats the window said you saw, in order, as chats.seen takes them.
+  final seenChats = <ChatId>[];
+
+  /// Keeps when you saw chat [id] on its row, as the server does.
+  @override
+  Future<void> seeChat(ChatId id) async {
+    seenChats.add(id);
+    if (!_chats.any((each) => each.id == id)) return;
+    final now = _clock.now();
+    chats = [
+      for (final each in _chats)
+        each.id == id ? each.copyWith(seenAt: now) : each,
     ];
   }
 

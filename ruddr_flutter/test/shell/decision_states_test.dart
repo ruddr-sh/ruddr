@@ -222,13 +222,16 @@ void main() {
 
         await answerA(tester);
 
-        expect(needOf(DecisionsPage.p8Question), findsNothing);
+        expect(needOf('Decision · ${DecisionsPage.p8Question}'), findsNothing);
       });
 
       testWidgets('when you answer A, '
           'then midway its row in Needs you is folding away.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
-        final open = foldShown(tester, needOf(DecisionsPage.p8Question));
+        final open = foldShown(
+          tester,
+          needOf('Decision · ${DecisionsPage.p8Question}'),
+        );
         await tester.tap(inPanel(find.text('Docked, with Pop out')));
         await settle(tester);
 
@@ -236,7 +239,7 @@ void main() {
         await tester.pump(midMotion);
 
         expect(
-          foldShown(tester, needOf(DecisionsPage.p8Question)),
+          foldShown(tester, needOf('Decision · ${DecisionsPage.p8Question}')),
           inExclusiveRange(0, open),
         );
       });

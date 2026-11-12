@@ -12,6 +12,7 @@ import '../shell/decisions_state.dart';
 import '../shell/input_while_shown.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
+import '../shell/news.dart';
 import '../shell/pause.dart';
 import '../shell/phone_decision.dart';
 import '../shell/thread_state.dart';
@@ -93,6 +94,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     ref.listen(keptNamesProvider, (_, _) {});
     ref.listen(keptRulesProvider, (_, _) {});
     ref.listen(keptPausesProvider, (_, _) {});
+    // The server hears as you see a chat and stop seeing it, and the rows of
+    // Needs you and Not blocking whose count an agent changed are kept from
+    // the start (round 2 of design page 2).
+    ref.listen(chatSeenProvider, (_, _) {});
+    ref.listen(needDotsProvider, (_, _) {});
     // And the pages, from the start, as a page's question opens its page
     // (L56).
     ref.listen(agentPagesProvider, (_, _) {});
@@ -128,6 +134,14 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ),
       (null, null) => null,
     };
+    // The open chat's agent's screen, over it.
+    final screenOver = draft == null && chat != null && screen == chat.id;
+    // What stands over the open chat as a screen of its own covers its
+    // thread, which you don't see then (round 2 of design page 2, rlist 4
+    // and 5; A67b's review): its agent's screen, its pages, a page or a
+    // decision. A member's chat covers its coordinator's.
+    final chatCovered =
+        screenOver || pages != null || page != null || decision != null;
     // A member's chat comes over its coordinator's, when the window has it.
     final under = switch ((draft, chat?.coordinator)) {
       (null, final coordinator?) =>
@@ -174,9 +188,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                                     keys[under.id] ?? under.id,
                                   ),
                               child: _KeyboardBack(
-                                child: ChatScreen(
-                                  known: keys[under.id] ?? under.id,
-                                  chat: under,
+                                child: ThreadCover(
+                                  covered: true,
+                                  child: ChatScreen(
+                                    known: keys[under.id] ?? under.id,
+                                    chat: under,
+                                  ),
                                 ),
                               ),
                             ),
@@ -195,14 +212,16 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                               shows: (ref) =>
                                   uncovered(ref) &&
                                   chatAreaShows(ref, open.known),
-                              child: _KeyboardBack(child: open.screen),
+                              child: _KeyboardBack(
+                                child: ThreadCover(
+                                  covered: chatCovered,
+                                  child: open.screen,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      if ((draft, chat) case (
-                        null,
-                        final chat?,
-                      ) when screen == chat.id)
+                      if (chat != null && screenOver)
                         PhonePage(
                           key: _screen,
                           duration: Motion.of(context).long,

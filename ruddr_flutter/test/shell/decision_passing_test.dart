@@ -364,11 +364,12 @@ void main() {
       ),
     );
 
+    // Design pages' row in Needs you opens its oldest, the page, at P9.
     Future<void> showPageAtP9(WidgetTester tester) async {
       await startWithPage(tester, backend, FakePageWeb());
       await tester.tap(
         find.ancestor(
-          of: find.text('Decisions page'),
+          of: find.text('Design pages · herdr'),
           matching: find.byType(NeedRow),
         ),
       );

@@ -211,9 +211,10 @@ void main() {
 
     setUp(() => web = webWith(n4: n4OnPhone, n1: n1OnPhone));
 
+    // Design pages' row, which leads with P9's page, the oldest there.
     Future<void> tapP9sRow(WidgetTester tester) async {
       await startPhoneWithPage(tester, twoNotesBackend(), web);
-      await tester.tap(find.text(PagesPage.p9Question));
+      await tester.tap(find.text('Decisions · Decisions page, 1 question'));
       await letPageSettle(tester);
     }
 

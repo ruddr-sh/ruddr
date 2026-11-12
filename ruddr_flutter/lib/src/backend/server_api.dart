@@ -121,6 +121,9 @@ abstract interface class ServerApi {
   /// `decisions.seen(decisionId, version:)`.
   Future<void> seen(int decisionId, {int? version});
 
+  /// `chats.seen(chatId)`.
+  Future<void> seenChat(int chatId);
+
   /// `pages.watch()`: every page's row, then each change.
   Stream<wire.PageEvent> watchPages();
 
@@ -336,6 +339,9 @@ class ClientApi implements ServerApi {
   @override
   Future<void> seen(int decisionId, {int? version}) =>
       client.decisions.seen(decisionId, version: version);
+
+  @override
+  Future<void> seenChat(int chatId) => client.chats.seen(chatId);
 
   @override
   Stream<wire.PageEvent> watchPages() => client.pages.watch();

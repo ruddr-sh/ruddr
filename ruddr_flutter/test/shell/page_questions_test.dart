@@ -13,7 +13,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_decision.dart';
 
-/// The rows of Needs you whose first line reads [line].
+/// The rows of Needs you with a line that reads [line].
 Finder needOf(String line) =>
     find.ancestor(of: find.text(line), matching: find.byType(NeedRow));
 
@@ -29,30 +29,45 @@ void main() {
       );
     });
 
+    testWidgets(
+      'when the desktop lists Needs you, '
+      "then Design pages' row leads with the page, the oldest there, and how many of its questions wait.",
+      (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        expect(
+          needOf('Decisions · Decisions page, 2 questions'),
+          findsOneWidget,
+        );
+      },
+    );
+
     testWidgets('when the desktop lists Needs you, '
-        'then the page is one row, with how many of its questions wait.', (
+        "then Design pages' row counts the page once, beside P8.", (
       tester,
     ) async {
       await startWithPage(tester, backend, FakePageWeb());
 
-      expect(needOf('Decisions page'), findsOneWidget);
       expect(
-        find.descendant(
-          of: needOf('Decisions page'),
-          matching: find.text('Page · 2 questions · Design pages'),
-        ),
-        findsOneWidget,
+        tester
+            .widget<NeedCount>(
+              find.descendant(
+                of: needOf('Design pages · herdr'),
+                matching: find.byType(NeedCount),
+              ),
+            )
+            .count,
+        2,
       );
-      expect(needOf(PagesPage.p9Question), findsNothing);
     });
 
-    testWidgets("when the desktop's row for the page is tapped, "
+    testWidgets("when Design pages' row in Needs you is tapped, "
         'then the page opens with its first question beside it.', (
       tester,
     ) async {
       await startWithPage(tester, backend, FakePageWeb());
 
-      await tester.tap(needOf('Decisions page'));
+      await tester.tap(needOf('Design pages · herdr'));
       await letPageSettle(tester);
 
       final panel = ProviderScope.containerOf(
@@ -65,11 +80,12 @@ void main() {
     });
 
     testWidgets('when the phone lists Needs you, '
-        'then it lists each of the questions.', (tester) async {
+        "then Design pages' row leads with the page, as the desktop's does.", (
+      tester,
+    ) async {
       await showHome(tester, backend);
 
-      expect(needOf(PagesPage.p9Question), findsOneWidget);
-      expect(needOf(PagesPage.p10Question), findsOneWidget);
+      expect(needOf('Decisions · Decisions page, 2 questions'), findsOneWidget);
     });
   });
 

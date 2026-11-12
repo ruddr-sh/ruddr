@@ -618,6 +618,9 @@ final class ServerBackend implements Backend {
       _api.seen(id.value, version: version);
 
   @override
+  Future<void> seeChat(ChatId id) => _api.seenChat(id.value);
+
+  @override
   Stream<List<AgentPage>> watchAgentPages() => Stream.multi((listener) {
     // By their row's id, in the order they were opened: a changed row keeps
     // its place, and a new one comes last.

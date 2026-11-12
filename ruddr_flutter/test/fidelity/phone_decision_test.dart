@@ -195,7 +195,10 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showHome(tester, PhoneDecisionPage.backend());
-      await tapAndSettle(tester, find.text(PhoneDecisionPage.p13Question));
+      await tapAndSettle(
+        tester,
+        find.text('Decision · ${PhoneDecisionPage.p13Question}'),
+      );
       await showP13Answer(tester);
       await tapAndSettle(tester, inSheet(find.text('Answer')));
 
@@ -212,7 +215,10 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showHome(tester, PhoneDecisionPage.backend());
-      await tapAndSettle(tester, find.text(PhoneDecisionPage.p13Question));
+      await tapAndSettle(
+        tester,
+        find.text('Decision · ${PhoneDecisionPage.p13Question}'),
+      );
       await showP13Answer(tester);
       await tapAndSettle(tester, inSheet(find.text('Answer')));
 

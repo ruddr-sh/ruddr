@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/page.dart';
 import '../shell/chat_list.dart';
 import '../shell/decisions_state.dart';
 import '../shell/empty_states.dart';
@@ -60,6 +61,7 @@ class Home extends ConsumerWidget {
               : _HomeList(
                   chats: chats,
                   decisions: ref.watch(listedDecisionsProvider),
+                  pages: ref.watch(agentPagesProvider).value ?? const [],
                 ),
         ),
         const MachineFoot(),
@@ -70,15 +72,24 @@ class Home extends ConsumerWidget {
 
 /// Needs you and Not blocking over every chat, in one list that scrolls
 /// under the app bar and fades out at its foot (app.css's `.ph-list`), or
-/// the empty state without any chat. A decision's row opens the decision on
-/// its own screen (decisions-app.md, A39's answers).
+/// the empty state without any chat. A chat's row of decisions opens the
+/// oldest on its own screen (decisions-app.md, A39's answers), or a page
+/// full screen, at its first open question: a page counts once, as on the
+/// desktop (round 2 of design page 2, mhome 1 and 3).
 class _HomeList extends StatelessWidget {
-  const _HomeList({required this.chats, required this.decisions});
+  const _HomeList({
+    required this.chats,
+    required this.decisions,
+    required this.pages,
+  });
 
   final List<Chat> chats;
 
   /// The open decisions, with their questions.
   final List<ListedDecision> decisions;
+
+  /// The pages agents put on their chats.
+  final List<AgentPage> pages;
 
   /// How far the list fades out at its foot, which is also the room it leaves
   /// under its last row, so that the row can rest clear of the fade.
@@ -110,8 +121,8 @@ class _HomeList extends StatelessWidget {
                 children: [
                   Fold(
                     child: switch ((
-                      needsOf(chats, decisions),
-                      notBlockingOf(chats, decisions),
+                      needsOf(chats, decisions, pages),
+                      notBlockingOf(chats, decisions, pages),
                     )) {
                       ([], []) => EmptyStates.needsYou(context),
                       (final needs, final notBlocking) => NeedsYou(

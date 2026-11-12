@@ -27,6 +27,7 @@ import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'news.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
 import 'rail.dart';
@@ -765,7 +766,11 @@ class _Covered extends StatelessWidget {
       excluding: covered,
       child: ExcludeSemantics(
         excluding: covered,
-        child: IgnorePointer(ignoring: covered, child: child),
+        child: IgnorePointer(
+          ignoring: covered,
+          // Nor is a chat's thread under it seen (round 2, rlist 4 and 5).
+          child: ThreadCover(covered: covered, child: child),
+        ),
       ),
     ),
   );

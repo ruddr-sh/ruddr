@@ -221,13 +221,12 @@ void main() {
     );
 
     testWidgets(
-      "when Triage shows, the decisions page's row in Needs you is clicked "
-      'and then its back arrow, '
+      "when Triage shows, Design pages' row in Needs you is clicked, which opens the decisions page, and then its back arrow, "
       "then Design pages' list takes the page's place.",
       (tester) async {
         await startWithPage(tester, backend, web);
         await showChat(tester, ChatState.triage.id);
-        await tester.tap(needOf('Decisions page'));
+        await tester.tap(needOf('Design pages · herdr'));
         await letPageSettle(tester);
 
         await tester.tap(backToPages);

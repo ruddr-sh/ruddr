@@ -1,0 +1,272 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+/// What floats from the anchor that holds it, in the window's overlay, while
+/// [controller] shows it: the one placer for what floats from an anchor
+/// (A67b's re-check), as the card beside a row of Needs you. Laid out from
+/// where the anchor is in every frame, it follows the anchor as it moves;
+/// [place] stands it at the anchor, and it is kept [margin] inside the
+/// window on both axes, no larger than the window leaves it, so what doesn't
+/// fit scrolls. [growth] grows it from the point of it nearest the anchor's
+/// corner it stands at, and folds it back there, as it fades (motion.md,
+/// sheets, menus and popovers).
+///
+/// The popovers (Popover, under and over their controls) are to move to it,
+/// each with its [FloatPlace].
+class Floating extends StatelessWidget {
+  const Floating({
+    super.key,
+    required this.controller,
+    required this.place,
+    required this.growth,
+    required this.floating,
+    required this.child,
+    this.margin = 8,
+  });
+
+  final OverlayPortalController controller;
+  final FloatPlace place;
+  final Animation<double> growth;
+
+  /// What floats.
+  final WidgetBuilder floating;
+
+  /// The anchor.
+  final Widget child;
+
+  /// The room it leaves to the window's edges.
+  final double margin;
+
+  @override
+  Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
+    controller: controller,
+    overlayChildBuilder: (context, info) => _Float(
+      anchor: MatrixUtils.transformRect(
+        info.childPaintTransform,
+        Offset.zero & info.childSize,
+      ),
+      place: place,
+      margin: margin,
+      growth: growth,
+      child: FadeTransition(opacity: growth, child: floating(context)),
+    ),
+    child: child,
+  );
+}
+
+/// Where [Floating] stands what floats at its anchor, before it keeps it
+/// inside the window.
+abstract class FloatPlace {
+  const FloatPlace();
+
+  /// The most room what floats has, its anchor at [anchor] in a [window]
+  /// that large, [margin] kept to its edges.
+  Size room(Rect anchor, Size window, double margin);
+
+  /// Where what floats, [size] large, stands at its anchor at [anchor].
+  Offset at(Rect anchor, Size size);
+
+  /// The anchor's corner what floats stands at, which it grows from.
+  Offset home(Rect anchor);
+}
+
+/// Stands what floats [gap] past its anchor's right edge, level with its
+/// top, no wider than the room there.
+class FloatBeside extends FloatPlace {
+  const FloatBeside({required this.gap});
+
+  final double gap;
+
+  @override
+  Size room(Rect anchor, Size window, double margin) => Size(
+    math.max(0, window.width - margin - (anchor.right + gap)),
+    double.infinity,
+  );
+
+  @override
+  Offset at(Rect anchor, Size size) => Offset(anchor.right + gap, anchor.top);
+
+  @override
+  Offset home(Rect anchor) => anchor.topRight;
+
+  @override
+  bool operator ==(Object other) => other is FloatBeside && other.gap == gap;
+
+  @override
+  int get hashCode => gap.hashCode;
+}
+
+class _Float extends SingleChildRenderObjectWidget {
+  const _Float({
+    required this.anchor,
+    required this.place,
+    required this.margin,
+    required this.growth,
+    super.child,
+  });
+
+  final Rect anchor;
+  final FloatPlace place;
+  final double margin;
+  final Animation<double> growth;
+
+  @override
+  _RenderFloat createRenderObject(BuildContext context) => _RenderFloat(
+    anchor: anchor,
+    place: place,
+    margin: margin,
+    growth: growth,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFloat renderObject) =>
+      renderObject
+        ..anchor = anchor
+        ..place = place
+        ..margin = margin
+        ..growth = growth;
+}
+
+/// Spans the overlay; lays what floats out and stands it as [_Float] says,
+/// and paints it scaled by its growth around where it grows from.
+class _RenderFloat extends RenderShiftedBox {
+  _RenderFloat({
+    required this._anchor,
+    required this._place,
+    required this._margin,
+    required this._growth,
+  }) : super(null);
+
+  Rect _anchor;
+  set anchor(Rect value) {
+    if (value == _anchor) return;
+    _anchor = value;
+    markNeedsLayout();
+  }
+
+  FloatPlace _place;
+  set place(FloatPlace value) {
+    if (value == _place) return;
+    _place = value;
+    markNeedsLayout();
+  }
+
+  double _margin;
+  set margin(double value) {
+    if (value == _margin) return;
+    _margin = value;
+    markNeedsLayout();
+  }
+
+  Animation<double> _growth;
+  set growth(Animation<double> value) {
+    if (value == _growth) return;
+    if (attached) {
+      _growth.removeListener(_grew);
+      value.addListener(_grew);
+    }
+    _growth = value;
+    _grew();
+  }
+
+  void _grew() => markNeedsPaint();
+
+  /// Where it grows from, in this box.
+  Offset _from = Offset.zero;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _growth.addListener(_grew);
+  }
+
+  @override
+  void detach() {
+    _growth.removeListener(_grew);
+    super.detach();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) return;
+    final room = _place.room(_anchor, size, _margin);
+    child.layout(
+      BoxConstraints.loose(
+        Size(
+          math.min(room.width, math.max(0, size.width - 2 * _margin)),
+          math.min(room.height, math.max(0, size.height - 2 * _margin)),
+        ),
+      ),
+      parentUsesSize: true,
+    );
+    final grown = child.size;
+    final at = _place.at(_anchor, grown);
+    final stands = Offset(
+      _inside(at.dx, grown.width, size.width),
+      _inside(at.dy, grown.height, size.height),
+    );
+    (child.parentData! as BoxParentData).offset = stands;
+    final home = _place.home(_anchor);
+    _from = Offset(
+      home.dx.clamp(stands.dx, stands.dx + grown.width),
+      home.dy.clamp(stands.dy, stands.dy + grown.height),
+    );
+  }
+
+  /// [at], moved as far as [extent] needs to keep [_margin] inside
+  /// [window].
+  double _inside(double at, double extent, double window) =>
+      at.clamp(_margin, math.max(_margin, window - _margin - extent));
+
+  /// From the child's own to this box's: where it stands, scaled by its
+  /// growth around where it grows from.
+  Matrix4 get _childTransform {
+    final scale = _growth.value;
+    final stands = (child!.parentData! as BoxParentData).offset;
+    return Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(
+      (1 - scale) * _from.dx + scale * stands.dx,
+      (1 - scale) * _from.dy + scale * stands.dy,
+      0,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null || _growth.value <= 0) {
+      layer = null;
+      return;
+    }
+    layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      _childTransform,
+      (context, offset) => context.paintChild(child, offset),
+      oldLayer: layer is TransformLayer ? layer! as TransformLayer : null,
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.multiply(_childTransform);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null || _growth.value <= 0) return false;
+    return result.addWithPaintTransform(
+      transform: _childTransform,
+      position: position,
+      hitTest: (result, position) => child.hitTest(result, position: position),
+    );
+  }
+}

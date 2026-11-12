@@ -13,7 +13,12 @@ import '../support/decision_panel.dart' show wordsIn;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart'
-    show FakePageWeb, letPageSettle, startPhoneWithPage, theSheet;
+    show
+        FakePageWeb,
+        letPageSettle,
+        startPhoneWithPage,
+        theSheet,
+        threadsButton;
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
@@ -48,16 +53,20 @@ Future<void> answerP13Until(WidgetTester tester, DecisionId to) async {
   }
 }
 
-/// Starts the phone on [backend], its pages on [web], taps P9's row in
-/// Needs you, which opens its page full screen at it, and then P9's row in
-/// the page's sheet, which opens P9 on its own screen over the page.
+/// Starts the phone on [backend], its pages on [web], opens Design pages
+/// and taps its page's card's Open page, which opens the page full screen,
+/// then Threads, and then P9's row in the page's sheet, which opens P9 on
+/// its own screen over the page.
 Future<void> showP9OverItsPage(
   WidgetTester tester,
   FakeBackend backend,
   FakePageWeb web,
 ) async {
   await startPhoneWithPage(tester, backend, web);
-  await tester.tap(find.text(PagesPage.p9Question));
+  await showChat(tester, PagesPage.chat.id);
+  await tester.tap(find.text('Open page'));
+  await letPageSettle(tester);
+  await tester.tap(threadsButton);
   await letPageSettle(tester);
   await tester.tap(
     find.descendant(of: theSheet, matching: find.textContaining('P9 · ')),

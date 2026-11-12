@@ -20,7 +20,8 @@ import 'chat_avatar_test.dart' show avatarOf;
 import 'projects_rail_test.dart' show footValue, showView;
 
 /// What each row under [heading], Needs you's or Not blocking's, says, top
-/// to bottom: its first line, its wait and its second line.
+/// to bottom: its first line, its wait, its second line and, of a chat's
+/// decisions, its count.
 List<String> rowsUnder(WidgetTester tester, String heading) {
   final top = tester.getRect(find.text(heading)).bottom;
   final below = [
@@ -36,13 +37,13 @@ List<String> rowsUnder(WidgetTester tester, String heading) {
       if (tester.getRect(find.byElementPredicate((each) => each == element))
           case final rect when rect.top > top && rect.top < end)
         tester
-            .widgetList<Text>(
+            .widgetList<RichText>(
               find.descendant(
                 of: find.byElementPredicate((each) => each == element),
-                matching: find.byType(Text),
+                matching: find.byType(RichText),
               ),
             )
-            .map((text) => text.data)
+            .map((text) => text.text.toPlainText())
             .join(' | '),
   ];
 }
@@ -87,7 +88,7 @@ void main() {
   testWidgets(
     "Given the card state, with Retry fix's Allow? and three decisions waiting since 10:24, 14:29 and 14:31, "
     'when the rail shows, '
-    'then Needs you lists the Allow? and after it the decisions, oldest first, each with its question, its wait and its chat.',
+    'then Needs you lists the Allow? and after it a row for each chat, the oldest first, each with its question, its wait and its count.',
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: DecisionsPage.backend());
@@ -95,9 +96,9 @@ void main() {
 
       expect(rowsUnder(tester, 'NEEDS YOU'), [
         'git push origin fix/sync-retry | 6 min | Allow? · Retry fix',
-        'Which next steps start now? | 4 h | Decision · Brief',
-        'Search: empty state | 2 min | Decision · Search',
-        "Where does the live app's window go? | now | Decision · Design pages",
+        'Brief · herdr | 4 h | Decision · Which next steps start now? | 1',
+        'Search · Larch | 2 min | Decision · Search: empty state | 1',
+        "Design pages · herdr | now | Decision · Where does the live app's window go? | 1",
       ]);
     },
   );
@@ -122,22 +123,21 @@ void main() {
 
     expect(rowsUnder(tester, 'NEEDS YOU'), [
       'Stopped on an error | 1 min | Stopped · Search',
-      "Where does the live app's window go? | now | Decision · Design pages",
+      "Design pages · herdr | now | Decision · Where does the live app's window go? | 1",
     ]);
   });
 
   testWidgets(
     "Given the card state, with Observações's sort order going on with A since 14:19 and its check since 14:06, "
     'when the rail shows, '
-    'then Not blocking lists them newest first, the sort order with the option its agent goes on with.',
+    "then Not blocking lists Observações's row, since its newest, with the option its agent goes on with and its check.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: DecisionsPage.backend());
       await readDecisions(tester);
 
       expect(rowsUnder(tester, 'NOT BLOCKING'), [
-        'Observações: sort order | 12 min | Decision · Observações goes on with A',
-        'Observações list | 25 min | Check · Observações',
+        'Observações · field_notebook | 12 min | Goes on with A, and a check | 2',
       ]);
     },
   );
@@ -231,7 +231,7 @@ void main() {
   testWidgets(
     'Given P8, opened before the server kept its time, listed before P3, with no other need, '
     'when the rail shows, '
-    'then P8 comes after P3, with no wait.',
+    "then Design pages' row comes after Brief's, with no wait.",
     (tester) async {
       setDesktopDrawingSize(tester);
       final untimed = Decision(
@@ -252,15 +252,15 @@ void main() {
       await readDecisions(tester);
 
       expect(rowsUnder(tester, 'NEEDS YOU'), [
-        'Which next steps start now? | 4 h | Decision · Brief',
-        "Where does the live app's window go? |  | Decision · Design pages",
+        'Brief · herdr | 4 h | Decision · Which next steps start now? | 1',
+        "Design pages · herdr |  | Decision · Where does the live app's window go? | 1",
       ]);
     },
   );
 
   testWidgets('Given P8 waiting, '
       'when its agent patches its question in v2, '
-      'then its row reads the new question.', (tester) async {
+      "then Design pages' row reads the new question.", (tester) async {
     setDesktopDrawingSize(tester);
     final backend = withDecisions([DecisionsPage.p8]);
     await pumpApp(tester, backend: backend);
@@ -282,44 +282,50 @@ void main() {
     );
     await readDecisions(tester);
 
-    expect(rowOf("Where does the live app's window dock?"), findsOneWidget);
+    expect(
+      rowOf("Decision · Where does the live app's window dock?"),
+      findsOneWidget,
+    );
   });
+
+  testWidgets(
+    'Given P8 and P3 waiting, '
+    'when P8 is settled, '
+    "then within motion.md's limit Design pages' row is gone and Brief's stays.",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      final backend = withDecisions([DecisionsPage.p3, DecisionsPage.p8]);
+      await pumpApp(tester, backend: backend);
+      await readDecisions(tester);
+
+      backend.decisions = [
+        DecisionsPage.p3,
+        DecisionsPage.p8.copyWith(state: DecisionState.settled),
+      ];
+      await deliver(tester);
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(
+        (
+          rowOf('Design pages · herdr').evaluate().length,
+          rowOf('Brief · herdr').evaluate().length,
+        ),
+        (0, 1),
+      );
+    },
+  );
 
   testWidgets('Given P8 and P3 waiting, '
       'when P8 is settled, '
-      "then within motion.md's limit its row is gone and P3's stays.", (
+      "then midway Design pages' row is folding away in place.", (
     tester,
   ) async {
     setDesktopDrawingSize(tester);
     final backend = withDecisions([DecisionsPage.p3, DecisionsPage.p8]);
     await pumpApp(tester, backend: backend);
     await readDecisions(tester);
-
-    backend.decisions = [
-      DecisionsPage.p3,
-      DecisionsPage.p8.copyWith(state: DecisionState.settled),
-    ];
-    await deliver(tester);
-    final moved = await settle(tester);
-
-    expect(moved, lessThanOrEqualTo(motionLimit));
-    expect(
-      (
-        rowOf("Where does the live app's window go?").evaluate().length,
-        rowOf('Which next steps start now?').evaluate().length,
-      ),
-      (0, 1),
-    );
-  });
-
-  testWidgets('Given P8 and P3 waiting, '
-      'when P8 is settled, '
-      'then midway its row is folding away in place.', (tester) async {
-    setDesktopDrawingSize(tester);
-    final backend = withDecisions([DecisionsPage.p3, DecisionsPage.p8]);
-    await pumpApp(tester, backend: backend);
-    await readDecisions(tester);
-    final open = shownOf(tester, "Where does the live app's window go?");
+    final open = shownOf(tester, 'Design pages · herdr');
 
     backend.decisions = [
       DecisionsPage.p3,
@@ -328,15 +334,14 @@ void main() {
     await deliver(tester);
     await tester.pump(midMotion);
 
-    expect(
-      shownOf(tester, "Where does the live app's window go?"),
-      inExclusiveRange(0, open),
-    );
+    expect(shownOf(tester, 'Design pages · herdr'), inExclusiveRange(0, open));
   });
 
   testWidgets('Given P3 waiting, '
       'when P8 opens, '
-      'then midway its row is opening in at its place.', (tester) async {
+      "then midway Design pages' row is opening in at its place.", (
+    tester,
+  ) async {
     setDesktopDrawingSize(tester);
     final backend = withDecisions([DecisionsPage.p3]);
     await pumpApp(tester, backend: backend);
@@ -346,15 +351,12 @@ void main() {
     await deliver(tester);
     await tester.pump();
     await tester.pump(midMotion);
-    final opening = shownOf(tester, "Where does the live app's window go?");
+    final opening = shownOf(tester, 'Design pages · herdr');
     await settle(tester);
 
     expect(
       opening,
-      inExclusiveRange(
-        0,
-        shownOf(tester, "Where does the live app's window go?"),
-      ),
+      inExclusiveRange(0, shownOf(tester, 'Design pages · herdr')),
     );
   });
 
@@ -404,14 +406,14 @@ void main() {
   );
 
   testWidgets('Given the card state with Retry fix open, '
-      "when P8's row is tapped, "
+      "when Design pages' row in Needs you is tapped, "
       'then Design pages opens, with P8 in the side panel.', (tester) async {
     setDesktopDrawingSize(tester);
     await pumpApp(tester, backend: DecisionsPage.backend());
     await readDecisions(tester);
     await showChat(tester, ChatState.retryFix.id);
 
-    await tester.tap(rowOf("Where does the live app's window go?"));
+    await tester.tap(rowOf('Design pages · herdr'));
     await settle(tester);
 
     expect(
@@ -455,13 +457,13 @@ void main() {
   );
 
   testWidgets('Given the card state on the phone, '
-      "when P8's row is tapped, "
+      "when Design pages' row in Needs you is tapped, "
       "then P8's own screen opens, not Design pages' chat.", (tester) async {
     setWindowSize(tester, phoneScreen);
     await pumpApp(tester, backend: DecisionsPage.backend());
     await readDecisions(tester);
 
-    await tester.tap(rowOf("Where does the live app's window go?"));
+    await tester.tap(rowOf('Design pages · herdr'));
     await settle(tester);
 
     expect(find.byType(DecisionScreen), findsOneWidget);

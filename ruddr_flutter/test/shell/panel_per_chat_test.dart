@@ -134,11 +134,11 @@ void main() {
           HerdrPages.backend(),
           FakePageWeb(),
         );
-        await tester.tap(needOf(searchQuestion));
+        await tester.tap(needOf('Decision · $searchQuestion'));
         await letPageSettle(tester);
       }
 
-      testWidgets("when Search's decision is clicked in Needs you, "
+      testWidgets("when Search's row is clicked in Needs you, "
           'then Search opens, its decision alone in its panel.', (
         tester,
       ) async {
@@ -150,7 +150,7 @@ void main() {
       });
 
       testWidgets(
-        "when Search's decision is clicked in Needs you and Design pages opens again, "
+        "when Search's row is clicked in Needs you and Design pages opens again, "
         'then its panel holds its page alone.',
         (tester) async {
           await openFromNeedsYou(tester);

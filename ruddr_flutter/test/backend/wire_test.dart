@@ -182,6 +182,22 @@ void main() {
     expect(chat.autoCompact, isFalse);
   });
 
+  test('Given a row you last saw at 15:20, whose agent answered you at 15:25, '
+      'when the app maps it, '
+      'then the chat was seen at 15:20 and answered at 15:25.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(
+        seenAt: DateTime.utc(2026, 11, 6, 15, 20),
+        answeredAt: DateTime.utc(2026, 11, 6, 15, 25),
+      ),
+    );
+
+    expect(
+      (chat.seenAt, chat.answeredAt),
+      (DateTime.utc(2026, 11, 6, 15, 20), DateTime.utc(2026, 11, 6, 15, 25)),
+    );
+  });
+
   test('Given a row whose terminal went, as it says its chat had one, '
       'when the app maps it, '
       'then the chat had a terminal.', () {

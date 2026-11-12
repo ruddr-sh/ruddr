@@ -87,6 +87,7 @@ class Decision {
     this.fromNote,
     this.waitsOn,
     this.answered,
+    this.waitsSince,
   });
 
   final DecisionId id;
@@ -179,6 +180,12 @@ class Decision {
   /// (the owner's note n3 on design page 2).
   final List<TitledOption>? answered;
 
+  /// When it last came to wait on you (S82): as its agent opened it, or as
+  /// its agent's reply put it back on you; null while it waits on its agent,
+  /// once settled, and where the server doesn't say. Its chat's dot in the
+  /// list lasts from then until you next see the chat (round 2, rlist 4).
+  final DateTime? waitsSince;
+
   /// Whether it is a page's question, pinned to the page of its project and
   /// topic.
   bool get onPage => pageAt != null || pageOn != null;
@@ -238,6 +245,7 @@ class Decision {
     DateTime? linkedAt,
     ValueGetter<WaitsOn?>? waitsOn,
     ValueGetter<List<TitledOption>?>? answered,
+    ValueGetter<DateTime?>? waitsSince,
   }) => Decision(
     id: id,
     project: project,
@@ -263,6 +271,7 @@ class Decision {
     fromNote: fromNote,
     waitsOn: waitsOn == null ? this.waitsOn : waitsOn(),
     answered: answered == null ? this.answered : answered(),
+    waitsSince: waitsSince == null ? this.waitsSince : waitsSince(),
   );
 
   @override
@@ -291,7 +300,8 @@ class Decision {
       other.pageOn == pageOn &&
       other.fromNote == fromNote &&
       other.waitsOn == waitsOn &&
-      listEquals(other.answered, answered);
+      listEquals(other.answered, answered) &&
+      other.waitsSince == waitsSince;
 
   @override
   int get hashCode => Object.hash(
@@ -320,6 +330,7 @@ class Decision {
       fromNote,
       waitsOn,
       answered == null ? null : Object.hashAll(answered!),
+      waitsSince,
     ),
   );
 

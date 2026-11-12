@@ -31,6 +31,7 @@ import 'context_donut.dart';
 import 'empty_states.dart';
 import 'input_while_shown.dart';
 import 'new_chat.dart';
+import 'news.dart';
 import 'open_chat.dart';
 import 'pause.dart';
 import 'project_view.dart';
@@ -493,15 +494,20 @@ class ChatBody extends ConsumerWidget {
     // The thread is drawn over the composer, so that what floats at its
     // foot, as the button to the latest does, casts its shadow on the
     // composer, as the chat page's `.jumps` do.
-    return CustomMultiChildLayout(
-      delegate: _ComposerUnderThread(),
-      children: [
-        LayoutId(
-          id: _ChatPart.composer,
-          child: LeastHeight(least: Composer.least(context), child: composer),
-        ),
-        LayoutId(id: _ChatPart.thread, child: thread),
-      ],
+    // You see the chat while its thread is on screen, for the list's dot
+    // (round 2 of design page 2, rlist 4 and 5).
+    return SeesChat(
+      chat: draft == null ? chat.id : draft.started,
+      child: CustomMultiChildLayout(
+        delegate: _ComposerUnderThread(),
+        children: [
+          LayoutId(
+            id: _ChatPart.composer,
+            child: LeastHeight(least: Composer.least(context), child: composer),
+          ),
+          LayoutId(id: _ChatPart.thread, child: thread),
+        ],
+      ),
     );
   }
 }
