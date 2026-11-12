@@ -19,17 +19,6 @@ import '../support/system.dart';
 // (`#d-staged`); on the phone What's new (`#p-after`) and Changes
 // (`#p-log`). The server runs 88be31a, which brings two changes of its own.
 
-/// The running build's changes before the build installed, which brings
-/// the chats moving to their place and a chat's name in bold.
-final staged = KnownChanges(
-  build: PageChanges.before,
-  own: [
-    for (final change in PageChanges.own)
-      if (change != PageChanges.moves && change != PageChanges.bold) change,
-  ],
-  ran: PageChanges.ran.take(2).toList(),
-);
-
 /// Starts the app in a desktop window in [brightness], with Search open,
 /// as it starts with [changes], and running [install]'s build when given.
 Future<void> startOnDesktop(
@@ -150,7 +139,7 @@ void main() {
     await startOnDesktop(
       tester,
       Brightness.light,
-      staged,
+      PageChanges.staged,
       install: installed(),
     );
     await restOnReopen(tester);
@@ -164,7 +153,12 @@ void main() {
       'theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    await startOnDesktop(tester, Brightness.dark, staged, install: installed());
+    await startOnDesktop(
+      tester,
+      Brightness.dark,
+      PageChanges.staged,
+      install: installed(),
+    );
     await restOnReopen(tester);
 
     final size = await captureWindow(tester, 'whats-new.staged.dark');

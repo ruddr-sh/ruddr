@@ -275,20 +275,30 @@ class ChangeTimeline extends StatelessWidget {
   /// Where the rail runs, in from the timeline's side.
   static const _rail = 7.0;
 
-  List<Widget> _nodeOf(ChangeNode node, {required bool first}) => [
-    _Node(
-      key: ValueKey(('node', node.build)),
-      node: node,
-      place: place,
-      first: first,
-    ),
-    for (final change in node.changes)
-      ChangeLine(
-        key: ValueKey(('line', node.build, change.file)),
-        change: change,
+  List<Widget> _nodeOf(ChangeNode node, {required bool first}) {
+    // A unit's file can hold several entries: each line is known by its
+    // file and its place among the lines of that file.
+    final places = <String, int>{};
+    return [
+      _Node(
+        key: ValueKey(('node', node.build)),
+        node: node,
         place: place,
+        first: first,
       ),
-  ];
+      for (final change in node.changes)
+        ChangeLine(
+          key: ValueKey((
+            'line',
+            node.build,
+            change.file,
+            places.update(change.file, (n) => n + 1, ifAbsent: () => 0),
+          )),
+          change: change,
+          place: place,
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -460,7 +470,7 @@ class WhatsNewSheet extends HookConsumerWidget {
   const WhatsNewSheet({super.key, required this.all, required this.onClose});
 
   /// Its width on the desktop, its line around it.
-  static const width = 468.0 + 2;
+  static const width = 640.0 + 2;
 
   /// Whether it opens as Changes, as from the app's name.
   final bool all;
@@ -811,7 +821,7 @@ class ReopenBrings extends StatelessWidget {
   const ReopenBrings({super.key, required this.changes});
 
   /// Its width, its line around it.
-  static const width = 372.0 + 2;
+  static const width = 480.0 + 2;
 
   final List<Change> changes;
 

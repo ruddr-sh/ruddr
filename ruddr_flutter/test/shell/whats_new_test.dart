@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -37,6 +38,20 @@ final s88 = Change(
 /// Finds the line of [change].
 Finder lineOf(String text) =>
     find.ancestor(of: find.text(text), matching: find.byType(ChangeLine));
+
+/// Finds the lines of the changes in [file], one for each of its entries.
+Finder linesOfFile(String file) => find.byWidgetPredicate(
+  (widget) => widget is ChangeLine && widget.change.file == file,
+);
+
+/// How many lines the sentence [text] takes where it is drawn.
+int linesTaken(WidgetTester tester, String text) {
+  final words = tester.renderObject<RenderParagraph>(find.text(text));
+  final boxes = words.getBoxesForSelection(
+    TextSelection(baseOffset: 0, extentOffset: text.length),
+  );
+  return {for (final box in boxes) box.top}.length;
+}
 
 /// Starts the app in a desktop window, as it starts with [changes], on
 /// [backend] when given, else a server older than its changes.
@@ -476,6 +491,210 @@ void main() {
 
       expect(opacity, inExclusiveRange(0, 1));
     });
+
+    testWidgets('when the app\'s name is clicked, '
+        'then Changes stands L77\'s and L66\'s sentences each on one '
+        'line.', (tester) async {
+      await startWith(tester, PageChanges.again);
+
+      await tester.tap(appName);
+      await settle(tester);
+
+      expect(linesTaken(tester, PageChanges.age.text), 1);
+      expect(linesTaken(tester, PageChanges.working.text), 1);
+    });
+  });
+
+  testWidgets('Given the app starting after the Reopen that brought 5ecfe92 '
+      'with L54\'s three changes, with a server older than its changes, '
+      'when it starts, '
+      'then What\'s new draws each of L54\'s three changes once.', (
+    tester,
+  ) async {
+    await startWith(tester, PageChanges.afterReopenWithL54);
+
+    expect(linesOfFile(PageChanges.l54), findsNWidgets(3));
+    expect(lineOf(PageChanges.ctrlClick.text), findsOneWidget);
+    expect(lineOf(PageChanges.lighterOutline.text), findsOneWidget);
+    expect(lineOf(PageChanges.nestedOutline.text), findsOneWidget);
+  });
+
+  group('Given the app starting after the Reopen that brought 5ecfe92 with '
+      'L54\'s three changes, with the server running 88be31a, which brings '
+      'S86 and S83,', () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(
+        chats: ChatState.atRest,
+        serverRuns: PageChanges.serverRuns,
+      );
+    });
+
+    testWidgets('when it starts and the server\'s lines arrive, '
+        'then What\'s new draws each of L54\'s three changes once, with S86 '
+        'and S83.', (tester) async {
+      await startWith(tester, PageChanges.afterReopenWithL54, backend: backend);
+
+      expect(linesOfFile(PageChanges.l54), findsNWidgets(3));
+      expect(lineOf(PageChanges.ctrlClick.text), findsOneWidget);
+      expect(lineOf(PageChanges.lighterOutline.text), findsOneWidget);
+      expect(lineOf(PageChanges.nestedOutline.text), findsOneWidget);
+      expect(lineOf(PageChanges.approve.text), findsOneWidget);
+      expect(lineOf(PageChanges.takeBack.text), findsOneWidget);
+    });
+
+    testWidgets('when Changes shows from the app\'s name and the server is '
+        'reached again, installed anew running S88 too, '
+        'then Changes draws each of L54\'s three changes once, with '
+        'S88.', (tester) async {
+      await startWith(tester, PageChanges.afterReopenWithL54, backend: backend);
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Close')),
+      );
+      await settle(tester);
+      await tester.tap(appName);
+      await settle(tester);
+
+      backend.serverRuns = ServerChanges(
+        build: 'a5c2e10',
+        changes: [s88, ...PageChanges.serverRuns.changes],
+      );
+      backend.relist(ChatState.atRest);
+      await settle(tester);
+
+      expect(linesOfFile(PageChanges.l54), findsNWidgets(3));
+      expect(lineOf(PageChanges.ctrlClick.text), findsOneWidget);
+      expect(lineOf(PageChanges.lighterOutline.text), findsOneWidget);
+      expect(lineOf(PageChanges.nestedOutline.text), findsOneWidget);
+      expect(lineOf(s88.text), findsOneWidget);
+    });
+  });
+
+  testWidgets('Given the app started again on 5ecfe92, the build before it '
+      'having brought L54\'s three changes, '
+      'when the app\'s name is clicked, '
+      'then Changes draws each of L54\'s three changes once, under the build '
+      'before.', (tester) async {
+    await startWith(tester, PageChanges.againWithL54Before);
+
+    await tester.tap(appName);
+    await settle(tester);
+
+    expect(linesOfFile(PageChanges.l54), findsNWidgets(3));
+    expect(
+      inOrder(tester, [
+        find.text('Today 12:45'),
+        lineOf(PageChanges.ctrlClick.text),
+        lineOf(PageChanges.lighterOutline.text),
+        lineOf(PageChanges.nestedOutline.text),
+        find.text('Yesterday 20:26'),
+      ]),
+      isTrue,
+    );
+  });
+
+  testWidgets('Given the app running be20b11, with 5ecfe92 installed, which '
+      'brings L80 and L82, '
+      'when the pointer rests on Reopen, '
+      'then Reopen brings stands L82\'s sentence on one line.', (tester) async {
+    setDesktopDrawingSize(tester);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      frame: FakeFrame(),
+      overrides: [
+        ...runningBuild(
+          PageChanges.before,
+          install: FakeInstall(
+            build: PageChanges.running,
+            carries: PageChanges.own,
+          ),
+        ),
+        changesAtStartProvider.overrideWithValue(PageChanges.staged),
+      ],
+    );
+    await settle(tester);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(ReopenButton)));
+    await settle(tester);
+
+    expect(linesTaken(tester, PageChanges.bold.text), 1);
+  });
+
+  testWidgets('Given the app started again on 5ecfe92, with the server '
+      'running S69\'s two changes besides S86 and S83, '
+      'when the app\'s name is clicked, '
+      'then Changes draws both of S69\'s changes, each marked server.', (
+    tester,
+  ) async {
+    await startWith(
+      tester,
+      PageChanges.againHeardS69,
+      backend: FakeBackend(
+        chats: ChatState.atRest,
+        serverRuns: PageChanges.serverRunsS69,
+      ),
+    );
+
+    await tester.tap(appName);
+    await settle(tester);
+
+    expect(linesOfFile(PageChanges.s69), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: lineOf(PageChanges.callNamed.text),
+        matching: find.text('server'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: lineOf(PageChanges.jobAnswers.text),
+        matching: find.text('server'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Given the app started again on 5ecfe92, which carries S69\'s '
+      'two changes too, with the server running them besides S86 and S83, '
+      'when the app\'s name is clicked, '
+      'then Changes draws each of S69\'s changes once, as the server\'s.', (
+    tester,
+  ) async {
+    await startWith(
+      tester,
+      PageChanges.againHeardCarryingS69,
+      backend: FakeBackend(
+        chats: ChatState.atRest,
+        serverRuns: PageChanges.serverRunsS69,
+      ),
+    );
+
+    await tester.tap(appName);
+    await settle(tester);
+
+    expect(linesOfFile(PageChanges.s69), findsNWidgets(2));
+    expect(find.text(PageChanges.callNamed.text), findsOneWidget);
+    expect(find.text(PageChanges.jobAnswers.text), findsOneWidget);
+    expect(
+      find.descendant(
+        of: lineOf(PageChanges.callNamed.text),
+        matching: find.text('server'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: lineOf(PageChanges.jobAnswers.text),
+        matching: find.text('server'),
+      ),
+      findsOneWidget,
+    );
   });
 
   group('Given the app running 5ecfe92, with a build installed that carries '

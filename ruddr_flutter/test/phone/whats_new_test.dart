@@ -48,6 +48,16 @@ void main() {
       expect(find.text(PageChanges.age.text), findsNothing);
     });
 
+    testWidgets('when it starts, '
+        'then What\'s new\'s sheet is as wide as the screen.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen);
+
+      expect(
+        tester.getSize(sheet).width,
+        tester.getSize(find.byType(Home)).width,
+      );
+    });
+
     testWidgets('when Close is tapped, '
         'then the sheet goes down, leaving Home.', (tester) async {
       await startWith(tester, PageChanges.afterReopen);

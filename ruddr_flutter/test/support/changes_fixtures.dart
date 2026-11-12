@@ -63,6 +63,25 @@ abstract final class PageChanges {
     text: 'Draws a page beside its threads sharp.',
   );
 
+  /// A unit's file of several entries, which the page doesn't draw: L54's
+  /// three, two new and one fixed, each its own line.
+  static const l54 = '20261111153955-L54.md';
+  static const ctrlClick = Change(
+    file: l54,
+    kind: ChangeKind.added,
+    text: 'Starts a note on a page\'s element with Ctrl+click.',
+  );
+  static const lighterOutline = Change(
+    file: l54,
+    kind: ChangeKind.added,
+    text: 'Draws a page\'s hover outline lighter.',
+  );
+  static const nestedOutline = Change(
+    file: l54,
+    kind: ChangeKind.fixed,
+    text: 'Never outlines a change inside another.',
+  );
+
   /// The server's, which it runs at [server] and the device hears of as the
   /// app starts after the Reopen.
   static final approve = Change(
@@ -79,6 +98,37 @@ abstract final class PageChanges {
     text: 'Lets an agent take back a page or a question it opened by mistake.',
     at: DateTime.utc(2026, 11, 12, 20, 43),
     server: true,
+  );
+
+  /// A server unit's file of several entries, which the page doesn't draw:
+  /// S69's two, as the server lists them, and as an app carries them that
+  /// landed with them.
+  static const s69 = '20261111152830-S69.md';
+  static final callNamed = Change(
+    file: s69,
+    kind: ChangeKind.added,
+    text: 'Names a finished job\'s call on its notice to the agent.',
+    at: DateTime.utc(2026, 11, 11, 18, 28),
+    server: true,
+  );
+  static final jobAnswers = Change(
+    file: s69,
+    kind: ChangeKind.added,
+    text: 'Lets a job an agent left running in your turn answer you.',
+    at: DateTime.utc(2026, 11, 11, 18, 28),
+    server: true,
+  );
+  static final ownCallNamed = Change(
+    file: s69,
+    kind: ChangeKind.added,
+    text: 'Names a finished job\'s call on its notice to the agent.',
+    at: DateTime.utc(2026, 11, 11, 18, 28),
+  );
+  static final ownJobAnswers = Change(
+    file: s69,
+    kind: ChangeKind.added,
+    text: 'Lets a job an agent left running in your turn answer you.',
+    at: DateTime.utc(2026, 11, 11, 18, 28),
   );
 
   /// The build the server runs.
@@ -147,8 +197,67 @@ abstract final class PageChanges {
     heardServer: true,
   );
 
+  /// The app as it starts after the Reopen that brought the running build,
+  /// which brought L54's three entries too, on a device that heard the
+  /// server before: What's new shows them with the rest it brought.
+  static final afterReopenWithL54 = KnownChanges(
+    build: running,
+    own: [
+      bold,
+      moves,
+      ctrlClick,
+      lighterOutline,
+      nestedOutline,
+      ...own.skip(2),
+    ],
+    ran: [
+      ...ran.take(2),
+      RanBuild(
+        build: running,
+        firstRan: ran.last.firstRan,
+        files: [...ran.last.files, l54],
+      ),
+    ],
+    news: const [bold, moves, ctrlClick, lighterOutline, nestedOutline, wraps],
+    heardServer: true,
+  );
+
+  /// The app as it starts again on the same build, the build before it
+  /// having brought L54's three entries too: nothing to show.
+  static final againWithL54Before = KnownChanges(
+    build: running,
+    own: [
+      ...own.take(6),
+      ctrlClick,
+      lighterOutline,
+      nestedOutline,
+      ...own.skip(6),
+    ],
+    ran: [
+      ran.first,
+      RanBuild(
+        build: before,
+        firstRan: ran[1].firstRan,
+        files: [...ran[1].files, l54],
+      ),
+      ran.last,
+    ],
+  );
+
   /// The app as it starts again on the same build: nothing to show.
   static final again = KnownChanges(build: running, own: own, ran: ran);
+
+  /// The app running the build before, while the running build is
+  /// installed, which brings the chats moving to their place and a chat's
+  /// name in bold (`#d-staged`).
+  static final staged = KnownChanges(
+    build: before,
+    own: [
+      for (final change in own)
+        if (change != moves && change != bold) change,
+    ],
+    ran: ran.take(2).toList(),
+  );
 
   /// The app as it starts again on the same build, on a device that heard
   /// the server before it ran what it runs now: What's new waits for it.
@@ -170,6 +279,44 @@ abstract final class PageChanges {
         build: running,
         firstRan: ran.last.firstRan,
         files: [...ran.last.files, approve.file, takeBack.file],
+      ),
+    ],
+    heardServer: true,
+  );
+
+  /// What the server says it runs once it runs S69's two entries too.
+  static final serverRunsS69 = ServerChanges(
+    build: server,
+    changes: [approve, takeBack, callNamed, jobAnswers],
+  );
+
+  /// The app as it starts again on the same build, once it heard what the
+  /// server runs, S69's two entries among it: nothing to show.
+  static final againHeardS69 = KnownChanges(
+    build: running,
+    own: own,
+    ran: [
+      ...ran.take(2),
+      RanBuild(
+        build: running,
+        firstRan: ran.last.firstRan,
+        files: [...ran.last.files, approve.file, takeBack.file, s69],
+      ),
+    ],
+    heardServer: true,
+  );
+
+  /// The app as it starts again on the same build, which carries S69's two
+  /// entries too, as one that landed with them: nothing to show.
+  static final againHeardCarryingS69 = KnownChanges(
+    build: running,
+    own: [...own, ownCallNamed, ownJobAnswers],
+    ran: [
+      ...ran.take(2),
+      RanBuild(
+        build: running,
+        firstRan: ran.last.firstRan,
+        files: [...ran.last.files, approve.file, takeBack.file, s69],
       ),
     ],
     heardServer: true,

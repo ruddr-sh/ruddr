@@ -311,13 +311,21 @@ class KnownChanges {
   );
 
   /// Every change known, newest landing first: the running build's own,
-  /// and the server's, each once by its file, as the server's when both
-  /// carry it.
+  /// and the server's, each file with all its entries once, as the
+  /// server's when both carry it.
   List<Change> get entries {
-    final servers = {for (final change in server) change.file: change};
+    final carried = {for (final change in server) change.file};
+    final servers = <String, List<Change>>{};
+    for (final change in server) {
+      (servers[change.file] ??= []).add(change);
+    }
     return byLanding([
-      for (final change in own) servers.remove(change.file) ?? change,
-      ...servers.values,
+      for (final change in own)
+        if (!carried.contains(change.file))
+          change
+        else
+          ...?servers.remove(change.file),
+      for (final changes in servers.values) ...changes,
     ]);
   }
 
