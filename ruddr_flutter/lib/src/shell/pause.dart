@@ -123,8 +123,9 @@ class KeptPauses extends Notifier<Map<ChatId, bool>> {
   }
 }
 
-/// Pause in a chat's header, which becomes Resume in its place once its
-/// agent paused (the shell page, pauseone, note 1): once its turn ends, it
+/// Pause in a chat's header, right after its name, which becomes Resume in
+/// its place once its agent paused (the shell page, pauseone, note 1; L68):
+/// once its turn ends, it
 /// compacts when over 150k, its terminal ends and its session stays, a
 /// coordinator's members first. Pressed, it shows off until the server
 /// answers, and then while its row says pausing, from any device's asking;

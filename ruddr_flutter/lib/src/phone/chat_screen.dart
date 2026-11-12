@@ -28,10 +28,10 @@ import 'app_bar.dart';
 /// A coordinator's app bar has its team's avatars, which open its team's
 /// strip as a sheet (the phone page's chat, note 1). A member's chat comes
 /// over its coordinator's, and its app bar has its name in the team over
-/// its title, muted. Pause, or Resume once its agent paused, follows, as it
-/// ends the desktop's header, and ⋮ ends them for a chat with pages, its
-/// Pages listing them (L56). With the chat's state open over its thread,
-/// Back closes it, and the next Back leaves the chat.
+/// its title, muted. Pause, or Resume once its agent paused, follows the
+/// name, as in the desktop's header (L68), and ⋮ ends the bar for a chat
+/// with pages, its Pages listing them (L56). With the chat's state open
+/// over its thread, Back closes it, and the next Back leaves the chat.
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({
     super.key,
@@ -90,9 +90,6 @@ class ChatScreen extends ConsumerWidget {
                   panel: (context, close) =>
                       _TeamSheet(coordinator: chat.id, onOpened: close),
                 ),
-              // Pause, or Resume once paused, as in the desktop's header.
-              if (draft == null)
-                PauseButton(chat: chat, coordinator: coordinator),
               // Then ⋮, with the chat's pages, for a chat with any (L56).
               if (draft == null &&
                   ref.watch(chatPageCountProvider(chat.id)) > 0)
@@ -116,7 +113,7 @@ class ChatScreen extends ConsumerWidget {
                   ring: palette.page,
                 ),
                 const SizedBox(width: 8),
-                Expanded(
+                Flexible(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,6 +157,10 @@ class ChatScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+                // Pause, or Resume once paused, right after the name, apart
+                // from the team and ⋮, as in the desktop's header (L68).
+                if (draft == null)
+                  PauseButton(chat: chat, coordinator: coordinator, gap: 8),
               ],
             ),
           ),

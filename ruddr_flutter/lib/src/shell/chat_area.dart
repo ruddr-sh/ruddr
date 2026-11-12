@@ -239,7 +239,8 @@ class _ChatOrScreen extends ConsumerWidget {
 /// A coordinator's header has its team's button, which opens its team's
 /// strip under it, growing from it (the team state). A member's has Back to
 /// its coordinator's chat, named after it, then its own avatar, its name in
-/// the team and its title, muted.
+/// the team and its title, muted. Pause follows the name, apart from Pages
+/// and the team at the row's end.
 class _ChatView extends ConsumerWidget {
   const _ChatView({
     super.key,
@@ -311,17 +312,34 @@ class _ChatView extends ConsumerWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: switch ((draft, coordinator)) {
-                      (final draft?, _) => _NewChatHeader(draft: draft),
-                      (null, final coordinator?) => _MemberName(
-                        name: teamNameOf(chat, coordinator),
-                        member: chat,
-                      ),
-                      (null, null) => _Name(chat: chat),
-                    },
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: switch ((draft, coordinator)) {
+                            (final draft?, _) => _NewChatHeader(draft: draft),
+                            (null, final coordinator?) => _MemberName(
+                              name: teamNameOf(chat, coordinator),
+                              member: chat,
+                            ),
+                            (null, null) => _Name(chat: chat),
+                          },
+                        ),
+                        // Pause, or Resume once paused, right after the
+                        // name and its folder, apart from what ends the
+                        // row, so that a click for Pages, the team or the
+                        // panel never meets it (L68: the owner,
+                        // 2026-11-12).
+                        if (draft == null)
+                          PauseButton(
+                            chat: chat,
+                            coordinator: coordinator,
+                            gap: 10,
+                          ),
+                      ],
+                    ),
                   ),
-                  // Pages after the chat's name, Pause last (design page 9,
-                  // The chat's pages, How it behaves 1).
+                  // Pages, then the team, end the row (design page 9, The
+                  // chat's pages, How it behaves 1).
                   if (draft == null) PagesButton(chat: chat.id, gap: 10),
                   if (members.isNotEmpty) ...[
                     const SizedBox(width: 10),
@@ -338,10 +356,6 @@ class _ChatView extends ConsumerWidget {
                       },
                     ),
                   ],
-                  // Pause, or Resume once paused, after its team (the shell
-                  // page, pauseone, note 1).
-                  if (draft == null)
-                    PauseButton(chat: chat, coordinator: coordinator, gap: 10),
                 ],
               ),
             ),
@@ -528,9 +542,11 @@ class _Name extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     // The name takes the room it needs and the project the rest, so a long
-    // project is cut short before the name is.
+    // project is cut short before the name is; what follows them comes
+    // right after.
     return LayoutBuilder(
       builder: (context, constraints) => Row(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
@@ -620,6 +636,7 @@ class _MemberName extends StatelessWidget {
     // name and project do.
     return LayoutBuilder(
       builder: (context, constraints) => Row(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [

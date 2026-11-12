@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
@@ -18,9 +19,8 @@ void main() {
       final now = DateTime(2026, 11, 6, 15, 12);
 
       testWidgets('when it is open, '
-          "then its app bar ends with Pause, after its team's avatars.", (
-        tester,
-      ) async {
+          'then its app bar has Pause right after its name, '
+          "apart from its team's avatars at the bar's end.", (tester) async {
         await openOnPhone(
           tester,
           FakeBackend(chats: PauseOneState.atRest, clock: drawingClock(now)),
@@ -28,10 +28,14 @@ void main() {
           row: 'Search · Larch',
         );
 
-        final team = tester.getRect(find.byType(TeamButton));
+        final name = tester.getRect(find.byType(ChatName));
         final pause = tester.getRect(pauseButton);
+        final team = tester.getRect(find.byType(TeamButton));
         expect(pauseIn(tester).label, 'Pause Search');
-        expect(pause.left, greaterThan(team.right));
+        expect(pause.left, greaterThanOrEqualTo(name.right));
+        expect(pause.right, lessThan(team.left));
+        // Beside the name, far from the team.
+        expect(pause.left - name.right, lessThan(team.left - pause.right));
       });
 
       testWidgets('when Pause is tapped, '

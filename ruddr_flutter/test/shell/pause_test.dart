@@ -142,7 +142,8 @@ void main() {
       final now = DateTime(2026, 11, 6, 15, 12);
 
       testWidgets('when it is open, '
-          'then its header has Pause after its team.', (tester) async {
+          'then its header has Pause right after its name and project, '
+          "apart from its team's button at the row's end.", (tester) async {
         await openAt(
           tester,
           FakeBackend(chats: PauseOneState.atRest, clock: drawingClock(now)),
@@ -150,10 +151,14 @@ void main() {
           chat: PauseOneState.search.id,
         );
 
-        final team = tester.getRect(find.byType(TeamButton));
+        final project = tester.getRect(find.byType(ProjectLink));
         final pause = tester.getRect(pauseButton);
+        final team = tester.getRect(find.byType(TeamButton));
         expect(pauseIn(tester).label, 'Pause Search');
-        expect(pause.left, greaterThan(team.right));
+        expect(pause.left, greaterThanOrEqualTo(project.right));
+        expect(pause.right, lessThan(team.left));
+        // Beside the project, far from the team.
+        expect(pause.left - project.right, lessThan(team.left - pause.right));
       });
 
       testWidgets(

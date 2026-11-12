@@ -19,6 +19,8 @@ import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/page_fixtures.dart' show PagesPage;
+import '../support/pages.dart' show pagesButton;
 import '../support/phone.dart';
 import '../support/system.dart';
 import 'side_panel_test.dart' show openDesignPages, panelOf, showP8;
@@ -238,10 +240,10 @@ void main() {
         frame: frame,
       );
       await showChat(tester, ChatState.search.id);
-      // Between its project and its Pause.
+      // Between its Pause and the window's buttons.
       final empty = Offset(
-        (tester.getRect(find.byType(ProjectLink)).right +
-                tester.getRect(find.byType(PauseButton)).left) /
+        (tester.getRect(find.byType(PauseButton)).right +
+                buttonsOf(tester).left) /
             2,
         headerRowOf(tester).center.dy,
       );
@@ -270,45 +272,73 @@ void main() {
     });
   });
 
-  group('Given Design pages open in a desktop window as wide as a drawing,', () {
-    testWidgets('when P8 opens in the side panel beside it, '
-        "then the panel's head ends in the window's buttons, at its top, "
-        'and its close button ends before them.', (tester) async {
-      setDesktopDrawingSize(tester);
-      await pumpApp(
-        tester,
-        backend: DecisionsPage.backend(),
-        frame: FakeFrame(),
-      );
-      await readDecisions(tester);
-      await showChat(tester, DecisionsPage.designPages.id);
-
-      await showP8(tester);
-
-      final head = panelHeadOf(tester);
-      final buttons = buttonsOf(tester);
-      expect(buttons.topRight, Offset(panelOf(tester).right, head.top));
-      expect(
-        tester
-            .getRect(
-              find.descendant(
-                of: find.byType(SidePanelView),
-                matching: findGlyph(Glyphs.x),
-              ),
-            )
-            .right,
-        lessThan(buttons.left),
-      );
-    });
-
-    testWidgets(
-      'when P8 opens in the side panel beside it, '
-      "then the chat's Pause stays clear of the window's buttons as the panel comes.",
-      (tester) async {
+  group(
+    'Given Design pages open in a desktop window as wide as a drawing,',
+    () {
+      testWidgets('when P8 opens in the side panel beside it, '
+          "then the panel's head ends in the window's buttons, at its top, "
+          'and its close button ends before them.', (tester) async {
         setDesktopDrawingSize(tester);
         await pumpApp(
           tester,
           backend: DecisionsPage.backend(),
+          frame: FakeFrame(),
+        );
+        await readDecisions(tester);
+        await showChat(tester, DecisionsPage.designPages.id);
+
+        await showP8(tester);
+
+        final head = panelHeadOf(tester);
+        final buttons = buttonsOf(tester);
+        expect(buttons.topRight, Offset(panelOf(tester).right, head.top));
+        expect(
+          tester
+              .getRect(
+                find.descendant(
+                  of: find.byType(SidePanelView),
+                  matching: findGlyph(Glyphs.x),
+                ),
+              )
+              .right,
+          lessThan(buttons.left),
+        );
+      });
+
+      testWidgets("when an empty part of the panel's head is dragged, "
+          'then the window is asked to follow the pointer.', (tester) async {
+        setDesktopDrawingSize(tester);
+        final frame = FakeFrame();
+        await pumpApp(tester, backend: DecisionsPage.backend(), frame: frame);
+        await readDecisions(tester);
+        await showChat(tester, DecisionsPage.designPages.id);
+        await showP8(tester);
+
+        await tester.drag(
+          find.descendant(
+            of: find.byType(SidePanelView),
+            matching: find.text('herdr · Design pages'),
+          ),
+          const Offset(-120, 40),
+        );
+        await tester.pumpAndSettle();
+
+        expect(frame.calls, [FrameCall.startDragging]);
+      });
+    },
+  );
+
+  group('Given Design pages open with a page of its own, '
+      'its Pages ending its header row, '
+      'in a desktop window as wide as a drawing,', () {
+    testWidgets(
+      'when P8 opens in the side panel beside it, '
+      "then the chat's Pages stays clear of the window's buttons as the panel comes.",
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(
+          tester,
+          backend: DecisionsPage.backend()..agentPages = [PagesPage.page],
           frame: FakeFrame(),
         );
         await readDecisions(tester);
@@ -319,10 +349,7 @@ void main() {
         final clear = <bool>[];
         for (var frame = 0; frame < 20; frame++) {
           await tester.pump(motionLimit ~/ 20);
-          clear.add(
-            tester.getRect(find.byType(PauseButton)).right <
-                buttonsOf(tester).left,
-          );
+          clear.add(tester.getRect(pagesButton).right < buttonsOf(tester).left);
         }
 
         expect(clear, everyElement(isTrue));
@@ -330,43 +357,22 @@ void main() {
     );
 
     testWidgets('when P8 opens in the side panel beside it, '
-        "then the chat's Pause keeps before its header row's end "
+        "then the chat's Pages keeps before its header row's end "
         "the room it kept before the window's buttons.", (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(
         tester,
-        backend: DecisionsPage.backend(),
+        backend: DecisionsPage.backend()..agentPages = [PagesPage.page],
         frame: FakeFrame(),
       );
       await readDecisions(tester);
       await showChat(tester, DecisionsPage.designPages.id);
-      Rect pause() => tester.getRect(find.byType(PauseButton));
-      final beforeButtons = buttonsOf(tester).left - pause().right;
+      Rect pages() => tester.getRect(pagesButton);
+      final beforeButtons = buttonsOf(tester).left - pages().right;
 
       await showP8(tester);
 
-      expect(headerRowOf(tester).right - pause().right, beforeButtons);
-    });
-
-    testWidgets("when an empty part of the panel's head is dragged, "
-        'then the window is asked to follow the pointer.', (tester) async {
-      setDesktopDrawingSize(tester);
-      final frame = FakeFrame();
-      await pumpApp(tester, backend: DecisionsPage.backend(), frame: frame);
-      await readDecisions(tester);
-      await showChat(tester, DecisionsPage.designPages.id);
-      await showP8(tester);
-
-      await tester.drag(
-        find.descendant(
-          of: find.byType(SidePanelView),
-          matching: find.text('herdr · Design pages'),
-        ),
-        const Offset(-120, 40),
-      );
-      await tester.pumpAndSettle();
-
-      expect(frame.calls, [FrameCall.startDragging]);
+      expect(headerRowOf(tester).right - pages().right, beforeButtons);
     });
   });
 

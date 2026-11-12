@@ -13,6 +13,8 @@ import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/page_fixtures.dart' show HerdrPages;
+import '../support/pages.dart' show pagesButton;
 import '../support/system.dart';
 import 'side_panel_test.dart' show showP8;
 import 'window_bar_test.dart' show buttonsOf;
@@ -210,19 +212,23 @@ void main() {
   );
 
   testWidgets(
-    'Given Search open in a desktop window running the build installed, '
+    'Given Retry fix open with its page, its Pages ending its header row, '
+    'in a desktop window running the build installed, '
     'when another build is installed, '
-    'then its Pause glides aside, clear of Reopen as it opens in.',
+    'then its Pages glides aside, clear of Reopen as it opens in.',
     (tester) async {
       setDesktopDrawingSize(tester);
       final install = FakeInstall(build: 'b1');
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ChatState.atRest),
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          pages: [HerdrPages.offline],
+        ),
         frame: FakeFrame(),
         overrides: runningBuild('b1', install: install),
       );
-      await showChat(tester, ChatState.search.id);
+      await showChat(tester, ChatState.retryFix.id);
       await settle(tester);
 
       install.install('b2');
@@ -231,7 +237,7 @@ void main() {
       for (var frame = 0; frame < 20; frame++) {
         await tester.pump(motionLimit ~/ 20);
         clear.add(
-          tester.getRect(find.byType(PauseButton)).right <
+          tester.getRect(pagesButton).right <
               buttonsOf(tester).left - shownOf(tester),
         );
       }
