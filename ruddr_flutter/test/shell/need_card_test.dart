@@ -39,6 +39,18 @@ double grownOf(WidgetTester tester) =>
     tester.getRect(find.byType(NeedCard)).height /
     tester.getSize(find.byType(NeedCard)).height;
 
+/// Where the card's content ends on the right: its heading's right edge.
+double innerEdgeOf(WidgetTester tester) => tester
+    .getRect(
+      find
+          .ancestor(
+            of: inCard(find.textContaining('on you')),
+            matching: find.byType(Row),
+          )
+          .first,
+    )
+    .right;
+
 /// The window the test draws in, in its own pixels.
 Rect windowOf(WidgetTester tester) =>
     Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -101,7 +113,7 @@ void main() {
 
         expect(
           tester
-              .getTopLeft(inCard(find.text('Decisions page  2 questions')))
+              .getTopLeft(inCard(find.text('Decisions page · 2 questions')))
               .dy,
           lessThan(
             tester.getTopLeft(inCard(find.text(DecisionsPage.p8Question))).dy,
@@ -121,6 +133,54 @@ void main() {
           findsOneWidget,
         );
       });
+
+      testWidgets('when the mouse rests on its row in Needs you, '
+          "then the page's age, P9's 4 min, follows its words.", (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        await restOn(tester, designPagesRow);
+        await settle(tester);
+
+        expect(
+          tester.getRect(inCard(find.text(' · 4 min'))).left,
+          tester
+              .getRect(inCard(find.text('Decisions page · 2 questions')))
+              .right,
+        );
+      });
+
+      testWidgets('when the mouse rests on its row in Needs you, '
+          "then P8's age, now, follows its question.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        await restOn(tester, designPagesRow);
+        await settle(tester);
+
+        expect(
+          tester.getRect(inCard(find.text(' · now'))).left,
+          tester.getRect(inCard(find.text(DecisionsPage.p8Question))).right,
+        );
+      });
+
+      testWidgets(
+        'when the mouse rests on its row in Needs you, '
+        "then the page's Open page ends its entry, at the card's inner edge.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+
+          await restOn(tester, designPagesRow);
+          await settle(tester);
+
+          expect(
+            tester
+                .getRect(inCard(find.widgetWithText(Button, 'Open page')))
+                .right,
+            innerEdgeOf(tester),
+          );
+        },
+      );
 
       testWidgets(
         'when the mouse rests on its row in Needs you, '
@@ -367,6 +427,42 @@ void main() {
       expect(
         tester.getRect(inCard(find.text('herdr · 1 waits on you'))).right,
         lessThanOrEqualTo(tester.getRect(find.byType(NeedCard)).right),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given P8 asking a question longer than the card, waiting on you in Design pages, '
+    'when the mouse rests on its row in Needs you, '
+    "then P8's age shows whole after the cut question, at the card's inner edge.",
+    (tester) async {
+      const question =
+          "Where does the live app's window go: docked in the side panel, "
+          'scaled to fit, or popped out into its own window at 100%, '
+          'beside the app on your primary screen?';
+      final backend = DecisionsPage.backend(
+        decisions: [DecisionsPage.p8],
+        views: {
+          DecisionsPage.p8.id: DecisionView(
+            version: 1,
+            blocks: const [DecisionBlock(id: 'q', text: question)],
+          ),
+        },
+      );
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: backend);
+      await readDecisions(tester);
+
+      await restOn(tester, designPagesRow);
+      await settle(tester);
+
+      final age = tester.getRect(inCard(find.text(' · now')));
+      expect(
+        (age.left, age.right),
+        (
+          tester.getRect(inCard(find.text(question))).right,
+          innerEdgeOf(tester),
+        ),
       );
     },
   );

@@ -779,9 +779,9 @@ class NeedCount extends StatelessWidget {
 
 /// What waits on you in a chat, beside its row of Needs you as you rest on
 /// it (round 2 of design page 2, rlist 2 and 8; `.hq`): the chat and how
-/// many, then each entry, the oldest first, with its age: a decision's code
-/// and question, or a page's name, how many of its questions wait and Open
-/// page. A click on one opens it in its chat's panel, a page at its first
+/// many, then each entry, the oldest first, its age after its words: a
+/// decision's code and question, or a page's name, how many of its
+/// questions wait and Open page. A click on one opens it in its chat's panel, a page at its first
 /// open question ([onOpen]).
 class NeedCard extends HookConsumerWidget {
   const NeedCard({super.key, required this.need, required this.onOpen});
@@ -868,8 +868,8 @@ class NeedCard extends HookConsumerWidget {
 }
 
 /// An entry of a chat's card (`.hq-r`): a decision's code and question, or
-/// a page's glyph, name, how many of its questions wait and Open page, then
-/// its age.
+/// a page's glyph, name and how many of its questions wait, then its age,
+/// and a page's Open page at the row's end.
 class _CardEntry extends HookConsumerWidget {
   const _CardEntry({required this.entry, required this.onOpen});
 
@@ -928,46 +928,56 @@ class _CardEntry extends HookConsumerWidget {
                         ),
                       ),
               ),
+              // The age follows the words, which give way before it, and
+              // the row's right edge holds its action alone, so that every
+              // Open page ends at the same edge (L77).
               Expanded(
-                child: page != null
-                    ? Text.rich(
-                        TextSpan(
-                          text: '${page.topicLabel}  ',
-                          style: const TextStyle(fontWeight: FontWeight.w500),
-                          children: [
-                            TextSpan(
-                              text:
-                                  '$questions '
-                                  '${questions == 1 ? 'question' : 'questions'}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w400,
-                                color: palette.ink3,
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: page != null
+                          ? Text.rich(
+                              TextSpan(
+                                text: page.topicLabel,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text:
+                                        ' · $questions '
+                                        '${questions == 1 ? 'question' : 'questions'}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w400,
+                                      color: palette.ink3,
+                                    ),
+                                  ),
+                                ],
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            )
+                          : Text(
+                              decision!.question,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ],
+                    ),
+                    if (since != null)
+                      Text(
+                        ' · ${waitLabel(since, now)}',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          color: palette.ink3,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    : Text(
-                        decision!.question,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
+                  ],
+                ),
               ),
               if (page != null)
                 Button(label: 'Open page', small: true, onPressed: onOpen),
-              Text(
-                since == null ? '' : waitLabel(since, now),
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontFamily: Fonts.mono,
-                  fontSize: 11,
-                  color: palette.ink3,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
             ],
           ),
         ),
