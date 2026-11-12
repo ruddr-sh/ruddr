@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../transcripts/chat_item.dart' as _icynvqfu;
+import '../transcripts/chat_page_lead.dart' as _i22l2xzg;
 
 /// A page of a chat's history, newest first (SPEC §9.2).
 abstract class ChatPage
@@ -20,11 +21,13 @@ abstract class ChatPage
   ChatPage._({
     required this.items,
     this.before,
+    this.lead,
   });
 
   factory ChatPage({
     required List<_icynvqfu.ChatItem> items,
     String? before,
+    _i22l2xzg.ChatPageLead? lead,
   }) = _ChatPageImpl;
 
   factory ChatPage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -33,6 +36,11 @@ abstract class ChatPage
         jsonSerialization['items'],
       ),
       before: jsonSerialization['before'] as String?,
+      lead: jsonSerialization['lead'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i22l2xzg.ChatPageLead>(
+              jsonSerialization['lead'],
+            ),
     );
   }
 
@@ -42,12 +50,19 @@ abstract class ChatPage
   /// The cursor for the next older page; null at the chat's start.
   String? before;
 
+  /// What the app's thread holds as it reaches the page's first item
+  /// (S74), read from the lines before it. Null where the server can't
+  /// tell: what tells it lies further back than a page scans (§9.2). A
+  /// server before S74 tells none.
+  _i22l2xzg.ChatPageLead? lead;
+
   /// Returns a shallow copy of this [ChatPage]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
   ChatPage copyWith({
     List<_icynvqfu.ChatItem>? items,
     String? before,
+    _i22l2xzg.ChatPageLead? lead = const _UndefinedChatPage$lead(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -55,6 +70,7 @@ abstract class ChatPage
       '__className__': 'ChatPage',
       'items': items.toJson(valueToJson: (v) => v.toJson()),
       if (before != null) 'before': before,
+      if (lead != null) 'lead': lead?.toJson(),
     };
   }
 
@@ -64,6 +80,7 @@ abstract class ChatPage
       '__className__': 'ChatPage',
       'items': items.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (before != null) 'before': before,
+      if (lead != null) 'lead': lead?.toJsonForProtocol(),
     };
   }
 
@@ -75,13 +92,20 @@ abstract class ChatPage
 
 class _Undefined {}
 
+class _UndefinedChatPage$lead extends _is.UndefinedSentinel
+    implements _i22l2xzg.ChatPageLead {
+  const _UndefinedChatPage$lead();
+}
+
 class _ChatPageImpl extends ChatPage {
   _ChatPageImpl({
     required List<_icynvqfu.ChatItem> items,
     String? before,
+    _i22l2xzg.ChatPageLead? lead,
   }) : super._(
          items: items,
          before: before,
+         lead: lead,
        );
 
   /// Returns a shallow copy of this [ChatPage]
@@ -91,10 +115,12 @@ class _ChatPageImpl extends ChatPage {
   ChatPage copyWith({
     List<_icynvqfu.ChatItem>? items,
     Object? before = _Undefined,
+    _i22l2xzg.ChatPageLead? lead = const _UndefinedChatPage$lead(),
   }) {
     return ChatPage(
       items: items ?? this.items.map((e0) => e0.copyWith()).toList(),
       before: before is String? ? before : this.before,
+      lead: lead is _is.UndefinedSentinel ? this.lead?.copyWith() : lead,
     );
   }
 }

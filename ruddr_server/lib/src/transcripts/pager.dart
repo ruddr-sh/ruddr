@@ -31,6 +31,20 @@ final class PagePosition {
 /// null at the chat's start.
 typedef TranscriptPage = ({List<ChatItem> items, PagePosition? before});
 
+/// How a read on before a page ended ([TranscriptPager.readOn]).
+enum ReadOn {
+  /// What it read was enough.
+  enough,
+
+  /// It reached the chat's start.
+  atStart,
+
+  /// It stopped first as a page does once it has scanned
+  /// [TranscriptPager.maxScan] bytes (§9.2): a threshold, which the last
+  /// window it read can pass.
+  spent,
+}
+
 /// Newest-first pages over a chat's transcripts (SPEC §9.2).
 ///
 /// Reads windows backwards from the position, dropping each window's first
@@ -44,12 +58,17 @@ final class TranscriptPager {
     this.minItems = 50,
     this.maxScan = 8 * 1024 * 1024,
     this.lookAhead = 256 * 1024,
+    this.firstWindow = 64 * 1024,
   });
 
   final TranscriptAdapter adapter;
 
   /// The first window's size; it doubles while it holds no newline.
   final int window;
+
+  /// The first window's size when it reads on before a page ([readOn]),
+  /// in each transcript.
+  final int firstWindow;
 
   /// A line longer than this is a `tooLarge` stub.
   final int maxWindow;
@@ -118,6 +137,45 @@ final class TranscriptPager {
       if (count >= minItems || scanned >= maxScan) break;
     }
     return done(index >= 0 ? PagePosition(index) : null);
+  }
+
+  /// Reads on before [position], where a page ends, window by window,
+  /// newest first, as the pages there draw their items, handing each
+  /// window's items, oldest first, to [take] until it returns true, which
+  /// says it has enough, or the chat's start comes, or it stops as a page
+  /// does once it has scanned [maxScan] bytes (§9.2). Its first window in
+  /// each transcript is [firstWindow] bytes, each next one twice the last,
+  /// up to [window]: what it needs is most often just before the page.
+  Future<ReadOn> readOn(
+    List<TranscriptFile> files,
+    PagePosition position,
+    bool Function(List<ChatItem> items) take,
+  ) async {
+    var index = position.index;
+    var end = position.offset;
+    var scanned = 0;
+    var enough = false;
+    DateTime? oldest;
+    while (index >= 0) {
+      final read = await _readBackwards(
+        files[index],
+        end: end,
+        enough: () => enough || scanned >= maxScan,
+        onChunk: (items, bytes, _) {
+          scanned += bytes;
+          oldest = items.firstOrNull?.at ?? oldest;
+          enough = take(items);
+        },
+        newestAt: () => oldest,
+        firstWindow: firstWindow,
+      );
+      if (enough) return ReadOn.enough;
+      if (read > 0) return ReadOn.spent;
+      index--;
+      end = null;
+      if (index >= 0 && scanned >= maxScan) return ReadOn.spent;
+    }
+    return ReadOn.atStart;
   }
 
   /// The context the lines before [position] leave (§22): the newest
@@ -208,6 +266,7 @@ final class TranscriptPager {
     )
     onChunk,
     required DateTime? Function() newestAt,
+    int? firstWindow,
   }) async {
     final source = File(file.path);
     if (!await source.exists()) return 0;
@@ -228,7 +287,10 @@ final class TranscriptPager {
         // What it read there is newer than the page, and draws nothing.
         adapter.settle(const []);
       }
-      var size = window;
+      // A window's size, from [firstWindow], each twice the last, up to
+      // [window]; the window grows past it while it holds no whole line.
+      var base = _min(firstWindow ?? window, window);
+      var size = base;
       while (stop > 0 && !enough()) {
         final start = _max(0, stop - size);
         // One byte before the window too: when it is a newline, the window
@@ -259,7 +321,7 @@ final class TranscriptPager {
               null,
             );
             stop = lineStart;
-            size = window;
+            size = base;
             continue;
           }
           first = newline + 1;
@@ -280,7 +342,8 @@ final class TranscriptPager {
           _windowContext(entries),
         );
         stop = from + first;
-        size = window;
+        base = _min(base * 2, window);
+        size = base;
       }
       return stop;
     } finally {

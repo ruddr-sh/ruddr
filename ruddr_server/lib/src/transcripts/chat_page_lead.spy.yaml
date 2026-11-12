@@ -1,0 +1,14 @@
+### What the app's thread holds as it reaches a page's first item, by
+### entriesOf's names (S74; thread.dart, entriesOf), read from all the
+### chat's items before the page: so that entriesOf seeded with it draws the
+### page as it would with all of them.
+class: ChatPageLead
+fields:
+  ### Whether the turn is yours.
+  yours: bool
+  ### Whether a user line now starts a turn: the agent's latest step was
+  ### its words, or nothing came before in the chat.
+  turnEnded: bool
+  ### The calls made in turns of yours, by their toolCallId, that the page's
+  ### notices name, in the order the notices name them.
+  yourCalls: List<String>

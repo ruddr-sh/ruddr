@@ -5,3 +5,8 @@ fields:
   items: List<ChatItem>
   ### The cursor for the next older page; null at the chat's start.
   before: String?
+  ### What the app's thread holds as it reaches the page's first item
+  ### (S74), read from the lines before it. Null where the server can't
+  ### tell: what tells it lies further back than a page scans (§9.2). A
+  ### server before S74 tells none.
+  lead: ChatPageLead?

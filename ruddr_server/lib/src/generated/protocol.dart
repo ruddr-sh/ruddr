@@ -120,6 +120,7 @@ import 'team/team_member_view.dart' as _iz3ib3zs;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
 import 'transcripts/chat_item_kind.dart' as _isft1r15;
 import 'transcripts/chat_page.dart' as _imp8ll7y;
+import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
 export 'agents/agent_error_kind.dart';
@@ -217,6 +218,7 @@ export 'team/team_member_view.dart';
 export 'transcripts/chat_item.dart';
 export 'transcripts/chat_item_kind.dart';
 export 'transcripts/chat_page.dart';
+export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
 
@@ -328,6 +330,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i9o1x8ky.ChatItem>,
           _is.getType<_isft1r15.ChatItemKind>,
           _is.getType<_imp8ll7y.ChatPage>,
+          _is.getType<_i2omzmyl.ChatPageLead>,
           _is.getType<_i6c78sgh.ChatTranscript>,
           _is.getType<_it4fccl7.CompactionCause>,
           _is.getType<_itog65rr.AgentErrorKind?>,
@@ -425,6 +428,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i9o1x8ky.ChatItem?>,
           _is.getType<_isft1r15.ChatItemKind?>,
           _is.getType<_imp8ll7y.ChatPage?>,
+          _is.getType<_i2omzmyl.ChatPageLead?>,
           _is.getType<_i6c78sgh.ChatTranscript?>,
           _is.getType<_it4fccl7.CompactionCause?>,
           _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
@@ -573,6 +577,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatItem',
           'ChatItemKind',
           'ChatPage',
+          'ChatPageLead',
           'ChatTranscript',
           'CompactionCause',
         ],
@@ -2324,6 +2329,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _imp8ll7y.ChatPage) {
       return _imp8ll7y.ChatPage.fromJson(data) as T;
     }
+    if (t == _i2omzmyl.ChatPageLead) {
+      return _i2omzmyl.ChatPageLead.fromJson(data) as T;
+    }
     if (t == _i6c78sgh.ChatTranscript) {
       return _i6c78sgh.ChatTranscript.fromJson(data) as T;
     }
@@ -2654,6 +2662,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_imp8ll7y.ChatPage?>()) {
       return (data != null ? _imp8ll7y.ChatPage.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i2omzmyl.ChatPageLead?>()) {
+      return (data != null ? _i2omzmyl.ChatPageLead.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i6c78sgh.ChatTranscript?>()) {
       return (data != null ? _i6c78sgh.ChatTranscript.fromJson(data) : null)
@@ -3087,6 +3098,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i9o1x8ky.ChatItem => 'ChatItem',
       _isft1r15.ChatItemKind => 'ChatItemKind',
       _imp8ll7y.ChatPage => 'ChatPage',
+      _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
       _it4fccl7.CompactionCause => 'CompactionCause',
       _ => null,
@@ -3293,6 +3305,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatItemKind';
       case _imp8ll7y.ChatPage():
         return 'ChatPage';
+      case _i2omzmyl.ChatPageLead():
+        return 'ChatPageLead';
       case _i6c78sgh.ChatTranscript():
         return 'ChatTranscript';
       case _it4fccl7.CompactionCause():
@@ -3595,6 +3609,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatPage') {
       return deserialize<_imp8ll7y.ChatPage>(data['data']);
+    }
+    if (dataClassName == 'ChatPageLead') {
+      return deserialize<_i2omzmyl.ChatPageLead>(data['data']);
     }
     if (dataClassName == 'ChatTranscript') {
       return deserialize<_i6c78sgh.ChatTranscript>(data['data']);

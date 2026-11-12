@@ -14,6 +14,8 @@ import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/member_asks.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -47,7 +49,8 @@ final class ChatWorld {
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
   /// An agent with no status [attentionAfter] after its launch has stopped.
   /// With [outside], sessions come in from its homes (§8.5). With
-  /// [images], your messages' images are kept there (S72).
+  /// [images], your messages' images are kept there (S72). With [pager],
+  /// pages are read as it reads them.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -60,6 +63,7 @@ final class ChatWorld {
     Duration attentionAfter = const Duration(seconds: 20),
     OutsideSessions? outside,
     ChatImages? images,
+    TranscriptPager Function(TranscriptAdapter adapter)? pager,
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -97,6 +101,7 @@ final class ChatWorld {
       teamTarget: team.lineTarget,
       recordedLines: recordedLines,
       images: images,
+      pager: pager,
     );
     final world = ChatWorld._(
       core,

@@ -13,6 +13,7 @@ import 'chat_tail.dart';
 import 'claude_adapter.dart';
 import 'entry.dart';
 import 'launch_reads.dart';
+import 'page_lead.dart';
 import 'pager.dart';
 import 'team_calls.dart';
 
@@ -232,14 +233,35 @@ final class TranscriptService {
         ? null
         : page.items.firstOrNull?.at ?? cursor?.until;
     final until = cursor?.until;
+    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
     final recorded = _byTime([
-      for (final line in await recordedLines?.call(chatId) ?? <ChatItem>[])
+      for (final line in lines)
         if ((from == null || !line.at.isBefore(from)) &&
             (until == null || line.at.isBefore(until)))
           line,
     ]);
+    final items = recorded.isEmpty ? page.items : _merged(page.items, recorded);
+    // What the app's thread holds as it reaches the page (S74).
+    final lead = switch (page.before) {
+      null => (
+        lead: LeadReader(items, createdAt: chat.createdAt).atStart(),
+        turn: null,
+      ),
+      final next => await _leadBefore(
+        chat,
+        files,
+        next,
+        items,
+        told: cursor?.turn,
+        lines: _byTime([
+          for (final line in lines)
+            if (from != null && line.at.isBefore(from)) line,
+        ]),
+      ),
+    };
     return ChatPage(
-      items: recorded.isEmpty ? page.items : _merged(page.items, recorded),
+      items: items,
+      lead: lead.lead,
       before: switch (page.before) {
         final PagePosition next => _encode(
           next.offset,
@@ -247,9 +269,71 @@ final class TranscriptService {
           // in, then the older ones.
           path.sublist(path.length - 1 - next.index),
           until: from,
+          turn: lead.turn,
         ),
         null => null,
       },
+    );
+  }
+
+  /// What the app's thread holds as it reaches the first of [items], [chat]'s
+  /// page that ends at [before] in [files] (S74; [LeadReader]), read from the
+  /// items before it, the recorded [lines] older than the page among them by
+  /// time, oldest first. Null when it stops as a page does, once it has
+  /// scanned the most a page scans (§9.2), before they tell it.
+  ///
+  /// Also the [turn] that page's lead is in, which the next older page
+  /// takes from its cursor, read here or [told] by the newer page's: the
+  /// newer page's holds while this page doesn't hold the item that started
+  /// it.
+  Future<({ChatPageLead? lead, _Told? turn})> _leadBefore(
+    Chat chat,
+    List<TranscriptFile> files,
+    PagePosition before,
+    List<ChatItem> items, {
+    required _Told? told,
+    required List<ChatItem> lines,
+  }) async {
+    final held =
+        told != null &&
+        (told.start == null || !items.any((item) => item.id == told.start));
+    final reader = LeadReader(
+      items,
+      createdAt: chat.createdAt,
+      yours: held ? told.yours : null,
+    );
+    var next = lines.length - 1;
+    ChatPageLead? lead;
+    // A recorded line comes after the items of its time, as on a page.
+    bool takeLinesFrom(DateTime? at) {
+      while (next >= 0 && (at == null || !lines[next].at.isBefore(at))) {
+        if ((lead = reader.take(lines[next--])) != null) return true;
+      }
+      return false;
+    }
+
+    final read = await _pager(adapterFor(chat.agentKind)).readOn(
+      files,
+      before,
+      (items) {
+        for (final item in items.reversed) {
+          if (takeLinesFrom(item.at)) return true;
+          if ((lead = reader.take(item)) != null) return true;
+        }
+        return false;
+      },
+    );
+    if (read == ReadOn.atStart && !takeLinesFrom(null)) {
+      lead = reader.atStart();
+    }
+    return (
+      lead: lead,
+      turn: held
+          ? told
+          : switch (reader.turn) {
+              (:final yours, :final start) => (yours: yours, start: start?.id),
+              null => null,
+            },
     );
   }
 
@@ -575,22 +659,34 @@ final class TranscriptService {
   /// A cursor: the offset in the first transcript of its path (`end` for
   /// its last whole line), then the path's row ids, newest first, then,
   /// when there is one, the time in milliseconds the newer page's recorded
-  /// lines began at.
+  /// lines began at; then, when the next page takes it (S74), the turn the
+  /// newer page's lead is in, [turn]: `y` for yours or `n`, then the id of
+  /// the item that started it in base64url, none for the turn before the
+  /// chat's first.
   static String _encode(
     int? offset,
     List<ChatTranscript> path, {
     DateTime? until,
-  }) => base64Url.encode(
-    utf8.encode(
-      '${offset ?? 'end'}:${[for (final row in path) row.id].join(',')}'
-      '${until == null ? '' : ':${until.millisecondsSinceEpoch}'}',
-    ),
-  );
+    _Told? turn,
+  }) {
+    final parts = [
+      offset ?? 'end',
+      [for (final row in path) row.id].join(','),
+      if (until != null || turn != null) until?.millisecondsSinceEpoch ?? '',
+      if (turn case (:final yours, :final start))
+        '${yours ? 'y' : 'n'}'
+            '${start == null ? '' : base64Url.encode(utf8.encode(start))}',
+    ];
+    return base64Url.encode(utf8.encode(parts.join(':')));
+  }
 
-  static ({int? offset, List<ChatTranscript> path, DateTime? until}) _decode(
-    String cursor,
-    List<ChatTranscript> rows,
-  ) {
+  static ({
+    int? offset,
+    List<ChatTranscript> path,
+    DateTime? until,
+    _Told? turn,
+  })
+  _decode(String cursor, List<ChatTranscript> rows) {
     FormatException refused() =>
         FormatException('not a page cursor of this chat', cursor);
     final String text;
@@ -600,13 +696,29 @@ final class TranscriptService {
       throw refused();
     }
     final parts = text.split(':');
-    if (parts.length != 2 && parts.length != 3) throw refused();
+    if (parts.length < 2 || parts.length > 4) throw refused();
     final DateTime? until;
-    if (parts.length == 3) {
+    if (parts.length >= 3 && (parts.length == 3 || parts[2].isNotEmpty)) {
       final ms = int.tryParse(parts[2]) ?? (throw refused());
       until = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
     } else {
       until = null;
+    }
+    final _Told? turn;
+    if (parts.length == 4) {
+      final told = parts[3];
+      if (told.isEmpty || (told[0] != 'y' && told[0] != 'n')) throw refused();
+      final String? start;
+      try {
+        start = told.length == 1
+            ? null
+            : utf8.decode(base64Url.decode(told.substring(1)));
+      } on FormatException {
+        throw refused();
+      }
+      turn = (yours: told[0] == 'y', start: start);
+    } else {
+      turn = null;
     }
     final offset = int.tryParse(parts[0]);
     if (offset == null && parts[0] != 'end') throw refused();
@@ -616,9 +728,15 @@ final class TranscriptService {
         byId[int.tryParse(id)] ?? (throw refused()),
     ];
     if (path.isEmpty) throw refused();
-    return (offset: offset, path: path, until: until);
+    return (offset: offset, path: path, until: until, turn: turn);
   }
 }
+
+/// The turn a page's lead is in ([ChatPageLead.yours]), as the next older
+/// page takes it from its cursor (S74): whose it is, and the item that
+/// started it, by id; null for the turn before the chat's first, which
+/// nothing started.
+typedef _Told = ({bool yours, String? start});
 
 /// [inner], with each message of yours in chat [chatId] showing the chat's
 /// own images it carried, by their ids (S72, probe 17): Codex's by the
