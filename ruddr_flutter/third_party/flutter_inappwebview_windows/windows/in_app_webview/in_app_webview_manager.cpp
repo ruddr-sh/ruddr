@@ -245,6 +245,18 @@ namespace flutter_inappwebview_plugin
     webViews.clear();
     keepAliveWebViews.clear();
     windowWebViews.clear();
+    // Ruddr (L76): the composition the views drew through goes with them,
+    // here, as the engine shuts down in the window's WM_DESTROY, while the
+    // thread's COM and its dispatcher queue still stand: the compositor
+    // first, then what it was made on. 0.6.0 left them to the DLL's static
+    // destructors at the process's exit, after the runner's CoUninitialize
+    // and in no set order, and the compositor's release crashed in
+    // CoreMessaging.
+    compositor_ = nullptr;
+    graphics_context_ = nullptr;
+    dispatcher_queue_controller_ = nullptr;
+    rohelper_ = nullptr;
+    valid_ = false;
     UnregisterClass(windowClass_.lpszClassName, nullptr);
     plugin = nullptr;
   }

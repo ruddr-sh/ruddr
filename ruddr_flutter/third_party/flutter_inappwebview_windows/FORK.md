@@ -2,7 +2,8 @@
 
 The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
-change is marked `Ruddr (L45)`, `Ruddr (L65)` or `Ruddr (L74)` where it is.
+change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)` or `Ruddr (L76)`
+where it is.
 The example, the Dart tests, the README and the changelog are left out, and
 line endings are LF. Everything else is 0.6.0's.
 
@@ -70,3 +71,18 @@ the fifth cause.
    the app read the window as left. The window is now a child of
    Flutter's view, still never shown: the page takes the focus, and the
    app's window stays the active one.
+
+Then Windows' log showed the app crashing as it quit, 41 times in two days
+(L76), each an access violation in CoreMessaging. A probe that quit a hidden
+copy of the app as its Quit and Reopen do, ten times each way, found the sixth
+cause.
+
+6. **The app quits without crashing.** 0.6.0 keeps the compositor the views
+   draw through, the Direct3D device under it, the thread's dispatcher queue
+   and the Windows Runtime helper as statics, and never released them: the
+   DLL's static destructors did, as the process exited, after the runner's
+   `CoUninitialize` and in no set order, and the compositor's release
+   crashed in CoreMessaging, a page opened or not. The views' manager now
+   releases them as it goes, compositor first, in the window's
+   `WM_DESTROY` as the engine shuts down, while COM and the dispatcher
+   queue still stand.
