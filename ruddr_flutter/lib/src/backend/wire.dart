@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/call.dart';
+import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
@@ -515,6 +516,23 @@ wire.AgentKind wireKindOf(AgentKind kind) => switch (kind) {
 /// names.
 Role roleOf(wire.AgentRole role) =>
     Role(name: role.name, agent: kindOf(role.agent));
+
+/// [server]'s build and its changes, each the server's, as `changes.list`
+/// gives them (S90).
+ServerChanges serverChangesOf(wire.ServerChanges server) => ServerChanges(
+  build: server.build,
+  changes: List.unmodifiable([
+    for (final change in server.changes)
+      Change(
+        file: change.file,
+        kind: ChangeKind.of(change.type),
+        text: change.text,
+        commit: change.commit,
+        at: change.at,
+        server: true,
+      ),
+  ]),
+);
 
 /// [images], each by its name and bytes, as a message carries them to the
 /// server (S72).

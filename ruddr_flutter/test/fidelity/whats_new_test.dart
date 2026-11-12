@@ -17,11 +17,11 @@ import '../support/system.dart';
 // Design page 13's five states, beside its drawings: on the desktop What's
 // new after a Reopen (`#d-after`), Changes (`#d-log`) and what Reopen brings
 // (`#d-staged`); on the phone What's new (`#p-after`) and Changes
-// (`#p-log`).
+// (`#p-log`). The server runs 88be31a, which brings two changes of its own.
 
 /// The running build's changes before the build installed, which brings
 /// the chats moving to their place and a chat's name in bold.
-final staged = ChangesAtStart(
+final staged = KnownChanges(
   build: PageChanges.before,
   own: [
     for (final change in PageChanges.own)
@@ -35,7 +35,7 @@ final staged = ChangesAtStart(
 Future<void> startOnDesktop(
   WidgetTester tester,
   Brightness brightness,
-  ChangesAtStart changes, {
+  KnownChanges changes, {
   FakeInstall? install,
 }) async {
   setDesktopDrawingSize(tester);
@@ -45,6 +45,7 @@ Future<void> startOnDesktop(
     backend: FakeBackend(
       chats: ChatState.chats,
       threads: {ChatState.search.id: ChatState.searchThread},
+      serverRuns: PageChanges.serverRuns,
     ),
     frame: FakeFrame(),
     overrides: [
@@ -61,13 +62,16 @@ Future<void> startOnDesktop(
 Future<void> startOnPhone(
   WidgetTester tester,
   Brightness brightness,
-  ChangesAtStart changes,
+  KnownChanges changes,
 ) async {
   setPhoneDrawingSize(tester);
   setSystemBrightness(tester, brightness);
   await pumpApp(
     tester,
-    backend: FakeBackend(chats: ChatState.chats),
+    backend: FakeBackend(
+      chats: ChatState.chats,
+      serverRuns: PageChanges.serverRuns,
+    ),
     overrides: [changesAtStartProvider.overrideWithValue(changes)],
   );
   await settle(tester);
@@ -120,7 +124,7 @@ void main() {
   testWidgets('Given Changes opened from the app\'s name, in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    await startOnDesktop(tester, Brightness.light, PageChanges.again);
+    await startOnDesktop(tester, Brightness.light, PageChanges.againHeard);
     await openChanges(tester);
 
     final size = await captureWindow(tester, 'whats-new.log.light');
@@ -131,7 +135,7 @@ void main() {
   testWidgets('Given Changes opened from the app\'s name, in the dark theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    await startOnDesktop(tester, Brightness.dark, PageChanges.again);
+    await startOnDesktop(tester, Brightness.dark, PageChanges.againHeard);
     await openChanges(tester);
 
     final size = await captureWindow(tester, 'whats-new.log.dark');

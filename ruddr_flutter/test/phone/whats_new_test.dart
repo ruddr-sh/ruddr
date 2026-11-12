@@ -18,12 +18,17 @@ final sheet = find.byType(WhatsNewSheet);
 /// Finds the Changes screen.
 final changesScreen = find.byType(ChangesScreen);
 
-/// Starts the app on the phone, as it starts with [changes].
-Future<void> startWith(WidgetTester tester, ChangesAtStart changes) async {
+/// Starts the app on the phone, as it starts with [changes], on [backend]
+/// when given, else a server older than its changes.
+Future<void> startWith(
+  WidgetTester tester,
+  KnownChanges changes, {
+  FakeBackend? backend,
+}) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
-    backend: FakeBackend(chats: ChatState.atRest),
+    backend: backend ?? FakeBackend(chats: ChatState.atRest),
     overrides: [changesAtStartProvider.overrideWithValue(changes)],
   );
   await settle(tester);
@@ -135,5 +140,53 @@ void main() {
       expect(changesScreen, findsNothing);
       expect(find.byType(Home), findsOneWidget);
     });
+  });
+
+  testWidgets('Given the phone starting after the update that brought '
+      '5ecfe92, with the server running 88be31a, which brings S86 and S83, '
+      'when it starts, '
+      'then What\'s new\'s sheet lists S86 and S83, each marked server.', (
+    tester,
+  ) async {
+    await startWith(
+      tester,
+      PageChanges.afterReopen,
+      backend: FakeBackend(
+        chats: ChatState.atRest,
+        serverRuns: PageChanges.serverRuns,
+      ),
+    );
+
+    for (final change in [PageChanges.approve, PageChanges.takeBack]) {
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text(change.text),
+            matching: find.byType(ChangeLine),
+          ),
+          matching: find.text('server'),
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('Given the phone started again on the build it ran before, '
+      'with the server running 88be31a, which brings S86 and S83, '
+      'when it starts, '
+      'then What\'s new\'s sheet rises with S86 and S83 alone.', (
+    tester,
+  ) async {
+    await startWith(
+      tester,
+      PageChanges.againBeforeServer,
+      backend: FakeBackend(
+        chats: ChatState.atRest,
+        serverRuns: PageChanges.serverRuns,
+      ),
+    );
+
+    expect(sheet, findsOneWidget);
+    expect(find.byType(ChangeLine), findsNWidgets(2));
   });
 }

@@ -18,7 +18,7 @@ class ChangesScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final nodes = ref.watch(changesAtStartProvider).nodes;
+    final nodes = ref.watch(changesProvider).nodes;
     final more = useState(false);
     final route = ModalRoute.of(context);
     // Once it has risen over What's new's sheet, the sheet goes.

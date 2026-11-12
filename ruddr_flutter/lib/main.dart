@@ -64,10 +64,11 @@ Future<void> main(List<String> args) async {
   final start = startViewOf(args);
   // What the build brought that this device hadn't shown, for What's new to
   // show as the window does (design page 13).
-  final changes = await ChangesAtStart.load(
+  final builds = BuildsFile.here();
+  final changes = await KnownChanges.load(
     build: const String.fromEnvironment('RUDDR_BUILD'),
     asset: changesAsset(rootBundle),
-    kept: BuildsFile.here(),
+    kept: builds,
     now: DateTime.now(),
     platform: defaultTargetPlatform,
   );
@@ -89,6 +90,7 @@ Future<void> main(List<String> args) async {
         startChatProvider.overrideWithValue(start.chat),
         startPanelsProvider.overrideWithValue(start.panels),
         changesAtStartProvider.overrideWithValue(changes),
+        buildsFileProvider.overrideWithValue(builds),
       ],
       child: const RuddrApp(),
     ),

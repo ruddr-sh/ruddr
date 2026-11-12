@@ -48,21 +48,63 @@ const l56 = Change(
   only: ChangeOnly.phone,
 );
 
-/// [node] as its build and its changes' units, in order: `b2: L81 L79`.
+/// The server's, as it says it runs them: S86 and S83 new, and S72, which
+/// landed with the client too, so the app carries it as well.
+final s86 = Change(
+  file: '20261112175104-S86.md',
+  kind: ChangeKind.added,
+  text: 'Lets a check name its one answer.',
+  at: DateTime.utc(2026, 11, 12, 17, 51),
+  server: true,
+);
+final s83 = Change(
+  file: '20261112174303-S83.md',
+  kind: ChangeKind.added,
+  text: 'Lets an agent take back a page it opened by mistake.',
+  at: DateTime.utc(2026, 11, 12, 17, 43),
+  server: true,
+);
+final s72 = Change(
+  file: '20261111185907-S72.md',
+  kind: ChangeKind.added,
+  text: 'Carries a message\'s images to its agent as files.',
+  at: DateTime.utc(2026, 11, 11, 18, 59),
+  server: true,
+);
+
+/// The server's, which it runs once it's installed anew.
+final s88 = Change(
+  file: '20261112192552-S88.md',
+  kind: ChangeKind.fixed,
+  text: 'Reads a message another session sends as that session\'s.',
+  at: DateTime.utc(2026, 11, 12, 19, 25),
+  server: true,
+);
+
+/// S72 as the app's asset carries it.
+const s72InApp = Change(
+  file: '20261111185907-S72.md',
+  kind: ChangeKind.added,
+  text: 'Carries a message\'s images to its agent as files.',
+);
+
+/// [node] as its build and its changes' units, in order, the server's
+/// starred: `b2: L81 S86* L79`.
 String? describe(ChangeNode? node) => switch (node) {
   final node? =>
     '${node.build}: '
-        '${[for (final c in node.changes) c.file.split('-').last.split('.').first].join(' ')}',
+        '${[for (final c in node.changes) '${c.file.split('-').last.split('.').first}${c.server ? '*' : ''}'].join(' ')}',
   null => null,
 };
 
 /// Changes' nodes as [describe] gives each.
-List<String?> nodesOf(ChangesAtStart start) => [
+List<String?> nodesOf(KnownChanges start) => [
   for (final node in start.nodes) describe(node),
 ];
 
 final firstRan = DateTime.utc(2026, 11, 12, 18);
 final nextRan = DateTime.utc(2026, 11, 12, 21);
+final laterRan = DateTime.utc(2026, 11, 12, 23);
 
 void main() {
   late Directory folder;
@@ -76,10 +118,10 @@ void main() {
   tearDown(() => folder.delete(recursive: true));
 
   group('Given a device that ran no build yet,', () {
-    late ChangesAtStart start;
+    late KnownChanges start;
 
     setUp(() async {
-      start = await ChangesAtStart.load(
+      start = await KnownChanges.load(
         build: 'b1',
         asset: bakedAsset([l80, l79]),
         kept: kept,
@@ -95,7 +137,7 @@ void main() {
 
     test('when b1 starts carrying L80 and L79, '
         'then the device keeps b1 as bringing both.', () async {
-      expect(await kept.read(), [
+      expect((await kept.read()).builds, [
         RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file, l79.file]),
       ]);
     });
@@ -108,16 +150,20 @@ void main() {
 
   group('Given a device that ran b1, which carried L80,', () {
     setUp(() async {
-      await kept.write([
-        RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file]),
-      ]);
+      await kept.write(
+        KeptBuilds(
+          builds: [
+            RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file]),
+          ],
+        ),
+      );
     });
 
     group('when b2 starts carrying L79, L81 and L80,', () {
-      late ChangesAtStart start;
+      late KnownChanges start;
 
       setUp(() async {
-        start = await ChangesAtStart.load(
+        start = await KnownChanges.load(
           build: 'b2',
           asset: bakedAsset([l79, l81, l80]),
           kept: kept,
@@ -142,7 +188,7 @@ void main() {
       test(
         'then the device keeps b2 after b1, as bringing L79 and L81.',
         () async {
-          expect(await kept.read(), [
+          expect((await kept.read()).builds, [
             RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file]),
             RanBuild(
               build: 'b2',
@@ -156,7 +202,7 @@ void main() {
 
     test('when b2 starts, then starts again, '
         'then What\'s new shows nothing the second time.', () async {
-      Future<ChangesAtStart> startB2() => ChangesAtStart.load(
+      Future<KnownChanges> startB2() => KnownChanges.load(
         build: 'b2',
         asset: bakedAsset([l81, l80]),
         kept: kept,
@@ -172,10 +218,10 @@ void main() {
 
     group('when b2 starts carrying L80 alone, as a build with no entry of its '
         'own,', () {
-      late ChangesAtStart start;
+      late KnownChanges start;
 
       setUp(() async {
-        start = await ChangesAtStart.load(
+        start = await KnownChanges.load(
           build: 'b2',
           asset: bakedAsset([l80]),
           kept: kept,
@@ -196,7 +242,7 @@ void main() {
     test('when b2 starts on Windows carrying L56, for the phone alone, and '
         'L81, '
         'then What\'s new shows L81 alone.', () async {
-      final start = await ChangesAtStart.load(
+      final start = await KnownChanges.load(
         build: 'b2',
         asset: bakedAsset([l56, l81, l80]),
         kept: kept,
@@ -210,7 +256,7 @@ void main() {
     test('when b2 starts on the phone carrying L56, for the phone alone, and '
         'L81, '
         'then What\'s new shows L56 and L81.', () async {
-      final start = await ChangesAtStart.load(
+      final start = await KnownChanges.load(
         build: 'b2',
         asset: bakedAsset([l56, l81, l80]),
         kept: kept,
@@ -223,7 +269,7 @@ void main() {
 
     test('when b2 starts without its asset, as a build of your own, '
         'then it shows nothing and the device keeps b1 alone.', () async {
-      final start = await ChangesAtStart.load(
+      final start = await KnownChanges.load(
         build: 'b2',
         asset: () async => null,
         kept: kept,
@@ -231,12 +277,247 @@ void main() {
         platform: TargetPlatform.windows,
       );
 
-      final builds = await kept.read();
+      final builds = (await kept.read()).builds;
 
       expect(start.newsNode, isNull);
       expect(builds, [
         RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file]),
       ]);
+    });
+  });
+
+  group('Given a device that ran b1, which carried L80, and heard the server '
+      'before,', () {
+    setUp(() async {
+      await kept.write(
+        KeptBuilds(
+          builds: [
+            RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file]),
+          ],
+          heardServer: true,
+        ),
+      );
+    });
+
+    group('when b2 starts carrying L81 and L80, and the server says it runs '
+        'S86 and S83,', () {
+      late KnownChanges heard;
+
+      setUp(() async {
+        final start = await KnownChanges.load(
+          build: 'b2',
+          asset: bakedAsset([l81, l80]),
+          kept: kept,
+          now: nextRan,
+          platform: TargetPlatform.windows,
+        );
+        heard = start.heard(ServerChanges(build: 's1', changes: [s86, s83]));
+        await heard.keepIn(kept);
+      });
+
+      test('then What\'s new shows b2\'s node with L81, then S86 and S83 as '
+          'the server\'s, the newest landing first.', () {
+        expect(describe(heard.newsNode), 'b2: L81 S86* S83*');
+      });
+
+      test('then the device keeps S86 and S83 under b2.', () async {
+        expect(
+          (await kept.read()).builds.last,
+          RanBuild(
+            build: 'b2',
+            firstRan: nextRan,
+            files: [l81.file, s86.file, s83.file],
+          ),
+        );
+      });
+
+      test('then Changes says the server runs s1.', () {
+        expect(heard.serverCommit, 's1');
+      });
+    });
+
+    test('when b2 starts carrying L81, the server says it runs S86, and '
+        'What\'s new shows them, '
+        'then the server saying it again brings no news.', () async {
+      final start = await KnownChanges.load(
+        build: 'b2',
+        asset: bakedAsset([l81, l80]),
+        kept: kept,
+        now: nextRan,
+        platform: TargetPlatform.windows,
+      );
+      final said = ServerChanges(build: 's1', changes: [s86]);
+      final shown = start.heard(said).shown();
+
+      final again = shown.heard(said);
+
+      expect((again.newsNode, again.newsHeard), (null, shown.newsHeard));
+    });
+
+    test('when b2 starts carrying L81 and the server says it runs S86, then '
+        'b2 starts again and the server says the same, '
+        'then What\'s new shows nothing the second time.', () async {
+      final said = ServerChanges(build: 's1', changes: [s86]);
+      Future<KnownChanges> startB2() => KnownChanges.load(
+        build: 'b2',
+        asset: bakedAsset([l81, l80]),
+        kept: kept,
+        now: nextRan,
+        platform: TargetPlatform.windows,
+      );
+      await (await startB2()).heard(said).keepIn(kept);
+
+      final again = (await startB2()).heard(said);
+
+      expect(again.newsNode, isNull);
+    });
+
+    group('when b2 starts carrying L81 and L80, the server says it runs S86, '
+        'then later, installed anew, S88 too,', () {
+      late KnownChanges heard;
+
+      setUp(() async {
+        final start = await KnownChanges.load(
+          build: 'b2',
+          asset: bakedAsset([l81, l80]),
+          kept: kept,
+          now: nextRan,
+          platform: TargetPlatform.windows,
+        );
+        final first = start.heard(ServerChanges(build: 's1', changes: [s86]));
+        await first.keepIn(kept);
+        heard = first.heard(ServerChanges(build: 's2', changes: [s88, s86]));
+        await heard.keepIn(kept);
+      });
+
+      test('then What\'s new shows L81 and S86 alone.', () {
+        expect(describe(heard.newsNode), 'b2: L81 S86*');
+      });
+
+      test('then Changes lists S88 under b2 at once.', () {
+        expect(nodesOf(heard).first, 'b2: L81 S86* S88*');
+      });
+
+      test('then the device keeps S88 waiting for the next start.', () async {
+        expect((await kept.read()).waiting, [s88.file]);
+      });
+    });
+
+    test('when b2 starts carrying S72, and the server says it runs S72 too, '
+        'then What\'s new shows S72 once, as the server\'s.', () async {
+      final start = await KnownChanges.load(
+        build: 'b2',
+        asset: bakedAsset([s72InApp, l80]),
+        kept: kept,
+        now: nextRan,
+        platform: TargetPlatform.windows,
+      );
+
+      final heard = start.heard(ServerChanges(build: 's1', changes: [s72]));
+
+      expect(describe(heard.newsNode), 'b2: S72*');
+    });
+
+    test('when b2 starts carrying L80 alone, as a build with no entry of '
+        'its own, and the server says it runs S86, '
+        'then What\'s new shows b2\'s node with S86.', () async {
+      final start = await KnownChanges.load(
+        build: 'b2',
+        asset: bakedAsset([l80]),
+        kept: kept,
+        now: nextRan,
+        platform: TargetPlatform.windows,
+      );
+
+      final heard = start.heard(ServerChanges(build: 's1', changes: [s86]));
+
+      expect(describe(heard.newsNode), 'b2: S86*');
+    });
+  });
+
+  group('Given a device that ran b2, which carried L81, and heard S86 and '
+      'S88 from the server, S88 after b2\'s start,', () {
+    setUp(() async {
+      await kept.write(
+        KeptBuilds(
+          builds: [
+            RanBuild(
+              build: 'b2',
+              firstRan: nextRan,
+              files: [l81.file, s86.file, s88.file],
+            ),
+          ],
+          heardServer: true,
+          waiting: [s88.file],
+        ),
+      );
+    });
+
+    group('when b2 starts again and the server says it runs S88 and S86,', () {
+      late KnownChanges heard;
+
+      setUp(() async {
+        final start = await KnownChanges.load(
+          build: 'b2',
+          asset: bakedAsset([l81]),
+          kept: kept,
+          now: laterRan,
+          platform: TargetPlatform.windows,
+        );
+        heard = start.heard(ServerChanges(build: 's2', changes: [s88, s86]));
+        await heard.keepIn(kept);
+      });
+
+      test('then What\'s new shows S88.', () {
+        expect(describe(heard.newsNode), 'b2: S88*');
+      });
+
+      test('then the device keeps nothing waiting.', () async {
+        expect((await kept.read()).waiting, isEmpty);
+      });
+    });
+  });
+
+  group('Given a device that ran b1, which carried L80, and never heard a '
+      'server,', () {
+    setUp(() async {
+      await kept.write(
+        KeptBuilds(
+          builds: [
+            RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file]),
+          ],
+        ),
+      );
+    });
+
+    group('when b2 starts carrying L81 and L80, and the server says it runs '
+        'S86,', () {
+      late KnownChanges heard;
+
+      setUp(() async {
+        final start = await KnownChanges.load(
+          build: 'b2',
+          asset: bakedAsset([l81, l80]),
+          kept: kept,
+          now: nextRan,
+          platform: TargetPlatform.windows,
+        );
+        heard = start.heard(ServerChanges(build: 's1', changes: [s86]));
+        await heard.keepIn(kept);
+      });
+
+      test('then What\'s new shows L81 alone.', () {
+        expect(describe(heard.newsNode), 'b2: L81');
+      });
+
+      test('then Changes lists S86 under b1, as before the builds it '
+          'knows.', () {
+        expect(nodesOf(heard), ['b2: L81', 'b1: L80 S86*']);
+      });
+
+      test('then the device keeps that it heard the server.', () async {
+        expect((await kept.read()).heardServer, isTrue);
+      });
     });
   });
 }

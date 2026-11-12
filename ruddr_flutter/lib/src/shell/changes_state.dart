@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,9 +6,49 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/change.dart';
 import 'reopen.dart';
 import 'window_place.dart';
+
+/// What the app keeps of the changes on this device: the builds it ran,
+/// the first run first, whether it heard a server's changes before, and
+/// the server's it heard after a start, which wait for the next.
+@immutable
+class KeptBuilds {
+  const KeptBuilds({
+    this.builds = const [],
+    this.heardServer = false,
+    this.waiting = const [],
+  });
+
+  final List<RanBuild> builds;
+
+  /// Whether it heard a server's changes before: the first it hears it
+  /// keeps as a first run keeps the app's, showing none.
+  final bool heardServer;
+
+  /// The files of the server's changes it heard after the app's start, as
+  /// after a server install and a reconnect, which What's new shows as the
+  /// app starts next.
+  final List<String> waiting;
+
+  @override
+  bool operator ==(Object other) =>
+      other is KeptBuilds &&
+      listEquals(other.builds, builds) &&
+      other.heardServer == heardServer &&
+      listEquals(other.waiting, waiting);
+
+  @override
+  int get hashCode =>
+      Object.hash(Object.hashAll(builds), heardServer, Object.hashAll(waiting));
+
+  @override
+  String toString() =>
+      'KeptBuilds($builds${heardServer ? ', heard the server' : ''}'
+      '${waiting.isEmpty ? '' : ', waiting $waiting'})';
+}
 
 /// The file the app keeps the builds it ran on this device in, beside its
 /// other settings ([keptFileHere]).
@@ -23,46 +64,61 @@ class BuildsFile {
     null => null,
   };
 
-  /// The builds kept, the first run first; none while none are, or what's
-  /// kept can't be read as them.
-  Future<List<RanBuild>> read() async {
+  /// What's kept; none while nothing is, or what's kept can't be read as
+  /// builds.
+  Future<KeptBuilds> read() async {
     try {
-      if (jsonDecode(await file.readAsString()) case {
-        'builds': final List<Object?> builds,
-      }) {
-        return [...builds.map(RanBuild.fromJson).nonNulls];
+      final kept = jsonDecode(await file.readAsString());
+      if (kept case {'builds': final List<Object?> builds}) {
+        return KeptBuilds(
+          builds: [...builds.map(RanBuild.fromJson).nonNulls],
+          heardServer: kept['heardServer'] == true,
+          waiting: switch (kept['waiting']) {
+            final List<Object?> files => [...files.whereType<String>()],
+            _ => const [],
+          },
+        );
       }
     } on FileSystemException {
       // None kept yet.
     } on FormatException {
       // Not builds.
     }
-    return const [];
+    return const KeptBuilds();
   }
 
-  /// Keeps [builds], whole or not at all ([writeWhole]).
-  Future<void> write(List<RanBuild> builds) => writeWhole(
+  /// Keeps [kept], whole or not at all ([writeWhole]).
+  Future<void> write(KeptBuilds kept) => writeWhole(
     file,
     jsonEncode({
-      'builds': [for (final build in builds) build.toJson()],
+      'builds': [for (final build in kept.builds) build.toJson()],
+      if (kept.heardServer) 'heardServer': true,
+      if (kept.waiting.isNotEmpty) 'waiting': kept.waiting,
     }),
   );
 }
 
-/// What the app knows of its changes as it starts (design page 13): its own
-/// build's, those this device ran, and what of them What's new shows, once.
+/// What the app knows of its changes (design page 13): its own build's as
+/// it started, those this device ran, and the server's as it heard them;
+/// and what of them What's new shows, once.
 @immutable
-class ChangesAtStart {
-  const ChangesAtStart({
+class KnownChanges {
+  const KnownChanges({
     this.build = '',
     this.own = const [],
     this.ran = const [],
     this.news = const [],
+    this.heardServer = false,
+    this.waiting = const [],
+    this.answered = false,
+    this.serverBuild = '',
+    this.server = const [],
+    this.newsHeard = 0,
   });
 
   /// A build that knows no changes: one of your own, or one without its
   /// asset.
-  static const none = ChangesAtStart();
+  static const none = KnownChanges();
 
   /// The build running, as its install names it; empty for one of yours.
   final String build;
@@ -75,20 +131,45 @@ class ChangesAtStart {
   /// among them.
   final List<RanBuild> ran;
 
-  /// What What's new shows as the app starts: what the running build
-  /// brought that this device hadn't shown, when it is new to it.
+  /// What What's new shows: what the running build brought that this
+  /// device hadn't shown, when it is new to it, and what the server's first
+  /// answer after the start brings: what it runs that the device hears of
+  /// for the first time, and what waited from after the last start.
   final List<Change> news;
+
+  /// Whether the device heard a server's changes before ([KeptBuilds]).
+  final bool heardServer;
+
+  /// The files of the server's changes heard after a start, which wait for
+  /// the next ([KeptBuilds.waiting]).
+  final List<String> waiting;
+
+  /// Whether the server answered since the app started, as it does once,
+  /// with what it runs or with nothing, as an older server: what a later
+  /// answer brings waits for the next start.
+  final bool answered;
+
+  /// The build the server runs, as it said last; empty before it said, or
+  /// for a server that can't.
+  final String serverBuild;
+
+  /// The changes the server runs, as it said last, each the server's.
+  final List<Change> server;
+
+  /// How many times the server brought news, which opens What's new: once
+  /// at most, with its first answer after the start.
+  final int newsHeard;
 
   /// The asset a build carries, which `bake --for app` writes.
   static const asset = 'assets/changes.json';
 
-  /// Reads them as the app starts as [build], from its [asset] and the
-  /// builds kept in [kept] on this device, at [now] on [platform]: a build
-  /// new to it keeps when it first ran and the files of its entries the
-  /// device hadn't shown, which What's new shows; a first run keeps them
-  /// all, showing nothing. A build of your own, or one without its asset,
-  /// knows none and keeps nothing.
-  static Future<ChangesAtStart> load({
+  /// Reads them as the app starts as [build], from its [asset] and what's
+  /// kept in [kept] on this device, at [now] on [platform]: a build new to
+  /// it keeps when it first ran and the files of its entries the device
+  /// hadn't shown, which What's new shows; a first run keeps them all,
+  /// showing nothing. A build of your own, or one without its asset, knows
+  /// none and keeps nothing.
+  static Future<KnownChanges> load({
     required String build,
     required Future<String?> Function() asset,
     required BuildsFile? kept,
@@ -100,59 +181,194 @@ class ChangesAtStart {
       ...changesIn(await asset() ?? '').where((c) => c.shipsOn(platform)),
     ];
     if (own.isEmpty) return none;
-    final ran = await kept?.read() ?? const <RanBuild>[];
+    final read = await kept?.read() ?? const KeptBuilds();
+    final ran = read.builds;
     if (ran.any((each) => each.build == build)) {
-      return ChangesAtStart(build: build, own: own, ran: ran);
+      return KnownChanges(
+        build: build,
+        own: own,
+        ran: ran,
+        heardServer: read.heardServer,
+        waiting: read.waiting,
+      );
     }
     final shown = {for (final each in ran) ...each.files};
     final news = ran.isEmpty
         ? const <Change>[]
         : [...own.where((c) => !shown.contains(c.file))];
     final brought = ran.isEmpty ? own : news;
-    final builds = [
-      ...ran,
-      RanBuild(
-        build: build,
-        firstRan: now,
-        files: [
-          ...{for (final change in brought) change.file},
-        ],
-      ),
-    ];
+    final known = KnownChanges(
+      build: build,
+      own: own,
+      ran: [
+        ...ran,
+        RanBuild(
+          build: build,
+          firstRan: now,
+          files: [
+            ...{for (final change in brought) change.file},
+          ],
+        ),
+      ],
+      news: news,
+      heardServer: read.heardServer,
+      waiting: read.waiting,
+    );
+    await known.keepIn(kept);
+    return known;
+  }
+
+  /// Keeps the builds ran in [kept]; unkept, they show again next time.
+  Future<void> keepIn(BuildsFile? kept) async {
     try {
-      await kept?.write(builds);
+      await kept?.write(
+        KeptBuilds(builds: ran, heardServer: heardServer, waiting: waiting),
+      );
     } on FileSystemException {
       // Unkept, it shows them again next time.
     }
-    return ChangesAtStart(build: build, own: own, ran: builds, news: news);
+  }
+
+  /// These as the server said [said]: what it runs that the device hears
+  /// of for the first time joins the running build's node, which Changes
+  /// lists at once. Its first answer after the start counts as the start:
+  /// that, and what waited from after the last start, joins What's new; a
+  /// later answer's, as after a server install and a reconnect, waits for
+  /// the next start, keeping What's new out of the way mid-work. The first
+  /// time the device hears a server, all it runs joins the first build's
+  /// node instead, as a first run's, showing none. A build that knows no
+  /// changes keeps nothing of it.
+  KnownChanges heard(ServerChanges said) {
+    final listed = _with(
+      serverBuild: said.build,
+      server: said.changes,
+      answered: true,
+    );
+    final running = ran.indexWhere((each) => each.build == build);
+    if (running < 0 || said.build.isEmpty) return listed;
+    final known = {for (final each in ran) ...each.files};
+    final fresh = {
+      for (final change in said.changes)
+        if (!known.contains(change.file)) change.file: change,
+    };
+    if (!heardServer) {
+      return listed._with(
+        ran: [ran.first.bringing(fresh.keys), ...ran.skip(1)],
+        heardServer: true,
+      );
+    }
+    final brought = fresh.isEmpty
+        ? ran
+        : [
+            for (final (index, each) in ran.indexed)
+              index == running ? each.bringing(fresh.keys) : each,
+          ];
+    if (answered) {
+      if (fresh.isEmpty) return listed;
+      return listed._with(ran: brought, waiting: [...waiting, ...fresh.keys]);
+    }
+    final waited = {...waiting};
+    final shows = [
+      ...said.changes.where((c) => waited.contains(c.file)),
+      ...fresh.values,
+    ];
+    return listed._with(
+      ran: brought,
+      waiting: const [],
+      news: [...news, ...shows],
+      newsHeard: shows.isEmpty ? newsHeard : newsHeard + 1,
+    );
+  }
+
+  /// These once the server answered without saying what it runs, as an
+  /// older server does: what a later answer brings waits for the next
+  /// start, as any later answer's.
+  KnownChanges unsaid() => _with(answered: true);
+
+  /// These once What's new showed its news, which it shows no more.
+  KnownChanges shown() => _with(news: const []);
+
+  KnownChanges _with({
+    List<RanBuild>? ran,
+    List<Change>? news,
+    bool? heardServer,
+    List<String>? waiting,
+    bool? answered,
+    String? serverBuild,
+    List<Change>? server,
+    int? newsHeard,
+  }) => KnownChanges(
+    build: build,
+    own: own,
+    ran: ran ?? this.ran,
+    news: news ?? this.news,
+    heardServer: heardServer ?? this.heardServer,
+    waiting: waiting ?? this.waiting,
+    answered: answered ?? this.answered,
+    serverBuild: serverBuild ?? this.serverBuild,
+    server: server ?? this.server,
+    newsHeard: newsHeard ?? this.newsHeard,
+  );
+
+  /// Every change known, newest landing first: the running build's own,
+  /// and the server's, each once by its file, as the server's when both
+  /// carry it.
+  List<Change> get entries {
+    final servers = {for (final change in server) change.file: change};
+    return byLanding([
+      for (final change in own) servers.remove(change.file) ?? change,
+      ...servers.values,
+    ]);
   }
 
   /// The timeline of Changes: a node for each build this device ran that
   /// brought an entry, the newest first, with what it brought, by kind.
-  List<ChangeNode> get nodes => [
-    for (final each in ran.reversed)
-      if (byKind(own.where((c) => each.files.contains(c.file)))
-          case final changes when changes.isNotEmpty)
-        ChangeNode(
-          build: each.build,
-          firstRan: each.firstRan,
-          running: each.build == build,
-          changes: changes,
-        ),
-  ];
+  List<ChangeNode> get nodes {
+    final all = entries;
+    return [
+      for (final each in ran.reversed)
+        if (byKind(all.where((c) => each.files.contains(c.file)))
+            case final changes when changes.isNotEmpty)
+          ChangeNode(
+            build: each.build,
+            firstRan: each.firstRan,
+            running: each.build == build,
+            changes: changes,
+          ),
+    ];
+  }
 
-  /// What's new's node: the running build's, with what it brought that
-  /// this device hadn't shown.
-  ChangeNode? get newsNode =>
-      switch (ran.where((each) => each.build == build)) {
-        final running when running.isNotEmpty && news.isNotEmpty => ChangeNode(
-          build: build,
-          firstRan: running.first.firstRan,
-          running: true,
-          changes: byKind(news),
-        ),
-        _ => null,
-      };
+  /// What's new's node: the running build's, with its news.
+  ChangeNode? get newsNode {
+    final files = {for (final change in news) change.file};
+    return switch (ran.where((each) => each.build == build)) {
+      final running when running.isNotEmpty && files.isNotEmpty => ChangeNode(
+        build: build,
+        firstRan: running.first.firstRan,
+        running: true,
+        changes: byKind(entries.where((c) => files.contains(c.file))),
+      ),
+      _ => null,
+    };
+  }
+
+  /// The commit the server runs, as short as git's; empty while unknown.
+  String get serverCommit => shortCommit(serverBuild);
+}
+
+/// [build], as short as git's.
+String shortCommit(String build) =>
+    build.length > 7 ? build.substring(0, 7) : build;
+
+extension on RanBuild {
+  /// It as bringing [files] too.
+  RanBuild bringing(Iterable<String> files) => RanBuild(
+    build: build,
+    firstRan: firstRan,
+    files: [
+      ...{...this.files, ...files},
+    ],
+  );
 }
 
 /// A build on the changes' timeline, and the changes it brought, in the
@@ -175,37 +391,82 @@ class ChangeNode {
   final List<Change> changes;
 
   /// Its commit, as short as git's.
-  String get commit => build.length > 7 ? build.substring(0, 7) : build;
+  String get commit => shortCommit(build);
 }
 
 /// What the app knew of its changes as it started, which `main` reads before
 /// the first frame, so What's new is there as the window shows.
-final changesAtStartProvider = Provider<ChangesAtStart>(
-  (ref) => ChangesAtStart.none,
+final changesAtStartProvider = Provider<KnownChanges>(
+  (ref) => KnownChanges.none,
 );
+
+/// Where the app keeps the builds it ran on this device, which `main` sets;
+/// none keeps nothing.
+final buildsFileProvider = Provider<BuildsFile?>((ref) => null);
 
 /// Reads the asset the running build carries from [bundle]; null without
 /// one, as a build of your own.
 Future<String?> Function() changesAsset(AssetBundle bundle) => () async {
   try {
-    return await bundle.loadString(ChangesAtStart.asset, cache: false);
+    return await bundle.loadString(KnownChanges.asset, cache: false);
   } catch (_) {
     return null;
   }
 };
 
-/// Whether What's new waits to open: once, as the app starts with what its
-/// build brought, until it shows.
-final whatsNewWaitsProvider = NotifierProvider<WhatsNewWaits, bool>(
-  WhatsNewWaits.new,
+/// What the app knows of its changes now: what it knew as it started, and
+/// what the server runs, which it asks each time it reaches the server
+/// (S90, `changes.list`).
+final changesProvider = NotifierProvider<ChangesKnown, KnownChanges>(
+  ChangesKnown.new,
 );
 
-class WhatsNewWaits extends Notifier<bool> {
-  @override
-  bool build() => ref.read(changesAtStartProvider).newsNode != null;
+class ChangesKnown extends Notifier<KnownChanges> {
+  /// Whether the server was reached since the app started.
+  var _reached = false;
 
-  /// It has shown, never to wait again.
-  void shown() => state = false;
+  @override
+  KnownChanges build() {
+    // The first list of chats is the server reached; each it lists all
+    // again after a dropped connection, the server reached again, as after
+    // it was installed anew.
+    ref.listen(chatsProvider, (_, chats) {
+      final listed = chats.value;
+      if (listed == null) return;
+      if (_reached && !(listed is ChatListing && listed.resync)) return;
+      _reached = true;
+      unawaited(_ask());
+    }, fireImmediately: true);
+    return ref.read(changesAtStartProvider);
+  }
+
+  /// Asks what the server runs, and takes it in.
+  Future<void> _ask() async {
+    final ServerChanges said;
+    try {
+      said = await ref.read(backendProvider).serverChanges();
+    } catch (_) {
+      // A server older than changes.list: the app's own stand alone, and
+      // what a later one says, as once it's installed anew, waits for the
+      // next start.
+      if (ref.mounted) state = state.unsaid();
+      return;
+    }
+    if (!ref.mounted) return;
+    final before = state;
+    final now = before.heard(said);
+    state = now;
+    if (!identical(now.ran, before.ran) ||
+        now.heardServer != before.heardServer ||
+        !identical(now.waiting, before.waiting)) {
+      await now.keepIn(ref.read(buildsFileProvider));
+    }
+  }
+
+  /// What's new showed its news, never to show them again.
+  void shown() {
+    if (state.news.isNotEmpty) state = state.shown();
+  }
 }
 
 /// What a golden Reopen brings: the changes of the build installed, as its

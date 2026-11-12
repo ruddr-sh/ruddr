@@ -1,0 +1,59 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/model/change.dart';
+
+import '../support/fake_api.dart';
+
+void main() {
+  test('Given the server running 88be31a, with S86, a feat, and S88, a fix '
+      'not committed yet, '
+      'when the app asks what it runs, '
+      'then it is 88be31a, with S86 new and S88 fixed, each the server\'s, '
+      'in the server\'s order.', () async {
+    final api = FakeApi()
+      ..serverChanges = wire.ServerChanges(
+        build: '88be31a',
+        changes: [
+          wire.ServerChange(
+            file: '20261112192552-S88.md',
+            unit: 'S88',
+            type: 'fix',
+            text:
+                'Reads a message another session sends mid-turn as that '
+                'session\'s, not yours.',
+          ),
+          wire.ServerChange(
+            file: '20261112175104-S86.md',
+            unit: 'S86',
+            type: 'feat',
+            text: 'Lets a check name its one answer.',
+            commit: '36de3c8',
+            at: DateTime.utc(2026, 11, 12, 21, 56),
+          ),
+        ],
+      );
+
+    final runs = await ServerBackend(api).serverChanges();
+
+    expect(runs.build, '88be31a');
+    expect(runs.changes, [
+      const Change(
+        file: '20261112192552-S88.md',
+        kind: ChangeKind.fixed,
+        text:
+            'Reads a message another session sends mid-turn as that '
+            'session\'s, not yours.',
+        server: true,
+      ),
+      Change(
+        file: '20261112175104-S86.md',
+        kind: ChangeKind.added,
+        text: 'Lets a check name its one answer.',
+        commit: '36de3c8',
+        at: DateTime.utc(2026, 11, 12, 21, 56),
+        server: true,
+      ),
+    ]);
+  });
+}

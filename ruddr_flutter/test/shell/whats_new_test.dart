@@ -23,16 +23,32 @@ final appName = find.descendant(
   matching: find.text('ruddr'),
 );
 
+/// What the server runs at a5c2e10, which it didn't at 88be31a.
+final s88 = Change(
+  file: '20261112192552-S88.md',
+  kind: ChangeKind.fixed,
+  text:
+      'Reads a message another session sends mid-turn as that session\'s, '
+      'not yours.',
+  at: DateTime.utc(2026, 11, 12, 22, 25),
+  server: true,
+);
+
 /// Finds the line of [change].
 Finder lineOf(String text) =>
     find.ancestor(of: find.text(text), matching: find.byType(ChangeLine));
 
-/// Starts the app in a desktop window, as it starts with [changes].
-Future<void> startWith(WidgetTester tester, ChangesAtStart changes) async {
+/// Starts the app in a desktop window, as it starts with [changes], on
+/// [backend] when given, else a server older than its changes.
+Future<void> startWith(
+  WidgetTester tester,
+  KnownChanges changes, {
+  FakeBackend? backend,
+}) async {
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
-    backend: FakeBackend(chats: ChatState.atRest),
+    backend: backend ?? FakeBackend(chats: ChatState.atRest),
     frame: FakeFrame(),
     overrides: [changesAtStartProvider.overrideWithValue(changes)],
   );
@@ -182,6 +198,240 @@ void main() {
       expect(tester.getRect(sheet), first);
       expect(find.text('Yesterday 20:26'), findsOneWidget);
     });
+  });
+
+  group('Given the app starting after the Reopen that brought 5ecfe92, with '
+      'the server running 88be31a, which brings S86 and S83,', () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(
+        chats: ChatState.atRest,
+        serverRuns: PageChanges.serverRuns,
+      );
+    });
+
+    testWidgets('when it starts, '
+        'then What\'s new lists S86 and S83 after the app\'s new ones, each '
+        'marked server.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen, backend: backend);
+
+      expect(
+        inOrder(tester, [
+          lineOf(PageChanges.bold.text),
+          lineOf(PageChanges.moves.text),
+          lineOf(PageChanges.approve.text),
+          lineOf(PageChanges.takeBack.text),
+          lineOf(PageChanges.wraps.text),
+        ]),
+        isTrue,
+      );
+      expect(
+        find.descendant(
+          of: lineOf(PageChanges.approve.text),
+          matching: find.text('server'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: lineOf(PageChanges.takeBack.text),
+          matching: find.text('server'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('server'), findsNWidgets(2));
+      expect(find.text('5 changes'), findsOneWidget);
+    });
+
+    testWidgets('when What\'s new is closed and the app\'s name clicked, '
+        'then Changes says the server runs 88be31a.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen, backend: backend);
+
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Close')),
+      );
+      await settle(tester);
+      await tester.tap(appName);
+      await settle(tester);
+
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.text('the server runs 88be31a'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when What\'s new is closed and the server is reached again, '
+        'running the same, '
+        'then What\'s new stays closed.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen, backend: backend);
+
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Close')),
+      );
+      await settle(tester);
+      backend.relist(ChatState.atRest);
+      await settle(tester);
+
+      expect(sheet, findsNothing);
+    });
+
+    testWidgets('when What\'s new is closed and the server is reached again, '
+        'installed anew running S88 too, '
+        'then What\'s new stays closed.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen, backend: backend);
+
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Close')),
+      );
+      await settle(tester);
+      backend.serverRuns = ServerChanges(
+        build: 'a5c2e10',
+        changes: [s88, ...PageChanges.serverRuns.changes],
+      );
+      backend.relist(ChatState.atRest);
+      await settle(tester);
+
+      expect(sheet, findsNothing);
+    });
+
+    testWidgets('when What\'s new is closed, the server is reached again, '
+        'installed anew running S88 too, and the app\'s name clicked, '
+        'then Changes lists S88 under 5ecfe92.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen, backend: backend);
+
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Close')),
+      );
+      await settle(tester);
+      backend.serverRuns = ServerChanges(
+        build: 'a5c2e10',
+        changes: [s88, ...PageChanges.serverRuns.changes],
+      );
+      backend.relist(ChatState.atRest);
+      await settle(tester);
+      await tester.tap(appName);
+      await settle(tester);
+
+      expect(
+        inOrder(tester, [
+          find.text('Today 14:20'),
+          lineOf(s88.text),
+          find.text('Today 12:45'),
+        ]),
+        isTrue,
+      );
+    });
+
+    group('when Changes shows from the app\'s name and the server is reached '
+        'again, installed anew running S88 too,', () {
+      late Rect before;
+      late Rect midway;
+      late Duration moved;
+
+      Future<void> reachAgain(WidgetTester tester) async {
+        await startWith(tester, PageChanges.afterReopen, backend: backend);
+        await tester.tap(
+          find.descendant(of: sheet, matching: find.text('Close')),
+        );
+        await settle(tester);
+        await tester.tap(appName);
+        await settle(tester);
+        before = tester.getRect(lineOf(PageChanges.age.text));
+        backend.serverRuns = ServerChanges(
+          build: 'a5c2e10',
+          changes: [s88, ...PageChanges.serverRuns.changes],
+        );
+        backend.relist(ChatState.atRest);
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(midMotion);
+        midway = tester.getRect(lineOf(PageChanges.age.text));
+        moved = await settle(tester);
+      }
+
+      testWidgets('then S88 opens in among the fixed, the older builds '
+          'gliding down, between halfway.', (tester) async {
+        await reachAgain(tester);
+        final after = tester.getRect(lineOf(PageChanges.age.text));
+
+        expect(
+          inOrder(tester, [lineOf(PageChanges.wraps.text), lineOf(s88.text)]),
+          isTrue,
+        );
+        expect(midway.top, greaterThan(before.top));
+        expect(midway.top, lessThan(after.top));
+      });
+
+      testWidgets('then the list settles within motion.md\'s limit.', (
+        tester,
+      ) async {
+        await reachAgain(tester);
+
+        expect(moved, lessThanOrEqualTo(motionLimit));
+      });
+    });
+
+    testWidgets('under reduced motion, '
+        'when Changes shows from the app\'s name and the server is reached '
+        'again, installed anew running S88 too, '
+        'then S88 is in its place in one frame.', (tester) async {
+      setReducedMotion(tester);
+      await startWith(tester, PageChanges.afterReopen, backend: backend);
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Close')),
+      );
+      await settle(tester);
+      await tester.tap(appName);
+      await settle(tester);
+
+      backend.serverRuns = ServerChanges(
+        build: 'a5c2e10',
+        changes: [s88, ...PageChanges.serverRuns.changes],
+      );
+      backend.relist(ChatState.atRest);
+      await tester.pump();
+      await tester.pump();
+      final first = tester.getRect(lineOf(PageChanges.age.text));
+      await settle(tester);
+
+      expect(tester.getRect(lineOf(PageChanges.age.text)), first);
+      expect(lineOf(s88.text), findsOneWidget);
+    });
+  });
+
+  testWidgets('Given the app started again on 5ecfe92, on a device that heard '
+      'the server before, with a server older than its changes, '
+      'when the server is reached again, installed anew running S86 and '
+      'S83, '
+      'then What\'s new stays closed.', (tester) async {
+    final backend = FakeBackend(chats: ChatState.atRest);
+    await startWith(tester, PageChanges.againBeforeServer, backend: backend);
+
+    backend.serverRuns = PageChanges.serverRuns;
+    backend.relist(ChatState.atRest);
+    await settle(tester);
+
+    expect(sheet, findsNothing);
+  });
+
+  testWidgets('Given the app starting after the Reopen that brought 5ecfe92, '
+      'with a server older than its changes, '
+      'when it starts, '
+      'then What\'s new lists the app\'s own alone, with no server mark.', (
+    tester,
+  ) async {
+    await startWith(
+      tester,
+      PageChanges.afterReopen,
+      backend: FakeBackend(chats: ChatState.atRest),
+    );
+
+    expect(find.text('3 changes'), findsOneWidget);
+    expect(find.text('server'), findsNothing);
   });
 
   testWidgets('Given the app started again on the build it ran before, '

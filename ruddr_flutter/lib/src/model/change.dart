@@ -46,6 +46,7 @@ class Change {
     this.commit,
     this.at,
     this.only,
+    this.server = false,
   });
 
   /// Its file in changelog.d, such as `20261112183318-L82.md`: a file holds
@@ -64,6 +65,11 @@ class Change {
   /// The one platform it ships on, or null for both.
   final ChangeOnly? only;
 
+  /// Whether it is the server's, as the server lists what it runs, marked
+  /// so on its line; one that landed with the client too, which the app
+  /// carries as well, is listed once, as the server's.
+  final bool server;
+
   /// Whether it ships on [platform]: one for the phone alone on Android,
   /// one for Windows alone on Windows, and any other on both.
   bool shipsOn(TargetPlatform platform) => switch (only) {
@@ -80,13 +86,45 @@ class Change {
       other.text == text &&
       other.commit == commit &&
       other.at == at &&
-      other.only == only;
+      other.only == only &&
+      other.server == server;
 
   @override
-  int get hashCode => Object.hash(file, kind, text, commit, at, only);
+  int get hashCode => Object.hash(file, kind, text, commit, at, only, server);
 
   @override
-  String toString() => 'Change($file, ${kind.name}, $text)';
+  String toString() =>
+      'Change($file, ${kind.name}, $text${server ? ', server' : ''})';
+}
+
+/// The server's build and its changes (S90, `changes.list`): the commit it
+/// was installed from, empty for a bundle built without git, and its
+/// changes, the newest landing first, each the server's.
+@immutable
+class ServerChanges {
+  const ServerChanges({required this.build, required this.changes});
+
+  final String build;
+  final List<Change> changes;
+}
+
+/// [changes] in the order they landed, the newest first, one not landed yet
+/// before them all; those that landed together, or carry no time, in the
+/// order given.
+List<Change> byLanding(Iterable<Change> changes) {
+  final indexed = [...changes.indexed];
+  indexed.sort((a, b) {
+    final (i, x) = a;
+    final (j, y) = b;
+    final order = switch ((x.at, y.at)) {
+      (null, null) => 0,
+      (null, _) => -1,
+      (_, null) => 1,
+      (final p?, final q?) => q.compareTo(p),
+    };
+    return order != 0 ? order : i.compareTo(j);
+  });
+  return [for (final (_, change) in indexed) change];
 }
 
 /// The changes [json] lists, as the tool bakes them: newest landing first.

@@ -8,6 +8,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
@@ -71,7 +72,8 @@ class ChangeKindIcon extends StatelessWidget {
 }
 
 /// One change on its line (`.wn-l li`): its kind's icon, then its
-/// sentence, with the inline marks it carries, such as code.
+/// sentence, with the inline marks it carries, such as code, and `server`
+/// after it for one the server runs.
 class ChangeLine extends StatelessWidget {
   const ChangeLine({
     super.key,
@@ -115,13 +117,33 @@ class ChangeLine extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: DefaultTextStyle.merge(
-              style: TextStyle(
-                fontSize: place._size,
-                height: Fonts.height,
-                color: palette.ink,
-              ),
-              child: MessageText(change.text, onPage: true),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(
+                      fontSize: place._size,
+                      height: Fonts.height,
+                      color: palette.ink,
+                    ),
+                    child: MessageText(change.text, onPage: true),
+                  ),
+                ),
+                // The server's says so after its words (`.wn-l li > em`).
+                if (change.server) ...[
+                  const SizedBox(width: 10),
+                  Text(
+                    'server',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      height: Fonts.height,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ],
@@ -133,7 +155,12 @@ class ChangeLine extends StatelessWidget {
 /// A build's node on the timeline (`.tl-v`): its dot on the rail, filled
 /// for the build running, then when it first ran and its commit.
 class _Node extends HookConsumerWidget {
-  const _Node({required this.node, required this.place, required this.first});
+  const _Node({
+    super.key,
+    required this.node,
+    required this.place,
+    required this.first,
+  });
 
   final ChangeNode node;
   final ChangesPlace place;
@@ -249,8 +276,18 @@ class ChangeTimeline extends StatelessWidget {
   static const _rail = 7.0;
 
   List<Widget> _nodeOf(ChangeNode node, {required bool first}) => [
-    _Node(node: node, place: place, first: first),
-    for (final change in node.changes) ChangeLine(change: change, place: place),
+    _Node(
+      key: ValueKey(('node', node.build)),
+      node: node,
+      place: place,
+      first: first,
+    ),
+    for (final change in node.changes)
+      ChangeLine(
+        key: ValueKey(('line', node.build, change.file)),
+        change: change,
+        place: place,
+      ),
   ];
 
   @override
@@ -272,7 +309,10 @@ class ChangeTimeline extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (nodes.isNotEmpty) ..._nodeOf(nodes.first, first: true),
+              // What the server brings as it shows opens in at its place,
+              // the rest gliding aside (motion.md).
+              if (nodes.isNotEmpty)
+                GlideColumn(children: _nodeOf(nodes.first, first: true)),
               if (rest.isNotEmpty)
                 Fold(
                   child: all
@@ -431,15 +471,24 @@ class WhatsNewSheet extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
-    final atStart = ref.watch(changesAtStartProvider);
+    final known = ref.watch(changesProvider);
     final phone = Popover.inSheet(context);
     final place = phone ? ChangesPlace.phoneSheet : ChangesPlace.sheet;
     final all = useState(this.all);
     final scroll = useScrollController();
     final more = useState(false);
-    // What's new is the first node: the running build's, with what it
-    // brought.
-    final nodes = atStart.nodes;
+    // What's new is the first node: the running build's, with its news,
+    // which it keeps as it folds away once they're shown; Changes, every
+    // node.
+    final news = useRef<ChangeNode?>(null);
+    news.value = known.newsNode ?? news.value;
+    final nodes = switch (news.value) {
+      final news? when !all.value => [
+        news,
+        ...known.nodes.where((node) => node.build != news.build),
+      ],
+      _ => known.nodes,
+    };
     void allChanges() {
       if (!phone) {
         all.value = true;
@@ -464,14 +513,33 @@ class WhatsNewSheet extends HookConsumerWidget {
             key: const ValueKey('Changes'),
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                'Changes',
-                style: TextStyle(
-                  fontSize: FontSizes.l,
-                  fontWeight: FontWeight.w600,
-                  height: Fonts.height,
-                  color: palette.ink,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    'Changes',
+                    style: TextStyle(
+                      fontSize: FontSizes.l,
+                      fontWeight: FontWeight.w600,
+                      height: Fonts.height,
+                      color: palette.ink,
+                    ),
+                  ),
+                  if (known.serverCommit case final commit
+                      when commit.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    Text(
+                      'the server runs $commit',
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        height: Fonts.height,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  ],
+                ],
               ),
               const Spacer(),
               IconButtonGhost(
@@ -620,21 +688,21 @@ class WhatsNewSheet extends HookConsumerWidget {
       Stack(alignment: Alignment.topLeft, children: [...previous, ?current]);
 }
 
-/// Whether What's new opens as the widget [context] builds comes: once, the
-/// first to come while it waits ([whatsNewWaitsProvider]), as the app
-/// starts with what its build brought, on the desktop or the phone.
-bool useOpensWhatsNew(BuildContext context, WidgetRef ref) {
-  final opens = useState(ref.read(whatsNewWaitsProvider)).value;
-  useEffect(() {
-    if (opens) {
-      // Shown from the frame it comes in, never again.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) ref.read(whatsNewWaitsProvider.notifier).shown();
-      });
-    }
-    return null;
-  }, const []);
-  return opens;
+/// When What's new opens where it is built, on the desktop or the phone:
+/// [WhatsNewOpens.atStart] as it comes, while news wait for it, as when
+/// the app starts with what its build brought; and as [WhatsNewOpens.on]
+/// changes, once, as the server's first answer after the start brings news.
+WhatsNewOpens useWhatsNew(WidgetRef ref) => (
+  atStart: useState(ref.read(changesProvider).news.isNotEmpty).value,
+  on: ref.watch(changesProvider.select((known) => known.newsHeard)),
+);
+
+typedef WhatsNewOpens = ({bool atStart, int on});
+
+/// Tells what the app knows that What's new, open as [opened] says, has
+/// shown its news once it closes, never to show them again.
+void whatsNewOpened(WidgetRef ref, bool opened) {
+  if (!opened) ref.read(changesProvider.notifier).shown();
 }
 
 /// The app's name at the rail's top as the door to Changes (design page
@@ -651,15 +719,20 @@ class ChangesDoor extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final atStart = useOpensWhatsNew(context, ref);
-    final fromName = useRef(!atStart);
+    final opens = useWhatsNew(ref);
+    final fromName = useRef(!opens.atStart);
+    // What the server's first answer brings opens What's new, not Changes.
+    useValueChanged<int, void>(opens.on, (_, _) => fromName.value = false);
     final open = useState(false);
     final child = this.child;
     return Popover(
       sheetWidth: WhatsNewSheet.width,
-      openAtStart: atStart,
+      openAtStart: opens.atStart,
+      openOn: opens.on,
       onOpen: (opened) {
-        if (context.mounted) open.value = opened;
+        if (!context.mounted) return;
+        open.value = opened;
+        whatsNewOpened(ref, opened);
       },
       anchor: (context, toggle) => child == null
           ? const SizedBox.shrink()

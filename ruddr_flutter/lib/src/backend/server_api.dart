@@ -185,6 +185,9 @@ abstract interface class ServerApi {
 
   /// `devices.register(platform, fcmToken)`.
   Future<void> registerDevice(wire.DevicePlatform platform, String fcmToken);
+
+  /// `changes.list()`: the server's build and its changes (S90).
+  Future<wire.ServerChanges> changes();
 }
 
 /// The server's endpoints through its generated client.
@@ -408,4 +411,7 @@ class ClientApi implements ServerApi {
   @override
   Future<void> registerDevice(wire.DevicePlatform platform, String fcmToken) =>
       client.devices.register(platform, fcmToken);
+
+  @override
+  Future<wire.ServerChanges> changes() => client.changes.list();
 }

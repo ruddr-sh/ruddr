@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/call.dart';
+import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
@@ -294,6 +295,10 @@ abstract interface class Backend {
   /// Registers the phone's FCM [token] as a push target; registering it
   /// again keeps one.
   Future<void> registerDevice(String token);
+
+  /// The server's build and its changes, as its install baked them (S90,
+  /// `changes.list`). Throws for a server older than them, which can't say.
+  Future<ServerChanges> serverChanges();
 }
 
 /// A call the server refused, and why, in its own words, which the window

@@ -63,6 +63,33 @@ abstract final class PageChanges {
     text: 'Draws a page beside its threads sharp.',
   );
 
+  /// The server's, which it runs at [server] and the device hears of as the
+  /// app starts after the Reopen.
+  static final approve = Change(
+    file: '20261112175104-S86.md',
+    kind: ChangeKind.added,
+    text:
+        'Lets a check ask for your go with Approve, where Done would mislead.',
+    at: DateTime.utc(2026, 11, 12, 20, 51),
+    server: true,
+  );
+  static final takeBack = Change(
+    file: '20261112174303-S83.md',
+    kind: ChangeKind.added,
+    text: 'Lets an agent take back a page or a question it opened by mistake.',
+    at: DateTime.utc(2026, 11, 12, 20, 43),
+    server: true,
+  );
+
+  /// The build the server runs.
+  static const server = '88be31aa1b2c3d4e5f60718293a4b5c6d7e8f904';
+
+  /// What the server says it runs.
+  static final serverRuns = ServerChanges(
+    build: server,
+    changes: [approve, takeBack],
+  );
+
   /// The three builds, the newest first.
   static const running = '5ecfe92a1b2c3d4e5f60718293a4b5c6d7e8f901';
   static const before = 'be20b11a1b2c3d4e5f60718293a4b5c6d7e8f902';
@@ -109,15 +136,42 @@ abstract final class PageChanges {
     ),
   ];
 
-  /// The app as it starts after the Reopen that brought the running build:
-  /// What's new shows what it brought.
-  static final afterReopen = ChangesAtStart(
+  /// The app as it starts after the Reopen that brought the running build,
+  /// on a device that heard the server before: What's new shows what it
+  /// brought, and what the server runs that the device hadn't heard of.
+  static final afterReopen = KnownChanges(
     build: running,
     own: own,
     ran: ran,
     news: const [bold, moves, wraps],
+    heardServer: true,
   );
 
   /// The app as it starts again on the same build: nothing to show.
-  static final again = ChangesAtStart(build: running, own: own, ran: ran);
+  static final again = KnownChanges(build: running, own: own, ran: ran);
+
+  /// The app as it starts again on the same build, on a device that heard
+  /// the server before it ran what it runs now: What's new waits for it.
+  static final againBeforeServer = KnownChanges(
+    build: running,
+    own: own,
+    ran: ran,
+    heardServer: true,
+  );
+
+  /// The app as it starts again on the same build, once it heard what the
+  /// server runs: nothing to show.
+  static final againHeard = KnownChanges(
+    build: running,
+    own: own,
+    ran: [
+      ...ran.take(2),
+      RanBuild(
+        build: running,
+        firstRan: ran.last.firstRan,
+        files: [...ran.last.files, approve.file, takeBack.file],
+      ),
+    ],
+    heardServer: true,
+  );
 }

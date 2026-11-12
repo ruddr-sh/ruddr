@@ -635,6 +635,15 @@ class FakeApi implements ServerApi {
     String fcmToken,
   ) async => calls.add(['registerDevice', platform, fcmToken]);
 
+  /// What `changes.list` answers: the server's build and its changes.
+  var serverChanges = wire.ServerChanges(build: '', changes: []);
+
+  @override
+  Future<wire.ServerChanges> changes() async {
+    calls.add(['changes']);
+    return serverChanges;
+  }
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     send(event);

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:clock/clock.dart';
 
 import '../model/call.dart';
+import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
@@ -44,6 +45,7 @@ class FakeBackend implements Backend {
     Map<PageId, AgentPageView> pageViews = const {},
     Map<(PageId, int, String), Uint8List> pageFiles = const {},
     this._machine = const Machine(),
+    this.serverRuns,
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _states = {...states},
@@ -1683,6 +1685,19 @@ class FakeBackend implements Backend {
 
   @override
   Future<void> registerDevice(String token) async => devices.add(token);
+
+  /// What the server runs, its build and its changes, which
+  /// [serverChanges] gives; null for a server older than them.
+  ServerChanges? serverRuns;
+
+  /// How many times the app asked what the server runs.
+  var serverAsked = 0;
+
+  @override
+  Future<ServerChanges> serverChanges() async {
+    serverAsked++;
+    return serverRuns ?? (throw UnsupportedError('no changes.list'));
+  }
 
   /// The paused member of [to]'s team an @ in [text] names, if any.
   Chat? _pausedNamedIn(Chat to, String text) {

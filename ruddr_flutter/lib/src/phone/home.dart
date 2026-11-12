@@ -97,16 +97,21 @@ class Home extends ConsumerWidget {
   }
 }
 
-/// What's new after an update, once (design page 13's phone): the phone's
-/// sheet rising over Home as it comes, which takes no room of its own.
+/// What's new after an update, once, with what the server's first answer
+/// brings (design page 13's phone): the phone's sheet rising over Home,
+/// which takes no room of its own.
 class _WhatsNewOnce extends HookConsumerWidget {
   const _WhatsNewOnce();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!useOpensWhatsNew(context, ref)) return const SizedBox.shrink();
+    final opens = useWhatsNew(ref);
     return Popover(
-      openAtStart: true,
+      openAtStart: opens.atStart,
+      openOn: opens.on,
+      onOpen: (opened) {
+        if (context.mounted) whatsNewOpened(ref, opened);
+      },
       anchor: (context, toggle) => const SizedBox.shrink(),
       panel: (context, close) => WhatsNewSheet(all: false, onClose: close),
     );

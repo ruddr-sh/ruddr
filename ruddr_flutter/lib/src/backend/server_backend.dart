@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/call.dart';
+import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
@@ -877,6 +878,10 @@ final class ServerBackend implements Backend {
   @override
   Future<void> registerDevice(String token) =>
       _api.registerDevice(wire.DevicePlatform.android, token);
+
+  @override
+  Future<ServerChanges> serverChanges() async =>
+      serverChangesOf(await _api.changes());
 
   /// The entry [call] made, as the decision's thread keeps it; what the
   /// server refused, as [Refused].
