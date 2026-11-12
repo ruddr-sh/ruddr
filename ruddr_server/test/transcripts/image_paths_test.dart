@@ -18,11 +18,23 @@ import 'support/held_reads.dart';
 /// images folder.
 const probeFolder = '/dev/shm/s72probe/images/17';
 
+/// The folder S78's probe's images were in: chat 17's too, under its own
+/// scratch images folder.
+const s78ProbeFolder = '/dev/shm/s78probe/images/17';
+
 /// The lines of the probe fixture [name], each image path in [probeFolder]
-/// moved to [folder].
+/// or [s78ProbeFolder] moved to [folder].
 List<String> linesIn(String name, String folder) => [
-  for (final line in fixtureLines(name)) line.replaceAll(probeFolder, folder),
+  for (final line in fixtureLines(name))
+    line.replaceAll(probeFolder, folder).replaceAll(s78ProbeFolder, folder),
 ];
+
+/// A paragraph of S78's probe's long message (docs/probes/s78-probe.txt),
+/// which the message holds five times.
+const filler =
+    'This paragraph is filler for a probe of how a message of several '
+    'paragraphs comes back after it is sent. It asks for nothing and needs '
+    'no answer of its own. ';
 
 /// The first bytes of a PNG: what the server knows one by.
 final png = ByteData.sublistView(
@@ -120,6 +132,13 @@ Future<void> sendAlone(ChatWorld world, int chatId, String name) =>
 /// it typed tells them; Codex keeps a path among the words and opens it
 /// itself, or attaches one pasted alone with its path. An image that isn't
 /// the chat's own stays `[image]`.
+///
+/// And the words of a message with images come back as its agent got them
+/// (S78; docs/probes/s78-probe.txt): Claude's without its placeholders,
+/// which it writes at the start, and without a blank line, as it drops
+/// every one of a message it attaches an image from; Codex's as typed. A
+/// stand-in for A66's numbered token stays where it stands in both, as do
+/// words of yours that hold a placeholder's text.
 void main() {
   withServerpod('Images read back', (builder, _) {
     group(
@@ -1039,6 +1058,419 @@ void main() {
               expect(shown(items, '01a1cb55-8df6-7570-a163-10cbcdc0505f'), [
                 '[image]',
                 null,
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a Claude chat whose transcript is S78\'s probe\'s, its images\' paths in the chat\'s folder,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final String images;
+          (world, images) = await imagesWorld(builder);
+          agent = await world.launch();
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(
+            path,
+            linesIn('claude/image_paragraphs.jsonl', '$images/${agent.chatId}'),
+          );
+          await follow(world, agent.id, path);
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the three short paragraphs it took at rest show as its agent got them, with no blank line between them, and their image.',
+            () {
+              expect(shown(items, '9d6b538e-f027-4510-a2c4-8e8a98e4df74'), [
+                'Reply with one word: the main color of this image.\n'
+                    'It is a small square of one color.\n'
+                    'Answer with the color alone.',
+                ['20261111T160000.000Z-claude-blue.png'],
+              ]);
+            },
+          );
+
+          test(
+            'then the five long paragraphs it took at rest show as its agent got them, [picture 1] where it stood, and their image.',
+            () {
+              expect(shown(items, '57ea5a52-0e55-408d-8b25-9821bfc5b62e'), [
+                'Reply with one word: the main color of this image.\n'
+                    '$filler$filler\n'
+                    'The picture [picture 1] is a small square of one color. '
+                    '$filler\n'
+                    '$filler$filler\n'
+                    'Answer with the color alone.',
+                ['20261111T160100.000Z-claude-green.png'],
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a watched Claude chat its agent was typed S78\'s probe\'s three short paragraphs with yellow.png at 03:40:18.000, then its five long ones with purple.png at 03:40:34.600, and whose transcript then recorded the probe\'s session, Claude queueing and taking each mid-turn, as the watch saw,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          var now = DateTime.utc(2026, 11, 12, 3, 40, 18);
+          (world, _) = await imagesWorld(builder, now: () => now);
+          agent = await readyChatIn(world);
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          final events = <ChatEvent>[];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty);
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Reply with one word: the main color of this image.\n'
+            '\n'
+            'It is a small square of one color.\n'
+            '\n'
+            'Answer with the color alone.',
+            images: [ChatImage(name: 'yellow.png', bytes: png)],
+          );
+          now = DateTime.utc(2026, 11, 12, 3, 40, 34, 600);
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Reply with one word: the main color of this image.\n'
+            '\n'
+            '$filler$filler\n'
+            '\n'
+            'The picture [picture 1] is a small square of one color. $filler\n'
+            '\n'
+            '$filler$filler\n'
+            '\n'
+            'Answer with the color alone.',
+            images: [ChatImage(name: 'purple.png', bytes: png)],
+          );
+          await appendLines(
+            path,
+            fixtureLines('claude/image_paragraphs.jsonl'),
+          );
+          await until(
+            () => itemsOf(
+              events,
+            ).any((item) => item.id == 'd6d05521-a740-430f-965b-ebe4f4835c9d'),
+          );
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the three short paragraphs it took mid-turn show as its agent got them, with no blank line between them, and yellow.png.',
+            () {
+              expect(shown(items, '74150e08-cd75-4cba-9fc6-7aeac6398f6e'), [
+                'Reply with one word: the main color of this image.\n'
+                    'It is a small square of one color.\n'
+                    'Answer with the color alone.',
+                ['20261112T034018.000Z-yellow.png'],
+              ]);
+            },
+          );
+
+          test(
+            'then the five long paragraphs it took mid-turn show as its agent got them, [picture 1] where it stood, and purple.png.',
+            () {
+              expect(shown(items, 'd6d05521-a740-430f-965b-ebe4f4835c9d'), [
+                'Reply with one word: the main color of this image.\n'
+                    '$filler$filler\n'
+                    'The picture [picture 1] is a small square of one color. '
+                    '$filler\n'
+                    '$filler$filler\n'
+                    'Answer with the color alone.',
+                ['20261112T034034.600Z-purple.png'],
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a live Claude chat its agent was typed S78\'s probe\'s five long paragraphs with purple.png at 03:40:34.600, which Claude still holds queued, as the probe\'s transcript records up to that message\'s enqueue,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, _) = await imagesWorld(
+            builder,
+            now: () => DateTime.utc(2026, 11, 12, 3, 40, 34, 600),
+          );
+          agent = await readyChatIn(world);
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Reply with one word: the main color of this image.\n'
+            '\n'
+            '$filler$filler\n'
+            '\n'
+            'The picture [picture 1] is a small square of one color. $filler\n'
+            '\n'
+            '$filler$filler\n'
+            '\n'
+            'Answer with the color alone.',
+            images: [ChatImage(name: 'purple.png', bytes: png)],
+          );
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(
+            path,
+            fixtureLines('claude/image_paragraphs.jsonl').take(90),
+          );
+          await follow(world, agent.id, path);
+        });
+
+        group('when the app opens its watch,', () {
+          late ChatEvent first;
+
+          setUpAll(() async {
+            first = await world.streams.watch(agent.chatId).first;
+          });
+
+          test(
+            'then its first event\'s queued message shows the long paragraphs as its agent got them, [picture 1] where it stood, and purple.png.',
+            () {
+              final queued = first.items!.singleWhere((item) => item.queued);
+
+              expect(
+                [queued.text, queued.images],
+                [
+                  'Reply with one word: the main color of this image.\n'
+                      '$filler$filler\n'
+                      'The picture [picture 1] is a small square of one '
+                      'color. $filler\n'
+                      '$filler$filler\n'
+                      'Answer with the color alone.',
+                  ['20261112T034034.600Z-purple.png'],
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a Claude chat whose transcript is S78\'s second probe\'s, its images\' paths in the chat\'s folder,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final String images;
+          (world, images) = await imagesWorld(builder);
+          agent = await world.launch();
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(
+            path,
+            linesIn('claude/image_typings.jsonl', '$images/${agent.chatId}'),
+          );
+          await follow(world, agent.id, path);
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the three paragraphs sent with no image keep their blank lines.',
+            () {
+              expect(shown(items, 'cfbd3665-ec7f-4ead-95d1-299c982fbde1'), [
+                'Reply with one word: hello.\n'
+                    '\n'
+                    'It is a small square of one color.\n'
+                    '\n'
+                    'Answer with the color alone.',
+                null,
+              ]);
+            },
+          );
+
+          test(
+            'then the three paragraphs sent after their image\'s path show as its agent got them, with no blank line between them, and that image.',
+            () {
+              expect(shown(items, '89d9a7f1-d876-486e-94bb-81e7db2dd831'), [
+                'Reply with one word: the main color of this image.\n'
+                    'It is a small square of one color.\n'
+                    'Answer with the color alone.',
+                ['20261111T160000.000Z-claude-2-blue.png'],
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a watched Claude chat at work whose agent was typed "Compare it with [Image #2] from yesterday." with first.png at 16:10:00.000,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late List<ChatEvent> events;
+
+        setUpAll(() async {
+          (world, _) = await imagesWorld(
+            builder,
+            now: () => DateTime.utc(2026, 11, 11, 16, 10),
+          );
+          agent = await readyChatIn(world);
+          world.terminals.status(agent.id, 'working');
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          events = [];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty);
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Compare it with [Image #2] from yesterday.',
+            images: [ChatImage(name: 'first.png', bytes: png)],
+          );
+        });
+
+        group(
+          'when Claude queues it, its placeholder first, and then takes it mid-turn,',
+          () {
+            late List<Object?> queued;
+
+            setUpAll(() async {
+              const recorded =
+                  '[Image #1]Compare it with [Image #2] from yesterday.';
+              await appendLines(path, [
+                enqueueLine(
+                  recorded,
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 60),
+                ),
+              ]);
+              await until(() => itemsOf(events).any((item) => item.queued));
+              final item = itemsOf(events).lastWhere((item) => item.queued);
+              queued = [item.text, item.images];
+              await appendLines(path, [
+                removeLine(
+                  recorded,
+                  DateTime.utc(2026, 11, 11, 16, 10, 20),
+                  'compare-taken',
+                ),
+                takenLine(
+                  'compare-taken',
+                  recorded,
+                  DateTime.utc(2026, 11, 11, 16, 10, 0, 30),
+                ),
+              ]);
+              await until(
+                () => itemsOf(events).any((item) => item.id == 'compare-taken'),
+              );
+            });
+
+            test(
+              'then its queued message showed its words with [Image #2] kept, and first.png.',
+              () {
+                expect(queued, [
+                  'Compare it with [Image #2] from yesterday.',
+                  ['20261111T161000.000Z-first.png'],
+                ]);
+              },
+            );
+
+            test(
+              'then the line Claude drew it as shows its words with [Image #2] kept, and first.png.',
+              () {
+                expect(shown(itemsOf(events), 'compare-taken'), [
+                  'Compare it with [Image #2] from yesterday.',
+                  ['20261111T161000.000Z-first.png'],
+                ]);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Codex chat whose transcript is S78\'s probe\'s, its images\' paths in the chat\'s folder,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final String images;
+          (world, images) = await imagesWorld(builder);
+          agent = await world.launch(kind: AgentKind.codex);
+          final path = '${(await scratchFolder()).path}/codex.jsonl';
+          await writeLines(
+            path,
+            linesIn('codex/image_paragraphs.jsonl', '$images/${agent.chatId}'),
+          );
+          await follow(world, agent.id, path);
+        });
+
+        group('when its page is read,', () {
+          late List<ChatItem> items;
+
+          setUpAll(() async {
+            items = (await world.streams.page(agent.chatId)).items;
+          });
+
+          test(
+            'then the five long paragraphs it took at rest show as typed, their blank lines and [picture 1] kept, and their image.',
+            () {
+              expect(shown(items, '01a1cdd8-86eb-73c0-9a12-55cb69622af3'), [
+                'Reply with one word: the main color of this image.\n'
+                    '\n'
+                    '$filler$filler\n'
+                    '\n'
+                    'The picture [picture 1] is a small square of one color. '
+                    '$filler\n'
+                    '\n'
+                    '$filler$filler\n'
+                    '\n'
+                    'Answer with the color alone.',
+                ['20261111T160500.000Z-codex-green.png'],
+              ]);
+            },
+          );
+
+          test(
+            'then the five long paragraphs it took mid-turn show as typed, their blank lines and [picture 1] kept, and their image.',
+            () {
+              expect(shown(items, '01a1cdd8-e0c4-7f03-91d8-32b766fa325c'), [
+                'Reply with one word: the main color of this image.\n'
+                    '\n'
+                    '$filler$filler\n'
+                    '\n'
+                    'The picture [picture 1] is a small square of one color. '
+                    '$filler\n'
+                    '\n'
+                    '$filler$filler\n'
+                    '\n'
+                    'Answer with the color alone.',
+                ['20261111T160700.000Z-codex-mid-purple.png'],
               ]);
             },
           );

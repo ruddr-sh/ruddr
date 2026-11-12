@@ -1,0 +1,82 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"7c096a6a-0f46-4535-973c-f3a7a6aea40a","timestamp":"2026-11-12T03:44:00.584Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"07c53d95-3ca9-4e0c-bfd8-557fa60ee8cb","type":"user","message":{"content":"\n\n<pasted_content id=\"df35\">\nReply with one word: hello.\n\nIt is a small square of one color.\n\nAnswer with the color alone.\n</pasted_content id=\"df35\">\n"},"uuid":"cfbd3665-ec7f-4ead-95d1-299c982fbde1","timestamp":"2026-11-12T03:44:06.025Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"75c9e9d0-4071-4d41-90f9-a067faa83307","timestamp":"2026-11-12T03:44:06.024Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"cb3da8bf-c637-4476-babc-c79532ab6daa","timestamp":"2026-11-12T03:44:06.024Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"ba1cdd31-412b-4cb9-ab1e-db53aefe71ea","timestamp":"2026-11-12T03:44:06.024Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"5ee22fe7-1248-41f1-aafe-aeb2d8a5ffde","timestamp":"2026-11-12T03:44:06.024Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"0047c586-2dda-4810-876f-2e8d17166270","timestamp":"2026-11-12T03:44:06.025Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"bf09a8b5-96d7-4d03-9234-67cd5d88eeb1","timestamp":"2026-11-12T03:44:06.025Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"2c668e78-719a-47a7-99b9-7545a6fdc0ae","timestamp":"2026-11-12T03:44:06.025Z"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"eceac210-dc64-4873-aea3-d93b1414e9d3","timestamp":"2026-11-12T03:44:06.096Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"2fbf1adf-00fc-4fd0-b0f6-7a2701fa4a92","timestamp":"2026-11-12T03:44:06.096Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"d2124a1d-7bae-4afd-9040-7909200a81b9","timestamp":"2026-11-12T03:44:06.096Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"2a3e1dab-e44f-47c6-9ad1-2c327fc73bb3","timestamp":"2026-11-12T03:44:06.102Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"9260d92c-3ac4-46ae-953c-bad20d7d9b6e","timestamp":"2026-11-12T03:44:06.103Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"a4a57fb2-95ff-46cd-ae4d-6e2285e5aef1","timestamp":"2026-11-12T03:44:06.106Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-shape","timestamp":"2026-11-12T03:44:06.461Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
+{"type":"api-request","timestamp":"2026-11-12T03:44:06.461Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"ai-title","aiTitle":"Single-word color response test"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgxLwoJ69TobNp7gFYHJV","content":[{"type":"thinking","thinking":""}],"usage":{"input_tokens":2,"cache_creation_input_tokens":18449,"cache_read_input_tokens":29985}},"type":"assistant","uuid":"0912d278-016a-4053-9430-50cbbe9d13ba","timestamp":"2026-11-12T03:44:09.102Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgxLwoJ69TobNp7gFYHJV","content":[{"type":"text","text":"hello"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":18449,"cache_read_input_tokens":29985}},"type":"assistant","uuid":"f361e3da-ace4-425b-9d21-f88da4bb8bf9","timestamp":"2026-11-12T03:44:09.132Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"9d2add94-cb73-4a70-b102-ffdde8f0016a","timestamp":"2026-11-12T03:44:09.151Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"793892a7-1145-47e9-b07f-25b66caf619b","timestamp":"2026-11-12T03:44:09.175Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-12T03:44:09.178Z","uuid":"e6e481a6-8fd1-4a07-ac6f-5d16f3e0be1a"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":3186,"timestamp":"2026-11-12T03:44:09.185Z","uuid":"e7e7a06a-1b63-4a4e-88a3-812593aa7190","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Single-word color response test"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"86ddd154-de94-492b-95f4-13f64f94b676","type":"user","message":{"content":[{"type":"text","text":"[Image #2]Reply with one word: the main color of this image.\nIt is a small square of one color.\nAnswer with the color alone."},{"type":"image"}]},"uuid":"89d9a7f1-d876-486e-94bb-81e7db2dd831","timestamp":"2026-11-12T03:44:14.998Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"8a34549a-251b-4e06-91b7-c75c936bb5de","timestamp":"2026-11-12T03:44:14.998Z"}
+{"isSidechain":false,"promptId":"86ddd154-de94-492b-95f4-13f64f94b676","type":"user","message":{"content":[{"type":"text","text":"[Image: source: /dev/shm/s78probe/images/17/20261111T160000.000Z-claude-2-blue.png]"}]},"isMeta":true,"turnCompanion":true,"uuid":"64493b5e-ed94-4896-a835-fc05658c531f","timestamp":"2026-11-12T03:44:14.998Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-12T03:44:15.076Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgxLxT2DZ4kT8xTaCREW6","content":[{"type":"text","text":"Blue"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":462,"cache_read_input_tokens":48434}},"type":"assistant","uuid":"4de02ddf-fafd-40ae-8de3-1d6a4d193b08","timestamp":"2026-11-12T03:44:15.824Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"1076fca2-eca4-42ce-bd3b-ea225491d427","timestamp":"2026-11-12T03:44:15.858Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-12T03:44:15.860Z","uuid":"c2366074-8833-41ee-88b1-d0a4765718da"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":920,"timestamp":"2026-11-12T03:44:15.864Z","uuid":"b5fc54f4-480c-46e7-a83b-468c572a7b37","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"9b40d3df-ac64-4198-9abd-ca1cc5d15e40","type":"user","message":{"content":[{"type":"text","text":"[Image #3]Reply with one word: the main color of this image.\nIt is a small square of one color.\nAnswer with the color alone."},{"type":"image"}]},"uuid":"bf49ed7b-47c5-40fe-a817-a88817ec19c8","timestamp":"2026-11-12T03:44:21.363Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"2d7ece7f-9336-4466-b3b2-d4b3af870cda","timestamp":"2026-11-12T03:44:21.363Z"}
+{"isSidechain":false,"promptId":"9b40d3df-ac64-4198-9abd-ca1cc5d15e40","type":"user","message":{"content":[{"type":"text","text":"[Image: source: /dev/shm/s78probe/images/17/20261111T160100.000Z-claude-2-green.png]"}]},"isMeta":true,"turnCompanion":true,"uuid":"3f4871b8-5e16-4767-ba74-aa7900b1a3c7","timestamp":"2026-11-12T03:44:21.363Z"}
+{"type":"api-request","timestamp":"2026-11-12T03:44:21.430Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgxLxwSGfdmkGkHzZdsCe","content":[{"type":"text","text":"Green"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":127,"cache_read_input_tokens":48896}},"type":"assistant","uuid":"b2edb546-f546-4bbf-9d7b-5792c5276fa2","timestamp":"2026-11-12T03:44:22.180Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"d49855d7-a60e-42e4-9b70-9e5dd5321e08","timestamp":"2026-11-12T03:44:22.203Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-12T03:44:22.205Z","uuid":"f6316bfd-b417-45c8-b0e6-6edf30434be7"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":937,"timestamp":"2026-11-12T03:44:22.209Z","uuid":"61198d94-3b7c-4789-8e22-2ed016ddd9a3","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"3d507d94-b3b9-4327-959c-33d6588ca112","type":"user","message":{"content":[{"type":"text","text":"[Image #4]Reply with one word: the main color of this image.\nIt is a small square of one color.\nAnswer with the color alone."},{"type":"image"}]},"uuid":"1e60d8e7-2624-488c-938f-8484c72e0f4b","timestamp":"2026-11-12T03:44:27.661Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"766b6a56-244d-4043-86b0-3006cd82b38a","timestamp":"2026-11-12T03:44:27.661Z"}
+{"isSidechain":false,"promptId":"3d507d94-b3b9-4327-959c-33d6588ca112","type":"user","message":{"content":[{"type":"text","text":"[Image: source: /dev/shm/s78probe/images/17/20261111T160200.000Z-claude-2-yellow.png]"}]},"isMeta":true,"turnCompanion":true,"uuid":"5d311176-c45c-40e8-806c-fc6cd88eb50f","timestamp":"2026-11-12T03:44:27.661Z"}
+{"type":"api-request","timestamp":"2026-11-12T03:44:27.716Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgxLyQgrS21nkfcWKb3Hk","content":[{"type":"text","text":"Yellow"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":128,"cache_read_input_tokens":49023}},"type":"assistant","uuid":"68c6fde2-e785-4741-b028-1bd65faee589","timestamp":"2026-11-12T03:44:28.360Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"b551e539-091b-44ee-b218-1151e9890e75","timestamp":"2026-11-12T03:44:28.388Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-12T03:44:28.390Z","uuid":"93183241-7f7b-4853-8457-47643ae41db0"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":785,"timestamp":"2026-11-12T03:44:28.394Z","uuid":"049f48c8-6982-438c-af13-a373f6b07703","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Single-word color response test"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
