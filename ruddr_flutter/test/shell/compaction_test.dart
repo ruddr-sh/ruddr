@@ -1047,6 +1047,113 @@ void main() {
     });
   });
 
+  group(
+    "Given Search at 212k, on a model Claude's settings give no window, its cache warm for the hour after 15:20, its idle rule on, and the clock at 15:21,",
+    () {
+      final search = CompactionState.searchAtRest(
+        tokens: 212000,
+        window: null,
+        ended: DateTime(2026, 11, 6, 15, 20),
+        warmUntil: DateTime(2026, 11, 6, 16, 20),
+        autoCompact: true,
+      );
+      final thread = TeamState.searchThread;
+      final now = DateTime(2026, 11, 6, 15, 21);
+
+      testWidgets('when it is open, '
+          'then 212k sits beside Send, with no ring.', (tester) async {
+        await openAt(
+          tester,
+          withSearch(search, thread),
+          now: now,
+          chat: search.id,
+        );
+
+        final count = find.descendant(
+          of: find.byType(ContextDonut),
+          matching: find.text('212k'),
+        );
+        expect(count, findsOneWidget);
+        expect(
+          tester.getRect(count).right,
+          lessThan(tester.getRect(find.byType(SendButton)).left),
+        );
+        expect(find.byType(Donut), findsNothing);
+      });
+
+      testWidgets('when a screen reader reads its context, '
+          'then it says Context, 212k.', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await openAt(
+          tester,
+          withSearch(search, thread),
+          now: now,
+          chat: search.id,
+        );
+
+        final value = find.semantics.byLabel('Context').evaluate().single.value;
+        semantics.dispose();
+
+        expect(value, '212k');
+      });
+
+      testWidgets(
+        'when its count is clicked, '
+        "then its popover reads Context, 212k, and that Claude's settings set no window for this model.",
+        (tester) async {
+          await openAt(
+            tester,
+            withSearch(search, thread),
+            now: now,
+            chat: search.id,
+          );
+
+          await openDonut(tester);
+
+          expect(inPopover('Context'), findsOneWidget);
+          expect(inPopover('212k'), findsOneWidget);
+          expect(
+            inPopover("Claude's settings set no window for this model."),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets('when its count is clicked, '
+          'then its popover has no meter.', (tester) async {
+        await openAt(
+          tester,
+          withSearch(search, thread),
+          now: now,
+          chat: search.id,
+        );
+
+        await openDonut(tester);
+
+        expect(find.byType(ContextMeter), findsNothing);
+      });
+
+      testWidgets(
+        'when its count is clicked, '
+        'then its popover keeps its cache, Compact when idle and Compact now.',
+        (tester) async {
+          await openAt(
+            tester,
+            withSearch(search, thread),
+            now: now,
+            chat: search.id,
+          );
+
+          await openDonut(tester);
+
+          expect(inPopover('warm, 59 min left'), findsOneWidget);
+          expect(find.byType(ToggleSwitch), findsOneWidget);
+          expect(compactNow, findsOneWidget);
+        },
+      );
+    },
+  );
+
   testWidgets("Given Search, whose context the server doesn't know yet, "
       'when it is open, '
       'then no donut sits beside Send.', (tester) async {

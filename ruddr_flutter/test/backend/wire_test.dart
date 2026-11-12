@@ -120,6 +120,14 @@ void main() {
     expect(chat.context, const AgentContext(tokens: 31200, window: 600000));
   });
 
+  test("Given Retry fix's row at 212,000 tokens with no window, "
+      'when the app maps it, '
+      "then its agent's context is 212,000 tokens with no window.", () {
+    final chat = chatOf(retryFixRow().copyWith(contextTokens: 212000));
+
+    expect(chat.context, const AgentContext(tokens: 212000));
+  });
+
   test(
     "Given a row whose agent's context the server doesn't know yet, with its window known, "
     'when the app maps it, '

@@ -163,10 +163,10 @@ class ScreenText {
 
 /// An agent's context: the tokens it holds, against the window it is
 /// measured by (SPEC §22), Claude's auto-compact window or Codex's model
-/// window.
+/// window, when there is one: Claude's settings may set none for its model.
 @immutable
 class AgentContext {
-  const AgentContext({required this.tokens, required this.window});
+  const AgentContext({required this.tokens, this.window});
 
   /// The idle rule's mark (SPEC §22), as the donut and its tip show it: the
   /// server compacts an agent over it once it has been idle for [idle].
@@ -177,13 +177,23 @@ class AgentContext {
   static const idle = Duration(minutes: 50);
 
   final int tokens;
-  final int window;
 
-  /// How much of the window it fills, from none to all of it.
-  double get filled => window > 0 ? (tokens / window).clamp(0, 1) : 0;
+  /// The window, or null when Claude's settings set none for its model.
+  final int? window;
 
-  /// Where the idle rule's mark is in the window, from its start to its end.
-  double get mark => window > 0 ? (rule / window).clamp(0, 1) : 0;
+  /// How much of the window it fills, from none to all of it, and none
+  /// without a window.
+  double get filled => switch (window) {
+    final window? when window > 0 => (tokens / window).clamp(0, 1),
+    _ => 0,
+  };
+
+  /// Where the idle rule's mark is in the window, from its start to its end,
+  /// and at its start without a window.
+  double get mark => switch (window) {
+    final window? when window > 0 => (rule / window).clamp(0, 1),
+    _ => 0,
+  };
 
   @override
   bool operator ==(Object other) =>

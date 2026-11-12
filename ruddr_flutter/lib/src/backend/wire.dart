@@ -98,12 +98,11 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
       for (final member in row.members ?? const <wire.TeamMember>[])
         Member(chat: ChatId(member.chatId), name: member.name),
     ],
-    context: switch ((row.contextTokens, row.contextWindow)) {
-      (final tokens?, final window?) => AgentContext(
-        tokens: tokens,
-        window: window,
-      ),
-      _ => null,
+    // Its tokens, with their window when there is one: Claude's settings
+    // may set none for its model (SPEC §22).
+    context: switch (row.contextTokens) {
+      final tokens? => AgentContext(tokens: tokens, window: row.contextWindow),
+      null => null,
     },
     turnEndedAt: row.lastTurnEndedAt,
     cacheWarmUntil: row.cacheWarmUntil,

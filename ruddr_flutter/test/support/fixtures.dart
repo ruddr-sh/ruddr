@@ -1140,7 +1140,7 @@ abstract final class CompactionState {
   /// timing its compaction for [compactsAt], or for none.
   static Chat searchAtRest({
     required int tokens,
-    required int window,
+    required int? window,
     required DateTime ended,
     required DateTime warmUntil,
     required bool autoCompact,

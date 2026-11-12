@@ -1263,4 +1263,15 @@ void main() {
       );
     },
   );
+
+  test("Given an agent at 212k whose model Claude's settings give no window, "
+      'when its pause compacts it, '
+      'then the line says Compacting 212k, then pausing.', () {
+    final label = underwayLabel(
+      Underway.pauseCompacting,
+      const AgentContext(tokens: 212000),
+    );
+
+    expect(label, 'Compacting 212k, then pausing');
+  });
 }

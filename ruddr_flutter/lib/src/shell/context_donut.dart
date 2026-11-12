@@ -171,7 +171,8 @@ String _coldSince(DateTime until, DateTime now) {
 
 /// The context donut beside Send (app.css's `.ctxd`): [agentContext] in
 /// figures, then a ring that fills as it does against its window, with a
-/// tick at the idle rule's 150k (the compaction state, note 1). It opens
+/// tick at the idle rule's 150k (the compaction state, note 1); without a
+/// window, the figures alone (SPEC §22). It opens
 /// [chat]'s context over it, or as the phone's sheet on the phone.
 class ContextDonut extends StatelessWidget {
   const ContextDonut({
@@ -205,11 +206,12 @@ class _DonutButton extends HookWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final figure = tokensLabel(agentContext.tokens);
+    final window = agentContext.window;
     return TouchTarget(
       child: Semantics(
         button: true,
         label: 'Context',
-        value: '$figure of ${tokensLabel(agentContext.window)}',
+        value: window == null ? figure : '$figure of ${tokensLabel(window)}',
         onTap: onTap,
         excludeSemantics: true,
         child: MouseRegion(
@@ -245,8 +247,12 @@ class _DonutButton extends HookWidget {
                       color: palette.ink3,
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Donut(agentContext: agentContext),
+                  // The ring needs the window: without one, the count
+                  // alone.
+                  if (window != null) ...[
+                    const SizedBox(width: 6),
+                    Donut(agentContext: agentContext),
+                  ],
                 ],
               ),
             ),
@@ -355,10 +361,17 @@ class DonutPainter extends CustomPainter {
 /// A chat's context popover (the compaction state, notes 2 and 3): its
 /// context against its window, on a meter ticked at 150k; Claude's cache;
 /// Compact when idle, whose tip is the rule; and Compact now at its foot.
-/// Codex's has the meter and Compact now alone: its idle rule stays off. It
-/// reads the chat's row itself, as a sheet's panel does.
+/// Codex's has the meter and Compact now alone: its idle rule stays off.
+/// Without a window, its context is the count alone, and [noWindowWords]
+/// stand in the meter's place (SPEC §22). It reads the chat's row itself,
+/// as a sheet's panel does.
 class ContextPanel extends HookConsumerWidget {
   const ContextPanel({super.key, required this.chat, required this.onCompact});
+
+  /// What the popover says in the meter's place when the agent's context has
+  /// no window to be measured by.
+  static const noWindowWords =
+      "Claude's settings set no window for this model.";
 
   final ChatId chat;
 
@@ -428,7 +441,11 @@ class ContextPanel extends HookConsumerWidget {
             ),
             const Spacer(),
             Text(
-              '${tokensLabel(held.tokens)} of ${tokensLabel(held.window)}',
+              switch (held.window) {
+                final window? =>
+                  '${tokensLabel(held.tokens)} of ${tokensLabel(window)}',
+                null => tokensLabel(held.tokens),
+              },
               style: TextStyle(
                 fontFamily: Fonts.mono,
                 fontSize: 12,
@@ -437,7 +454,15 @@ class ContextPanel extends HookConsumerWidget {
             ),
           ],
         ),
-        ContextMeter(agentContext: held),
+        // The meter needs the window; without one, it says why there is
+        // none.
+        if (held.window != null)
+          ContextMeter(agentContext: held)
+        else
+          Text(
+            noWindowWords,
+            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          ),
         if (claude)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),

@@ -136,6 +136,30 @@ void main() {
     });
   });
 
+  testWidgets("Given field_notebook's three chats and their teams at 14:31, "
+      "Contagens at 168k on a model Claude's settings give no window, "
+      'when its Overview shows, '
+      "then Contagens's row reads 168k.", (tester) async {
+    setDesktopDrawingSize(tester);
+    final noWindow = ProjectState.contagens.copyWith(
+      context: const AgentContext(tokens: 168000),
+    );
+    await pumpApp(
+      tester,
+      backend: FakeBackend(
+        chats: [
+          for (final chat in ProjectState.chats)
+            chat.id == noWindow.id ? noWindow : chat,
+        ],
+      ),
+      clock: drawingClock(ProjectState.drawnAt),
+    );
+
+    await showProject(tester, Projects.fieldNotebook.id);
+
+    expect(inRow(treeRow('Contagens'), '168k'), findsOneWidget);
+  });
+
   group("Given field_notebook's three chats and their teams at 14:31, "
       'in the narrowest window the desktop takes,', () {
     testWidgets('when its Overview shows, '

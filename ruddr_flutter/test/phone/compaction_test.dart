@@ -196,4 +196,68 @@ void main() {
       });
     },
   );
+
+  group(
+    "Given Search at 212k, on a model Claude's settings give no window, and the clock at 15:21 on the phone,",
+    () {
+      final search = CompactionState.searchAtRest(
+        tokens: 212000,
+        window: null,
+        ended: DateTime(2026, 11, 6, 15, 20),
+        warmUntil: DateTime(2026, 11, 6, 16, 20),
+        autoCompact: true,
+      );
+      final now = DateTime(2026, 11, 6, 15, 21);
+
+      testWidgets('when its chat is open, '
+          'then 212k sits beside Send, with no ring.', (tester) async {
+        await openOnPhone(
+          tester,
+          FakeBackend(
+            chats: CompactionState.withChat(search),
+            threads: {search.id: TeamState.searchThread},
+          ),
+          now: now,
+          row: 'Search · Larch',
+        );
+
+        final count = find.descendant(
+          of: find.byType(ContextDonut),
+          matching: find.text('212k'),
+        );
+        expect(count, findsOneWidget);
+        expect(
+          tester.getRect(count).right,
+          lessThan(tester.getRect(find.byType(SendButton)).left),
+        );
+        expect(find.byType(Donut), findsNothing);
+      });
+
+      testWidgets(
+        'when its count is tapped, '
+        "then its sheet reads 212k, and that Claude's settings set no window for this model, with no meter.",
+        (tester) async {
+          await openOnPhone(
+            tester,
+            FakeBackend(
+              chats: CompactionState.withChat(search),
+              threads: {search.id: TeamState.searchThread},
+            ),
+            now: now,
+            row: 'Search · Larch',
+          );
+
+          await tester.tap(find.byType(ContextDonut));
+          await settle(tester);
+
+          expect(inSheet('212k'), findsOneWidget);
+          expect(
+            inSheet("Claude's settings set no window for this model."),
+            findsOneWidget,
+          );
+          expect(find.byType(ContextMeter), findsNothing);
+        },
+      );
+    },
+  );
 }
