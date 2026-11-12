@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import 'adapter.dart';
+import 'answered.dart';
 import 'entry.dart';
 import 'file_tail.dart';
 import 'pager.dart';
@@ -79,10 +80,19 @@ abstract interface class QueuedImages {
 
 /// The transcript marked a turn finished (§9.6).
 final class TailTurnFinished extends TailEvent {
-  const TailTurnFinished({required this.at, this.duration});
+  const TailTurnFinished({
+    required this.at,
+    this.duration,
+    this.answered = false,
+  });
 
   final DateTime at;
   final Duration? duration;
+
+  /// Whether the turn answered you (S82; TurnAnswers): it holds a message
+  /// of yours with the agent's words after it, its lines from before the
+  /// tail started included.
+  final bool answered;
 }
 
 /// The agent named the chat.
@@ -156,6 +166,9 @@ final class ChatTail {
   /// you sent, or null for one another agent sent or a notice, a background
   /// task's or hc's.
   final _queued = <QueuedMessage>[];
+
+  /// Whether the turn under way answers you so far (S82).
+  final _turn = TurnAnswers();
   final _sameMillisecond = <int, int>{};
   FileTail? _file;
   StreamSubscription<List<TailLine>>? _lines;
@@ -227,9 +240,9 @@ final class ChatTail {
     _file = null;
   }
 
-  /// Follows [path], rebuilding its queue first unless it reads it [fromStart].
-  /// With [announce], the rebuilt queue comes as items: the watchers had
-  /// the old transcript's.
+  /// Follows [path], rebuilding its queue and its turn first unless it reads
+  /// it [fromStart]. With [announce], the rebuilt queue comes as items: the
+  /// watchers had the old transcript's.
   void _follow(
     String key,
     String path, {
@@ -238,12 +251,13 @@ final class ChatTail {
   }) {
     _key = key;
     _path = path;
+    _turn.reset();
     _ready = () async {
       var start = 0;
       try {
         if (!fromStart) start = await _startOffset(path);
         if (_closed) return;
-        if (start > 0) await _rebuildQueue(path, start);
+        if (start > 0) await _readBack(path, start);
       } on FileSystemException catch (error) {
         _log('could not read $path: $error');
       }
@@ -269,25 +283,36 @@ final class ChatTail {
     }
   }
 
-  /// Rebuilds the queue as it stands at [start]: reads back from it to the
-  /// newest point where the transcript shows the queue empty (a turn's end,
-  /// or the file's start), however far that is, then replays the queue's
-  /// operations from there (SPEC §9.4).
-  Future<void> _rebuildQueue(String path, int start) async {
+  /// Rebuilds the queue and the turn under way as they stand at [start]:
+  /// reads back from it to the turn's start, the newest point where the
+  /// transcript shows the queue empty (a turn's end, or the file's start),
+  /// however far that is, then replays from there the queue's operations
+  /// (SPEC §9.4) and what tells whether the turn answers you (S82).
+  ///
+  /// Only the lines the adapter's cheap tests pick are parsed: its queue's
+  /// hints, and what may tell the turn's answer, never a call's output.
+  Future<void> _readBack(String path, int start) async {
     final hints = adapter.queueHints;
-    if (hints.isEmpty) return;
     final raf = await File(path).open();
     final operations = <TranscriptEntry>[];
+    final answers = <TranscriptEntry>[];
     try {
       await for (final line in linesBefore(raf, start)) {
         final text = line.text;
-        if (text == null || !hints.any(text.contains)) continue;
+        if (text == null) continue;
+        if (!hints.any(text.contains) && !adapter.mayTellAnswer(text)) {
+          continue;
+        }
         final entry = adapter.parse(text);
         if (entry is TurnFinished) break;
         if (entry is Enqueued || entry is Dequeued) operations.add(entry);
+        if (entry is ItemEntry || entry is TurnAborted) answers.add(entry);
       }
     } finally {
       await raf.close();
+    }
+    for (final entry in answers.reversed) {
+      _turn.takeEntry(entry);
     }
     for (final operation in operations.reversed) {
       switch (operation) {
@@ -371,6 +396,7 @@ final class ChatTail {
       switch (adapter.parse(text)) {
         case ItemEntry(:final item, :final context, :final runsNoCommand):
           items.add(item);
+          _turn.take(item);
           if (runsNoCommand) noCommand.add(item.id);
           if (context != null) reading = context;
         case ContextEntry(reading: final read):
@@ -391,10 +417,19 @@ final class ChatTail {
           _events.add(TailDequeued(message, pulled: dequeued.pulled));
         case TurnFinished(:final at, :final duration):
           flush();
-          _events.add(TailTurnFinished(at: at, duration: duration));
+          _events.add(
+            TailTurnFinished(
+              at: at,
+              duration: duration,
+              answered: _turn.end(),
+            ),
+          );
         case TitleEntry(:final title):
           flush();
           _events.add(TailTitle(title));
+        // Codex's interrupt (S82): the turn it stops answered no one.
+        case TurnAborted():
+          _turn.reset();
         // Where a message's images came from (S72): the transcript
         // service's reader takes it in.
         case Skipped() || ImageSources():

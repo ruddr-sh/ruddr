@@ -131,6 +131,14 @@ final class TurnFinished extends TranscriptEntry {
   final Duration? duration;
 }
 
+/// A turn stopped short, with no turn end of its own (S82): Codex's
+/// `event_msg/turn_aborted`, as its interrupt writes it (codex/
+/// interrupted.jsonl's probe). It draws nothing; the turn it stops ends
+/// unanswered. Claude's interrupt draws its own line ([isInterrupt]).
+final class TurnAborted extends TranscriptEntry {
+  const TurnAborted();
+}
+
 /// The chat's title: Claude's `ai-title`, the last one wins.
 final class TitleEntry extends TranscriptEntry {
   const TitleEntry(this.title);

@@ -781,6 +781,9 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
   List<String> get queueHints => inner.queueHints;
 
   @override
+  bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
   TranscriptEntry parse(String line) {
     final entry = inner.parse(line);
     switch (entry) {
@@ -955,6 +958,9 @@ final class _WithTeamTargets implements TranscriptAdapter {
   List<String> get queueHints => inner.queueHints;
 
   @override
+  bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
   TranscriptEntry parse(String line) => switch (inner.parse(line)) {
     ItemEntry(:final item, :final transient, :final context)
         when _isTeamLine(item) =>
@@ -1106,6 +1112,9 @@ final class _WithCompactions implements TranscriptAdapter {
   List<String> get queueHints => inner.queueHints;
 
   @override
+  bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
   TranscriptEntry parse(String line) {
     final entry = inner.parse(line);
     switch (entry) {
@@ -1157,6 +1166,9 @@ final class _WithSenderChats implements TranscriptAdapter {
 
   @override
   List<String> get queueHints => inner.queueHints;
+
+  @override
+  bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
   List<ChatItem> settle(List<ChatItem> items) => [

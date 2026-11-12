@@ -116,3 +116,15 @@ fields:
   ### ready, as Codex's resume keeps a session's first instructions. Null
   ### for none, and for Claude's, whose plugins load at every launch.
   skillsHash: String?
+  ### When you last saw it (S82; chats.seen): the server's clock as the
+  ### app showed it, or stopped showing it, on any device, in UTC; null
+  ### for a chat never seen.
+  seenAt: DateTime?
+  ### When its agent last answered you (S82; ChatListRow.answeredAt), as
+  ### the server read its transcripts, in UTC: kept, so a start needn't
+  ### read back to it. Null for none yet.
+  answeredAt: DateTime?, scope=serverOnly
+  ### The end of the latest of its turns the server read for whether it
+  ### answered you (S82), in UTC: a start reads only the turns that ended
+  ### after it. Null for none yet.
+  answersReadTo: DateTime?, scope=serverOnly

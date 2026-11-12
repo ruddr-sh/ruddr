@@ -1176,6 +1176,37 @@ class _ChatsEndpoint {
     });
   }
 
+  _ida.Future<void> seen(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chats',
+            method: 'seen',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chats',
+          methodName: 'seen',
+          parameters: _ist.testObjectToJson({'chatId': chatId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<void> compact(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,

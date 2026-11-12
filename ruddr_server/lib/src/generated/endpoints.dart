@@ -699,6 +699,24 @@ class Endpoints extends _is.EndpointDispatch {
                 params['name'],
               ),
         ),
+        'seen': _is.MethodConnector(
+          name: 'seen',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).seen(
+                session,
+                params['chatId'],
+              ),
+        ),
         'compact': _is.MethodConnector(
           name: 'compact',
           params: {

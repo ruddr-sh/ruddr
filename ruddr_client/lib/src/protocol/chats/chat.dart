@@ -45,6 +45,7 @@ abstract class Chat
     bool? launchKept,
     bool? relaunching,
     this.skillsHash,
+    this.seenAt,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -81,6 +82,7 @@ abstract class Chat
     bool? launchKept,
     bool? relaunching,
     String? skillsHash,
+    DateTime? seenAt,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -136,6 +138,9 @@ abstract class Chat
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['relaunching']),
       skillsHash: jsonSerialization['skillsHash'] as String?,
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
     );
   }
 
@@ -264,6 +269,11 @@ abstract class Chat
   /// for none, and for Claude's, whose plugins load at every launch.
   String? skillsHash;
 
+  /// When you last saw it (S82; chats.seen): the server's clock as the
+  /// app showed it, or stopped showing it, on any device, in UTC; null
+  /// for a chat never seen.
+  DateTime? seenAt;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -295,6 +305,7 @@ abstract class Chat
     bool? launchKept,
     bool? relaunching,
     String? skillsHash,
+    DateTime? seenAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -327,6 +338,7 @@ abstract class Chat
       'launchKept': launchKept,
       'relaunching': relaunching,
       if (skillsHash != null) 'skillsHash': skillsHash,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
     };
   }
 
@@ -361,6 +373,7 @@ abstract class Chat
       'launchKept': launchKept,
       'relaunching': relaunching,
       if (skillsHash != null) 'skillsHash': skillsHash,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
     };
   }
 
@@ -401,6 +414,7 @@ class _ChatImpl extends Chat {
     bool? launchKept,
     bool? relaunching,
     String? skillsHash,
+    DateTime? seenAt,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -429,6 +443,7 @@ class _ChatImpl extends Chat {
          launchKept: launchKept,
          relaunching: relaunching,
          skillsHash: skillsHash,
+         seenAt: seenAt,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -463,6 +478,7 @@ class _ChatImpl extends Chat {
     bool? launchKept,
     bool? relaunching,
     Object? skillsHash = _Undefined,
+    DateTime? seenAt = const _isc.$UndefinedDateTime(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -496,6 +512,7 @@ class _ChatImpl extends Chat {
       launchKept: launchKept ?? this.launchKept,
       relaunching: relaunching ?? this.relaunching,
       skillsHash: skillsHash is String? ? skillsHash : this.skillsHash,
+      seenAt: seenAt is _isc.UndefinedSentinel ? this.seenAt : seenAt,
     );
   }
 }

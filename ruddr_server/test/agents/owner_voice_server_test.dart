@@ -75,6 +75,7 @@ Future<void> main(List<String> args) async {
       'decisions.delete',
       () => client.decisions.delete(999999, 'n1'),
     );
+    await call('chats.seen', () => client.chats.seen(999999));
     await call('state.ask', () => client.state.ask(999999, 'build', 'Hi'));
     await call(
       'agents.launch with no task',
@@ -104,6 +105,7 @@ const spoken = [
   'pages.sendNotes',
   'pages.delete',
   'decisions.delete',
+  'chats.seen',
   'state.ask',
 ];
 

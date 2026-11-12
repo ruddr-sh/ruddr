@@ -52,6 +52,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? launchKept,
     bool? relaunching,
     this.skillsHash,
+    this.seenAt,
+    this.answeredAt,
+    this.answersReadTo,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -93,6 +96,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? launchKept,
     bool? relaunching,
     String? skillsHash,
+    DateTime? seenAt,
+    DateTime? answeredAt,
+    DateTime? answersReadTo,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -157,6 +163,17 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['relaunching']),
       skillsHash: jsonSerialization['skillsHash'] as String?,
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      answeredAt: jsonSerialization['answeredAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['answeredAt']),
+      answersReadTo: jsonSerialization['answersReadTo'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['answersReadTo'],
+            ),
     );
   }
 
@@ -311,6 +328,21 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// for none, and for Claude's, whose plugins load at every launch.
   String? skillsHash;
 
+  /// When you last saw it (S82; chats.seen): the server's clock as the
+  /// app showed it, or stopped showing it, on any device, in UTC; null
+  /// for a chat never seen.
+  DateTime? seenAt;
+
+  /// When its agent last answered you (S82; ChatListRow.answeredAt), as
+  /// the server read its transcripts, in UTC: kept, so a start needn't
+  /// read back to it. Null for none yet.
+  DateTime? answeredAt;
+
+  /// The end of the latest of its turns the server read for whether it
+  /// answered you (S82), in UTC: a start reads only the turns that ended
+  /// after it. Null for none yet.
+  DateTime? answersReadTo;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -351,6 +383,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? launchKept,
     bool? relaunching,
     String? skillsHash,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    DateTime? answeredAt = const _is.$UndefinedDateTime(),
+    DateTime? answersReadTo = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -389,6 +424,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'launchKept': launchKept,
       'relaunching': relaunching,
       if (skillsHash != null) 'skillsHash': skillsHash,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
+      if (answersReadTo != null) 'answersReadTo': answersReadTo?.toJson(),
     };
   }
 
@@ -423,6 +461,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'launchKept': launchKept,
       'relaunching': relaunching,
       if (skillsHash != null) 'skillsHash': skillsHash,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
     };
   }
 
@@ -490,6 +529,9 @@ class _ChatImpl extends Chat {
     bool? launchKept,
     bool? relaunching,
     String? skillsHash,
+    DateTime? seenAt,
+    DateTime? answeredAt,
+    DateTime? answersReadTo,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -523,6 +565,9 @@ class _ChatImpl extends Chat {
          launchKept: launchKept,
          relaunching: relaunching,
          skillsHash: skillsHash,
+         seenAt: seenAt,
+         answeredAt: answeredAt,
+         answersReadTo: answersReadTo,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -563,6 +608,9 @@ class _ChatImpl extends Chat {
     bool? launchKept,
     bool? relaunching,
     Object? skillsHash = _Undefined,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    DateTime? answeredAt = const _is.$UndefinedDateTime(),
+    DateTime? answersReadTo = const _is.$UndefinedDateTime(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -603,6 +651,13 @@ class _ChatImpl extends Chat {
       launchKept: launchKept ?? this.launchKept,
       relaunching: relaunching ?? this.relaunching,
       skillsHash: skillsHash is String? ? skillsHash : this.skillsHash,
+      seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
+      answeredAt: answeredAt is _is.UndefinedSentinel
+          ? this.answeredAt
+          : answeredAt,
+      answersReadTo: answersReadTo is _is.UndefinedSentinel
+          ? this.answersReadTo
+          : answersReadTo,
     );
   }
 }
@@ -772,6 +827,24 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.skillsHash,
     value,
   );
+
+  _is.ColumnValue<DateTime, DateTime> seenAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.seenAt,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> answeredAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.answeredAt,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> answersReadTo(DateTime? value) =>
+      _is.ColumnValue(
+        table.answersReadTo,
+        value,
+      );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -907,6 +980,18 @@ class ChatTable extends _is.Table<int?> {
     );
     skillsHash = _is.ColumnString(
       'skillsHash',
+      this,
+    );
+    seenAt = _is.ColumnDateTime(
+      'seenAt',
+      this,
+    );
+    answeredAt = _is.ColumnDateTime(
+      'answeredAt',
+      this,
+    );
+    answersReadTo = _is.ColumnDateTime(
+      'answersReadTo',
       this,
     );
   }
@@ -1057,6 +1142,21 @@ class ChatTable extends _is.Table<int?> {
   /// for none, and for Claude's, whose plugins load at every launch.
   late final _is.ColumnString skillsHash;
 
+  /// When you last saw it (S82; chats.seen): the server's clock as the
+  /// app showed it, or stopped showing it, on any device, in UTC; null
+  /// for a chat never seen.
+  late final _is.ColumnDateTime seenAt;
+
+  /// When its agent last answered you (S82; ChatListRow.answeredAt), as
+  /// the server read its transcripts, in UTC: kept, so a start needn't
+  /// read back to it. Null for none yet.
+  late final _is.ColumnDateTime answeredAt;
+
+  /// The end of the latest of its turns the server read for whether it
+  /// answered you (S82), in UTC: a start reads only the turns that ended
+  /// after it. Null for none yet.
+  late final _is.ColumnDateTime answersReadTo;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1091,6 +1191,9 @@ class ChatTable extends _is.Table<int?> {
     launchKept,
     relaunching,
     skillsHash,
+    seenAt,
+    answeredAt,
+    answersReadTo,
   ];
 }
 

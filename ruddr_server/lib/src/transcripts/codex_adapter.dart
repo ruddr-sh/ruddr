@@ -17,6 +17,15 @@ final class CodexAdapter implements TranscriptAdapter {
   @override
   List<String> get queueHints => const [];
 
+  /// A message that went in, the agent's words, a turn's end, or one
+  /// stopped short.
+  @override
+  bool mayTellAnswer(String line) =>
+      line.contains('"task_complete"') ||
+      line.contains('"turn_aborted"') ||
+      line.contains('"UserMessage"') ||
+      line.contains('"AgentMessage"');
+
   @override
   List<ChatItem> settle(List<ChatItem> items) => items;
 
@@ -32,6 +41,7 @@ final class CodexAdapter implements TranscriptAdapter {
         _ => const Skipped(),
       },
       ('event_msg', 'token_count') => _context(payload['info'], at),
+      ('event_msg', 'turn_aborted') => const TurnAborted(),
       ('event_msg', 'task_complete') => TurnFinished(
         at: at,
         duration: switch (payload['duration_ms']) {

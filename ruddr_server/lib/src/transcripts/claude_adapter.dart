@@ -15,6 +15,16 @@ final class ClaudeAdapter implements TranscriptAdapter {
   @override
   List<String> get queueHints => const ['queue-operation', 'turn_duration'];
 
+  /// A user line that holds no call's output (your message, another
+  /// agent's, a notice, an interrupt), a message taken mid-turn, the
+  /// agent's words, or a turn's end.
+  @override
+  bool mayTellAnswer(String line) =>
+      line.contains('"turn_duration"') ||
+      line.contains('"queued_command"') ||
+      (line.contains('"type":"user"') && !line.contains('"tool_result"')) ||
+      (line.contains('"type":"assistant"') && line.contains('"type":"text"'));
+
   @override
   List<ChatItem> settle(List<ChatItem> items) => items;
 
@@ -78,7 +88,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final result = blocks.where((b) => b['type'] == 'tool_result').firstOrNull;
     if (result != null) return _toolResult(id, json, result, at);
     final text = _texts(blocks);
-    if (text.startsWith('[Request interrupted by user')) {
+    if (text.startsWith('[$interruptLine')) {
       return ItemEntry(
         chatItem(
           id: id,

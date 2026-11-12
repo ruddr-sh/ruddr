@@ -83,3 +83,14 @@ fields:
   ### it moves no row on the rail.
   headline: String?
   headlineAt: DateTime?
+  ### When you last saw the chat (S82; Chat.seenAt): the server's clock at
+  ### the latest `chats.seen`, from any device, as a chat shows and as it
+  ### stops showing, in UTC; null for one never seen. Kept across restarts.
+  seenAt: DateTime?
+  ### When its agent last answered you (S82): the end of the latest turn a
+  ### message of yours started, or that took one while it worked, with the
+  ### agent's words after it, read from the transcripts as the row's other
+  ### times are; in UTC. Another agent's mail's turn, a job's or a watch
+  ### line's never sets it, and a message of yours still unanswered leaves
+  ### it as it was. Null for none.
+  answeredAt: DateTime?

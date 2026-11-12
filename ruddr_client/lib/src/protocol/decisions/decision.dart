@@ -51,6 +51,7 @@ abstract class Decision
     this.settledAt,
     this.linkedAt,
     this.waitsOn,
+    this.waitsSince,
     this.answered,
   }) : watchedUpTo = watchedUpTo ?? 0,
        sentUpTo = sentUpTo ?? 0,
@@ -84,6 +85,7 @@ abstract class Decision
     DateTime? settledAt,
     DateTime? linkedAt,
     _ito542ms.DecisionWaitsOn? waitsOn,
+    DateTime? waitsSince,
     List<_icqj2dl3.TitledOption>? answered,
   }) = _DecisionImpl;
 
@@ -138,6 +140,11 @@ abstract class Decision
           ? null
           : _ito542ms.DecisionWaitsOn.fromJson(
               (jsonSerialization['waitsOn'] as String),
+            ),
+      waitsSince: jsonSerialization['waitsSince'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['waitsSince'],
             ),
       answered: jsonSerialization['answered'] == null
           ? null
@@ -251,6 +258,13 @@ abstract class Decision
   /// patch leaves it as it was. Null once it's settled.
   _ito542ms.DecisionWaitsOn? waitsOn;
 
+  /// When it last came to wait on you (S82), in UTC, by its thread as
+  /// [waitsOn] is: [openedAt] as it opens, or its agent's reply that put
+  /// it back to you; a reply while it waits on you already leaves it.
+  /// Null while it waits on its agent, once it's settled, and for one
+  /// opened before [openedAt] was kept.
+  DateTime? waitsSince;
+
   /// While it waits on its agent with your answer: the options you
   /// picked, in your order, as the latest version names them; none for a
   /// check's Done, or for several choices answered with none. Null while
@@ -290,6 +304,7 @@ abstract class Decision
     DateTime? settledAt = const _isc.$UndefinedDateTime(),
     DateTime? linkedAt = const _isc.$UndefinedDateTime(),
     _ito542ms.DecisionWaitsOn? waitsOn,
+    DateTime? waitsSince = const _isc.$UndefinedDateTime(),
     List<_icqj2dl3.TitledOption>? answered =
         const _isc.$UndefinedList<_icqj2dl3.TitledOption>(),
   });
@@ -325,6 +340,7 @@ abstract class Decision
       if (settledAt != null) 'settledAt': settledAt?.toJson(),
       if (linkedAt != null) 'linkedAt': linkedAt?.toJson(),
       if (waitsOn != null) 'waitsOn': waitsOn?.toJson(),
+      if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
       if (answered != null)
         'answered': answered?.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -364,6 +380,7 @@ abstract class Decision
       if (settledAt != null) 'settledAt': settledAt?.toJson(),
       if (linkedAt != null) 'linkedAt': linkedAt?.toJson(),
       if (waitsOn != null) 'waitsOn': waitsOn?.toJson(),
+      if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
       if (answered != null)
         'answered': answered?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
@@ -405,6 +422,7 @@ class _DecisionImpl extends Decision {
     DateTime? settledAt,
     DateTime? linkedAt,
     _ito542ms.DecisionWaitsOn? waitsOn,
+    DateTime? waitsSince,
     List<_icqj2dl3.TitledOption>? answered,
   }) : super._(
          id: id,
@@ -433,6 +451,7 @@ class _DecisionImpl extends Decision {
          settledAt: settledAt,
          linkedAt: linkedAt,
          waitsOn: waitsOn,
+         waitsSince: waitsSince,
          answered: answered,
        );
 
@@ -469,6 +488,7 @@ class _DecisionImpl extends Decision {
     DateTime? settledAt = const _isc.$UndefinedDateTime(),
     DateTime? linkedAt = const _isc.$UndefinedDateTime(),
     Object? waitsOn = _Undefined,
+    DateTime? waitsSince = const _isc.$UndefinedDateTime(),
     List<_icqj2dl3.TitledOption>? answered =
         const _isc.$UndefinedList<_icqj2dl3.TitledOption>(),
   }) {
@@ -505,6 +525,9 @@ class _DecisionImpl extends Decision {
           : settledAt,
       linkedAt: linkedAt is _isc.UndefinedSentinel ? this.linkedAt : linkedAt,
       waitsOn: waitsOn is _ito542ms.DecisionWaitsOn? ? waitsOn : this.waitsOn,
+      waitsSince: waitsSince is _isc.UndefinedSentinel
+          ? this.waitsSince
+          : waitsSince,
       answered: answered is _isc.UndefinedSentinel
           ? this.answered?.map((e0) => e0.copyWith()).toList()
           : answered,

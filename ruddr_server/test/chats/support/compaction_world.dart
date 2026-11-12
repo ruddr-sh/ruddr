@@ -303,6 +303,130 @@ String claudeRemove(String text, DateTime at) => jsonEncode({
   'reason': 'absorbed_mid_turn',
 });
 
+/// Your interrupt of Claude's turn, as it records one (claude/main.jsonl's
+/// probe): no turn end follows it.
+String claudeInterrupt(String id, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {'type': 'text', 'text': '[Request interrupted by user]'},
+    ],
+  },
+});
+
+/// A call of Bash Claude made, [callId], and its output, [size] characters
+/// of it, as a long turn's work writes them: the call's line, then its
+/// result's.
+List<String> claudeWork(String callId, DateTime at, {required int size}) => [
+  jsonEncode({
+    'type': 'assistant',
+    'uuid': 'call-$callId',
+    'timestamp': at.toUtc().toIso8601String(),
+    'message': {
+      'id': 'msg_call-$callId',
+      'content': [
+        {
+          'type': 'tool_use',
+          'id': callId,
+          'name': 'Bash',
+          'input': {'command': 'dart test'},
+        },
+      ],
+    },
+  }),
+  jsonEncode({
+    'type': 'user',
+    'uuid': 'result-$callId',
+    'timestamp': at.toUtc().toIso8601String(),
+    'message': {
+      'content': [
+        {
+          'type': 'tool_result',
+          'tool_use_id': callId,
+          'content': 'x' * size,
+          'is_error': false,
+        },
+      ],
+    },
+  }),
+];
+
+/// [text], your message Claude took mid-turn: the `queued_command` line
+/// that draws it, after its `remove` (S56).
+String claudeTakenMidTurn(String id, String text, DateTime at) => jsonEncode({
+  'type': 'attachment',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'attachment': {
+    'type': 'queued_command',
+    'delivery_id': 'delivery-$id',
+    'prompt': text,
+    'commandMode': 'prompt',
+  },
+});
+
+/// Claude Code's notice of a background task's end, its summary
+/// [summary], as Claude takes one at rest.
+String claudeTaskNotice(String id, String summary, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'role': 'user',
+    'content':
+        '<task-notification>\n'
+        '<task-id>task-$id</task-id>\n'
+        '<status>completed</status>\n'
+        '<summary>$summary</summary>\n'
+        '</task-notification>',
+  },
+  'origin': {'kind': 'task-notification', 'producer': 'session-task'},
+  'promptSource': 'system',
+  'turnOrigin': 'task_notification',
+});
+
+/// A message that went into Codex, [text], as Codex records it: yours, or
+/// another agent's in hc's wrapper.
+String codexPrompt(String id, String text, DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {
+    'type': 'item_completed',
+    'item': {
+      'type': 'UserMessage',
+      'id': id,
+      'content': [
+        {'text': text},
+      ],
+    },
+  },
+});
+
+/// Codex's reply [text].
+String codexReply(String id, String text, DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {
+    'type': 'item_completed',
+    'item': {
+      'type': 'AgentMessage',
+      'id': id,
+      'content': [
+        {'text': text},
+      ],
+    },
+  },
+});
+
+/// The end of Codex's turn.
+String codexTurnEnd(DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {'type': 'task_complete'},
+});
+
 /// [text] as Claude records a paste of it in a queued message, marked
 /// (SPEC §9.4): the queue trims the blank lines around its marks.
 String claudePasted(String text, {String id = 'a1b2'}) =>

@@ -1,0 +1,4 @@
+{"timestamp":"2026-11-12T09:58:00.000Z","type":"event_msg","payload":{"type":"task_started"}}
+{"timestamp":"2026-11-12T09:58:00.010Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
+{"timestamp":"2026-11-12T09:58:00.020Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"probe-s82-user","content":[{"text":"Explain the alphabet."}]}}}
+{"timestamp":"2026-11-12T09:58:01.000Z","type":"event_msg","payload":{"type":"turn_aborted"}}

@@ -423,8 +423,8 @@ class EndpointChat extends _isc.EndpointRef {
   );
 }
 
-/// The rail's rows (SPEC §12.3), the chats' names (§19), and their
-/// compaction (§22). Errors are [AgentException]s.
+/// The rail's rows (SPEC §12.3), the chats' names (§19), when you saw
+/// them (S82), and their compaction (§22). Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointChats extends _isc.EndpointRef {
   EndpointChats(_isc.EndpointCaller caller) : super(caller);
@@ -457,6 +457,16 @@ class EndpointChats extends _isc.EndpointRef {
       'chatId': chatId,
       'name': name,
     },
+  );
+
+  /// Marks chat [chatId] seen by you now (S82), as the app shows it and as
+  /// it stops showing it: its row's seenAt takes the server's clock, kept
+  /// across restarts, on every device. An agent's process is refused (§20,
+  /// Only the app speaks for you).
+  _ida.Future<void> seen(int chatId) => caller.callServerEndpoint<void>(
+    'chats',
+    'seen',
+    {'chatId': chatId},
   );
 
   /// Compacts chat [chatId]'s agent: `/compact` goes in once its turn has

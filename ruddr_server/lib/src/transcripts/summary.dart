@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import 'adapter.dart';
+import 'answered.dart';
 import 'entry.dart';
 import 'pager.dart';
 
@@ -36,6 +37,17 @@ final class TranscriptSummary {
   /// When the newest turn ended.
   DateTime? lastTurnEndedAt;
 
+  /// When the agent last answered you (S82; AnsweredReader): the end of
+  /// the latest turn that holds a message of yours with its words after
+  /// it, of those that ended after the turns read before.
+  DateTime? answeredAt;
+
+  /// The end of the newest turn, once every turn after the turns read
+  /// before was read for whether it answered you (S82): the answer found,
+  /// those turns reached, or the files read to their start. Null while
+  /// the bytes it reads ran out first, or for no turn end.
+  DateTime? answersReadTo;
+
   void _read(ContextReading reading) {
     if (!contextRead) {
       contextTokens = reading.tokens;
@@ -48,8 +60,10 @@ final class TranscriptSummary {
 }
 
 /// Reads [files], newest last, backwards from their end until it has a
-/// title and a message, knows what runs, the context and the newest turn's
-/// end, or has read [maxScan] bytes.
+/// title and a message, knows what runs, the context, the newest turn's
+/// end and when the agent last answered you, or has read [maxScan] bytes.
+/// The answer is sought in the turns that ended after [answersReadTo], the
+/// end of the latest turn read before, as the chat's row keeps it (S82).
 ///
 /// The running call is the newest call with no result since the turn's
 /// last end, whatever ended after it, but one that runs no command (S58).
@@ -60,10 +74,12 @@ Future<TranscriptSummary> summarize(
   List<TranscriptFile> files,
   TranscriptAdapter adapter, {
   int maxScan = 4 * 1024 * 1024,
+  DateTime? answersReadTo,
 }) async {
   final summary = TranscriptSummary();
   final ended = <String>{};
   final budget = ReadBudget(maxScan);
+  final answered = AnsweredReader(readTo: answersReadTo);
   var turnEnded = false;
   bool known() =>
       summary.title != null &&
@@ -71,7 +87,17 @@ Future<TranscriptSummary> summarize(
       (summary.runningCall != null || turnEnded) &&
       summary.contextRead &&
       (summary.contextModel != null || summary.contextWindow != null) &&
-      summary.lastTurnEndedAt != null;
+      summary.lastTurnEndedAt != null &&
+      answered.done;
+  // Every turn after those read before was read: the newest's end marks
+  // them.
+  TranscriptSummary read() {
+    if (answered.done || !budget.spent) {
+      summary.answersReadTo = summary.lastTurnEndedAt;
+    }
+    return summary;
+  }
+
   for (final file in files.reversed) {
     if (budget.spent) break;
     final source = File(file.path);
@@ -83,7 +109,10 @@ Future<TranscriptSummary> summarize(
       await for (final line in linesBefore(raf, end, budget: budget)) {
         final text = line.text;
         if (text == null) continue;
-        switch (adapter.parse(text)) {
+        final entry = adapter.parse(text);
+        answered.take(entry);
+        summary.answeredAt = answered.answeredAt;
+        switch (entry) {
           case TitleEntry(:final title):
             summary.title ??= title;
           case TurnFinished(:final at):
@@ -117,13 +146,14 @@ Future<TranscriptSummary> summarize(
             }
           default:
         }
-        if (known()) return summary;
+        if (known()) return read();
       }
     } finally {
       await raf.close();
     }
     // Only the newest transcript can still be running a call.
     turnEnded = true;
+    answered.transcriptStart();
   }
-  return summary;
+  return read();
 }

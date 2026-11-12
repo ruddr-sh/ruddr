@@ -56,6 +56,8 @@ abstract class ChatListRow
     this.resuming,
     this.headline,
     this.headlineAt,
+    this.seenAt,
+    this.answeredAt,
   });
 
   factory ChatListRow({
@@ -92,6 +94,8 @@ abstract class ChatListRow
     bool? resuming,
     String? headline,
     DateTime? headlineAt,
+    DateTime? seenAt,
+    DateTime? answeredAt,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -189,6 +193,14 @@ abstract class ChatListRow
           ? null
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['headlineAt'],
+            ),
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      answeredAt: jsonSerialization['answeredAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['answeredAt'],
             ),
     );
   }
@@ -307,6 +319,19 @@ abstract class ChatListRow
 
   DateTime? headlineAt;
 
+  /// When you last saw the chat (S82; Chat.seenAt): the server's clock at
+  /// the latest `chats.seen`, from any device, as a chat shows and as it
+  /// stops showing, in UTC; null for one never seen. Kept across restarts.
+  DateTime? seenAt;
+
+  /// When its agent last answered you (S82): the end of the latest turn a
+  /// message of yours started, or that took one while it worked, with the
+  /// agent's words after it, read from the transcripts as the row's other
+  /// times are; in UTC. Another agent's mail's turn, a job's or a watch
+  /// line's never sets it, and a message of yours still unanswered leaves
+  /// it as it was. Null for none.
+  DateTime? answeredAt;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -345,6 +370,8 @@ abstract class ChatListRow
     bool? resuming,
     String? headline,
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
+    DateTime? seenAt = const _isc.$UndefinedDateTime(),
+    DateTime? answeredAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -386,6 +413,8 @@ abstract class ChatListRow
       if (resuming != null) 'resuming': resuming,
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
     };
   }
 
@@ -429,6 +458,8 @@ abstract class ChatListRow
       if (resuming != null) 'resuming': resuming,
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
     };
   }
 
@@ -480,6 +511,8 @@ class _ChatListRowImpl extends ChatListRow {
     bool? resuming,
     String? headline,
     DateTime? headlineAt,
+    DateTime? seenAt,
+    DateTime? answeredAt,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -514,6 +547,8 @@ class _ChatListRowImpl extends ChatListRow {
          resuming: resuming,
          headline: headline,
          headlineAt: headlineAt,
+         seenAt: seenAt,
+         answeredAt: answeredAt,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -555,6 +590,8 @@ class _ChatListRowImpl extends ChatListRow {
     Object? resuming = _Undefined,
     Object? headline = _Undefined,
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
+    DateTime? seenAt = const _isc.$UndefinedDateTime(),
+    DateTime? answeredAt = const _isc.$UndefinedDateTime(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -618,6 +655,10 @@ class _ChatListRowImpl extends ChatListRow {
       headlineAt: headlineAt is _isc.UndefinedSentinel
           ? this.headlineAt
           : headlineAt,
+      seenAt: seenAt is _isc.UndefinedSentinel ? this.seenAt : seenAt,
+      answeredAt: answeredAt is _isc.UndefinedSentinel
+          ? this.answeredAt
+          : answeredAt,
     );
   }
 }

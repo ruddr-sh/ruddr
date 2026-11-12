@@ -1850,14 +1850,17 @@ final class DecisionService {
   Future<Decision> _told(Decision row) async => _kept(await _summed(row));
 
   /// Keeps [row] with what its folder holds now ([_summed]), and tells the
-  /// watchers of it when whom it waits on, or your answer, moved.
+  /// watchers of it when whom it waits on, since when, or your answer,
+  /// moved.
   Future<Decision> _toldIfMoved(Decision row) async {
     final summed = await _summed(row);
     String? answerOf(Decision row) => switch (row.answered) {
       final options? => [for (final option in options) option.id].join(','),
       null => null,
     };
-    if (summed.waitsOn == row.waitsOn && answerOf(summed) == answerOf(row)) {
+    if (summed.waitsOn == row.waitsOn &&
+        summed.waitsSince == row.waitsSince &&
+        answerOf(summed) == answerOf(row)) {
       return row;
     }
     return _kept(summed);
@@ -1879,8 +1882,9 @@ final class DecisionService {
   /// from its folder: its latest version's question, the options it
   /// recommends, and the title of the one it goes on with; and from its
   /// thread, the options it was settled on and when, how many commits are
-  /// linked to it and when it last got some, whom it waits on, and your
-  /// answer while it waits on its agent ([_turnIn]). A row whose latest
+  /// linked to it and when it last got some, whom it waits on and since
+  /// when it waits on you, and your answer while it waits on its agent
+  /// ([_turnIn]). A row whose latest
   /// version can't be read, its folder gone from under it, goes without
   /// them, as a server before S46 sent it.
   Future<Decision> _summed(Decision row) async {
@@ -1929,6 +1933,7 @@ final class DecisionService {
         _ => null,
       },
       waitsOn: turn.waitsOn,
+      waitsSince: turn.waitsSince,
       answered: switch (turn.answered) {
         final ids? => [
           for (final id in ids) TitledOption(id: id, title: titles[id] ?? ''),
@@ -1938,23 +1943,24 @@ final class DecisionService {
     );
   }
 
-  /// Whom [row] waits on by [thread] (design page 2's round 2), and the
-  /// options of your answer while it waits on its agent with one: you as
-  /// it opens, and again after its agent's reply; its agent after your
-  /// note or answer since, a patch leaving it as it was; no one once it's
-  /// settled. The page's note its thread starts with ([Decision.fromNote])
-  /// came before it opened. A note that waits with its page's, or that you
-  /// deleted, counts for nothing: its agent hasn't had it; one that waited
-  /// counts where its send stands, as its agent got it (S81).
-  ({DecisionWaitsOn? waitsOn, List<String>? answered}) _turnIn(
-    Decision row,
-    List<Map<String, Object?>> thread,
-  ) {
+  /// Whom [row] waits on by [thread] (design page 2's round 2), since when
+  /// it waits on you (S82), and the options of your answer while it waits
+  /// on its agent with one: you as it opens, since [Decision.openedAt], and
+  /// again after its agent's reply, since that reply, one while it waits
+  /// on you already leaving it; its agent after your note or answer since,
+  /// a patch leaving it as it was; no one once it's settled. The page's
+  /// note its thread starts with ([Decision.fromNote]) came before it
+  /// opened. A note that waits with its page's, or that you deleted, counts
+  /// for nothing: its agent hasn't had it; one that waited counts where its
+  /// send stands, as its agent got it (S81).
+  ({DecisionWaitsOn? waitsOn, DateTime? waitsSince, List<String>? answered})
+  _turnIn(Decision row, List<Map<String, Object?>> thread) {
     if (row.state == DecisionState.settled ||
         row.state == DecisionState.built) {
-      return (waitsOn: null, answered: null);
+      return (waitsOn: null, waitsSince: null, answered: null);
     }
     var waitsOn = DecisionWaitsOn.you;
+    var waitsSince = row.openedAt?.toUtc();
     List<String>? answered;
     final gone = _deletedIn(thread);
     final sends = _sendsIn(thread);
@@ -1962,10 +1968,17 @@ final class DecisionService {
       if (gone.contains(entry['id'])) continue;
       switch (entry['kind']) {
         case 'reply':
+          if (waitsOn != DecisionWaitsOn.you) {
+            waitsSince = switch (entry['at']) {
+              final String at => DateTime.parse(at).toUtc(),
+              _ => null,
+            };
+          }
           waitsOn = DecisionWaitsOn.you;
           answered = null;
         case 'answer':
           waitsOn = DecisionWaitsOn.agent;
+          waitsSince = null;
           answered = (entry['options'] as List).cast<String>();
         // A note that waited counts where its send stands, and one that
         // waits not yet (S81).
@@ -1974,12 +1987,14 @@ final class DecisionService {
                 _sentAt(sends, _numberOf(entry['id'])) == null &&
                 !pages._questionWaits(row, _numberOf(entry['id'])):
           waitsOn = DecisionWaitsOn.agent;
+          waitsSince = null;
         // A send holds at least one of your notes, its latest.
         case 'send':
           waitsOn = DecisionWaitsOn.agent;
+          waitsSince = null;
       }
     }
-    return (waitsOn: waitsOn, answered: answered);
+    return (waitsOn: waitsOn, waitsSince: waitsSince, answered: answered);
   }
 
   /// The number [row]'s next version takes: one more than the last its

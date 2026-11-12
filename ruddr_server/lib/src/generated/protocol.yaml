@@ -28,6 +28,7 @@ chat:
 chats:
   - watchList:
   - rename:
+  - seen:
   - compact:
   - setAutoCompact:
 decisions:

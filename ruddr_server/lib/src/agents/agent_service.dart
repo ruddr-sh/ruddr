@@ -262,6 +262,18 @@ final class AgentService {
   /// Each chat's renames, written one at a time in the order they came.
   final _renames = <int, Future<void>>{};
 
+  /// Each chat's seens (S82), written one at a time in the order they came.
+  final _seens = <int, Future<void>>{};
+
+  /// Each chat's reads of its answers to you (S82), written one at a time
+  /// in the order they came.
+  final _answerReads = <int, Future<void>>{};
+
+  /// What each chat's reads of its answers asked for so far, the latest of
+  /// each: a write takes all that came before it ran, so a run of turns
+  /// read at once, as a transcript's first read, writes once or twice.
+  final _answersAsked = <int, ({DateTime? readTo, DateTime? answeredAt})>{};
+
   /// Each chat's idle-rule switches, written one at a time in the order
   /// they came.
   final _autoCompacts = <int, Future<void>>{};
@@ -513,9 +525,11 @@ final class AgentService {
     return now;
   }
 
-  /// Stops following hc, and ends the fleet streams.
+  /// Stops following hc, and ends the fleet streams, once what was read of
+  /// the chats' answers is written (S82).
   Future<void> close() async {
     _closed = true;
+    await Future.wait(_answerReads.values.toList());
     if (!_loaded.isCompleted) {
       _loaded.completeError(
         AgentException(
@@ -868,6 +882,118 @@ final class AgentService {
       }),
     );
     return renamed;
+  }
+
+  /// Marks chat [chatId] seen by you now (S82): the app calls it as the
+  /// chat shows and as it stops showing, on any device. The chat row keeps
+  /// the server's clock then as its seenAt, and every device's rail is
+  /// told. A chat's seens are written one at a time, in the order they
+  /// came, each taking the clock as its turn comes, so the latest is the
+  /// last written.
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's.
+  Future<void> seen(int chatId) async {
+    if (!_isLoaded) await loaded;
+    if (!_chats.containsKey(chatId)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final previous = _seens[chatId] ?? Future<void>.value();
+    final marked = previous.then((_) async {
+      final chat = _chats[chatId];
+      if (chat == null) return;
+      final at = _now().toUtc();
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          chat.copyWith(seenAt: at),
+          columns: (t) => [t.seenAt],
+        ),
+      );
+      // Only the time: any other write may have changed the row meanwhile.
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = current.copyWith(seenAt: at);
+        _announce(_chats[chatId]!);
+      }
+    });
+    final tracked = _seens[chatId] = marked.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    unawaited(
+      tracked.whenComplete(() {
+        if (identical(_seens[chatId], tracked)) _seens.remove(chatId);
+      }),
+    );
+    return marked;
+  }
+
+  /// Keeps on chat [chatId]'s row what the server read of its answers to
+  /// you (S82; ChatList): that its turns up to the one ended at [readTo]
+  /// were read, and [answeredAt], the end of the latest that answered you.
+  /// Each moves only forward, so a start reads only the turns after them.
+  /// A chat's reads are written one at a time, in the order they came; one
+  /// that moves nothing writes nothing, and a chat that isn't this
+  /// server's is passed over.
+  Future<void> answersRead(
+    int chatId, {
+    DateTime? readTo,
+    DateTime? answeredAt,
+  }) {
+    DateTime? later(DateTime? kept, DateTime? read) =>
+        kept == null || (read != null && read.isAfter(kept)) ? read : kept;
+    final asked = _answersAsked[chatId];
+    _answersAsked[chatId] = (
+      readTo: later(asked?.readTo, readTo?.toUtc()),
+      answeredAt: later(asked?.answeredAt, answeredAt?.toUtc()),
+    );
+    final previous = _answerReads[chatId] ?? Future<void>.value();
+    final written = previous.then((_) async {
+      final chat = _chats[chatId];
+      final asked = _answersAsked[chatId];
+      if (chat == null || asked == null) return;
+      final next = (
+        readTo: later(chat.answersReadTo, asked.readTo),
+        answeredAt: later(chat.answeredAt, asked.answeredAt),
+      );
+      if (next.readTo == chat.answersReadTo &&
+          next.answeredAt == chat.answeredAt) {
+        return;
+      }
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          chat.copyWith(
+            answersReadTo: next.readTo,
+            answeredAt: next.answeredAt,
+          ),
+          columns: (t) => [t.answersReadTo, t.answeredAt],
+        ),
+      );
+      // Only these: any other write may have changed the row meanwhile.
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = current.copyWith(
+          answersReadTo: next.readTo,
+          answeredAt: next.answeredAt,
+        );
+      }
+    });
+    final tracked = _answerReads[chatId] = written.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    unawaited(
+      tracked.whenComplete(() {
+        if (identical(_answerReads[chatId], tracked)) {
+          _answerReads.remove(chatId);
+          _answersAsked.remove(chatId);
+        }
+      }),
+    );
+    return written;
   }
 
   /// Chat [chatId]'s draft as the server last stored it (SPEC §6): empty

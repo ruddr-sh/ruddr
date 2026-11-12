@@ -3,8 +3,8 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../services.dart';
 
-/// The rail's rows (SPEC §12.3), the chats' names (§19), and their
-/// compaction (§22). Errors are [AgentException]s.
+/// The rail's rows (SPEC §12.3), the chats' names (§19), when you saw
+/// them (S82), and their compaction (§22). Errors are [AgentException]s.
 class ChatsEndpoint extends Endpoint {
   /// Every chat, the most recently active first, then each change.
   Stream<ChatListEvent> watchList(Session session) =>
@@ -15,6 +15,15 @@ class ChatsEndpoint extends Endpoint {
   /// shows again. The last call wins.
   Future<void> rename(Session session, int chatId, String? name) =>
       RuddrServices.agents.rename(chatId, name);
+
+  /// Marks chat [chatId] seen by you now (S82), as the app shows it and as
+  /// it stops showing it: its row's seenAt takes the server's clock, kept
+  /// across restarts, on every device. An agent's process is refused (§20,
+  /// Only the app speaks for you).
+  Future<void> seen(Session session, int chatId) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.agents.seen(chatId);
+  }
 
   /// Compacts chat [chatId]'s agent: `/compact` goes in once its turn has
   /// ended and nothing waits, at once when that is so already. Its line

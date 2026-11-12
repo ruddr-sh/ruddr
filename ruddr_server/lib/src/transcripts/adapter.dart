@@ -18,6 +18,12 @@ abstract interface class TranscriptAdapter {
   /// Empty for an agent whose transcript has no queue.
   List<String> get queueHints;
 
+  /// Whether [line] may tell whether a turn answers you (S82; TurnAnswers):
+  /// a message that went in, the agent's words, an interrupt or a turn's
+  /// end. A cheap test before [parse]: a line it says no to is none of them,
+  /// such as a call's output.
+  bool mayTellAnswer(String line);
+
   /// [items], [parse]d from lines read together (a page's window, newest
   /// window first, or the lines a live tail got at once), as they are
   /// drawn. An item a later line tells more of, such as a start's line and
@@ -43,8 +49,21 @@ final class _NoAdapter implements TranscriptAdapter {
   List<String> get queueHints => const [];
 
   @override
+  bool mayTellAnswer(String line) => false;
+
+  @override
   List<ChatItem> settle(List<ChatItem> items) => items;
 }
+
+/// What Claude's interrupt draws, an information line (claude/main.jsonl's
+/// probe), as `Request interrupted by user` or `… for tool use`.
+const interruptLine = 'Request interrupted by user';
+
+/// Whether [item] is Claude's interrupt ([interruptLine]): the turn it
+/// stops ends there, with no turn end of its own (S82).
+bool isInterrupt(ChatItem item) =>
+    item.kind == ChatItemKind.notice &&
+    (item.text?.startsWith(interruptLine) ?? false);
 
 /// Decodes [line] as a JSON object, or null.
 Map<String, Object?>? jsonObject(String line) {

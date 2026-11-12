@@ -16,7 +16,8 @@ import 'claude_windows.dart';
 
 /// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
 /// marks): every chat with its agent's status, its latest message, when its
-/// transcript last changed, and the command it runs. Read from the
+/// transcript last changed, the command it runs, when its agent last
+/// answered you and when you last saw it (S82). Read from the
 /// transcripts' end, then kept up by a live tail per live agent, in memory
 /// only (§6).
 ///
@@ -255,8 +256,9 @@ final class ChatList {
     }
   }
 
-  /// A chat row that changed outside the fleet: renamed (§19), pausing,
-  /// paused or resumed (§21), detached from its team (S67), or a launch
+  /// A chat row that changed outside the fleet: renamed (§19), seen
+  /// (S82), pausing, paused or resumed (§21), detached from its team
+  /// (S67), or a launch
   /// whose answer hc lost keeps its chat, which then gets its terminal or
   /// ends (§12.3).
   void _onChat(Chat chat) {
@@ -279,6 +281,7 @@ final class ChatList {
         projectId: chat.projectId,
         coordinatorChatId: chat.coordinatorChatId,
         memberName: chat.memberName,
+        seenAt: chat.seenAt,
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -463,10 +466,19 @@ final class ChatList {
         removedIds.forEach(running.remove);
         _update(chatId, next);
         _setRunning(chatId);
-      case TailTurnFinished(:final at):
+      case TailTurnFinished(:final at, :final answered):
         running.clear();
         (_context[chatId] ??= _Context()).ended(at);
-        _update(chatId, _withContext(chatId, row));
+        _update(
+          chatId,
+          _withContext(
+            chatId,
+            answered
+                ? row.copyWith(answeredAt: _later(row.answeredAt, at))
+                : row,
+          ),
+        );
+        _answersRead(chatId, readTo: at, answeredAt: answered ? at : null);
         _setRunning(chatId);
       case TailSwitched():
         running.clear();
@@ -599,7 +611,11 @@ final class ChatList {
       final mark = await _markOf(files);
       if (unlessUnchanged && _readFrom[chat.id] == mark) return;
       final titles = _titles[chat.id] ?? 0;
-      final summary = await summarize(files, adapterFor(chat.agentKind));
+      final summary = await summarize(
+        files,
+        adapterFor(chat.agentKind),
+        answersReadTo: agents.chat(chat.id!)?.answersReadTo,
+      );
       final row = _rows[chat.id];
       if (row == null || _closed) return;
       _readFrom[chat.id!] = mark;
@@ -637,7 +653,13 @@ final class ChatList {
                       lineAt.isAfter(row.latestLineAt!))
               ? lineAt
               : row.latestLineAt,
+          answeredAt: _later(row.answeredAt, summary.answeredAt),
         ),
+      );
+      _answersRead(
+        chat.id!,
+        readTo: summary.answersReadTo,
+        answeredAt: summary.answeredAt,
       );
       final call = summary.runningCall;
       final live = agents.agents[row.agentId]?.live ?? false;
@@ -649,6 +671,25 @@ final class ChatList {
       _log('could not read chat ${chat.id}\'s transcripts: $error');
     }
   }
+
+  /// Keeps on [chatId]'s chat row what its transcripts told of its answers
+  /// to you (S82): read up to the turn ended at [readTo], and [answeredAt],
+  /// so a start reads only the turns after them.
+  void _answersRead(int chatId, {DateTime? readTo, DateTime? answeredAt}) {
+    if (readTo == null && answeredAt == null) return;
+    unawaited(
+      agents
+          .answersRead(chatId, readTo: readTo, answeredAt: answeredAt)
+          .catchError((Object error) {
+            _log('could not keep chat $chatId\'s answers read: $error');
+          }),
+    );
+  }
+
+  /// The later of [known] and [read], either of which may be none: a time
+  /// the tail told stays when a summary read across it tells an older one.
+  static DateTime? _later(DateTime? known, DateTime? read) =>
+      known == null || (read != null && read.isAfter(known)) ? read : known;
 
   /// What [files] are now, as far as their stats tell, without reading
   /// them.
@@ -785,6 +826,8 @@ final class ChatList {
     projectId: chat.projectId,
     headline: state?.headlineOf(chat.id!)?.text,
     headlineAt: state?.headlineOf(chat.id!)?.at,
+    seenAt: chat.seenAt,
+    answeredAt: chat.answeredAt,
   );
 
   /// Whether [chat] has had a terminal (S32): hc answered its launch or its
