@@ -14,6 +14,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
+import '../widgets/follows_foot.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
@@ -258,6 +259,7 @@ class DecisionPane extends HookConsumerWidget {
                           child: threadOpen && !readOnly
                               ? _ThreadColumn(
                                   room: room.maxWidth,
+                                  entries: view.thread.length,
                                   child: thread,
                                 )
                               : null,
@@ -269,7 +271,10 @@ class DecisionPane extends HookConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: SingleChildScrollView(
+                        // At its foot, its thread's, it follows what comes
+                        // in (L69).
+                        child: FollowsFoot(
+                          entries: view.thread.length,
                           child: Padding(
                             padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
                             // As the decision settles, its band opens in over
@@ -357,12 +362,19 @@ class DecisionPane extends HookConsumerWidget {
 /// The expanded decision's thread, as a column on its right (the expanded
 /// state, How it behaves 5): set off by a line on its left, it scrolls on
 /// its own, beside the captures, [widest] wide or as wide as the room it
-/// has, when less.
+/// has, when less, following what comes in at its foot (L69).
 class _ThreadColumn extends StatelessWidget {
-  const _ThreadColumn({required this.room, required this.child});
+  const _ThreadColumn({
+    required this.room,
+    required this.entries,
+    required this.child,
+  });
 
   /// The width of the room it is in, the decision's and its.
   final double room;
+
+  /// How many entries the thread holds.
+  final int entries;
 
   final Widget child;
 
@@ -380,7 +392,8 @@ class _ThreadColumn extends StatelessWidget {
         color: palette.page,
         border: PixelBorder.of(context, left: BorderSide(color: palette.line)),
       ),
-      child: SingleChildScrollView(
+      child: FollowsFoot(
+        entries: entries,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
         child: child,
       ),

@@ -23,6 +23,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
+import '../widgets/follows_foot.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -350,7 +351,9 @@ class _QuestionPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final about = view.context;
-    return SingleChildScrollView(
+    // At its foot, its thread's, it follows what comes in (L69).
+    return FollowsFoot(
+      entries: view.thread.length,
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1134,8 +1137,10 @@ class _Answered extends StatelessWidget {
   final Decision decision;
   final DecisionView view;
 
+  // At its foot, its thread's, it follows what comes in (L69).
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
+  Widget build(BuildContext context) => FollowsFoot(
+    entries: view.thread.length,
     padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -23,6 +23,8 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
+import '../widgets/follows_foot.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/state_fade.dart';
@@ -2504,7 +2506,9 @@ class _SheetThread extends HookConsumerWidget {
         const SizedBox(height: _sheetGap),
         if (found != null) ...[
           Flexible(
-            child: SingleChildScrollView(
+            // At its foot, it follows what comes in (L69).
+            child: FollowsFoot(
+              entries: found.thread.length,
               padding: const EdgeInsets.fromLTRB(
                 _onSheetSide,
                 _onSheetTop,
@@ -3309,7 +3313,9 @@ class _NoteCard extends HookConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Flexible(
-                child: SingleChildScrollView(
+                // At its foot, it follows what comes in (L69).
+                child: FollowsFoot(
+                  entries: note.thread.length,
                   padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
                   child: _CardThread(
                     page: page,
@@ -3443,11 +3449,13 @@ class _CardThread extends HookConsumerWidget {
     );
     final latest = row?.latestVersion;
     final yours = TextStyle(fontSize: 13, height: 1.5, color: palette.ink);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
+    // What comes in opens in at its end, as in the chat's thread
+    // (motion.md, *The thread*; L69).
+    return GlideColumn(
+      gap: 8,
       children: [
         CardOn(
+          key: const ValueKey('on'),
           element: elementTitleOf(note.text, note.path),
           rest: [
             if (reading.gone(note.id)) 'Gone' else reading.nameOf(note.address),
