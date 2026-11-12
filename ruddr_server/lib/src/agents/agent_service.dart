@@ -265,14 +265,16 @@ final class AgentService {
   /// Each chat's seens (S82), written one at a time in the order they came.
   final _seens = <int, Future<void>>{};
 
-  /// Each chat's reads of its answers to you (S82), written one at a time
-  /// in the order they came.
+  /// Each chat's reads of its answers to you (S82), and its news (S89),
+  /// written one at a time in the order they came.
   final _answerReads = <int, Future<void>>{};
 
   /// What each chat's reads of its answers asked for so far, the latest of
-  /// each: a write takes all that came before it ran, so a run of turns
-  /// read at once, as a transcript's first read, writes once or twice.
-  final _answersAsked = <int, ({DateTime? readTo, DateTime? answeredAt})>{};
+  /// each, and whether its news moved since its last write: a write takes
+  /// all that came before it ran, so a run of turns read at once, as a
+  /// transcript's first read, writes once or twice.
+  final _answersAsked =
+      <int, ({DateTime? readTo, DateTime? answeredAt, bool news})>{};
 
   /// Each chat's idle-rule switches, written one at a time in the order
   /// they came.
@@ -942,6 +944,48 @@ final class AgentService {
     int chatId, {
     DateTime? readTo,
     DateTime? answeredAt,
+  }) => _keepRead(chatId, readTo: readTo, answeredAt: answeredAt);
+
+  /// When chat [chat] last had something for you (S89;
+  /// ChatListRow.newsAt): its newsAt, else, for a chat from before it,
+  /// when its agent last answered you, else when it was made.
+  static DateTime newsOf(Chat chat) =>
+      (chat.newsAt ?? chat.answeredAt ?? chat.createdAt).toUtc();
+
+  /// Tells that chat [chatId] has something for you at [at], now when
+  /// none is given (S89; ChatListRow.newsAt): the one way its newsAt
+  /// moves, called where news comes. Its agent answered you (ChatList);
+  /// a decision or a check of it opened, its agent replied in its thread,
+  /// or patched it while it waits on you (DecisionService); a page of it
+  /// was opened, published or brought back, or its agent replied to your
+  /// note on one (PageService); an Allow? or a stop that needs you came
+  /// (ChatList). The chat's made with it (_launch).
+  ///
+  /// It moves only forward, from [newsOf]: news older than the chat's
+  /// last tells nothing. The chat row takes it at once, and every device's
+  /// rail is told; its column is written after, with the chat's answers
+  /// (answersRead), one write at a time. A chat that isn't this server's
+  /// is passed over.
+  void news(int chatId, [DateTime? at]) {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    final when = (at ?? _now()).toUtc();
+    if (!when.isAfter(newsOf(chat))) return;
+    _announce(_chats[chatId] = chat.copyWith(newsAt: when));
+    unawaited(
+      _keepRead(chatId, news: true).catchError((Object error) {
+        _log('could not keep chat $chatId\'s news: $error');
+      }),
+    );
+  }
+
+  /// Writes on chat [chatId]'s row what came of its answers, as
+  /// [answersRead] says, and its newsAt, as [news] moved it, when [news].
+  Future<void> _keepRead(
+    int chatId, {
+    DateTime? readTo,
+    DateTime? answeredAt,
+    bool news = false,
   }) {
     DateTime? later(DateTime? kept, DateTime? read) =>
         kept == null || (read != null && read.isAfter(kept)) ? read : kept;
@@ -949,17 +993,25 @@ final class AgentService {
     _answersAsked[chatId] = (
       readTo: later(asked?.readTo, readTo?.toUtc()),
       answeredAt: later(asked?.answeredAt, answeredAt?.toUtc()),
+      news: news || (asked?.news ?? false),
     );
     final previous = _answerReads[chatId] ?? Future<void>.value();
     final written = previous.then((_) async {
       final chat = _chats[chatId];
       final asked = _answersAsked[chatId];
       if (chat == null || asked == null) return;
+      // This write takes the news that came so far: the row holds it.
+      _answersAsked[chatId] = (
+        readTo: asked.readTo,
+        answeredAt: asked.answeredAt,
+        news: false,
+      );
       final next = (
         readTo: later(chat.answersReadTo, asked.readTo),
         answeredAt: later(chat.answeredAt, asked.answeredAt),
       );
-      if (next.readTo == chat.answersReadTo &&
+      if (!asked.news &&
+          next.readTo == chat.answersReadTo &&
           next.answeredAt == chat.answeredAt) {
         return;
       }
@@ -970,7 +1022,11 @@ final class AgentService {
             answersReadTo: next.readTo,
             answeredAt: next.answeredAt,
           ),
-          columns: (t) => [t.answersReadTo, t.answeredAt],
+          columns: (t) => [
+            t.answersReadTo,
+            t.answeredAt,
+            if (asked.news) t.newsAt,
+          ],
         ),
       );
       // Only these: any other write may have changed the row meanwhile.
@@ -1416,6 +1472,7 @@ final class AgentService {
     final Chat chat;
     try {
       final projectId = await _projectFor(cwd, member?.coordinatorChatId);
+      final made = _now();
       chat = await withSession(
         (db) => Chat.db.insertRow(
           db,
@@ -1423,7 +1480,9 @@ final class AgentService {
             agentKind: request.kind,
             cwd: cwd,
             projectId: projectId,
-            createdAt: _now(),
+            createdAt: made,
+            // Made or brought in, it has news for you (S89).
+            newsAt: made.toUtc(),
             avatarSeed: switch (request.avatarSeed) {
               final seed? when seed.isNotEmpty => seed,
               _ => _drawSeed(),

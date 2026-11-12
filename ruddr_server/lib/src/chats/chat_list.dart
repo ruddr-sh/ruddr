@@ -17,9 +17,9 @@ import 'claude_windows.dart';
 /// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
 /// marks): every chat with its agent's status, its latest message, when its
 /// transcript last changed, the command it runs, when its agent last
-/// answered you and when you last saw it (S82). Read from the
-/// transcripts' end, then kept up by a live tail per live agent, in memory
-/// only (§6).
+/// answered you and when you last saw it (S82), and when it last had
+/// something for you (S89). Read from the transcripts' end, then kept up
+/// by a live tail per live agent, in memory only (§6).
 ///
 /// A row is read from its transcripts once, then kept current by its tail.
 /// A snapshot reads again only the chats whose transcripts changed since
@@ -237,9 +237,13 @@ final class ChatList {
         final chat = agents.chat(agent.chatId);
         if (chat == null) return;
         if (!_rows.containsKey(chat.id)) {
-          _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
+          final made = _rows[chat.id!] = _emptyRow(
+            chat,
+            _membersOf(chat.id!),
+          );
           _setAgent(chat.id!, agent, announce: false);
           _emit(ChatListEventKind.added, _rows[chat.id]!);
+          _agentNews(chat.id!, made);
           _setMembers(chat.coordinatorChatId);
           unawaited(_summarize(chat));
         } else {
@@ -257,10 +261,9 @@ final class ChatList {
   }
 
   /// A chat row that changed outside the fleet: renamed (§19), seen
-  /// (S82), pausing, paused or resumed (§21), detached from its team
-  /// (S67), or a launch
-  /// whose answer hc lost keeps its chat, which then gets its terminal or
-  /// ends (§12.3).
+  /// (S82), its news (S89), pausing, paused or resumed (§21), detached
+  /// from its team (S67), or a launch whose answer hc lost keeps its chat,
+  /// which then gets its terminal or ends (§12.3).
   void _onChat(Chat chat) {
     final chatId = chat.id!;
     final row = _rows[chatId];
@@ -282,6 +285,7 @@ final class ChatList {
         coordinatorChatId: chat.coordinatorChatId,
         memberName: chat.memberName,
         seenAt: chat.seenAt,
+        newsAt: AgentService.newsOf(chat),
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -291,6 +295,8 @@ final class ChatList {
           ? named
           : named.copyWith(stopped: _stopWithoutAgent(chat)),
     );
+    // Its stop's news, told once this change is: never within it.
+    if (row.agentId == null) scheduleMicrotask(() => _agentNews(chatId, row));
     // Detached (S67): it leaves its coordinator's team.
     if (row.coordinatorChatId != chat.coordinatorChatId) {
       _setMembers(row.coordinatorChatId);
@@ -359,6 +365,8 @@ final class ChatList {
       ),
       announce: announce,
     );
+    // A row not told yet tells its news once it's added.
+    if (announce) _agentNews(chatId, row);
     if (live) {
       _follow(chatId);
     } else {
@@ -394,6 +402,77 @@ final class ChatList {
       ),
     );
   }
+
+  /// Tells chat [chatId]'s news that came to its row since it was [before]
+  /// (S89; AgentService.news): each Allow? that wasn't on it, as it was
+  /// asked, and a stop that needs you that wasn't ([stopNeedingYou]), as
+  /// it began. A row read again, as at a start, tells nothing older.
+  void _agentNews(int chatId, ChatListRow before) {
+    final row = _rows[chatId];
+    if (row == null) return;
+    for (final approval in row.pendingApprovals) {
+      if (!before.pendingApprovals.any((known) => known.id == approval.id)) {
+        agents.news(chatId, approval.requestedAt);
+      }
+    }
+    if (stopNeedingYou(row) case final stop?
+        when stop.item != stopNeedingYou(before)?.item) {
+      agents.news(chatId, stop.at);
+    }
+  }
+
+  /// [row]'s stop when it's one that needs you (S51's calls, S89's news),
+  /// each episode its own item, and when it began, null when nothing
+  /// tells: an error, and a block no Allow? answers, as the app's rail
+  /// derives it, by when its status began; no status after its launch,
+  /// by the launch, or by its end for one whose terminal never came; an
+  /// exit its program made itself other than code 0, by its end. An end
+  /// hc reports `killed` is someone's stop, and a clean end none: null, as
+  /// for an agent that runs.
+  ({String item, DateTime? at})? stopNeedingYou(ChatListRow row) {
+    final agentId = row.agentId;
+    final status = row.status;
+    final terminal = agentId == null ? null : agents.gateway.terminals[agentId];
+    switch (row.stopped) {
+      case AgentStop.error:
+        return (
+          item: 'error:$agentId:${status?.since?.millisecondsSinceEpoch}',
+          at: status?.since,
+        );
+      case AgentStop.noStatus when terminal == null:
+        // A launch whose answer hc lost, and whose terminal never came.
+        return (item: 'noStatus', at: agents.chat(row.chatId)?.endedAt);
+      case AgentStop.noStatus:
+        return (item: 'noStatus:$agentId', at: _at(terminal!.createdMs));
+      case AgentStop.exited:
+        // Someone's stop, or a clean end.
+        if (terminal == null ||
+            terminal.reason == 'killed' ||
+            terminal.exitCode == 0) {
+          return null;
+        }
+        return (item: 'exited:$agentId', at: _at(terminal.finishedMs));
+      case null when _blockedOnItsOwn(row):
+        return (
+          item: 'blocked:$agentId:${status?.since?.millisecondsSinceEpoch}',
+          at: status?.since,
+        );
+      default:
+        return null;
+    }
+  }
+
+  /// Whether [row]'s agent is blocked on what no Allow? answers, as the
+  /// app's rail has it: a question, a sign-in, or Codex's permission.
+  /// Claude's permission is its Allow?, or its own dialog's.
+  static bool _blockedOnItsOwn(ChatListRow row) => switch (row.status) {
+    AgentStatusView(state: AgentState.blocked, :final blockKind) =>
+      blockKind != 'permission' || row.agentKind != AgentKind.claude,
+    _ => false,
+  };
+
+  static DateTime? _at(int? ms) =>
+      ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 
   void _follow(int chatId) {
     if (_tails.containsKey(chatId) || !_opening.add(chatId)) return;
@@ -674,8 +753,9 @@ final class ChatList {
 
   /// Keeps on [chatId]'s chat row what its transcripts told of its answers
   /// to you (S82): read up to the turn ended at [readTo], and [answeredAt],
-  /// so a start reads only the turns after them.
+  /// so a start reads only the turns after them. An answer is news (S89).
   void _answersRead(int chatId, {DateTime? readTo, DateTime? answeredAt}) {
+    if (answeredAt != null) agents.news(chatId, answeredAt);
     if (readTo == null && answeredAt == null) return;
     unawaited(
       agents
@@ -828,6 +908,7 @@ final class ChatList {
     headlineAt: state?.headlineOf(chat.id!)?.at,
     seenAt: chat.seenAt,
     answeredAt: chat.answeredAt,
+    newsAt: AgentService.newsOf(chat),
   );
 
   /// Whether [chat] has had a terminal (S32): hc answered its launch or its

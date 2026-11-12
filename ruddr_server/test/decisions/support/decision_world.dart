@@ -36,9 +36,11 @@ final class DecisionWorld {
   /// mid-write does, read the time from [now], hold a watch's call for
   /// [hold] and read a main they can't watch every [mainEvery] when given,
   /// else as the server does. With [typesNotes],
-  /// they type your notes into the agents no watch of whose waits, as the
-  /// server does; else each waits for a watch. Its chats start in [roles],
-  /// and an agent with no status [attentionAfter] after launch has stopped.
+  /// they type your notes into the agents no watch of whose waits, and
+  /// tell the chats their news (S89), as the server does; else each waits
+  /// for a watch, and none is told. Its chats start in [roles], read the
+  /// time from [chatsNow] when given, and an agent with no status
+  /// [attentionAfter] after launch has stopped.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -48,6 +50,7 @@ final class DecisionWorld {
     Duration? mainEvery,
     Roles? roles,
     Duration attentionAfter = const Duration(seconds: 20),
+    DateTime Function()? chatsNow,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -56,6 +59,7 @@ final class DecisionWorld {
     );
     final chats = await ChatWorld.start(
       sessionBuilder,
+      now: chatsNow,
       projects: projects,
       roles: roles,
       attentionAfter: attentionAfter,

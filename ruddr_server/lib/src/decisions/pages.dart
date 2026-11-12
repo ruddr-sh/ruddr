@@ -224,6 +224,8 @@ final class PageService {
     _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
     final row = await _told(inserted);
     _tellChat(row, _cardOf(row));
+    // A page opened on a chat is news for it (S89).
+    _decisions.agents?.news(row.chatId, now);
     return '$topic · page · v${version.version}${_missingOf(version.missing)}';
   }
 
@@ -246,6 +248,8 @@ final class PageService {
     }
     _tellChat(moved, _cardOf(moved));
     _decisions._noteCame(chatId);
+    // Opened on that chat, it's news for it (S89).
+    _decisions.agents?.news(chatId, moved.heldSince);
     return moved;
   }
 
@@ -255,8 +259,10 @@ final class PageService {
   /// dropped, every device told. The questions its drop withdrew stay
   /// withdrawn.
   Future<void> _bringBack(Page row) async {
-    await _addToThread(row, {'kind': 'back'});
+    final back = await _addToThread(row, {'kind': 'back'});
     await _update(row.copyWith(droppedAt: null), (t) => [t.droppedAt]);
+    // Back on its chat, it's news for it (S89).
+    _decisions.agents?.news(row.chatId, back.at);
   }
 
   /// Ends the caller's page's round on [topic], as `ruddr page publish`
@@ -306,7 +312,7 @@ final class PageService {
               question.openedAt!.isAfter(since))
             question.code,
       ];
-      await _addToThread(row, {
+      final entry = await _addToThread(row, {
         'kind': 'version',
         'version': version.version,
         'answers': answered,
@@ -318,6 +324,8 @@ final class PageService {
         row.copyWith(latestVersion: version.version),
         (t) => [t.latestVersion],
       );
+      // A new version is news for its chat (S89).
+      _decisions.agents?.news(published.chatId, entry.at);
       _tell(
         published,
         PageViewEvent(
@@ -450,6 +458,8 @@ final class PageService {
       if (!row.replyUnseen) {
         await _update(row.copyWith(replyUnseen: true), (t) => [t.replyUnseen]);
       }
+      // Its agent's reply to your note is news for its chat (S89).
+      _decisions.agents?.news(row.chatId, added.at);
       return '$topic/${added.id}';
     });
   }

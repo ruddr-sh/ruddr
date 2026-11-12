@@ -414,57 +414,19 @@ final class CallService {
     return message == null || message.isEmpty ? words : '$words: $message';
   }
 
-  /// [row]'s stop as an item, when it's one that calls: each episode its
-  /// own, an error's or a block's by when its status began.
-  CallItem? _stopOf(ChatListRow row) {
-    final chatId = row.chatId;
-    final agentId = row.agentId;
-    final status = row.status;
-    final terminal = agentId == null ? null : agents.gateway.terminals[agentId];
-    CallItem stop(String item, DateTime? moment) => (
+  /// [row]'s stop as an item, when it's one that calls: one that needs
+  /// you, each episode its own (ChatList.stopNeedingYou), from when it
+  /// began, else now.
+  CallItem? _stopOf(ChatListRow row) => switch (list.stopNeedingYou(row)) {
+    (:final item, :final at) => (
       type: CallType.stopped,
-      item: '$chatId:$item',
-      chatId: chatId,
+      item: '${row.chatId}:$item',
+      chatId: row.chatId,
       decisionId: null,
       approvalId: null,
-      moment: moment ?? _now().toUtc(),
-    );
-    switch (row.stopped) {
-      case AgentStop.error:
-        return stop(
-          'error:$agentId:${status?.since?.millisecondsSinceEpoch}',
-          status?.since,
-        );
-      case AgentStop.noStatus when terminal == null:
-        // A launch whose answer hc lost, and whose terminal never came.
-        return stop('noStatus', agents.chat(chatId)?.endedAt);
-      case AgentStop.noStatus:
-        return stop('noStatus:$agentId', _at(terminal!.createdMs));
-      case AgentStop.exited:
-        // Someone's stop, or a clean end.
-        if (terminal == null ||
-            terminal.reason == 'killed' ||
-            terminal.exitCode == 0) {
-          return null;
-        }
-        return stop('exited:$agentId', _at(terminal.finishedMs));
-      case null when _blockedOnItsOwn(row):
-        return stop(
-          'blocked:$agentId:${status?.since?.millisecondsSinceEpoch}',
-          status?.since,
-        );
-      default:
-        return null;
-    }
-  }
-
-  /// Whether [row]'s agent is blocked on what no Allow? answers, as the
-  /// app's rail has it: a question, a sign-in, or Codex's permission.
-  /// Claude's permission is its Allow?, or its own dialog's.
-  static bool _blockedOnItsOwn(ChatListRow row) => switch (row.status) {
-    AgentStatusView(state: AgentState.blocked, :final blockKind) =>
-      blockKind != 'permission' || row.agentKind != AgentKind.claude,
-    _ => false,
+      moment: at ?? _now().toUtc(),
+    ),
+    null => null,
   };
 
   Future<void> _checkDecisionsOf(int chatId) => _callAll([
@@ -775,9 +737,6 @@ final class CallService {
   }
 
   static String _key(CallType type, String item) => '${type.name} $item';
-
-  static DateTime? _at(int? ms) =>
-      ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 }
 
 /// An app watching the calls, and where it said it is.

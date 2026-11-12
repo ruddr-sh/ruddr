@@ -94,3 +94,14 @@ fields:
   ### line's never sets it, and a message of yours still unanswered leaves
   ### it as it was. Null for none.
   answeredAt: DateTime?
+  ### When it last had something for you (S89; Chat.newsAt), in UTC, never
+  ### going back: its agent answered you; a decision or a check of it
+  ### opened, came to wait on you again or was patched while it waits on
+  ### you; an Allow? or a stop of its agent came; a page of it was opened,
+  ### published or brought back, or its agent replied in a page's or a
+  ### decision's thread; it was made or brought in. A line, a call, a
+  ### status, a headline, a turn you didn't start, your own message,
+  ### answer or note, a pause, a resume or a compaction never moves it.
+  ### A chat from before it reads answeredAt, else createdAt. A member's
+  ### row has its own. Null from a server before it.
+  newsAt: DateTime?

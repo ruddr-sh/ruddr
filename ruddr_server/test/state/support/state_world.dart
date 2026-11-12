@@ -26,15 +26,18 @@ final class StateWorld {
   /// Starts the services at [clock]'s time, local. The state writes its
   /// rows through [stateSessions] when given, as a test that stops the
   /// server mid-write does. With [withDecisions], the decisions start
-  /// first, as `run` starts them, and the items wait on theirs.
+  /// first, as `run` starts them, and the items wait on theirs. Its chats
+  /// read the time from [chatsNow] when given.
   static Future<StateWorld> start(
     TestSessionBuilder sessionBuilder, {
     required DateTime clock,
     WithSession? stateSessions,
     bool withDecisions = false,
+    DateTime Function()? chatsNow,
   }) async {
     final chats = await ChatWorld.start(
       sessionBuilder,
+      now: chatsNow,
       roles: await teamRoles(),
       projects: ProjectService(
         withSession: <T>(action) => action(sessionBuilder.build()),

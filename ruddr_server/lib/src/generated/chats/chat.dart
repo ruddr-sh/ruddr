@@ -55,6 +55,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.seenAt,
     this.answeredAt,
     this.answersReadTo,
+    this.newsAt,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -99,6 +100,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? answersReadTo,
+    DateTime? newsAt,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -174,6 +176,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['answersReadTo'],
             ),
+      newsAt: jsonSerialization['newsAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['newsAt']),
     );
   }
 
@@ -343,6 +348,12 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// after it. Null for none yet.
   DateTime? answersReadTo;
 
+  /// When it last had something for you (S89; ChatListRow.newsAt), in
+  /// UTC: set as it's made, and moved only forward, by
+  /// AgentService.news. Null for a chat from before it, which reads
+  /// [answeredAt], else [createdAt], until its first news.
+  DateTime? newsAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -386,6 +397,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     DateTime? answersReadTo = const _is.$UndefinedDateTime(),
+    DateTime? newsAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -427,6 +439,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (answersReadTo != null) 'answersReadTo': answersReadTo?.toJson(),
+      if (newsAt != null) 'newsAt': newsAt?.toJson(),
     };
   }
 
@@ -532,6 +545,7 @@ class _ChatImpl extends Chat {
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? answersReadTo,
+    DateTime? newsAt,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -568,6 +582,7 @@ class _ChatImpl extends Chat {
          seenAt: seenAt,
          answeredAt: answeredAt,
          answersReadTo: answersReadTo,
+         newsAt: newsAt,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -611,6 +626,7 @@ class _ChatImpl extends Chat {
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     DateTime? answersReadTo = const _is.$UndefinedDateTime(),
+    DateTime? newsAt = const _is.$UndefinedDateTime(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -658,6 +674,7 @@ class _ChatImpl extends Chat {
       answersReadTo: answersReadTo is _is.UndefinedSentinel
           ? this.answersReadTo
           : answersReadTo,
+      newsAt: newsAt is _is.UndefinedSentinel ? this.newsAt : newsAt,
     );
   }
 }
@@ -845,6 +862,12 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         table.answersReadTo,
         value,
       );
+
+  _is.ColumnValue<DateTime, DateTime> newsAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.newsAt,
+        value,
+      );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -992,6 +1015,10 @@ class ChatTable extends _is.Table<int?> {
     );
     answersReadTo = _is.ColumnDateTime(
       'answersReadTo',
+      this,
+    );
+    newsAt = _is.ColumnDateTime(
+      'newsAt',
       this,
     );
   }
@@ -1157,6 +1184,12 @@ class ChatTable extends _is.Table<int?> {
   /// after it. Null for none yet.
   late final _is.ColumnDateTime answersReadTo;
 
+  /// When it last had something for you (S89; ChatListRow.newsAt), in
+  /// UTC: set as it's made, and moved only forward, by
+  /// AgentService.news. Null for a chat from before it, which reads
+  /// [answeredAt], else [createdAt], until its first news.
+  late final _is.ColumnDateTime newsAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1194,6 +1227,7 @@ class ChatTable extends _is.Table<int?> {
     seenAt,
     answeredAt,
     answersReadTo,
+    newsAt,
   ];
 }
 

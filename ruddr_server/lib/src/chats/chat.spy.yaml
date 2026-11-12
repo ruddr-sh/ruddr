@@ -128,3 +128,8 @@ fields:
   ### answered you (S82), in UTC: a start reads only the turns that ended
   ### after it. Null for none yet.
   answersReadTo: DateTime?, scope=serverOnly
+  ### When it last had something for you (S89; ChatListRow.newsAt), in
+  ### UTC: set as it's made, and moved only forward, by
+  ### AgentService.news. Null for a chat from before it, which reads
+  ### [answeredAt], else [createdAt], until its first news.
+  newsAt: DateTime?, scope=serverOnly

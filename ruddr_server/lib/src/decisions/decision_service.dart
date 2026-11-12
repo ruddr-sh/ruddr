@@ -81,7 +81,9 @@ final class DecisionService {
   final TeamService team;
 
   /// The agents your notes and answers are typed into when no watch waits
-  /// for them; without it, none is typed, and each waits for a watch.
+  /// for them, and whose chats are told their decisions' and pages' news
+  /// (S89; AgentService.news); without it, none is typed, and each waits
+  /// for a watch, and none is told.
   final AgentService? agents;
 
   /// The members' asks (S55), whose lines their coordinators are owed as
@@ -513,6 +515,8 @@ final class DecisionService {
     _lastNoted[inserted.id!] = copied == null ? 0 : 1;
     final row = await _told(inserted);
     if (_cardOf(row) case final card?) _tellChat(row, card);
+    // A decision or a check that opens is news for its chat (S89).
+    agents?.news(row.chatId, row.openedAt);
     return row;
   }
 
@@ -646,7 +650,7 @@ final class DecisionService {
       final version = await _nextVersion(row);
       await _writeCode('$directory/${row.folder}', version, code);
       await _writeOnce('$directory/${row.folder}/v$version.md', patched);
-      await _addToThread(row, {
+      final added = await _addToThread(row, {
         'kind': 'patch',
         'block': block,
         'version': version,
@@ -655,6 +659,10 @@ final class DecisionService {
         row.copyWith(latestVersion: version),
         (t) => [t.latestVersion],
       );
+      // Patched while it waits on you, it's news for its chat (S89).
+      if (row.waitsOn == DecisionWaitsOn.you) {
+        agents?.news(row.chatId, added.at);
+      }
       return '${_idOf(row)} · v$version · block $block';
     });
   }
@@ -942,6 +950,8 @@ final class DecisionService {
       } else {
         await _toldIfMoved(row);
       }
+      // Its agent's reply, which puts it back to you, is news (S89).
+      agents?.news(row.chatId, added.at);
       return added.id!;
     });
   }

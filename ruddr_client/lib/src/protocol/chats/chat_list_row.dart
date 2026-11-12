@@ -58,6 +58,7 @@ abstract class ChatListRow
     this.headlineAt,
     this.seenAt,
     this.answeredAt,
+    this.newsAt,
   });
 
   factory ChatListRow({
@@ -96,6 +97,7 @@ abstract class ChatListRow
     DateTime? headlineAt,
     DateTime? seenAt,
     DateTime? answeredAt,
+    DateTime? newsAt,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -202,6 +204,9 @@ abstract class ChatListRow
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['answeredAt'],
             ),
+      newsAt: jsonSerialization['newsAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['newsAt']),
     );
   }
 
@@ -332,6 +337,18 @@ abstract class ChatListRow
   /// it as it was. Null for none.
   DateTime? answeredAt;
 
+  /// When it last had something for you (S89; Chat.newsAt), in UTC, never
+  /// going back: its agent answered you; a decision or a check of it
+  /// opened, came to wait on you again or was patched while it waits on
+  /// you; an Allow? or a stop of its agent came; a page of it was opened,
+  /// published or brought back, or its agent replied in a page's or a
+  /// decision's thread; it was made or brought in. A line, a call, a
+  /// status, a headline, a turn you didn't start, your own message,
+  /// answer or note, a pause, a resume or a compaction never moves it.
+  /// A chat from before it reads answeredAt, else createdAt. A member's
+  /// row has its own. Null from a server before it.
+  DateTime? newsAt;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -372,6 +389,7 @@ abstract class ChatListRow
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     DateTime? answeredAt = const _isc.$UndefinedDateTime(),
+    DateTime? newsAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -415,6 +433,7 @@ abstract class ChatListRow
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
+      if (newsAt != null) 'newsAt': newsAt?.toJson(),
     };
   }
 
@@ -460,6 +479,7 @@ abstract class ChatListRow
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
+      if (newsAt != null) 'newsAt': newsAt?.toJson(),
     };
   }
 
@@ -513,6 +533,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? headlineAt,
     DateTime? seenAt,
     DateTime? answeredAt,
+    DateTime? newsAt,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -549,6 +570,7 @@ class _ChatListRowImpl extends ChatListRow {
          headlineAt: headlineAt,
          seenAt: seenAt,
          answeredAt: answeredAt,
+         newsAt: newsAt,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -592,6 +614,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     DateTime? answeredAt = const _isc.$UndefinedDateTime(),
+    DateTime? newsAt = const _isc.$UndefinedDateTime(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -659,6 +682,7 @@ class _ChatListRowImpl extends ChatListRow {
       answeredAt: answeredAt is _isc.UndefinedSentinel
           ? this.answeredAt
           : answeredAt,
+      newsAt: newsAt is _isc.UndefinedSentinel ? this.newsAt : newsAt,
     );
   }
 }
