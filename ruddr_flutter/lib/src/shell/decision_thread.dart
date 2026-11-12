@@ -244,17 +244,18 @@ String pinnedLabel(String pin) =>
     pin == 'q' ? 'on the question' : 'on ${pinLabel(pin)}';
 
 /// What an answer of [options] picked, as its chip says it: `answered A`,
-/// `answered 1, 2`, `answered none`, or a check's `Done`.
+/// `answered 1, 2`, `answered none`, or a check's answer given, as `Done`
+/// or `Approved`.
 String answeredLabel(Decision decision, List<String> options) =>
     decision.kind == DecisionKind.check
-    ? 'Done'
+    ? decision.checkAnswer.given
     : 'answered ${options.isEmpty ? 'none' : options.join(', ')}';
 
 /// What a settle on [options] says: `Settled on A`, `Settled on none`, or a
-/// check's `Done`.
+/// check's answer given, as `Done` or `Approved`.
 String settledLabel(Decision decision, List<String> options) =>
     decision.kind == DecisionKind.check
-    ? 'Done'
+    ? decision.checkAnswer.given
     : 'Settled on ${options.isEmpty ? 'none' : options.join(', ')}';
 
 /// A block as a patch's line names it: the question, the context, or an

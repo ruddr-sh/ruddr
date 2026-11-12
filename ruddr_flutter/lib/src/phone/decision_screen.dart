@@ -210,8 +210,8 @@ class _Title extends ConsumerWidget {
     );
     final stands = switch (decision) {
       Decision(onAgent: true) => switch (answerOf(decision)) {
-        'Done' when decision.kind == DecisionKind.check =>
-          'done, waits on $agent',
+        final given? when decision.kind == DecisionKind.check =>
+          '${given.toLowerCase()}, waits on $agent',
         _? => 'answered, waits on $agent',
         null => 'waits on $agent',
       },
@@ -440,8 +440,8 @@ class _QuestionPage extends HookConsumerWidget {
           if (decision.locked)
             _AnswerBand(switch (decision.answered!) {
               _ when decision.kind == DecisionKind.check =>
-                'You answered Done, so it waits on $agent until it settles '
-                    'it or replies.',
+                'You ${decision.checkAnswer.youGave}, so it waits on $agent '
+                    'until it settles it or replies.',
               [] =>
                 'You answered none. Its options are locked until $agent '
                     'replies.',
@@ -934,7 +934,8 @@ class _QuestionFoot extends HookConsumerWidget {
       unawaited(notifier.give(decision, view));
     }
 
-    // A check's Done answers it, and passes on once the server takes it;
+    // A check's one answer, Done or Approve, answers it, and passes on once
+    // the server takes it;
     // one it refuses stays, with why under the field, and one while another
     // answer is on its way sends nothing.
     Future<void> done() async {
@@ -980,7 +981,7 @@ class _QuestionFoot extends HookConsumerWidget {
         if (refusal != null) _NotSent(refusal),
         if (decision.kind == DecisionKind.check && !decision.locked)
           Button(
-            label: 'Done',
+            label: decision.checkAnswer.word,
             look: ButtonLook.primary,
             wide: true,
             onPressed: () => unawaited(done()),
@@ -1343,7 +1344,7 @@ class _SettledBand extends StatelessWidget {
             option,
     ];
     final settled = switch ((decision.kind, settle)) {
-      (DecisionKind.check, _) => 'Done',
+      (DecisionKind.check, _) => decision.checkAnswer.given,
       (_, null) => 'Settled',
       _ when chosen.isEmpty => 'Settled on none',
       _ =>

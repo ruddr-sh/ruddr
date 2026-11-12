@@ -847,7 +847,7 @@ class BackButtonGhost extends ConsumerWidget {
 (String, DecisionStands) standsOf(Decision decision, {String agent = ''}) =>
     switch (decision) {
       Decision(onAgent: true, kind: DecisionKind.check, answered: _?) => (
-        'Done · waits on $agent',
+        '${decision.checkAnswer.given} · waits on $agent',
         DecisionStands.answered,
       ),
       Decision(onAgent: true, answered: _?) => (
@@ -867,7 +867,7 @@ class BackButtonGhost extends ConsumerWidget {
         DecisionStands.goes,
       ),
       Decision(state: DecisionState.settled, kind: DecisionKind.check) => (
-        'Done',
+        decision.checkAnswer.given,
         DecisionStands.done,
       ),
       Decision(state: DecisionState.settled) => (
@@ -1007,8 +1007,8 @@ class _Band extends HookConsumerWidget {
         '${look.chat} goes on with ${decision.goesOnWith}. '
             'Another answer redoes what it built on ${decision.goesOnWith}.',
       _BandKind.answered when check =>
-        'You answered Done ${_when(at!, now)}, so it waits on $agent until '
-            'it settles it or replies. Notes still go.',
+        'You ${decision.checkAnswer.youGave} ${_when(at!, now)}, so it '
+            'waits on $agent until it settles it or replies. Notes still go.',
       _BandKind.answered =>
         'You answered ${answerOf(decision)} ${_when(at!, now)}, so its '
             'options are locked until $agent settles it or replies. Notes '
@@ -1079,7 +1079,7 @@ class _Band extends HookConsumerWidget {
         decision.kind != DecisionKind.check &&
         _sameOptions(answer.options, settle.options);
     final settled = decision.kind == DecisionKind.check
-        ? 'Done $when'
+        ? '${decision.checkAnswer.given} $when'
         : 'Settled on ${settle.options.isEmpty ? 'none' : settle.options.join(', ')} '
               '$when${asYou ? ', as you answered' : ''}';
     final commits = look.view.commits.length;

@@ -828,6 +828,116 @@ void main() {
     });
   });
 
+  group(
+    "Given Observações's thread with its release's check card, a check asking for a go,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(DecisionsPage.releaseCheck),
+          threads: {
+            ChatState.observacoes.id: [DecisionsPage.releaseCheckCard],
+          },
+        ),
+      );
+
+      testWidgets(
+        'when the chat shows, '
+        'then the card reads Check, its topic and time, its question and its context, over Approve and Note.',
+        (tester) async {
+          await showChatOn(tester, backend, ChatState.observacoes.id);
+
+          expect(cardWords(tester), [
+            'CHECK',
+            'topic: Observacoes · C2',
+            '14:08',
+            'Release Observações list',
+            'It goes to the live app once you approve.',
+            'Approve',
+            'Note',
+          ]);
+        },
+      );
+
+      testWidgets('when Approve is clicked, '
+          'then its foot reads Approved · waits on Observações.', (
+        tester,
+      ) async {
+        await showChatOn(tester, backend, ChatState.observacoes.id);
+
+        await tester.tap(
+          find.descendant(of: decisionCard, matching: find.text('Approve')),
+        );
+        await deliver(tester);
+        await settle(tester);
+
+        expect(
+          find.descendant(
+            of: decisionCard,
+            matching: find.text('Approved · waits on Observações'),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        'when its agent settles it, '
+        'then once it has shrunk, the card reads its question and Approved.',
+        (tester) async {
+          await showChatOn(tester, backend, ChatState.observacoes.id);
+
+          backend
+            ..tellView(
+              DecisionsPage.releaseCheck.id,
+              DecisionsPage.releaseCheckSettledView,
+            )
+            ..decisions = DecisionsPage.decisionsWith(
+              DecisionsPage.releaseCheck.copyWith(state: DecisionState.settled),
+            );
+          await deliver(tester);
+          await settle(tester);
+
+          expect(cardWords(tester), ['Release Observações list', 'Approved']);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Observações's thread with its release's check card, a check asking for a go, and your approval of it at 14:41, "
+    'when the chat shows, '
+    'then its line reads You answered C2, Approved.',
+    (tester) async {
+      final approval = DecisionEntry(
+        id: 'n1',
+        kind: DecisionEntryKind.answer,
+        at: DateTime(2026, 11, 6, 14, 41),
+        version: 1,
+      );
+      await showChatOn(
+        tester,
+        DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(DecisionsPage.releaseCheck),
+          threads: {
+            ChatState.observacoes.id: [
+              DecisionsPage.releaseCheckCard,
+              DecisionLine(
+                id: 'decision:32:n1',
+                at: approval.at,
+                decision: DecisionsPage.releaseCheck.id,
+                entry: approval,
+              ),
+            ],
+          },
+        ),
+        ChatState.observacoes.id,
+      );
+
+      expect(lineWords(tester), ['You answered C2', 'Approved']);
+    },
+  );
+
   testWidgets(
     "Given Observações's thread with its list's check card and your Done on it at 14:10, "
     'when the chat shows, '
@@ -916,6 +1026,34 @@ void main() {
         'Observações list',
         'The list is ready to check in the live app.',
         'Done',
+        'Note',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given the phone, Observações's thread with its release's check card, a check asking for a go, "
+    'when the chat shows, '
+    'then the card offers Approve and Note, as on the desktop.',
+    (tester) async {
+      await showPhoneChatOn(
+        tester,
+        DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(DecisionsPage.releaseCheck),
+          threads: {
+            ChatState.observacoes.id: [DecisionsPage.releaseCheckCard],
+          },
+        ),
+        ChatState.observacoes.id,
+      );
+
+      expect(cardWords(tester), [
+        'CHECK',
+        'topic: Observacoes · C2',
+        '14:08',
+        'Release Observações list',
+        'It goes to the live app once you approve.',
+        'Approve',
         'Note',
       ]);
     },

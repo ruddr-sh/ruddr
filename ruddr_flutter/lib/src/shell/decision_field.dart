@@ -99,7 +99,7 @@ class DecisionFoot extends HookConsumerWidget {
             if (!locked) ...[
               const SizedBox(width: 8),
               _FootButton(
-                label: 'Done',
+                label: decision.checkAnswer.word,
                 look: ButtonLook.primary,
                 onPressed: () => give(done: true),
               ),

@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
@@ -22,6 +23,27 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_screen.dart';
 import '../support/system.dart';
+
+/// The card state's backend with [release], Observações's release check as
+/// it stands, and Observações's thread with its card; with its [view] when
+/// given, once you approved it, and your approval's line after the card.
+FakeBackend releaseBackend(Decision release, {DecisionView? view}) =>
+    DecisionsPage.backend(
+      decisions: DecisionsPage.decisionsWith(release),
+      views: {release.id: ?view},
+      threads: {
+        ChatState.observacoes.id: [
+          DecisionsPage.releaseCheckCard,
+          if (view != null)
+            DecisionLine(
+              id: 'decision:32:n1',
+              at: DecisionsPage.releaseApproval.at,
+              decision: release.id,
+              entry: DecisionsPage.releaseApproval,
+            ),
+        ],
+      },
+    );
 
 /// Opens [decision] in the side panel, as its row does, expanded when
 /// asked, waits out what it moves, and decodes the captures it shows, which
@@ -879,6 +901,132 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, its card and the side panel showing it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.light,
+        backend: releaseBackend(DecisionsPage.releaseCheck),
+        chat: ChatState.observacoes.id,
+        decision: DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'check-approve.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, its card and the side panel showing it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.dark,
+        backend: releaseBackend(DecisionsPage.releaseCheck),
+        chat: ChatState.observacoes.id,
+        decision: DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'check-approve.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved at 14:41 and waiting on Observações, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.light,
+        backend: releaseBackend(
+          DecisionsPage.releaseApproved,
+          view: DecisionsPage.releaseApprovedView,
+        ),
+        chat: ChatState.observacoes.id,
+        decision: DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'check-approved.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved at 14:41 and waiting on Observações, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.dark,
+        backend: releaseBackend(
+          DecisionsPage.releaseApproved,
+          view: DecisionsPage.releaseApprovedView,
+        ),
+        chat: ChatState.observacoes.id,
+        decision: DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'check-approved.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved at 14:41 and settled at 14:44, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.light,
+        backend: releaseBackend(
+          DecisionsPage.releaseCheck.copyWith(state: DecisionState.settled),
+          view: DecisionsPage.releaseCheckSettledView,
+        ),
+        chat: ChatState.observacoes.id,
+        decision: DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'check-approve-settled.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved at 14:41 and settled at 14:44, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawDecision(
+        tester,
+        Brightness.dark,
+        backend: releaseBackend(
+          DecisionsPage.releaseCheck.copyWith(state: DecisionState.settled),
+          view: DecisionsPage.releaseCheckSettledView,
+        ),
+        chat: ChatState.observacoes.id,
+        decision: DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'check-approve-settled.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets('Given the built drawing in the light theme, '
       'when the window is captured, '

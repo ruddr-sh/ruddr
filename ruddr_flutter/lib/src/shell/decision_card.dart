@@ -86,14 +86,17 @@ class DecisionCardView extends ConsumerWidget {
       ref.read(decisionFieldProvider(id).notifier).askForKeys();
     }
 
-    // Done answers the check at once, with no note: one the server refuses,
-    // as one settled meanwhile, leaves the card as the check stands. Once
-    // the server takes it, a panel that shows the check passes on, as its
-    // own Done does (design page 2's round 2, p2).
+    // Its one answer, Done or Approve, answers the check at once, with no
+    // note: one the server refuses, as one settled meanwhile, leaves the
+    // card as the check stands. Once the server takes it, a panel that
+    // shows the check passes on, as its own button does (design page 2's
+    // round 2, p2).
     void done() {
       final panel = ref.read(sidePanelProvider.notifier);
       unawaited(
-        ref.read(decisionFieldProvider(id).notifier).done(view).then((answer) {
+        ref.read(decisionFieldProvider(id).notifier).done(decision, view).then((
+          answer,
+        ) {
           if (answer != null && context.mounted) {
             panel.passOn(decision, answer);
           }
@@ -137,10 +140,10 @@ class DecisionCardView extends ConsumerWidget {
         spacing: 8,
         children: [
           Expanded(child: waitsPill ?? const SizedBox.shrink()),
-          // Your Done with its agent takes no other until it replies.
+          // Your answer with its agent takes no other until it replies.
           if (decision.answered == null)
             Button(
-              label: 'Done',
+              label: decision.checkAnswer.word,
               look: ButtonLook.primary,
               small: true,
               onPressed: done,
@@ -334,9 +337,10 @@ class DecisionCardView extends ConsumerWidget {
 /// What a settled [decision]'s card says of it, in its pill (decisions.md,
 /// *The agent settles*): Settled, or Built once a commit of it is on main,
 /// then the option chosen with its title, as `Settled · A · Docked, with
-/// Expand`, several by their numbers, or none; a check's Done.
+/// Expand`, several by their numbers, or none; a check's answer given, Done
+/// or Approved.
 String _settledWords(Decision decision) {
-  if (decision.kind == DecisionKind.check) return 'Done';
+  if (decision.kind == DecisionKind.check) return decision.checkAnswer.given;
   final stands = decision.state == DecisionState.built ? 'Built' : 'Settled';
   return switch (decision.chosen) {
     null => stands,
@@ -505,13 +509,15 @@ class DecisionLineView extends ConsumerWidget {
 
   /// What an answer of [options] picked, as its line says it: one option
   /// with its title as [view] has it, several by their numbers, none, or a
-  /// check's Done.
+  /// check's answer given, Done or Approved.
   static String _picked(
     Decision? decision,
     List<String> options,
     DecisionView? view,
   ) {
-    if (decision?.kind == DecisionKind.check) return 'Done';
+    if (decision != null && decision.kind == DecisionKind.check) {
+      return decision.checkAnswer.given;
+    }
     if (options.isEmpty) return 'none';
     if (options case [final option]) {
       final title = view?.options

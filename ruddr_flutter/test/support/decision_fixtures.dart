@@ -479,6 +479,74 @@ abstract final class DecisionsPage {
     ],
   );
 
+  /// Observações's release, a check that asks you for a go, since 14:08: its
+  /// one answer is Approve (S86).
+  static final releaseCheck = Decision(
+    id: const DecisionId(32),
+    project: Projects.fieldNotebook.id,
+    topic: 'observacoes',
+    code: 'c2',
+    chat: ChatState.observacoes.id,
+    state: DecisionState.notBlocking,
+    kind: DecisionKind.check,
+    checkAnswer: CheckAnswer.approve,
+    latestVersion: 1,
+    openedAt: DateTime(2026, 11, 6, 14, 8),
+    question: 'Release Observações list',
+  );
+
+  static final releaseCheckView = DecisionView(
+    version: 1,
+    blocks: const [
+      DecisionBlock(id: 'q', text: 'Release Observações list'),
+      DecisionBlock(
+        id: 'ctx',
+        text: 'It goes to the live app once you approve.',
+      ),
+    ],
+  );
+
+  /// Your approval of the release check, at 14:41.
+  static final releaseApproval = DecisionEntry(
+    id: 'n1',
+    kind: DecisionEntryKind.answer,
+    at: DateTime(2026, 11, 6, 14, 41),
+    version: 1,
+  );
+
+  /// The release check once you approved it, waiting on Observações.
+  static final releaseApproved = releaseCheck.copyWith(
+    waitsOn: () => WaitsOn.agent,
+    answered: () => const [],
+  );
+
+  /// The release check's view once you approved it at 14:41.
+  static final releaseApprovedView = releaseCheckView.copyWith(
+    thread: [releaseApproval],
+  );
+
+  /// The release check's view once you approved it at 14:41, and its agent
+  /// settled it at 14:44.
+  static final releaseCheckSettledView = DecisionView(
+    version: 1,
+    blocks: releaseCheckView.blocks,
+    thread: [
+      releaseApproval,
+      DecisionEntry(
+        kind: DecisionEntryKind.settle,
+        at: DateTime(2026, 11, 6, 14, 44),
+        options: const [],
+      ),
+    ],
+  );
+
+  /// The release check's card in Observações, at 14:08.
+  static final releaseCheckCard = DecisionCard(
+    id: 'decision:32',
+    at: DateTime(2026, 11, 6, 14, 8),
+    decision: releaseCheck.id,
+  );
+
   /// Shell P10, in Design pages, waiting: a table, a diagram and a code
   /// reference.
   static final p10 = Decision(
@@ -686,6 +754,7 @@ abstract final class DecisionsPage {
     search.id: searchView,
     sortOrder.id: sortOrderView,
     listCheck.id: listCheckView,
+    releaseCheck.id: releaseCheckView,
     p8.id: p8View,
     p10.id: p10View,
     p17.id: p17View,

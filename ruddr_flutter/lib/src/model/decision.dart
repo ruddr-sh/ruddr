@@ -22,10 +22,36 @@ String topicLabelOf(String topic) {
 enum DecisionState { waiting, notBlocking, settled, built }
 
 /// How a decision is answered: with one of its options, lettered A, B…,
-/// with any of them, numbered 1, 2…, or, for a check, with Done, since it
-/// has no options (quiet.md, *A check is a decision whose one answer is
-/// Done*).
+/// with any of them, numbered 1, 2…, or, for a check, with its one answer,
+/// [CheckAnswer], since it has no options (quiet.md, *A check is a decision
+/// whose one answer is Done*).
 enum DecisionKind { one, several, check }
+
+/// A check's one answer, as its word says it wherever it shows (S86,
+/// decisions.md; the owner, 2026-11-12: "Done" makes it seem like I would
+/// have to do and inform you that is done): Done for what you do or look
+/// at, Approve for a go its agent asks for and acts on once it comes.
+enum CheckAnswer {
+  done(word: 'Done', given: 'Done', youGave: 'answered Done'),
+  approve(word: 'Approve', given: 'Approved', youGave: 'approved');
+
+  const CheckAnswer({
+    required this.word,
+    required this.given,
+    required this.youGave,
+  });
+
+  /// What its button says, and what you answered with: `Done`, `Approve`.
+  final String word;
+
+  /// Once given, as a pill, a chip or the settled state says it: `Done`,
+  /// `Approved`.
+  final String given;
+
+  /// What you did, as a band says it after "You": `answered Done`,
+  /// `approved`.
+  final String youGave;
+}
 
 /// Whom an open decision waits on (design page 2's round 2, S76): you as it
 /// opens, and again once its agent replies; its agent once you answer it or
@@ -88,6 +114,7 @@ class Decision {
     this.waitsOn,
     this.answered,
     this.waitsSince,
+    this.checkAnswer = CheckAnswer.done,
   });
 
   final DecisionId id;
@@ -109,6 +136,10 @@ class Decision {
   final DecisionState state;
 
   final DecisionKind kind;
+
+  /// A check's one answer (S86): Done, as for one that names none, or
+  /// Approve. A decision's options answer it instead.
+  final CheckAnswer checkAnswer;
 
   /// Its latest version's number: 1 as opened, one more each patch.
   final int latestVersion;
@@ -272,6 +303,7 @@ class Decision {
     waitsOn: waitsOn == null ? this.waitsOn : waitsOn(),
     answered: answered == null ? this.answered : answered(),
     waitsSince: waitsSince == null ? this.waitsSince : waitsSince(),
+    checkAnswer: checkAnswer,
   );
 
   @override
@@ -301,7 +333,8 @@ class Decision {
       other.fromNote == fromNote &&
       other.waitsOn == waitsOn &&
       listEquals(other.answered, answered) &&
-      other.waitsSince == waitsSince;
+      other.waitsSince == waitsSince &&
+      other.checkAnswer == checkAnswer;
 
   @override
   int get hashCode => Object.hash(
@@ -331,6 +364,7 @@ class Decision {
       waitsOn,
       answered == null ? null : Object.hashAll(answered!),
       waitsSince,
+      checkAnswer,
     ),
   );
 

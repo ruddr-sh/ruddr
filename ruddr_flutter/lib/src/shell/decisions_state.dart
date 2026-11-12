@@ -1010,8 +1010,8 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// the field holds: it clears at once, and comes back with the server's
   /// reason if it refuses. An answer while another is on its way sends
   /// nothing, and leaves the field as it is. Answers, once the server takes
-  /// it, what an answer answered with, as `A`, `none` or a check's `Done`;
-  /// null for a note, or for what didn't go.
+  /// it, what an answer answered with, as `A`, `none` or a check's word,
+  /// `Done` or `Approve`; null for a note, or for what didn't go.
   Future<String?> give(
     Decision decision,
     DecisionView view, {
@@ -1040,7 +1040,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       };
       return switch (giving) {
         DecisionGiving(note: true) => null,
-        _ when decision.kind == DecisionKind.check => 'Done',
+        _ when decision.kind == DecisionKind.check => decision.checkAnswer.word,
         DecisionGiving(options: []) => 'none',
         DecisionGiving(:final options) => options.join(', '),
       };
@@ -1062,19 +1062,20 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     return null;
   }
 
-  /// Answers the check Done at [view], the version you see, with no note,
-  /// whatever the field holds, as its card's Done does, unless another
-  /// answer to it is on its way. Answers `Done` once the server takes it;
-  /// null for what didn't go: one the server refuses, as one settled
-  /// meanwhile, leaves the check as it stands.
-  Future<String?> done(DecisionView view) async {
+  /// Gives [check] its one answer, Done or Approve, at [view], the version
+  /// you see, with no note, whatever the field holds, as its card's button
+  /// does, unless another answer to it is on its way. Answers its word, as
+  /// `Done`, once the server takes it; null for what didn't go: one the
+  /// server refuses, as one settled meanwhile, leaves the check as it
+  /// stands.
+  Future<String?> done(Decision check, DecisionView view) async {
     if (_answering) return null;
     _answering = true;
     try {
       await ref
           .read(backendProvider)
           .answerDecision(id, version: view.version, options: const []);
-      return 'Done';
+      return check.checkAnswer.word;
     } on Refused {
       return null;
     } catch (error, stack) {
@@ -1473,11 +1474,11 @@ String? repliedTo(Decision decision, DecisionView view) {
 
 /// What [decision] was answered with while it waits on its agent, as its
 /// states say it: its options' letters or numbers, as `A` or `1, 3`, none
-/// for several answered with none, and a check's Done; null while it holds
-/// no answer.
+/// for several answered with none, and a check's answer given, as `Done` or
+/// `Approved`; null while it holds no answer.
 String? answerOf(Decision decision) => switch (decision.answered) {
   null => null,
-  _ when decision.kind == DecisionKind.check => 'Done',
+  _ when decision.kind == DecisionKind.check => decision.checkAnswer.given,
   [] => 'none',
   final options => [for (final option in options) option.id].join(', '),
 };
@@ -1486,13 +1487,14 @@ String? answerOf(Decision decision) => switch (decision.answered) {
 /// view, of whom it waits on (design page 2's round 2), its agent called
 /// [agent]: Waits on you, with who replied once its agent [replied] to
 /// you; answered, with the answer, as `Answered A · waits on coordinator`
-/// or a check's `Done · waits on coordinator`; or, for a note alone, `Waits
-/// on coordinator`. Null for one settled, or that goes on without you.
+/// or a check's `Done · waits on coordinator` or `Approved · waits on
+/// coordinator`; or, for a note alone, `Waits on coordinator`. Null for one
+/// settled, or that goes on without you.
 String? waitsWords(Decision decision, String agent, {bool replied = false}) =>
     switch (decision) {
       Decision(onAgent: true) => switch (answerOf(decision)) {
-        'Done' when decision.kind == DecisionKind.check =>
-          'Done · waits on $agent',
+        final given? when decision.kind == DecisionKind.check =>
+          '$given · waits on $agent',
         final answer? => 'Answered $answer · waits on $agent',
         null => 'Waits on $agent',
       },

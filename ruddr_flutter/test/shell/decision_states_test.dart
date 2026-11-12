@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
@@ -395,6 +396,101 @@ void main() {
 
         expect(footButton('Done'), findsNothing);
       });
+    },
+  );
+
+  group(
+    "Given Observações's release, a check asking for a go, in the side panel, nothing waiting on you, at 14:41,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = backendWith(
+          onlyWaiting([DecisionsPage.releaseCheck]),
+          at: at1441,
+        ),
+      );
+
+      testWidgets('when it shows, '
+          'then its field offers Approve, and no Done.', (tester) async {
+        await showDecision(tester, backend, DecisionsPage.releaseCheck.id);
+
+        expect(
+          [
+            footButton('Approve'),
+            footButton('Done'),
+          ].map((button) => button.evaluate().length),
+          [1, 0],
+        );
+      });
+
+      testWidgets('when you click Approve, '
+          'then its pill reads Approved · waits on Observações.', (
+        tester,
+      ) async {
+        await showDecision(tester, backend, DecisionsPage.releaseCheck.id);
+
+        await clickFoot(tester, 'Approve');
+        await settle(tester);
+
+        expect(
+          inPanel(find.text('Approved · waits on Observações')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('when you click Approve, '
+          'then its band says you approved it and it waits on Observações.', (
+        tester,
+      ) async {
+        await showDecision(tester, backend, DecisionsPage.releaseCheck.id);
+
+        await clickFoot(tester, 'Approve');
+        await settle(tester);
+
+        expect(
+          inPanel(
+            find.text(
+              'You approved at 14:41, so it waits on Observações until it '
+              'settles it or replies. Notes still go.',
+            ),
+          ),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved at 14:41 and settled at 14:44, "
+    'when it shows in the side panel, '
+    'then its pill reads Approved and its band Approved at 14:44.',
+    (tester) async {
+      await showDecision(
+        tester,
+        DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.releaseCheck.copyWith(
+              state: DecisionState.settled,
+              settledAt: DateTime(2026, 11, 6, 14, 44),
+            ),
+          ),
+          views: {
+            DecisionsPage.releaseCheck.id:
+                DecisionsPage.releaseCheckSettledView,
+          },
+          clock: Clock.fixed(DateTime(2026, 11, 6, 14, 50)),
+        ),
+        DecisionsPage.releaseCheck.id,
+      );
+
+      expect(
+        [
+          inPanel(find.widgetWithText(DecisionPill, 'Approved')),
+          inPanel(find.text('Approved at 14:44')),
+        ].map((words) => words.evaluate().length),
+        [1, 1],
+      );
     },
   );
 

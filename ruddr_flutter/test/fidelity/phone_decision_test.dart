@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 
 import '../support/captures.dart';
+import '../support/decision_fixtures.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
@@ -267,6 +268,88 @@ void main() {
       );
 
       final size = await captureWindow(tester, 'phone-decision-answered.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, on the phone, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhoneDecision(
+        tester,
+        PhoneDecisionPage.backend(decisions: [DecisionsPage.releaseCheck]),
+        DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'phone-check-approve.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, on the phone, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPhoneDecision(
+        tester,
+        PhoneDecisionPage.backend(decisions: [DecisionsPage.releaseCheck]),
+        DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'phone-check-approve.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved at 14:41 and waiting on Observações, on the phone, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhoneDecision(
+        tester,
+        PhoneDecisionPage.backend(
+          decisions: [DecisionsPage.releaseApproved],
+          views: {
+            DecisionsPage.releaseCheck.id: DecisionsPage.releaseApprovedView,
+          },
+        ),
+        DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'phone-check-approved.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved at 14:41 and waiting on Observações, on the phone, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPhoneDecision(
+        tester,
+        PhoneDecisionPage.backend(
+          decisions: [DecisionsPage.releaseApproved],
+          views: {
+            DecisionsPage.releaseCheck.id: DecisionsPage.releaseApprovedView,
+          },
+        ),
+        DecisionsPage.releaseCheck.id,
+      );
+
+      final size = await captureWindow(tester, 'phone-check-approved.dark');
 
       expect(size, phoneDrawing);
     },

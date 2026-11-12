@@ -261,6 +261,36 @@ void main() {
     ]);
   });
 
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved at 14:41 and settled at 14:44, "
+    'when it shows in the side panel, '
+    'then its thread reads your approval, and the check approved.',
+    (tester) async {
+      await showDecision(
+        tester,
+        DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.releaseCheck.copyWith(state: DecisionState.settled),
+          ),
+          views: {
+            DecisionsPage.releaseCheck.id:
+                DecisionsPage.releaseCheckSettledView,
+          },
+        ),
+        DecisionsPage.releaseCheck.id,
+      );
+
+      expect(threadWords(tester), [
+        'THREAD',
+        '· 1',
+        'you',
+        '14:41',
+        'Approved',
+        'Approved',
+      ]);
+    },
+  );
+
   testWidgets('Given P8 at v1 with no notes, '
       'when it shows in the side panel, '
       'then its thread tells how to pin a note.', (tester) async {

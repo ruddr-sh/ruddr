@@ -184,4 +184,54 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved and waiting on Observações, "
+    "when field_notebook's Decisions view shows, "
+    'then its row says you approved it and it waits on Observações.',
+    (tester) async {
+      await showDecisionsView(
+        tester,
+        DecisionsPage.backend(
+          decisions: [
+            DecisionsPage.releaseCheck.copyWith(
+              waitsOn: () => WaitsOn.agent,
+              answered: () => const [],
+            ),
+          ],
+        ),
+        Projects.fieldNotebook.id,
+      );
+
+      expect(
+        inRow(
+          'C2. Release Observações list',
+          find.text('you approved · waits on Observações'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check asking for a go, approved and settled, "
+    "when field_notebook's Decisions view shows, "
+    'then its row says Approved.',
+    (tester) async {
+      await showDecisionsView(
+        tester,
+        DecisionsPage.backend(
+          decisions: [
+            DecisionsPage.releaseCheck.copyWith(state: DecisionState.settled),
+          ],
+        ),
+        Projects.fieldNotebook.id,
+      );
+
+      expect(
+        inRow('C2. Release Observações list', find.text('Approved')),
+        findsOneWidget,
+      );
+    },
+  );
 }

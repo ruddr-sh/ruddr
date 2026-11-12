@@ -1001,22 +1001,24 @@ enum _Mark { recommended, goesOn, answered, settled, built }
 /// What a row says a decision goes with, and its mark (How it behaves 3):
 /// the recommendation while it waits, the option its agent goes on with
 /// meanwhile, the settle's choice, with how many commits built it once
-/// built, and a check's Done. While it waits on its agent, called [agent],
-/// your answer, or that you wrote it a note (design page 2's round 2).
-/// Null where there's none to say, and nothing of what the server doesn't
-/// say, as one before S46.
+/// built, and a check's answer given, Done or Approved. While it waits on
+/// its agent, called [agent], your answer, or that you wrote it a note
+/// (design page 2's round 2). Null where there's none to say, and nothing
+/// of what the server doesn't say, as one before S46.
 (_Mark, String)? _answerOf(Decision decision, {String agent = ''}) {
   if (decision.onAgent) {
     return (
       _Mark.answered,
       switch (answerOf(decision)) {
+        _? when decision.kind == DecisionKind.check =>
+          'you ${decision.checkAnswer.youGave} · waits on $agent',
         final answer? => 'you answered $answer · waits on $agent',
         null => 'you wrote a note · waits on $agent',
       },
     );
   }
   final settledOn = decision.kind == DecisionKind.check
-      ? 'Done'
+      ? decision.checkAnswer.given
       : switch (decision.chosen) {
           null => null,
           [] => 'none',

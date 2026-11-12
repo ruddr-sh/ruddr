@@ -240,6 +240,14 @@ Decision? decisionOf(wire.Decision row) {
       final answered? => _titledOf(answered),
       null => null,
     },
+    // Done for a check that names none, as one opened before S86, or a
+    // word the app doesn't know yet.
+    checkAnswer: switch (row.checkAnswer) {
+      wire.CheckAnswer.approve => CheckAnswer.approve,
+      wire.CheckAnswer.done ||
+      wire.CheckAnswer.unknown ||
+      null => CheckAnswer.done,
+    },
   );
 }
 

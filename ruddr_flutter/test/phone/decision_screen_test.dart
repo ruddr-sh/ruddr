@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
@@ -1387,6 +1388,119 @@ void main() {
         onDecision(find.text('Not sent: C1 is settled already')),
         findsOneWidget,
       );
+    },
+  );
+
+  group(
+    "Given the screen of Observações's release, a check asking for a go, nothing else waiting on you,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PhoneDecisionPage.backend(
+          decisions: [DecisionsPage.sortOrder, DecisionsPage.releaseCheck],
+        ),
+      );
+
+      testWidgets('when it shows, '
+          'then it offers Approve, and no Done.', (tester) async {
+        await showPhoneDecision(tester, backend, DecisionsPage.releaseCheck.id);
+
+        expect(
+          [
+            onDecision(find.widgetWithText(Button, 'Approve')),
+            onDecision(find.text('Done')),
+          ].map((words) => words.evaluate().length),
+          [1, 0],
+        );
+      });
+
+      testWidgets('when you tap Approve, '
+          'then the server takes your answer.', (tester) async {
+        await showPhoneDecision(tester, backend, DecisionsPage.releaseCheck.id);
+
+        await tapAndSettle(tester, onDecision(find.text('Approve')));
+
+        final (id, answer) = backend.decided.single;
+        expect(id, DecisionsPage.releaseCheck.id);
+        expect(answer.kind, DecisionEntryKind.answer);
+        expect(answer.options, isEmpty);
+      });
+    },
+  );
+
+  group(
+    "Given the screen of Observações's release, a check asking for a go, approved and waiting on Observações,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PhoneDecisionPage.backend(
+          decisions: [
+            DecisionsPage.releaseCheck.copyWith(
+              waitsOn: () => WaitsOn.agent,
+              answered: () => const [],
+            ),
+          ],
+        ),
+      );
+
+      testWidgets('when it shows, '
+          'then its band says you approved it, and it waits on Observações.', (
+        tester,
+      ) async {
+        await showPhoneDecision(tester, backend, DecisionsPage.releaseCheck.id);
+
+        expect(
+          onDecision(
+            find.text(
+              'You approved, so it waits on Observações until it settles it '
+              'or replies.',
+            ),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        'when it shows, '
+        "then its app bar's second line reads Observações · approved, waits on Observações.",
+        (tester) async {
+          await showPhoneDecision(
+            tester,
+            backend,
+            DecisionsPage.releaseCheck.id,
+          );
+
+          expect(
+            onDecision(find.text('Observações · approved, waits on Observações')),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the screen of Observações's release, a check asking for a go, approved at 14:41 and settled at 14:44, "
+    'when it shows, '
+    "then its band, and its thread's answer and settle, read Approved.",
+    (tester) async {
+      await showPhoneDecision(
+        tester,
+        PhoneDecisionPage.backend(
+          decisions: [
+            DecisionsPage.releaseCheck.copyWith(state: DecisionState.settled),
+          ],
+          views: {
+            DecisionsPage.releaseCheck.id:
+                DecisionsPage.releaseCheckSettledView,
+          },
+        ),
+        DecisionsPage.releaseCheck.id,
+      );
+
+      expect(onDecision(find.text('Approved')), findsNWidgets(3));
     },
   );
 
