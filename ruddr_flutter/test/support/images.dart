@@ -3,6 +3,8 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/composer_images.dart';
+import 'package:ruddr_flutter/src/shell/image_marks.dart';
+import 'package:ruddr_flutter/src/shell/message_images.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'app.dart';
 import 'pngs.dart';
 
 /// The images the composer finds, in place of the system's clipboard and
@@ -50,12 +53,101 @@ Future<void> pasteWithCtrlV(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Puts [image] in [chat]'s composer, waiting to go, as a paste or a pick
+/// Puts [image] in [chat]'s composer, waiting to go, its marker [at] that
+/// place in what the composer holds, or after it, as a paste or a pick
 /// leaves it there.
-void waitInComposer(WidgetTester tester, ChatId chat, YourImage image) =>
-    ProviderScope.containerOf(
-      tester.element(find.byType(RuddrApp)),
-    ).read(composerImagesProvider.notifier).add(chat, [image]);
+void waitInComposer(
+  WidgetTester tester,
+  ChatId chat,
+  YourImage image, {
+  int? at,
+}) {
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(RuddrApp)),
+  );
+  final [marked] = container.read(composerImagesProvider.notifier).mark(chat, [
+    image,
+  ]);
+  final Object? key = chat;
+  final had = container.read(composerDraftsProvider)[key] ?? '';
+  final place = at ?? had.length;
+  container
+      .read(composerDraftsProvider.notifier)
+      .write(chat, had.replaceRange(place, place, marked.mark));
+}
+
+/// Writes [text] where the caret is in the composer that has the keys, as
+/// typing it does, after what it holds.
+Future<void> typeInComposer(WidgetTester tester, String text) async {
+  final value = tester.widget<EditableText>(composerField).controller.value;
+  final at = value.selection.isValid ? value.selection.end : value.text.length;
+  tester.testTextInput.updateEditingValue(
+    TextEditingValue(
+      text: value.text.replaceRange(at, at, text),
+      selection: TextSelection.collapsed(offset: at + text.length),
+    ),
+  );
+  await tester.pump();
+}
+
+/// What the open composer's field draws: its words, with each image's
+/// marker as its number between angle brackets, as `<1>`.
+String drawnInComposer(WidgetTester tester) =>
+    _drawn(tester.state<EditableTextState>(composerField).buildTextSpan());
+
+/// What each paragraph under [within] draws: its words, with each image's
+/// marker as its number between angle brackets, as `<1>`.
+List<String> drawnIn(WidgetTester tester, Finder within) {
+  final inMarkers = find
+      .descendant(of: find.byType(ImageMarker), matching: find.byType(RichText))
+      .evaluate()
+      .toSet();
+  return [
+    for (final element
+        in find
+            .descendant(of: within, matching: find.byType(RichText))
+            .evaluate())
+      if (!inMarkers.contains(element))
+        _drawn((element.widget as RichText).text),
+  ];
+}
+
+/// The number each picture under [within]'s words shows, its marker's, in
+/// their order: null for one that shows none.
+List<int?> numbersOnShots(WidgetTester tester, Finder within) => [
+  for (final shot in tester.widgetList(
+    find.descendant(of: within, matching: find.byType(MessageShot)),
+  ))
+    tester
+        .widgetList<ImageMarker>(
+          find.descendant(
+            of: find.byWidget(shot),
+            matching: find.byType(ImageMarker),
+          ),
+        )
+        .singleOrNull
+        ?.number,
+];
+
+/// [span]'s words, with each image's marker as its number between angle
+/// brackets.
+String _drawn(InlineSpan span) {
+  final drawn = StringBuffer();
+  void visit(InlineSpan span) {
+    switch (span) {
+      case TextSpan(:final text, :final children):
+        drawn.write(text ?? '');
+        children?.forEach(visit);
+      case WidgetSpan(child: ImageMarker(:final number)):
+        drawn.write('<$number>');
+      default:
+        break;
+    }
+  }
+
+  visit(span);
+  return drawn.toString();
+}
 
 /// Puts [text] on the system's clipboard, as a field reads it, until the
 /// test ends.
@@ -72,6 +164,35 @@ void setClipboardText(WidgetTester tester, String text) {
   addTearDown(
     () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
   );
+}
+
+/// The system's clipboard, as [fakeClipboard] keeps it in a test.
+final class FakeClipboard {
+  /// The text on it, what Copy and Cut put there.
+  String text = '';
+}
+
+/// Keeps the system's clipboard in [tester] until the test ends, as a field
+/// reads and writes its text: what Copy and Cut put on it, Ctrl+V pastes.
+FakeClipboard fakeClipboard(WidgetTester tester) {
+  final clipboard = FakeClipboard();
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    switch (call.method) {
+      case 'Clipboard.setData':
+        clipboard.text = (call.arguments as Map)['text'] as String;
+        return null;
+      case 'Clipboard.getData':
+        return {'text': clipboard.text};
+      case 'Clipboard.hasStrings':
+        return {'value': clipboard.text.isNotEmpty};
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return clipboard;
 }
 
 /// Has the phone's keyboard insert [bytes], an image of [mimeType], into the
@@ -99,10 +220,16 @@ Future<void> insertFromKeyboard(
 }
 
 /// The open composer's chip of the image named [name].
-Finder chipOf(String name) => find.ancestor(
-  of: find.descendant(of: find.byType(Composer), matching: find.text(name)),
-  matching: find.byType(ImageChip),
+Finder chipOf(String name) => find.descendant(
+  of: find.byType(Composer),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is ImageChip && widget.image.name == name,
+  ),
 );
+
+/// The number the open composer's chip of the image named [name] shows.
+int numberOf(WidgetTester tester, String name) =>
+    tester.widget<ImageChip>(chipOf(name)).number;
 
 /// Where an image shows [bytes], at its own size or any other: under
 /// [within] when given.

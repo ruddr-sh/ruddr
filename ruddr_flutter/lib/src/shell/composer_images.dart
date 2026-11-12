@@ -15,61 +15,178 @@ import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'image_marks.dart';
 
 /// The images waiting in each chat's composer to go with its next message
-/// (shell.md, *The composer*), by the key its chat is drawn with, in the
-/// order they came: each chat keeps its own while it is closed too. Only
-/// this device holds them, in memory.
+/// (shell.md, *The composer*), by the key its chat is drawn with, each with
+/// the mark that stands for it in the words ([MarkedImage]): those whose
+/// marks the words hold wait, in their marks' order ([placedIn]), then
+/// those a draft from another device left loose, after the words
+/// ([waitingIn]); one whose mark you deleted comes back when its mark does,
+/// as an undo brings it. Each chat keeps its own while it is closed too.
+/// Only this device holds them, in memory.
 final composerImagesProvider =
-    NotifierProvider<ComposerImages, Map<Object?, List<YourImage>>>(
+    NotifierProvider<ComposerImages, Map<Object?, List<MarkedImage>>>(
       ComposerImages.new,
     );
 
-class ComposerImages extends Notifier<Map<Object?, List<YourImage>>> {
+class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
   @override
-  Map<Object?, List<YourImage>> build() => const {};
+  Map<Object?, List<MarkedImage>> build() => const {};
 
-  /// Adds [images] to what waits in [chat]'s composer, after it.
-  void add(Object? chat, List<YourImage> images) {
-    if (images.isEmpty) return;
+  /// The mark given last, which the next follows.
+  int? _mark;
+
+  /// Gives each of [images] a mark of its own in [chat]'s composer, and
+  /// answers them with their marks, in order: they wait once their marks
+  /// are in its words.
+  List<MarkedImage> mark(Object? chat, List<YourImage> images) {
+    if (images.isEmpty) return const [];
+    final marked = [
+      for (final image in images)
+        MarkedImage(String.fromCharCode(_mark = nextImageMark(_mark)), image),
+    ];
     state = {
       ...state,
-      chat: List.unmodifiable([...?state[chat], ...images]),
+      chat: List.unmodifiable([...?state[chat], ...marked]),
     };
+    return marked;
   }
 
-  /// Drops [image], the one its chip shows, from [chat]'s composer: that
-  /// one, though another waits with its name and bytes.
-  void drop(Object? chat, YourImage image) {
-    final waiting = state[chat];
-    if (waiting == null) return;
+  /// The images waiting in [chat]'s composer, whose words are [text]: those
+  /// whose marks [text] holds, in their marks' order, then the loose ones
+  /// ([waitingIn]). The chips, numbered from 1.
+  List<MarkedImage> waiting(Object? chat, String text) =>
+      waitingIn(text, state[chat] ?? const []);
+
+  /// A draft from another device takes [chat]'s composer's words, [before],
+  /// for [after]: each image whose mark [before] held and [after] doesn't
+  /// waits on, loose, after the words, since only you drop one of this
+  /// device's images.
+  void loosen(Object? chat, String before, String after) {
+    final images = state[chat];
+    if (images == null) return;
+    final placed = {for (final image in placedIn(before, images)) image.mark};
+    final kept = {for (final image in placedIn(after, images)) image.mark};
+    if (placed.difference(kept).isEmpty) return;
     state = {
       ...state,
       chat: List.unmodifiable([
-        for (final each in waiting)
-          if (!identical(each, image)) each,
+        for (final image in images)
+          placed.contains(image.mark) && !kept.contains(image.mark)
+              ? MarkedImage(image.mark, image.image, loose: true)
+              : image,
       ]),
     };
   }
 
-  /// Takes what waits in [chat]'s composer, which goes with its message,
-  /// and leaves none.
-  List<YourImage> take(Object? chat) {
-    final waiting = state[chat] ?? const [];
-    if (waiting.isNotEmpty) state = {...state, chat: const []};
-    return waiting;
-  }
-
-  /// Puts [back], the images of a message of yours that didn't go, or of
-  /// those Up pulled back, into [chat]'s composer, ahead of those added
-  /// since, as their words come back ahead of what you wrote since.
-  void restore(Object? chat, List<YourImage> back) {
-    if (back.isEmpty) return;
+  /// What you write in [chat]'s composer, [text], binds each loose image
+  /// whose mark it holds again, as an Undo brings the mark back: from then
+  /// on it waits where its mark stands, and leaves with it (A66's review).
+  void bind(Object? chat, String text) {
+    final images = state[chat];
+    if (images == null || !images.any((image) => image.loose)) return;
+    final placed = {for (final image in placedIn(text, images)) image.mark};
+    if (!images.any((image) => image.loose && placed.contains(image.mark))) {
+      return;
+    }
     state = {
       ...state,
-      chat: List.unmodifiable([...back, ...?state[chat]]),
+      chat: List.unmodifiable([
+        for (final image in images)
+          image.loose && placed.contains(image.mark)
+              ? MarkedImage(image.mark, image.image)
+              : image,
+      ]),
     };
   }
+
+  /// What Copy or Cut last put on the clipboard from a composer: the chat
+  /// it is, the text, and the mark each token's number stood for.
+  ({Object? chat, String text, Map<int, String> marks})? _clipped;
+
+  /// [selected], of [text], [chat]'s composer's words, as Copy and Cut put
+  /// it on the clipboard (A66's review): each image's mark its token,
+  /// numbered as its chip is, readable anywhere, and kept, so that pasted
+  /// back here each token binds its image again ([unclip]).
+  String clip(Object? chat, String text, String selected) {
+    final numbers = {
+      for (final (index, image) in waiting(chat, text).indexed)
+        image.mark: index + 1,
+    };
+    final marks = <int, String>{};
+    final clipped = StringBuffer();
+    for (final unit in selected.codeUnits) {
+      if (!isImageMark(unit)) {
+        clipped.writeCharCode(unit);
+        continue;
+      }
+      final mark = String.fromCharCode(unit);
+      if (numbers[mark] case final number?) {
+        marks[number] = mark;
+        clipped.write(imageToken(number));
+      }
+    }
+    final words = clipped.toString();
+    _clipped = (chat: chat, text: words, marks: marks);
+    return words;
+  }
+
+  /// [pasted], the clipboard's text, as it goes into [chat]'s composer,
+  /// whose words around it are [kept], what it replaces aside: each token
+  /// Copy or Cut put there from it, of an image of its whose mark [kept]
+  /// doesn't hold, that image's mark again, once; any other token as
+  /// written, as anywhere else.
+  String unclip(Object? chat, String kept, String pasted) {
+    final clipped = _clipped;
+    if (clipped == null || clipped.chat != chat || clipped.text != pasted) {
+      return pasted;
+    }
+    final known = {for (final image in state[chat] ?? const []) image.mark};
+    final placed = {
+      for (final unit in kept.codeUnits)
+        if (isImageMark(unit)) String.fromCharCode(unit),
+    };
+    return pasted.replaceAllMapped(imageTokens, (token) {
+      final mark = clipped.marks[int.tryParse(token[1]!)];
+      if (mark == null || !known.contains(mark) || !placed.add(mark)) {
+        return token[0]!;
+      }
+      return mark;
+    });
+  }
+
+  /// Your × on [image] in [chat]'s composer: a loose one stops waiting, as
+  /// one whose mark leaves the words does.
+  void drop(Object? chat, MarkedImage image) {
+    final images = state[chat];
+    if (images == null || !image.loose) return;
+    state = {
+      ...state,
+      chat: List.unmodifiable([
+        for (final each in images)
+          each.mark == image.mark ? MarkedImage(each.mark, each.image) : each,
+      ]),
+    };
+  }
+
+  /// Whether [mark] is one of [chat]'s composer's images'.
+  bool marks(Object? chat, String mark) =>
+      state[chat]?.any((image) => image.mark == mark) ?? false;
+
+  /// [text], [chat]'s composer's words, as they go to the agent, with the
+  /// images that go with them ([sentForm]); its images leave it.
+  ({String text, List<YourImage> images}) take(Object? chat, String text) {
+    final sent = sentForm(text, state[chat] ?? const []);
+    if (state[chat]?.isNotEmpty ?? false) state = {...state, chat: const []};
+    return sent;
+  }
+
+  /// [text], a message of yours as it went, with its images' tokens, with
+  /// [images], those it carried, as [chat]'s composer holds them again: the
+  /// images marked anew, each mark where its token was ([fieldForm]).
+  String placeBack(Object? chat, String text, List<YourImage> images) =>
+      fieldForm(text, [for (final image in mark(chat, images)) image.mark]);
 }
 
 /// What Up brings back into a chat's composer (shell.md, *Up takes the
@@ -218,25 +335,27 @@ const keyboardImageTypes = [
 ];
 
 /// The images waiting in a composer, each as a chip (app.css's `.chip`):
-/// its thumbnail, its name, and × to drop it, in the order they came, as
-/// many to a row as fit.
+/// its picture, its number, which its marker in the words shows too, and ×
+/// to drop it, in their marks' order in the words, as many to a row as fit
+/// (A66).
 class ImageChips extends StatelessWidget {
   const ImageChips({super.key, required this.images, required this.onDrop});
 
-  final List<YourImage> images;
+  final List<MarkedImage> images;
 
   /// Drops the image whose × was pressed.
-  final void Function(YourImage image) onDrop;
+  final void Function(MarkedImage image) onDrop;
 
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 6,
     runSpacing: 6,
     children: [
-      for (final image in images)
+      for (final (index, image) in images.indexed)
         ImageChip(
-          key: ObjectKey(image),
-          image: image,
+          key: ValueKey(image.mark),
+          image: image.image,
+          number: index + 1,
           onDrop: () => onDrop(image),
         ),
     ],
@@ -244,14 +363,21 @@ class ImageChips extends StatelessWidget {
 }
 
 /// An image waiting in the composer (app.css's `.chip` and `.thumb`): its
-/// thumbnail, its name, and × to drop it.
+/// picture, its [number], and × to drop it. A screen reader calls it by its
+/// number and name.
 class ImageChip extends StatelessWidget {
-  const ImageChip({super.key, required this.image, required this.onDrop});
+  const ImageChip({
+    super.key,
+    required this.image,
+    required this.number,
+    required this.onDrop,
+  });
 
   final YourImage image;
+  final int number;
   final VoidCallback onDrop;
 
-  /// How large the thumbnail is.
+  /// How large the picture is.
   static const _thumb = Size(30, 22);
 
   @override
@@ -277,7 +403,7 @@ class ImageChip extends StatelessWidget {
         children: [
           Semantics(
             image: true,
-            label: image.name,
+            label: 'Image $number, ${image.name}',
             excludeSemantics: true,
             child: Container(
               width: _thumb.width,
@@ -302,14 +428,17 @@ class ImageChip extends StatelessWidget {
               ),
             ),
           ),
-          Text(
-            image.name,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          ExcludeSemantics(
+            child: Text(
+              '$number',
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                fontWeight: FontWeight.w600,
+                color: palette.ink2,
+              ),
+            ),
           ),
-          _Drop(name: image.name, onTap: onDrop),
+          _Drop(label: 'Remove image $number', onTap: onDrop),
         ],
       ),
     );
@@ -318,16 +447,16 @@ class ImageChip extends StatelessWidget {
 
 /// A chip's ×, which drops its image.
 class _Drop extends StatelessWidget {
-  const _Drop({required this.name, required this.onTap});
+  const _Drop({required this.label, required this.onTap});
 
-  final String name;
+  final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => TouchTarget(
     child: Semantics(
       button: true,
-      label: 'Remove $name',
+      label: label,
       excludeSemantics: true,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -338,6 +467,19 @@ class _Drop extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Copy and Cut in the composer's field, Ctrl+C and Ctrl+X too (A66's
+/// review): what you selected goes on the clipboard with each image's token
+/// in place of its marker, and Cut takes it out of the words.
+class ClipAction extends ContextAction<CopySelectionTextIntent> {
+  ClipAction(this.clip);
+
+  final void Function({required bool cut}) clip;
+
+  @override
+  void invoke(CopySelectionTextIntent intent, [BuildContext? context]) =>
+      clip(cut: intent.collapseSelection);
 }
 
 /// Ctrl+V in the composer's field (shell.md, *The composer*): the

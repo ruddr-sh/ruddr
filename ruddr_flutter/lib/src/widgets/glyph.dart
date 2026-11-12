@@ -410,6 +410,19 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// An image, where it stands in your words (A66): a frame, a hill and the
+  /// sun.
+  static const image = GlyphData([
+    RectMark(2.5, 3, 11, 10, radius: 1.8, stroke: 1.3),
+    PathMark(
+      'M3 11.6l3.2-3.2 2.4 2.4 1.6-1.6 2.9 2.9',
+      stroke: 1.2,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+    CircleMark(10.3, 6.3, 1.1),
+  ]);
+
   /// `#i-pop`: opens a page in your browser.
   static const pop = GlyphData([
     PathMark(

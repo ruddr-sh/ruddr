@@ -36,6 +36,40 @@ Future<void> openSearchWithShot(WidgetTester tester, Uint8List screen) async {
   await showChat(tester, ChatState.search.id);
 }
 
+/// The screenshot of Search's empty state today, which [withTwoShots]'s
+/// message carries first.
+final todayShot = searchScreen();
+
+/// Starts the app in a desktop window on Search, its last message yours,
+/// saying [text] and carrying two screenshots, today's ([todayShot]) and
+/// the same in the dark theme, which the server keeps.
+Future<void> withTwoShots(WidgetTester tester, String text) => pumpApp(
+  tester,
+  backend: FakeBackend(
+    chats: ChatState.atRest,
+    threads: {
+      ChatState.search.id: [
+        ...ChatState.searchThread,
+        YourMessage(
+          id: 'search-shots',
+          at: DateTime(2026, 11, 6, 14, 30),
+          text: text,
+          images: const [
+            '20261106T133000.000Z-search-today.png',
+            '20261106T133000.001Z-search-dark.png',
+          ],
+        ),
+      ],
+    },
+    images: {
+      (ChatState.search.id, '20261106T133000.000Z-search-today.png'): todayShot,
+      (ChatState.search.id, '20261106T133000.001Z-search-dark.png'):
+          searchScreen(dark: true),
+    },
+  ),
+  frame: FakeFrame(),
+);
+
 /// The image of [screen] in the open thread.
 Finder shotOf(Uint8List screen) =>
     imageOf(screen, within: find.byType(ThreadView));
@@ -111,6 +145,57 @@ void main() {
   );
 
   testWidgets(
+    "Given Search whose last message, yours, carried two screenshots, its words naming them where they stood, 'Compare [image 1] with [image 2], and [image 3].', "
+    'when the chat opens, '
+    "then your bubble draws each screenshot's token as its numbered marker, and the third, which it didn't carry, as written.",
+    (tester) async {
+      await withTwoShots(
+        tester,
+        'Compare [image 1] with [image 2], and [image 3].',
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        drawnIn(
+          tester,
+          find.descendant(
+            of: bubbleWithImage(todayShot),
+            matching: find.byType(MessageText),
+          ),
+        ),
+        ['Compare <1> with <2>, and [image 3].'],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search whose last message, yours, carried two screenshots, its words naming the second alone, 'Compare this with [image 2].', "
+    'when the chat opens, '
+    "then the second screenshot shows its marker's number, 2, and the first none.",
+    (tester) async {
+      await withTwoShots(tester, 'Compare this with [image 2].');
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(numbersOnShots(tester, bubbleWithImage(todayShot)), [null, 2]);
+    },
+  );
+
+  testWidgets(
+    'Given Search whose first message, yours, carried a screenshot, its words naming none, '
+    'when the chat opens, '
+    'then the screenshot shows no number.',
+    (tester) async {
+      final screen = searchScreen();
+
+      await openSearchWithShot(tester, screen);
+
+      expect(numbersOnShots(tester, bubbleWithImage(screen)), [null]);
+    },
+  );
+
+  testWidgets(
     "Given Search open on a server whose transcript doesn't bring your messages back yet, with an image pasted into its composer, "
     'when you press Enter, '
     'then your bubble shows the image on its way.',
@@ -132,6 +217,32 @@ void main() {
       await tester.pump(motionLimit);
 
       expect(bubbleWithImage(screen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given Search open on a server whose transcript doesn't bring your messages back yet, with an image pasted into its composer and words written after it, "
+    'when you press Enter, '
+    "then your bubble's screenshot on its way shows its marker's number, 1.",
+    (tester) async {
+      final screen = searchScreen(dark: true);
+      await pumpApp(
+        tester,
+        backend: Unwritten(chats: ChatState.atRest),
+        frame: FakeFrame(),
+        overrides: [GivenImages(clipboard: screen).override],
+      );
+      await showChat(tester, ChatState.search.id);
+      await tester.tap(composerField);
+      await tester.pump();
+      await pasteWithCtrlV(tester);
+      await typeInComposer(tester, 'Same screen in dark theme.');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(numbersOnShots(tester, bubbleWithImage(screen)), [1]);
     },
   );
 

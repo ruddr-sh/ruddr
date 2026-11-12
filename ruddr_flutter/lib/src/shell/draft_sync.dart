@@ -7,6 +7,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
 import 'composer.dart';
+import 'image_marks.dart';
 import 'new_chat.dart';
 
 /// How long the composer waits after what you type before it writes it to
@@ -105,7 +106,10 @@ class DraftSync {
     if (chat == null) return;
     writes.typed = false;
     writes.writing++;
-    final text = _ref.read(composerDraftsProvider)[key] ?? '';
+    // Its words alone: the images it holds stay on this device (A66).
+    final text = withoutImageMarks(
+      _ref.read(composerDraftsProvider)[key] ?? '',
+    );
     final backend = _ref.read(backendProvider);
     unawaited(
       writes.write(() async {

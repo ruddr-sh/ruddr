@@ -9,7 +9,6 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/line_box.dart';
 import 'composer.dart';
-import 'composer_images.dart';
 import 'new_chat.dart';
 import 'queue_link.dart';
 import 'thread_state.dart';
@@ -44,12 +43,11 @@ class NotSentLine extends ConsumerWidget {
             .read(threadProvider(chat).notifier)
             .sendAgain(message.id)
             .catchError((Object error, StackTrace stack) {
-              if (message.text.isNotEmpty) {
-                drafts.restore(composer, message.text);
-              }
-              ref
-                  .read(composerImagesProvider.notifier)
-                  .restore(composer, message.sending?.images ?? const []);
+              drafts.restore(
+                composer,
+                message.text,
+                images: message.sending?.images ?? const [],
+              );
               FlutterError.reportError(
                 FlutterErrorDetails(
                   exception: error,

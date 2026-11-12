@@ -20,17 +20,76 @@ import '../widgets/selection_lines.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
 import 'decisions_state.dart';
+import 'image_marks.dart';
 import 'open_chat.dart';
 
 /// What a message's Markdown parses to, which a bubble draws (shell.md,
 /// *Formatted messages*): GitHub's flavour of Markdown, its HTML kept as
-/// written, and each @ naming one of [names] a [_Mention].
-List<md.Node> _parseMessage(String text, {Set<String> names = const {}}) =>
-    md.Document(
-      extensionSet: md.ExtensionSet.gitHubFlavored,
-      encodeHtml: false,
-      inlineSyntaxes: [if (names.isNotEmpty) _Mention(names)],
-    ).parseLines(const LineSplitter().convert(text));
+/// written, each @ naming one of [names] a [_Mention], and each token of
+/// one of the [images] the message carried an [_ImageToken].
+List<md.Node> _parseMessage(
+  String text, {
+  Set<String> names = const {},
+  int images = 0,
+}) => md.Document(
+  extensionSet: md.ExtensionSet.gitHubFlavored,
+  encodeHtml: false,
+  inlineSyntaxes: [
+    if (names.isNotEmpty) _Mention(names),
+    if (images > 0) _ImageToken(images),
+  ],
+).parseLines(const LineSplitter().convert(text));
+
+/// The numbers of the images, of the [images] a message of yours carried,
+/// whose tokens its [text] holds where your bubble draws them as markers:
+/// none in code, none past its images (A66).
+Set<int> markedImagesIn(String text, int images) {
+  if (images == 0 || !imageTokens.hasMatch(text)) return const {};
+  final numbers = <int>{};
+  void visit(md.Node node) {
+    if (node is! md.Element) return;
+    if (node.tag == _ImageMark.tag) numbers.add(int.parse(node.textContent));
+    node.children?.forEach(visit);
+  }
+
+  _parseMessage(text, images: images).forEach(visit);
+  return numbers;
+}
+
+/// The token of one of the [images] a message of yours carried, where it
+/// stood in your words (A66): `[image 1]`, read among Markdown's own
+/// syntaxes, so that one in code stays as written, which the bubble draws
+/// as the image's numbered marker ([_ImageMark]). One whose number is past
+/// the images stays as written.
+class _ImageToken extends md.InlineSyntax {
+  _ImageToken(this.images) : super(imageTokens.pattern, startCharacter: _open);
+
+  final int images;
+
+  /// The code unit of the `[` it starts with.
+  static const _open = 0x5B;
+
+  /// Leaves a token past the images to the other syntaxes, as written: an
+  /// [onMatch] that declines leaves the parser where it stood, so the
+  /// token is declined here, before it matches.
+  @override
+  bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
+    final match = pattern.matchAsPrefix(
+      parser.source,
+      startMatchPos ?? parser.pos,
+    );
+    final number = match == null ? null : int.tryParse(match[1]!);
+    return number != null &&
+        number <= images &&
+        super.tryMatch(parser, startMatchPos);
+  }
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    parser.addNode(md.Element.text(_ImageMark.tag, match[1]!));
+    return true;
+  }
+}
 
 /// An @ naming one of the chat's team (SPEC §20, *Names*), which the
 /// Markdown parser reads among its own syntaxes, so that one in code or in a
@@ -173,6 +232,7 @@ class MessageText extends ConsumerStatefulWidget {
     super.key,
     this.onPage = false,
     this.names = const {},
+    this.images = 0,
   });
 
   final String text;
@@ -183,6 +243,10 @@ class MessageText extends ConsumerStatefulWidget {
   /// The names an @ in it can name: those of its chat's team, in your
   /// bubble (SPEC §20, *Names*).
   final Set<String> names;
+
+  /// How many images the message carried, whose tokens in it are drawn as
+  /// their numbered markers (A66): those of yours.
+  final int images;
 
   /// The room between blocks (app.css's `.bubble > * + *`).
   static const blockGap = 8.0;
@@ -200,7 +264,7 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// point, and the lines' (lineRatioOf), last; and the names, apart, which
   /// match by what they hold.
   List<Widget>? _blocks;
-  (String, bool, TextStyle, Palette, double, double?)? _drawnFrom;
+  (String, bool, TextStyle, Palette, double, double?, int)? _drawnFrom;
   Set<String>? _drawnNames;
 
   @override
@@ -221,6 +285,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       palette,
       ratio,
       lineRatioOf(context),
+      widget.images,
     );
     if (_blocks == null ||
         _drawnFrom != from ||
@@ -261,7 +326,10 @@ class _MessageTextState extends ConsumerState<MessageText>
       imageBuilder: null,
       checkboxBuilder: null,
       bulletBuilder: _bullet,
-      builders: {_CodeSpan.tag: _CodeSpan(palette, _open)},
+      builders: {
+        _CodeSpan.tag: _CodeSpan(palette, _open),
+        _ImageMark.tag: _ImageMark(),
+      },
       paddingBuilders: const {},
       listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,
       softLineBreak: true,
@@ -270,7 +338,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     // items sit closer.
     final blocks = <Widget>[];
     for (final node in _shown(
-      _parseMessage(widget.text, names: widget.names),
+      _parseMessage(widget.text, names: widget.names, images: widget.images),
     )) {
       final tag = node is md.Element ? node.tag : null;
       for (final block in builder.build([node])) {
@@ -709,6 +777,29 @@ class _CodeSpan extends MarkdownElementBuilder {
       ),
     );
   }
+}
+
+/// An image's token in your words, as its numbered marker (A66).
+class _ImageMark extends MarkdownElementBuilder {
+  /// The tag the bubble gives an image's token.
+  static const tag = 'image-mark';
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) => Text.rich(
+    TextSpan(
+      children: [
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: ImageMarker(number: int.parse(element.textContent)),
+        ),
+      ],
+    ),
+  );
 }
 
 /// A code block's Copy, which shows with its message's, on the block's

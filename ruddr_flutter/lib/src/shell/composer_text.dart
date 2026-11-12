@@ -6,6 +6,7 @@ import 'package:textf/textf.dart';
 
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'image_marks.dart';
 
 /// What you write in a composer, styled as you type (shell.md, *Formatted
 /// messages*): textf styles bold, italics, strikethrough, inline code and
@@ -61,17 +62,34 @@ class ComposerText extends TextEditingController {
         );
       }
     }
-    // One span for each run of characters drawn alike.
-    final spans = <TextSpan>[];
+    // One span for each run of characters drawn alike, and an image's
+    // marker for each of its marks, numbered in their order (A66).
+    final spans = <InlineSpan>[];
     var start = 0;
-    for (var i = 1; i <= text.length; i++) {
-      if (i == text.length || styles[i] != styles[start]) {
+    var images = 0;
+    void runTo(int end) {
+      if (end <= start) return;
+      spans.add(
+        TextSpan(text: text.substring(start, end), style: styles[start]),
+      );
+    }
+
+    for (var i = 0; i < text.length; i++) {
+      if (isImageMark(text.codeUnitAt(i))) {
+        runTo(i);
         spans.add(
-          TextSpan(text: text.substring(start, i), style: styles[start]),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: ImageMarker(number: ++images),
+          ),
         );
+        start = i + 1;
+      } else if (i > start && styles[i] != styles[start]) {
+        runTo(i);
         start = i;
       }
     }
+    runTo(text.length);
     return TextSpan(style: style, children: spans);
   }
 

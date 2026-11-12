@@ -4,14 +4,18 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
+import 'package:ruddr_flutter/src/shell/thread_state.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/images.dart';
 import '../support/motion.dart';
+import '../support/system.dart';
 import 'composer_test.dart' show written;
 import 'queue_test.dart' as queue;
 import 'thread_leave_test.dart' show pieceShown;
@@ -20,7 +24,7 @@ import 'thread_leave_test.dart' show pieceShown;
 /// once that is set, while the agent's transcript writes nothing of it until
 /// the test does, as a message takes a moment to land.
 class Unwritten extends FakeBackend {
-  Unwritten({super.chats, super.threads});
+  Unwritten({super.chats, super.threads, super.images});
 
   /// What the server refuses each send with from now on, if anything.
   Object? refusal;
@@ -893,4 +897,307 @@ void main() {
       });
     },
   );
+
+  group(
+    "Given your message on its way to Design pages while its agent works, three paragraphs with a screenshot's marker after the second's first word, as Claude gives back a message with an image: its placeholder first, which the server takes out, the screenshot by the id the server keeps it by, and no blank line,",
+    () {
+      testWidgets('when its queued copy comes, '
+          'then it shows once, with Queued under it.', (tester) async {
+        final backend = await _sendWithImage(tester);
+
+        await land(
+          tester,
+          backend,
+          ChatState.designPages.id,
+          _returned('live:q:1', queued: true),
+        );
+        await tester.pump(motionLimit);
+
+        expect(bubblesWith('Third paragraph.'), findsOneWidget);
+        expect(find.textContaining('Queued · '), findsOneWidget);
+      });
+
+      testWidgets('when its queued copy comes, '
+          'then its bubble still shows the screenshot.', (tester) async {
+        final backend = await _sendWithImage(tester);
+
+        await land(
+          tester,
+          backend,
+          ChatState.designPages.id,
+          _returned('live:q:1', queued: true),
+        );
+        await tester.pump(motionLimit);
+
+        expect(
+          imageOf(_screen, within: bubblesWith('Third paragraph.')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        'when its queued copy comes, the agent takes it and 10 s pass, '
+        'then it shows once.',
+        (tester) async {
+          final backend = await _sendWithImage(tester);
+
+          await _takeIt(tester, backend);
+
+          expect(bubblesWith('Third paragraph.'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when its queued copy comes, the agent takes it and 10 s pass, '
+        'then nothing says Not sent.',
+        (tester) async {
+          final backend = await _sendWithImage(tester);
+
+          await _takeIt(tester, backend);
+
+          expect(notSent, findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when its queued copy comes, the agent takes it and 10 s pass, '
+        'then its bubble still shows the screenshot.',
+        (tester) async {
+          final backend = await _sendWithImage(tester);
+
+          await _takeIt(tester, backend);
+
+          expect(
+            imageOf(_screen, within: bubblesWith('Third paragraph.')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets('when its queued copy comes, with fewer lines, '
+          'then its bubble starts from its height on its way.', (tester) async {
+        final backend = await _sendWithImage(tester);
+        final onItsWay = groundOf(tester, 'Third paragraph.');
+
+        await land(
+          tester,
+          backend,
+          ChatState.designPages.id,
+          _returned('live:q:1', queued: true),
+        );
+        final started = groundOf(tester, 'Third paragraph.');
+
+        expect(started, moreOrLessEquals(onItsWay));
+      });
+
+      testWidgets(
+        'when its queued copy comes, with fewer lines, '
+        'then halfway through, its bubble stands between its height on its way and its height after.',
+        (tester) async {
+          final backend = await _sendWithImage(tester);
+          final onItsWay = groundOf(tester, 'Third paragraph.');
+
+          await land(
+            tester,
+            backend,
+            ChatState.designPages.id,
+            _returned('live:q:1', queued: true),
+          );
+          await tester.pump(midMotion);
+          final halfway = groundOf(tester, 'Third paragraph.');
+          await tester.pump(motionLimit);
+          final after = groundOf(tester, 'Third paragraph.');
+
+          expect(halfway, inExclusiveRange(after, onItsWay));
+        },
+      );
+
+      testWidgets(
+        'when its queued copy comes, with fewer lines, '
+        'then its bubble stands at its height after within the motion limit.',
+        (tester) async {
+          final backend = await _sendWithImage(tester);
+
+          await land(
+            tester,
+            backend,
+            ChatState.designPages.id,
+            _returned('live:q:1', queued: true),
+          );
+          await tester.pump(motionLimit);
+          final atLimit = groundOf(tester, 'Third paragraph.');
+          await tester.pump(motionLimit);
+          final after = groundOf(tester, 'Third paragraph.');
+
+          expect(atLimit, after);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given reduced motion and your message on its way to Design pages while its agent works, three paragraphs with a screenshot's marker after the second's first word, "
+    'when its queued copy comes with no blank line, '
+    'then its bubble stands at its height after at once.',
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = await _sendWithImage(tester);
+
+      await land(
+        tester,
+        backend,
+        ChatState.designPages.id,
+        _returned('live:q:1', queued: true),
+      );
+      final atOnce = groundOf(tester, 'Third paragraph.');
+      await tester.pump(motionLimit);
+      final after = groundOf(tester, 'Third paragraph.');
+
+      expect(atOnce, after);
+    },
+  );
+
+  testWidgets(
+    "Given a Markdown code message of yours Not sent in Search, 'Use this:\\n\\n    run()', and a later one on its way with its words but not its indent or blank line, 'Use this:\\nrun()', "
+    'when the later one reaches the transcript as you wrote it, '
+    'then it takes its own place, and the code message stays Not sent.',
+    (tester) async {
+      const code = 'Use this:\n\n    run()';
+      const plain = 'Use this:\nrun()';
+      final backend = Unwritten(chats: ChatState.atRest);
+      await open(tester, backend, ChatState.search.id);
+      await send(tester, code);
+      await tester.pump(const Duration(seconds: 10));
+      await send(tester, plain);
+
+      await land(tester, backend, ChatState.search.id, recorded('m:1', plain));
+      await tester.pump(const Duration(seconds: 10));
+
+      expect(yoursIn(tester, ChatState.search.id), [
+        (code, true),
+        (plain, null),
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given two messages of yours in Search with the same words but their blank lines, 'First.\\n\\nSecond.' Not sent and 'First.\\n\\n\\nSecond.' on its way after it, "
+    "when Claude's copy with no blank line, 'First.\\nSecond.', reaches the transcript, "
+    "then it takes the later one's place, and the first stays Not sent.",
+    (tester) async {
+      final backend = Unwritten(chats: ChatState.atRest);
+      await open(tester, backend, ChatState.search.id);
+      await send(tester, 'First.\n\nSecond.');
+      await tester.pump(const Duration(seconds: 10));
+      await send(tester, 'First.\n\n\nSecond.');
+
+      await land(
+        tester,
+        backend,
+        ChatState.search.id,
+        recorded('m:1', 'First.\nSecond.'),
+      );
+      await tester.pump(const Duration(seconds: 10));
+
+      expect(yoursIn(tester, ChatState.search.id), [
+        ('First.\n\nSecond.', true),
+        ('First.\nSecond.', null),
+      ]);
+    },
+  );
 }
+
+/// The message A66's group sends as Claude gives it back, queued or taken.
+const _back = 'First paragraph.\nSecond [image 1] paragraph.\nThird paragraph.';
+
+/// The id the server keeps the group's screenshot by.
+const _kept = '20261106T143100.000Z-search-dark.png';
+
+/// The screenshot the group's message carries.
+final _screen = searchScreen(dark: true);
+
+/// The group's message as the transcript gives it back, by [id]: queued, or
+/// taken, with the screenshot by the id the server keeps it by.
+YourMessage _returned(String id, {bool queued = false}) => YourMessage(
+  id: id,
+  at: DateTime(2026, 11, 6, 14, 31),
+  text: _back,
+  images: const [_kept],
+  queued: queued,
+);
+
+/// Opens Design pages, writes its three paragraphs in the composer with the
+/// screenshot's marker after the second's first word, and sends it.
+Future<Unwritten> _sendWithImage(WidgetTester tester) async {
+  final backend = Unwritten(
+    chats: ChatState.chats,
+    images: {(ChatState.designPages.id, _kept): _screen},
+  );
+  await open(tester, backend, ChatState.designPages.id);
+  await writeInComposer(
+    tester,
+    'First paragraph.\n\nSecond paragraph.\n\nThird paragraph.',
+  );
+  waitInComposer(
+    tester,
+    ChatState.designPages.id,
+    YourImage(name: 'search-dark.png', bytes: _screen),
+    at: 'First paragraph.\n\nSecond'.length,
+  );
+  await tester.pump();
+  await ctrlEnter(tester);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  return backend;
+}
+
+/// Lets the group's queued copy come, the agent take it, and 10 s pass.
+Future<void> _takeIt(WidgetTester tester, Unwritten backend) async {
+  await land(
+    tester,
+    backend,
+    ChatState.designPages.id,
+    _returned('live:q:1', queued: true),
+  );
+  backend.write(
+    ChatState.designPages.id,
+    [_returned('m:2')],
+    gone: const ['live:q:1'],
+  );
+  await deliver(tester);
+  await tester.pump(const Duration(seconds: 10));
+  await tester.pump(motionLimit);
+}
+
+/// How tall the ground of your bubble whose words hold [text] stands.
+double groundOf(WidgetTester tester, String text) => tester
+    .getSize(
+      find.descendant(
+        of: bubblesWith(text),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color == Palette.light.me,
+        ),
+      ),
+    )
+    .height;
+
+/// Your messages in [chat]'s thread, in its order: each one's words, and
+/// whether it says Not sent, null for one not on its way.
+List<(String, bool?)> yoursIn(WidgetTester tester, ChatId chat) => [
+  for (final item in ProviderScope.containerOf(
+    tester.element(find.byType(ThreadView)),
+  ).read(threadProvider(chat)).items.whereType<YourMessage>())
+    (item.text, item.sending?.notSent),
+];
+
+/// The bubbles of the open thread whose words hold [text].
+Finder bubblesWith(String text) => find.ancestor(
+  of: find.descendant(
+    of: find.byType(ThreadView),
+    matching: find.textContaining(text),
+  ),
+  matching: find.byType(BubbleView),
+);

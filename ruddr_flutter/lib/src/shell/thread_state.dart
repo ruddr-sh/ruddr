@@ -486,8 +486,8 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// The message of yours on its way among [items] that [item] is, when it
   /// is a message of yours that came after it (chat.md, *Your message shows
-  /// as you send it*): the first sent with its words, as [_words] reads them,
-  /// of those [among] when given. A message takes one's place once.
+  /// as you send it*), of those [among] when given, as [_matchOf] finds it.
+  /// A message takes one's place once.
   String? _sentAs(
     List<ThreadItem> items,
     ThreadItem item, {
@@ -495,23 +495,68 @@ class ThreadNotifier extends Notifier<Thread> {
   }) => switch (item) {
     YourMessage(sending: null, :final id, :final text)
         when !_paired.containsKey(id) =>
-      items
-          .where(
-            (each) =>
-                each is YourMessage &&
-                each.sending != null &&
-                _words(each.text) == _words(text) &&
-                (among?.contains(each.id) ?? true),
-          )
-          .firstOrNull
-          ?.id,
+      _matchOf(text, [
+        for (final each in items)
+          if (each case YourMessage(
+            :final sending?,
+          ) when among?.contains(each.id) ?? true)
+            (id: each.id, text: each.text, notSent: sending.notSent),
+      ]),
     _ => null,
   };
 
-  /// [text]'s words as the transcript can bring them back: with no space or
-  /// line break at its ends, such as one you sent after the last line, and
-  /// with each of Windows' line breaks as one.
-  static String _words(String text) => text.replaceAll('\r\n', '\n').trim();
+  /// Which of [sent], your messages in the order you sent them, a message
+  /// of [text] the transcript brings is (A66's review): the first with its
+  /// very words, as [_same] reads them; else the first with its words as
+  /// [_words] reads them that is still on its way, one already Not sent
+  /// only when no other is, so that the transcript's copies take their
+  /// messages in the order they went.
+  static String? _matchOf(
+    String text,
+    List<({String id, String text, bool notSent})> sent,
+  ) {
+    final same = _same(text);
+    for (final each in sent) {
+      if (_same(each.text) == same) return each.id;
+    }
+    final words = _words(text);
+    final like = [
+      for (final each in sent)
+        if (_words(each.text) == words) each,
+    ];
+    return (like.where((each) => !each.notSent).firstOrNull ?? like.firstOrNull)
+        ?.id;
+  }
+
+  /// [text] as the transcript brings it back when it keeps its words: with
+  /// no space or line break at its ends, such as one you sent after the
+  /// last line, and with each of Windows' line breaks as one.
+  static String _same(String text) => text.replaceAll('\r\n', '\n').trim();
+
+  /// [text]'s words as the transcript can bring them back, which a message
+  /// of yours is known by: its images and its blank lines aside (A66), as
+  /// Claude writes its own `[Image #1]` for an image it attaches and drops
+  /// the blank lines of such a message (S78's probe), and the server draws
+  /// one it can't show as `[image]`; each line with its runs of spaces as
+  /// one and none at its ends, as one you sent after the last line, and
+  /// each of Windows' line breaks as one.
+  static String _words(String text) => [
+    for (final line
+        in text
+            .replaceAll(_imageMarks, '')
+            .replaceAll('\r\n', '\n')
+            .split('\n'))
+      if (line.replaceAll(_spaces, ' ').trim() case final words
+          when words.isNotEmpty)
+        words,
+  ].join('\n');
+
+  /// Claude's mark of an image it attached, and the server's of one it
+  /// can't show.
+  static final _imageMarks = RegExp(r'\[Image #\d+\]|\[image\]');
+
+  /// A run of spaces or tabs.
+  static final _spaces = RegExp(r'[ \t]+');
 
   /// Puts [item] in [sent]'s place among [items], the message of yours on
   /// its way it is: it is drawn as that one was, and arrived when that one
@@ -729,10 +774,10 @@ class ThreadNotifier extends Notifier<Thread> {
       final took = switch (item) {
         YourMessage(queued: false, :final id, :final text)
             when !_paired.containsKey(id) =>
-          taken.entries
-              .where((queued) => queued.value == text)
-              .firstOrNull
-              ?.key,
+          _matchOf(text, [
+            for (final MapEntry(key: id, value: text) in taken.entries)
+              (id: id, text: text, notSent: false),
+          ]),
         // Claude's own queue takes one the server kept, as hc typed it
         // mid-turn, whether or not the server said yet that it went (SPEC
         // §21), and the server's saying so later takes nothing more. It
@@ -746,17 +791,13 @@ class ThreadNotifier extends Notifier<Thread> {
           at: final queuedAt,
         )
             when !_paired.containsKey(id) =>
-          next
-              .whereType<YourMessage>()
-              .where(
-                (kept) =>
-                    kept.held &&
-                    kept.text == text &&
-                    !kept.at.isAfter(queuedAt) &&
-                    !went.contains(kept.id),
-              )
-              .firstOrNull
-              ?.id,
+          _matchOf(text, [
+            for (final kept in next.whereType<YourMessage>())
+              if (kept.held &&
+                  !kept.at.isAfter(queuedAt) &&
+                  !went.contains(kept.id))
+                (id: kept.id, text: kept.text, notSent: false),
+          ]),
         _ => null,
       };
       // Else one new to the thread is the first of yours on its way from

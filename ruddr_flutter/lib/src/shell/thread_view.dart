@@ -3,7 +3,13 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderSliver;
+import 'package:flutter/rendering.dart'
+    show
+        ClipRectLayer,
+        LayerHandle,
+        PipelineOwner,
+        RenderProxyBox,
+        RenderSliver;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
@@ -735,6 +741,7 @@ class ThreadView extends HookConsumerWidget {
                                   opensRun: liveRun,
                                   now: now,
                                   arrivals: thread.arrived,
+                                  drawnAs: thread.fromQueue,
                                   chat: chat,
                                   names: names,
                                   onInterrupt: () => pressStopKey(ref, chat.id),
@@ -851,6 +858,7 @@ class _Entry extends StatefulWidget {
     required this.opensRun,
     required this.now,
     required this.arrivals,
+    required this.drawnAs,
     required this.chat,
     required this.names,
     this.onInterrupt,
@@ -858,6 +866,10 @@ class _Entry extends StatefulWidget {
   });
 
   final ThreadEntry entry;
+
+  /// The id each message of yours was drawn by before it took the place of
+  /// one on its way or queued, by its own ([BubbleView.drawnAs]).
+  final Map<String, String> drawnAs;
 
   /// The chat it is in, whose Allow?s and stops its cards answer.
   final Chat chat;
@@ -992,6 +1004,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             bubble: bubble,
             now: widget.now,
             arrivals: widget.arrivals,
+            drawnAs: widget.drawnAs,
             names: widget.names,
             onInterrupt: widget.onInterrupt,
             line: switch (bubble) {
@@ -1128,6 +1141,7 @@ class BubbleView extends StatefulWidget {
     required this.bubble,
     required this.now,
     this.arrivals = const {},
+    this.drawnAs = const {},
     this.names = const {},
     this.onInterrupt,
     this.line,
@@ -1135,6 +1149,11 @@ class BubbleView extends StatefulWidget {
 
   /// The chat whose thread it is in, which keeps its images.
   final ChatId chat;
+
+  /// The id each message of yours was drawn by before it took the place of
+  /// one on its way or queued, by its own: its words and its images stay
+  /// those drawn, and a change in its words moves (A66's review).
+  final Map<String, String> drawnAs;
 
   final Bubble bubble;
   final DateTime now;
@@ -1186,12 +1205,17 @@ class _BubbleViewState extends State<BubbleView> {
             block.text.isNotEmpty ||
             !MessageImages.any(block))
           _Paragraph(
-            key: ValueKey(block.id),
+            key: ValueKey(widget.drawnAs[block.id] ?? block.id),
             text: _textOf(block),
             // As far apart as a block's own paragraphs.
             gap: index == 0 ? 0 : MessageText.blockGap,
             onPage: !yours,
             names: yours ? widget.names : const {},
+            images: switch (block) {
+              YourMessage(:final sending, :final images) =>
+                (sending?.images ?? images).length,
+              _ => 0,
+            },
             joins:
                 widget.arrivals.contains(block.id) &&
                 !_shown.contains(block.id),
@@ -1204,7 +1228,7 @@ class _BubbleViewState extends State<BubbleView> {
       for (final block in bubble.blocks)
         if (block is YourMessage && MessageImages.any(block))
           Padding(
-            key: ValueKey(('images', block.id)),
+            key: ValueKey(('images', widget.drawnAs[block.id] ?? block.id)),
             padding: EdgeInsets.only(top: paragraphs.isEmpty ? 0 : 6),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
@@ -1387,6 +1411,88 @@ const _yourCorners = BorderRadius.only(
   bottomRight: Radius.circular(4),
 );
 
+/// Its child at its own width, and a height that moves from [from] to the
+/// child's as [glide] runs, the child's own with none: a paragraph whose
+/// words changed in place glides to its new height rather than jumping
+/// there. What the child shows past the height is cut.
+class _HeightFrom extends SingleChildRenderObjectWidget {
+  const _HeightFrom({required this.from, required this.glide, super.child});
+
+  final double? from;
+  final Animation<double> glide;
+
+  @override
+  _RenderHeightFrom createRenderObject(BuildContext context) =>
+      _RenderHeightFrom(from, glide);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHeightFrom render) =>
+      render.from = from;
+}
+
+class _RenderHeightFrom extends RenderProxyBox {
+  _RenderHeightFrom(this._from, this._glide);
+
+  final Animation<double> _glide;
+
+  double? _from;
+  set from(double? from) {
+    if (from == _from) return;
+    _from = from;
+    markNeedsLayout();
+  }
+
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _glide.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    _glide.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child!..layout(constraints, parentUsesSize: true);
+    final to = child.size.height;
+    final from = _from;
+    size = constraints.constrain(
+      Size(
+        child.size.width,
+        from == null ? to : lerpDouble(from, to, _glide.value)!,
+      ),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child!;
+    if (child.size.height <= size.height) {
+      _clip.layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      (context, offset) => context.paintChild(child, offset),
+      oldLayer: _clip.layer,
+    );
+  }
+}
+
 /// A block of a message, which opens in when it [joins] a bubble already
 /// shown.
 class _Paragraph extends StatefulWidget {
@@ -1396,6 +1502,7 @@ class _Paragraph extends StatefulWidget {
     required this.gap,
     required this.onPage,
     required this.names,
+    required this.images,
     required this.joins,
   });
 
@@ -1411,36 +1518,69 @@ class _Paragraph extends StatefulWidget {
   /// The names an @ in it names ([MessageText.names]).
   final Set<String> names;
 
+  /// How many images its message carried ([MessageText.images]).
+  final int images;
+
   final bool joins;
 
   @override
   State<_Paragraph> createState() => _ParagraphState();
 }
 
-class _ParagraphState extends State<_Paragraph>
-    with SingleTickerProviderStateMixin {
+class _ParagraphState extends State<_Paragraph> with TickerProviderStateMixin {
   late final _open = AnimationController(
     vsync: this,
     value: widget.joins ? 0 : 1,
   );
   late final _opening = Motion.curved(_open);
 
+  /// The glide from the height its words had to the height they have, as
+  /// your message's change in place.
+  late final _change = AnimationController(vsync: this, value: 1);
+  late final _changing = Motion.curved(_change);
+
+  /// The height it glides from, once its words changed.
+  double? _from;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _open.duration = Motion.of(context).medium;
+    final motion = Motion.of(context);
+    _open.duration = motion.medium;
+    _change.duration = motion.medium;
     if (_open.isDismissed) _open.forward();
   }
 
   @override
+  void didUpdateWidget(_Paragraph oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Your message's words that change in place, as its transcript's copy
+    // takes its place with fewer lines (A66's review), move from the height
+    // they had to theirs, as what folds in the thread does (motion.md).
+    final box = context.findRenderObject() as RenderBox?;
+    if (oldWidget.text != widget.text &&
+        !widget.onPage &&
+        box != null &&
+        box.hasSize) {
+      _from = box.size.height;
+      _change.forward(from: 0);
+    }
+  }
+
+  @override
   void dispose() {
+    _changing.dispose();
+    _change.dispose();
     _opening.dispose();
     _open.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _HeightFrom(from: _from, glide: _changing, child: _paragraph(context));
+
+  Widget _paragraph(BuildContext context) {
     return AnimatedBuilder(
       animation: _opening,
       // It opens at its own width, so the bubble keeps its width, and in the
@@ -1459,6 +1599,7 @@ class _ParagraphState extends State<_Paragraph>
           widget.text,
           onPage: widget.onPage,
           names: widget.names,
+          images: widget.images,
         ),
       ),
     );

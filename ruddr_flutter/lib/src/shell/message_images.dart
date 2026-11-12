@@ -10,6 +10,8 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/whole_pixels.dart';
+import 'image_marks.dart';
+import 'message_text.dart';
 
 /// The bytes of a chat's image, one a message of yours carried: of chat
 /// [key].$1, by its id, [key].$2 (S72).
@@ -22,8 +24,9 @@ final chatImageBytesProvider = FutureProvider.autoDispose
 /// The images a message of yours carried, under its words (the shell page's
 /// chat drawing, its `.shot`): each in a box as the drawing's, which its
 /// image covers, in a row that wraps. One on its way shows its own; one the
-/// server brought reads each by its id. A click opens one whole
-/// ([openImageWhole]).
+/// server brought reads each by its id. Each whose marker the words draw
+/// shows the marker's number on it, so the marker reads (A66). A click
+/// opens one whole ([openImageWhole]).
 class MessageImages extends StatelessWidget {
   const MessageImages({super.key, required this.chat, required this.message});
 
@@ -37,44 +40,68 @@ class MessageImages extends StatelessWidget {
       (message.sending?.images ?? message.images).isNotEmpty;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [
-      if (message.sending case Sending(:final images))
-        for (final (index, image) in images.indexed)
-          MessageShot(
-            key: ValueKey(index),
-            bytes: image.bytes,
-            label: image.name,
-          )
-      else
-        for (final (index, id) in message.images.indexed)
-          _KeptShot(key: ValueKey(index), chat: chat, id: id),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final count = (message.sending?.images ?? message.images).length;
+    final marked = markedImagesIn(message.text, count);
+    int? numberOf(int index) => marked.contains(index + 1) ? index + 1 : null;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        if (message.sending case Sending(:final images))
+          for (final (index, image) in images.indexed)
+            MessageShot(
+              key: ValueKey(index),
+              bytes: image.bytes,
+              label: image.name,
+              number: numberOf(index),
+            )
+        else
+          for (final (index, id) in message.images.indexed)
+            _KeptShot(
+              key: ValueKey(index),
+              chat: chat,
+              id: id,
+              number: numberOf(index),
+            ),
+      ],
+    );
+  }
 }
 
 /// An image of a message of yours that the server keeps, read by its [id]:
 /// its box stands empty until its bytes come, and stays so if they can't.
 class _KeptShot extends ConsumerWidget {
-  const _KeptShot({super.key, required this.chat, required this.id});
+  const _KeptShot({
+    super.key,
+    required this.chat,
+    required this.id,
+    required this.number,
+  });
 
   final ChatId chat;
   final String id;
+  final int? number;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => MessageShot(
     bytes: ref.watch(chatImageBytesProvider((chat, id))).value,
     label: imageNameOf(id),
+    number: number,
   );
 }
 
 /// An image in your bubble (app.css's `.shot`): 160 by 80, rounded and
 /// ringed as the page draws it, on the page's ground, which its image
-/// covers once its [bytes] are there. A click opens it whole.
+/// covers once its [bytes] are there, with its marker's [number] in its
+/// corner when the words draw its marker. A click opens it whole.
 class MessageShot extends StatelessWidget {
-  const MessageShot({super.key, required this.bytes, required this.label});
+  const MessageShot({
+    super.key,
+    required this.bytes,
+    required this.label,
+    this.number,
+  });
 
   /// Its image's bytes: null until they come.
   final Uint8List? bytes;
@@ -82,10 +109,17 @@ class MessageShot extends StatelessWidget {
   /// What a screen reader calls it: its name.
   final String label;
 
+  /// The number of its marker in the words, which it shows: null when they
+  /// draw none.
+  final int? number;
+
   /// The drawing's box.
   static const size = Size(160, 80);
 
   static const _radius = 6.0;
+
+  /// How far its marker stands in from its top left corner.
+  static const _inset = 5.0;
 
   @override
   Widget build(BuildContext context) {
@@ -117,10 +151,11 @@ class MessageShot extends StatelessWidget {
               gaplessPlayback: true,
             ),
     );
+    final number = this.number;
     return Semantics(
       image: true,
       button: bytes != null,
-      label: label,
+      label: number == null ? label : 'Image $number, $label',
       excludeSemantics: true,
       child: MouseRegion(
         cursor: bytes == null ? MouseCursor.defer : SystemMouseCursors.click,
@@ -128,7 +163,18 @@ class MessageShot extends StatelessWidget {
           onTap: bytes == null
               ? null
               : () => openImageWhole(context, bytes: bytes, label: label),
-          child: shot,
+          child: number == null
+              ? shot
+              : Stack(
+                  children: [
+                    shot,
+                    Positioned(
+                      left: _inset - ImageMarker.room,
+                      top: _inset,
+                      child: ImageMarker(number: number),
+                    ),
+                  ],
+                ),
         ),
       ),
     );
