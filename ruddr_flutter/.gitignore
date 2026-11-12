@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# The app's changes, which the build bakes from changelog.d (design page 13).
+/assets/changes.json

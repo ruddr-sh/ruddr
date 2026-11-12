@@ -4,14 +4,18 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
 import '../widgets/buttons.dart';
+import '../widgets/popover.dart';
+import 'changes_state.dart';
 import 'decisions_state.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
+import 'whats_new.dart';
 import 'window_frame.dart';
 
 /// The build the app was built from: the commit the build names with
@@ -27,6 +31,10 @@ abstract interface class Install {
   /// The build installed there, as its `ruddr.build` names it, then each
   /// one installed after it; null while none is named.
   Stream<String?> get build;
+
+  /// The changes the build installed there carries, in its asset; none
+  /// without one.
+  Future<List<Change>> changes();
 
   /// Starts the app installed there with [args], in a window of its own.
   Future<void> start(List<String> args);
@@ -107,6 +115,29 @@ class InstalledApp implements Install {
       return build.isEmpty ? null : build;
     } on FileSystemException {
       return null;
+    }
+  }
+
+  /// The asset of the build installed, where a Windows build puts its
+  /// assets beside its executable.
+  File get _changesFile {
+    final slash = Platform.pathSeparator;
+    return File(
+      [
+        File(executable).parent.path,
+        'data',
+        'flutter_assets',
+        ...'assets/changes.json'.split('/'),
+      ].join(slash),
+    );
+  }
+
+  @override
+  Future<List<Change>> changes() async {
+    try {
+      return changesIn(await _changesFile.readAsString());
+    } on FileSystemException {
+      return const [];
     }
   }
 
@@ -345,7 +376,9 @@ class Reopener extends Notifier<bool> {
 }
 
 /// Reopen in the window's bar, once another build is installed: golden, as
-/// a primary button is (shell.md, Reopen is golden).
+/// a primary button is (shell.md, Reopen is golden). Resting on it lists
+/// what it brings, when the build installed carries changes the running one
+/// doesn't (design page 13, 5): under it, its right edge on Reopen's.
 class ReopenButton extends ConsumerWidget {
   const ReopenButton({super.key});
 
@@ -356,10 +389,20 @@ class ReopenButton extends ConsumerWidget {
       Button.widthOf(context, label, small: true);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Button(
-    label: label,
-    look: ButtonLook.primary,
-    small: true,
-    onPressed: () => unawaited(ref.read(reopenProvider.notifier).reopen()),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final button = Button(
+      label: label,
+      look: ButtonLook.primary,
+      small: true,
+      onPressed: () => unawaited(ref.read(reopenProvider.notifier).reopen()),
+    );
+    final brings = ref.watch(reopenBringsProvider).value ?? const [];
+    if (brings.isEmpty) return button;
+    return Popover(
+      hover: true,
+      toEnd: true,
+      anchor: (context, toggle) => button,
+      panel: (context, close) => ReopenBrings(changes: brings),
+    );
+  }
 }

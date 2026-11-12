@@ -11,8 +11,14 @@ class PhonePage extends Page<void> {
     required super.key,
     this.duration = Duration.zero,
     this.opaque = true,
+    this.risesFrom,
     required this.child,
   });
+
+  /// Where it rises from instead, as a fraction of the screen down from its
+  /// top, as the Changes screen rises from What's new's sheet (design page
+  /// 13's phone): it goes back down to the foot as it leaves.
+  final double? risesFrom;
 
   /// How long it takes to slide in or out: Motion's long one, which reduced
   /// motion makes instant.
@@ -104,15 +110,46 @@ class _PhoneRoute extends PageRoute<void> {
     // Once a screen has slid in over it, it is out of sight, as it goes on
     // there while that screen leaves it running ([PhonePage.opaque]).
     offstage: secondaryAnimation.isCompleted,
-    child: SlideTransition(
-      position: _fromTheRight.animate(_sliding ??= Motion.curved(animation)),
-      child: child,
-    ),
+    child: switch (_page.risesFrom) {
+      final from? => _Rising(
+        from: from,
+        animation: _sliding ??= Motion.curved(animation),
+        child: child,
+      ),
+      null => SlideTransition(
+        position: _fromTheRight.animate(_sliding ??= Motion.curved(animation)),
+        child: child,
+      ),
+    },
   );
 
   @override
   void dispose() {
     _sliding?.dispose();
     super.dispose();
+  }
+}
+
+/// A screen rising from [from], down from the screen's top as a fraction of
+/// its height, as [animation] goes on, and going back down to the foot as it
+/// runs back.
+class _Rising extends AnimatedWidget {
+  const _Rising({
+    required this.from,
+    required Animation<double> animation,
+    required this.child,
+  }) : super(listenable: animation);
+
+  final double from;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final animation = listenable as Animation<double>;
+    final start = animation.status == AnimationStatus.reverse ? 1.0 : from;
+    return FractionalTranslation(
+      translation: Offset(0, start * (1 - animation.value)),
+      child: child,
+    );
   }
 }

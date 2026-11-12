@@ -86,18 +86,22 @@ Rect? _mostOf(Rect bounds, List<Rect> screens) {
   return most;
 }
 
-/// The file [name] a desktop's window keeps on this machine: in `ruddr` in
-/// Windows' local app data, which stays on the machine, and elsewhere in
-/// `ruddr` in XDG's state folder. None without either.
+/// The file [name] the app keeps on this device: in `ruddr` in Windows'
+/// local app data, which stays on the machine; on the phone in
+/// `files/ruddr` in the app's own folder, beside the cache folder Flutter
+/// gives as the system's temporary one; and elsewhere in `ruddr` in XDG's
+/// state folder. None without any.
 File? keptFileHere(String name) {
   final environment = Platform.environment;
   final home = environment['HOME'];
+  final slash = Platform.pathSeparator;
   final folder = Platform.isWindows
       ? environment['LOCALAPPDATA']
+      : Platform.isAndroid
+      ? '${Directory.systemTemp.parent.path}${slash}files'
       : environment['XDG_STATE_HOME'] ??
             (home == null ? null : '$home/.local/state');
   if (folder == null || folder.isEmpty) return null;
-  final slash = Platform.pathSeparator;
   return File('$folder${slash}ruddr$slash$name');
 }
 

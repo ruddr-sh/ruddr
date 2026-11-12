@@ -44,7 +44,46 @@ class Popover extends StatefulWidget {
     this.openOn,
     this.over = false,
     this.overLeft = false,
+    this.toEnd = false,
+    this.sheetWidth,
+    this.openAtStart = false,
+    this.hover = false,
+    this.onOpen,
   });
+
+  /// How far under the window's top a sheet floats ([sheetWidth]), as
+  /// What's new does (design page 13's `.wn`).
+  static const sheetTop = 84.0;
+
+  /// The room a sheet leaves under it at the least, as it scrolls.
+  static const sheetFoot = 24.0;
+
+  /// Whether it floats under the control with its right edge on the
+  /// control's, rather than its left, as under Reopen near the window's
+  /// end: it grows from its top right corner then, and folds back into it.
+  final bool toEnd;
+
+  /// Whether, on the desktop, it floats as a sheet instead, [sheetWidth]
+  /// wide (app.css's `.sheet` over its `.scrim`): across the window's
+  /// middle, [sheetTop] under its top, over the scrim, no taller than the
+  /// window leaves it, as What's new does. It grows from the control, and
+  /// the scrim fades in with it, and folds back into it. On the phone it is
+  /// the phone's sheet, as any popover is.
+  final double? sheetWidth;
+
+  /// Whether it is open as it comes: on the desktop at its end in its first
+  /// frame, with no growth, so that it shows as the window does, as What's
+  /// new after a Reopen fades in with the window; on the phone, its sheet
+  /// rises as it comes.
+  final bool openAtStart;
+
+  /// Whether it opens as the pointer rests on the control, and closes once
+  /// it has left both the control and what floats, as a tip does (design
+  /// page 13: resting on a golden Reopen lists what it brings).
+  final bool hover;
+
+  /// Tells as it opens, and as it closes.
+  final ValueChanged<bool>? onOpen;
 
   /// The control, given what opens and closes the popover.
   final Widget Function(BuildContext context, VoidCallback toggle) anchor;
@@ -105,6 +144,20 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
 
   var _motion = Motion.full;
 
+  /// Whether it has opened as it came ([Popover.openAtStart]).
+  var _started = false;
+
+  /// Whether it last told [Popover.onOpen] it is open.
+  var _toldOpen = false;
+
+  /// Closes a popover that [Popover.hover] opens, once the pointer has left
+  /// the control and what floats.
+  Timer? _leaving;
+
+  /// How long a tip waits once the pointer leaves it, as Flutter's tooltip
+  /// does, so that it can cross from the control to what floats.
+  static const _leaveAfter = Duration(milliseconds: 100);
+
   @override
   void initState() {
     super.initState();
@@ -118,6 +171,37 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     _motion = Motion.of(context);
     _growth.duration = _motion.short;
     _asSheet = FormFactor.of(context) == FormFactor.phone;
+    if (widget.openAtStart && !_started) {
+      _started = true;
+      if (_asSheet) {
+        // A route can't be pushed while the tree is built.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_open) _show();
+        });
+      } else {
+        // At its end in its first frame: nothing to build here but that.
+        _returnTo = FocusManager.instance.primaryFocus;
+        _growth.value = 1;
+        _portal.show();
+        HardwareKeyboard.instance.addHandler(_escape);
+        _tell(true);
+      }
+    }
+  }
+
+  /// Tells [Popover.onOpen] it opened or closed, after this frame when the
+  /// tree is being built, as it is when it opens as it comes.
+  void _tell(bool open) {
+    if (_toldOpen == open) return;
+    _toldOpen = open;
+    final onOpen = widget.onOpen;
+    if (onOpen == null) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => onOpen(open));
+    } else {
+      onOpen(open);
+    }
   }
 
   @override
@@ -149,6 +233,7 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_escape);
+    _leaving?.cancel();
     _sheet?.leave();
     _growing.dispose();
     _growth.dispose();
@@ -173,10 +258,13 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
       _growth.forward();
     }
     HardwareKeyboard.instance.addHandler(_escape);
+    _tell(true);
   }
 
   void _close() {
     if (!_open) return;
+    _leaving?.cancel();
+    _tell(false);
     HardwareKeyboard.instance.removeHandler(_escape);
     final back = _returnTo;
     _returnTo = null;
@@ -200,7 +288,31 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     if (!identical(_sheet, sheet)) return;
     _sheet = null;
     HardwareKeyboard.instance.removeHandler(_escape);
+    if (mounted) _tell(false);
   }
+
+  /// The pointer came to the control or what floats: a tip opens, or stays.
+  void _rest() {
+    _leaving?.cancel();
+    if (!_open) _show();
+  }
+
+  /// The pointer left the control or what floats: a tip closes unless it
+  /// comes back to either.
+  void _leave() {
+    _leaving?.cancel();
+    _leaving = Timer(_leaveAfter, _close);
+  }
+
+  /// [child], the control or what floats, opening the popover as the
+  /// pointer rests on it, when it opens so ([Popover.hover]).
+  Widget _resting(Widget child) => widget.hover
+      ? MouseRegion(
+          onEnter: (_) => _rest(),
+          onExit: (_) => _leave(),
+          child: child,
+        )
+      : child;
 
   void _hide() {
     if (!_portal.isShowing) return;
@@ -224,8 +336,18 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     _sheet?.refresh(_motion);
     final anchor = TapRegion(
       groupId: this,
-      child: widget.anchor(context, _toggle),
+      child: _resting(widget.anchor(context, _toggle)),
     );
+    if (widget.sheetWidth case final width? when !_asSheet) {
+      return OverlayPortal(
+        controller: _portal,
+        overlayChildBuilder: (context) => LayoutBuilder(
+          builder: (context, window) =>
+              _sheetOver(context, window: window.biggest, width: width),
+        ),
+        child: anchor,
+      );
+    }
     if (widget.over) {
       // Laid out from where the control is, rather than following it as a
       // layer does, so that what it holds can float tips of its own.
@@ -255,23 +377,29 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
       link: _link,
       child: OverlayPortal(
         controller: _portal,
-        overlayChildBuilder: (context) => CompositedTransformFollower(
-          link: _link,
-          targetAnchor: Alignment.bottomLeft,
-          offset: Offset(0, widget.gap),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: _AboveFoot(
-              control: this.context,
-              gap: widget.gap,
-              foot:
-                  MediaQuery.sizeOf(context).height -
-                  MediaQuery.viewInsetsOf(context).bottom -
-                  MediaQuery.paddingOf(context).bottom,
-              child: _floating(context, from: Alignment.topLeft),
+        overlayChildBuilder: (context) {
+          final corner = widget.toEnd ? Alignment.topRight : Alignment.topLeft;
+          return CompositedTransformFollower(
+            link: _link,
+            targetAnchor: widget.toEnd
+                ? Alignment.bottomRight
+                : Alignment.bottomLeft,
+            followerAnchor: corner,
+            offset: Offset(0, widget.gap),
+            child: Align(
+              alignment: corner,
+              child: _AboveFoot(
+                control: this.context,
+                gap: widget.gap,
+                foot:
+                    MediaQuery.sizeOf(context).height -
+                    MediaQuery.viewInsetsOf(context).bottom -
+                    MediaQuery.paddingOf(context).bottom,
+                child: _floating(context, from: corner),
+              ),
             ),
-          ),
-        ),
+          );
+        },
         child: anchor,
       ),
     );
@@ -291,10 +419,95 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
             // does: a leaving chat's menu takes none. Its gate is the
             // panel's, as large as it is drawn, since what lays it out
             // spans the window.
-            child: PointerGate.around(context, widget.panel(context, _close)),
+            child: PointerGate.around(
+              context,
+              _resting(widget.panel(context, _close)),
+            ),
           ),
         ),
       );
+
+  /// Where the control's middle is in [overlay], as it was last laid out;
+  /// the overlay's top left before it is.
+  Offset _controlIn(RenderObject? overlay) {
+    final control = context.findRenderObject();
+    if (control is! RenderBox || !control.hasSize || overlay == null) {
+      return Offset.zero;
+    }
+    return control.localToGlobal(
+      control.size.center(Offset.zero),
+      ancestor: overlay,
+    );
+  }
+
+  /// The sheet [width] wide across the middle of a [window] of that size,
+  /// [Popover.sheetTop] under its top, over the scrim, which takes what is
+  /// clicked outside it: growing from the control, where it was last laid
+  /// out, as the scrim fades in, and folding back into it. Laid out with the
+  /// overlay, rather than from where the control is at each frame, so that
+  /// nothing runs while it stands open.
+  Widget _sheetOver(
+    BuildContext context, {
+    required Size window,
+    required double width,
+  }) {
+    final left = math.max(0.0, (window.width - width) / 2);
+    final overlay = Overlay.of(context).context.findRenderObject();
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: FadeTransition(
+            opacity: _growing,
+            child: PointerGate.around(
+              context,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                child: ColoredBox(color: Palette.of(context).scrim),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: left,
+          top: Popover.sheetTop,
+          width: math.min(width, window.width),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: math.max(
+                0,
+                window.height - Popover.sheetTop - Popover.sheetFoot,
+              ),
+            ),
+            child: TapRegion(
+              groupId: this,
+              onTapOutside: (_) => _close(),
+              child: FadeTransition(
+                opacity: _growing,
+                child: AnimatedBuilder(
+                  animation: _growing,
+                  builder: (context, sheet) => Transform(
+                    transform: Matrix4.diagonal3Values(
+                      _growing.value,
+                      _growing.value,
+                      1,
+                    ),
+                    origin: _growing.value == 1
+                        ? Offset.zero
+                        : _controlIn(overlay) - Offset(left, Popover.sheetTop),
+                    child: sheet,
+                  ),
+                  child: PointerGate.around(
+                    context,
+                    widget.panel(context, _close),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Lays what floats over [control], its right edge on the control's, or
@@ -1150,6 +1363,28 @@ class _MenuItemState extends State<MenuItem> {
       ),
     );
   }
+}
+
+/// A sheet's grab at its top (app.css's `.grab`): a bar 36 px wide and 4
+/// tall, in the second line's colour, with [margin] above and under it.
+class SheetGrab extends StatelessWidget {
+  const SheetGrab({super.key, required this.margin});
+
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: margin,
+    child: Center(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Palette.of(context).line2,
+          borderRadius: BorderRadius.circular(2),
+        ),
+        child: const SizedBox(width: 36, height: 4),
+      ),
+    ),
+  );
 }
 
 /// The line between a menu's groups (app.css's `.menu hr`).

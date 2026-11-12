@@ -27,6 +27,7 @@ import '../widgets/follows_foot.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/popover.dart' show SheetGrab;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
@@ -2362,7 +2363,7 @@ class _PageSheetState extends State<_PageSheet>
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const _Grab(),
+                                _grab,
                                 const SizedBox(height: _sheetGap),
                                 Flexible(
                                   // Reduced motion takes its height at once:
@@ -2410,27 +2411,9 @@ class _AboveFoot extends CustomClipper<Rect> {
   bool shouldReclip(_AboveFoot oldClipper) => false;
 }
 
-/// The sheet's grab (page 9's `.grab`), in its room.
-class _Grab extends StatelessWidget {
-  const _Grab();
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: _grabRoom,
-    child: Center(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: Palette.of(context).line2,
-            borderRadius: BorderRadius.circular(2),
-          ),
-          child: const SizedBox(width: 36, height: 4),
-        ),
-      ),
-    ),
-  );
-}
+/// The sheet's grab (page 9's `.grab`), in its room: 2 px above it, and the
+/// rest of [_grabRoom] under it.
+const _grab = SheetGrab(margin: EdgeInsets.only(top: 2, bottom: _grabRoom - 6));
 
 /// [child], telling [onLaidOut] each time it is laid out.
 class _LaidOut extends SingleChildRenderObjectWidget {

@@ -545,6 +545,41 @@ abstract final class Glyphs {
     CircleMark(8, 12.5, 1.3),
   ]);
 
+  /// `#i-new` (design page 13): a four-pointed star, for a change that is
+  /// new.
+  static const added = GlyphData([
+    PathMark('M8 1.8l1.5 4.1 4.2 1.6-4.2 1.6L8 13.2 6.5 9.1 2.3 7.5l4.2-1.6z'),
+  ]);
+
+  /// `#i-fix` (design page 13): a wrench, for a change that fixes.
+  static const fixed = GlyphData([
+    PathMark(
+      'M10.9 2.6a3.2 3.2 0 0 0-3.6 4.3l-4.4 4.4a1.3 1.3 0 0 0 1.8 1.8l4.4-4.4'
+      'a3.2 3.2 0 0 0 4.3-3.6l-2 2-1.9-.6-.6-1.9z',
+      stroke: 1.3,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-fast` (design page 13): a bolt, for a change that makes it faster.
+  static const faster = GlyphData([
+    PathMark(
+      'M9.2 1.8L3.8 9h3.6l-.8 5.2L12.2 7H8.6z',
+      stroke: 1.3,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-chg` (design page 13): two arrows, each way, for any other change.
+  static const changed = GlyphData([
+    PathMark(
+      'M3 6.2h8.6M9.4 3.6L12 6.2 9.4 8.8M13 10.4H4.4M6.6 7.8L4 10.4 6.6 13',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-msg`: words of yours on their way, as a note's line in a chat.
   static const message = GlyphData([
     PathMark(

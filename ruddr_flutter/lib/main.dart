@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +10,7 @@ import 'src/backend/backend.dart';
 import 'src/backend/server_address.dart';
 import 'src/backend/server_backend.dart';
 import 'src/phone/push.dart';
+import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/pc_presence.dart';
@@ -60,6 +62,15 @@ Future<void> main(List<String> args) async {
       : null;
   // The view the window Reopen replaced handed over, when it did.
   final start = startViewOf(args);
+  // What the build brought that this device hadn't shown, for What's new to
+  // show as the window does (design page 13).
+  final changes = await ChangesAtStart.load(
+    build: const String.fromEnvironment('RUDDR_BUILD'),
+    asset: changesAsset(rootBundle),
+    kept: BuildsFile.here(),
+    now: DateTime.now(),
+    platform: defaultTargetPlatform,
+  );
   runApp(
     ProviderScope(
       overrides: [
@@ -77,6 +88,7 @@ Future<void> main(List<String> args) async {
         ),
         startChatProvider.overrideWithValue(start.chat),
         startPanelsProvider.overrideWithValue(start.panels),
+        changesAtStartProvider.overrideWithValue(changes),
       ],
       child: const RuddrApp(),
     ),

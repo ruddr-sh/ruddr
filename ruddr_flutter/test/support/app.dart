@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/change.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -239,11 +240,18 @@ class FakeFrame implements WindowFrame {
 /// names another, and that records what it is asked to start the app with,
 /// failing each start with [failure] when given.
 class FakeInstall implements Install {
-  FakeInstall({String? build, this.failure}) : _first = build;
+  FakeInstall({String? build, this.failure, this.carries = const []})
+    : _first = build;
 
   final String? _first;
   final Object? failure;
   final _later = StreamController<String?>();
+
+  /// The changes the build installed carries, in its asset.
+  List<Change> carries;
+
+  @override
+  Future<List<Change>> changes() async => carries;
 
   /// What each start was asked to start the app with.
   final starts = <List<String>>[];

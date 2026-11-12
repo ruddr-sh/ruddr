@@ -75,8 +75,12 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  # The fonts' licenses ship beside them (SIL Open Font License 1.1).
+  # The fonts' licenses ship beside them (SIL Open Font License 1.1). The
+  # folder brings the app's changes, `assets/changes.json`, which the build
+  # bakes from changelog.d (design page 13); a build without it has none, as
+  # a listed file that's missing fails the build.
   assets:
+    - assets/
     - assets/fonts/geist/OFL.txt
     - assets/fonts/geist_mono/OFL.txt
     - assets/fonts/literata/OFL.txt

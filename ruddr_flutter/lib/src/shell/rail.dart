@@ -22,6 +22,7 @@ import 'needs_you.dart';
 import 'new_chat.dart';
 import 'projects_rail.dart';
 import 'rail_state.dart';
+import 'whats_new.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
 
@@ -56,18 +57,27 @@ class Rail extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // The app's name is the door to Changes, and What's new opens from
+          // it after a Reopen (design page 13): its ground reaches 6 px
+          // before the mark.
           if (bar)
             WindowDrag(
               child: SizedBox(
                 height: 40,
                 child: Padding(
-                  padding: const EdgeInsets.only(left: 8),
+                  padding: const EdgeInsets.only(left: 2),
                   child: Row(
-                    children: [const _Lockup(), const Spacer(), newChat],
+                    children: [
+                      const ChangesDoor(child: _Lockup()),
+                      const Spacer(),
+                      newChat,
+                    ],
                   ),
                 ),
               ),
-            ),
+            )
+          else
+            const ChangesDoor(),
           SizedBox(
             height: 40,
             child: Padding(

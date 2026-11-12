@@ -114,6 +114,7 @@ class Button extends StatefulWidget {
     this.look = ButtonLook.plain,
     this.small = false,
     this.wide = false,
+    this.tall = false,
     this.onPressed,
   });
 
@@ -128,6 +129,11 @@ class Button extends StatefulWidget {
   /// as its place, 42 px tall, its corners rounder and its words larger,
   /// in its middle.
   final bool wide;
+
+  /// Whether it stands at a phone sheet's foot, as What's new's Close
+  /// (design page 13's `.psheet .sheet-f .btn`): 40 px tall, with 18 px on
+  /// each side of its words, which are 14 px.
+  final bool tall;
 
   final VoidCallback? onPressed;
 
@@ -219,11 +225,15 @@ class _ButtonState extends State<Button> {
                   width: wide ? double.infinity : null,
                   height: wide
                       ? 42
+                      : widget.tall
+                      ? 40
                       : widget.small
                       ? 24
                       : 28,
                   padding: EdgeInsets.symmetric(
-                    horizontal: Button._padding(widget.small),
+                    horizontal: widget.tall
+                        ? 18
+                        : Button._padding(widget.small),
                   ),
                   alignment: wide ? Alignment.center : null,
                   decoration: BoxDecoration(
@@ -248,7 +258,11 @@ class _ButtonState extends State<Button> {
                         widget.label,
                         style: Button._labelStyle(widget.small).copyWith(
                           color: ink,
-                          fontSize: wide ? FontSizes.l : null,
+                          fontSize: wide
+                              ? FontSizes.l
+                              : widget.tall
+                              ? 14
+                              : null,
                         ),
                       ),
                     ],

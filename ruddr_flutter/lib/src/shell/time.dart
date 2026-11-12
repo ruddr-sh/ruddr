@@ -51,6 +51,23 @@ String stampLabel(DateTime at, DateTime now) {
   return day.year == today.year ? date : '$date, ${day.year}';
 }
 
+/// When a build first ran at [at], as its node on the changes' timeline
+/// names it (design page 13): Today or Yesterday, else its date as
+/// [stampLabel] gives it, then its time.
+String buildLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final today = now.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final time = '${two(day.hour)}:${two(day.minute)}';
+  if (_sameDay(day, today)) return 'Today $time';
+  return '${stampLabel(at, now)} $time';
+}
+
+/// When [buildLabel] of [at] next changes after [now]: as [stampLabel]'s
+/// does.
+DateTime? buildLabelChanges(DateTime at, DateTime now) =>
+    stampLabelChanges(at, now);
+
 /// When [at] was, as a line of a chat's state says it on its timeline
 /// (quiet.md, *A block is its title over a timeline*): the time that day,
 /// and the date before that, as [dayLabel] gives it.

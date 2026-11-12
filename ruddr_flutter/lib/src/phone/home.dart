@@ -1,21 +1,24 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
+import '../shell/changes_state.dart';
 import '../shell/chat_list.dart';
 import '../shell/decisions_state.dart';
 import '../shell/empty_states.dart';
 import '../shell/needs_you.dart';
 import '../shell/new_chat.dart';
+import '../shell/whats_new.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
 import 'app_bar.dart';
 import 'machine_foot.dart';
 
@@ -23,8 +26,10 @@ import 'machine_foot.dart';
 /// its app bar, then Needs you and Not blocking, then every chat by
 /// activity, at touch size,
 /// scrolling under the app bar, and the machine at its foot. Its app bar
-/// holds Chats and + for a new chat, as the desktop's rail does: Projects,
-/// the bell and the filter come with what backs them.
+/// holds Chats and + for a new chat, as the desktop's rail does, then ⋮ with
+/// What's new, the door to Changes (design page 13): Projects, the bell and
+/// the filter come with what backs them. After an update, What's new rises
+/// over it once.
 class Home extends ConsumerWidget {
   const Home({super.key});
 
@@ -53,8 +58,30 @@ class Home extends ConsumerWidget {
               small: false,
               onPressed: ref.read(newChatProvider.notifier).open,
             ),
+            // ⋮, with What's new, the door to Changes (design page 13).
+            Popover(
+              anchor: (context, toggle) => IconButtonGhost(
+                glyph: Glyphs.more,
+                label: 'More',
+                small: false,
+                onPressed: toggle,
+              ),
+              panel: (context, close) => MenuPanel(
+                children: [
+                  MenuItem(
+                    label: 'What\'s new',
+                    onTap: () {
+                      close();
+                      ref.read(changesScreenProvider.notifier).open();
+                    },
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
+        // What's new, after an update, once: a sheet over Home.
+        const _WhatsNewOnce(),
         Expanded(
           child: chats == null
               ? const SizedBox.shrink()
@@ -66,6 +93,22 @@ class Home extends ConsumerWidget {
         ),
         const MachineFoot(),
       ],
+    );
+  }
+}
+
+/// What's new after an update, once (design page 13's phone): the phone's
+/// sheet rising over Home as it comes, which takes no room of its own.
+class _WhatsNewOnce extends HookConsumerWidget {
+  const _WhatsNewOnce();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!useOpensWhatsNew(context, ref)) return const SizedBox.shrink();
+    return Popover(
+      openAtStart: true,
+      anchor: (context, toggle) => const SizedBox.shrink(),
+      panel: (context, close) => WhatsNewSheet(all: false, onClose: close),
     );
   }
 }

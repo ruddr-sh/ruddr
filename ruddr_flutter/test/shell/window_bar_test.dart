@@ -54,6 +54,12 @@ final nothingWaits = [
   for (final chat in ChatState.atRest) chat.copyWith(approvals: const []),
 ];
 
+/// A point in the rail's top row beside the app's name, between it and +,
+/// where nothing takes the pointer: the name itself is a button, the door to
+/// Changes (design page 13).
+Offset besideName(WidgetTester tester) =>
+    tester.getCenter(find.text('ruddr')) + const Offset(80, 0);
+
 void main() {
   group('Given a desktop window as wide as a drawing,', () {
     testWidgets(
@@ -160,31 +166,34 @@ void main() {
       expect(frame.calls, [FrameCall.close]);
     });
 
-    testWidgets("when the rail's top row is dragged by the app's name, "
+    testWidgets("when the rail's top row is dragged beside the app's name, "
         'then the window is asked to follow the pointer.', (tester) async {
       setDesktopDrawingSize(tester);
       final frame = FakeFrame();
       await pumpApp(tester, frame: frame);
 
-      await tester.drag(find.text('ruddr'), const Offset(120, 40));
+      await tester.dragFrom(besideName(tester), const Offset(120, 40));
       await tester.pumpAndSettle();
 
       expect(frame.calls, [FrameCall.startDragging]);
     });
 
-    testWidgets("when the rail's top row is double-clicked, "
-        'then the window is asked to maximize or restore.', (tester) async {
-      setDesktopDrawingSize(tester);
-      final frame = FakeFrame();
-      await pumpApp(tester, frame: frame);
+    testWidgets(
+      "when the rail's top row is double-clicked beside the app's name, "
+      'then the window is asked to maximize or restore.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        final frame = FakeFrame();
+        await pumpApp(tester, frame: frame);
 
-      await tester.tap(find.text('ruddr'));
-      await tester.pump(kDoubleTapMinTime);
-      await tester.tap(find.text('ruddr'));
-      await tester.pumpAndSettle();
+        await tester.tapAt(besideName(tester));
+        await tester.pump(kDoubleTapMinTime);
+        await tester.tapAt(besideName(tester));
+        await tester.pumpAndSettle();
 
-      expect(frame.calls, [FrameCall.toggleMaximized]);
-    });
+        expect(frame.calls, [FrameCall.toggleMaximized]);
+      },
+    );
 
     testWidgets("when + in the rail's top row is clicked once, "
         'then a new chat opens at once, and the window is asked nothing.', (

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
+import '../shell/changes_state.dart';
 import '../shell/chat_name.dart';
 import '../shell/context_donut.dart';
 import '../shell/decisions_state.dart';
@@ -23,6 +24,7 @@ import '../theme/palette.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/system_bars.dart';
 import '../widgets/zoom.dart';
+import 'changes_screen.dart';
 import 'chat_screen.dart';
 import 'decision_screen.dart';
 import 'emergency_screen.dart';
@@ -81,6 +83,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   static const _pages = ValueKey(PagesScreen);
   static const _page = ValueKey(PageScreen);
 
+  /// Changes, from Home's ⋮ or What's new's sheet.
+  static const _changes = ValueKey(ChangesScreen);
+
   @override
   Widget build(BuildContext context) {
     final frame = ref.watch(windowFrameProvider);
@@ -110,6 +115,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final panel = ref.watch(sidePanelProvider);
     final pages = pagesListedOn(panel);
     final page = panel.pageShown;
+    final changes = ref.watch(changesScreenProvider);
     final palette = Palette.of(context);
     // What's under a decision takes nothing while it shows, nor what's
     // under a page or a chat's pages.
@@ -172,6 +178,24 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         key: _home,
                         child: BetweenBars(child: Home()),
                       ),
+                      // Changes, over Home (design page 13's phone), under
+                      // what opens over it, as a chat.
+                      if (changes != null)
+                        PhonePage(
+                          key: _changes,
+                          duration: Motion.of(context).long,
+                          risesFrom: changes.from,
+                          child: BetweenBars(
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  uncovered(ref) &&
+                                  ref.read(openChatProvider) == null &&
+                                  ref.read(newChatProvider) == null &&
+                                  ref.read(changesScreenProvider) != null,
+                              child: const ChangesScreen(),
+                            ),
+                          ),
+                        ),
                       if (under != null)
                         PhonePage(
                           key: ValueKey<Object?>(keys[under.id] ?? under.id),
@@ -315,6 +339,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// holds none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
+    if (page.key == _changes) {
+      ref.read(changesScreenProvider.notifier).close();
+      return;
+    }
     if (page.key is _DecisionKey) {
       ref.read(phoneDecisionProvider.notifier).close();
       return;
