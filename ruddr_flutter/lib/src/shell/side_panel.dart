@@ -813,6 +813,7 @@ class _PanelPlace extends HookWidget {
           covered: goes,
           child: SidePanelView(
             shown: panel,
+            owner: owner,
             leaving: goes || leaving,
             edge: edge,
           ),
@@ -851,10 +852,13 @@ class _PanelPlace extends HookWidget {
 /// older version shows in its place, which leave what a patch changed
 /// marked for when the decision shows again, nor as it slides out once
 /// closed, showing what it showed.
+/// A page in a chat's panel goes back to the chat's pages, by its bar's
+/// back arrow or Artifacts, however it opened (L60).
 class SidePanelView extends HookConsumerWidget {
   const SidePanelView({
     super.key,
     required this.shown,
+    this.owner,
     this.leaving = false,
     this.edge = true,
   });
@@ -865,6 +869,10 @@ class SidePanelView extends HookConsumerWidget {
   /// opened; its page, and what the page's column shows; and which tab
   /// shows.
   final SidePanel shown;
+
+  /// What it belongs to ([panelOwnerProvider]): a chat's has the chat's
+  /// pages for its page to go back to.
+  final Object? owner;
 
   /// Whether it is sliding out, closed, as it was.
   final bool leaving;
@@ -877,6 +885,7 @@ class SidePanelView extends HookConsumerWidget {
     final palette = Palette.of(context);
     final tab = shown.shows;
     final decision = shown.decision;
+    final pagesBack = pagesBackOf(shown, owner) != null;
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
@@ -890,7 +899,7 @@ class SidePanelView extends HookConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _PanelHead(shown: shown),
+            _PanelHead(shown: shown, pagesBack: pagesBack),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
@@ -905,6 +914,7 @@ class SidePanelView extends HookConsumerWidget {
                         shown: shown,
                         active: !leaving && tab == PanelTab.artifacts,
                         leaving: leaving,
+                        pagesBack: pagesBack,
                       ),
                     ),
                   if (decision != null)
@@ -998,6 +1008,7 @@ class _ArtifactsShows extends ConsumerWidget {
     required this.shown,
     required this.active,
     required this.leaving,
+    required this.pagesBack,
   });
 
   final SidePanel shown;
@@ -1009,10 +1020,14 @@ class _ArtifactsShows extends ConsumerWidget {
   /// for another's.
   final bool leaving;
 
+  /// Whether its page's bar goes back to the chat's pages ([pagesBackOf]).
+  final bool pagesBack;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
     final SidePanel(:agentPage, :pagesOf, :webPage) = shown;
+    final back = ref.read(sidePanelProvider.notifier).backToPages;
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -1038,9 +1053,7 @@ class _ArtifactsShows extends ConsumerWidget {
             shows: shown.pageShows,
             goes: shown.pageGoes,
             active: active,
-            onBack: pagesOf == null
-                ? null
-                : ref.read(sidePanelProvider.notifier).backToPages,
+            onBack: pagesBack ? back : null,
             spot: shown.spot,
           ),
         ),
@@ -1109,11 +1122,16 @@ class _DecisionShows extends HookConsumerWidget {
 /// holds a page and Decisions while it holds a decision, App to come; then
 /// where what its tab shows comes from, its project and chat, Expand or
 /// Collapse, and ✕, which closes it, then the window's buttons on a
-/// desktop's window, whose bar it is then a row of.
+/// desktop's window, whose bar it is then a row of. Artifacts, clicked while
+/// its page shows, goes back to the chat's pages, as the page's back arrow
+/// does (L60).
 class _PanelHead extends ConsumerWidget {
-  const _PanelHead({required this.shown});
+  const _PanelHead({required this.shown, required this.pagesBack});
 
   final SidePanel shown;
+
+  /// Whether its page goes back to the chat's pages ([pagesBackOf]).
+  final bool pagesBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1160,7 +1178,12 @@ class _PanelHead extends ConsumerWidget {
                     PanelTab.artifacts => 'Artifacts',
                     PanelTab.decisions => 'Decisions',
                   },
-                  onChosen: panel.choose,
+                  onChosen: (chosen) =>
+                      chosen == PanelTab.artifacts &&
+                          shown.pageShown != null &&
+                          pagesBack
+                      ? panel.backToPages()
+                      : panel.choose(chosen),
                 ),
                 Expanded(
                   child: Text(

@@ -130,9 +130,10 @@ class PagePane extends ConsumerStatefulWidget {
   /// then is what it shows seen, and Ctrl heard.
   final bool active;
 
-  /// Back to the list it was picked from, in its bar's first place; null
-  /// for a page opened from anywhere else, whose bar has the page's icon
-  /// there.
+  /// Back to the chat's pages, in its bar's first place: the list it was
+  /// picked from, or, in a chat's panel, that chat's, however it opened
+  /// (L60); null for a page in another's panel, as a project view's, whose
+  /// bar has the page's icon there.
   final VoidCallback? onBack;
 
   /// Where it opens, as the window Reopen replaced left it (A54): at its
@@ -1265,7 +1266,7 @@ class _PageBar extends StatelessWidget {
   final VoidCallback onNoting;
   final VoidCallback onList;
 
-  /// Back to the chat's list; null for none.
+  /// Back to the chat's pages; null for none.
   final VoidCallback? onBack;
 
   @override

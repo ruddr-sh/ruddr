@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
@@ -9,9 +10,13 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
+import 'page_questions_test.dart' show needOf;
+import 'reopen_view_test.dart' show clickReopen;
 
 // A chat's pages from its header (design page 9, The chat's pages): Pages,
-// with how many, the list it opens in the side panel, a pick and back.
+// with how many, the list it opens in the side panel, a pick and back; and
+// back to the list from a page in the chat's panel however it opened, by
+// its back arrow or Artifacts (L60).
 
 /// What the list names: its parts' headings and its rows' first lines.
 List<String> headingsAndRows(WidgetTester tester) => [
@@ -191,17 +196,158 @@ void main() {
       });
     });
 
-    testWidgets('when the decisions page opens from its card, '
-        'then its bar has no back arrow, as it has no list to go back to.', (
-      tester,
-    ) async {
-      await startWithPage(tester, backend, web);
+    testWidgets(
+      'when the decisions page opens from its card and its back arrow is clicked, '
+      "then Design pages' list takes the page's place (L60).",
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await tester.tap(find.widgetWithText(Button, 'Open page'));
+        await letPageSettle(tester);
 
-      await tester.tap(find.widgetWithText(Button, 'Open page'));
-      await letPageSettle(tester);
+        await tester.tap(backToPages);
+        await letPageSettle(tester);
 
-      expect(find.byType(PagePane), findsOneWidget);
-      expect(backToPages, findsNothing);
+        expect(headingsAndRows(tester).take(3), [
+          "THIS CHAT'S PAGES",
+          'Decisions page · v2 · 1 thread',
+          'Where things stand · v2 · 2 threads',
+        ]);
+        expect(find.byType(PagePane), findsNothing);
+      },
+    );
+
+    testWidgets(
+      "when Triage shows, the decisions page's row in Needs you is clicked "
+      'and then its back arrow, '
+      "then Design pages' list takes the page's place.",
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await showChat(tester, ChatState.triage.id);
+        await tester.tap(needOf('Decisions page'));
+        await letPageSettle(tester);
+
+        await tester.tap(backToPages);
+        await letPageSettle(tester);
+
+        expect(headingsAndRows(tester).take(3), [
+          "THIS CHAT'S PAGES",
+          'Decisions page · v2 · 1 thread',
+          'Where things stand · v2 · 2 threads',
+        ]);
+        expect(find.byType(PagePane), findsNothing);
+      },
+    );
+
+    group('when the decisions page opens from its card and Artifacts is '
+        'clicked,', () {
+      Future<void> openAndClickArtifacts(WidgetTester tester) async {
+        await startWithPage(tester, backend, web);
+        await tester.tap(find.widgetWithText(Button, 'Open page'));
+        await letPageSettle(tester);
+        await tester.tap(find.text('Artifacts'));
+      }
+
+      testWidgets("then Design pages' list takes the page's place.", (
+        tester,
+      ) async {
+        await openAndClickArtifacts(tester);
+        await letPageSettle(tester);
+
+        expect(headingsAndRows(tester).take(3), [
+          "THIS CHAT'S PAGES",
+          'Decisions page · v2 · 1 thread',
+          'Where things stand · v2 · 2 threads',
+        ]);
+        expect(find.byType(PagePane), findsNothing);
+      });
+
+      testWidgets('then the list fades in within the motion limit.', (
+        tester,
+      ) async {
+        await openAndClickArtifacts(tester);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final fading = opacityOf(tester, pagesList);
+        await tester.pump(motionLimit - midMotion);
+
+        expect(fading, inExclusiveRange(0, 1));
+        expect(opacityOf(tester, pagesList), 1);
+      });
+    });
+
+    group("and the decisions page's v2 line in Design pages' chat,", () {
+      setUp(() {
+        backend = HerdrPages.backend(
+          lines: [
+            PageLine(
+              id: 'page:1:v2:0',
+              at: PagesPage.v2Entry.at,
+              page: PagesPage.id,
+              entry: PagesPage.v2Entry,
+            ),
+          ],
+        );
+      });
+
+      testWidgets("when the line is clicked and then the page's back arrow, "
+          "then Design pages' list takes the page's place.", (tester) async {
+        await startWithPage(tester, backend, web);
+        await tester.tap(find.text('Decisions page v2'));
+        await letPageSettle(tester);
+
+        await tester.tap(backToPages);
+        await letPageSettle(tester);
+
+        expect(headingsAndRows(tester).take(3), [
+          "THIS CHAT'S PAGES",
+          'Decisions page · v2 · 1 thread',
+          'Where things stand · v2 · 2 threads',
+        ]);
+        expect(find.byType(PagePane), findsNothing);
+      });
+    });
+
+    group('in a desktop window with another build installed,', () {
+      late FakeInstall install;
+
+      setUp(() {
+        install = FakeInstall(build: 'b2');
+      });
+
+      testWidgets(
+        'when the decisions page opens from its card, Reopen is clicked, '
+        "the app it starts comes up and the page's back arrow is clicked, "
+        "then Design pages' list takes the page's place.",
+        (tester) async {
+          await startWithPage(
+            tester,
+            backend,
+            web,
+            frame: FakeFrame(),
+            overrides: runningBuild('b1', install: install),
+          );
+          await tester.tap(find.widgetWithText(Button, 'Open page'));
+          await letPageSettle(tester);
+          final args = await clickReopen(tester, install);
+          await startReopened(
+            tester,
+            args,
+            backend: backend,
+            frame: FakeFrame(),
+            web: FakePageWeb(),
+          );
+
+          await tester.tap(backToPages);
+          await letPageSettle(tester);
+
+          expect(headingsAndRows(tester).take(3), [
+            "THIS CHAT'S PAGES",
+            'Decisions page · v2 · 1 thread',
+            'Where things stand · v2 · 2 threads',
+          ]);
+          expect(find.byType(PagePane), findsNothing);
+        },
+      );
     });
 
     testWidgets(

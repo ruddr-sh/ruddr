@@ -485,24 +485,29 @@ abstract final class HerdrPages {
 
   /// A backend with the card state's chats and decisions, P9 open on the
   /// decisions page, which v2 answered your note on, and herdr's pages and
-  /// pebble_sync's, the decisions page's card in Design pages' chat.
-  static FakeBackend backend() => FakeBackend(
-    chats: DecisionsPage.chats,
-    projects: Projects.all,
-    threads: {
-      PagesPage.chat.id: [PagesPage.card],
-    },
-    decisions: [...DecisionsPage.decisions, PagesPage.p9],
-    decisionViews: {...DecisionsPage.views, PagesPage.p9.id: PagesPage.p9View},
-    pages: [decisions, state, projects, offline],
-    pageViews: {
-      decisions.id: PagesPage.v2,
-      state.id: stateView,
-      projects.id: projectsView,
-      offline.id: offlineView,
-    },
-    pageFiles: PagesPage.files,
-  );
+  /// pebble_sync's, the decisions page's card in Design pages' chat, then
+  /// [lines].
+  static FakeBackend backend({List<ThreadItem> lines = const []}) =>
+      FakeBackend(
+        chats: DecisionsPage.chats,
+        projects: Projects.all,
+        threads: {
+          PagesPage.chat.id: [PagesPage.card, ...lines],
+        },
+        decisions: [...DecisionsPage.decisions, PagesPage.p9],
+        decisionViews: {
+          ...DecisionsPage.views,
+          PagesPage.p9.id: PagesPage.p9View,
+        },
+        pages: [decisions, state, projects, offline],
+        pageViews: {
+          decisions.id: PagesPage.v2,
+          state.id: stateView,
+          projects.id: projectsView,
+          offline.id: offlineView,
+        },
+        pageFiles: PagesPage.files,
+      );
 }
 
 /// Elements as rendered from [elements], each its depth, tag and own text
