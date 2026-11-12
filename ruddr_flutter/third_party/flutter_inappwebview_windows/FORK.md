@@ -2,7 +2,7 @@
 
 The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
-change is marked `Ruddr (L45)` where it is. The example, the Dart tests, the
+change is marked `Ruddr (L45)` or `Ruddr (L65)` where it is. The example, the Dart tests, the
 README and the changelog are left out, and line endings are LF. Everything
 else is 0.6.0's.
 
@@ -40,3 +40,20 @@ each change answers one.
    as Edge does. A touchpad's pans are no longer sent as wheel units:
    WebView2 eases each one in, and the page trailed the fingers. The app
    scrolls the page by them itself, through its own script.
+
+Later, the owner found a page "pixelated" with its threads open beside it, in
+a window wide enough to keep the chat beside the panel (L65). A probe of the
+app in a hidden window, at the owner's widths, found the fourth cause.
+
+4. **Each of the texture's pixels lands on one of the screen's.** Flutter
+   draws the texture by nearest neighbour, one of its pixels a screen's
+   pixel, from wherever the view's top left falls. The threads' margin,
+   376 points, is 413.6 pixels under the zoom, so beside it the page stood
+   half a pixel between the screen's (807.5 pixels from the window's left),
+   where each pixel's centre falls on the line between two of the
+   texture's and rounding picks either: of the page's 899 columns, 169
+   showed twice and 171 not at all. Docked (1221.1) and given the window
+   (0), the same page matched WebView2's own capture of it to the pixel.
+   The view now paints the texture from the screen's whole pixel nearest
+   its top left (`whole_pixels.dart`), less than half a pixel away, read
+   each time it paints, so as it moves too.

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import '_static_channel.dart';
 import 'wheel.dart';
+import 'whole_pixels.dart';
 
 const Map<String, SystemMouseCursor> _cursors = {
   'none': SystemMouseCursors.none,
@@ -434,7 +435,10 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
   /// The texture, drawn 1:1 from the view's top left at the size of the
   /// canvas each frame is copied into, and clipped to the view (Ruddr, L45):
   /// a frame never shows stretched to a size it wasn't drawn at, as the
-  /// view resizes ahead of WebView2.
+  /// view resizes ahead of WebView2. From the screen's whole pixel nearest
+  /// the view's top left (Ruddr, L65), so that wherever the view stands,
+  /// beside a page's threads too, each of its pixels lands on one of the
+  /// screen's.
   Widget _texture(BuildContext context) {
     final texture = Texture(
       textureId: _controller._textureId,
@@ -444,13 +448,16 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
     if (canvas == null) return texture;
     final ratio = _ratioOf(context);
     return ClipRect(
-      child: OverflowBox(
-        alignment: Alignment.topLeft,
-        minWidth: canvas.width / ratio,
-        maxWidth: canvas.width / ratio,
-        minHeight: canvas.height / ratio,
-        maxHeight: canvas.height / ratio,
-        child: texture,
+      child: OnWholePixels(
+        ratio: View.of(context).devicePixelRatio,
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: canvas.width / ratio,
+          maxWidth: canvas.width / ratio,
+          minHeight: canvas.height / ratio,
+          maxHeight: canvas.height / ratio,
+          child: texture,
+        ),
       ),
     );
   }

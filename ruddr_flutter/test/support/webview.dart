@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart';
@@ -117,13 +118,15 @@ class AndroidWebViewCreation {
 
 /// Shows a page's view on the plugin's platform the test answers, WebView2's
 /// ([WebViewChannels]) or Android's ([AndroidWebViewCreation]), as the app
-/// does, [size] big in the app's points, at the window's top left, under the
-/// app's zoom of [zoom], on a screen of a pixel a point, and lets the view
-/// take its size. Returns the view's middle, in the window's points.
+/// does, [size] big in the app's points, at the window's top left or [at]
+/// from it in the app's points as that changes, under the app's zoom of
+/// [zoom], on a screen of a pixel a point, and lets the view take its size.
+/// Returns the view's middle, in the window's points.
 Future<Offset> showPageView(
   WidgetTester tester, {
   required Size size,
   required double zoom,
+  ValueListenable<Offset>? at,
 }) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -131,20 +134,31 @@ Future<Offset> showPageView(
   addTearDown(web.dispose);
   final surface = web.surface();
   addTearDown(surface.dispose);
+  final view = SizedBox.fromSize(
+    size: size,
+    child: Builder(builder: surface.build),
+  );
   await tester.pumpWidget(
     Zoom(
       factor: zoom,
       child: Align(
         alignment: Alignment.topLeft,
-        child: SizedBox.fromSize(
-          size: size,
-          child: Builder(builder: surface.build),
-        ),
+        child: at == null
+            ? view
+            : ValueListenableBuilder(
+                valueListenable: at,
+                builder: (context, place, view) => Padding(
+                  padding: EdgeInsets.only(left: place.dx, top: place.dy),
+                  child: view,
+                ),
+                child: view,
+              ),
       ),
     ),
   );
   for (var i = 0; i < 4; i++) {
     await tester.pump();
   }
-  return Offset(size.width, size.height) * zoom / 2;
+  return (Offset(size.width, size.height) / 2 + (at?.value ?? Offset.zero)) *
+      zoom;
 }

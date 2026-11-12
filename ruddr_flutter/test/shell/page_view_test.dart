@@ -46,6 +46,54 @@ void main() {
     });
   });
 
+  group("Given a page's view 600 by 400 points under the app's zoom of 1.1, "
+      'on a screen of a pixel a point, '
+      "its top left half a pixel between the screen's pixels across and "
+      "down, as the margin of a page's threads beside it puts it,", () {
+    // In the window's pixels: 807.5 across, as the owner's window put the
+    // page beside its threads (L65).
+    const place = Offset(807.5, 92.5);
+
+    testWidgets('when it is laid out, '
+        'then it draws its texture from a whole pixel of the screen, '
+        "less than half a pixel from the view's top left.", (tester) async {
+      WebViewChannels(wheelLines: 3).answer(tester);
+      final at = ValueNotifier(place / 1.1);
+      addTearDown(at.dispose);
+
+      await showPageView(tester, size: const Size(600, 400), zoom: 1.1, at: at);
+
+      final texture = tester.getRect(find.byType(Texture)).topLeft;
+      expect(texture.dx, moreOrLessEquals(texture.dx.roundToDouble()));
+      expect(texture.dy, moreOrLessEquals(texture.dy.roundToDouble()));
+      expect((texture.dx - place.dx).abs(), lessThanOrEqualTo(.5));
+      expect((texture.dy - place.dy).abs(), lessThanOrEqualTo(.5));
+    });
+  });
+
+  group("Given a page's view 600 by 400 points under the app's zoom of 1.1, "
+      'on a screen of a pixel a point, '
+      "at the window's top left,", () {
+    testWidgets("when it moves to half a pixel between the screen's pixels "
+        'across and down, as the panel widens by the margin of its '
+        'threads, '
+        'then it draws its texture from a whole pixel of the screen again.', (
+      tester,
+    ) async {
+      WebViewChannels(wheelLines: 3).answer(tester);
+      final at = ValueNotifier(Offset.zero);
+      addTearDown(at.dispose);
+      await showPageView(tester, size: const Size(600, 400), zoom: 1.1, at: at);
+
+      at.value = const Offset(807.5, 92.5) / 1.1;
+      await tester.pump();
+
+      final texture = tester.getRect(find.byType(Texture)).topLeft;
+      expect(texture.dx, moreOrLessEquals(texture.dx.roundToDouble()));
+      expect(texture.dy, moreOrLessEquals(texture.dy.roundToDouble()));
+    });
+  });
+
   group("Given a page's view under the app's zoom of 1.1, "
       'on a screen of a pixel a point, '
       'with Windows at five lines a notch,', () {
