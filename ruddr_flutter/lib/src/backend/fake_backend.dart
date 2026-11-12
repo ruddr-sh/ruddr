@@ -1179,6 +1179,27 @@ class FakeBackend implements Backend {
       id,
       view.copyWith(thread: List.unmodifiable([...view.thread, entry])),
     );
+    // An open decision waits on its agent from then on, with your answer
+    // when it is one, which its options' titles name (S76).
+    if (decision.open) {
+      final titles = {
+        for (final option in view.options) option.id: option.title ?? '',
+      };
+      decisions = [
+        for (final each in _decisions)
+          each.id == id
+              ? each.copyWith(
+                  waitsOn: () => WaitsOn.agent,
+                  answered: entry.kind == DecisionEntryKind.answer
+                      ? () => [
+                          for (final option in entry.options)
+                            TitledOption(option, titles[option] ?? ''),
+                        ]
+                      : null,
+                )
+              : each,
+      ];
+    }
     write(decision.chat, [
       DecisionLine(
         id: 'decision:${id.value}:${entry.id}',
@@ -1188,6 +1209,33 @@ class FakeBackend implements Backend {
       ),
     ]);
     return entry;
+  }
+
+  /// Decision [id]'s agent replies [text] in its thread, as `ruddr decision
+  /// reply` does: its view's thread gains the reply, and its row waits on
+  /// you again, with a reply you haven't seen and no answer (S76).
+  void replyToDecision(DecisionId id, String text) {
+    final view = _views[id]!;
+    final entry = DecisionEntry(
+      id: 'n${view.talk + 1}',
+      kind: DecisionEntryKind.reply,
+      at: _clock.now(),
+      text: text,
+    );
+    tellView(
+      id,
+      view.copyWith(thread: List.unmodifiable([...view.thread, entry])),
+    );
+    decisions = [
+      for (final each in _decisions)
+        each.id == id
+            ? each.copyWith(
+                waitsOn: () => WaitsOn.you,
+                answered: () => null,
+                replyUnseen: true,
+              )
+            : each,
+    ];
   }
 
   /// Clears the mark on its row, and keeps the newest version you saw, as

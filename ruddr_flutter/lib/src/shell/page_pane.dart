@@ -1803,26 +1803,34 @@ class _PageList extends HookConsumerWidget {
         if (questions.isNotEmpty) ...[
           _Section(label: 'Questions', count: '${questions.length}'),
           for (final question in questions)
-            _ListRow(
-              key: ValueKey(question.id),
-              glyph: Glyphs.decide,
-              accent: true,
-              text:
-                  '${question.codeLabel} · '
-                  '${listed[question.id] ?? question.topicLabel}',
-              stands: standsOf(question).$1,
-              on: onLineOf(
-                reading.questionsOn[question.id],
-                reading.nameOf(question.pageAt ?? ''),
+            if (pageStandsOf(
+                  question,
+                  ref.watch(agentNameProvider(question.chat)),
+                )
+                case (:final stands, :final after))
+              _ListRow(
+                key: ValueKey(question.id),
+                glyph: Glyphs.decide,
+                accent: true,
+                text:
+                    '${question.codeLabel} · '
+                    '${listed[question.id] ?? question.topicLabel}',
+                stands: stands,
+                on: [
+                  onLineOf(
+                    reading.questionsOn[question.id],
+                    reading.nameOf(question.pageAt ?? ''),
+                  ),
+                  ?after,
+                ].where((part) => part.isNotEmpty).join(' · '),
+                // On the phone, a question opens on its own screen, as Needs
+                // you opens it.
+                onTap: phone
+                    ? () => ref
+                          .read(phoneDecisionProvider.notifier)
+                          .open(question.id)
+                    : () => panel.showOnPage(PageQuestionShows(question.id)),
               ),
-              // On the phone, a question opens on its own screen, as Needs
-              // you opens it.
-              onTap: phone
-                  ? () => ref
-                        .read(phoneDecisionProvider.notifier)
-                        .open(question.id)
-                  : () => panel.showOnPage(PageQuestionShows(question.id)),
-            ),
         ],
         _Section(
           label: 'Threads',
@@ -3120,16 +3128,25 @@ class _MarginCards extends ConsumerWidget {
               for (final question in questions)
                 LayoutId(
                   id: '$_questionKey${question.id.value}',
-                  child: _QuestionCard(
-                    question: question,
-                    text: listed[question.id] ?? question.topicLabel,
-                    on: onLineOf(
-                      reading.questionsOn[question.id],
-                      reading.nameOf(question.pageAt ?? ''),
+                  child: switch (pageStandsOf(
+                    question,
+                    ref.watch(agentNameProvider(question.chat)),
+                  )) {
+                    (:final stands, :final after) => _QuestionCard(
+                      question: question,
+                      text: listed[question.id] ?? question.topicLabel,
+                      stands: stands,
+                      on: [
+                        onLineOf(
+                          reading.questionsOn[question.id],
+                          reading.nameOf(question.pageAt ?? ''),
+                        ),
+                        ?after,
+                      ].where((part) => part.isNotEmpty).join(' · '),
+                      onOpen: () =>
+                          panel.showOnPage(PageQuestionShows(question.id)),
                     ),
-                    onOpen: () =>
-                        panel.showOnPage(PageQuestionShows(question.id)),
-                  ),
+                  },
                 ),
               for (final note in notes)
                 LayoutId(
@@ -3746,12 +3763,16 @@ class _QuestionCard extends HookWidget {
   const _QuestionCard({
     required this.question,
     required this.text,
+    required this.stands,
     required this.on,
     required this.onOpen,
   });
 
   final Decision question;
   final String text;
+
+  /// Where it stands, beside its title ([pageStandsOf]).
+  final String stands;
   final String on;
   final VoidCallback onOpen;
 
@@ -3790,7 +3811,12 @@ class _QuestionCard extends HookWidget {
                 Row(
                   spacing: 10,
                   children: [
-                    Glyph(Glyphs.decide, size: 13, color: palette.accent),
+                    // Muted once it waits on its agent (round 2's `.ico.dim`).
+                    Glyph(
+                      Glyphs.decide,
+                      size: 13,
+                      color: question.onAgent ? palette.ink3 : palette.accent,
+                    ),
                     Expanded(
                       child: Text(
                         '${question.codeLabel} · $text',
@@ -3802,7 +3828,7 @@ class _QuestionCard extends HookWidget {
                         ),
                       ),
                     ),
-                    Text(standsOf(question).$1, style: small),
+                    Text(stands, style: small),
                   ],
                 ),
                 Text(on, style: small),

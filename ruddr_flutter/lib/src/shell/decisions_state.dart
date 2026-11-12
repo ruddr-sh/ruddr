@@ -11,6 +11,7 @@ import '../model/project.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
+import 'phone_decision.dart';
 import 'rail_state.dart';
 
 // What the window keeps of the decisions (decisions.md): each one's view,
@@ -548,6 +549,95 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     );
   }
 
+  /// Whether [decision] is a question of the page the panel shows.
+  bool onPageShown(DecisionId decision) => switch (state.pageShown) {
+    final page? =>
+      ref
+          .read(pageQuestionsProvider(page))
+          .any((question) => question.id == decision),
+    null => false,
+  };
+
+  /// Passes on from [answered], a question of the page the panel shows,
+  /// which the server just took your answer [answer] to (design page 2's
+  /// round 2, rpage): the panel stays on the page, at the question after
+  /// it in page order that waits on you, or past the last, the first, as
+  /// the page goes to it. With none left it stays where it is. What passed
+  /// shows as a band over the next one ([passedOnProvider]).
+  void passOnPage(Decision answered, String answer) {
+    final page = state.pageShown;
+    if (page == null) return;
+    final order = ref.read(pageReadingProvider(page)).questions;
+    int placeOf(DecisionId id) => order[id] ?? 1 << 30;
+    final left = [
+      for (final question in ref.read(pageQuestionsProvider(page)))
+        if (question.needsYou && question.id != answered.id) question,
+    ]..sort((a, b) => placeOf(a.id).compareTo(placeOf(b.id)));
+    if (left.isEmpty) return;
+    final at = placeOf(answered.id);
+    final next = left.firstWhere(
+      (question) => placeOf(question.id) > at,
+      orElse: () => left.first,
+    );
+    showOnPage(PageQuestionShows(next.id));
+    ref.read(passedOnProvider.notifier).state = PassedOn(
+      answered: answered,
+      answer: answer,
+      to: next.id,
+      left: left.length,
+      onPage: true,
+    );
+  }
+
+  /// Passes on from [answered], which the server just took your answer
+  /// [answer] to (design page 2's round 2, p2), while the panel shows it:
+  /// to the next decision waiting on you ([nextWaiting]), which opens its
+  /// chat when another; on a page, as [passOnPage] does. With none left it
+  /// stays. What passed shows as a band over the next one
+  /// ([passedOnProvider]).
+  void passOn(Decision answered, String answer) {
+    final shown = state;
+    if (shown.pageShown != null &&
+        shown.pageShows == PageQuestionShows(answered.id)) {
+      return passOnPage(answered, answer);
+    }
+    if (shown.decisionShown != answered.id ||
+        shown.page != PanelPage.decision) {
+      return;
+    }
+    final passed = ref.read(passedOnProvider.notifier);
+    final decisions = ref.read(decisionsProvider).value ?? const <Decision>[];
+    final next = nextWaiting(decisions, answered);
+    if (next == null) return;
+    final chat = next.chat == answered.chat
+        ? null
+        : ref
+              .read(chatsProvider)
+              .value
+              ?.where((each) => each.id == next.chat)
+              .firstOrNull;
+    if (next.chat != answered.chat) {
+      ref.read(openChatIdProvider.notifier).open(next.chat);
+    }
+    // In the panel of the chat it opened, if another.
+    open(next.id);
+    // Once the panel shows it, as the band goes once it shows another.
+    passed.state = PassedOn(
+      answered: answered,
+      answer: answer,
+      to: next.id,
+      left: waitingIn(
+        [
+          for (final decision in decisions)
+            if (decision.id != answered.id) decision,
+        ],
+        next.chat,
+        ref.read(agentPagesProvider).value,
+      ).length,
+      inChat: chat?.name,
+    );
+  }
+
   /// Opens the web page at [url] in the Artifacts tab, in place of the page
   /// or the list it held (decisions.md, *Any page by its address*), docked
   /// beside the chat unless the panel has the window already; [from], the
@@ -911,19 +1001,28 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     return asked;
   }
 
+  /// Whether an answer to the decision is on its way to the server, which
+  /// takes one at a time: another meanwhile sends nothing, as the server
+  /// would refuse it once it took the first.
+  var _answering = false;
+
   /// Gives [decision] at [view], the version you see, what [givingOf] says
   /// the field holds: it clears at once, and comes back with the server's
-  /// reason if it refuses.
-  Future<void> give(
+  /// reason if it refuses. An answer while another is on its way sends
+  /// nothing, and leaves the field as it is. Answers, once the server takes
+  /// it, what an answer answered with, as `A`, `none` or a check's `Done`;
+  /// null for a note, or for what didn't go.
+  Future<String?> give(
     Decision decision,
     DecisionView view, {
     bool done = false,
   }) async {
     final giving = givingOf(state, decision, view, done: done);
-    if (giving == null) return;
+    if (giving == null || (!giving.note && _answering)) return null;
     final given = state;
     state = const DecisionField();
     final backend = ref.read(backendProvider);
+    if (!giving.note) _answering = true;
     try {
       await switch (giving) {
         DecisionGiving(note: true) => backend.noteDecision(
@@ -939,6 +1038,12 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
           note: giving.words.isEmpty ? null : giving.words,
         ),
       };
+      return switch (giving) {
+        DecisionGiving(note: true) => null,
+        _ when decision.kind == DecisionKind.check => 'Done',
+        DecisionGiving(options: []) => 'none',
+        DecisionGiving(:final options) => options.join(', '),
+      };
     } on Refused catch (refused) {
       if (ref.mounted) _giveBack(given, refused.reason);
     } catch (error, stack) {
@@ -951,6 +1056,39 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
           context: ErrorDescription('while giving a decision your words'),
         ),
       );
+    } finally {
+      if (!giving.note) _answering = false;
+    }
+    return null;
+  }
+
+  /// Answers the check Done at [view], the version you see, with no note,
+  /// whatever the field holds, as its card's Done does, unless another
+  /// answer to it is on its way. Answers `Done` once the server takes it;
+  /// null for what didn't go: one the server refuses, as one settled
+  /// meanwhile, leaves the check as it stands.
+  Future<String?> done(DecisionView view) async {
+    if (_answering) return null;
+    _answering = true;
+    try {
+      await ref
+          .read(backendProvider)
+          .answerDecision(id, version: view.version, options: const []);
+      return 'Done';
+    } on Refused {
+      return null;
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription('while answering a check'),
+        ),
+      );
+      return null;
+    } finally {
+      _answering = false;
     }
   }
 
@@ -986,7 +1124,11 @@ DecisionGiving? givingOf(
     for (final option in view.options)
       if (field.picked.contains(option.id)) option.id,
   ];
+  // Your answer with its agent takes no other until it replies: only notes
+  // go (design page 2's round 2).
   return switch (decision.kind) {
+    _ when decision.locked =>
+      words.isEmpty ? null : DecisionGiving.note(field.pin, words),
     DecisionKind.check when done => DecisionGiving.answer(const [], words),
     DecisionKind.one || DecisionKind.several when picked.isNotEmpty =>
       DecisionGiving.answer(picked, words),
@@ -1283,3 +1425,190 @@ final foundDecisionsProvider = FutureProvider.autoDispose
           ref.watch(backendProvider).findDecisions(key.$1, project: key.$2),
       retry: (_, _) => null,
     );
+
+/// The name the agent of chat [ChatId] goes by in a decision's states (design
+/// page 2's round 2, "waits on coordinator"), as its thread names its
+/// replies: its name in its team, else its chat's (A67a's question 4).
+final agentNameProvider = Provider.family<String, ChatId>((ref, id) {
+  final chat = ref
+      .watch(chatsProvider)
+      .value
+      ?.where((each) => each.id == id)
+      .firstOrNull;
+  return chat == null ? 'its agent' : chat.memberName ?? chat.name;
+});
+
+/// Your latest answer in [view]'s thread, as its decision's options and
+/// band say it (design page 2's round 2), and its settle's when it settled
+/// on it; null with none.
+DecisionEntry? latestAnswer(DecisionView view) => view.thread
+    .where((entry) => entry.kind == DecisionEntryKind.answer)
+    .lastOrNull;
+
+/// What of yours [decision]'s agent replied to last in [view]'s thread,
+/// `answer` or `note`, while that reply puts it back on you (design page
+/// 2's round 2); null otherwise.
+String? repliedTo(Decision decision, DecisionView view) {
+  if (!decision.onYou) return null;
+  final talk = [
+    for (final entry in view.thread)
+      if (entry.talk) entry,
+  ];
+  return switch (talk) {
+    [
+      ...,
+      DecisionEntry(kind: DecisionEntryKind.answer),
+      DecisionEntry(kind: DecisionEntryKind.reply),
+    ] =>
+      'answer',
+    [
+      ...,
+      DecisionEntry(kind: DecisionEntryKind.note),
+      DecisionEntry(kind: DecisionEntryKind.reply),
+    ] =>
+      'note',
+    _ => null,
+  };
+}
+
+/// What [decision] was answered with while it waits on its agent, as its
+/// states say it: its options' letters or numbers, as `A` or `1, 3`, none
+/// for several answered with none, and a check's Done; null while it holds
+/// no answer.
+String? answerOf(Decision decision) => switch (decision.answered) {
+  null => null,
+  _ when decision.kind == DecisionKind.check => 'Done',
+  [] => 'none',
+  final options => [for (final option in options) option.id].join(', '),
+};
+
+/// What [decision] says at its card's foot, and its row's in the Decisions
+/// view, of whom it waits on (design page 2's round 2), its agent called
+/// [agent]: Waits on you, with who replied once its agent [replied] to
+/// you; answered, with the answer, as `Answered A · waits on coordinator`
+/// or a check's `Done · waits on coordinator`; or, for a note alone, `Waits
+/// on coordinator`. Null for one settled, or that goes on without you.
+String? waitsWords(Decision decision, String agent, {bool replied = false}) =>
+    switch (decision) {
+      Decision(onAgent: true) => switch (answerOf(decision)) {
+        'Done' when decision.kind == DecisionKind.check =>
+          'Done · waits on $agent',
+        final answer? => 'Answered $answer · waits on $agent',
+        null => 'Waits on $agent',
+      },
+      Decision(state: DecisionState.waiting) when replied =>
+        'Waits on you · $agent replied',
+      Decision(state: DecisionState.waiting) => 'Waits on you',
+      _ => null,
+    };
+
+/// What the side panel passed on from as you answered (design page 2's
+/// round 2, p2): the decision you [answered], with what, [answer], as `A`;
+/// the one it passed [to]; how many waited on you there as it did, [left],
+/// in its chat, a page's questions counted once, or on its page, [onPage];
+/// and the chat it passed to, [inChat], when another. Its band stands over
+/// [to] while it shows.
+@immutable
+class PassedOn {
+  const PassedOn({
+    required this.answered,
+    required this.answer,
+    required this.to,
+    required this.left,
+    this.inChat,
+    this.onPage = false,
+  });
+
+  final Decision answered;
+  final String answer;
+  final DecisionId to;
+  final int left;
+  final String? inChat;
+  final bool onPage;
+}
+
+/// What the side panel last passed on from, as you answered ([PassedOn]);
+/// null before it did.
+final passedOnProvider = NotifierProvider<PassedOnNotifier, PassedOn?>(
+  PassedOnNotifier.new,
+);
+
+/// Its band goes once the panel, or the phone's screen, shows another than
+/// the decision it passed to.
+class PassedOnNotifier extends Notifier<PassedOn?> {
+  @override
+  PassedOn? build() {
+    void moved() {
+      final passed = state;
+      if (passed != null && !_shows(passed.to)) state = null;
+    }
+
+    // What the panel shows comes of these, which the panel's own reads of
+    // this don't depend on.
+    ref.listen(sidePanelsProvider, (_, _) => moved());
+    ref.listen(panelOwnerProvider, (_, _) => moved());
+    ref.listen(phoneDecisionProvider, (_, _) => moved());
+    return null;
+  }
+
+  @override
+  set state(PassedOn? passed) => super.state = passed;
+
+  /// Whether the panel or the phone's screen shows decision [id].
+  bool _shows(DecisionId id) {
+    final panel = ref.read(sidePanelProvider);
+    return ref.read(phoneDecisionProvider) == id ||
+        panel.decisionShown == id && panel.page == PanelPage.decision ||
+        panel.pageShown != null && panel.pageShows == PageQuestionShows(id);
+  }
+}
+
+/// What of [decisions] waits on you, the oldest first, as Needs you lists
+/// it: by when each opened, one whose time isn't known after those whose
+/// is, and of two at once by id, the order the server opens them in.
+List<Decision> waitingOnYou(Iterable<Decision> decisions) =>
+    [
+      for (final decision in decisions)
+        if (decision.needsYou) decision,
+    ]..sort((a, b) {
+      final opened = switch ((a.openedAt, b.openedAt)) {
+        (final a?, final b?) => a.compareTo(b),
+        (null, null) => 0,
+        (null, _) => 1,
+        (_, null) => -1,
+      };
+      return opened != 0 ? opened : a.id.value.compareTo(b.id.value);
+    });
+
+/// Where answering [answered] passes on to, of [decisions] (design page
+/// 2's round 2, p2): the oldest that waits on you in its chat, else the
+/// oldest of another chat's; null with none left.
+Decision? nextWaiting(Iterable<Decision> decisions, Decision answered) {
+  final waiting = waitingOnYou([
+    for (final decision in decisions)
+      if (decision.id != answered.id) decision,
+  ]);
+  return waiting.where((each) => each.chat == answered.chat).firstOrNull ??
+      waiting.firstOrNull;
+}
+
+/// What of [decisions] waits on you in chat [chat], the oldest first, as
+/// its entries in Needs you: a decision by its id, and with [pages], a
+/// page's questions as one, by their page's.
+List<Object> waitingIn(
+  Iterable<Decision> decisions,
+  ChatId chat,
+  List<AgentPage>? pages,
+) => {
+  for (final decision in waitingOnYou(decisions))
+    if (decision.chat == chat) entryOf(decision, pages),
+}.toList();
+
+/// [decision]'s entry in Needs you: its page's, with [pages], when it is a
+/// question on one of them, else its own.
+Object entryOf(Decision decision, List<AgentPage>? pages) {
+  final page = pages == null ? null : pageOfQuestion(pages, decision);
+  return page == null
+      ? ('decision', decision.id.value)
+      : ('page', page.id.value);
+}

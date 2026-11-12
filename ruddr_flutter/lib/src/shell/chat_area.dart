@@ -43,6 +43,11 @@ import 'thread_state.dart';
 import 'thread_view.dart';
 import 'window_bar.dart';
 
+/// How far a view that comes rises from below, or comes down from above, as
+/// a share of its height (motion.md): another chat's, a project's view, or
+/// the next decision the side panel passes on to (design page 2's round 2).
+const viewRise = .02;
+
 /// The chat area: the open chat, which fades in as it opens, a new chat, one
 /// of the open project's views in Projects, or the empty state while none is
 /// open. A member's chat opened from its coordinator's is another view in
@@ -144,14 +149,14 @@ typedef _Shown = ({
 double _riseOf(_Shown? from, _Shown? to) {
   if (from == null || to == null) return 0;
   if (from.chat != null && to.chat != null) {
-    if (to.coordinator == from.chat) return _ChatOrScreen._rise;
-    if (from.coordinator == to.chat) return -_ChatOrScreen._rise;
+    if (to.coordinator == from.chat) return viewRise;
+    if (from.coordinator == to.chat) return -viewRise;
     return 0;
   }
   return switch ((from.page, to.page)) {
     ((final project, final above)?, (final same, final page)?)
         when same == project && page != above =>
-      page.index > above.index ? _ChatOrScreen._rise : -_ChatOrScreen._rise,
+      page.index > above.index ? viewRise : -viewRise,
     _ => 0,
   };
 }
@@ -174,10 +179,6 @@ class _ChatOrScreen extends ConsumerWidget {
 
   /// The new chat it is, until its agent starts, which has no screen yet.
   final NewChat? draft;
-
-  /// How far a view that comes rises or comes down, as a share of its
-  /// height.
-  static const _rise = .02;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -211,8 +212,8 @@ class _ChatOrScreen extends ConsumerWidget {
               child.key != view.key
                   ? 0
                   : screen
-                  ? _rise
-                  : -_rise,
+                  ? viewRise
+                  : -viewRise,
             ),
             end: Offset.zero,
           ).animate(animation),

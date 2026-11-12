@@ -116,130 +116,137 @@ List<String> lineWords(WidgetTester tester) {
 }
 
 void main() {
-  group("Given Design pages' thread with P8's card, P8 waiting at v2,", () {
-    late FakeBackend backend;
+  group(
+    "Given Design pages' thread with P8's card, P8 waiting at v2, its agent's reply to your note in its thread,",
+    () {
+      late FakeBackend backend;
 
-    setUp(
-      () => backend = DecisionsPage.backend(
-        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
-        threads: {
-          DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+      setUp(
+        () => backend = DecisionsPage.backend(
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+          threads: {
+            DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+          },
+        ),
+      );
+
+      testWidgets(
+        'when the chat shows, '
+        'then the card reads its kind, topic and time, its question and its options with their captures, over Waits on you · Design pages replied and Open decision.',
+        (tester) async {
+          await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+          expect(cardWords(tester), [
+            'DECISION',
+            'topic: Shell · P8',
+            '14:31',
+            "Where does the live app's window go?",
+            'A',
+            'Docked, with Expand',
+            '8 captures',
+            'B',
+            'Always its own window',
+            '8 captures',
+            'Waits on you · Design pages replied',
+            'Open decision',
+          ]);
         },
-      ),
-    );
+      );
 
-    testWidgets(
-      'when the chat shows, '
-      'then the card reads its kind, topic and time, its question and its options with their captures, over Open decision.',
-      (tester) async {
+      testWidgets(
+        'when you open the run under its card, which rests on the patch, '
+        'then its lines read your note on A with its words, and the patch to v2 of A.',
+        (tester) async {
+          await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+          await tapLine(tester, 'Patched P8');
+
+          expect(lineWords(tester), [
+            'Your note on P8 · A',
+            'Pop-out or the expand button that we have already added',
+            'Patched P8',
+            'v2 · A',
+          ]);
+        },
+      );
+
+      testWidgets('when Open decision is clicked, '
+          'then P8 opens in the side panel.', (tester) async {
         await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
-        expect(cardWords(tester), [
-          'DECISION',
-          'topic: Shell · P8',
-          '14:31',
-          "Where does the live app's window go?",
-          'A',
-          'Docked, with Expand',
-          '8 captures',
-          'B',
-          'Always its own window',
-          '8 captures',
-          'Open decision',
-        ]);
-      },
-    );
+        await tester.tap(
+          find.descendant(
+            of: decisionCard,
+            matching: find.text('Open decision'),
+          ),
+        );
+        await settle(tester);
 
-    testWidgets(
-      'when you open the run under its card, which rests on the patch, '
-      'then its lines read your note on A with its words, and the patch to v2 of A.',
-      (tester) async {
-        await showChatOn(tester, backend, DecisionsPage.designPages.id);
+        expect(
+          wordsIn(tester, find.byType(DecisionPane)),
+          contains(DecisionsPage.p8Question),
+        );
+      });
 
-        await tapLine(tester, 'Patched P8');
+      testWidgets(
+        "when P8's agent settles it on A, its row naming A as chosen, "
+        'then once it has shrunk, the card reads its question and Settled · A · Docked, with Expand.',
+        (tester) async {
+          await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
-        expect(lineWords(tester), [
-          'Your note on P8 · A',
-          'Pop-out or the expand button that we have already added',
-          'Patched P8',
-          'v2 · A',
-        ]);
-      },
-    );
+          backend
+            ..tellView(DecisionsPage.p8.id, DecisionsPage.p8Settled)
+            ..decisions = DecisionsPage.decisionsWith(
+              DecisionsPage.p8.copyWith(
+                state: DecisionState.settled,
+                chosen: const [TitledOption('A', 'Docked, with Expand')],
+              ),
+            );
+          await deliver(tester);
+          await settle(tester);
 
-    testWidgets('when Open decision is clicked, '
-        'then P8 opens in the side panel.', (tester) async {
-      await showChatOn(tester, backend, DecisionsPage.designPages.id);
-
-      await tester.tap(
-        find.descendant(of: decisionCard, matching: find.text('Open decision')),
+          expect(cardWords(tester), [
+            "Where does the live app's window go?",
+            'Settled · A · Docked, with Expand',
+          ]);
+        },
       );
-      await settle(tester);
 
-      expect(
-        wordsIn(tester, find.byType(DecisionPane)),
-        contains(DecisionsPage.p8Question),
-      );
-    });
-
-    testWidgets(
-      "when P8's agent settles it on A, its row naming A as chosen, "
-      'then once it has shrunk, the card reads its question and Settled · A · Docked, with Expand.',
-      (tester) async {
+      testWidgets("when P8's agent settles it on A, "
+          "then halfway through, the card's head has partly folded away.", (
+        tester,
+      ) async {
         await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
         backend
           ..tellView(DecisionsPage.p8.id, DecisionsPage.p8Settled)
           ..decisions = DecisionsPage.decisionsWith(
-            DecisionsPage.p8.copyWith(
-              state: DecisionState.settled,
-              chosen: const [TitledOption('A', 'Docked, with Expand')],
-            ),
+            DecisionsPage.p8.copyWith(state: DecisionState.settled),
           );
         await deliver(tester);
-        await settle(tester);
+        await tester.pump(midMotion);
 
-        expect(cardWords(tester), [
-          "Where does the live app's window go?",
-          'Settled · A · Docked, with Expand',
-        ]);
-      },
-    );
+        expect(headOpen(tester, 'topic: Shell · P8'), inExclusiveRange(0, 1));
+      });
 
-    testWidgets("when P8's agent settles it on A, "
-        "then halfway through, the card's head has partly folded away.", (
-      tester,
-    ) async {
-      await showChatOn(tester, backend, DecisionsPage.designPages.id);
+      testWidgets("when P8's agent settles it on A, "
+          "then nothing moves any more within motion.md's limit.", (
+        tester,
+      ) async {
+        await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
-      backend
-        ..tellView(DecisionsPage.p8.id, DecisionsPage.p8Settled)
-        ..decisions = DecisionsPage.decisionsWith(
-          DecisionsPage.p8.copyWith(state: DecisionState.settled),
-        );
-      await deliver(tester);
-      await tester.pump(midMotion);
+        backend
+          ..tellView(DecisionsPage.p8.id, DecisionsPage.p8Settled)
+          ..decisions = DecisionsPage.decisionsWith(
+            DecisionsPage.p8.copyWith(state: DecisionState.settled),
+          );
+        await deliver(tester);
+        await tester.pump(motionLimit);
 
-      expect(headOpen(tester, 'topic: Shell · P8'), inExclusiveRange(0, 1));
-    });
-
-    testWidgets("when P8's agent settles it on A, "
-        "then nothing moves any more within motion.md's limit.", (
-      tester,
-    ) async {
-      await showChatOn(tester, backend, DecisionsPage.designPages.id);
-
-      backend
-        ..tellView(DecisionsPage.p8.id, DecisionsPage.p8Settled)
-        ..decisions = DecisionsPage.decisionsWith(
-          DecisionsPage.p8.copyWith(state: DecisionState.settled),
-        );
-      await deliver(tester);
-      await tester.pump(motionLimit);
-
-      expect(tester.hasRunningAnimations, isFalse);
-    });
-  });
+        expect(tester.hasRunningAnimations, isFalse);
+      });
+    },
+  );
 
   testWidgets(
     "Given reduced motion, Design pages' thread with P8's card, P8 waiting at v2, "
@@ -471,6 +478,7 @@ void main() {
       'B',
       'Always its own window',
       '8 captures',
+      'Waits on you',
       'Open decision',
     ]);
   });
@@ -853,36 +861,38 @@ void main() {
     },
   );
 
-  testWidgets("Given the phone, Design pages' thread with P8's card, "
-      'when the chat shows, '
-      'then the card ends in Open decision, as on the desktop.', (
-    tester,
-  ) async {
-    await showPhoneChatOn(
-      tester,
-      DecisionsPage.backend(
-        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
-        threads: {
-          DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
-        },
-      ),
-      DecisionsPage.designPages.id,
-    );
+  testWidgets(
+    "Given the phone, Design pages' thread with P8's card, its agent's reply to your note in its thread, "
+    'when the chat shows, '
+    'then the card ends in Waits on you · Design pages replied and Open decision, as on the desktop.',
+    (tester) async {
+      await showPhoneChatOn(
+        tester,
+        DecisionsPage.backend(
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+          threads: {
+            DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+          },
+        ),
+        DecisionsPage.designPages.id,
+      );
 
-    expect(cardWords(tester), [
-      'DECISION',
-      'topic: Shell · P8',
-      '14:31',
-      "Where does the live app's window go?",
-      'A',
-      'Docked, with Expand',
-      '8 captures',
-      'B',
-      'Always its own window',
-      '8 captures',
-      'Open decision',
-    ]);
-  });
+      expect(cardWords(tester), [
+        'DECISION',
+        'topic: Shell · P8',
+        '14:31',
+        "Where does the live app's window go?",
+        'A',
+        'Docked, with Expand',
+        '8 captures',
+        'B',
+        'Always its own window',
+        '8 captures',
+        'Waits on you · Design pages replied',
+        'Open decision',
+      ]);
+    },
+  );
 
   testWidgets(
     "Given the phone, Observações's thread with its list's check card, "

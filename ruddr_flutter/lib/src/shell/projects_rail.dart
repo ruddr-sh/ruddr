@@ -126,9 +126,7 @@ class ProjectViews extends ConsumerWidget {
       decisionsProvider.select(
         (decisions) => [
           for (final decision in decisions.value ?? const <Decision>[])
-            if (decision.project == project.id &&
-                decision.state == DecisionState.waiting)
-              decision,
+            if (decision.project == project.id && decision.needsYou) decision,
         ].length,
       ),
     );

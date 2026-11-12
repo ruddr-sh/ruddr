@@ -24,16 +24,23 @@ import 'time.dart';
 // the side panel beside the list.
 
 /// How a project's Decisions view's header counts its decisions after
-/// [project], its name: how many are open, settled and built, each left out
-/// at none (decisions-app.md, A38's answer 6).
+/// [project], its name: how many wait on you, how many you answered,
+/// waiting on their agents, and how many are settled and built, each left
+/// out at none (decisions-app.md, A38's answer 6; design page 2's round 2).
 String decisionsSummary(String project, Iterable<Decision> decisions) {
-  var open = 0;
+  var onYou = 0;
+  var answered = 0;
   var settled = 0;
   var built = 0;
   for (final decision in decisions) {
     switch (decision.state) {
-      case DecisionState.waiting || DecisionState.notBlocking:
-        open++;
+      case DecisionState.waiting || DecisionState.notBlocking
+          when decision.onAgent:
+        answered++;
+      case DecisionState.waiting:
+        onYou++;
+      case DecisionState.notBlocking:
+        break;
       case DecisionState.settled:
         settled++;
       case DecisionState.built:
@@ -42,7 +49,8 @@ String decisionsSummary(String project, Iterable<Decision> decisions) {
   }
   return [
     project,
-    if (open > 0) '$open open',
+    if (onYou > 0) '$onYou wait on you',
+    if (answered > 0) '$answered answered',
     if (settled > 0) '$settled settled',
     if (built > 0) '$built built',
   ].join(' · ');
@@ -567,9 +575,15 @@ class _DecisionList extends StatelessWidget {
     ]);
     List<Decision> standing(DecisionState state) => [
       for (final decision in listed)
-        if (decision.state == state) decision,
+        if (decision.state == state && !decision.onAgent) decision,
     ];
-    final waiting = standing(DecisionState.waiting);
+    // What waits on you, the oldest first, and then what you answered,
+    // waiting on its agent (design page 2's round 2).
+    final waiting = standing(DecisionState.waiting).reversed.toList();
+    final answered = [
+      for (final decision in listed)
+        if (decision.onAgent) decision,
+    ];
     final notBlocking = standing(DecisionState.notBlocking);
     final settled = standing(DecisionState.settled);
     final built = standing(DecisionState.built);
@@ -583,10 +597,22 @@ class _DecisionList extends StatelessWidget {
     return GlideColumn(
       children: [
         if (all || tab == DecisionsTab.open) ...[
-          _Section('Waiting', waiting.length, key: const ValueKey('waiting')),
+          _Section(
+            'Waiting on you',
+            waiting.length,
+            key: const ValueKey('waiting'),
+          ),
           if (waiting.isEmpty)
             const _None('Nothing waits on you.', key: ValueKey('no waiting')),
           for (final decision in waiting) row(decision),
+          if (answered.isNotEmpty) ...[
+            _Section(
+              'Answered, waiting on its agent',
+              answered.length,
+              key: const ValueKey('answered'),
+            ),
+            for (final decision in answered) row(decision),
+          ],
           if (notBlocking.isNotEmpty) ...[
             _Section(
               'Not blocking',
@@ -680,7 +706,8 @@ String _rowStamp(DateTime at, DateTime now) =>
     daysUntil(at, now) == 0 ? stampLabel(at, now) : dayLabel(at, now);
 
 /// What Find found (the decisions page's find state), by where each stands,
-/// each part newest first, with nothing found said so.
+/// each part as the list without Find has it: what waits on you the oldest
+/// first, and the others newest first, with nothing found said so.
 class _FoundList extends StatelessWidget {
   const _FoundList({
     required this.found,
@@ -701,10 +728,16 @@ class _FoundList extends StatelessWidget {
     if (found == null) return const SizedBox.shrink();
     final matches = {for (final (decision, match) in found) decision.id: match};
     final listed = _newestFirst([for (final (decision, _) in found) decision]);
-    List<Widget> part(String name, DecisionState state) {
+    // Each part as the list's: what waits on you, the oldest first, then
+    // what you answered, then Not blocking (design page 2's round 2).
+    List<Widget> part(
+      String name,
+      bool Function(Decision decision) holds, {
+      bool oldestFirst = false,
+    }) {
       final rows = [
-        for (final decision in listed)
-          if (decision.state == state) decision,
+        for (final decision in oldestFirst ? listed.reversed : listed)
+          if (holds(decision)) decision,
       ];
       return [
         if (rows.isNotEmpty)
@@ -726,10 +759,14 @@ class _FoundList extends StatelessWidget {
             'No decision holds “$find”.',
             key: const ValueKey('none found'),
           ),
-        ...part('Waiting', DecisionState.waiting),
-        ...part('Not blocking', DecisionState.notBlocking),
-        ...part('Settled', DecisionState.settled),
-        ...part('Built', DecisionState.built),
+        ...part('Waiting on you', (each) => each.needsYou, oldestFirst: true),
+        ...part('Answered, waiting on its agent', (each) => each.onAgent),
+        ...part(
+          'Not blocking',
+          (each) => each.state == DecisionState.notBlocking && each.onYou,
+        ),
+        ...part('Settled', (each) => each.state == DecisionState.settled),
+        ...part('Built', (each) => each.state == DecisionState.built),
       ],
     );
   }
@@ -957,15 +994,27 @@ class _Clickable extends StatelessWidget {
 
 /// How a decision's answer column is marked (the decisions page's `.m`): a
 /// waiting one's recommendation, a not-blocking one's option its agent goes
-/// on with, a settled one's choice, or a built one's.
-enum _Mark { recommended, goesOn, settled, built }
+/// on with, your answer or note one waits on its agent with (round 2's
+/// `.m.ans`), a settled one's choice, or a built one's.
+enum _Mark { recommended, goesOn, answered, settled, built }
 
 /// What a row says a decision goes with, and its mark (How it behaves 3):
 /// the recommendation while it waits, the option its agent goes on with
 /// meanwhile, the settle's choice, with how many commits built it once
-/// built, and a check's Done. Null where there's none to say, and nothing
-/// of what the server doesn't say, as one before S46.
-(_Mark, String)? _answerOf(Decision decision) {
+/// built, and a check's Done. While it waits on its agent, called [agent],
+/// your answer, or that you wrote it a note (design page 2's round 2).
+/// Null where there's none to say, and nothing of what the server doesn't
+/// say, as one before S46.
+(_Mark, String)? _answerOf(Decision decision, {String agent = ''}) {
+  if (decision.onAgent) {
+    return (
+      _Mark.answered,
+      switch (answerOf(decision)) {
+        final answer? => 'you answered $answer · waits on $agent',
+        null => 'you wrote a note · waits on $agent',
+      },
+    );
+  }
   final settledOn = decision.kind == DecisionKind.check
       ? 'Done'
       : switch (decision.chosen) {
@@ -1133,7 +1182,10 @@ class _DecisionRow extends HookConsumerWidget {
     final topic = project == null
         ? decision.topicLabel
         : '${decision.topicLabel} · $project';
-    final answer = _answerOf(decision);
+    final answer = _answerOf(
+      decision,
+      agent: ref.watch(agentNameProvider(decision.chat)),
+    );
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     final avatar = SizedBox.square(
       dimension: 20,
@@ -1324,6 +1376,7 @@ class _MarkDot extends StatelessWidget {
           _Mark.goesOn => null,
           _Mark.settled => palette.positive,
           _Mark.built => palette.ink3,
+          _Mark.answered => palette.ink4,
         },
         border: mark == _Mark.goesOn
             ? Border.all(color: palette.ink3, width: 1.5)

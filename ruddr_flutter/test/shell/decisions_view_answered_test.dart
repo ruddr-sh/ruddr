@@ -1,0 +1,187 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/shell/project_view.dart';
+
+import '../support/decision_fixtures.dart';
+import '../support/decisions_view.dart';
+import '../support/decisions_view_fixtures.dart';
+import '../support/fixtures.dart';
+
+// herdr's Decisions view in round 2 of design page 2 (round2.html, rview):
+// what waits on you, the oldest first, then what you answered, waiting on
+// its agent, with your option and the agent's name, then Not blocking,
+// Settled and Built.
+
+/// P3 in Brief, waiting on you since 10:24.
+final p3 = DecisionsPage.p3.copyWith(question: DecisionsPage.p3Question);
+
+/// P10 in Design pages, waiting on you since 14:31.
+final p10 = DecisionsPage.p10.copyWith(question: DecisionsPage.p10Question);
+
+/// P8 in Design pages, answered A, waiting on its agent.
+final p8Answered = DecisionsPage.p8.copyWith(
+  question: DecisionsPage.p8Question,
+  waitsOn: () => WaitsOn.agent,
+  answered: () => const [TitledOption('A', 'Docked, with Pop out')],
+);
+
+/// The view state's decisions, with [more] of herdr's, Find finding
+/// [finds].
+FakeBackend backendWith(
+  List<Decision> more, {
+  Map<(String, ProjectId?), List<DecisionMatch>> finds = const {},
+}) => DecisionsView.backend(
+  decisions: [...DecisionsView.herdr, ...more, ...DecisionsView.larch],
+  finds: finds,
+);
+
+/// The tops of the view's parts' headings that read [headings], in their
+/// order, those that show.
+List<double> headingTops(WidgetTester tester, List<String> headings) => [
+  for (final heading in headings)
+    tester.getTopLeft(inView(find.text(heading))).dy,
+];
+
+void main() {
+  group(
+    "Given herdr's decisions as the view state has them, with P10 and P3 waiting on you, and P8 answered A,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = backendWith([p10, p8Answered, p3]));
+
+      testWidgets(
+        "when herdr's Decisions view shows, "
+        'then its header counts 2 waiting on you, 1 answered and 73 settled.',
+        (tester) async {
+          await showDecisionsView(tester, backend, Projects.herdr.id);
+
+          expect(
+            find.descendant(
+              of: find.byType(ProjectPageView),
+              matching: find.text(
+                'herdr · 2 wait on you · 1 answered · 73 settled',
+              ),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when herdr's Decisions view shows, "
+        'then Answered, waiting on its agent comes between Waiting on you and Not blocking.',
+        (tester) async {
+          await showDecisionsView(tester, backend, Projects.herdr.id);
+
+          final tops = headingTops(tester, [
+            'WAITING ON YOU',
+            'ANSWERED, WAITING ON ITS AGENT',
+            'NOT BLOCKING',
+          ]);
+          expect(tops, orderedEquals([...tops]..sort()));
+        },
+      );
+
+      testWidgets("when herdr's Decisions view shows, "
+          'then Waiting on you lists P3, then P10, the oldest first.', (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        expect(
+          rowsShown(tester, [
+            DecisionsPage.p10Question,
+            DecisionsPage.p3Question,
+          ]),
+          [DecisionsPage.p3Question, DecisionsPage.p10Question],
+        );
+      });
+
+      testWidgets("when herdr's Decisions view shows, "
+          "then P8's row says you answered A and it waits on Design pages.", (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        expect(
+          inRow(
+            'P8. ${DecisionsPage.p8Question}',
+            find.text('you answered A · waits on Design pages'),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets("when herdr's Decisions view shows, "
+          'then P8 is under Answered, waiting on its agent.', (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        final answered = tester
+            .getTopLeft(inView(find.text('ANSWERED, WAITING ON ITS AGENT')))
+            .dy;
+        final notBlocking = tester
+            .getTopLeft(inView(find.text('NOT BLOCKING')))
+            .dy;
+        expect(
+          tester.getTopLeft(inView(find.text(DecisionsPage.p8Question))).dy,
+          inExclusiveRange(answered, notBlocking),
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    "Given herdr's decisions as the view state has them, with P10 and P3 waiting on you, Find finding both for 'next', "
+    "when you type 'next' in herdr's Find, "
+    'then Waiting on you lists P3, then P10, the oldest first, as the view does without Find.',
+    (tester) async {
+      final backend = backendWith(
+        [p10, p3],
+        finds: {
+          ('next', Projects.herdr.id): [
+            DecisionMatch(decision: p10.id, where: MatchedIn.question),
+            DecisionMatch(decision: p3.id, where: MatchedIn.question),
+          ],
+        },
+      );
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      await typeInFind(tester, 'next');
+
+      expect(
+        rowsShown(tester, [
+          DecisionsPage.p10Question,
+          DecisionsPage.p3Question,
+        ]),
+        [DecisionsPage.p3Question, DecisionsPage.p10Question],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's decisions as the view state has them, with P8 waiting on Design pages for a note of yours, "
+    "when herdr's Decisions view shows, "
+    "then P8's row says you wrote a note and it waits on Design pages.",
+    (tester) async {
+      final backend = backendWith([
+        DecisionsPage.p8.copyWith(
+          question: DecisionsPage.p8Question,
+          waitsOn: () => WaitsOn.agent,
+        ),
+      ]);
+
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      expect(
+        inRow(
+          'P8. ${DecisionsPage.p8Question}',
+          find.text('you wrote a note · waits on Design pages'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+}

@@ -87,27 +87,39 @@ class DecisionCardView extends ConsumerWidget {
     }
 
     // Done answers the check at once, with no note: one the server refuses,
-    // as one settled meanwhile, leaves the card as the check stands.
-    void done() => unawaited(
-      ref
-          .read(backendProvider)
-          .answerDecision(id, version: view.version, options: const [])
-          .then<void>(
-            (_) {},
-            onError: (Object error, StackTrace stack) {
-              if (error is Refused) return;
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'ruddr',
-                  context: ErrorDescription('while answering a check'),
-                ),
-              );
-            },
-          ),
-    );
+    // as one settled meanwhile, leaves the card as the check stands. Once
+    // the server takes it, a panel that shows the check passes on, as its
+    // own Done does (design page 2's round 2, p2).
+    void done() {
+      final panel = ref.read(sidePanelProvider.notifier);
+      unawaited(
+        ref.read(decisionFieldProvider(id).notifier).done(view).then((answer) {
+          if (answer != null && context.mounted) {
+            panel.passOn(decision, answer);
+          }
+        }),
+      );
+    }
 
+    // Whom it waits on, at its foot's start (design page 2's round 2): you,
+    // or its agent with your answer or note; its foot cross-fades as that
+    // changes.
+    final waits = waitsWords(
+      decision,
+      ref.watch(agentNameProvider(decision.chat)),
+      replied: repliedTo(decision, view) != null,
+    );
+    final waitsPill = waits == null
+        ? null
+        : Align(
+            alignment: Alignment.centerLeft,
+            child: DecisionPill(
+              words: waits,
+              look: decision.onYou
+                  ? DecisionStands.waits
+                  : DecisionStands.answered,
+            ),
+          );
     final Widget foot = switch ((settled, check)) {
       (true, _) => Row(
         key: const ValueKey('settled'),
@@ -121,24 +133,29 @@ class DecisionCardView extends ConsumerWidget {
         ],
       ),
       (false, true) => Row(
-        key: const ValueKey('check'),
+        key: ValueKey(('check', waits)),
         spacing: 8,
         children: [
-          Button(
-            label: 'Done',
-            look: ButtonLook.primary,
-            small: true,
-            onPressed: done,
-          ),
+          Expanded(child: waitsPill ?? const SizedBox.shrink()),
+          // Your Done with its agent takes no other until it replies.
+          if (decision.answered == null)
+            Button(
+              label: 'Done',
+              look: ButtonLook.primary,
+              small: true,
+              onPressed: done,
+            ),
           Button(label: 'Note', small: true, onPressed: note),
         ],
       ),
       (false, false) => Row(
-        key: const ValueKey('open'),
+        key: ValueKey(('open', waits)),
+        spacing: 8,
         children: [
+          Expanded(child: waitsPill ?? const SizedBox.shrink()),
           Button(
             label: 'Open decision',
-            look: ButtonLook.primary,
+            look: decision.onYou ? ButtonLook.primary : ButtonLook.plain,
             small: true,
             onPressed: open,
           ),
@@ -210,6 +227,13 @@ class DecisionCardView extends ConsumerWidget {
                               capture.option == option.id.toLowerCase(),
                         )
                         .length,
+                    answer: switch (decision) {
+                      Decision(onAgent: true, :final answered?) => answered.any(
+                        (each) =>
+                            each.id.toLowerCase() == option.id.toLowerCase(),
+                      ),
+                      _ => null,
+                    },
                   ),
               ],
             ),
@@ -326,20 +350,33 @@ String _settledWords(Decision decision) {
 /// One of the card's options (app.css's `.opt`): its letter or number on
 /// the surface, its title, and how many captures it has.
 class _CardOption extends StatelessWidget {
-  const _CardOption({required this.option, required this.captures});
+  const _CardOption({
+    required this.option,
+    required this.captures,
+    this.answer,
+  });
 
   final DecisionBlock option;
   final int captures;
 
+  /// While your answer locks the decision's options (design page 2's round
+  /// 2, `.opt.ch` and `.opt.dim`): whether it is your answer, ringed and
+  /// ticked, or another, its title muted; null while none is locked.
+  final bool? answer;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return Container(
       constraints: const BoxConstraints(minHeight: 32),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: palette.page,
         borderRadius: BorderRadius.circular(Radii.control),
+        border: answer ?? false
+            ? PixelBorder.allOf(context, color: palette.line2)
+            : null,
       ),
       child: Row(
         spacing: 8,
@@ -369,22 +406,33 @@ class _CardOption extends StatelessWidget {
               style: TextStyle(
                 fontSize: FontSizes.m,
                 height: 1.35,
-                color: palette.ink,
+                color: answer == false ? palette.ink3 : palette.ink,
               ),
             ),
           ),
-          // The count folds away as the settle deletes its captures.
+          // The count folds away as the settle deletes its captures, and
+          // gives way to your answer's tick as it locks the options.
           AnimatedSwitcher(
             duration: Motion.of(context).short,
             switchInCurve: Motion.curve,
             switchOutCurve: Motion.reverseCurve,
-            child: Text(
-              captures == 0
-                  ? ''
-                  : '$captures ${captures == 1 ? 'capture' : 'captures'}',
-              key: ValueKey(captures),
-              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-            ),
+            child: answer ?? false
+                ? Row(
+                    key: const ValueKey('your answer'),
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      Glyph(Glyphs.check, size: 14, color: palette.positive),
+                      Text('your answer', style: small),
+                    ],
+                  )
+                : Text(
+                    captures == 0
+                        ? ''
+                        : '$captures ${captures == 1 ? 'capture' : 'captures'}',
+                    key: ValueKey(captures),
+                    style: small,
+                  ),
           ),
         ],
       ),

@@ -64,7 +64,12 @@ void main() {
 
         expect(
           [
-            for (final part in ['WAITING', 'NOT BLOCKING', 'SETTLED', 'BUILT'])
+            for (final part in [
+              'WAITING ON YOU',
+              'NOT BLOCKING',
+              'SETTLED',
+              'BUILT',
+            ])
               inView(find.text(part)).evaluate().length,
           ],
           [0, 0, 1, 0],
@@ -206,7 +211,12 @@ void main() {
 
         expect(
           [
-            for (final part in ['WAITING', 'NOT BLOCKING', 'SETTLED', 'BUILT'])
+            for (final part in [
+              'WAITING ON YOU',
+              'NOT BLOCKING',
+              'SETTLED',
+              'BUILT',
+            ])
               inView(find.text(part)).evaluate().length,
           ],
           [1, 1, 1, 1],

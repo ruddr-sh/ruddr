@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -36,7 +35,7 @@ class PageCardView extends ConsumerWidget {
     final palette = Palette.of(context);
     final waiting = ref
         .watch(pageQuestionsProvider(card.page))
-        .where((question) => question.state == DecisionState.waiting)
+        .where((question) => question.needsYou)
         .length;
     final meta = TextStyle(
       fontSize: FontSizes.xs,

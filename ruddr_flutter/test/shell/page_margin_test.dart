@@ -230,7 +230,7 @@ void main() {
             of: p9Card,
             matching: find.text('P9 · ${PagesPage.p9Question}'),
           ),
-          find.descendant(of: p9Card, matching: find.text('Waiting')),
+          find.descendant(of: p9Card, matching: find.text('Waits on you')),
         ].map((text) => text.evaluate().length),
         [1, 1],
       );

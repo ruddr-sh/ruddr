@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/decision.dart';
 import '../shell/chat_name.dart';
 import '../shell/context_donut.dart';
 import '../shell/decisions_state.dart';
@@ -74,9 +75,6 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   /// The agent's screen over its chat: one at most, as on the desktop.
   static const _screen = ValueKey(EmergencyScreen);
-
-  /// The decision over what opened it: one at most.
-  static const _decision = ValueKey(DecisionScreen);
 
   /// A chat's pages, and a page full screen, over what opened them (L56).
   static const _pages = ValueKey(PagesScreen);
@@ -263,7 +261,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         ),
                       if (decision != null)
                         PhonePage(
-                          key: _decision,
+                          // Another decision slides in over it, as answering
+                          // passes on to the next (design page 2's round 2).
+                          key: _DecisionKey(decision),
                           duration: Motion.of(context).long,
                           child: BetweenBars(
                             // Nothing reaches it once it leaves, with Back.
@@ -296,7 +296,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// holds none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
-    if (page.key == _decision) {
+    if (page.key is _DecisionKey) {
       ref.read(phoneDecisionProvider.notifier).close();
       return;
     }
@@ -327,6 +327,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(openChatIdProvider.notifier).close();
     }
   }
+}
+
+/// The page of decision [value] over what opened it: one at most.
+class _DecisionKey extends ValueKey<DecisionId> {
+  const _DecisionKey(super.value);
 }
 
 /// [child], a chat's screen under its gate ([InputWhileShown]), whose

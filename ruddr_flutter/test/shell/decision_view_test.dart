@@ -79,12 +79,12 @@ FakeBackend p10Embeds() => DecisionsPage.backend(
 void main() {
   testWidgets('Given P8 waiting at v1, '
       'when it shows in the side panel, '
-      'then its header reads P8, Shell, v1 and Waiting.', (tester) async {
+      'then its header reads P8, Shell, v1 and Waits on you.', (tester) async {
     await showDecision(tester, DecisionsPage.backend(), DecisionsPage.p8.id);
 
     expect(
       [
-        for (final words in ['P8', 'Shell', 'v1', 'Waiting'])
+        for (final words in ['P8', 'Shell', 'v1', 'Waits on you'])
           inPanel(find.text(words)).evaluate().length,
       ],
       [1, 1, 1, 1],
@@ -150,31 +150,40 @@ void main() {
     );
   });
 
-  testWidgets('Given P8 settled on A at 14:44, '
-      'when it shows in the side panel that day, '
-      'then its header says Settled and its band, on A at 14:44.', (
-    tester,
-  ) async {
-    await showDecision(tester, p8Settled(), DecisionsPage.p8.id);
+  testWidgets(
+    'Given P8 settled on A at 14:44, on your answer of A, '
+    'when it shows in the side panel that day, '
+    'then its header says Settled and its band, on A at 14:44, as you answered.',
+    (tester) async {
+      await showDecision(tester, p8Settled(), DecisionsPage.p8.id);
 
-    expect(
-      (
-        inPanel(find.text('Settled')).evaluate().length,
-        inPanel(find.text('Settled on A at 14:44')).evaluate().length,
-      ),
-      (1, 1),
-    );
-  });
+      expect(
+        (
+          inPanel(find.text('Settled')).evaluate().length,
+          inPanel(
+            find.text('Settled on A at 14:44, as you answered'),
+          ).evaluate().length,
+        ),
+        (1, 1),
+      );
+    },
+  );
 
-  testWidgets('Given P8 settled on A at 14:44, in the side panel that day, '
-      'when midnight passes, '
-      'then its band says it was settled on Nov 6.', (tester) async {
-    await showDecision(tester, p8Settled(), DecisionsPage.p8.id);
+  testWidgets(
+    'Given P8 settled on A at 14:44, on your answer of A, in the side panel that day, '
+    'when midnight passes, '
+    'then its band says it was settled on Nov 6, as you answered.',
+    (tester) async {
+      await showDecision(tester, p8Settled(), DecisionsPage.p8.id);
 
-    await tester.pump(const Duration(hours: 10));
+      await tester.pump(const Duration(hours: 10));
 
-    expect(inPanel(find.text('Settled on A on Nov 6')), findsOneWidget);
-  });
+      expect(
+        inPanel(find.text('Settled on A on Nov 6, as you answered')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('Given P8 settled on A, '
       'when it shows in the side panel, '

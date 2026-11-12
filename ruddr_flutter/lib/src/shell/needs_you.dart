@@ -135,8 +135,10 @@ List<Need> notBlockingOf(
   _newestFirst,
 );
 
-/// [decisions] in [state], each with its chat as [chats] have it; with
-/// [pages], those on a page of theirs as one, the page's.
+/// [decisions] in [state] that wait on you, each with its chat as [chats]
+/// have it; with [pages], those on a page of theirs as one, the page's. One
+/// you answered, or wrote to, waits on its agent, out of both lists, until
+/// it replies (design page 2's round 2).
 List<Need> _decisionNeeds(
   List<Chat> chats,
   List<ListedDecision> decisions,
@@ -147,7 +149,7 @@ List<Need> _decisionNeeds(
   final needs = <Need>[];
   final onPages = <PageId, (AgentPage, Chat, List<ListedDecision>)>{};
   for (final listed in decisions) {
-    if (listed.decision.state != state) continue;
+    if (listed.decision.state != state || !listed.decision.onYou) continue;
     final chat = byId[listed.decision.chat];
     if (chat == null) continue;
     final page = pages == null ? null : pageOfQuestion(pages, listed.decision);

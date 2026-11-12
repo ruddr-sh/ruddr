@@ -142,6 +142,14 @@ abstract final class PhoneDecisionPage {
     p13,
   ];
 
+  /// P13 the one decision waiting on you, beside Observações's sort order
+  /// and list check, which its agent goes on without.
+  static final p13Alone = [
+    DecisionsPage.sortOrder,
+    DecisionsPage.listCheck,
+    p13,
+  ];
+
   /// P13's captures, painted as their names say, once.
   static final p13CaptureBytes = {
     for (final name in p13Captures) name: phoneCaptureOf(name),

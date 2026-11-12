@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -112,22 +113,29 @@ void openItem(
 /// the chat it shows over: [chat], opened under it, as a Needs you row or
 /// a call names it, as the desktop opens it in [chat]'s panel (A60), or
 /// else the chat open.
-void openOnPhone(WidgetRef ref, DecisionId id, {ChatId? chat}) {
-  final screen = ref.read(phoneDecisionProvider.notifier);
-  final decision = ref
-      .read(decisionsProvider)
-      .value
-      ?.where((each) => each.id == id)
-      .firstOrNull;
-  final pages = ref.read(agentPagesProvider).value;
+void openOnPhone(WidgetRef ref, DecisionId id, {ChatId? chat}) =>
+    openOnPhoneWith(ref.read, id, chat: chat);
+
+/// [openOnPhone], reading with [read], as a container's once what asked for
+/// it has gone, as a sheet that closed.
+void openOnPhoneWith(
+  T Function<T>(ProviderListenable<T> provider) read,
+  DecisionId id, {
+  ChatId? chat,
+}) {
+  final screen = read(phoneDecisionProvider.notifier);
+  final decision = read(
+    decisionsProvider,
+  ).value?.where((each) => each.id == id).firstOrNull;
+  final pages = read(agentPagesProvider).value;
   if (decision != null &&
       pages != null &&
       pageOfQuestion(pages, decision) != null) {
     screen.close();
     if (chat != null) {
-      ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
+      read(openChatIdProvider.notifier).open(chat, fromRail: true);
     }
-    ref.read(sidePanelProvider.notifier).open(id);
+    read(sidePanelProvider.notifier).open(id);
     return;
   }
   screen.open(id);

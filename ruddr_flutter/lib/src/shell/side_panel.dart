@@ -1107,12 +1107,28 @@ class _DecisionShows extends HookConsumerWidget {
       versions: true,
       showing: showing && page == PanelPage.decision,
     );
+    // The decision the panel passes on to as you answer rises in from
+    // below, as another view does (design page 2's round 2; motion.md).
+    final rises = ref.watch(
+      passedOnProvider.select((passed) => passed?.to == decision),
+    );
+    final key = ValueKey((decision, expanded, page, version));
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: Offset(0, rises && child.key == key ? viewRise : 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
       child: switch (page) {
         PanelPage.history => DecisionHistory(
           key: ValueKey((decision, expanded, page)),

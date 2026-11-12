@@ -40,31 +40,30 @@ void main() {
 
       setUp(() => backend = DecisionsView.backend());
 
-      testWidgets(
-        'when you click Decisions in its views, '
-        "then the chat area shows herdr's Decisions, 4 open and 73 settled.",
-        (tester) async {
-          setDesktopDrawingSize(tester);
-          await pumpApp(
-            tester,
-            backend: backend,
-            clock: drawingClock(DecisionsView.drawnAt),
-          );
-          await readDecisions(tester);
-          await showProject(tester, Projects.herdr.id);
+      testWidgets('when you click Decisions in its views, '
+          "then the chat area shows herdr's Decisions, 73 settled.", (
+        tester,
+      ) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(
+          tester,
+          backend: backend,
+          clock: drawingClock(DecisionsView.drawnAt),
+        );
+        await readDecisions(tester);
+        await showProject(tester, Projects.herdr.id);
 
-          await tester.tap(projectView('Decisions'));
-          await settle(tester);
+        await tester.tap(projectView('Decisions'));
+        await settle(tester);
 
-          expect(
-            find.descendant(
-              of: find.byType(ProjectPageView),
-              matching: find.text('herdr · 4 open · 73 settled'),
-            ),
-            findsOneWidget,
-          );
-        },
-      );
+        expect(
+          find.descendant(
+            of: find.byType(ProjectPageView),
+            matching: find.text('herdr · 73 settled'),
+          ),
+          findsOneWidget,
+        );
+      });
 
       testWidgets('when you click Decisions in its views, '
           'then midway the view comes up from below as it fades in.', (
@@ -145,7 +144,7 @@ void main() {
     setUp(() => backend = DecisionsView.backend());
 
     testWidgets("when herdr's Decisions view shows, "
-        'then Waiting says nothing waits on you.', (tester) async {
+        'then Waiting on you says nothing waits on you.', (tester) async {
       await showDecisionsView(tester, backend, Projects.herdr.id);
 
       expect(inView(find.text('Nothing waits on you.')), findsOneWidget);
@@ -317,14 +316,19 @@ void main() {
     });
 
     testWidgets("when you click Open in herdr's Decisions view, "
-        'then only Waiting and Not blocking show.', (tester) async {
+        'then only Waiting on you and Not blocking show.', (tester) async {
       await showDecisionsView(tester, backend, Projects.herdr.id);
 
       await clickInView(tester, 'Open');
 
       expect(
         [
-          for (final part in ['WAITING', 'NOT BLOCKING', 'SETTLED', 'BUILT'])
+          for (final part in [
+            'WAITING ON YOU',
+            'NOT BLOCKING',
+            'SETTLED',
+            'BUILT',
+          ])
             inView(find.text(part)).evaluate().length,
         ],
         [1, 1, 0, 0],
@@ -339,7 +343,12 @@ void main() {
 
       expect(
         [
-          for (final part in ['WAITING', 'NOT BLOCKING', 'SETTLED', 'BUILT'])
+          for (final part in [
+            'WAITING ON YOU',
+            'NOT BLOCKING',
+            'SETTLED',
+            'BUILT',
+          ])
             inView(find.text(part)).evaluate().length,
         ],
         [0, 0, 1, 0],
@@ -354,7 +363,12 @@ void main() {
 
       expect(
         [
-          for (final part in ['WAITING', 'NOT BLOCKING', 'SETTLED', 'BUILT'])
+          for (final part in [
+            'WAITING ON YOU',
+            'NOT BLOCKING',
+            'SETTLED',
+            'BUILT',
+          ])
             inView(find.text(part)).evaluate().length,
           inView(find.textContaining('Nothing built yet')).evaluate().length,
         ],
@@ -526,7 +540,7 @@ void main() {
     setUp(() => backend = DecisionsView.backend());
 
     testWidgets('when it shows, '
-        'then its header counts 2 open and 2 built.', (tester) async {
+        'then its header counts 1 waiting on you and 2 built.', (tester) async {
       await showDecisionsView(
         tester,
         backend,
@@ -537,7 +551,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ProjectPageView),
-          matching: find.text('Larch · 2 open · 2 built'),
+          matching: find.text('Larch · 1 wait on you · 2 built'),
         ),
         findsOneWidget,
       );

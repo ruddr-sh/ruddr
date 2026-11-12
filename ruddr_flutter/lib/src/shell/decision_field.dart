@@ -70,9 +70,20 @@ class DecisionFoot extends HookConsumerWidget {
     useKeysWhenAsked(context, ref, id, focus);
 
     final check = decision.kind == DecisionKind.check;
+    final agent = ref.watch(agentNameProvider(decision.chat));
+    // Your answer locks its options until its agent replies; notes still go
+    // (design page 2's round 2).
+    final locked = decision.locked;
     final giving = givingOf(field, decision, view);
-    void give({bool done = false}) =>
-        unawaited(notifier.give(decision, view, done: done));
+    // An answer the server takes passes the panel on to the next decision
+    // waiting on you, while it still shows this one (design page 2's round
+    // 2, p2).
+    final panel = ref.read(sidePanelProvider.notifier);
+    void give({bool done = false}) => unawaited(
+      notifier.give(decision, view, done: done).then((answer) {
+        if (answer != null && context.mounted) panel.passOn(decision, answer);
+      }),
+    );
 
     // Enter gives a note or an answer you picked, never an answer of none or
     // a check's Done, which take a click.
@@ -82,14 +93,17 @@ class DecisionFoot extends HookConsumerWidget {
         ? [
             _FootButton(
               label: 'Send',
+              look: locked ? ButtonLook.primary : ButtonLook.plain,
               onPressed: giving?.note ?? false ? give : null,
             ),
-            const SizedBox(width: 8),
-            _FootButton(
-              label: 'Done',
-              look: ButtonLook.primary,
-              onPressed: () => give(done: true),
-            ),
+            if (!locked) ...[
+              const SizedBox(width: 8),
+              _FootButton(
+                label: 'Done',
+                look: ButtonLook.primary,
+                onPressed: () => give(done: true),
+              ),
+            ],
           ]
         : [
             _FootButton(
@@ -140,6 +154,16 @@ class DecisionFoot extends HookConsumerWidget {
                 controller: controller,
                 focus: focus,
                 hint: switch (decision.kind) {
+                  // Round 2's: a note for its agent while your answer is
+                  // with it, an answer or a note once it replied to yours,
+                  // and a note with an answer you picked.
+                  _ when locked => 'Add a note for $agent',
+                  DecisionKind.one || DecisionKind.several
+                      when repliedTo(decision, view) == 'answer' =>
+                    'Answer $agent, or pick again',
+                  DecisionKind.one || DecisionKind.several
+                      when field.picked.isNotEmpty =>
+                    'Add a note to your answer, or send it as it is',
                   DecisionKind.one =>
                     'Write a note, or pick an option to answer',
                   DecisionKind.several =>
@@ -161,7 +185,7 @@ class DecisionFoot extends HookConsumerWidget {
     final said = switch (field.refusal) {
       final reason? => 'Not sent: $reason',
       null when expanded => null,
-      null => whoWaitsFor(decision, chat),
+      null => whoWaitsFor(decision, chat, agent: agent),
     };
     return Container(
       // Its line spans the decision's width, while the field keeps a reading
@@ -220,14 +244,19 @@ class DecisionFoot extends HookConsumerWidget {
 
 /// Who waits for [decision], as its field's foot says it (the decisions
 /// page's `.why`): the chat that lists its agent's, [chat], or, while it
-/// goes on meanwhile, with what.
-String whoWaitsFor(Decision decision, String chat) => switch (decision) {
-  Decision(state: DecisionState.waiting) => '$chat waits for it',
-  Decision(state: DecisionState.notBlocking, :final goesOnWith?)
-      when decision.kind != DecisionKind.check =>
-    'Not blocking · $chat goes on with $goesOnWith',
-  _ => 'Not blocking',
-};
+/// goes on meanwhile, with what; while it waits on its agent, called
+/// [agent], that it has your answer or your note (design page 2's round
+/// 2).
+String whoWaitsFor(Decision decision, String chat, {String agent = ''}) =>
+    switch (decision) {
+      Decision(onAgent: true, answered: _?) => '$agent has your answer',
+      Decision(onAgent: true) => '$agent has your note',
+      Decision(state: DecisionState.waiting) => '$chat waits for it',
+      Decision(state: DecisionState.notBlocking, :final goesOnWith?)
+          when decision.kind != DecisionKind.check =>
+        'Not blocking · $chat goes on with $goesOnWith',
+      _ => 'Not blocking',
+    };
 
 /// The words of decision [id]'s one field, in a controller that writes what
 /// you type into the field, as its own, and takes what comes back to it, as

@@ -27,6 +27,11 @@ enum DecisionState { waiting, notBlocking, settled, built }
 /// Done*).
 enum DecisionKind { one, several, check }
 
+/// Whom an open decision waits on (design page 2's round 2, S76): you as it
+/// opens, and again once its agent replies; its agent once you answer it or
+/// write a note, until it replies.
+enum WaitsOn { you, agent }
+
 /// An option as a decision's row names it: its letter or number and its
 /// title.
 @immutable
@@ -80,6 +85,8 @@ class Decision {
     this.pageAt,
     this.pageOn,
     this.fromNote,
+    this.waitsOn,
+    this.answered,
   });
 
   final DecisionId id;
@@ -161,6 +168,17 @@ class Decision {
   /// `n3`; null for one no note started.
   final String? fromNote;
 
+  /// Whom it waits on while it is open (S76); null once settled, and where
+  /// the server doesn't say, as one before S76, which then waits on you.
+  final WaitsOn? waitsOn;
+
+  /// While it waits on its agent with your answer: the options you picked,
+  /// in your order; none for a check's Done, or for several answered with
+  /// none. Null while it waits on you, on its agent for a note alone, and
+  /// once settled. Its options take no other pick until its agent replies
+  /// (the owner's note n3 on design page 2).
+  final List<TitledOption>? answered;
+
   /// Whether it is a page's question, pinned to the page of its project and
   /// topic.
   bool get onPage => pageAt != null || pageOn != null;
@@ -168,6 +186,23 @@ class Decision {
   /// Whether it is open: its agent waits for it, or goes on meanwhile.
   bool get open =>
       state == DecisionState.waiting || state == DecisionState.notBlocking;
+
+  /// Whether it is open and waits on you: as it opened, or since its agent
+  /// replied (design page 2's round 2).
+  bool get onYou => open && waitsOn != WaitsOn.agent;
+
+  /// Whether it is open and waits on its agent, with your answer or your
+  /// note, until it replies.
+  bool get onAgent => open && waitsOn == WaitsOn.agent;
+
+  /// Whether its agent waits for it and it waits on you: what Needs you
+  /// holds (design page 2's round 2: it leaves as you answer).
+  bool get needsYou => state == DecisionState.waiting && onYou;
+
+  /// Whether its options are locked: it waits on its agent with your
+  /// answer, and takes no other until its agent replies (the owner's note
+  /// n3 on design page 2). Notes still go.
+  bool get locked => onAgent && answered != null;
 
   /// When it came to stand where it does, as the Decisions view orders and
   /// stamps it (decisions-app.md, A38's answer 6): when it last got commits
@@ -201,6 +236,8 @@ class Decision {
     int? commits,
     DateTime? settledAt,
     DateTime? linkedAt,
+    ValueGetter<WaitsOn?>? waitsOn,
+    ValueGetter<List<TitledOption>?>? answered,
   }) => Decision(
     id: id,
     project: project,
@@ -224,6 +261,8 @@ class Decision {
     pageAt: pageAt,
     pageOn: pageOn,
     fromNote: fromNote,
+    waitsOn: waitsOn == null ? this.waitsOn : waitsOn(),
+    answered: answered == null ? this.answered : answered(),
   );
 
   @override
@@ -250,7 +289,9 @@ class Decision {
       other.linkedAt == linkedAt &&
       other.pageAt == pageAt &&
       other.pageOn == pageOn &&
-      other.fromNote == fromNote;
+      other.fromNote == fromNote &&
+      other.waitsOn == waitsOn &&
+      listEquals(other.answered, answered);
 
   @override
   int get hashCode => Object.hash(
@@ -273,7 +314,13 @@ class Decision {
     commits,
     settledAt,
     linkedAt,
-    Object.hash(pageAt, pageOn, fromNote),
+    Object.hash(
+      pageAt,
+      pageOn,
+      fromNote,
+      waitsOn,
+      answered == null ? null : Object.hashAll(answered!),
+    ),
   );
 
   @override
@@ -281,12 +328,11 @@ class Decision {
 }
 
 /// Whether any of [decisions] that [chats]' agents opened waits for your
-/// answer.
+/// answer: its agent waits for it, and it waits on you, not on its agent
+/// with your answer.
 bool waitsIn(Set<ChatId> chats, List<Decision>? decisions) =>
     decisions?.any(
-      (decision) =>
-          decision.state == DecisionState.waiting &&
-          chats.contains(decision.chat),
+      (decision) => decision.needsYou && chats.contains(decision.chat),
     ) ??
     false;
 

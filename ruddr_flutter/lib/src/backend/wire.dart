@@ -226,6 +226,15 @@ Decision? decisionOf(wire.Decision row) {
     pageAt: row.pageAt,
     pageOn: row.pageOn,
     fromNote: row.fromNote,
+    waitsOn: switch (row.waitsOn) {
+      wire.DecisionWaitsOn.you => WaitsOn.you,
+      wire.DecisionWaitsOn.agent => WaitsOn.agent,
+      wire.DecisionWaitsOn.unknown || null => null,
+    },
+    answered: switch (row.answered) {
+      final answered? => _titledOf(answered),
+      null => null,
+    },
   );
 }
 

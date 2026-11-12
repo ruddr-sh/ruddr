@@ -24,6 +24,7 @@ import 'decision_field.dart';
 import 'decision_text.dart';
 import 'decision_thread.dart';
 import 'decisions_state.dart';
+import 'open_chat.dart';
 import 'team.dart';
 import 'time.dart';
 
@@ -124,9 +125,22 @@ class DecisionPane extends HookConsumerWidget {
     final picked = ref.watch(
       decisionFieldProvider(id).select((field) => field.picked),
     );
-    // Its options take a pick while it is open, and a check has none.
+    // Its options take a pick while it is open, until your answer locks
+    // them, and a check has none.
     final picks =
-        !readOnly && decision.open && decision.kind != DecisionKind.check;
+        !readOnly &&
+        decision.open &&
+        decision.answered == null &&
+        decision.kind != DecisionKind.check;
+    final agent = ref.watch(agentNameProvider(decision.chat));
+    // Your latest answer, and what of yours its agent replied to last
+    // (design page 2's round 2).
+    final answer = readOnly ? null : latestAnswer(view);
+    final replied = readOnly ? null : repliedTo(decision, view);
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => answer == null ? null : answeredWhenChanges(answer.at, now),
+    );
     // The version each block's newest patch made, once the blocks shown are
     // that version's: the server tells of a patch in the thread before the
     // version it made comes, read again (decisions.get). And the blocks a
@@ -163,9 +177,27 @@ class DecisionPane extends HookConsumerWidget {
             if (version > seenAtOpen) block,
       },
       readOnly: readOnly,
+      agent: agent,
+      answer: answer,
+      answeredWhen: answer == null ? null : answeredWhen(answer.at, now),
+      replied: replied,
     );
     final sides = expanded ? 28.0 : 16.0;
-    final band = readOnly ? null : _Band.of(look);
+    // Over its own band, what you answered as the panel passed on to it
+    // (design page 2's round 2).
+    final passed = ref.watch(passedOnProvider);
+    final passedBand = !readOnly && passed != null && passed.to == id
+        ? _PassedBand(passed: passed)
+        : null;
+    final band = switch ((passedBand, readOnly ? null : _Band.of(look))) {
+      (null, final own) => own,
+      (final passing?, null) => passing,
+      (final passing?, final own?) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [passing, own],
+      ),
+    };
     // The field goes as the decision settles: a settled one takes no answer
     // (the decisions page's settled state).
     final foot = Fold(
@@ -547,10 +579,31 @@ class _Look {
     this.patched = const {},
     this.changed = const {},
     this.readOnly = false,
+    this.agent = '',
+    this.answer,
+    this.answeredWhen,
+    this.replied,
   });
 
   final Decision decision;
   final DecisionView view;
+
+  /// The name its agent goes by ([agentNameProvider]).
+  final String agent;
+
+  /// Your latest answer in its thread, while it is open; null for none.
+  final DecisionEntry? answer;
+
+  /// When [answer] went, as its option says it, `at 14:41`.
+  final String? answeredWhen;
+
+  /// What of yours its agent replied to last, `answer` or `note`, while
+  /// that reply puts it back on you; null otherwise.
+  final String? replied;
+
+  /// Whether its options are locked: it waits on its agent with your
+  /// answer, which takes no other until it replies (the owner's note n3).
+  bool get locked => !readOnly && decision.locked;
 
   /// Whether it is an older version, which Show opens read-only: its words
   /// alone, nothing picked, chosen or counted.
@@ -602,7 +655,7 @@ class _Look {
 /// version, or [version]; then where it stands, as a pill, unless it
 /// [stands] not; and its [actions], such as Thread, expanded, which opens
 /// its thread's column, History and Copy.
-class DecisionHeader extends StatelessWidget {
+class DecisionHeader extends ConsumerWidget {
   const DecisionHeader({
     super.key,
     required this.decision,
@@ -633,9 +686,12 @@ class DecisionHeader extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final (words, look) = standsOf(decision);
+    final (words, look) = standsOf(
+      decision,
+      agent: ref.watch(agentNameProvider(decision.chat)),
+    );
     // Back stands in the room before the code, as the page's `.dec-h`
     // draws it.
     final back = this.back;
@@ -756,24 +812,58 @@ class BackButtonGhost extends ConsumerWidget {
   );
 }
 
-/// Where [decision] stands, as its pill says it, and how the pill looks:
-/// its header's, and its card's and its row's beside a page (L47).
-(String, DecisionStands) standsOf(Decision decision) => switch (decision) {
-  Decision(state: DecisionState.waiting) => ('Waiting', DecisionStands.waits),
-  Decision(state: DecisionState.notBlocking, :final goesOnWith?)
-      when decision.kind != DecisionKind.check =>
-    ('Goes on with $goesOnWith', DecisionStands.goes),
-  Decision(state: DecisionState.notBlocking) => (
-    'Not blocking',
-    DecisionStands.goes,
+/// Where a page's [question] stands, as its card in the page's margin and
+/// its row in the page's list say it beside its title (design page 2's
+/// round 2): answered, with its answer, as `Answered A`, and then whom it
+/// waits on, its agent called [agent], after where it is on the page; else
+/// as its pill, with nothing after where it is.
+({String stands, String? after}) pageStandsOf(
+  Decision question,
+  String agent,
+) => switch (answerOf(question)) {
+  final answer? when question.onAgent => (
+    stands: question.kind == DecisionKind.check ? answer : 'Answered $answer',
+    after: 'waits on $agent',
   ),
-  Decision(state: DecisionState.settled, kind: DecisionKind.check) => (
-    'Done',
-    DecisionStands.done,
-  ),
-  Decision(state: DecisionState.settled) => ('Settled', DecisionStands.done),
-  Decision(state: DecisionState.built) => ('Built', DecisionStands.done),
+  _ => (stands: standsOf(question, agent: agent).$1, after: null),
 };
+
+/// Where [decision] stands, as its pill says it, and how the pill looks:
+/// its header's, and its card's and its row's beside a page (L47). Open, it
+/// says whom it waits on (design page 2's round 2): you, or its agent,
+/// called [agent], once you answer it or write to it.
+(String, DecisionStands) standsOf(Decision decision, {String agent = ''}) =>
+    switch (decision) {
+      Decision(onAgent: true, kind: DecisionKind.check, answered: _?) => (
+        'Done · waits on $agent',
+        DecisionStands.answered,
+      ),
+      Decision(onAgent: true, answered: _?) => (
+        'Answered · waits on $agent',
+        DecisionStands.answered,
+      ),
+      Decision(onAgent: true) => ('Waits on $agent', DecisionStands.answered),
+      Decision(state: DecisionState.waiting) => (
+        'Waits on you',
+        DecisionStands.waits,
+      ),
+      Decision(state: DecisionState.notBlocking, :final goesOnWith?)
+          when decision.kind != DecisionKind.check =>
+        ('Goes on with $goesOnWith', DecisionStands.goes),
+      Decision(state: DecisionState.notBlocking) => (
+        'Not blocking',
+        DecisionStands.goes,
+      ),
+      Decision(state: DecisionState.settled, kind: DecisionKind.check) => (
+        'Done',
+        DecisionStands.done,
+      ),
+      Decision(state: DecisionState.settled) => (
+        'Settled',
+        DecisionStands.done,
+      ),
+      Decision(state: DecisionState.built) => ('Built', DecisionStands.done),
+    };
 
 /// How a decision's pill looks for where it stands.
 enum DecisionStands {
@@ -782,6 +872,10 @@ enum DecisionStands {
 
   /// Its agent goes on without it: an outline, with a hollow dot.
   goes,
+
+  /// It waits on its agent, with your answer or your note: an outline, with
+  /// a grey dot (design page 2's round 2, `.dst`).
+  answered,
 
   /// It is settled: on the positive colour.
   done,
@@ -803,6 +897,7 @@ class DecisionPill extends StatelessWidget {
       DecisionStands.waits => (palette.accentSoft, palette.accent, null),
       DecisionStands.done => (palette.positiveSoft, palette.positive, null),
       DecisionStands.goes => (null, null, palette.line2),
+      DecisionStands.answered => (null, palette.ink4, palette.line2),
     };
     return Container(
       height: 22,
@@ -850,55 +945,96 @@ class DecisionPill extends StatelessWidget {
 
 /// The band over the question (the decisions page's `.dband`): the option
 /// an agent that goes on meanwhile goes on with, or the settle, with its
-/// time and, once built, its commits.
+/// time and, once built, its commits. Open, round 2's (design page 2): your
+/// answer while it waits on its agent with it, its options locked, and its
+/// agent's reply to your answer or note, which puts it back on you.
 class _Band extends HookConsumerWidget {
-  const _Band({required this.look});
+  const _Band({required this.look, required this.kind});
 
   /// [look]'s band, or null for a decision with none to show.
   static Widget? of(_Look look) {
     final decision = look.decision;
-    return switch (decision.state) {
-      DecisionState.notBlocking when decision.goesOnWith != null => _Band(
-        look: look,
-      ),
-      DecisionState.settled ||
-      DecisionState.built when look.view.settle != null => _Band(look: look),
+    final kind = switch (decision) {
+      Decision(state: DecisionState.settled || DecisionState.built)
+          when look.view.settle != null =>
+        _BandKind.settled,
+      Decision(onAgent: true, answered: _?) when look.answer != null =>
+        _BandKind.answered,
+      // A reply to your answer opens its options again (round 2's back
+      // state); one to a note alone had nothing to open, and its thread
+      // says it, so what you read stays where it was.
+      Decision(onYou: true) when look.replied == 'answer' => _BandKind.back,
+      Decision(state: DecisionState.notBlocking, goesOnWith: _?) =>
+        _BandKind.goes,
       _ => null,
     };
+    return kind == null ? null : _Band(look: look, kind: kind);
   }
 
   final _Look look;
+  final _BandKind kind;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final decision = look.decision;
+    final agent = look.agent;
     final settle = look.view.settle;
+    final at = switch (kind) {
+      _BandKind.settled => settle?.at,
+      _BandKind.answered => look.answer?.at,
+      _ => null,
+    };
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => settle == null ? null : _whenChanges(settle.at, now),
+      (now) => at == null ? null : _whenChanges(at, now),
     );
-    final goes = decision.state == DecisionState.notBlocking;
-    final String words;
-    if (goes) {
-      final option = decision.goesOnWith;
-      words =
-          '${look.chat} goes on with $option. '
-          'Another answer redoes what it built on $option.';
-    } else {
-      final when = _when(settle!.at, now);
-      final settled = decision.kind == DecisionKind.check
-          ? 'Done $when'
-          : 'Settled on ${settle.options.isEmpty ? 'none' : settle.options.join(', ')} $when';
-      final commits = look.view.commits.length;
-      words = decision.state == DecisionState.built
-          ? '$settled, built by $commits ${commits == 1 ? 'commit' : 'commits'}'
-          : settled;
-    }
+    final check = decision.kind == DecisionKind.check;
+    final words = switch (kind) {
+      _BandKind.goes =>
+        '${look.chat} goes on with ${decision.goesOnWith}. '
+            'Another answer redoes what it built on ${decision.goesOnWith}.',
+      _BandKind.answered when check =>
+        'You answered Done ${_when(at!, now)}, so it waits on $agent until '
+            'it settles it or replies. Notes still go.',
+      _BandKind.answered =>
+        'You answered ${answerOf(decision)} ${_when(at!, now)}, so its '
+            'options are locked until $agent settles it or replies. Notes '
+            'still go.',
+      _BandKind.back =>
+        '$agent replied to your answer, so it waits on you again.',
+      _BandKind.settled => _settledWords(decision, settle!, now),
+    };
+    final (ground, glyph, mark, ink) = switch (kind) {
+      _BandKind.goes => (
+        palette.hoverRaised,
+        Glyphs.start,
+        palette.ink3,
+        palette.ink2,
+      ),
+      _BandKind.answered => (
+        palette.hoverRaised,
+        Glyphs.check,
+        palette.ink3,
+        palette.ink2,
+      ),
+      _BandKind.back => (
+        palette.accentSoft,
+        Glyphs.decide,
+        palette.accent,
+        palette.ink,
+      ),
+      _BandKind.settled => (
+        palette.positiveSoft,
+        Glyphs.check,
+        palette.positive,
+        palette.ink,
+      ),
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: goes ? palette.hoverRaised : palette.positiveSoft,
+        color: ground,
         borderRadius: BorderRadius.circular(Radii.control),
       ),
       child: Row(
@@ -907,26 +1043,46 @@ class _Band extends HookConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 1),
-            child: Glyph(
-              goes ? Glyphs.start : Glyphs.check,
-              size: 14,
-              color: goes ? palette.ink3 : palette.positive,
-            ),
+            child: Glyph(glyph, size: 14, color: mark),
           ),
           Expanded(
             child: Text(
               words,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                height: 1.35,
-                color: goes ? palette.ink2 : palette.ink,
-              ),
+              style: TextStyle(fontSize: FontSizes.s, height: 1.35, color: ink),
             ),
           ),
         ],
       ),
     );
   }
+
+  /// What a settle's band says: on what and when, as you answered when it
+  /// settled on your last answer (design page 2's round 2), and once built,
+  /// by how many commits.
+  String _settledWords(Decision decision, DecisionEntry settle, DateTime now) {
+    final when = _when(settle.at, now);
+    final answer = look.answer;
+    final asYou =
+        answer != null &&
+        decision.kind != DecisionKind.check &&
+        _sameOptions(answer.options, settle.options);
+    final settled = decision.kind == DecisionKind.check
+        ? 'Done $when'
+        : 'Settled on ${settle.options.isEmpty ? 'none' : settle.options.join(', ')} '
+              '$when${asYou ? ', as you answered' : ''}';
+    final commits = look.view.commits.length;
+    return decision.state == DecisionState.built
+        ? '$settled, built by $commits ${commits == 1 ? 'commit' : 'commits'}'
+        : settled;
+  }
+
+  /// Whether [a] and [b] name the same options, whatever their case.
+  static bool _sameOptions(List<String> a, List<String> b) =>
+      a.length == b.length &&
+      a
+          .map((each) => each.toLowerCase())
+          .toSet()
+          .containsAll(b.map((each) => each.toLowerCase()));
 
   /// When [at] was, as a settle's band says it: `at 14:44` on its day, and
   /// `on Nov 5` after it.
@@ -949,6 +1105,100 @@ class _Band extends HookConsumerWidget {
     return dayLabelChanges(at, now);
   }
 }
+
+/// The band over the decision the panel passed on to as you answered
+/// another (design page 2's round 2, `.dband.ans`): what you answered,
+/// with what, whom it waits on, and how many are left; with Open and its
+/// code, which brings it back, in its chat. On a page, what you answered
+/// and how many of its questions are left.
+class _PassedBand extends ConsumerWidget {
+  const _PassedBand({required this.passed});
+
+  final PassedOn passed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final answered = passed.answered;
+    final code = answered.codeLabel;
+    final left = passed.left;
+    final there = passed.inChat == null ? 'here' : 'in ${passed.inChat}';
+    final words = passed.onPage
+        ? '$code answered with ${passed.answer}. Next here, '
+              '${left == 1 ? 'the one left' : '1 of the $left left'}.'
+        : '$code answered with ${passed.answer}, and it waits on '
+              '${ref.watch(agentNameProvider(answered.chat))}. Next, '
+              '${left == 1 ? 'the one left $there' : 'the oldest of the $left left $there'}.';
+    void openAnswered() {
+      if (ref.read(openChatIdProvider) != answered.chat) {
+        ref.read(openChatIdProvider.notifier).open(answered.chat);
+      }
+      ref.read(sidePanelProvider.notifier).open(answered.id);
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: palette.hoverRaised,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Glyph(Glyphs.check, size: 14, color: palette.ink3),
+          ),
+          Expanded(
+            child: Text(
+              words,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                height: 1.35,
+                color: palette.ink2,
+              ),
+            ),
+          ),
+          if (!passed.onPage)
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: openAnswered,
+                child: Semantics(
+                  link: true,
+                  child: Text(
+                    'Open $code',
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      height: 1.35,
+                      fontWeight: FontWeight.w500,
+                      color: palette.ink,
+                      decoration: TextDecoration.underline,
+                      decorationColor: palette.line2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// When you answered, at [at], as a decision's band and your option say it
+/// on [now]'s day: `at 14:41`, or the day it was.
+String answeredWhen(DateTime at, DateTime now) => _Band._when(at, now);
+
+/// When [answeredWhen] of [at] next changes after [now].
+DateTime? answeredWhenChanges(DateTime at, DateTime now) =>
+    _Band._whenChanges(at, now);
+
+/// What a decision's band tells: what its agent goes on with, your answer
+/// it waits on its agent with, its agent's reply that puts it back on you,
+/// or its settle.
+enum _BandKind { goes, answered, back, settled }
 
 /// The question (the decisions page's `.dq`), over the decision and over
 /// its history.
@@ -1234,9 +1484,21 @@ class _OptionState extends State<_Option> {
         !readOnly &&
         decision.state == DecisionState.notBlocking &&
         decision.goesOnWith?.toLowerCase() == option.id.toLowerCase();
+    // Your latest answer, while it is open, as its option says it; and,
+    // locked, its tick in place of the radio button or checkbox (design
+    // page 2's round 2).
+    final yours =
+        !settled &&
+        (look.answer?.options.any(
+              (each) => each.toLowerCase() == option.id.toLowerCase(),
+            ) ??
+            false);
+    final locked = look.locked;
     final what = [
       if (gone && hasCaptures)
         'Its captures were deleted at settle'
+      else if (yours)
+        'Your answer, ${look.answeredWhen}'
       else if (had > 0)
         '$had ${had == 1 ? 'capture' : 'captures'}${settled ? ', frozen' : ''}',
       if (goesOn) '${look.chat} goes on with this one',
@@ -1244,13 +1506,19 @@ class _OptionState extends State<_Option> {
     ];
     final ink = gone ? palette.ink3 : palette.ink;
     final mark = Padding(
-      padding: EdgeInsets.only(top: chosen ? 3 : 2),
+      padding: EdgeInsets.only(top: chosen || (locked && yours) ? 3 : 2),
       child: SizedBox.square(
         dimension: 16,
         child: switch ((settled, chosen)) {
           (_, true) => Glyph(Glyphs.check, size: 14, color: palette.positive),
           (true, false) => null,
           _ when readOnly => null,
+          _ when locked && yours => Glyph(
+            Glyphs.check,
+            size: 14,
+            color: palette.positive,
+          ),
+          _ when locked => null,
           _ => _Choice(
             several: decision.kind == DecisionKind.several,
             picked: picked,
@@ -1374,7 +1642,7 @@ class _OptionState extends State<_Option> {
       container: true,
       explicitChildNodes: true,
       label: '${option.id}. ${option.title ?? ''}',
-      checked: chosen || picked,
+      checked: chosen || picked || (locked && yours),
       inMutuallyExclusiveGroup: decision.kind == DecisionKind.one,
       enabled: onPick != null,
       onTap: onPick == null ? null : pick,

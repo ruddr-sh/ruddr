@@ -51,6 +51,12 @@ Future<void> showPhoneDecision(
   DateTime? at,
 }) async {
   await showHome(tester, backend, at: at);
+  await openPhoneDecision(tester, id);
+}
+
+/// Opens decision [id] on its own screen, as its row or its card does, and
+/// lets it slide in.
+Future<void> openPhoneDecision(WidgetTester tester, DecisionId id) async {
   ProviderScope.containerOf(
     tester.element(find.byType(RuddrApp)),
   ).read(phoneDecisionProvider.notifier).open(id);

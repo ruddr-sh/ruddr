@@ -16,8 +16,10 @@ import '../shell/decision_text.dart';
 import '../shell/decision_thread.dart';
 import '../shell/decision_view.dart';
 import '../shell/decisions_state.dart';
+import '../shell/open_item.dart';
 import '../shell/phone_decision.dart';
 import '../shell/team.dart';
+import '../shell/time.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -43,8 +45,9 @@ import 'app_bar.dart';
 /// agent settles it. While it shows, a reply in it is seen, so that none
 /// calls you as you read it, but not as it slides out; the versions you
 /// saw stay as they were, since it marks no patch. Once the server takes
-/// your answer, Answer's or a check's Done, it closes back to what it was
-/// opened over, as ← does ([_closeAnswered]).
+/// your answer, Answer's or a check's Done, it passes on to the next
+/// decision waiting on you, or with none, closes back to what it was
+/// opened over, as ← does ([_passOn]).
 class DecisionScreen extends HookConsumerWidget {
   const DecisionScreen({super.key, required this.id});
 
@@ -119,31 +122,68 @@ class DecisionScreen extends HookConsumerWidget {
   }
 }
 
-/// Closes decision [id]'s screen in [navigator], the one it shows in, back
-/// to what it was opened over, with the slide ← gives, once the server took
-/// your answer to it: from there on its row reads as it did until its agent
-/// settles it (the owner, 2026-11-10: "The decision on the phone is not
-/// closing when i choose"). It goes as the server takes the answer, though
-/// the sheet went down meanwhile, but not once the screen no longer shows
-/// that decision, as after ←. The answer sheet goes down first, so the
-/// screen is the one ← would close, and the two go together: taken off
-/// the shell's pages with the sheet still over it, the screen would leave
-/// at once, with no slide.
-void _closeAnswered(
+/// Passes on from [answered]'s screen in [navigator], the one it shows in,
+/// once the server took your answer [answer] to it (design page 2's round
+/// 2, the phone's You answer): to the next decision waiting on you, as the
+/// desktop's panel passes ([nextWaiting]), which slides in over it with a
+/// line for what you answered; with none left, back to what it was opened
+/// over, with the slide ← gives (the owner, 2026-11-10: "The decision on
+/// the phone is not closing when i choose"). A question of the page full
+/// screen beneath passes on over its page, as the desktop's panel does
+/// (rpage): back to the page, with that slide, which goes to its next
+/// question waiting on you, or stays, with none left. It goes as the
+/// server takes the answer, though the sheet went down meanwhile, but not
+/// once the screen no longer shows that decision, as after ←. The answer
+/// sheet goes down first, so the screen is the one ← would close, and the
+/// two go together: taken off the shell's pages with the sheet still over
+/// it, the screen would leave at once, with no slide.
+void _passOn(
   ProviderContainer container,
   NavigatorState navigator,
-  DecisionId id,
+  Decision answered,
+  String answer,
 ) {
-  if (!navigator.mounted || container.read(phoneDecisionProvider) != id) {
+  if (!navigator.mounted ||
+      container.read(phoneDecisionProvider) != answered.id) {
     return;
   }
-  unawaited(navigator.maybePop());
+  final panel = container.read(sidePanelProvider.notifier);
+  if (panel.onPageShown(answered.id)) {
+    unawaited(navigator.maybePop());
+    panel.passOnPage(answered, answer);
+    return;
+  }
+  final decisions =
+      container.read(decisionsProvider).value ?? const <Decision>[];
+  final next = nextWaiting(decisions, answered);
+  if (next == null) {
+    unawaited(navigator.maybePop());
+    return;
+  }
+  openOnPhoneWith(container.read, next.id);
+  // Once it shows, as the line goes once another does.
+  container.read(passedOnProvider.notifier).state = PassedOn(
+    answered: answered,
+    answer: answer,
+    to: next.id,
+    left: waitingIn(
+      [
+        for (final decision in decisions)
+          if (decision.id != answered.id) decision,
+      ],
+      next.chat,
+      container.read(agentPagesProvider).value,
+    ).length,
+  );
 }
 
 /// The app bar's words (`.ab-t`): the decision's code and topic, and under
 /// them, muted, the chat that lists its agent's and where it stands, which
-/// cross-fades as that changes (motion.md, a small change of state).
-class _Title extends StatelessWidget {
+/// cross-fades as that changes (motion.md, a small change of state). One
+/// waiting on you says where it comes of those waiting on you in its chat,
+/// oldest first, a page's questions counted once; one you answered, whom
+/// it waits on (design page 2's round 2, the phone's You answer).
+class _Title extends ConsumerWidget {
   const _Title({required this.decision, required this.chat});
 
   final Decision decision;
@@ -152,11 +192,32 @@ class _Title extends StatelessWidget {
   final String? chat;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
+    final agent = ref.watch(agentNameProvider(decision.chat));
+    final pages = ref.watch(agentPagesProvider).value;
+    final (at, of) = ref.watch(
+      decisionsProvider.select((decisions) {
+        if (!decision.needsYou) return (0, 0);
+        final waiting = waitingIn(
+          decisions.value ?? const <Decision>[],
+          decision.chat,
+          pages,
+        );
+        return (waiting.indexOf(entryOf(decision, pages)) + 1, waiting.length);
+      }),
+    );
     final stands = switch (decision) {
-      Decision(state: DecisionState.waiting) => 'waiting',
+      Decision(onAgent: true) => switch (answerOf(decision)) {
+        'Done' when decision.kind == DecisionKind.check =>
+          'done, waits on $agent',
+        _? => 'answered, waits on $agent',
+        null => 'waits on $agent',
+      },
+      Decision(state: DecisionState.waiting) when at > 0 =>
+        '$at of $of waiting on you',
+      Decision(state: DecisionState.waiting) => 'waits on you',
       Decision(state: DecisionState.notBlocking, :final goesOnWith?)
           when decision.kind != DecisionKind.check =>
         'goes on with $goesOnWith',
@@ -332,8 +393,12 @@ class _Question extends StatelessWidget {
 
 /// The question's page (the decisions page's phone, The question): the
 /// question, its context, its options in brief, the recommended one tagged,
-/// each of which glides to its page, and the thread under them.
-class _QuestionPage extends StatelessWidget {
+/// each of which glides to its page, and the thread under them. Over them,
+/// what you answered as the screen passed on to it, and while it waits on
+/// its agent with your answer, that band; your answer's option then says
+/// so, ticked, and the others are quiet, with no way to choose (design
+/// page 2's round 2, the phone's You answer and Answered, opened again).
+class _QuestionPage extends HookConsumerWidget {
   const _QuestionPage({
     super.key,
     required this.decision,
@@ -348,9 +413,16 @@ class _QuestionPage extends StatelessWidget {
   final ValueChanged<int> onOption;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final about = view.context;
+    final answer = latestAnswer(view);
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => answer == null ? null : answeredWhenChanges(answer.at, now),
+    );
+    final passed = ref.watch(passedOnProvider);
+    final agent = ref.watch(agentNameProvider(decision.chat));
     // At its foot, its thread's, it follows what comes in (L69).
     return FollowsFoot(
       entries: view.thread.length,
@@ -359,6 +431,25 @@ class _QuestionPage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
+          if (passed != null && passed.to == decision.id)
+            _AnswerBand(
+              '${passed.answered.codeLabel} answered with ${passed.answer}, '
+              'and it waits on '
+              '${ref.watch(agentNameProvider(passed.answered.chat))}.',
+            ),
+          if (decision.locked)
+            _AnswerBand(switch (decision.answered!) {
+              _ when decision.kind == DecisionKind.check =>
+                'You answered Done, so it waits on $agent until it settles '
+                    'it or replies.',
+              [] =>
+                'You answered none. Its options are locked until $agent '
+                    'replies.',
+              final options =>
+                'You answered ${answerOf(decision)} · '
+                    '${[for (final option in options) option.title].join(', ')}. '
+                    'Its options are locked until $agent replies.',
+            }),
           _Question(view.question),
           if (about.isNotEmpty)
             DefaultTextStyle.merge(
@@ -369,9 +460,58 @@ class _QuestionPage extends StatelessWidget {
             _OptionBrief(
               option: option,
               captures: _capturesOf(view, option),
+              yours:
+                  answer != null &&
+                      answer.options.any(
+                        (each) => each.toLowerCase() == option.id.toLowerCase(),
+                      )
+                  ? 'Your answer, ${answeredWhen(answer.at, now)}'
+                  : null,
+              locked: decision.locked,
               onTap: () => onOption(index),
             ),
           DecisionThread(decision: decision, view: view, write: false),
+        ],
+      ),
+    );
+  }
+}
+
+/// A line over the question for your answer (round 2's `.dband.ans`): what
+/// you answered as the screen passed on to this one, or your answer it
+/// waits on its agent with.
+class _AnswerBand extends StatelessWidget {
+  const _AnswerBand(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: palette.hoverRaised,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Glyph(Glyphs.check, size: 14, color: palette.ink3),
+          ),
+          Expanded(
+            child: Text(
+              words,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                height: 1.35,
+                color: palette.ink2,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -385,24 +525,39 @@ int _capturesOf(DecisionView view, DecisionBlock option) => view.captures
 
 /// An option in brief, on the question's page (`.pd-o`): its letter or
 /// number, its title, and whether it is recommended and how many captures
-/// it has, under it; a tap glides to its page.
+/// it has, under it; a tap glides to its page. Your latest answer's says
+/// so in place of its captures; while your answer locks the options, it
+/// is ticked in place of the chevron, and the others' titles are quiet,
+/// with none (design page 2's round 2, Answered, opened again).
 class _OptionBrief extends StatelessWidget {
   const _OptionBrief({
     required this.option,
     required this.captures,
+    required this.yours,
+    required this.locked,
     required this.onTap,
   });
 
   final DecisionBlock option;
   final int captures;
+
+  /// What it says when your latest answer is of it, as `Your answer, at
+  /// 14:41`; null otherwise.
+  final String? yours;
+
+  final bool locked;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final yours = this.yours;
     final has = [
       if (option.recommended) 'Recommended',
-      if (captures > 0) '$captures ${captures == 1 ? 'capture' : 'captures'}',
+      if (yours != null)
+        yours
+      else if (captures > 0)
+        '$captures ${captures == 1 ? 'capture' : 'captures'}',
     ].join(' · ');
     return Semantics(
       button: true,
@@ -445,12 +600,20 @@ class _OptionBrief extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: palette.ink,
+                          color: locked && yours == null
+                              ? palette.ink3
+                              : palette.ink,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Glyph(Glyphs.chevronRight, size: 16, color: palette.ink4),
+                    if (!locked || yours != null) ...[
+                      const SizedBox(width: 10),
+                      Glyph(
+                        locked ? Glyphs.check : Glyphs.chevronRight,
+                        size: 16,
+                        color: palette.ink4,
+                      ),
+                    ],
                   ],
                 ),
                 if (has.isNotEmpty)
@@ -701,7 +864,9 @@ class _Foot extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
-    final option = this.option;
+    // Your answer locks the options until its agent replies: each page's
+    // foot is the field then, for a note (design page 2's round 2).
+    final option = decision.locked ? null : this.option;
     final Widget content = switch (option) {
       null => _QuestionFoot(decision: decision, view: view),
       final option when decision.kind == DecisionKind.several => _TickFoot(
@@ -769,16 +934,17 @@ class _QuestionFoot extends HookConsumerWidget {
       unawaited(notifier.give(decision, view));
     }
 
-    // A check's Done answers it, and closes the screen once the server takes
-    // it; one it refuses stays, with why under the field.
+    // A check's Done answers it, and passes on once the server takes it;
+    // one it refuses stays, with why under the field, and one while another
+    // answer is on its way sends nothing.
     Future<void> done() async {
       final container = ProviderScope.containerOf(context, listen: false);
       final navigator = Navigator.of(context);
-      await notifier.give(decision, view, done: true);
-      if (container.read(decisionFieldProvider(id)).refusal == null) {
-        _closeAnswered(container, navigator, id);
-      }
+      final answer = await notifier.give(decision, view, done: true);
+      if (answer != null) _passOn(container, navigator, decision, answer);
     }
+
+    final agent = ref.watch(agentNameProvider(decision.chat));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -795,7 +961,9 @@ class _QuestionFoot extends HookConsumerWidget {
                   child: DecisionWords(
                     controller: controller,
                     focus: focus,
-                    hint: 'Write a note',
+                    hint: decision.locked
+                        ? 'Add a note for $agent'
+                        : 'Write a note',
                     onEnter: send,
                     fontSize: FontSizes.l,
                   ),
@@ -810,7 +978,7 @@ class _QuestionFoot extends HookConsumerWidget {
           ),
         ),
         if (refusal != null) _NotSent(refusal),
-        if (decision.kind == DecisionKind.check)
+        if (decision.kind == DecisionKind.check && !decision.locked)
           Button(
             label: 'Done',
             look: ButtonLook.primary,
@@ -969,8 +1137,8 @@ class _TickFoot extends ConsumerWidget {
 /// options, a swipe down, a tap outside it or Back. Given less room than it
 /// needs, as over the keyboard, what you picked and your note scroll, and
 /// Answer and Back stay in sight under them. Answer closes it once the
-/// server takes the answer, and the decision's screen with it
-/// ([_closeAnswered]); one it refuses stays, with why under the field, as
+/// server takes the answer, and the decision's screen passes on
+/// ([_passOn]); one it refuses stays, with why under the field, as
 /// on the desktop. What it answers goes into the decision's field
 /// only as you answer, so that closed without an answer, it leaves nothing
 /// picked there, and the question's page sends a note.
@@ -1020,16 +1188,15 @@ class AnswerSheet extends HookConsumerWidget {
       // closes, though the sheet closed meanwhile.
       final container = ProviderScope.containerOf(context, listen: false);
       final navigator = Navigator.of(context);
-      await notifier.give(decision, view);
-      final refused = container.read(decisionFieldProvider(id)).refusal;
-      if (refused == null) {
+      final answer = await notifier.give(decision, view);
+      if (answer != null) {
         container.read(phoneTicksProvider(id).notifier).clear();
       }
       if (context.mounted) {
         sending.value = false;
-        if (refused == null) close();
+        if (answer != null) close();
       }
-      if (refused == null) _closeAnswered(container, navigator, id);
+      if (answer != null) _passOn(container, navigator, decision, answer);
     }
 
     final gives = sending.value ? null : () => unawaited(answer());
