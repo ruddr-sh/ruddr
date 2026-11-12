@@ -17,8 +17,9 @@ class DecisionsEndpoint extends Endpoint {
   /// [markdown], waited for with [waits], else going on with [goesOnWith];
   /// a page's question, pinned to the topic's page with [pageAt] (`--at`),
   /// [pageOn] (`--on`) and [fromNote] (`--from`), which a CLI built before
-  /// pages doesn't send. Returns the CLI's line, as
-  /// `shell/p8 · waiting · v1`.
+  /// pages doesn't send; a check's [checkAnswer] (`--answer`, S86), the
+  /// word its one answer says, Done when none, as from a CLI built before
+  /// it. Returns the CLI's line, as `shell/p8 · waiting · v1`.
   Future<String> open(
     Session session,
     String token,
@@ -30,6 +31,7 @@ class DecisionsEndpoint extends Endpoint {
     String? pageAt,
     String? pageOn,
     String? fromNote,
+    String? checkAnswer,
   }) => RuddrServices.decisions.open(
     token,
     topic: topic,
@@ -40,6 +42,7 @@ class DecisionsEndpoint extends Endpoint {
     pageAt: pageAt,
     pageOn: pageOn,
     fromNote: fromNote,
+    checkAnswer: checkAnswer,
   );
 
   /// `ruddr decision ask`, from Claude's AskUserQuestion hook (S66): opens

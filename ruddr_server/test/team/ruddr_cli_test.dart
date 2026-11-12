@@ -381,6 +381,41 @@ void main() {
         });
       },
     );
+
+    test(
+      'when its agent opens "Can I merge the picker branch into main?" in topic merge, a check waited for with --answer Approve, and shows it, '
+      'then the show says its answer is Approve, and both exit 0.',
+      () async {
+        final opened = await ruddr(
+          [
+            'decision',
+            'open',
+            '--topic',
+            'merge',
+            '--check',
+            '--waits',
+            '--answer',
+            'Approve',
+          ],
+          token: token,
+          input: '# Can I merge the picker branch into main?\n',
+        );
+        final shown = await ruddr([
+          'decision',
+          'show',
+          'merge/c1',
+        ], token: token);
+
+        expect(
+          (
+            (shown.stdout as String).split('\n').first,
+            opened.exitCode,
+            shown.exitCode,
+          ),
+          ('merge/c1 · waiting · on the owner · answer Approve · v1', 0, 0),
+        );
+      },
+    );
   });
 
   group(

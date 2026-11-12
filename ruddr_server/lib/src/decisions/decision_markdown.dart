@@ -11,9 +11,13 @@ import '../generated/protocol.dart';
 /// Throws [AgentException] `invalid` for Markdown that isn't so: no
 /// question first, a `##` heading that isn't an option, options that don't
 /// run A, B, C… (or 1, 2, 3…) from the first, a decision with none, or a
-/// check with some.
-List<DecisionBlock> decisionBlocks(String markdown, DecisionKind kind) =>
-    _parsed(markdown, kind).map((part) => part.block).toList();
+/// check with some, naming the check's one answer, [answer] (S86).
+List<DecisionBlock> decisionBlocks(
+  String markdown,
+  DecisionKind kind, {
+  String answer = 'Done',
+}) =>
+    _parsed(markdown, kind, answer: answer).map((part) => part.block).toList();
 
 /// The id the option at [index], from 0, has in a decision of [kind]: a
 /// letter, A first, or with several choices a number, 1 first.
@@ -127,11 +131,12 @@ AgentException _changesOthers(String id) =>
     (block.id, block.title, block.text, block.recommended);
 
 /// [markdown]'s blocks, each with the lines it spans, from [start] up to
-/// [end].
+/// [end]; a check's refusal names its one [answer].
 List<({DecisionBlock block, int start, int end})> _parsed(
   String markdown,
-  DecisionKind kind,
-) {
+  DecisionKind kind, {
+  String answer = 'Done',
+}) {
   final lines = markdown.split('\n');
   var at = 0;
   while (at < lines.length && lines[at].trim().isEmpty) {
@@ -176,7 +181,7 @@ List<({DecisionBlock block, int start, int end})> _parsed(
   }
   switch (kind) {
     case DecisionKind.check when options.isNotEmpty:
-      throw _invalid('a check has no options: its one answer is Done');
+      throw _invalid('a check has no options: its one answer is $answer');
     case DecisionKind.one || DecisionKind.several when options.isEmpty:
       throw _invalid(
         'a decision needs its options, "## '

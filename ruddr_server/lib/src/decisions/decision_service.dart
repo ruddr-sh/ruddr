@@ -295,6 +295,11 @@ final class DecisionService {
   /// options, Markdown decisionBlocks refuses, or a pin on a page another
   /// chat holds; `notFound` for a pin with no page on the topic, or a
   /// [fromNote] that is no note on it.
+  ///
+  /// A check's one answer says [checkAnswer] (S86), its case aside: Done,
+  /// the default, for something you do or look at; Approve, for a go its
+  /// agent acts on once it comes. Throws `invalid` for another word, or
+  /// one for a decision, whose answer is its options.
   Future<String> open(
     String token, {
     required String topic,
@@ -305,6 +310,7 @@ final class DecisionService {
     String? pageAt,
     String? pageOn,
     String? fromNote,
+    String? checkAnswer,
   }) async {
     final caller = await _callerOf(token);
     if (caller.member) {
@@ -331,7 +337,8 @@ final class DecisionService {
         '(--goes-on-with)',
       );
     }
-    final blocks = decisionBlocks(markdown, kind);
+    final answers = _checkAnswerOf(kind, checkAnswer);
+    final blocks = decisionBlocks(markdown, kind, answer: _wordOf(answers));
     if (goesOnWith != null &&
         !blocks.skip(2).any((block) => block.id == goesOnWith)) {
       throw _invalid('no option "$goesOnWith" to go on with');
@@ -364,6 +371,7 @@ final class DecisionService {
           chatId: caller.chatId,
           state: waits ? DecisionState.waiting : DecisionState.notBlocking,
           kind: kind,
+          checkAnswer: answers,
           latestVersion: 1,
           goesOnWith: goesOnWith,
           folder: '',
@@ -380,6 +388,42 @@ final class DecisionService {
     final line = '${_idOf(row)} · ${_openedState(row)}';
     return kind == DecisionKind.check ? line : '$line · v${row.latestVersion}';
   }
+
+  /// The word a check of [kind] opened with [word], `--answer`, says its
+  /// answer with (S86): Done without one; null for a decision.
+  ///
+  /// Throws [AgentException] `invalid` for a word that is neither Done nor
+  /// Approve, its case aside, or one for a decision.
+  static CheckAnswer? _checkAnswerOf(DecisionKind kind, String? word) {
+    if (kind != DecisionKind.check) {
+      if (word == null) return null;
+      throw _invalid(
+        '--answer is a check\'s: a decision\'s answer is its options',
+      );
+    }
+    return switch (word?.trim().toLowerCase()) {
+      null || 'done' => CheckAnswer.done,
+      'approve' => CheckAnswer.approve,
+      _ => throw _invalid('a check\'s answer is Done or Approve, not "$word"'),
+    };
+  }
+
+  /// The word [row], a check, says its answer with (S86): Done for one
+  /// opened before it kept one.
+  static String _answerWordOf(Decision row) => _wordOf(row.checkAnswer);
+
+  /// The word a check's [answer] says (S86): Done for none.
+  static String _wordOf(CheckAnswer? answer) => switch (answer) {
+    CheckAnswer.approve => 'Approve',
+    _ => 'Done',
+  };
+
+  /// [row], a check, settled, as its state says it (S86): `approved` for
+  /// Approve, else `done`.
+  static String _settledWordOf(Decision row) => switch (row.checkAnswer) {
+    CheckAnswer.approve => 'approved',
+    _ => 'done',
+  };
 
   /// Opens the decisions Claude's AskUserQuestion call asks (S66; quiet.md,
   /// Nothing in the state calls you), [input] being the call's input as the
@@ -532,8 +576,9 @@ final class DecisionService {
   /// Version [version] of the caller's decision [id], the latest when
   /// null, as `ruddr decision show` prints it: a line with its id, its
   /// state, whom it waits on while it's open, `on the owner`, or its agent:
-  /// `on you` for the caller's own chat's, `on chat:<n>` for another's; and
-  /// the version's number, as `shell/p8 · waiting · on you · v2`; then the
+  /// `on you` for the caller's own chat's, `on chat:<n>` for another's; an
+  /// open check's answer's word (S86), as `answer Approve`; and the
+  /// version's number, as `shell/p8 · waiting · on you · v2`; then the
   /// version's Markdown as sent. A
   /// settled one is built first when one of its linked commits is on main
   /// now.
@@ -553,7 +598,13 @@ final class DecisionService {
       DecisionWaitsOn.agent => ' · on chat:${row.chatId}',
       _ => '',
     };
-    return '${_idOf(row)} · ${await _stateOf(row)}$whom · v$number\n'
+    final answers =
+        row.kind == DecisionKind.check &&
+            (row.state == DecisionState.waiting ||
+                row.state == DecisionState.notBlocking)
+        ? ' · answer ${_answerWordOf(row)}'
+        : '';
+    return '${_idOf(row)} · ${await _stateOf(row)}$whom$answers · v$number\n'
         '$markdown';
   }
 
@@ -707,7 +758,9 @@ final class DecisionService {
         row,
         row.latestVersion,
         options,
-        forCheck: 'a check settles on no option: its one answer is Done',
+        forCheck:
+            'a check settles on no option: its one answer is '
+            '${_answerWordOf(row)}',
       );
       if (row.kind == DecisionKind.one && chosen.length != 1) {
         throw _invalid('${_idOf(row)} settles on one option');
@@ -729,7 +782,9 @@ final class DecisionService {
         row.copyWith(state: DecisionState.settled, goesOnWith: null),
         (t) => [t.state, t.goesOnWith],
       );
-      if (row.kind == DecisionKind.check) return '${_idOf(row)} · done';
+      if (row.kind == DecisionKind.check) {
+        return '${_idOf(row)} · ${_settledWordOf(row)}';
+      }
       return '${_idOf(row)} · settled on '
           '${chosen.isEmpty ? 'none' : chosen.join(', ')} · '
           '${_count(kept, 'capture')} kept, $deleted deleted';
@@ -1468,7 +1523,9 @@ final class DecisionService {
       row,
       version,
       options,
-      forCheck: 'a check is answered with no option: its one answer is Done',
+      forCheck:
+          'a check is answered with no option: its one answer is '
+          '${_answerWordOf(row)}',
     );
     if (row.kind == DecisionKind.one && chosen.length != 1) {
       throw _invalid('${_idOf(row)} is answered with one option');
@@ -1486,6 +1543,8 @@ final class DecisionService {
       'id': 'n$number',
       'version': version,
       'options': chosen,
+      if (row.kind == DecisionKind.check)
+        'checkAnswer': (row.checkAnswer ?? CheckAnswer.done).name,
       if (words.isNotEmpty) 'text': words,
     });
     await _told(answering);
@@ -1873,7 +1932,7 @@ final class DecisionService {
     }
     final options = (entry['options'] as List).cast<String>();
     final picked = row.kind == DecisionKind.check
-        ? 'Done'
+        ? _answerWordOf(row)
         : options.isEmpty
         ? 'none'
         : options.join(', ');
@@ -2226,6 +2285,10 @@ final class DecisionService {
     version: line['version'] as int?,
     text: line['text'] as String?,
     options: (line['options'] as List?)?.cast<String>(),
+    checkAnswer: switch (line['checkAnswer']) {
+      final String word => CheckAnswer.fromJson(word),
+      _ => null,
+    },
     block: line['block'] as String?,
     replyTo: line['replyTo'] as String?,
     deletes: line['deletes'] as String?,
@@ -2542,10 +2605,11 @@ final class DecisionService {
   };
 
   /// [row]'s state, as `show` and `link` print it: a settled one with the
-  /// options it was settled on, as `settled on A`, or `done` for a check.
+  /// options it was settled on, as `settled on A`, or for a check its
+  /// answer's word settled, `done` or `approved` (S86).
   Future<String> _stateOf(Decision row) async {
     if (row.state != DecisionState.settled) return _openedState(row);
-    if (row.kind == DecisionKind.check) return 'done';
+    if (row.kind == DecisionKind.check) return _settledWordOf(row);
     final options = await _settledOn(row);
     return 'settled on ${options.isEmpty ? 'none' : options.join(', ')}';
   }

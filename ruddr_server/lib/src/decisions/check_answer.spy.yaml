@@ -1,0 +1,13 @@
+### What a check's one answer does, as its word says it (S86; the owner,
+### 2026-11-12: "Done" makes it seem like I would have to do and inform you
+### that is done).
+enum: CheckAnswer
+serialized: byName
+default: unknown
+values:
+  ### Done: something you do or look at (`--check`, by default).
+  - done
+  ### Approve: a go its agent asks for, and acts on once it comes
+  ### (`--answer Approve`).
+  - approve
+  - unknown

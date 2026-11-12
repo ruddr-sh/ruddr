@@ -829,6 +829,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'checkAnswer': _is.ParameterDescription(
+              name: 'checkAnswer',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -846,6 +851,7 @@ class Endpoints extends _is.EndpointDispatch {
                     pageAt: params['pageAt'],
                     pageOn: params['pageOn'],
                     fromNote: params['fromNote'],
+                    checkAnswer: params['checkAnswer'],
                   ),
         ),
         'ask': _is.MethodConnector(

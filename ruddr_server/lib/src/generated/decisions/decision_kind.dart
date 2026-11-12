@@ -20,7 +20,8 @@ enum DecisionKind implements _is.SerializableModel {
   /// Any of the options, numbered 1, 2… (`--several`).
   several,
 
-  /// A check: its one answer is Done, and it has no options (`--check`).
+  /// A check: it has no options, and its one answer is Done, or Approve
+  /// for a go (`--check`, `--answer`; S86).
   check,
   unknown;
 

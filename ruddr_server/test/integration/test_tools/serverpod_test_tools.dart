@@ -1295,6 +1295,7 @@ class _DecisionsEndpoint {
     String? pageAt,
     String? pageOn,
     String? fromNote,
+    String? checkAnswer,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -1317,6 +1318,7 @@ class _DecisionsEndpoint {
             'pageAt': pageAt,
             'pageOn': pageOn,
             'fromNote': fromNote,
+            'checkAnswer': checkAnswer,
           }),
           serializationManager: _serializationManager,
         );

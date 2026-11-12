@@ -102,13 +102,13 @@ final class LaunchRecipe {
   /// running in the owner's turn answering them in the quiet skill (S69),
   /// 10 the state written only where it changed, in one response, in that
   /// skill (S73), 11 the AskUserQuestion hook that opens decisions in the
-  /// settings (S66), and 12 a decision withdrawn and a page dropped in the
-  /// CLI's skill (S83), each of which changed Claude's launch alone
-  /// ([latestFor]).
-  static const version = 12;
+  /// settings (S66), 12 a decision withdrawn and a page dropped in the
+  /// CLI's skill (S83), and 13 a check's Approve in that skill (S86), each
+  /// of which changed Claude's launch alone ([latestFor]).
+  static const version = 13;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
-  /// launched under an older one is behind (§8.6). Codex's is 3: 4 to 12
+  /// launched under an older one is behind (§8.6). Codex's is 3: 4 to 13
   /// changed only Claude's plugins and settings, and Codex's taught copy
   /// of the skills follows their hash (S45) with no relaunch.
   static int latestFor(AgentKind kind) => switch (kind) {

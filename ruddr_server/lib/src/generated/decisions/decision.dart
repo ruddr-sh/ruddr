@@ -13,6 +13,7 @@
 import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../decisions/check_answer.dart' as _i0ul7enu;
 import '../decisions/decision_kind.dart' as _ie8t60ou;
 import '../decisions/decision_state.dart' as _i61yvdf6;
 import '../decisions/decision_waits_on.dart' as _ito542ms;
@@ -33,6 +34,7 @@ abstract class Decision
     required this.chatId,
     required this.state,
     required this.kind,
+    this.checkAnswer,
     required this.latestVersion,
     this.goesOnWith,
     required this.folder,
@@ -69,6 +71,7 @@ abstract class Decision
     required int chatId,
     required _i61yvdf6.DecisionState state,
     required _ie8t60ou.DecisionKind kind,
+    _i0ul7enu.CheckAnswer? checkAnswer,
     required int latestVersion,
     String? goesOnWith,
     required String folder,
@@ -107,6 +110,11 @@ abstract class Decision
       kind: _ie8t60ou.DecisionKind.fromJson(
         (jsonSerialization['kind'] as String),
       ),
+      checkAnswer: jsonSerialization['checkAnswer'] == null
+          ? null
+          : _i0ul7enu.CheckAnswer.fromJson(
+              (jsonSerialization['checkAnswer'] as String),
+            ),
       latestVersion: jsonSerialization['latestVersion'] as int,
       goesOnWith: jsonSerialization['goesOnWith'] as String?,
       folder: jsonSerialization['folder'] as String,
@@ -186,6 +194,11 @@ abstract class Decision
   _i61yvdf6.DecisionState state;
 
   _ie8t60ou.DecisionKind kind;
+
+  /// A check's: the word its one answer says (S86), Done or Approve, as
+  /// `--answer` gave it; null for a decision, and for a check opened
+  /// before S86, which reads Done.
+  _i0ul7enu.CheckAnswer? checkAnswer;
 
   /// Its latest version's number: `v<N>.md` in its folder, 1 as opened,
   /// one more each patch.
@@ -305,6 +318,7 @@ abstract class Decision
     int? chatId,
     _i61yvdf6.DecisionState? state,
     _ie8t60ou.DecisionKind? kind,
+    _i0ul7enu.CheckAnswer? checkAnswer,
     int? latestVersion,
     String? goesOnWith,
     String? folder,
@@ -343,6 +357,7 @@ abstract class Decision
       'chatId': chatId,
       'state': state.toJson(),
       'kind': kind.toJson(),
+      if (checkAnswer != null) 'checkAnswer': checkAnswer?.toJson(),
       'latestVersion': latestVersion,
       if (goesOnWith != null) 'goesOnWith': goesOnWith,
       'folder': folder,
@@ -383,6 +398,7 @@ abstract class Decision
       'chatId': chatId,
       'state': state.toJson(),
       'kind': kind.toJson(),
+      if (checkAnswer != null) 'checkAnswer': checkAnswer?.toJson(),
       'latestVersion': latestVersion,
       if (goesOnWith != null) 'goesOnWith': goesOnWith,
       'folder': folder,
@@ -453,6 +469,7 @@ class _DecisionImpl extends Decision {
     required int chatId,
     required _i61yvdf6.DecisionState state,
     required _ie8t60ou.DecisionKind kind,
+    _i0ul7enu.CheckAnswer? checkAnswer,
     required int latestVersion,
     String? goesOnWith,
     required String folder,
@@ -484,6 +501,7 @@ class _DecisionImpl extends Decision {
          chatId: chatId,
          state: state,
          kind: kind,
+         checkAnswer: checkAnswer,
          latestVersion: latestVersion,
          goesOnWith: goesOnWith,
          folder: folder,
@@ -521,6 +539,7 @@ class _DecisionImpl extends Decision {
     int? chatId,
     _i61yvdf6.DecisionState? state,
     _ie8t60ou.DecisionKind? kind,
+    Object? checkAnswer = _Undefined,
     int? latestVersion,
     Object? goesOnWith = _Undefined,
     String? folder,
@@ -556,6 +575,9 @@ class _DecisionImpl extends Decision {
       chatId: chatId ?? this.chatId,
       state: state ?? this.state,
       kind: kind ?? this.kind,
+      checkAnswer: checkAnswer is _i0ul7enu.CheckAnswer?
+          ? checkAnswer
+          : this.checkAnswer,
       latestVersion: latestVersion ?? this.latestVersion,
       goesOnWith: goesOnWith is String? ? goesOnWith : this.goesOnWith,
       folder: folder ?? this.folder,
@@ -631,6 +653,13 @@ class DecisionUpdateTable extends _is.UpdateTable<DecisionTable> {
     _ie8t60ou.DecisionKind value,
   ) => _is.ColumnValue(
     table.kind,
+    value,
+  );
+
+  _is.ColumnValue<_i0ul7enu.CheckAnswer, _i0ul7enu.CheckAnswer> checkAnswer(
+    _i0ul7enu.CheckAnswer? value,
+  ) => _is.ColumnValue(
+    table.checkAnswer,
     value,
   );
 
@@ -720,6 +749,11 @@ class DecisionTable extends _is.Table<int?> {
       this,
       _is.EnumSerialization.byName,
     );
+    checkAnswer = _is.ColumnEnum(
+      'checkAnswer',
+      this,
+      _is.EnumSerialization.byName,
+    );
     latestVersion = _is.ColumnInt(
       'latestVersion',
       this,
@@ -789,6 +823,11 @@ class DecisionTable extends _is.Table<int?> {
 
   late final _is.ColumnEnum<_ie8t60ou.DecisionKind> kind;
 
+  /// A check's: the word its one answer says (S86), Done or Approve, as
+  /// `--answer` gave it; null for a decision, and for a check opened
+  /// before S86, which reads Done.
+  late final _is.ColumnEnum<_i0ul7enu.CheckAnswer> checkAnswer;
+
   /// Its latest version's number: `v<N>.md` in its folder, 1 as opened,
   /// one more each patch.
   late final _is.ColumnInt latestVersion;
@@ -850,6 +889,7 @@ class DecisionTable extends _is.Table<int?> {
     chatId,
     state,
     kind,
+    checkAnswer,
     latestVersion,
     goesOnWith,
     folder,

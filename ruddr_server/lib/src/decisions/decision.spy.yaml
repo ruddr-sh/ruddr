@@ -17,6 +17,10 @@ fields:
   chatId: int
   state: DecisionState
   kind: DecisionKind
+  ### A check's: the word its one answer says (S86), Done or Approve, as
+  ### `--answer` gave it; null for a decision, and for a check opened
+  ### before S86, which reads Done.
+  checkAnswer: CheckAnswer?
   ### Its latest version's number: `v<N>.md` in its folder, 1 as opened,
   ### one more each patch.
   latestVersion: int

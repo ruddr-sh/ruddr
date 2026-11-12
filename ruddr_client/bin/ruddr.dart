@@ -16,8 +16,8 @@
 //   ruddr agent detach <name>
 //   ruddr worktree add <branch>
 //   ruddr decision open --topic <topic> (--waits | --goes-on-with <option>)
-//       [--several | --check] [--at <state>] [--on <selector>]
-//       [--from <note>] <<'MD'
+//       [--several | --check [--answer Done|Approve]] [--at <state>]
+//       [--on <selector>] [--from <note>] <<'MD'
 //   ruddr decision show <id> [--version <n>]
 //   ruddr decision list --open
 //   ruddr decision find <text>
@@ -123,11 +123,12 @@ Usage:
       the answer, in Needs you; with --goes-on-with you go on with that
       option meanwhile, and it waits under Not blocking. Prints its id and
       state: `<topic>/p<n> · waiting · v1`.
-  $cliName decision open --topic <topic> --check [--waits] <<'MD'
+  $cliName decision open --topic <topic> --check [--waits] [--answer Approve] <<'MD'
       Opens a check, something to do or look at, whose one answer is Done:
-      the Markdown is its `#` line and its context, with no options. It
-      waits under Not blocking, or with --waits in Needs you. Prints
-      `<topic>/c<n> · not blocking`.
+      the Markdown is its `#` line and its context, with no options. With
+      --answer Approve, it asks leave to act instead: its one answer is
+      Approve, and you act once it comes. It waits under Not blocking, or
+      with --waits in Needs you. Prints `<topic>/c<n> · not blocking`.
   $cliName decision show <id> [--version <n>]
       Prints your project's decision <id>, as shell/p8, back: its state
       and, while it's open, whom it waits on, `on the owner` or, once they
@@ -327,6 +328,7 @@ Future<int> ruddr(
         :final at,
         :final on,
         :final from,
+        :final answer,
       ):
         stdout.writeln(
           await client.decisions.open(
@@ -339,6 +341,7 @@ Future<int> ruddr(
             pageAt: at,
             pageOn: on,
             fromNote: from,
+            checkAnswer: answer,
           ),
         );
       case _Show(:final id, :final version):
@@ -678,12 +681,17 @@ final class _Open extends _Call {
     this.at,
     this.on,
     this.from,
+    this.answer,
   });
 
   final String topic;
   final DecisionKind kind;
   final bool waits;
   final String? goesOnWith;
+
+  /// A check's `--answer`, the word its one answer says (S86); the server
+  /// takes Done or Approve, and reads none as Done.
+  final String? answer;
 
   /// A page's question: its state (`--at`), its element (`--on`) and the
   /// page's note its thread starts with (`--from`).
@@ -700,11 +708,14 @@ final class _Open extends _Call {
     String? at;
     String? on;
     String? from;
+    String? answer;
     final switches = <String>{};
     for (var i = 0; i < flags.length; i++) {
       switch (flags[i]) {
         case '--topic' when topic == null && i + 1 < flags.length:
           topic = flags[++i];
+        case '--answer' when answer == null && i + 1 < flags.length:
+          answer = flags[++i];
         case '--goes-on-with' when goesOnWith == null && i + 1 < flags.length:
           goesOnWith = flags[++i];
         case '--at' when at == null && i + 1 < flags.length:
@@ -738,6 +749,7 @@ final class _Open extends _Call {
       at: at,
       on: on,
       from: from,
+      answer: answer,
     );
   }
 }

@@ -66,6 +66,9 @@ The owner answers in Ruddr, in Needs you and Not blocking, not in your chat.
   blocking.
 - Something for them to do or look at, with nothing to choose, is a **check**, whose one answer is
   Done. It waits under Not blocking, or in Needs you with `--waits`.
+- A check that asks leave to act, such as a merge or a push, takes `--answer Approve`: its one
+  answer reads Approve, and you act once it comes. Leave it out for something they do or look
+  at, which reads Done.
 - `ruddr decision wait <id>` moves a decision you went on without to Needs you, once you can't go
   on without its answer.
 
@@ -87,7 +90,8 @@ MD
   `ctx`. Each `## A. <title>` with its text is an option, `A`, `B` and on. `{rec}` ends the
   heading of the one you recommend; it shows as your recommendation and is never chosen for them.
 - `--several` lets them choose any of the options, numbered `## 1. <title>` and on.
-- `--check` opens a check: the `#` line and its context, with no options.
+- `--check` opens a check: the `#` line and its context, with no options. `--answer Approve`
+  makes its one answer Approve, for leave to act; without it, it's Done.
 - In the context or an option: a line of its own `[[<path>:<first>-<last>]]`, or
   `[[<path>:<line>]]`, shows those lines of a file in your folder as they are when you write;
   Markdown tables; and `mermaid` code blocks for diagrams.
@@ -102,7 +106,7 @@ has replaces it.
 
 They answer, or pin a note to the question, an option or a capture. Each comes to you once, as a
 line: `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A · “…”`, with `at v1` when they saw
-an older version.
+an older version; a check's answer as its word, `shell/c2 answer n1: Approve`.
 
 - After opening one, go on with your work, or end your turn. What comes is typed into your chat
   as one message, its lines between `<ruddr-watch>` and `</ruddr-watch>`.

@@ -33,6 +33,10 @@ fields:
   ### An answer's options, or the settle's: none for a check's Done, or a
   ### several-choice answered with none.
   options: List<String>?
+  ### A check's answer's word (S86), Done or Approve, as its check names
+  ### it; null for a decision's, and for one taken before S86, which reads
+  ### Done.
+  checkAnswer: CheckAnswer?
   ### A patch's block: `q`, `ctx` or an option's id.
   block: String?
   ### A reply's note or answer, by its id.

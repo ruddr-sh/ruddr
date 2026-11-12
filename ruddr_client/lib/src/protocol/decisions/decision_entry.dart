@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../decisions/check_answer.dart' as _i0ul7enu;
 import '../decisions/decision_entry_kind.dart' as _ifkv3swy;
 
 /// One entry of a decision's thread, `thread.jsonl` in its folder
@@ -31,6 +32,7 @@ abstract class DecisionEntry
     this.version,
     this.text,
     this.options,
+    this.checkAnswer,
     this.block,
     this.replyTo,
     this.deletes,
@@ -50,6 +52,7 @@ abstract class DecisionEntry
     int? version,
     String? text,
     List<String>? options,
+    _i0ul7enu.CheckAnswer? checkAnswer,
     String? block,
     String? replyTo,
     String? deletes,
@@ -75,6 +78,11 @@ abstract class DecisionEntry
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
               jsonSerialization['options'],
+            ),
+      checkAnswer: jsonSerialization['checkAnswer'] == null
+          ? null
+          : _i0ul7enu.CheckAnswer.fromJson(
+              (jsonSerialization['checkAnswer'] as String),
             ),
       block: jsonSerialization['block'] as String?,
       replyTo: jsonSerialization['replyTo'] as String?,
@@ -131,6 +139,11 @@ abstract class DecisionEntry
   /// several-choice answered with none.
   List<String>? options;
 
+  /// A check's answer's word (S86), Done or Approve, as its check names
+  /// it; null for a decision's, and for one taken before S86, which reads
+  /// Done.
+  _i0ul7enu.CheckAnswer? checkAnswer;
+
   /// A patch's block: `q`, `ctx` or an option's id.
   String? block;
 
@@ -161,6 +174,7 @@ abstract class DecisionEntry
     int? version,
     String? text,
     List<String>? options = const _isc.$UndefinedList<String>(),
+    _i0ul7enu.CheckAnswer? checkAnswer,
     String? block,
     String? replyTo,
     String? deletes,
@@ -182,6 +196,7 @@ abstract class DecisionEntry
       if (version != null) 'version': version,
       if (text != null) 'text': text,
       if (options != null) 'options': options?.toJson(),
+      if (checkAnswer != null) 'checkAnswer': checkAnswer?.toJson(),
       if (block != null) 'block': block,
       if (replyTo != null) 'replyTo': replyTo,
       if (deletes != null) 'deletes': deletes,
@@ -205,6 +220,7 @@ abstract class DecisionEntry
       if (version != null) 'version': version,
       if (text != null) 'text': text,
       if (options != null) 'options': options?.toJson(),
+      if (checkAnswer != null) 'checkAnswer': checkAnswer?.toJson(),
       if (block != null) 'block': block,
       if (replyTo != null) 'replyTo': replyTo,
       if (deletes != null) 'deletes': deletes,
@@ -234,6 +250,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     int? version,
     String? text,
     List<String>? options,
+    _i0ul7enu.CheckAnswer? checkAnswer,
     String? block,
     String? replyTo,
     String? deletes,
@@ -251,6 +268,7 @@ class _DecisionEntryImpl extends DecisionEntry {
          version: version,
          text: text,
          options: options,
+         checkAnswer: checkAnswer,
          block: block,
          replyTo: replyTo,
          deletes: deletes,
@@ -274,6 +292,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     Object? version = _Undefined,
     Object? text = _Undefined,
     List<String>? options = const _isc.$UndefinedList<String>(),
+    Object? checkAnswer = _Undefined,
     Object? block = _Undefined,
     Object? replyTo = _Undefined,
     Object? deletes = _Undefined,
@@ -294,6 +313,9 @@ class _DecisionEntryImpl extends DecisionEntry {
       options: options is _isc.UndefinedSentinel
           ? this.options?.map((e0) => e0).toList()
           : options,
+      checkAnswer: checkAnswer is _i0ul7enu.CheckAnswer?
+          ? checkAnswer
+          : this.checkAnswer,
       block: block is String? ? block : this.block,
       replyTo: replyTo is String? ? replyTo : this.replyTo,
       deletes: deletes is String? ? deletes : this.deletes,

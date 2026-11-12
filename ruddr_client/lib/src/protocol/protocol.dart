@@ -68,6 +68,7 @@ import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
+import 'decisions/check_answer.dart' as _ijr8bnqw;
 import 'decisions/decision.dart' as _ismbzuvx;
 import 'decisions/decision_block.dart' as _idadqy53;
 import 'decisions/decision_code.dart' as _ixxvjhbd;
@@ -171,6 +172,7 @@ export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
+export 'decisions/check_answer.dart';
 export 'decisions/decision.dart';
 export 'decisions/decision_block.dart';
 export 'decisions/decision_code.dart';
@@ -289,6 +291,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isty8tfh.ChatListEventKind>,
           _isc.getType<_id8excqf.ChatListRow>,
           _isc.getType<_iyntk669.Compaction>,
+          _isc.getType<_ijr8bnqw.CheckAnswer>,
           _isc.getType<_ismbzuvx.Decision>,
           _isc.getType<_idadqy53.DecisionBlock>,
           _isc.getType<_ixxvjhbd.DecisionCode>,
@@ -392,6 +395,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isty8tfh.ChatListEventKind?>,
           _isc.getType<_id8excqf.ChatListRow?>,
           _isc.getType<_iyntk669.Compaction?>,
+          _isc.getType<_ijr8bnqw.CheckAnswer?>,
           _isc.getType<_ismbzuvx.Decision?>,
           _isc.getType<_idadqy53.DecisionBlock?>,
           _isc.getType<_ixxvjhbd.DecisionCode?>,
@@ -544,6 +548,7 @@ class Protocol extends _isc.SerializationManager
           'ChatListEventKind',
           'ChatListRow',
           'Compaction',
+          'CheckAnswer',
           'Decision',
           'DecisionBlock',
           'DecisionCode',
@@ -763,6 +768,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
+    }
+    if (t == _ijr8bnqw.CheckAnswer) {
+      return _ijr8bnqw.CheckAnswer.fromJson(data) as T;
     }
     if (t == _ismbzuvx.Decision) {
       return _ismbzuvx.Decision.fromJson(data) as T;
@@ -1088,6 +1096,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ijr8bnqw.CheckAnswer?>()) {
+      return (data != null ? _ijr8bnqw.CheckAnswer.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ismbzuvx.Decision?>()) {
       return (data != null ? _ismbzuvx.Decision.fromJson(data) : null) as T;
@@ -1641,6 +1652,7 @@ class Protocol extends _isc.SerializationManager
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
       _iyntk669.Compaction => 'Compaction',
+      _ijr8bnqw.CheckAnswer => 'CheckAnswer',
       _ismbzuvx.Decision => 'Decision',
       _idadqy53.DecisionBlock => 'DecisionBlock',
       _ixxvjhbd.DecisionCode => 'DecisionCode',
@@ -1803,6 +1815,8 @@ class Protocol extends _isc.SerializationManager
         return 'ChatListRow';
       case _iyntk669.Compaction():
         return 'Compaction';
+      case _ijr8bnqw.CheckAnswer():
+        return 'CheckAnswer';
       case _ismbzuvx.Decision():
         return 'Decision';
       case _idadqy53.DecisionBlock():
@@ -2063,6 +2077,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);
+    }
+    if (dataClassName == 'CheckAnswer') {
+      return deserialize<_ijr8bnqw.CheckAnswer>(data['data']);
     }
     if (dataClassName == 'Decision') {
       return deserialize<_ismbzuvx.Decision>(data['data']);

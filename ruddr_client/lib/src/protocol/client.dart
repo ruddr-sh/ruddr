@@ -512,8 +512,9 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// [markdown], waited for with [waits], else going on with [goesOnWith];
   /// a page's question, pinned to the topic's page with [pageAt] (`--at`),
   /// [pageOn] (`--on`) and [fromNote] (`--from`), which a CLI built before
-  /// pages doesn't send. Returns the CLI's line, as
-  /// `shell/p8 · waiting · v1`.
+  /// pages doesn't send; a check's [checkAnswer] (`--answer`, S86), the
+  /// word its one answer says, Done when none, as from a CLI built before
+  /// it. Returns the CLI's line, as `shell/p8 · waiting · v1`.
   _ida.Future<String> open(
     String token,
     String topic,
@@ -524,6 +525,7 @@ class EndpointDecisions extends _isc.EndpointRef {
     String? pageAt,
     String? pageOn,
     String? fromNote,
+    String? checkAnswer,
   }) => caller.callServerEndpoint<String>(
     'decisions',
     'open',
@@ -537,6 +539,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       'pageAt': pageAt,
       'pageOn': pageOn,
       'fromNote': fromNote,
+      'checkAnswer': checkAnswer,
     },
   );
 
