@@ -16,7 +16,8 @@ import '../server_start_test.dart' show StartedServer;
 /// message, keys, a launch's first task, an Allow, a decision's note and
 /// answer, a page's note and write, how and when a page's notes go and a
 /// waiting one's delete (S81), a question on the state. Then a launch
-/// with no task, which speaks for no one. One line each:
+/// with no task and a read of the server's changes (S90), which speak for
+/// no one. One line each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
 const ownerCalls = r'''
 import 'package:ruddr_client/ruddr_client.dart';
@@ -83,6 +84,7 @@ Future<void> main(List<String> args) async {
         LaunchRequest(kind: AgentKind.claude, cwd: '/s71-none'),
       ),
     );
+    await call('changes.list', () => client.changes.list());
   } finally {
     client.close();
   }
@@ -151,13 +153,17 @@ void main() {
     }
     return {
       for (final line in (result.stdout as String).trim().split('\n'))
-        for (final name in [...spoken, 'agents.launch with no task'])
+        for (final name in [
+          ...spoken,
+          'agents.launch with no task',
+          'changes.list',
+        ])
           if (line.startsWith('$name ')) name: line.substring(name.length + 1),
     };
   }
 
   group(
-    'Given the server, when a process carrying RUDDR_AGENT=1, an agent\'s, makes each call that speaks for the owner, and a launch with no task,',
+    'Given the server, when a process carrying RUDDR_AGENT=1, an agent\'s, makes each call that speaks for the owner, a launch with no task and a read of the server\'s changes,',
     () {
       late Map<String, String> answers;
 
@@ -189,6 +195,10 @@ void main() {
           );
         },
       );
+
+      test('then its read of the server\'s changes goes on.', () {
+        expect(answers['changes.list'], 'ok');
+      });
     },
   );
 

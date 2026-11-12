@@ -20,6 +20,8 @@ calls:
   - read:
 devices:
   - register:
+changes:
+  - list:
 chat:
   - page:
   - watch:

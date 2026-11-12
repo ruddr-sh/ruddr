@@ -1,0 +1,19 @@
+### A change of the server's, as its install baked it (S90; the changelog,
+### design/changelog/index.html): an entry of `changelog.d` that landed
+### with the server or the client, as `tool/changelog.dart bake --for
+### server` gives it.
+class: ServerChange
+fields:
+  ### Its entry file in `changelog.d`, as `20261112192552-S88.md`.
+  file: String
+  ### The unit its file names, as `S88`.
+  unit: String
+  ### Its type, as the entry writes it: `feat`, `fix`, `perf`,
+  ### `refactor`, `docs` or `chore`.
+  type: String
+  ### Its words, one sentence.
+  text: String
+  ### The commit that added its file, and when, in UTC; null for a file
+  ### the install found not committed yet.
+  commit: String?
+  at: DateTime?

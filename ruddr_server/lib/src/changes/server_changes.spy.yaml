@@ -1,0 +1,10 @@
+### The server's build and its changes, as its install baked them into
+### its bundle (S90; `changes.list`).
+class: ServerChanges
+fields:
+  ### The commit the server was installed from; empty for a bundle built
+  ### without git.
+  build: String
+  ### Its changes, the newest landing first, one not committed yet before
+  ### them all.
+  changes: List<ServerChange>

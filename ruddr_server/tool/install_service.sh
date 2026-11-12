@@ -12,12 +12,13 @@
 # The service runs from its own folder, $XDG_DATA_HOME/ruddr (by default
 # ~/.local/share/ruddr), so the database there, ruddr.db, outlives a clean
 # checkout and every reinstall. Beside it are the built server, bundle/, and
-# copies of config/production.yaml, migrations/ and hooks/. An install stages
-# all four in build.new/ first; only once they're all there does it stop the
-# service, swap them in and start it, so the service never runs a half-new
-# set, and a failed build or copy leaves the installed one as it was. It runs
-# with the environment systemd gives it, never a shell's, so it starts no core
-# and passes no session's variables to its agents (SPEC §9.1).
+# copies of config/ (production.yaml; with changes.json, the build and its
+# changes, baked from the checkout's git), migrations/ and hooks/. An install
+# stages all four in build.new/ first; only once they're all there does it
+# stop the service, swap them in and start it, so the service never runs a
+# half-new set, and a failed build or copy leaves the installed one as it was.
+# It runs with the environment systemd gives it, never a shell's, so it starts
+# no core and passes no session's variables to its agents (SPEC §9.1).
 #
 # The roles, roles/*.md, are yours to change (SPEC §19): an install copies the
 # checkout's into the service's roles/ only when one of that name is missing,
@@ -143,6 +144,24 @@ mkdir "$stage/config" "$stage/migrations" "$stage/hooks" ||
   fail "build.new/ already held config/, migrations/ or hooks/"
 cp -p "$source_dir/config/production.yaml" "$stage/config/" ||
   fail "copying config/production.yaml failed"
+# The server's build and its changes (S90), baked from the checkout's own git
+# at the commit it installs, into config/changes.json: the commit, and the
+# entries of changelog.d that landed with the server or the client, as
+# tool/changelog.dart bake --for server gives them. Nothing is fetched. A
+# checkout that isn't a repository of its own bakes none: its server answers
+# with no build and no changes.
+repo_dir=$(dirname "$source_dir")
+if build=$(GIT_CEILING_DIRECTORIES=$(dirname "$repo_dir") \
+  git -C "$repo_dir" rev-parse --verify --quiet HEAD 2>/dev/null); then
+  printf '%s\n' "Baking the server's changes at $build"
+  (cd "$repo_dir" && "$dart" run tool/changelog.dart bake --for server \
+    --out "$stage/changes.part") || fail "baking the server's changes failed"
+  {
+    printf '{"build": "%s", "changes": ' "$build" &&
+      cat "$stage/changes.part" && printf '}\n'
+  } > "$stage/config/changes.json" || fail "writing config/changes.json failed"
+  rm -f "$stage/changes.part"
+fi
 cp -Rp "$source_dir/migrations/." "$stage/migrations/" ||
   fail "copying migrations/ failed"
 cp -Rp "$source_dir/hooks/." "$stage/hooks/" || fail "copying hooks/ failed"

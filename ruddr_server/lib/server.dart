@@ -13,6 +13,7 @@ import 'src/approvals/approval_service.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
+import 'src/changes/baked_changes.dart';
 import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_streams.dart';
@@ -75,6 +76,12 @@ Future<Serverpod> run(List<String> args) async {
   // Only the app speaks for you (§20): its refusals are logged.
   RuddrServices.ownerVoice = OwnerVoice(
     log: (message) => stderr.writeln('owner: $message'),
+  );
+  // Its build and its changes, as its install baked them beside its config
+  // (S90; tool/install_service.sh): none for a checkout's development run.
+  RuddrServices.changes = BakedChanges(
+    path: '${pod.serverDirectory.path}/config/changes.json',
+    log: (message) => stderr.writeln('changes: $message'),
   );
   // Beside the hooks: the checkout's own, or the service's (README).
   final roles = RuddrServices.roles = Roles(

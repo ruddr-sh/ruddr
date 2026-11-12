@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -126,6 +127,83 @@ WantedBy=default.target
             expect(verification, isEmpty);
           },
           skip: _systemdAnalyze == null ? 'no systemd-analyze here' : false,
+        );
+      });
+    },
+  );
+
+  group(
+    'Given the service scripts in a checkout that is a git repository, whose commit at 2026-11-12 10:00 UTC landed S1\'s feature with a change to the server, and whose next, at 11:00, A1\'s fix with a change to the app,',
+    () {
+      late _Scripts scripts;
+      late String server;
+      late String app;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'repository');
+        await scripts.makeRepository();
+        server = await scripts.commit({
+          'ruddr_server/lib/s1.dart': '// S1\n',
+          'changelog.d/20261112100000-S1.md': '- feat: Adds the S1 call.\n',
+        }, at: '2026-11-12T10:00:00Z');
+        app = await scripts.commit({
+          'ruddr_flutter/lib/a1.dart': '// A1\n',
+          'changelog.d/20261112110000-A1.md': '- fix: Fixes the A1 screen.\n',
+        }, at: '2026-11-12T11:00:00Z');
+      });
+
+      group('when the service is installed,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+        });
+
+        test('then the script succeeds.', () {
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+        });
+
+        test(
+          'then the service\'s folder holds the server\'s changes beside its config, and nothing half made.',
+          () {
+            expect(scripts.serviceFiles(), [
+              'bundle/bin/main',
+              'bundle/lib/libsqlite3.so',
+              'config/changes.json',
+              'config/production.yaml',
+              'hooks/claude-settings.json',
+              'hooks/on-permission.sh',
+              'migrations/20261107054943678/migration.sql',
+              'migrations/migration_registry.txt',
+            ]);
+          },
+        );
+
+        test(
+          'then the server\'s config holds its build, A1\'s commit it was installed at, and S1\'s entry alone, with its commit and time.',
+          () {
+            expect(
+              jsonDecode(
+                File(
+                  '${scripts.serviceDir}/config/changes.json',
+                ).readAsStringSync(),
+              ),
+              {
+                'build': app,
+                'changes': [
+                  {
+                    'file': '20261112100000-S1.md',
+                    'unit': 'S1',
+                    'type': 'feat',
+                    'text': 'Adds the S1 call.',
+                    'commit': server,
+                    'at': '2026-11-12T10:00:00.000Z',
+                    'only': null,
+                  },
+                ],
+              },
+            );
+          },
         );
       });
     },
@@ -1728,6 +1806,7 @@ final class _Scripts {
     await _script('$root/bin/dart', r'''
 #!/bin/sh
 printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/dart.log"
+if [ "$1" = run ]; then exec "$REAL_DART" "$@"; fi
 if [ "$1" = compile ]; then
   out=""
   while [ $# -gt 0 ]; do
@@ -1849,12 +1928,66 @@ printf '%s\n' "$*" >> "$LOGS/systemctl.log"
       'XDG_DATA_HOME': '$root/$dataFolder',
       'XDG_CONFIG_HOME': '$root/config home',
       'DART': '$root/bin/dart',
+      // What the fake runs a script with, as `dart run` (S90's bake).
+      'REAL_DART': Platform.resolvedExecutable,
       'SYSTEMCTL': '$root/bin/systemctl',
       'LOGS': root,
       'SERVICE_DIR': serviceDir,
     },
     includeParentEnvironment: false,
   );
+
+  /// The checkout's root, where ruddr_server and ruddr_client are.
+  String get checkout => '$root/check out %1';
+
+  /// Makes the checkout a git repository of its own, as a clone is, with
+  /// the repository's changelog tool (tool/changelog.dart) and an empty
+  /// changelog.d, all in a first commit.
+  Future<void> makeRepository() async {
+    final tool = await Directory('$checkout/tool').create();
+    await File('../tool/changelog.dart').copy('${tool.path}/changelog.dart');
+    await File('$checkout/changelog.d/README.md')
+        .create(recursive: true)
+        .then((file) => file.writeAsString('# Changelog.d\n'));
+    await _git(['init', '--quiet', '--initial-branch=main']);
+    await commit(const {}, at: '2026-11-12T09:00:00Z');
+  }
+
+  /// Writes [files], by their path in the checkout, and commits them with
+  /// everything else changed, made [at]; returns its commit.
+  Future<String> commit(Map<String, String> files, {required String at}) async {
+    for (final MapEntry(key: path, value: text) in files.entries) {
+      await File('$checkout/$path').create(recursive: true);
+      await File('$checkout/$path').writeAsString(text);
+    }
+    await _git(['add', '--all']);
+    await _git(['commit', '--quiet', '--message', 'Landed at $at'], at: at);
+    return (await _git(['rev-parse', 'HEAD'])).trim();
+  }
+
+  /// Runs git in the checkout with no configuration of yours, its dates
+  /// [at] when given; returns what it printed.
+  Future<String> _git(List<String> arguments, {String? at}) async {
+    final result = await Process.run(
+      'git',
+      arguments,
+      workingDirectory: checkout,
+      environment: {
+        'GIT_CONFIG_GLOBAL': '/dev/null',
+        'GIT_CONFIG_NOSYSTEM': '1',
+        'GIT_AUTHOR_NAME': 'Ruddr test',
+        'GIT_AUTHOR_EMAIL': 'test@example.invalid',
+        'GIT_COMMITTER_NAME': 'Ruddr test',
+        'GIT_COMMITTER_EMAIL': 'test@example.invalid',
+        'GIT_AUTHOR_DATE': ?at,
+        'GIT_COMMITTER_DATE': ?at,
+      },
+    );
+    if (result.exitCode != 0) {
+      throw StateError('git ${arguments.join(' ')}: ${result.stderr}');
+    }
+    return result.stdout as String;
+  }
 
   List<String> dartCalls() => _lines('$root/dart.log');
 

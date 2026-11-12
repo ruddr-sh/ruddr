@@ -61,6 +61,8 @@ import 'calls/call_type.dart' as _ihlx01hx;
 import 'calls/call_view.dart' as _ir29q5nd;
 import 'calls/device.dart' as _iecu561z;
 import 'calls/device_platform.dart' as _ibbp572x;
+import 'changes/server_change.dart' as _ir1itzfs;
+import 'changes/server_changes.dart' as _i8u3euam;
 import 'chats/chat.dart' as _i9taiusw;
 import 'chats/chat_draft.dart' as _iuegxogr;
 import 'chats/chat_event.dart' as _ixhji1eo;
@@ -165,6 +167,8 @@ export 'calls/call_type.dart';
 export 'calls/call_view.dart';
 export 'calls/device.dart';
 export 'calls/device_platform.dart';
+export 'changes/server_change.dart';
+export 'changes/server_changes.dart';
 export 'chats/chat.dart';
 export 'chats/chat_draft.dart';
 export 'chats/chat_event.dart';
@@ -283,6 +287,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ir29q5nd.CallView>,
           _is.getType<_iecu561z.Device>,
           _is.getType<_ibbp572x.DevicePlatform>,
+          _is.getType<_ir1itzfs.ServerChange>,
+          _is.getType<_i8u3euam.ServerChanges>,
           _is.getType<_i9taiusw.Chat>,
           _is.getType<_iuegxogr.ChatDraft>,
           _is.getType<_ixhji1eo.ChatEvent>,
@@ -387,6 +393,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ir29q5nd.CallView?>,
           _is.getType<_iecu561z.Device?>,
           _is.getType<_ibbp572x.DevicePlatform?>,
+          _is.getType<_ir1itzfs.ServerChange?>,
+          _is.getType<_i8u3euam.ServerChanges?>,
           _is.getType<_i9taiusw.Chat?>,
           _is.getType<_iuegxogr.ChatDraft?>,
           _is.getType<_ixhji1eo.ChatEvent?>,
@@ -461,6 +469,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i1ptz1t8.ChatImage>>,
           _is.getType<List<_i1ptz1t8.ChatImage>?>,
           _is.getType<List<String>>,
+          _is.getType<List<_ir1itzfs.ServerChange>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>?>,
           _is.getType<List<_i9o1x8ky.ChatItem>>,
@@ -542,6 +551,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'CallView',
           'Device',
           'DevicePlatform',
+          'ServerChange',
+          'ServerChanges',
           'Chat',
           'ChatDraft',
           'ChatEvent',
@@ -2266,6 +2277,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ibbp572x.DevicePlatform) {
       return _ibbp572x.DevicePlatform.fromJson(data) as T;
     }
+    if (t == _ir1itzfs.ServerChange) {
+      return _ir1itzfs.ServerChange.fromJson(data) as T;
+    }
+    if (t == _i8u3euam.ServerChanges) {
+      return _i8u3euam.ServerChanges.fromJson(data) as T;
+    }
     if (t == _i9taiusw.Chat) {
       return _i9taiusw.Chat.fromJson(data) as T;
     }
@@ -2591,6 +2608,13 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _ibbp572x.DevicePlatform.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_ir1itzfs.ServerChange?>()) {
+      return (data != null ? _ir1itzfs.ServerChange.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i8u3euam.ServerChanges?>()) {
+      return (data != null ? _i8u3euam.ServerChanges.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i9taiusw.Chat?>()) {
       return (data != null ? _i9taiusw.Chat.fromJson(data) : null) as T;
     }
@@ -2862,6 +2886,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
+    if (t == List<_ir1itzfs.ServerChange>) {
+      return (data as List)
+              .map((e) => deserialize<_ir1itzfs.ServerChange>(e))
+              .toList()
+          as T;
     }
     if (t == List<_iwdp4nuo.HeldDequeue>) {
       return (data as List)
@@ -3191,6 +3221,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _ir29q5nd.CallView => 'CallView',
       _iecu561z.Device => 'Device',
       _ibbp572x.DevicePlatform => 'DevicePlatform',
+      _ir1itzfs.ServerChange => 'ServerChange',
+      _i8u3euam.ServerChanges => 'ServerChanges',
       _i9taiusw.Chat => 'Chat',
       _iuegxogr.ChatDraft => 'ChatDraft',
       _ixhji1eo.ChatEvent => 'ChatEvent',
@@ -3345,6 +3377,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'Device';
       case _ibbp572x.DevicePlatform():
         return 'DevicePlatform';
+      case _ir1itzfs.ServerChange():
+        return 'ServerChange';
+      case _i8u3euam.ServerChanges():
+        return 'ServerChanges';
       case _i9taiusw.Chat():
         return 'Chat';
       case _iuegxogr.ChatDraft():
@@ -3602,6 +3638,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'DevicePlatform') {
       return deserialize<_ibbp572x.DevicePlatform>(data['data']);
+    }
+    if (dataClassName == 'ServerChange') {
+      return deserialize<_ir1itzfs.ServerChange>(data['data']);
+    }
+    if (dataClassName == 'ServerChanges') {
+      return deserialize<_i8u3euam.ServerChanges>(data['data']);
     }
     if (dataClassName == 'Chat') {
       return deserialize<_i9taiusw.Chat>(data['data']);

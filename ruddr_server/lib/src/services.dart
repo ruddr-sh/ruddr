@@ -4,6 +4,7 @@ import 'agents/queue_pulls.dart';
 import 'approvals/approval_service.dart';
 import 'calls/call_service.dart';
 import 'calls/devices.dart';
+import 'changes/baked_changes.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
@@ -24,6 +25,15 @@ abstract final class RuddrServices {
   /// calls that do refuse an agent's process. Reads this machine's
   /// processes until `run` or a test sets another.
   static OwnerVoice ownerVoice = OwnerVoice();
+
+  static BakedChanges? _changes;
+
+  /// The server's build and its changes, as its install baked them (S90).
+  /// Throws [StateError] before `run` set them up.
+  static BakedChanges get changes =>
+      _changes ?? (throw StateError('the changes are not set up'));
+
+  static set changes(BakedChanges? changes) => _changes = changes;
 
   static AgentService? _agents;
 

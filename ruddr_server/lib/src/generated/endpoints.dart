@@ -30,6 +30,7 @@ import '../agents/agents_endpoint.dart' as _i8yc5wb0;
 import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
 import '../calls/calls_endpoint.dart' as _iqvni65q;
 import '../calls/devices_endpoint.dart' as _inkksyx2;
+import '../changes/changes_endpoint.dart' as _izd73mre;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
@@ -67,6 +68,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'devices',
+          null,
+        ),
+      'changes': _izd73mre.ChangesEndpoint()
+        ..initialize(
+          server,
+          'changes',
           null,
         ),
       'chat': _islzekqx.ChatEndpoint()
@@ -569,6 +576,22 @@ class Endpoints extends _is.EndpointDispatch {
                     params['platform'],
                     params['fcmToken'],
                   ),
+        ),
+      },
+    );
+    connectors['changes'] = _is.EndpointConnector(
+      name: 'changes',
+      endpoint: endpoints['changes']!,
+      methodConnectors: {
+        'list': _is.MethodConnector(
+          name: 'list',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['changes'] as _izd73mre.ChangesEndpoint)
+                  .list(session),
         ),
       },
     );

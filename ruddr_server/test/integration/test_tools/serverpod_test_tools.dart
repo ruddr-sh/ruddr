@@ -36,6 +36,8 @@ import 'package:ruddr_server/src/generated/calls/call_type.dart' as _i88kr0rk;
 import 'package:ruddr_server/src/generated/calls/call_view.dart' as _ittba2hv;
 import 'package:ruddr_server/src/generated/calls/device_platform.dart'
     as _i1330vsi;
+import 'package:ruddr_server/src/generated/changes/server_changes.dart'
+    as _i1w410uf;
 import 'package:ruddr_server/src/generated/chats/chat_draft.dart' as _izce5nij;
 import 'package:ruddr_server/src/generated/chats/chat_event.dart' as _ifz8elbn;
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
@@ -214,6 +216,8 @@ class TestEndpoints {
 
   late final _DevicesEndpoint devices;
 
+  late final _ChangesEndpoint changes;
+
   late final _ChatEndpoint chat;
 
   late final _ChatsEndpoint chats;
@@ -255,6 +259,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     devices = _DevicesEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    changes = _ChangesEndpoint(
       endpoints,
       serializationManager,
     );
@@ -943,6 +951,47 @@ class _DevicesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _ChangesEndpoint {
+  _ChangesEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_i1w410uf.ServerChanges> list(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'changes',
+            method: 'list',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'changes',
+          methodName: 'list',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i1w410uf.ServerChanges>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

@@ -33,6 +33,8 @@ import 'package:ruddr_client/src/protocol/calls/call_type.dart' as _iwqtp2m2;
 import 'package:ruddr_client/src/protocol/calls/call_view.dart' as _iud8c6yx;
 import 'package:ruddr_client/src/protocol/calls/device_platform.dart'
     as _iqu4gab7;
+import 'package:ruddr_client/src/protocol/changes/server_changes.dart'
+    as _i6jxd3st;
 import 'package:ruddr_client/src/protocol/chats/chat_draft.dart' as _igtg7tjd;
 import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
@@ -356,6 +358,30 @@ class EndpointDevices extends _isc.EndpointRef {
       'fcmToken': fcmToken,
     },
   );
+}
+
+/// What the server is and what changed in it (S90; the changelog,
+/// design/changelog/index.html): its build and its changes, as its install
+/// baked them. Read by the app and by an agent alike: it takes no token
+/// and speaks for no one, and nothing is fetched from outside.
+/// {@category Endpoint}
+class EndpointChanges extends _isc.EndpointRef {
+  EndpointChanges(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'changes';
+
+  /// The server's build, the commit it was installed from, and its
+  /// changes, the entries of `changelog.d` that landed with the server or
+  /// the client, the newest landing first. A bundle built without git, or
+  /// one whose baked file can't be read, answers with its build empty and
+  /// no changes.
+  _ida.Future<_i6jxd3st.ServerChanges> list() =>
+      caller.callServerEndpoint<_i6jxd3st.ServerChanges>(
+        'changes',
+        'list',
+        {},
+      );
 }
 
 /// One chat's history, live stream and draft (SPEC §6, §12.3, §12.4).
@@ -1676,6 +1702,7 @@ class Client extends _isc.ServerpodClientShared {
     approvals = EndpointApprovals(this);
     calls = EndpointCalls(this);
     devices = EndpointDevices(this);
+    changes = EndpointChanges(this);
     chat = EndpointChat(this);
     chats = EndpointChats(this);
     decisions = EndpointDecisions(this);
@@ -1695,6 +1722,8 @@ class Client extends _isc.ServerpodClientShared {
   late final EndpointCalls calls;
 
   late final EndpointDevices devices;
+
+  late final EndpointChanges changes;
 
   late final EndpointChat chat;
 
@@ -1722,6 +1751,7 @@ class Client extends _isc.ServerpodClientShared {
     'approvals': approvals,
     'calls': calls,
     'devices': devices,
+    'changes': changes,
     'chat': chat,
     'chats': chats,
     'decisions': decisions,
