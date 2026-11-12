@@ -34,6 +34,15 @@ enum PageEntryKind implements _is.SerializableModel {
   /// Your read of a note's replies (pages.read), once the app showed its
   /// card whole: the replies in its thread up to it are no longer unread.
   read,
+
+  /// Your delete of a note or a write of yours while it waits to be sent
+  /// (S81): it never reaches its agent, and a note's writes go with it.
+  delete,
+
+  /// Your Send notes, or the switch to at once, that sent the notes and
+  /// writes that waited (S81), up to `upTo`: their lines come into the chat
+  /// at its time.
+  send,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -50,6 +59,10 @@ enum PageEntryKind implements _is.SerializableModel {
         return PageEntryKind.version;
       case 'read':
         return PageEntryKind.read;
+      case 'delete':
+        return PageEntryKind.delete;
+      case 'send':
+        return PageEntryKind.send;
       case 'unknown':
         return PageEntryKind.unknown;
       default:

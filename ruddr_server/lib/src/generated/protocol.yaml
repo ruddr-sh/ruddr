@@ -49,6 +49,7 @@ decisions:
   - capture:
   - note:
   - answer:
+  - delete:
   - seen:
 machine:
   - watch:
@@ -62,6 +63,9 @@ pages:
   - file:
   - note:
   - write:
+  - setNotes:
+  - sendNotes:
+  - delete:
   - seen:
   - read:
 notes:

@@ -184,7 +184,8 @@ Usage:
       Waits for your next notes and writes on your pages, and notes and
       answers on your decisions, then prints each once, as
       `<topic> page note n3 on <element> “<its text>” in <state> · “…”`.
-      It is `decision watch`: one watch gives both.
+      It is `decision watch`: one watch gives both. Notes sent together
+      come at once, a line each, in the order they were written.
   $cliName note reply <note> <<'MD'
       Answers the note <note>, as decisions/n3, in its thread with the
       Markdown you pipe in. Prints the reply's id.

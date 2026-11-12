@@ -1,0 +1,15 @@
+### How your notes on a page reach its agent (S81; the owner,
+### team-protocol/p4, D): together once you send them, or each as you
+### write it.
+enum: PageNotes
+serialized: byName
+default: unknown
+values:
+  ### Your notes and writes on the page, and your notes on its questions,
+  ### wait until you send them (pages.sendNotes), then reach its agent in
+  ### one watch line, a line each, in the order you wrote them. An answer
+  ### goes at once.
+  - together
+  ### Each reaches its agent as you write it.
+  - atOnce
+  - unknown

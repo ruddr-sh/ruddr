@@ -37,6 +37,7 @@ abstract class Decision
     this.goesOnWith,
     required this.folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     this.openedAt,
     int? seenVersion,
@@ -53,6 +54,7 @@ abstract class Decision
     this.waitsOn,
     this.answered,
   }) : watchedUpTo = watchedUpTo ?? 0,
+       sentUpTo = sentUpTo ?? 0,
        replyUnseen = replyUnseen ?? false,
        seenVersion = seenVersion ?? 0;
 
@@ -68,6 +70,7 @@ abstract class Decision
     String? goesOnWith,
     required String folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
     int? seenVersion,
@@ -102,6 +105,7 @@ abstract class Decision
       goesOnWith: jsonSerialization['goesOnWith'] as String?,
       folder: jsonSerialization['folder'] as String,
       watchedUpTo: jsonSerialization['watchedUpTo'] as int?,
+      sentUpTo: jsonSerialization['sentUpTo'] as int?,
       replyUnseen: jsonSerialization['replyUnseen'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['replyUnseen']),
@@ -184,6 +188,13 @@ abstract class Decision
   /// `ruddr decision watch` had, as 3 for n3; 0 for none. A watch gives
   /// each one once, a restart's included.
   int watchedUpTo;
+
+  /// A page's question's: the number of the latest of your notes and
+  /// answers on it that may go to its agent, as 3 for n3, as its page's
+  /// Send notes, a change of its page's notes or your answer left it:
+  /// while its page's notes go together, each of your notes after it that
+  /// its agent wasn't given waits (S81). 0 for none.
+  int sentUpTo;
 
   /// Whether its agent replied in its thread since the app last showed it
   /// to you (decisions.seen): a reply marks the row, and on a waiting
@@ -268,6 +279,7 @@ abstract class Decision
     String? goesOnWith,
     String? folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _is.$UndefinedDateTime(),
     int? seenVersion,
@@ -302,6 +314,7 @@ abstract class Decision
       if (goesOnWith != null) 'goesOnWith': goesOnWith,
       'folder': folder,
       'watchedUpTo': watchedUpTo,
+      'sentUpTo': sentUpTo,
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
       'seenVersion': seenVersion,
@@ -338,6 +351,7 @@ abstract class Decision
       if (goesOnWith != null) 'goesOnWith': goesOnWith,
       'folder': folder,
       'watchedUpTo': watchedUpTo,
+      'sentUpTo': sentUpTo,
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
       'seenVersion': seenVersion,
@@ -404,6 +418,7 @@ class _DecisionImpl extends Decision {
     String? goesOnWith,
     required String folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
     int? seenVersion,
@@ -431,6 +446,7 @@ class _DecisionImpl extends Decision {
          goesOnWith: goesOnWith,
          folder: folder,
          watchedUpTo: watchedUpTo,
+         sentUpTo: sentUpTo,
          replyUnseen: replyUnseen,
          openedAt: openedAt,
          seenVersion: seenVersion,
@@ -464,6 +480,7 @@ class _DecisionImpl extends Decision {
     Object? goesOnWith = _Undefined,
     String? folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _is.$UndefinedDateTime(),
     int? seenVersion,
@@ -495,6 +512,7 @@ class _DecisionImpl extends Decision {
       goesOnWith: goesOnWith is String? ? goesOnWith : this.goesOnWith,
       folder: folder ?? this.folder,
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
+      sentUpTo: sentUpTo ?? this.sentUpTo,
       replyUnseen: replyUnseen ?? this.replyUnseen,
       openedAt: openedAt is _is.UndefinedSentinel ? this.openedAt : openedAt,
       seenVersion: seenVersion ?? this.seenVersion,
@@ -579,6 +597,11 @@ class DecisionUpdateTable extends _is.UpdateTable<DecisionTable> {
     value,
   );
 
+  _is.ColumnValue<int, int> sentUpTo(int value) => _is.ColumnValue(
+    table.sentUpTo,
+    value,
+  );
+
   _is.ColumnValue<bool, bool> replyUnseen(bool value) => _is.ColumnValue(
     table.replyUnseen,
     value,
@@ -657,6 +680,11 @@ class DecisionTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    sentUpTo = _is.ColumnInt(
+      'sentUpTo',
+      this,
+      hasDefault: true,
+    );
     replyUnseen = _is.ColumnBool(
       'replyUnseen',
       this,
@@ -721,6 +749,13 @@ class DecisionTable extends _is.Table<int?> {
   /// each one once, a restart's included.
   late final _is.ColumnInt watchedUpTo;
 
+  /// A page's question's: the number of the latest of your notes and
+  /// answers on it that may go to its agent, as 3 for n3, as its page's
+  /// Send notes, a change of its page's notes or your answer left it:
+  /// while its page's notes go together, each of your notes after it that
+  /// its agent wasn't given waits (S81). 0 for none.
+  late final _is.ColumnInt sentUpTo;
+
   /// Whether its agent replied in its thread since the app last showed it
   /// to you (decisions.seen): a reply marks the row, and on a waiting
   /// decision it calls, too.
@@ -762,6 +797,7 @@ class DecisionTable extends _is.Table<int?> {
     goesOnWith,
     folder,
     watchedUpTo,
+    sentUpTo,
     replyUnseen,
     openedAt,
     seenVersion,

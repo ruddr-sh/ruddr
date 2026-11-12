@@ -97,6 +97,7 @@ import 'pages/page_entry.dart' as _i9jqdasl;
 import 'pages/page_entry_kind.dart' as _iepgrjnw;
 import 'pages/page_event.dart' as _ioagwrax;
 import 'pages/page_event_kind.dart' as _i7suu64y;
+import 'pages/page_notes.dart' as _iev1fdm4;
 import 'pages/page_version.dart' as _i3e0tjjv;
 import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
@@ -199,6 +200,7 @@ export 'pages/page_entry.dart';
 export 'pages/page_entry_kind.dart';
 export 'pages/page_event.dart';
 export 'pages/page_event_kind.dart';
+export 'pages/page_notes.dart';
 export 'pages/page_version.dart';
 export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
@@ -315,6 +317,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iepgrjnw.PageEntryKind>,
           _is.getType<_ioagwrax.PageEvent>,
           _is.getType<_i7suu64y.PageEventKind>,
+          _is.getType<_iev1fdm4.PageNotes>,
           _is.getType<_i3e0tjjv.PageVersion>,
           _is.getType<_ifc85y26.PageViewEvent>,
           _is.getType<_iz9rjmps.PageViewEventKind>,
@@ -417,6 +420,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iepgrjnw.PageEntryKind?>,
           _is.getType<_ioagwrax.PageEvent?>,
           _is.getType<_i7suu64y.PageEventKind?>,
+          _is.getType<_iev1fdm4.PageNotes?>,
           _is.getType<_i3e0tjjv.PageVersion?>,
           _is.getType<_ifc85y26.PageViewEvent?>,
           _is.getType<_iz9rjmps.PageViewEventKind?>,
@@ -570,6 +574,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'PageEntryKind',
           'PageEvent',
           'PageEventKind',
+          'PageNotes',
           'PageVersion',
           'PageViewEvent',
           'PageViewEventKind',
@@ -1310,6 +1315,13 @@ class Protocol extends _is.DatabaseSerializationManager
           columnDefault: '0',
         ),
         _isp.ColumnDefinition(
+          name: 'sentUpTo',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
+        ),
+        _isp.ColumnDefinition(
           name: 'replyUnseen',
           columnType: _isp.ColumnType.boolean,
           isNullable: false,
@@ -1817,6 +1829,20 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'int',
           columnDefault: '0',
         ),
+        _isp.ColumnDefinition(
+          name: 'notes',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:PageNotes',
+          columnDefault: '\'atOnce\'',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sentUpTo',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -2307,6 +2333,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i7suu64y.PageEventKind) {
       return _i7suu64y.PageEventKind.fromJson(data) as T;
     }
+    if (t == _iev1fdm4.PageNotes) {
+      return _iev1fdm4.PageNotes.fromJson(data) as T;
+    }
     if (t == _i3e0tjjv.PageVersion) {
       return _i3e0tjjv.PageVersion.fromJson(data) as T;
     }
@@ -2646,6 +2675,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i7suu64y.PageEventKind?>()) {
       return (data != null ? _i7suu64y.PageEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_iev1fdm4.PageNotes?>()) {
+      return (data != null ? _iev1fdm4.PageNotes.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i3e0tjjv.PageVersion?>()) {
       return (data != null ? _i3e0tjjv.PageVersion.fromJson(data) : null) as T;
@@ -3148,6 +3180,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iepgrjnw.PageEntryKind => 'PageEntryKind',
       _ioagwrax.PageEvent => 'PageEvent',
       _i7suu64y.PageEventKind => 'PageEventKind',
+      _iev1fdm4.PageNotes => 'PageNotes',
       _i3e0tjjv.PageVersion => 'PageVersion',
       _ifc85y26.PageViewEvent => 'PageViewEvent',
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
@@ -3336,6 +3369,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PageEvent';
       case _i7suu64y.PageEventKind():
         return 'PageEventKind';
+      case _iev1fdm4.PageNotes():
+        return 'PageNotes';
       case _i3e0tjjv.PageVersion():
         return 'PageVersion';
       case _ifc85y26.PageViewEvent():
@@ -3625,6 +3660,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'PageEventKind') {
       return deserialize<_i7suu64y.PageEventKind>(data['data']);
+    }
+    if (dataClassName == 'PageNotes') {
+      return deserialize<_iev1fdm4.PageNotes>(data['data']);
     }
     if (dataClassName == 'PageVersion') {
       return deserialize<_i3e0tjjv.PageVersion>(data['data']);

@@ -217,6 +217,14 @@ class DecisionsEndpoint extends Endpoint {
     );
   }
 
+  /// Deletes your [note], as `n3`, on decision [decisionId], a page's
+  /// question, while it waits to be sent with its page's notes (S81). An
+  /// agent's process is refused (§20, Only the app speaks for you).
+  Future<void> delete(Session session, int decisionId, String note) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.decisions.delete(decisionId, note);
+  }
+
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, and
   /// with [version], the version the app showed you, keeps the newest you've
   /// seen on its row, never moved back. An app built before [version] calls

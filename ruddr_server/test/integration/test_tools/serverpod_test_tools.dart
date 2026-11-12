@@ -55,6 +55,7 @@ import 'package:ruddr_server/src/generated/machine/machine_event.dart'
     as _i5943jan;
 import 'package:ruddr_server/src/generated/pages/page_entry.dart' as _imjfxj41;
 import 'package:ruddr_server/src/generated/pages/page_event.dart' as _iln3vrjj;
+import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/page_view_event.dart'
     as _im05syic;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -1919,6 +1920,41 @@ class _DecisionsEndpoint {
     });
   }
 
+  _ida.Future<void> delete(
+    _ist.TestSessionBuilder sessionBuilder,
+    int decisionId,
+    String note,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'decisions',
+            method: 'delete',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'decisions',
+          methodName: 'delete',
+          parameters: _ist.testObjectToJson({
+            'decisionId': decisionId,
+            'note': note,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<void> seen(
     _ist.TestSessionBuilder sessionBuilder,
     int decisionId, {
@@ -2332,6 +2368,107 @@ class _PagesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> setNotes(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    _if0v2oxw.PageNotes notes,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'setNotes',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'setNotes',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'notes': notes,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> sendNotes(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'sendNotes',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'sendNotes',
+          parameters: _ist.testObjectToJson({'pageId': pageId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> delete(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String note,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'delete',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'delete',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'note': note,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

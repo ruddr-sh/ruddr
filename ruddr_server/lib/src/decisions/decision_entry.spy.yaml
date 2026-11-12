@@ -36,6 +36,8 @@ fields:
   block: String?
   ### A reply's note or answer, by its id.
   replyTo: String?
+  ### A delete's: the id of the note it deletes (S81).
+  deletes: String?
   ### Whether a reply calls you: its decision waited for your answer.
   calls: bool?
   ### A link's commits.

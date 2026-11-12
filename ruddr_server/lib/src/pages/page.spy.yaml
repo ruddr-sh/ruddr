@@ -45,6 +45,14 @@ fields:
   ### given, as 3 for n3; 0 for none. Each goes once, to the chat that
   ### holds the page when its delivery starts.
   watchedUpTo: int, default=0
+  ### How your notes on it and its questions reach its agent (S81): a page
+  ### opened before S81 takes them at once.
+  notes: PageNotes, default=atOnce
+  ### The number of the latest of your notes and writes on it that may go
+  ### to its agent, as 3 for n3, as Send notes (pages.sendNotes) or a change
+  ### of [notes] left it: while they go together, each of yours after it
+  ### that its agent wasn't given waits. 0 for none.
+  sentUpTo: int, default=0
   ### Its latest version's `<title>`, read from its folder each time the
   ### row is sent, never kept in its table: null for none.
   title: String?, !persist

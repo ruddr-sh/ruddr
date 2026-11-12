@@ -8,9 +8,11 @@ fields:
   kind: PageEntryKind
   ### When the server took it, in UTC.
   at: DateTime
-  ### A write's, a reply's, a resolve's or a read's note: the id of the
-  ### note whose thread it is in.
+  ### A write's, a reply's, a resolve's, a read's or a delete's note: the
+  ### id of the note whose thread it is in.
   note: String?
+  ### A delete's: the id of the note or write it deletes (S81).
+  deletes: String?
   ### A note's version: the one you saw when you wrote it. A version's:
   ### its number.
   version: int?
@@ -33,5 +35,6 @@ fields:
   ### A resolve's or a version's: the latest of your notes and writes its
   ### agent had been given then. It closes a note only up to that: words
   ### that came after it leave the note open. A read's: the latest reply
-  ### in its note's thread it reads, as 5 for n5.
+  ### in its note's thread it reads, as 5 for n5. A send's: the latest of
+  ### your notes and writes it sent (S81).
   upTo: int?

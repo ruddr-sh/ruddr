@@ -20,6 +20,7 @@ import 'package:ruddr_server/src/generated/calls/device_platform.dart'
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
+import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
@@ -1288,6 +1289,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['note'],
                   ),
         ),
+        'delete': _is.MethodConnector(
+          name: 'delete',
+          params: {
+            'decisionId': _is.ParameterDescription(
+              name: 'decisionId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['decisions'] as _inug42qn.DecisionsEndpoint)
+                  .delete(
+                    session,
+                    params['decisionId'],
+                    params['note'],
+                  ),
+        ),
         'seen': _is.MethodConnector(
           name: 'seen',
           params: {
@@ -1601,6 +1627,74 @@ class Endpoints extends _is.EndpointDispatch {
                 params['pageId'],
                 params['note'],
                 params['text'],
+              ),
+        ),
+        'setNotes': _is.MethodConnector(
+          name: 'setNotes',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'notes': _is.ParameterDescription(
+              name: 'notes',
+              type: _is.getType<_if0v2oxw.PageNotes>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).setNotes(
+                    session,
+                    params['pageId'],
+                    params['notes'],
+                  ),
+        ),
+        'sendNotes': _is.MethodConnector(
+          name: 'sendNotes',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).sendNotes(
+                    session,
+                    params['pageId'],
+                  ),
+        ),
+        'delete': _is.MethodConnector(
+          name: 'delete',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).delete(
+                session,
+                params['pageId'],
+                params['note'],
               ),
         ),
         'seen': _is.MethodConnector(

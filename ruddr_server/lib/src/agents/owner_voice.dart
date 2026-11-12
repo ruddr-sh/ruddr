@@ -9,7 +9,8 @@ import '../generated/protocol.dart';
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for
 /// you; D18): the calls that speak or answer for them, a message, keys, a
 /// decision's answer, a note or a write on a page, a question on the state,
-/// an Allow, carry no token, so the server refuses them when an agent's
+/// an Allow, and how and when a page's notes go and a waiting one's delete
+/// (S81), carry no token, so the server refuses them when an agent's
 /// process makes them.
 ///
 /// The process is the connection's peer on this machine, found as `ss -p`

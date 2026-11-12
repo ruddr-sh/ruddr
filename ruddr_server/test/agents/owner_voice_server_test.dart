@@ -14,7 +14,8 @@ import '../server_start_test.dart' show StartedServer;
 /// ruddr_client against the server given first, with ids no chat or
 /// decision has, as an agent's own script would on the app's client: a
 /// message, keys, a launch's first task, an Allow, a decision's note and
-/// answer, a page's note and write, a question on the state. Then a launch
+/// answer, a page's note and write, how and when a page's notes go and a
+/// waiting one's delete (S81), a question on the state. Then a launch
 /// with no task, which speaks for no one. One line each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
 const ownerCalls = r'''
@@ -64,6 +65,16 @@ Future<void> main(List<String> args) async {
       () => client.pages.note(999999, 1, 'body', 'div', null, 'Hi'),
     );
     await call('pages.write', () => client.pages.write(999999, 'n1', 'Hi'));
+    await call(
+      'pages.setNotes',
+      () => client.pages.setNotes(999999, PageNotes.atOnce),
+    );
+    await call('pages.sendNotes', () => client.pages.sendNotes(999999));
+    await call('pages.delete', () => client.pages.delete(999999, 'n1'));
+    await call(
+      'decisions.delete',
+      () => client.decisions.delete(999999, 'n1'),
+    );
     await call('state.ask', () => client.state.ask(999999, 'build', 'Hi'));
     await call(
       'agents.launch with no task',
@@ -89,6 +100,10 @@ const spoken = [
   'decisions.answer',
   'pages.note',
   'pages.write',
+  'pages.setNotes',
+  'pages.sendNotes',
+  'pages.delete',
+  'decisions.delete',
   'state.ask',
 ];
 

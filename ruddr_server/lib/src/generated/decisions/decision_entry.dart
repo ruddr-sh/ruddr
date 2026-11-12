@@ -33,6 +33,7 @@ abstract class DecisionEntry
     this.options,
     this.block,
     this.replyTo,
+    this.deletes,
     this.calls,
     this.commits,
   });
@@ -51,6 +52,7 @@ abstract class DecisionEntry
     List<String>? options,
     String? block,
     String? replyTo,
+    String? deletes,
     bool? calls,
     List<String>? commits,
   }) = _DecisionEntryImpl;
@@ -76,6 +78,7 @@ abstract class DecisionEntry
             ),
       block: jsonSerialization['block'] as String?,
       replyTo: jsonSerialization['replyTo'] as String?,
+      deletes: jsonSerialization['deletes'] as String?,
       calls: jsonSerialization['calls'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['calls']),
@@ -133,6 +136,9 @@ abstract class DecisionEntry
   /// A reply's note or answer, by its id.
   String? replyTo;
 
+  /// A delete's: the id of the note it deletes (S81).
+  String? deletes;
+
   /// Whether a reply calls you: its decision waited for your answer.
   bool? calls;
 
@@ -156,6 +162,7 @@ abstract class DecisionEntry
     List<String>? options = const _is.$UndefinedList<String>(),
     String? block,
     String? replyTo,
+    String? deletes,
     bool? calls,
     List<String>? commits = const _is.$UndefinedList<String>(),
   });
@@ -176,6 +183,7 @@ abstract class DecisionEntry
       if (options != null) 'options': options?.toJson(),
       if (block != null) 'block': block,
       if (replyTo != null) 'replyTo': replyTo,
+      if (deletes != null) 'deletes': deletes,
       if (calls != null) 'calls': calls,
       if (commits != null) 'commits': commits?.toJson(),
     };
@@ -198,6 +206,7 @@ abstract class DecisionEntry
       if (options != null) 'options': options?.toJson(),
       if (block != null) 'block': block,
       if (replyTo != null) 'replyTo': replyTo,
+      if (deletes != null) 'deletes': deletes,
       if (calls != null) 'calls': calls,
       if (commits != null) 'commits': commits?.toJson(),
     };
@@ -226,6 +235,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     List<String>? options,
     String? block,
     String? replyTo,
+    String? deletes,
     bool? calls,
     List<String>? commits,
   }) : super._(
@@ -242,6 +252,7 @@ class _DecisionEntryImpl extends DecisionEntry {
          options: options,
          block: block,
          replyTo: replyTo,
+         deletes: deletes,
          calls: calls,
          commits: commits,
        );
@@ -264,6 +275,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     List<String>? options = const _is.$UndefinedList<String>(),
     Object? block = _Undefined,
     Object? replyTo = _Undefined,
+    Object? deletes = _Undefined,
     Object? calls = _Undefined,
     List<String>? commits = const _is.$UndefinedList<String>(),
   }) {
@@ -283,6 +295,7 @@ class _DecisionEntryImpl extends DecisionEntry {
           : options,
       block: block is String? ? block : this.block,
       replyTo: replyTo is String? ? replyTo : this.replyTo,
+      deletes: deletes is String? ? deletes : this.deletes,
       calls: calls is bool? ? calls : this.calls,
       commits: commits is _is.UndefinedSentinel
           ? this.commits?.map((e0) => e0).toList()

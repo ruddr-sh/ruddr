@@ -32,6 +32,15 @@ enum DecisionEntryKind implements _isc.SerializableModel {
 
   /// Commits its agent linked to it.
   link,
+
+  /// Your delete of a note of yours on a page's question while it waits
+  /// to be sent (S81): it never reaches its agent.
+  delete,
+
+  /// On a page's question: your Send notes, the switch to at once, or the
+  /// answer that took them along, which sent your notes that waited (S81):
+  /// their lines come into the chat at its time.
+  send,
   unknown;
 
   static DecisionEntryKind fromJson(String name) {
@@ -48,6 +57,10 @@ enum DecisionEntryKind implements _isc.SerializableModel {
         return DecisionEntryKind.settle;
       case 'link':
         return DecisionEntryKind.link;
+      case 'delete':
+        return DecisionEntryKind.delete;
+      case 'send':
+        return DecisionEntryKind.send;
       case 'unknown':
         return DecisionEntryKind.unknown;
       default:

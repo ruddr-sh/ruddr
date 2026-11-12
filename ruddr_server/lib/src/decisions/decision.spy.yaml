@@ -30,6 +30,12 @@ fields:
   ### `ruddr decision watch` had, as 3 for n3; 0 for none. A watch gives
   ### each one once, a restart's included.
   watchedUpTo: int, default=0
+  ### A page's question's: the number of the latest of your notes and
+  ### answers on it that may go to its agent, as 3 for n3, as its page's
+  ### Send notes, a change of its page's notes or your answer left it:
+  ### while its page's notes go together, each of your notes after it that
+  ### its agent wasn't given waits (S81). 0 for none.
+  sentUpTo: int, default=0
   ### Whether its agent replied in its thread since the app last showed it
   ### to you (decisions.seen): a reply marks the row, and on a waiting
   ### decision it calls, too.

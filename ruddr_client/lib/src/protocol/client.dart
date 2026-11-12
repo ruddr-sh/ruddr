@@ -52,6 +52,7 @@ import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
 import 'package:ruddr_client/src/protocol/pages/page_entry.dart' as _ie1o6zhp;
 import 'package:ruddr_client/src/protocol/pages/page_event.dart' as _i74ft74r;
+import 'package:ruddr_client/src/protocol/pages/page_notes.dart' as _i8wvsg95;
 import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
@@ -817,6 +818,21 @@ class EndpointDecisions extends _isc.EndpointRef {
     },
   );
 
+  /// Deletes your [note], as `n3`, on decision [decisionId], a page's
+  /// question, while it waits to be sent with its page's notes (S81). An
+  /// agent's process is refused (§20, Only the app speaks for you).
+  _ida.Future<void> delete(
+    int decisionId,
+    String note,
+  ) => caller.callServerEndpoint<void>(
+    'decisions',
+    'delete',
+    {
+      'decisionId': decisionId,
+      'note': note,
+    },
+  );
+
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, and
   /// with [version], the version the app showed you, keeps the newest you've
   /// seen on its row, never moved back. An app built before [version] calls
@@ -1022,6 +1038,46 @@ class EndpointPages extends _isc.EndpointRef {
       'pageId': pageId,
       'note': note,
       'text': text,
+    },
+  );
+
+  /// Sets how your notes on page [pageId] and its questions reach its
+  /// agent (S81): [notes] together keeps them until [sendNotes]; at once
+  /// sends what waits. An agent's process is refused (§20, Only the app
+  /// speaks for you).
+  _ida.Future<void> setNotes(
+    int pageId,
+    _i8wvsg95.PageNotes notes,
+  ) => caller.callServerEndpoint<void>(
+    'pages',
+    'setNotes',
+    {
+      'pageId': pageId,
+      'notes': notes,
+    },
+  );
+
+  /// Send notes (S81): what waits of your notes on page [pageId] and its
+  /// questions reaches its agent, in one watch line. An agent's process is
+  /// refused (§20, Only the app speaks for you).
+  _ida.Future<void> sendNotes(int pageId) => caller.callServerEndpoint<void>(
+    'pages',
+    'sendNotes',
+    {'pageId': pageId},
+  );
+
+  /// Deletes [note], a note or a write of yours on page [pageId], as `n3`,
+  /// while it waits to be sent (S81); a note's writes go with it. An
+  /// agent's process is refused (§20, Only the app speaks for you).
+  _ida.Future<void> delete(
+    int pageId,
+    String note,
+  ) => caller.callServerEndpoint<void>(
+    'pages',
+    'delete',
+    {
+      'pageId': pageId,
+      'note': note,
     },
   );
 

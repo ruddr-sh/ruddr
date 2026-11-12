@@ -36,6 +36,7 @@ abstract class Decision
     this.goesOnWith,
     required this.folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     this.openedAt,
     int? seenVersion,
@@ -52,6 +53,7 @@ abstract class Decision
     this.waitsOn,
     this.answered,
   }) : watchedUpTo = watchedUpTo ?? 0,
+       sentUpTo = sentUpTo ?? 0,
        replyUnseen = replyUnseen ?? false,
        seenVersion = seenVersion ?? 0;
 
@@ -67,6 +69,7 @@ abstract class Decision
     String? goesOnWith,
     required String folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
     int? seenVersion,
@@ -101,6 +104,7 @@ abstract class Decision
       goesOnWith: jsonSerialization['goesOnWith'] as String?,
       folder: jsonSerialization['folder'] as String,
       watchedUpTo: jsonSerialization['watchedUpTo'] as int?,
+      sentUpTo: jsonSerialization['sentUpTo'] as int?,
       replyUnseen: jsonSerialization['replyUnseen'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['replyUnseen']),
@@ -182,6 +186,13 @@ abstract class Decision
   /// each one once, a restart's included.
   int watchedUpTo;
 
+  /// A page's question's: the number of the latest of your notes and
+  /// answers on it that may go to its agent, as 3 for n3, as its page's
+  /// Send notes, a change of its page's notes or your answer left it:
+  /// while its page's notes go together, each of your notes after it that
+  /// its agent wasn't given waits (S81). 0 for none.
+  int sentUpTo;
+
   /// Whether its agent replied in its thread since the app last showed it
   /// to you (decisions.seen): a reply marks the row, and on a waiting
   /// decision it calls, too.
@@ -262,6 +273,7 @@ abstract class Decision
     String? goesOnWith,
     String? folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _isc.$UndefinedDateTime(),
     int? seenVersion,
@@ -296,6 +308,7 @@ abstract class Decision
       if (goesOnWith != null) 'goesOnWith': goesOnWith,
       'folder': folder,
       'watchedUpTo': watchedUpTo,
+      'sentUpTo': sentUpTo,
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
       'seenVersion': seenVersion,
@@ -332,6 +345,7 @@ abstract class Decision
       if (goesOnWith != null) 'goesOnWith': goesOnWith,
       'folder': folder,
       'watchedUpTo': watchedUpTo,
+      'sentUpTo': sentUpTo,
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
       'seenVersion': seenVersion,
@@ -376,6 +390,7 @@ class _DecisionImpl extends Decision {
     String? goesOnWith,
     required String folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
     int? seenVersion,
@@ -403,6 +418,7 @@ class _DecisionImpl extends Decision {
          goesOnWith: goesOnWith,
          folder: folder,
          watchedUpTo: watchedUpTo,
+         sentUpTo: sentUpTo,
          replyUnseen: replyUnseen,
          openedAt: openedAt,
          seenVersion: seenVersion,
@@ -436,6 +452,7 @@ class _DecisionImpl extends Decision {
     Object? goesOnWith = _Undefined,
     String? folder,
     int? watchedUpTo,
+    int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _isc.$UndefinedDateTime(),
     int? seenVersion,
@@ -467,6 +484,7 @@ class _DecisionImpl extends Decision {
       goesOnWith: goesOnWith is String? ? goesOnWith : this.goesOnWith,
       folder: folder ?? this.folder,
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
+      sentUpTo: sentUpTo ?? this.sentUpTo,
       replyUnseen: replyUnseen ?? this.replyUnseen,
       openedAt: openedAt is _isc.UndefinedSentinel ? this.openedAt : openedAt,
       seenVersion: seenVersion ?? this.seenVersion,

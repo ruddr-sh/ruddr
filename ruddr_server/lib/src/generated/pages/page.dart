@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../pages/page_notes.dart' as _ia2yxasw;
 
 /// A page's pointer row (SPEC §6, §25; decisions.md, A page in the app):
 /// the agent's own file in its project's repository, put on its chat by
@@ -33,10 +34,14 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? replyUnseen,
     this.notesReadUpTo,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     this.title,
   }) : seenVersion = seenVersion ?? 0,
        replyUnseen = replyUnseen ?? false,
-       watchedUpTo = watchedUpTo ?? 0;
+       watchedUpTo = watchedUpTo ?? 0,
+       notes = notes ?? _ia2yxasw.PageNotes.atOnce,
+       sentUpTo = sentUpTo ?? 0;
 
   factory Page({
     int? id,
@@ -52,6 +57,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? replyUnseen,
     int? notesReadUpTo,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     String? title,
   }) = _PageImpl;
 
@@ -76,6 +83,12 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _is.BoolJsonExtension.fromJson(jsonSerialization['replyUnseen']),
       notesReadUpTo: jsonSerialization['notesReadUpTo'] as int?,
       watchedUpTo: jsonSerialization['watchedUpTo'] as int?,
+      notes: jsonSerialization['notes'] == null
+          ? null
+          : _ia2yxasw.PageNotes.fromJson(
+              (jsonSerialization['notes'] as String),
+            ),
+      sentUpTo: jsonSerialization['sentUpTo'] as int?,
       title: jsonSerialization['title'] as String?,
     );
   }
@@ -138,6 +151,16 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// holds the page when its delivery starts.
   int watchedUpTo;
 
+  /// How your notes on it and its questions reach its agent (S81): a page
+  /// opened before S81 takes them at once.
+  _ia2yxasw.PageNotes notes;
+
+  /// The number of the latest of your notes and writes on it that may go
+  /// to its agent, as 3 for n3, as Send notes (pages.sendNotes) or a change
+  /// of [notes] left it: while they go together, each of yours after it
+  /// that its agent wasn't given waits. 0 for none.
+  int sentUpTo;
+
   /// Its latest version's `<title>`, read from its folder each time the
   /// row is sent, never kept in its table: null for none.
   String? title;
@@ -162,6 +185,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? replyUnseen,
     int? notesReadUpTo,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     String? title,
   });
   @override
@@ -181,6 +206,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'replyUnseen': replyUnseen,
       if (notesReadUpTo != null) 'notesReadUpTo': notesReadUpTo,
       'watchedUpTo': watchedUpTo,
+      'notes': notes.toJson(),
+      'sentUpTo': sentUpTo,
       if (title != null) 'title': title,
     };
   }
@@ -201,6 +228,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'seenVersion': seenVersion,
       'replyUnseen': replyUnseen,
       'watchedUpTo': watchedUpTo,
+      'notes': notes.toJson(),
+      'sentUpTo': sentUpTo,
       if (title != null) 'title': title,
     };
   }
@@ -250,6 +279,8 @@ class _PageImpl extends Page {
     bool? replyUnseen,
     int? notesReadUpTo,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     String? title,
   }) : super._(
          id: id,
@@ -265,6 +296,8 @@ class _PageImpl extends Page {
          replyUnseen: replyUnseen,
          notesReadUpTo: notesReadUpTo,
          watchedUpTo: watchedUpTo,
+         notes: notes,
+         sentUpTo: sentUpTo,
          title: title,
        );
 
@@ -286,6 +319,8 @@ class _PageImpl extends Page {
     bool? replyUnseen,
     Object? notesReadUpTo = _Undefined,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     Object? title = _Undefined,
   }) {
     return Page(
@@ -302,6 +337,8 @@ class _PageImpl extends Page {
       replyUnseen: replyUnseen ?? this.replyUnseen,
       notesReadUpTo: notesReadUpTo is int? ? notesReadUpTo : this.notesReadUpTo,
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
+      notes: notes ?? this.notes,
+      sentUpTo: sentUpTo ?? this.sentUpTo,
       title: title is String? ? title : this.title,
     );
   }
@@ -371,6 +408,18 @@ class PageUpdateTable extends _is.UpdateTable<PageTable> {
     table.watchedUpTo,
     value,
   );
+
+  _is.ColumnValue<_ia2yxasw.PageNotes, _ia2yxasw.PageNotes> notes(
+    _ia2yxasw.PageNotes value,
+  ) => _is.ColumnValue(
+    table.notes,
+    value,
+  );
+
+  _is.ColumnValue<int, int> sentUpTo(int value) => _is.ColumnValue(
+    table.sentUpTo,
+    value,
+  );
 }
 
 class PageTable extends _is.Table<int?> {
@@ -424,6 +473,17 @@ class PageTable extends _is.Table<int?> {
     );
     watchedUpTo = _is.ColumnInt(
       'watchedUpTo',
+      this,
+      hasDefault: true,
+    );
+    notes = _is.ColumnEnum(
+      'notes',
+      this,
+      _is.EnumSerialization.byName,
+      hasDefault: true,
+    );
+    sentUpTo = _is.ColumnInt(
+      'sentUpTo',
       this,
       hasDefault: true,
     );
@@ -482,6 +542,16 @@ class PageTable extends _is.Table<int?> {
   /// holds the page when its delivery starts.
   late final _is.ColumnInt watchedUpTo;
 
+  /// How your notes on it and its questions reach its agent (S81): a page
+  /// opened before S81 takes them at once.
+  late final _is.ColumnEnum<_ia2yxasw.PageNotes> notes;
+
+  /// The number of the latest of your notes and writes on it that may go
+  /// to its agent, as 3 for n3, as Send notes (pages.sendNotes) or a change
+  /// of [notes] left it: while they go together, each of yours after it
+  /// that its agent wasn't given waits. 0 for none.
+  late final _is.ColumnInt sentUpTo;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -497,6 +567,8 @@ class PageTable extends _is.Table<int?> {
     replyUnseen,
     notesReadUpTo,
     watchedUpTo,
+    notes,
+    sentUpTo,
   ];
 }
 

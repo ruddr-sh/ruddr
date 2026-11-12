@@ -11,6 +11,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../pages/page_notes.dart' as _ia2yxasw;
 
 /// A page's pointer row (SPEC §6, §25; decisions.md, A page in the app):
 /// the agent's own file in its project's repository, put on its chat by
@@ -32,10 +33,14 @@ abstract class Page
     int? seenVersion,
     bool? replyUnseen,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     this.title,
   }) : seenVersion = seenVersion ?? 0,
        replyUnseen = replyUnseen ?? false,
-       watchedUpTo = watchedUpTo ?? 0;
+       watchedUpTo = watchedUpTo ?? 0,
+       notes = notes ?? _ia2yxasw.PageNotes.atOnce,
+       sentUpTo = sentUpTo ?? 0;
 
   factory Page({
     int? id,
@@ -50,6 +55,8 @@ abstract class Page
     int? seenVersion,
     bool? replyUnseen,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     String? title,
   }) = _PageImpl;
 
@@ -73,6 +80,12 @@ abstract class Page
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['replyUnseen']),
       watchedUpTo: jsonSerialization['watchedUpTo'] as int?,
+      notes: jsonSerialization['notes'] == null
+          ? null
+          : _ia2yxasw.PageNotes.fromJson(
+              (jsonSerialization['notes'] as String),
+            ),
+      sentUpTo: jsonSerialization['sentUpTo'] as int?,
       title: jsonSerialization['title'] as String?,
     );
   }
@@ -127,6 +140,16 @@ abstract class Page
   /// holds the page when its delivery starts.
   int watchedUpTo;
 
+  /// How your notes on it and its questions reach its agent (S81): a page
+  /// opened before S81 takes them at once.
+  _ia2yxasw.PageNotes notes;
+
+  /// The number of the latest of your notes and writes on it that may go
+  /// to its agent, as 3 for n3, as Send notes (pages.sendNotes) or a change
+  /// of [notes] left it: while they go together, each of yours after it
+  /// that its agent wasn't given waits. 0 for none.
+  int sentUpTo;
+
   /// Its latest version's `<title>`, read from its folder each time the
   /// row is sent, never kept in its table: null for none.
   String? title;
@@ -147,6 +170,8 @@ abstract class Page
     int? seenVersion,
     bool? replyUnseen,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     String? title,
   });
   @override
@@ -165,6 +190,8 @@ abstract class Page
       'seenVersion': seenVersion,
       'replyUnseen': replyUnseen,
       'watchedUpTo': watchedUpTo,
+      'notes': notes.toJson(),
+      'sentUpTo': sentUpTo,
       if (title != null) 'title': title,
     };
   }
@@ -185,6 +212,8 @@ abstract class Page
       'seenVersion': seenVersion,
       'replyUnseen': replyUnseen,
       'watchedUpTo': watchedUpTo,
+      'notes': notes.toJson(),
+      'sentUpTo': sentUpTo,
       if (title != null) 'title': title,
     };
   }
@@ -211,6 +240,8 @@ class _PageImpl extends Page {
     int? seenVersion,
     bool? replyUnseen,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     String? title,
   }) : super._(
          id: id,
@@ -225,6 +256,8 @@ class _PageImpl extends Page {
          seenVersion: seenVersion,
          replyUnseen: replyUnseen,
          watchedUpTo: watchedUpTo,
+         notes: notes,
+         sentUpTo: sentUpTo,
          title: title,
        );
 
@@ -245,6 +278,8 @@ class _PageImpl extends Page {
     int? seenVersion,
     bool? replyUnseen,
     int? watchedUpTo,
+    _ia2yxasw.PageNotes? notes,
+    int? sentUpTo,
     Object? title = _Undefined,
   }) {
     return Page(
@@ -260,6 +295,8 @@ class _PageImpl extends Page {
       seenVersion: seenVersion ?? this.seenVersion,
       replyUnseen: replyUnseen ?? this.replyUnseen,
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
+      notes: notes ?? this.notes,
+      sentUpTo: sentUpTo ?? this.sentUpTo,
       title: title is String? ? title : this.title,
     );
   }

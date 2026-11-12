@@ -23,6 +23,7 @@ abstract class PageEntry
     required this.kind,
     required this.at,
     this.note,
+    this.deletes,
     this.version,
     this.path,
     this.element,
@@ -39,6 +40,7 @@ abstract class PageEntry
     required _isn2ijo8.PageEntryKind kind,
     required DateTime at,
     String? note,
+    String? deletes,
     int? version,
     String? path,
     String? element,
@@ -58,6 +60,7 @@ abstract class PageEntry
       ),
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       note: jsonSerialization['note'] as String?,
+      deletes: jsonSerialization['deletes'] as String?,
       version: jsonSerialization['version'] as int?,
       path: jsonSerialization['path'] as String?,
       element: jsonSerialization['element'] as String?,
@@ -91,9 +94,12 @@ abstract class PageEntry
   /// When the server took it, in UTC.
   DateTime at;
 
-  /// A write's, a reply's, a resolve's or a read's note: the id of the
-  /// note whose thread it is in.
+  /// A write's, a reply's, a resolve's, a read's or a delete's note: the
+  /// id of the note whose thread it is in.
   String? note;
+
+  /// A delete's: the id of the note or write it deletes (S81).
+  String? deletes;
 
   /// A note's version: the one you saw when you wrote it. A version's:
   /// its number.
@@ -125,7 +131,8 @@ abstract class PageEntry
   /// A resolve's or a version's: the latest of your notes and writes its
   /// agent had been given then. It closes a note only up to that: words
   /// that came after it leave the note open. A read's: the latest reply
-  /// in its note's thread it reads, as 5 for n5.
+  /// in its note's thread it reads, as 5 for n5. A send's: the latest of
+  /// your notes and writes it sent (S81).
   int? upTo;
 
   /// Returns a shallow copy of this [PageEntry]
@@ -136,6 +143,7 @@ abstract class PageEntry
     _isn2ijo8.PageEntryKind? kind,
     DateTime? at,
     String? note,
+    String? deletes,
     int? version,
     String? path,
     String? element,
@@ -154,6 +162,7 @@ abstract class PageEntry
       'kind': kind.toJson(),
       'at': at.toJson(),
       if (note != null) 'note': note,
+      if (deletes != null) 'deletes': deletes,
       if (version != null) 'version': version,
       if (path != null) 'path': path,
       if (element != null) 'element': element,
@@ -174,6 +183,7 @@ abstract class PageEntry
       'kind': kind.toJson(),
       'at': at.toJson(),
       if (note != null) 'note': note,
+      if (deletes != null) 'deletes': deletes,
       if (version != null) 'version': version,
       if (path != null) 'path': path,
       if (element != null) 'element': element,
@@ -200,6 +210,7 @@ class _PageEntryImpl extends PageEntry {
     required _isn2ijo8.PageEntryKind kind,
     required DateTime at,
     String? note,
+    String? deletes,
     int? version,
     String? path,
     String? element,
@@ -214,6 +225,7 @@ class _PageEntryImpl extends PageEntry {
          kind: kind,
          at: at,
          note: note,
+         deletes: deletes,
          version: version,
          path: path,
          element: element,
@@ -234,6 +246,7 @@ class _PageEntryImpl extends PageEntry {
     _isn2ijo8.PageEntryKind? kind,
     DateTime? at,
     Object? note = _Undefined,
+    Object? deletes = _Undefined,
     Object? version = _Undefined,
     Object? path = _Undefined,
     Object? element = _Undefined,
@@ -249,6 +262,7 @@ class _PageEntryImpl extends PageEntry {
       kind: kind ?? this.kind,
       at: at ?? this.at,
       note: note is String? ? note : this.note,
+      deletes: deletes is String? ? deletes : this.deletes,
       version: version is int? ? version : this.version,
       path: path is String? ? path : this.path,
       element: element is String? ? element : this.element,
