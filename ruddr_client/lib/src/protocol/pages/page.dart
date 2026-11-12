@@ -35,6 +35,7 @@ abstract class Page
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    this.droppedAt,
     this.title,
   }) : seenVersion = seenVersion ?? 0,
        replyUnseen = replyUnseen ?? false,
@@ -57,6 +58,7 @@ abstract class Page
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    DateTime? droppedAt,
     String? title,
   }) = _PageImpl;
 
@@ -86,6 +88,9 @@ abstract class Page
               (jsonSerialization['notes'] as String),
             ),
       sentUpTo: jsonSerialization['sentUpTo'] as int?,
+      droppedAt: jsonSerialization['droppedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
       title: jsonSerialization['title'] as String?,
     );
   }
@@ -150,6 +155,12 @@ abstract class Page
   /// that its agent wasn't given waits. 0 for none.
   int sentUpTo;
 
+  /// When its agent dropped it, opened by mistake (`ruddr page drop`,
+  /// S83), in UTC: it left its chat's pages, with a line there saying so,
+  /// and takes no notes, publish or replies from then on; its notes and
+  /// versions stay in its folder. Null while its chat holds it.
+  DateTime? droppedAt;
+
   /// Its latest version's `<title>`, read from its folder each time the
   /// row is sent, never kept in its table: null for none.
   String? title;
@@ -172,6 +183,7 @@ abstract class Page
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    DateTime? droppedAt = const _isc.$UndefinedDateTime(),
     String? title,
   });
   @override
@@ -192,6 +204,7 @@ abstract class Page
       'watchedUpTo': watchedUpTo,
       'notes': notes.toJson(),
       'sentUpTo': sentUpTo,
+      if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       if (title != null) 'title': title,
     };
   }
@@ -214,6 +227,7 @@ abstract class Page
       'watchedUpTo': watchedUpTo,
       'notes': notes.toJson(),
       'sentUpTo': sentUpTo,
+      if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       if (title != null) 'title': title,
     };
   }
@@ -242,6 +256,7 @@ class _PageImpl extends Page {
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    DateTime? droppedAt,
     String? title,
   }) : super._(
          id: id,
@@ -258,6 +273,7 @@ class _PageImpl extends Page {
          watchedUpTo: watchedUpTo,
          notes: notes,
          sentUpTo: sentUpTo,
+         droppedAt: droppedAt,
          title: title,
        );
 
@@ -280,6 +296,7 @@ class _PageImpl extends Page {
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    DateTime? droppedAt = const _isc.$UndefinedDateTime(),
     Object? title = _Undefined,
   }) {
     return Page(
@@ -297,6 +314,9 @@ class _PageImpl extends Page {
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
       notes: notes ?? this.notes,
       sentUpTo: sentUpTo ?? this.sentUpTo,
+      droppedAt: droppedAt is _isc.UndefinedSentinel
+          ? this.droppedAt
+          : droppedAt,
       title: title is String? ? title : this.title,
     );
   }

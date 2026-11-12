@@ -615,6 +615,23 @@ void main() {
       );
 
       test(
+        'when its agent withdraws it, "Opened twice: shell/p2 asks the same." piped in, '
+        'then it prints "shell/p1 · withdrawn", and exits 0.',
+        () async {
+          final withdrawn = await ruddr(
+            ['decision', 'withdraw', 'shell/p1'],
+            token: token,
+            input: 'Opened twice: shell/p2 asks the same.\n',
+          );
+
+          expect(
+            (withdrawn.stdout, withdrawn.exitCode),
+            ('shell/p1 · withdrawn\n', 0),
+          );
+        },
+      );
+
+      test(
         'when its agent waits for it, '
         'then it prints "shell/p1 · waiting · in Needs you", and exits 0.',
         () async {
@@ -1474,6 +1491,23 @@ void main() {
             expect(
               (published.stdout, published.exitCode),
               ('design · v2\n', 0),
+            );
+          },
+        );
+
+        test(
+          'when its agent drops it, '
+          'then it prints "design · dropped", and exits 0.',
+          () async {
+            final dropped = await ruddr([
+              'page',
+              'drop',
+              'design',
+            ], token: token);
+
+            expect(
+              (dropped.stdout, dropped.exitCode),
+              ('design · dropped\n', 0),
             );
           },
         );

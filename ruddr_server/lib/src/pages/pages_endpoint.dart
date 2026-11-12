@@ -34,6 +34,12 @@ class PagesEndpoint extends Endpoint {
     List<String> answers,
   ) => RuddrServices.pages.publish(token, topic: topic, answers: answers);
 
+  /// `ruddr page drop`: takes the caller's chat's page on [topic], opened
+  /// by mistake, off its chat, and withdraws its open questions (S83).
+  /// Returns the CLI's line, as `picker-r2 · dropped · withdrew p1 p2`.
+  Future<String> drop(Session session, String token, String topic) =>
+      RuddrServices.pages.drop(token, topic: topic);
+
   /// `ruddr note reply`: answers [note], as `decisions/n3`, in its thread
   /// with [markdown]. Returns the reply's id, as `decisions/n4`.
   Future<String> reply(

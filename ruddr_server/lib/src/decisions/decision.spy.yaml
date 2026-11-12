@@ -79,21 +79,27 @@ fields:
   ### When its agent last linked commits to it, in UTC; null while none
   ### are.
   linkedAt: DateTime?, !persist
+  ### Withdrawn (S83): when its agent withdrew it, in UTC; null while it
+  ### isn't.
+  withdrawnAt: DateTime?, !persist
+  ### Withdrawn: the reason its agent gave; null while it isn't, and for a
+  ### page's question its page's drop withdrew, which gives none.
+  withdrawnReason: String?, !persist
   ### Whom it waits on, by its thread: you as it opens, and again once its
   ### agent replies; its agent once you answer it or write a note; a
-  ### patch leaves it as it was. Null once it's settled.
+  ### patch leaves it as it was. Null once it's settled or withdrawn.
   waitsOn: DecisionWaitsOn?, !persist
   ### When it last came to wait on you (S82), in UTC, by its thread as
   ### [waitsOn] is: [openedAt] as it opens, or its agent's reply that put
   ### it back to you; a reply while it waits on you already leaves it.
-  ### Null while it waits on its agent, once it's settled, and for one
-  ### opened before [openedAt] was kept.
+  ### Null while it waits on its agent, once it's settled or withdrawn, and
+  ### for one opened before [openedAt] was kept.
   waitsSince: DateTime?, !persist
   ### While it waits on its agent with your answer: the options you
   ### picked, in your order, as the latest version names them; none for a
   ### check's Done, or for several choices answered with none. Null while
   ### it waits on you, on its agent for a note alone, and once it's
-  ### settled.
+  ### settled or withdrawn.
   answered: List<TitledOption>?, !persist
 indexes:
   decision_code_idx:

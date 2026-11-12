@@ -1,6 +1,6 @@
 ---
 name: ruddr
-description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to open, patch, settle or link a decision or a check; to put a page you draw before the owner, or answer their notes on it; to keep your chat's state or answer a question on it; or when a `<ruddr-watch>` message arrives.
+description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to open, patch, settle, withdraw or link a decision or a check; to put a page you draw before the owner, answer their notes on it, or drop it; to keep your chat's state or answer a question on it; or when a `<ruddr-watch>` message arrives.
 ---
 
 # Work through Ruddr
@@ -127,6 +127,11 @@ On their answer, settle it:
 3. `ruddr decision link <id> <sha…>` links the commits that build it, as they land: it is built
    once one of them is on main.
 
+`ruddr decision withdraw <id> <<'MD'` takes back a decision or check you opened by mistake, such
+as one that asks again what another asks, with the reason you pipe in. It leaves Needs you and
+Not blocking and reads Withdrawn, with your reason, never as their answer. Once they answered
+it, it's refused: settle it on their answer instead.
+
 ### Reading them back
 
 - `ruddr decision show <id> [--version <n>]` prints its state, then a version's Markdown, the
@@ -158,6 +163,10 @@ shows them a version of it, so it never reloads under them while you work.
   design --waits --at '<state>' --on '<selector>' [--from n3] <<'MD'`. `--at` is the page's
   address with its state, as `#d-card`, `--on` the element it decides, and `--from` starts its
   thread with that note. Keep the page to drawings and their rules; its questions live in Ruddr.
+- `ruddr page drop <topic>` takes a page you opened by mistake off your chat, with a line there
+  saying so, and withdraws its open questions; its notes and versions stay. It's refused while
+  their notes on it or on its open questions wait for your answer, or once they answered one of
+  those questions: answer or settle first.
 
 ## Your chat's state
 

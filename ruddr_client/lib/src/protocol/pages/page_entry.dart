@@ -121,7 +121,8 @@ abstract class PageEntry
   List<String>? answers;
 
   /// A version's questions: the codes of the page's questions opened
-  /// since the version before it, in the order they were opened.
+  /// since the version before it, in the order they were opened. A
+  /// drop's: the codes of the open questions it withdrew (S83).
   List<String>? questions;
 
   /// A version's files the page names that weren't there to keep, as

@@ -95,6 +95,16 @@ class DecisionsEndpoint extends Endpoint {
     List<String> options,
   ) => RuddrServices.decisions.settle(token, id, options);
 
+  /// `ruddr decision withdraw`: takes back the caller's chat's decision
+  /// [id], opened by mistake, with [reason] (S83): it waits on no one and
+  /// reads Withdrawn. Returns the CLI's line, as `shell/p8 · withdrawn`.
+  Future<String> withdraw(
+    Session session,
+    String token,
+    String id,
+    String reason,
+  ) => RuddrServices.decisions.withdraw(token, id, reason);
+
   /// `ruddr decision link`: links [commits] of the project's repository to
   /// the caller's decision [id]. Returns the CLI's line, as
   /// `search/p2 · built · 3 commits`.

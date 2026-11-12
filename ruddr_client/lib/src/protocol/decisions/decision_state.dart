@@ -27,6 +27,11 @@ enum DecisionState implements _isc.SerializableModel {
 
   /// Settled, and one of the commits linked to it is on main.
   built,
+
+  /// Its agent took it back, opened by mistake (`ruddr decision withdraw`,
+  /// or its page's drop, S83): it waits on no one, and takes no answer,
+  /// patch or settle from now on; never one you answered.
+  withdrawn,
   unknown;
 
   static DecisionState fromJson(String name) {
@@ -39,6 +44,8 @@ enum DecisionState implements _isc.SerializableModel {
         return DecisionState.settled;
       case 'built':
         return DecisionState.built;
+      case 'withdrawn':
+        return DecisionState.withdrawn;
       case 'unknown':
         return DecisionState.unknown;
       default:

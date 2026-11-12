@@ -50,6 +50,8 @@ abstract class Decision
     this.commits,
     this.settledAt,
     this.linkedAt,
+    this.withdrawnAt,
+    this.withdrawnReason,
     this.waitsOn,
     this.waitsSince,
     this.answered,
@@ -84,6 +86,8 @@ abstract class Decision
     int? commits,
     DateTime? settledAt,
     DateTime? linkedAt,
+    DateTime? withdrawnAt,
+    String? withdrawnReason,
     _ito542ms.DecisionWaitsOn? waitsOn,
     DateTime? waitsSince,
     List<_icqj2dl3.TitledOption>? answered,
@@ -136,6 +140,12 @@ abstract class Decision
       linkedAt: jsonSerialization['linkedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['linkedAt']),
+      withdrawnAt: jsonSerialization['withdrawnAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['withdrawnAt'],
+            ),
+      withdrawnReason: jsonSerialization['withdrawnReason'] as String?,
       waitsOn: jsonSerialization['waitsOn'] == null
           ? null
           : _ito542ms.DecisionWaitsOn.fromJson(
@@ -253,23 +263,31 @@ abstract class Decision
   /// are.
   DateTime? linkedAt;
 
+  /// Withdrawn (S83): when its agent withdrew it, in UTC; null while it
+  /// isn't.
+  DateTime? withdrawnAt;
+
+  /// Withdrawn: the reason its agent gave; null while it isn't, and for a
+  /// page's question its page's drop withdrew, which gives none.
+  String? withdrawnReason;
+
   /// Whom it waits on, by its thread: you as it opens, and again once its
   /// agent replies; its agent once you answer it or write a note; a
-  /// patch leaves it as it was. Null once it's settled.
+  /// patch leaves it as it was. Null once it's settled or withdrawn.
   _ito542ms.DecisionWaitsOn? waitsOn;
 
   /// When it last came to wait on you (S82), in UTC, by its thread as
   /// [waitsOn] is: [openedAt] as it opens, or its agent's reply that put
   /// it back to you; a reply while it waits on you already leaves it.
-  /// Null while it waits on its agent, once it's settled, and for one
-  /// opened before [openedAt] was kept.
+  /// Null while it waits on its agent, once it's settled or withdrawn, and
+  /// for one opened before [openedAt] was kept.
   DateTime? waitsSince;
 
   /// While it waits on its agent with your answer: the options you
   /// picked, in your order, as the latest version names them; none for a
   /// check's Done, or for several choices answered with none. Null while
   /// it waits on you, on its agent for a note alone, and once it's
-  /// settled.
+  /// settled or withdrawn.
   List<_icqj2dl3.TitledOption>? answered;
 
   /// Returns a shallow copy of this [Decision]
@@ -303,6 +321,8 @@ abstract class Decision
     int? commits,
     DateTime? settledAt = const _isc.$UndefinedDateTime(),
     DateTime? linkedAt = const _isc.$UndefinedDateTime(),
+    DateTime? withdrawnAt = const _isc.$UndefinedDateTime(),
+    String? withdrawnReason,
     _ito542ms.DecisionWaitsOn? waitsOn,
     DateTime? waitsSince = const _isc.$UndefinedDateTime(),
     List<_icqj2dl3.TitledOption>? answered =
@@ -339,6 +359,8 @@ abstract class Decision
       if (commits != null) 'commits': commits,
       if (settledAt != null) 'settledAt': settledAt?.toJson(),
       if (linkedAt != null) 'linkedAt': linkedAt?.toJson(),
+      if (withdrawnAt != null) 'withdrawnAt': withdrawnAt?.toJson(),
+      if (withdrawnReason != null) 'withdrawnReason': withdrawnReason,
       if (waitsOn != null) 'waitsOn': waitsOn?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
       if (answered != null)
@@ -379,6 +401,8 @@ abstract class Decision
       if (commits != null) 'commits': commits,
       if (settledAt != null) 'settledAt': settledAt?.toJson(),
       if (linkedAt != null) 'linkedAt': linkedAt?.toJson(),
+      if (withdrawnAt != null) 'withdrawnAt': withdrawnAt?.toJson(),
+      if (withdrawnReason != null) 'withdrawnReason': withdrawnReason,
       if (waitsOn != null) 'waitsOn': waitsOn?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
       if (answered != null)
@@ -421,6 +445,8 @@ class _DecisionImpl extends Decision {
     int? commits,
     DateTime? settledAt,
     DateTime? linkedAt,
+    DateTime? withdrawnAt,
+    String? withdrawnReason,
     _ito542ms.DecisionWaitsOn? waitsOn,
     DateTime? waitsSince,
     List<_icqj2dl3.TitledOption>? answered,
@@ -450,6 +476,8 @@ class _DecisionImpl extends Decision {
          commits: commits,
          settledAt: settledAt,
          linkedAt: linkedAt,
+         withdrawnAt: withdrawnAt,
+         withdrawnReason: withdrawnReason,
          waitsOn: waitsOn,
          waitsSince: waitsSince,
          answered: answered,
@@ -487,6 +515,8 @@ class _DecisionImpl extends Decision {
     Object? commits = _Undefined,
     DateTime? settledAt = const _isc.$UndefinedDateTime(),
     DateTime? linkedAt = const _isc.$UndefinedDateTime(),
+    DateTime? withdrawnAt = const _isc.$UndefinedDateTime(),
+    Object? withdrawnReason = _Undefined,
     Object? waitsOn = _Undefined,
     DateTime? waitsSince = const _isc.$UndefinedDateTime(),
     List<_icqj2dl3.TitledOption>? answered =
@@ -524,6 +554,12 @@ class _DecisionImpl extends Decision {
           ? this.settledAt
           : settledAt,
       linkedAt: linkedAt is _isc.UndefinedSentinel ? this.linkedAt : linkedAt,
+      withdrawnAt: withdrawnAt is _isc.UndefinedSentinel
+          ? this.withdrawnAt
+          : withdrawnAt,
+      withdrawnReason: withdrawnReason is String?
+          ? withdrawnReason
+          : this.withdrawnReason,
       waitsOn: waitsOn is _ito542ms.DecisionWaitsOn? ? waitsOn : this.waitsOn,
       waitsSince: waitsSince is _isc.UndefinedSentinel
           ? this.waitsSince

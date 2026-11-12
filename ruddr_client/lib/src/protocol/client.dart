@@ -640,6 +640,23 @@ class EndpointDecisions extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr decision withdraw`: takes back the caller's chat's decision
+  /// [id], opened by mistake, with [reason] (S83): it waits on no one and
+  /// reads Withdrawn. Returns the CLI's line, as `shell/p8 · withdrawn`.
+  _ida.Future<String> withdraw(
+    String token,
+    String id,
+    String reason,
+  ) => caller.callServerEndpoint<String>(
+    'decisions',
+    'withdraw',
+    {
+      'token': token,
+      'id': id,
+      'reason': reason,
+    },
+  );
+
   /// `ruddr decision link`: links [commits] of the project's repository to
   /// the caller's decision [id]. Returns the CLI's line, as
   /// `search/p2 · built · 3 commits`.
@@ -929,6 +946,21 @@ class EndpointPages extends _isc.EndpointRef {
       'token': token,
       'topic': topic,
       'answers': answers,
+    },
+  );
+
+  /// `ruddr page drop`: takes the caller's chat's page on [topic], opened
+  /// by mistake, off its chat, and withdraws its open questions (S83).
+  /// Returns the CLI's line, as `picker-r2 · dropped · withdrew p1 p2`.
+  _ida.Future<String> drop(
+    String token,
+    String topic,
+  ) => caller.callServerEndpoint<String>(
+    'pages',
+    'drop',
+    {
+      'token': token,
+      'topic': topic,
     },
   );
 

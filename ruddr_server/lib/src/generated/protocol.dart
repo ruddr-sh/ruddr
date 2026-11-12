@@ -1861,6 +1861,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'int',
           columnDefault: '0',
         ),
+        _isp.ColumnDefinition(
+          name: 'droppedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
       ],
       foreignKeys: [],
       indexes: [

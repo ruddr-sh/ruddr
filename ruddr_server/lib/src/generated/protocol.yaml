@@ -39,6 +39,7 @@ decisions:
   - addCaptures:
   - wait:
   - settle:
+  - withdraw:
   - link:
   - listOpen:
   - find:
@@ -57,6 +58,7 @@ machine:
 pages:
   - open:
   - publish:
+  - drop:
   - reply:
   - resolve:
   - watch:

@@ -34,7 +34,8 @@ part 'pages.dart';
 /// and `thread.jsonl`, its thread: a JSON line for each of your notes and
 /// answers, its agent's replies, each patch, the settle and each link,
 /// the file written whole each time. A settled decision takes only notes,
-/// replies and links.
+/// replies and links. One opened by mistake its agent withdraws, with its
+/// reason (S83): it waits on no one, and takes only notes and replies.
 ///
 /// An open decision waits on you as it opens, on its agent once you answer
 /// it or write a note, and on you again once its agent replies; a patch
@@ -217,8 +218,12 @@ final class DecisionService {
       await pages._start(pageRows);
       _rows.clear();
       for (final row in rows) {
+        final thread = await _threadOf(row);
         _rows[row.id!] = await _summed(
-          await _sentRecovered(row, await _threadOf(row)),
+          await _withdrawnRecovered(
+            await _sentRecovered(row, thread),
+            thread,
+          ),
         );
       }
       for (final row in _rows.values.toList()) {
@@ -730,6 +735,60 @@ final class DecisionService {
           '${_count(kept, 'capture')} kept, $deleted deleted';
     });
   }
+
+  /// Takes back the caller's chat's decision [id], opened by mistake, with
+  /// [reason], as `ruddr decision withdraw` does (S83): an entry of its
+  /// thread with the reason, then its row withdrawn, which tells every
+  /// device it waits on no one ([_turnIn]). It reads Withdrawn from then
+  /// on, never settled and never as your answer, and takes only notes and
+  /// replies. Returns the CLI's line, as `shell/p8 · withdrawn`.
+  ///
+  /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
+  /// for no [reason], a decision another chat opened, as [reply] refuses
+  /// it, a settled or withdrawn one, or one you answered, even once its
+  /// agent replied to that answer.
+  Future<String> withdraw(String token, String id, String reason) async {
+    final caller = await _callerOf(token);
+    final text = _trimmedMarkdown(reason);
+    if (text.isEmpty) throw _invalid('withdraw needs its reason, piped in');
+    return _write(() async {
+      final row = _openRowOf(caller, id);
+      if (row.chatId != caller.chatId) {
+        throw _invalid(
+          '${_idOf(row)} is another chat\'s decision: only its own agent '
+          'withdraws it',
+        );
+      }
+      if (_answerIn(await _threadOf(row)) case final answer?) {
+        throw _invalid(
+          '${_idOf(row)} was answered, $answer: one the owner answered is '
+          'never withdrawn; settle it on their answer',
+        );
+      }
+      await _withdraw(row, reason: text);
+      return '${_idOf(row)} · withdrawn';
+    });
+  }
+
+  /// Withdraws [row], open, with [reason], none for its page's drop
+  /// ([PageService.drop]): its thread's entry, then its row, every device
+  /// told; a start writes the row a stop between them left behind
+  /// ([_withdrawnRecovered]).
+  Future<Decision> _withdraw(Decision row, {String? reason}) async {
+    await _addToThread(row, {'kind': 'withdraw', 'text': ?reason});
+    return _update(
+      row.copyWith(state: DecisionState.withdrawn, goesOnWith: null),
+      (t) => [t.state, t.goesOnWith],
+    );
+  }
+
+  /// The id of your first answer in [thread], as `n2`; null for none. Unlike
+  /// your answer while it waits on its agent ([_turnIn]), one stays once its
+  /// agent replied.
+  static String? _answerIn(List<Map<String, Object?>> thread) => [
+    for (final entry in thread)
+      if (entry case {'kind': 'answer', 'id': final String id}) id,
+  ].firstOrNull;
 
   /// Links [commits] of the project's repository to the caller's decision
   /// [id], as `ruddr decision link` does, and tells [get]'s streams of it
@@ -1307,7 +1366,8 @@ final class DecisionService {
   /// page's question whose page's notes go together, for Send notes first
   /// (S81). An open
   /// decision then waits on its agent, until it replies; an answered one
-  /// still takes notes. A settled decision takes notes too. Returns the
+  /// still takes notes. A settled or withdrawn one takes notes too. Returns
+  /// the
   /// entry.
   ///
   /// A note on a page's question from its page (S64) keeps the element
@@ -1528,13 +1588,19 @@ final class DecisionService {
         (throw _notFound('no decision $id in your project'));
   }
 
-  /// [caller]'s project's decision [id], while it isn't settled: a settled
-  /// decision takes only notes, replies and links.
+  /// [caller]'s project's decision [id], while it isn't settled or
+  /// withdrawn: a settled decision takes only notes, replies and links, a
+  /// withdrawn one only notes and replies.
   Decision _openRowOf(_Caller caller, String id) =>
       _unsettled(_rowOf(caller, id));
 
-  /// [row], while it isn't settled.
+  /// [row], while it isn't settled or withdrawn.
   static Decision _unsettled(Decision row) {
+    if (row.state == DecisionState.withdrawn) {
+      throw _invalid(
+        '${_idOf(row)} is withdrawn: it takes only notes and replies',
+      );
+    }
     if (row.state == DecisionState.settled ||
         row.state == DecisionState.built) {
       throw _invalid(
@@ -1734,6 +1800,26 @@ final class DecisionService {
     );
   }
 
+  /// [row], a decision's, withdrawn, written, when its [thread] holds its
+  /// withdrawal and its row doesn't, as a stop between the withdrawal's
+  /// entry and its row's write leaves it (S83); else [row] as it is.
+  Future<Decision> _withdrawnRecovered(
+    Decision row,
+    List<Map<String, Object?>> thread,
+  ) async {
+    if (row.state == DecisionState.withdrawn ||
+        !thread.any((entry) => entry['kind'] == 'withdraw')) {
+      return row;
+    }
+    return withSession(
+      (session) => Decision.db.updateRow(
+        session,
+        row.copyWith(state: DecisionState.withdrawn, goesOnWith: null),
+        columns: (t) => [t.state, t.goesOnWith],
+      ),
+    );
+  }
+
   /// Lets go of what waits of your notes on [question], a page's question
   /// whose page's notes went together (S81): a send entry in its thread at
   /// this time and their lines in the chat at it, when some waited; then
@@ -1882,7 +1968,8 @@ final class DecisionService {
   /// from its folder: its latest version's question, the options it
   /// recommends, and the title of the one it goes on with; and from its
   /// thread, the options it was settled on and when, how many commits are
-  /// linked to it and when it last got some, whom it waits on and since
+  /// linked to it and when it last got some, when and why it was withdrawn
+  /// (S83), whom it waits on and since
   /// when it waits on you, and your answer while it waits on its agent
   /// ([_turnIn]). A row whose latest
   /// version can't be read, its folder gone from under it, goes without
@@ -1906,6 +1993,9 @@ final class DecisionService {
         .where((entry) => entry['kind'] == 'settle')
         .lastOrNull;
     final link = thread.where((entry) => entry['kind'] == 'link').lastOrNull;
+    final withdraw = thread
+        .where((entry) => entry['kind'] == 'withdraw')
+        .lastOrNull;
     final turn = _turnIn(row, thread);
     return row.copyWith(
       question: blocks.first.text,
@@ -1932,6 +2022,11 @@ final class DecisionService {
         final String at => DateTime.parse(at),
         _ => null,
       },
+      withdrawnAt: switch (withdraw?['at']) {
+        final String at => DateTime.parse(at),
+        _ => null,
+      },
+      withdrawnReason: withdraw?['text'] as String?,
       waitsOn: turn.waitsOn,
       waitsSince: turn.waitsSince,
       answered: switch (turn.answered) {
@@ -1948,7 +2043,8 @@ final class DecisionService {
   /// on its agent with one: you as it opens, since [Decision.openedAt], and
   /// again after its agent's reply, since that reply, one while it waits
   /// on you already leaving it; its agent after your note or answer since,
-  /// a patch leaving it as it was; no one once it's settled. The page's
+  /// a patch leaving it as it was; no one once it's settled or withdrawn
+  /// (S83). The page's
   /// note its thread starts with ([Decision.fromNote]) came before it
   /// opened. A note that waits with its page's, or that you deleted, counts
   /// for nothing: its agent hasn't had it; one that waited counts where its
@@ -1956,7 +2052,8 @@ final class DecisionService {
   ({DecisionWaitsOn? waitsOn, DateTime? waitsSince, List<String>? answered})
   _turnIn(Decision row, List<Map<String, Object?>> thread) {
     if (row.state == DecisionState.settled ||
-        row.state == DecisionState.built) {
+        row.state == DecisionState.built ||
+        row.state == DecisionState.withdrawn) {
       return (waitsOn: null, waitsSince: null, answered: null);
     }
     var waitsOn = DecisionWaitsOn.you;
@@ -2440,6 +2537,7 @@ final class DecisionService {
     },
     DecisionState.settled => 'settled',
     DecisionState.built => 'built',
+    DecisionState.withdrawn => 'withdrawn',
     DecisionState.unknown => 'unknown',
   };
 

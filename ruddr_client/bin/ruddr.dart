@@ -25,11 +25,13 @@
 //   ruddr decision capture <id> <png…>
 //   ruddr decision wait <id>
 //   ruddr decision settle <id> [<option>…]
+//   ruddr decision withdraw <id> <<'MD'
 //   ruddr decision link <id> <sha…>
 //   ruddr decision watch
 //   ruddr decision reply <id> <note> <<'MD'
 //   ruddr page open <file> --topic <topic>
 //   ruddr page publish <topic> [--answers <note…>]
+//   ruddr page drop <topic>
 //   ruddr note wait
 //   ruddr note reply <note> <<'MD'
 //   ruddr note resolve <note>
@@ -155,6 +157,11 @@ Usage:
       Settles the decision on the answer: one option, any of several, or
       none for a check's Done. It keeps the chosen options' captures and
       deletes the rest; from then on it takes only notes, replies and links.
+  $cliName decision withdraw <id> <<'MD'
+      Takes back your chat's decision or check <id>, opened by mistake,
+      with the reason you pipe in: it leaves Needs you and Not blocking,
+      and reads Withdrawn, with the reason, never as the owner's answer.
+      Refused once the owner answered it. Prints `<id> · withdrawn`.
   $cliName decision link <id> <sha…>
       Links commits of your project's repository to a settled decision; it
       is built once one of them is on main.
@@ -180,6 +187,12 @@ Usage:
       Ends a round: the page's next version, from the file as it is now,
       resolving the notes it answers, as n3. Prints
       `<topic> · v2 · resolved n3 · opened p9`.
+  $cliName page drop <topic>
+      Takes your chat's page on <topic>, opened by mistake, off your chat,
+      with a line there saying so, and withdraws its open questions; its
+      notes and versions stay. Refused while the owner's notes on it or on
+      its open questions wait for your answer, or once they answered one
+      of those questions. Prints `<topic> · dropped · withdrew p1 p2`.
   $cliName note wait
       Waits for your next notes and writes on your pages, and notes and
       answers on your decisions, then prints each once, as
@@ -348,6 +361,10 @@ Future<int> ruddr(
         stdout.writeln(await client.decisions.wait(token, id));
       case _Settle(:final id, :final options):
         stdout.writeln(await client.decisions.settle(token, id, options));
+      case _Withdraw(:final id):
+        stdout.writeln(
+          await client.decisions.withdraw(token, id, await _piped(input)),
+        );
       case _Link(:final id, :final commits):
         stdout.writeln(await client.decisions.link(token, id, commits));
       case _WatchNotes() || _WaitNotes():
@@ -368,6 +385,8 @@ Future<int> ruddr(
         );
       case _Publish(:final topic, :final answers):
         stdout.writeln(await client.pages.publish(token, topic, answers));
+      case _Drop(:final topic):
+        stdout.writeln(await client.pages.drop(token, topic));
       case _ReplyNote(:final note):
         stdout.writeln(
           await client.pages.reply(token, note, await _piped(input)),
@@ -480,6 +499,7 @@ sealed class _Call {
       _Capture(id, paths),
     ['decision', 'wait', final id] => _Wait(id),
     ['decision', 'settle', final id, ...final options] => _Settle(id, options),
+    ['decision', 'withdraw', final id] => _Withdraw(id),
     ['decision', 'link', final id, ...final commits] when commits.isNotEmpty =>
       _Link(id, commits),
     ['decision', 'watch'] => const _WatchNotes(),
@@ -490,6 +510,7 @@ sealed class _Call {
     ['page', 'publish', final topic, '--answers', ...final notes]
         when notes.isNotEmpty =>
       _Publish(topic, notes),
+    ['page', 'drop', final topic] => _Drop(topic),
     ['note', 'wait'] => const _WaitNotes(),
     ['note', 'reply', final note] => _ReplyNote(note),
     ['note', 'resolve', final note] => _ResolveNote(note),
@@ -772,6 +793,13 @@ final class _Settle extends _Call {
   final List<String> options;
 }
 
+/// `decision withdraw`, its reason piped in (S83).
+final class _Withdraw extends _Call {
+  const _Withdraw(this.id);
+
+  final String id;
+}
+
 final class _Link extends _Call {
   const _Link(this.id, this.commits);
 
@@ -826,6 +854,13 @@ final class _Publish extends _Call {
 
   final String topic;
   final List<String> answers;
+}
+
+/// `page drop` (S83).
+final class _Drop extends _Call {
+  const _Drop(this.topic);
+
+  final String topic;
 }
 
 final class _WaitNotes extends _Call {

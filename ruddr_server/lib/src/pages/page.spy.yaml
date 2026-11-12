@@ -53,6 +53,11 @@ fields:
   ### of [notes] left it: while they go together, each of yours after it
   ### that its agent wasn't given waits. 0 for none.
   sentUpTo: int, default=0
+  ### When its agent dropped it, opened by mistake (`ruddr page drop`,
+  ### S83), in UTC: it left its chat's pages, with a line there saying so,
+  ### and takes no notes, publish or replies from then on; its notes and
+  ### versions stay in its folder. Null while its chat holds it.
+  droppedAt: DateTime?
   ### Its latest version's `<title>`, read from its folder each time the
   ### row is sent, never kept in its table: null for none.
   title: String?, !persist

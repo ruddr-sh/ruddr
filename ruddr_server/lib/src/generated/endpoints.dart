@@ -1028,6 +1028,37 @@ class Endpoints extends _is.EndpointDispatch {
                     params['options'],
                   ),
         ),
+        'withdraw': _is.MethodConnector(
+          name: 'withdraw',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'reason': _is.ParameterDescription(
+              name: 'reason',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['decisions'] as _inug42qn.DecisionsEndpoint)
+                  .withdraw(
+                    session,
+                    params['token'],
+                    params['id'],
+                    params['reason'],
+                  ),
+        ),
         'link': _is.MethodConnector(
           name: 'link',
           params: {
@@ -1483,6 +1514,30 @@ class Endpoints extends _is.EndpointDispatch {
                     params['topic'],
                     params['answers'],
                   ),
+        ),
+        'drop': _is.MethodConnector(
+          name: 'drop',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).drop(
+                session,
+                params['token'],
+                params['topic'],
+              ),
         ),
         'reply': _is.MethodConnector(
           name: 'reply',

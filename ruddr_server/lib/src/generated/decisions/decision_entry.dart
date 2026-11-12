@@ -122,8 +122,9 @@ abstract class DecisionEntry
   /// the version it made.
   int? version;
 
-  /// A note's text, an answer's note, or a reply's Markdown; null for an
-  /// answer with no note.
+  /// A note's text, an answer's note, a reply's Markdown, or a withdraw's
+  /// reason (S83); null for an answer with no note, and for a withdraw by
+  /// its page's drop.
   String? text;
 
   /// An answer's options, or the settle's: none for a check's Done, or a

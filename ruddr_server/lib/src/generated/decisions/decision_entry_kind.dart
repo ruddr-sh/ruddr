@@ -41,6 +41,10 @@ enum DecisionEntryKind implements _is.SerializableModel {
   /// answer that took them along, which sent your notes that waited (S81):
   /// their lines come into the chat at its time.
   send,
+
+  /// Its agent's withdraw (S83), with its reason: `ruddr decision
+  /// withdraw`, or its page's drop, which gives none.
+  withdraw,
   unknown;
 
   static DecisionEntryKind fromJson(String name) {
@@ -61,6 +65,8 @@ enum DecisionEntryKind implements _is.SerializableModel {
         return DecisionEntryKind.delete;
       case 'send':
         return DecisionEntryKind.send;
+      case 'withdraw':
+        return DecisionEntryKind.withdraw;
       case 'unknown':
         return DecisionEntryKind.unknown;
       default:

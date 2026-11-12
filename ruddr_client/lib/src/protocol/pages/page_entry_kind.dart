@@ -43,6 +43,17 @@ enum PageEntryKind implements _isc.SerializableModel {
   /// writes that waited (S81), up to `upTo`: their lines come into the chat
   /// at its time.
   send,
+
+  /// Its agent's drop of the page (`ruddr page drop`, S83), naming the
+  /// open questions it withdrew: the page left its chat's pages, and its
+  /// line comes into the chat at its time.
+  drop,
+
+  /// Its agent's `ruddr page open` of the page it dropped (S83): the page
+  /// is back on that chat's pages, moved there from another chat as an
+  /// open does, its withdrawn questions still withdrawn; its line comes
+  /// into the chat at its time.
+  back,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -63,6 +74,10 @@ enum PageEntryKind implements _isc.SerializableModel {
         return PageEntryKind.delete;
       case 'send':
         return PageEntryKind.send;
+      case 'drop':
+        return PageEntryKind.drop;
+      case 'back':
+        return PageEntryKind.back;
       case 'unknown':
         return PageEntryKind.unknown;
       default:

@@ -36,6 +36,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    this.droppedAt,
     this.title,
   }) : seenVersion = seenVersion ?? 0,
        replyUnseen = replyUnseen ?? false,
@@ -59,6 +60,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    DateTime? droppedAt,
     String? title,
   }) = _PageImpl;
 
@@ -89,6 +91,9 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
               (jsonSerialization['notes'] as String),
             ),
       sentUpTo: jsonSerialization['sentUpTo'] as int?,
+      droppedAt: jsonSerialization['droppedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
       title: jsonSerialization['title'] as String?,
     );
   }
@@ -161,6 +166,12 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// that its agent wasn't given waits. 0 for none.
   int sentUpTo;
 
+  /// When its agent dropped it, opened by mistake (`ruddr page drop`,
+  /// S83), in UTC: it left its chat's pages, with a line there saying so,
+  /// and takes no notes, publish or replies from then on; its notes and
+  /// versions stay in its folder. Null while its chat holds it.
+  DateTime? droppedAt;
+
   /// Its latest version's `<title>`, read from its folder each time the
   /// row is sent, never kept in its table: null for none.
   String? title;
@@ -187,6 +198,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    DateTime? droppedAt = const _is.$UndefinedDateTime(),
     String? title,
   });
   @override
@@ -208,6 +220,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'watchedUpTo': watchedUpTo,
       'notes': notes.toJson(),
       'sentUpTo': sentUpTo,
+      if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       if (title != null) 'title': title,
     };
   }
@@ -230,6 +243,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'watchedUpTo': watchedUpTo,
       'notes': notes.toJson(),
       'sentUpTo': sentUpTo,
+      if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       if (title != null) 'title': title,
     };
   }
@@ -281,6 +295,7 @@ class _PageImpl extends Page {
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    DateTime? droppedAt,
     String? title,
   }) : super._(
          id: id,
@@ -298,6 +313,7 @@ class _PageImpl extends Page {
          watchedUpTo: watchedUpTo,
          notes: notes,
          sentUpTo: sentUpTo,
+         droppedAt: droppedAt,
          title: title,
        );
 
@@ -321,6 +337,7 @@ class _PageImpl extends Page {
     int? watchedUpTo,
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
+    DateTime? droppedAt = const _is.$UndefinedDateTime(),
     Object? title = _Undefined,
   }) {
     return Page(
@@ -339,6 +356,9 @@ class _PageImpl extends Page {
       watchedUpTo: watchedUpTo ?? this.watchedUpTo,
       notes: notes ?? this.notes,
       sentUpTo: sentUpTo ?? this.sentUpTo,
+      droppedAt: droppedAt is _is.UndefinedSentinel
+          ? this.droppedAt
+          : droppedAt,
       title: title is String? ? title : this.title,
     );
   }
@@ -420,6 +440,12 @@ class PageUpdateTable extends _is.UpdateTable<PageTable> {
     table.sentUpTo,
     value,
   );
+
+  _is.ColumnValue<DateTime, DateTime> droppedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.droppedAt,
+        value,
+      );
 }
 
 class PageTable extends _is.Table<int?> {
@@ -487,6 +513,10 @@ class PageTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    droppedAt = _is.ColumnDateTime(
+      'droppedAt',
+      this,
+    );
   }
 
   late final PageUpdateTable updateTable;
@@ -552,6 +582,12 @@ class PageTable extends _is.Table<int?> {
   /// that its agent wasn't given waits. 0 for none.
   late final _is.ColumnInt sentUpTo;
 
+  /// When its agent dropped it, opened by mistake (`ruddr page drop`,
+  /// S83), in UTC: it left its chat's pages, with a line there saying so,
+  /// and takes no notes, publish or replies from then on; its notes and
+  /// versions stay in its folder. Null while its chat holds it.
+  late final _is.ColumnDateTime droppedAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -569,6 +605,7 @@ class PageTable extends _is.Table<int?> {
     watchedUpTo,
     notes,
     sentUpTo,
+    droppedAt,
   ];
 }
 
