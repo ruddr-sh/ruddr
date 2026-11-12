@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -44,7 +45,7 @@ class MessageImages extends StatelessWidget {
     final count = (message.sending?.images ?? message.images).length;
     final marked = markedImagesIn(message.text, count);
     int? numberOf(int index) => marked.contains(index + 1) ? index + 1 : null;
-    return Wrap(
+    return _SpacedWrap(
       spacing: 6,
       runSpacing: 6,
       children: [
@@ -67,6 +68,49 @@ class MessageImages extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A [Wrap] as wide at its widest as its children side by side with the
+/// [spacing] between them, which Flutter's own leaves out (wrap.dart's
+/// `computeMaxIntrinsicWidth`): your bubble, as wide as what it holds
+/// (`IntrinsicWidth`), then has room for two images in a row, as the
+/// window has.
+class _SpacedWrap extends Wrap {
+  const _SpacedWrap({super.spacing, super.runSpacing, super.children});
+
+  @override
+  RenderWrap createRenderObject(BuildContext context) => _RenderSpacedWrap(
+    direction: direction,
+    alignment: alignment,
+    spacing: spacing,
+    runAlignment: runAlignment,
+    runSpacing: runSpacing,
+    crossAxisAlignment: crossAxisAlignment,
+    textDirection: textDirection ?? Directionality.maybeOf(context),
+    verticalDirection: verticalDirection,
+    clipBehavior: clipBehavior,
+  );
+}
+
+class _RenderSpacedWrap extends RenderWrap {
+  _RenderSpacedWrap({
+    super.direction,
+    super.alignment,
+    super.spacing,
+    super.runAlignment,
+    super.runSpacing,
+    super.crossAxisAlignment,
+    super.textDirection,
+    super.verticalDirection,
+    super.clipBehavior,
+  });
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      super.computeMaxIntrinsicWidth(height) +
+      (direction == Axis.horizontal && childCount > 1
+          ? spacing * (childCount - 1)
+          : 0);
 }
 
 /// An image of a message of yours that the server keeps, read by its [id]:

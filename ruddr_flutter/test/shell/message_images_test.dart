@@ -183,6 +183,32 @@ void main() {
   );
 
   testWidgets(
+    "Given Search in a window of 1280 by 800, whose last message, yours, carried two screenshots, its words narrower than the two side by side, 'Compare these.', "
+    'when the chat opens, '
+    'then the second screenshot stands beside the first, on its row, after it.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await withTwoShots(tester, 'Compare these.');
+
+      await showChat(tester, ChatState.search.id);
+
+      final [first, second] = tester
+          .widgetList(
+            find.descendant(
+              of: bubbleWithImage(todayShot),
+              matching: find.byType(MessageShot),
+            ),
+          )
+          .map((shot) => tester.getRect(find.byWidget(shot)))
+          .toList();
+      expect(
+        (top: second.top, after: second.left > first.right),
+        (top: first.top, after: true),
+      );
+    },
+  );
+
+  testWidgets(
     'Given Search whose first message, yours, carried a screenshot, its words naming none, '
     'when the chat opens, '
     'then the screenshot shows no number.',
