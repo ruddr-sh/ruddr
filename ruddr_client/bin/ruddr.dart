@@ -35,7 +35,15 @@
 //   ruddr note resolve <note>
 //   ruddr state set now <<'MD'
 //   ruddr state set <id> [--title <title>] [--who <name>…] <<'MD'
-//   ruddr state drop <id> '<last line>'
+//   ruddr state item <id> --feature <title> --steps <step,…> --at <step>
+//       [--who <name>…] [--waits <decision>] <<'MD'
+//   ruddr state item <id> --fix <title> --at <stage> [--who <name>…]
+//       [--waits <decision>] <<'MD'
+//   ruddr state done <id> '<line>'
+//   ruddr state next <id> (--feature | --fix) <title> '<line>'
+//   ruddr state fact <id> '<label>' '<value>'
+//   ruddr state flag <id> '<title>' '<line>'
+//   ruddr state drop <id> ['<last line>']
 //   ruddr state show
 //   ruddr state reply <id> <question> <<'MD'
 //
@@ -185,9 +193,32 @@ Usage:
       -: the first line you pipe in is its new line, the rest its detail. A
       block's first write names its title; --who names the members on it,
       replacing those before, none clearing them. Prints `<id> · v<n>`.
-  $cliName state drop <id> '<last line>'
+  $cliName state item <id> --feature <title> --steps <step,…> --at <step> [--who <name>…] [--waits <decision>] <<'MD'
+  $cliName state item <id> --fix <title> --at <stage> [--who <name>…] [--waits <decision>] <<'MD'
+      Puts item <id> in progress: a feature, with its steps, as
+      'Design,Build,Review,Ship', and the one it's at, or a fix at its
+      stage. The first line you pipe in is its new line, the rest its
+      detail. A later write leaves out what stays; one up next starts, and
+      one done is back in progress. --who names the members on it,
+      replacing those before, none clearing them; --waits the decision it
+      waits on, as sync/p3, shown on it until that decision is settled.
+      Prints `<id> · <step> · v<n>`.
+  $cliName state done <id> '<line>'
+      Moves the feature or fix to Done with its last line. Prints
+      `<id> · done`.
+  $cliName state next <id> (--feature | --fix) <title> '<line>'
+      Puts a feature or a fix up next, not started, with its line. Prints
+      `<id> · next`.
+  $cliName state fact <id> '<label>' '<value>'
+      Sets a fact of your routine, as 'Released' '0.9.2 on pub.dev'.
+      Prints `<id> · v<n>`.
+  $cliName state flag <id> '<title>' '<line>'
+      Flags a case for the owner, one they'd rarely meet, left as it is.
+      Prints `<id> · flag`.
+  $cliName state drop <id> ['<last line>']
       Drops the block with its last line, under Done today until the next
-      morning. Prints `<id> · dropped`.
+      morning; a fact or a flag goes out of the panel, and needs no line.
+      Prints `<id> · dropped`.
   $cliName state show
       Prints your chat's state back, each block's latest line with its
       detail.
@@ -370,6 +401,38 @@ Future<int> ruddr(
             await _piped(input),
           ),
         );
+      case _ItemState(
+        :final block,
+        :final kind,
+        :final title,
+        :final steps,
+        :final at,
+        :final who,
+        :final waits,
+      ):
+        stdout.writeln(
+          await client.state.item(
+            token,
+            block,
+            kind,
+            title,
+            steps,
+            at,
+            who,
+            waits,
+            await _piped(input),
+          ),
+        );
+      case _DoneState(:final block, :final line):
+        stdout.writeln(await client.state.done(token, block, line));
+      case _NextState(:final block, :final kind, :final title, :final line):
+        stdout.writeln(
+          await client.state.next(token, block, kind, title, line),
+        );
+      case _FactState(:final block, :final label, :final value):
+        stdout.writeln(await client.state.fact(token, block, label, value));
+      case _FlagState(:final block, :final title, :final line):
+        stdout.writeln(await client.state.flag(token, block, title, line));
       case _DropState(:final block, :final line):
         stdout.writeln(await client.state.drop(token, block, line));
       case _ShowState():
@@ -455,8 +518,37 @@ sealed class _Call {
       block,
       flags,
     ),
-    ['state', 'drop', final block, ...final words] when words.isNotEmpty =>
-      _DropState(block, words.join(' ')),
+    ['state', 'item', final block, ...final flags] => _ItemState.parse(
+      block,
+      flags,
+    ),
+    ['state', 'done', final block, ...final words] when words.isNotEmpty =>
+      _DoneState(block, words.join(' ')),
+    [
+      'state',
+      'next',
+      final block,
+      ('--feature' || '--fix') && final flag,
+      final title,
+      ...final words,
+    ]
+        when words.isNotEmpty =>
+      _NextState(
+        block,
+        flag == '--feature' ? StateItemKind.feature : StateItemKind.fix,
+        title,
+        words.join(' '),
+      ),
+    ['state', 'fact', final block, final label, ...final words]
+        when words.isNotEmpty =>
+      _FactState(block, label, words.join(' ')),
+    ['state', 'flag', final block, final title, ...final words]
+        when words.isNotEmpty =>
+      _FlagState(block, title, words.join(' ')),
+    ['state', 'drop', final block, ...final words] => _DropState(
+      block,
+      words.isEmpty ? null : words.join(' '),
+    ),
     ['state', 'show'] => const _ShowState(),
     ['state', 'reply', final block, final question] => _ReplyState(
       block,
@@ -804,11 +896,116 @@ final class _SetState extends _Call {
   }
 }
 
+final class _ItemState extends _Call {
+  const _ItemState(
+    this.block, {
+    this.kind,
+    this.title,
+    this.steps,
+    this.at,
+    this.who,
+    this.waits,
+  });
+
+  final String block;
+
+  /// A feature for --feature, a fix for --fix, with [title]; null for
+  /// neither.
+  final StateItemKind? kind;
+  final String? title;
+
+  /// The steps of --steps, split at its commas; null without it.
+  final List<String>? steps;
+  final String? at;
+
+  /// The names of --who, none to clear them; null without it.
+  final List<String>? who;
+  final String? waits;
+
+  /// The call of [flags], or null for a flag that's unknown, given twice
+  /// or missing its value, or --feature with --fix. --who takes the names
+  /// up to the next flag.
+  static _ItemState? parse(String block, List<String> flags) {
+    StateItemKind? kind;
+    String? title;
+    List<String>? steps;
+    String? at;
+    List<String>? who;
+    String? waits;
+    for (var i = 0; i < flags.length; i++) {
+      final hasValue = i + 1 < flags.length;
+      switch (flags[i]) {
+        case '--feature' || '--fix' when kind == null && hasValue:
+          kind = flags[i] == '--feature'
+              ? StateItemKind.feature
+              : StateItemKind.fix;
+          title = flags[++i];
+        case '--steps' when steps == null && hasValue:
+          steps = flags[++i].split(',');
+        case '--at' when at == null && hasValue:
+          at = flags[++i];
+        case '--waits' when waits == null && hasValue:
+          waits = flags[++i];
+        case '--who' when who == null:
+          who = [];
+          while (i + 1 < flags.length && !flags[i + 1].startsWith('--')) {
+            who.add(flags[++i]);
+          }
+        default:
+          return null;
+      }
+    }
+    return _ItemState(
+      block,
+      kind: kind,
+      title: title,
+      steps: steps,
+      at: at,
+      who: who,
+      waits: waits,
+    );
+  }
+}
+
+final class _DoneState extends _Call {
+  const _DoneState(this.block, this.line);
+
+  final String block;
+  final String line;
+}
+
+final class _NextState extends _Call {
+  const _NextState(this.block, this.kind, this.title, this.line);
+
+  final String block;
+  final StateItemKind kind;
+  final String title;
+  final String line;
+}
+
+final class _FactState extends _Call {
+  const _FactState(this.block, this.label, this.value);
+
+  final String block;
+  final String label;
+  final String value;
+}
+
+final class _FlagState extends _Call {
+  const _FlagState(this.block, this.title, this.line);
+
+  final String block;
+  final String title;
+  final String line;
+}
+
 final class _DropState extends _Call {
   const _DropState(this.block, this.line);
 
   final String block;
-  final String line;
+
+  /// Its last line; null for none, as a fact or a flag needs.
+  final String? line;
 }
 
 final class _ShowState extends _Call {

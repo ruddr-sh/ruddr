@@ -1,0 +1,12 @@
+### The decision an item waits on (`ruddr state item --waits`; design
+### page 8, An item that waits on you), shown while it waits: once
+### settled, the item shows none, with no write.
+class: StateWait
+fields:
+  ### Its id, as `sync/p3`.
+  decision: String
+  ### Its row's id, which the app opens it by in Needs you.
+  decisionId: int
+  ### Its question: its latest version's `#` line; null from a decision
+  ### row that didn't carry it.
+  question: String?

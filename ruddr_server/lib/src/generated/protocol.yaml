@@ -74,6 +74,11 @@ roles:
   - list:
 state:
   - setBlock:
+  - item:
+  - done:
+  - next:
+  - fact:
+  - flag:
   - drop:
   - show:
   - reply:

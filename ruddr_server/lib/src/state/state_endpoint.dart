@@ -3,12 +3,13 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../services.dart';
 
-/// The chats' state (quiet.md, The state; SPEC §20): the agents' CLI sets
-/// and drops its blocks, answers your questions on them and reads it back,
-/// each call carrying the calling agent's token, from its RUDDR_TOKEN, and
-/// acting in that chat; the app follows a chat's state, asks on its blocks
-/// and marks what it showed you. Errors are
-/// [AgentException]s; a token of no live chat is `unauthorized`.
+/// The chats' state (quiet.md, The state; design page 8; SPEC §20): the
+/// agents' CLI writes its items, sets and drops its blocks, answers your
+/// questions on them and reads it back, each call carrying the calling
+/// agent's token, from its RUDDR_TOKEN, and acting in that chat; the app
+/// follows a chat's state, asks on its blocks and marks what it showed
+/// you. Errors are [AgentException]s; a token of no live chat is
+/// `unauthorized`.
 class StateEndpoint extends Endpoint {
   /// `ruddr state set`: a new version of the caller's block [block] from
   /// [markdown], its first line the block's new line; a first write names
@@ -29,14 +30,92 @@ class StateEndpoint extends Endpoint {
     markdown: markdown,
   );
 
-  /// `ruddr state drop`: drops the caller's block [block] with its last
-  /// [line], under Done today until the next morning. Returns the CLI's
-  /// line, as `s24 · dropped`.
-  Future<String> drop(
+  /// `ruddr state item`: a new version of the caller's item [block] from
+  /// [markdown], in progress: a [kind] feature with its [steps] and the
+  /// one it's [at], or a fix at its stage [at], named [title]; [who]
+  /// replaces the members on it, and it waits on decision [waits], as
+  /// `sync/p3`. A later write leaves out what stays. Returns the CLI's
+  /// line, as `conflict · Review · v6`.
+  Future<String> item(
+    Session session,
+    String token,
+    String block,
+    StateItemKind? kind,
+    String? title,
+    List<String>? steps,
+    String? at,
+    List<String>? who,
+    String? waits,
+    String markdown,
+  ) => RuddrServices.state.item(
+    token,
+    block,
+    kind: kind,
+    title: title,
+    steps: steps,
+    at: at,
+    who: who,
+    waits: waits,
+    markdown: markdown,
+  );
+
+  /// `ruddr state done`: moves the caller's feature or fix [block] to done
+  /// with its last [line]. Returns the CLI's line, as `retry · done`.
+  Future<String> done(
     Session session,
     String token,
     String block,
     String line,
+  ) => RuddrServices.state.done(token, block, line);
+
+  /// `ruddr state next`: puts the caller's item [block] up next, a [kind]
+  /// feature or fix named [title], with its [line]. Returns the CLI's
+  /// line, as `schema · next`.
+  Future<String> next(
+    Session session,
+    String token,
+    String block,
+    StateItemKind kind,
+    String title,
+    String line,
+  ) => RuddrServices.state.next(
+    token,
+    block,
+    kind: kind,
+    title: title,
+    line: line,
+  );
+
+  /// `ruddr state fact`: sets the caller's fact [block] of the routine,
+  /// its [label] and its [value]. Returns the CLI's line, as
+  /// `release · v3`.
+  Future<String> fact(
+    Session session,
+    String token,
+    String block,
+    String label,
+    String value,
+  ) => RuddrServices.state.fact(token, block, label, value);
+
+  /// `ruddr state flag`: flags [block] for you, its [title] and its
+  /// [line]. Returns the CLI's line, as `ci · flag`.
+  Future<String> flag(
+    Session session,
+    String token,
+    String block,
+    String title,
+    String line,
+  ) => RuddrServices.state.flag(token, block, title, line);
+
+  /// `ruddr state drop`: drops the caller's block [block] with its last
+  /// [line], under Done today until the next morning; a fact or a flag
+  /// goes out of the panel, and needs no [line]. Returns the CLI's line, as
+  /// `s24 · dropped`.
+  Future<String> drop(
+    Session session,
+    String token,
+    String block,
+    String? line,
   ) => RuddrServices.state.drop(token, block, line);
 
   /// `ruddr state show`: the caller's chat's state, printed back.

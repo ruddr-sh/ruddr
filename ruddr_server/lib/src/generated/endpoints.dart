@@ -22,6 +22,8 @@ import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
+import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
+    as _imc3iblo;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
 import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
@@ -1831,8 +1833,74 @@ class Endpoints extends _is.EndpointDispatch {
                     params['markdown'],
                   ),
         ),
-        'drop': _is.MethodConnector(
-          name: 'drop',
+        'item': _is.MethodConnector(
+          name: 'item',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'kind': _is.ParameterDescription(
+              name: 'kind',
+              type: _is.getType<_imc3iblo.StateItemKind?>(),
+              nullable: true,
+            ),
+            'title': _is.ParameterDescription(
+              name: 'title',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'steps': _is.ParameterDescription(
+              name: 'steps',
+              type: _is.getType<List<String>?>(),
+              nullable: true,
+            ),
+            'at': _is.ParameterDescription(
+              name: 'at',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'who': _is.ParameterDescription(
+              name: 'who',
+              type: _is.getType<List<String>?>(),
+              nullable: true,
+            ),
+            'waits': _is.ParameterDescription(
+              name: 'waits',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).item(
+                session,
+                params['token'],
+                params['block'],
+                params['kind'],
+                params['title'],
+                params['steps'],
+                params['at'],
+                params['who'],
+                params['waits'],
+                params['markdown'],
+              ),
+        ),
+        'done': _is.MethodConnector(
+          name: 'done',
           params: {
             'token': _is.ParameterDescription(
               name: 'token',
@@ -1848,6 +1916,150 @@ class Endpoints extends _is.EndpointDispatch {
               name: 'line',
               type: _is.getType<String>(),
               nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).done(
+                session,
+                params['token'],
+                params['block'],
+                params['line'],
+              ),
+        ),
+        'next': _is.MethodConnector(
+          name: 'next',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'kind': _is.ParameterDescription(
+              name: 'kind',
+              type: _is.getType<_imc3iblo.StateItemKind>(),
+              nullable: false,
+            ),
+            'title': _is.ParameterDescription(
+              name: 'title',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).next(
+                session,
+                params['token'],
+                params['block'],
+                params['kind'],
+                params['title'],
+                params['line'],
+              ),
+        ),
+        'fact': _is.MethodConnector(
+          name: 'fact',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'label': _is.ParameterDescription(
+              name: 'label',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'value': _is.ParameterDescription(
+              name: 'value',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).fact(
+                session,
+                params['token'],
+                params['block'],
+                params['label'],
+                params['value'],
+              ),
+        ),
+        'flag': _is.MethodConnector(
+          name: 'flag',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'title': _is.ParameterDescription(
+              name: 'title',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).flag(
+                session,
+                params['token'],
+                params['block'],
+                params['title'],
+                params['line'],
+              ),
+        ),
+        'drop': _is.MethodConnector(
+          name: 'drop',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<String?>(),
+              nullable: true,
             ),
           },
           call:

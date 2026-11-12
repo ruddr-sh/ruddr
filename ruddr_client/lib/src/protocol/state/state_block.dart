@@ -12,12 +12,16 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../state/state_item_kind.dart' as _id0ql02t;
 import '../state/state_member.dart' as _iy3lt2t0;
 
-/// A block of a chat's state, its pointer row (quiet.md, The state; SPEC
-/// §6). The block is its folder in the server's data directory, which holds
-/// its versions; this row points at it, and follows it, never ahead of it.
-/// A dropped block's row goes, then its folder, the next morning.
+/// An item of a chat's state, its pointer row (design page 8, What the
+/// agent writes; quiet.md, The state; SPEC §6): a block of `ruddr state
+/// set`, or an item of `ruddr state item`, `next`, `fact` or `flag`. The
+/// item is its folder in the server's data directory, which holds its
+/// versions; this row points at it, and follows it, never ahead of it.
+/// A done feature's or fix's row goes, then its folder, the next morning;
+/// a fact or a flag out of the panel stays, its history kept.
 abstract class StateBlock
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   StateBlock._({
@@ -31,7 +35,14 @@ abstract class StateBlock
     this.droppedAt,
     required this.folder,
     int? typedUpTo,
-  }) : typedUpTo = typedUpTo ?? 0;
+    _id0ql02t.StateItemKind? kind,
+    this.steps,
+    this.step,
+    bool? upNext,
+    this.waits,
+  }) : typedUpTo = typedUpTo ?? 0,
+       kind = kind ?? _id0ql02t.StateItemKind.fix,
+       upNext = upNext ?? false;
 
   factory StateBlock({
     int? id,
@@ -44,6 +55,11 @@ abstract class StateBlock
     DateTime? droppedAt,
     required String folder,
     int? typedUpTo,
+    _id0ql02t.StateItemKind? kind,
+    List<String>? steps,
+    String? step,
+    bool? upNext,
+    String? waits,
   }) = _StateBlockImpl;
 
   factory StateBlock.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -64,6 +80,21 @@ abstract class StateBlock
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
       folder: jsonSerialization['folder'] as String,
       typedUpTo: jsonSerialization['typedUpTo'] as int?,
+      kind: jsonSerialization['kind'] == null
+          ? null
+          : _id0ql02t.StateItemKind.fromJson(
+              (jsonSerialization['kind'] as String),
+            ),
+      steps: jsonSerialization['steps'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['steps'],
+            ),
+      step: jsonSerialization['step'] as String?,
+      upNext: jsonSerialization['upNext'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['upNext']),
+      waits: jsonSerialization['waits'] as String?,
     );
   }
 
@@ -80,7 +111,7 @@ abstract class StateBlock
   String block;
 
   /// Its title, set on its first write and by a later one's --title; null
-  /// for `now`.
+  /// for `now`. A fact's label.
   String? title;
 
   /// The members on it, as its latest version names them: none for `now`.
@@ -93,8 +124,9 @@ abstract class StateBlock
   /// When its latest version was written, in UTC.
   DateTime changedAt;
 
-  /// When it was dropped, in UTC: its drop is its latest version. Null
-  /// while it's open.
+  /// When it was dropped, in UTC: its drop is its latest version. For a
+  /// feature or a fix, when it was done; for a fact or a flag, when it
+  /// went out of the panel. Null while it's open.
   DateTime? droppedAt;
 
   /// Its folder, from the data directory: `state/<project>/<chat>/<block>`.
@@ -104,6 +136,24 @@ abstract class StateBlock
   /// chat's agent, as 3 for q3; 0 for none. Never moved back: each is
   /// typed in once, a restart's included.
   int typedUpTo;
+
+  /// What it is, as its latest version has it: a block of `ruddr state
+  /// set` is a fix. `now` is the headline whatever this holds.
+  _id0ql02t.StateItemKind kind;
+
+  /// A feature's steps, in order; null for the rest.
+  List<String>? steps;
+
+  /// The step a feature is at, one of [steps], or a fix's stage; null for
+  /// a block of `ruddr state set` that never named one, and for the rest.
+  String? step;
+
+  /// Whether it's up next (`ruddr state next`), not started yet.
+  bool upNext;
+
+  /// The decision it waits on (`--waits`), as `sync/p3`, shown while that
+  /// decision waits; null for none.
+  String? waits;
 
   /// Returns a shallow copy of this [StateBlock]
   /// with some or all fields replaced by the given arguments.
@@ -119,6 +169,11 @@ abstract class StateBlock
     DateTime? droppedAt = const _isc.$UndefinedDateTime(),
     String? folder,
     int? typedUpTo,
+    _id0ql02t.StateItemKind? kind,
+    List<String>? steps = const _isc.$UndefinedList<String>(),
+    String? step,
+    bool? upNext,
+    String? waits,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -134,6 +189,11 @@ abstract class StateBlock
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       'folder': folder,
       'typedUpTo': typedUpTo,
+      'kind': kind.toJson(),
+      if (steps != null) 'steps': steps?.toJson(),
+      if (step != null) 'step': step,
+      'upNext': upNext,
+      if (waits != null) 'waits': waits,
     };
   }
 
@@ -151,6 +211,11 @@ abstract class StateBlock
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       'folder': folder,
       'typedUpTo': typedUpTo,
+      'kind': kind.toJson(),
+      if (steps != null) 'steps': steps?.toJson(),
+      if (step != null) 'step': step,
+      'upNext': upNext,
+      if (waits != null) 'waits': waits,
     };
   }
 
@@ -174,6 +239,11 @@ class _StateBlockImpl extends StateBlock {
     DateTime? droppedAt,
     required String folder,
     int? typedUpTo,
+    _id0ql02t.StateItemKind? kind,
+    List<String>? steps,
+    String? step,
+    bool? upNext,
+    String? waits,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -185,6 +255,11 @@ class _StateBlockImpl extends StateBlock {
          droppedAt: droppedAt,
          folder: folder,
          typedUpTo: typedUpTo,
+         kind: kind,
+         steps: steps,
+         step: step,
+         upNext: upNext,
+         waits: waits,
        );
 
   /// Returns a shallow copy of this [StateBlock]
@@ -202,6 +277,11 @@ class _StateBlockImpl extends StateBlock {
     DateTime? droppedAt = const _isc.$UndefinedDateTime(),
     String? folder,
     int? typedUpTo,
+    _id0ql02t.StateItemKind? kind,
+    List<String>? steps = const _isc.$UndefinedList<String>(),
+    Object? step = _Undefined,
+    bool? upNext,
+    Object? waits = _Undefined,
   }) {
     return StateBlock(
       id: id is int? ? id : this.id,
@@ -216,6 +296,13 @@ class _StateBlockImpl extends StateBlock {
           : droppedAt,
       folder: folder ?? this.folder,
       typedUpTo: typedUpTo ?? this.typedUpTo,
+      kind: kind ?? this.kind,
+      steps: steps is _isc.UndefinedSentinel
+          ? this.steps?.map((e0) => e0).toList()
+          : steps,
+      step: step is String? ? step : this.step,
+      upNext: upNext ?? this.upNext,
+      waits: waits is String? ? waits : this.waits,
     );
   }
 }

@@ -1,7 +1,10 @@
-### A block of a chat's state, its pointer row (quiet.md, The state; SPEC
-### §6). The block is its folder in the server's data directory, which holds
-### its versions; this row points at it, and follows it, never ahead of it.
-### A dropped block's row goes, then its folder, the next morning.
+### An item of a chat's state, its pointer row (design page 8, What the
+### agent writes; quiet.md, The state; SPEC §6): a block of `ruddr state
+### set`, or an item of `ruddr state item`, `next`, `fact` or `flag`. The
+### item is its folder in the server's data directory, which holds its
+### versions; this row points at it, and follows it, never ahead of it.
+### A done feature's or fix's row goes, then its folder, the next morning;
+### a fact or a flag out of the panel stays, its history kept.
 class: StateBlock
 table: state_block
 fields:
@@ -11,7 +14,7 @@ fields:
   ### and -, as `s24`.
   block: String
   ### Its title, set on its first write and by a later one's --title; null
-  ### for `now`.
+  ### for `now`. A fact's label.
   title: String?
   ### The members on it, as its latest version names them: none for `now`.
   members: List<StateMember>
@@ -20,8 +23,9 @@ fields:
   latestVersion: int
   ### When its latest version was written, in UTC.
   changedAt: DateTime
-  ### When it was dropped, in UTC: its drop is its latest version. Null
-  ### while it's open.
+  ### When it was dropped, in UTC: its drop is its latest version. For a
+  ### feature or a fix, when it was done; for a fact or a flag, when it
+  ### went out of the panel. Null while it's open.
   droppedAt: DateTime?
   ### Its folder, from the data directory: `state/<project>/<chat>/<block>`.
   folder: String
@@ -29,6 +33,19 @@ fields:
   ### chat's agent, as 3 for q3; 0 for none. Never moved back: each is
   ### typed in once, a restart's included.
   typedUpTo: int, default=0
+  ### What it is, as its latest version has it: a block of `ruddr state
+  ### set` is a fix. `now` is the headline whatever this holds.
+  kind: StateItemKind, default=fix
+  ### A feature's steps, in order; null for the rest.
+  steps: List<String>?
+  ### The step a feature is at, one of [steps], or a fix's stage; null for
+  ### a block of `ruddr state set` that never named one, and for the rest.
+  step: String?
+  ### Whether it's up next (`ruddr state next`), not started yet.
+  upNext: bool, default=false
+  ### The decision it waits on (`--waits`), as `sync/p3`, shown while that
+  ### decision waits; null for none.
+  waits: String?
 indexes:
   state_block_idx:
     fields: chatId, block

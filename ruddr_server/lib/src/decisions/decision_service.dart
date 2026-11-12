@@ -1125,6 +1125,27 @@ final class DecisionService {
     return null;
   }
 
+  /// Project [projectId]'s decision [id], as `shell/p8`, as it stands now,
+  /// with what a row of the Decisions view shows of it; null for none, for
+  /// what is no decision's id, or before [start] read the rows.
+  Decision? decisionIn(int projectId, String id) {
+    final match = _id.firstMatch(id);
+    if (match == null) return null;
+    for (final row in _rows.values) {
+      if (row.projectId == projectId &&
+          row.topic == match.group(1) &&
+          row.code == match.group(2)) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  /// Each decision's row as it changes, as [watch] tells it, at once: a
+  /// listener reads [decisionIn] as it now stands.
+  Stream<Decision> get rowChanges =>
+      _changes.stream.expand((event) => [?event.decision]);
+
   /// Every decision's row, then each change, as `decisions.watch` streams
   /// them: each row with what a row of the Decisions view shows of it, as
   /// its folder has it then (S46), and told again as it opens, as its
@@ -1391,20 +1412,13 @@ final class DecisionService {
 
   /// [caller]'s project's decision [id].
   Decision _rowOf(_Caller caller, String id) {
-    final match = _id.firstMatch(id);
-    if (match == null) {
+    if (!_id.hasMatch(id)) {
       throw _invalid(
         '"$id" is no decision\'s id: one is <topic>/<code>, as shell/p8',
       );
     }
-    for (final row in _rows.values) {
-      if (row.projectId == caller.projectId &&
-          row.topic == match.group(1) &&
-          row.code == match.group(2)) {
-        return row;
-      }
-    }
-    throw _notFound('no decision $id in your project');
+    return decisionIn(caller.projectId, id) ??
+        (throw _notFound('no decision $id in your project'));
   }
 
   /// [caller]'s project's decision [id], while it isn't settled: a settled

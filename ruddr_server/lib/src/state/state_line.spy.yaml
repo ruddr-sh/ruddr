@@ -1,5 +1,6 @@
-### A line on a block's timeline (quiet.md, A block is its title over a
-### timeline): the first line of one of its versions.
+### A line on an item's timeline, its history (quiet.md, A block is its
+### title over a timeline; design page 8, An item open): the first line of
+### one of its versions.
 class: StateLine
 fields:
   ### The version it's the first line of.
@@ -7,3 +8,6 @@ fields:
   text: String
   ### When that version was written, in UTC.
   at: DateTime
+  ### The step a feature was at, or a fix's stage, as of that version; null
+  ### for none.
+  step: String?

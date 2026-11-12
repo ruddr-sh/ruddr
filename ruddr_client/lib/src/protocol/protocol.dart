@@ -109,9 +109,11 @@ import 'state/state_entry.dart' as _idev2tsj;
 import 'state/state_entry_kind.dart' as _isgup22x;
 import 'state/state_event.dart' as _i9qqlyrr;
 import 'state/state_event_kind.dart' as _iupfs36u;
+import 'state/state_item_kind.dart' as _i5nkautg;
 import 'state/state_line.dart' as _ia1gwqkw;
 import 'state/state_member.dart' as _ikcg568c;
 import 'state/state_seen.dart' as _irrpryll;
+import 'state/state_wait.dart' as _iwhaw9mb;
 import 'team/member_ask.dart' as _iijholvw;
 import 'team/team_member.dart' as _i6x84fa7;
 import 'team/team_member_view.dart' as _iz3ib3zs;
@@ -207,9 +209,11 @@ export 'state/state_entry.dart';
 export 'state/state_entry_kind.dart';
 export 'state/state_event.dart';
 export 'state/state_event_kind.dart';
+export 'state/state_item_kind.dart';
 export 'state/state_line.dart';
 export 'state/state_member.dart';
 export 'state/state_seen.dart';
+export 'state/state_wait.dart';
 export 'team/member_ask.dart';
 export 'team/team_member.dart';
 export 'team/team_member_view.dart';
@@ -320,9 +324,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isgup22x.StateEntryKind>,
           _isc.getType<_i9qqlyrr.StateEvent>,
           _isc.getType<_iupfs36u.StateEventKind>,
+          _isc.getType<_i5nkautg.StateItemKind>,
           _isc.getType<_ia1gwqkw.StateLine>,
           _isc.getType<_ikcg568c.StateMember>,
           _isc.getType<_irrpryll.StateSeen>,
+          _isc.getType<_iwhaw9mb.StateWait>,
           _isc.getType<_iijholvw.MemberAsk>,
           _isc.getType<_i6x84fa7.TeamMember>,
           _isc.getType<_iz3ib3zs.TeamMemberView>,
@@ -418,9 +424,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isgup22x.StateEntryKind?>,
           _isc.getType<_i9qqlyrr.StateEvent?>,
           _isc.getType<_iupfs36u.StateEventKind?>,
+          _isc.getType<_i5nkautg.StateItemKind?>,
           _isc.getType<_ia1gwqkw.StateLine?>,
           _isc.getType<_ikcg568c.StateMember?>,
           _isc.getType<_irrpryll.StateSeen?>,
+          _isc.getType<_iwhaw9mb.StateWait?>,
           _isc.getType<_iijholvw.MemberAsk?>,
           _isc.getType<_i6x84fa7.TeamMember?>,
           _isc.getType<_iz3ib3zs.TeamMemberView?>,
@@ -565,9 +573,11 @@ class Protocol extends _isc.SerializationManager
           'StateEntryKind',
           'StateEvent',
           'StateEventKind',
+          'StateItemKind',
           'StateLine',
           'StateMember',
           'StateSeen',
+          'StateWait',
           'MemberAsk',
           'TeamMember',
           'TeamMemberView',
@@ -862,6 +872,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _iupfs36u.StateEventKind) {
       return _iupfs36u.StateEventKind.fromJson(data) as T;
     }
+    if (t == _i5nkautg.StateItemKind) {
+      return _i5nkautg.StateItemKind.fromJson(data) as T;
+    }
     if (t == _ia1gwqkw.StateLine) {
       return _ia1gwqkw.StateLine.fromJson(data) as T;
     }
@@ -870,6 +883,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _irrpryll.StateSeen) {
       return _irrpryll.StateSeen.fromJson(data) as T;
+    }
+    if (t == _iwhaw9mb.StateWait) {
+      return _iwhaw9mb.StateWait.fromJson(data) as T;
     }
     if (t == _iijholvw.MemberAsk) {
       return _iijholvw.MemberAsk.fromJson(data) as T;
@@ -1195,6 +1211,10 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _iupfs36u.StateEventKind.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i5nkautg.StateItemKind?>()) {
+      return (data != null ? _i5nkautg.StateItemKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_ia1gwqkw.StateLine?>()) {
       return (data != null ? _ia1gwqkw.StateLine.fromJson(data) : null) as T;
     }
@@ -1203,6 +1223,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_irrpryll.StateSeen?>()) {
       return (data != null ? _irrpryll.StateSeen.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iwhaw9mb.StateWait?>()) {
+      return (data != null ? _iwhaw9mb.StateWait.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iijholvw.MemberAsk?>()) {
       return (data != null ? _iijholvw.MemberAsk.fromJson(data) : null) as T;
@@ -1625,9 +1648,11 @@ class Protocol extends _isc.SerializationManager
       _isgup22x.StateEntryKind => 'StateEntryKind',
       _i9qqlyrr.StateEvent => 'StateEvent',
       _iupfs36u.StateEventKind => 'StateEventKind',
+      _i5nkautg.StateItemKind => 'StateItemKind',
       _ia1gwqkw.StateLine => 'StateLine',
       _ikcg568c.StateMember => 'StateMember',
       _irrpryll.StateSeen => 'StateSeen',
+      _iwhaw9mb.StateWait => 'StateWait',
       _iijholvw.MemberAsk => 'MemberAsk',
       _i6x84fa7.TeamMember => 'TeamMember',
       _iz3ib3zs.TeamMemberView => 'TeamMemberView',
@@ -1823,12 +1848,16 @@ class Protocol extends _isc.SerializationManager
         return 'StateEvent';
       case _iupfs36u.StateEventKind():
         return 'StateEventKind';
+      case _i5nkautg.StateItemKind():
+        return 'StateItemKind';
       case _ia1gwqkw.StateLine():
         return 'StateLine';
       case _ikcg568c.StateMember():
         return 'StateMember';
       case _irrpryll.StateSeen():
         return 'StateSeen';
+      case _iwhaw9mb.StateWait():
+        return 'StateWait';
       case _iijholvw.MemberAsk():
         return 'MemberAsk';
       case _i6x84fa7.TeamMember():
@@ -2115,6 +2144,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'StateEventKind') {
       return deserialize<_iupfs36u.StateEventKind>(data['data']);
     }
+    if (dataClassName == 'StateItemKind') {
+      return deserialize<_i5nkautg.StateItemKind>(data['data']);
+    }
     if (dataClassName == 'StateLine') {
       return deserialize<_ia1gwqkw.StateLine>(data['data']);
     }
@@ -2123,6 +2155,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'StateSeen') {
       return deserialize<_irrpryll.StateSeen>(data['data']);
+    }
+    if (dataClassName == 'StateWait') {
+      return deserialize<_iwhaw9mb.StateWait>(data['data']);
     }
     if (dataClassName == 'MemberAsk') {
       return deserialize<_iijholvw.MemberAsk>(data['data']);

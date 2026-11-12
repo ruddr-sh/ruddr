@@ -111,9 +111,11 @@ import 'state/state_entry.dart' as _idev2tsj;
 import 'state/state_entry_kind.dart' as _isgup22x;
 import 'state/state_event.dart' as _i9qqlyrr;
 import 'state/state_event_kind.dart' as _iupfs36u;
+import 'state/state_item_kind.dart' as _i5nkautg;
 import 'state/state_line.dart' as _ia1gwqkw;
 import 'state/state_member.dart' as _ikcg568c;
 import 'state/state_seen.dart' as _irrpryll;
+import 'state/state_wait.dart' as _iwhaw9mb;
 import 'team/member_ask.dart' as _iijholvw;
 import 'team/team_member.dart' as _i6x84fa7;
 import 'team/team_member_view.dart' as _iz3ib3zs;
@@ -209,9 +211,11 @@ export 'state/state_entry.dart';
 export 'state/state_entry_kind.dart';
 export 'state/state_event.dart';
 export 'state/state_event_kind.dart';
+export 'state/state_item_kind.dart';
 export 'state/state_line.dart';
 export 'state/state_member.dart';
 export 'state/state_seen.dart';
+export 'state/state_wait.dart';
 export 'team/member_ask.dart';
 export 'team/team_member.dart';
 export 'team/team_member_view.dart';
@@ -321,9 +325,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isgup22x.StateEntryKind>,
           _is.getType<_i9qqlyrr.StateEvent>,
           _is.getType<_iupfs36u.StateEventKind>,
+          _is.getType<_i5nkautg.StateItemKind>,
           _is.getType<_ia1gwqkw.StateLine>,
           _is.getType<_ikcg568c.StateMember>,
           _is.getType<_irrpryll.StateSeen>,
+          _is.getType<_iwhaw9mb.StateWait>,
           _is.getType<_iijholvw.MemberAsk>,
           _is.getType<_i6x84fa7.TeamMember>,
           _is.getType<_iz3ib3zs.TeamMemberView>,
@@ -419,9 +425,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isgup22x.StateEntryKind?>,
           _is.getType<_i9qqlyrr.StateEvent?>,
           _is.getType<_iupfs36u.StateEventKind?>,
+          _is.getType<_i5nkautg.StateItemKind?>,
           _is.getType<_ia1gwqkw.StateLine?>,
           _is.getType<_ikcg568c.StateMember?>,
           _is.getType<_irrpryll.StateSeen?>,
+          _is.getType<_iwhaw9mb.StateWait?>,
           _is.getType<_iijholvw.MemberAsk?>,
           _is.getType<_i6x84fa7.TeamMember?>,
           _is.getType<_iz3ib3zs.TeamMemberView?>,
@@ -568,9 +576,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'StateEntryKind',
           'StateEvent',
           'StateEventKind',
+          'StateItemKind',
           'StateLine',
           'StateMember',
           'StateSeen',
+          'StateWait',
           'MemberAsk',
           'TeamMember',
           'TeamMemberView',
@@ -1950,6 +1960,38 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'int',
           columnDefault: '0',
         ),
+        _isp.ColumnDefinition(
+          name: 'kind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:StateItemKind',
+          columnDefault: '\'fix\'',
+        ),
+        _isp.ColumnDefinition(
+          name: 'steps',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'step',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'upNext',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'waits',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -2302,6 +2344,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iupfs36u.StateEventKind) {
       return _iupfs36u.StateEventKind.fromJson(data) as T;
     }
+    if (t == _i5nkautg.StateItemKind) {
+      return _i5nkautg.StateItemKind.fromJson(data) as T;
+    }
     if (t == _ia1gwqkw.StateLine) {
       return _ia1gwqkw.StateLine.fromJson(data) as T;
     }
@@ -2310,6 +2355,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _irrpryll.StateSeen) {
       return _irrpryll.StateSeen.fromJson(data) as T;
+    }
+    if (t == _iwhaw9mb.StateWait) {
+      return _iwhaw9mb.StateWait.fromJson(data) as T;
     }
     if (t == _iijholvw.MemberAsk) {
       return _iijholvw.MemberAsk.fromJson(data) as T;
@@ -2635,6 +2683,10 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _iupfs36u.StateEventKind.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i5nkautg.StateItemKind?>()) {
+      return (data != null ? _i5nkautg.StateItemKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_ia1gwqkw.StateLine?>()) {
       return (data != null ? _ia1gwqkw.StateLine.fromJson(data) : null) as T;
     }
@@ -2643,6 +2695,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_irrpryll.StateSeen?>()) {
       return (data != null ? _irrpryll.StateSeen.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iwhaw9mb.StateWait?>()) {
+      return (data != null ? _iwhaw9mb.StateWait.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iijholvw.MemberAsk?>()) {
       return (data != null ? _iijholvw.MemberAsk.fromJson(data) : null) as T;
@@ -3089,9 +3144,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _isgup22x.StateEntryKind => 'StateEntryKind',
       _i9qqlyrr.StateEvent => 'StateEvent',
       _iupfs36u.StateEventKind => 'StateEventKind',
+      _i5nkautg.StateItemKind => 'StateItemKind',
       _ia1gwqkw.StateLine => 'StateLine',
       _ikcg568c.StateMember => 'StateMember',
       _irrpryll.StateSeen => 'StateSeen',
+      _iwhaw9mb.StateWait => 'StateWait',
       _iijholvw.MemberAsk => 'MemberAsk',
       _i6x84fa7.TeamMember => 'TeamMember',
       _iz3ib3zs.TeamMemberView => 'TeamMemberView',
@@ -3287,12 +3344,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StateEvent';
       case _iupfs36u.StateEventKind():
         return 'StateEventKind';
+      case _i5nkautg.StateItemKind():
+        return 'StateItemKind';
       case _ia1gwqkw.StateLine():
         return 'StateLine';
       case _ikcg568c.StateMember():
         return 'StateMember';
       case _irrpryll.StateSeen():
         return 'StateSeen';
+      case _iwhaw9mb.StateWait():
+        return 'StateWait';
       case _iijholvw.MemberAsk():
         return 'MemberAsk';
       case _i6x84fa7.TeamMember():
@@ -3583,6 +3644,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'StateEventKind') {
       return deserialize<_iupfs36u.StateEventKind>(data['data']);
     }
+    if (dataClassName == 'StateItemKind') {
+      return deserialize<_i5nkautg.StateItemKind>(data['data']);
+    }
     if (dataClassName == 'StateLine') {
       return deserialize<_ia1gwqkw.StateLine>(data['data']);
     }
@@ -3591,6 +3655,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'StateSeen') {
       return deserialize<_irrpryll.StateSeen>(data['data']);
+    }
+    if (dataClassName == 'StateWait') {
+      return deserialize<_iwhaw9mb.StateWait>(data['data']);
     }
     if (dataClassName == 'MemberAsk') {
       return deserialize<_iijholvw.MemberAsk>(data['data']);

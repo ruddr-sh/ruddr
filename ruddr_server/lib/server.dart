@@ -143,6 +143,8 @@ Future<Serverpod> run(List<String> args) async {
     team: team,
     // Your questions on a block are typed into its chat's agent.
     agents: agents,
+    // An item shows the decision it waits on while it waits.
+    decisions: decisions,
     log: (message) => stderr.writeln('state: $message'),
   );
   // Windows' figures from its own PowerShell, WSL's, and each vendor's

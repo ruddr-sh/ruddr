@@ -1,20 +1,33 @@
-### A block of a chat's state as the app shows it (quiet.md, The state):
-### its title over its lines, the members on it, and when it last changed
-### or was dropped.
+### An item of a chat's state as the app shows it (design page 8; quiet.md,
+### The state): its title over its lines, the members on it, and when it
+### last changed or was dropped; what it is, and where it stands.
 class: StateBlockView
 fields:
   ### Its id in its chat: `now`, the headline, or as `s24`.
   block: String
-  ### Null for `now`.
+  ### Null for `now`. A fact's label.
   title: String?
   members: List<StateMember>
-  ### Its lines, the newest first, up to the version its row points at.
+  ### Its lines, the newest first, up to the version its row points at: its
+  ### history.
   lines: List<StateLine>
   ### When its latest version was written, in UTC.
   changedAt: DateTime
-  ### When it was dropped, in UTC, under Done today until it goes; null
-  ### while it's open.
+  ### When it was dropped, in UTC: a feature or a fix done, under Done
+  ### today until it goes, or a fact or a flag out of the panel, its
+  ### history kept. Null while it's open.
   droppedAt: DateTime?
   ### Its thread (quiet.md, Questions on a block): your questions on it and
   ### its agent's answers, in the order the server took them.
   thread: List<StateEntry>
+  ### What it is: a block of `ruddr state set` is a fix with no stage.
+  kind: StateItemKind, default=fix
+  ### A feature's steps, in order; null for the rest.
+  steps: List<String>?
+  ### The step a feature is at, or a fix's stage; null for none.
+  step: String?
+  ### Whether it's up next, not started yet.
+  upNext: bool, default=false
+  ### The decision it waits on, while that decision waits; null for none,
+  ### and once it's settled.
+  waits: StateWait?

@@ -1087,6 +1087,182 @@ void main() {
   );
 
   group(
+    'Given a chat the server launched, and the token its agent got, for its items,',
+    () {
+      late String token;
+
+      setUpAll(() async {
+        token = await launchedToken();
+      });
+
+      test(
+        'when its agent puts conflict in progress as the feature "Conflict resolution" of the steps Design,Build,Review,Ship at Review from "The reviewer is re-reviewing the two fixes", '
+        'then it prints "conflict · Review · v1", and exits 0.',
+        () async {
+          final item = await ruddr(
+            [
+              'state',
+              'item',
+              'conflict',
+              '--feature',
+              'Conflict resolution',
+              '--steps',
+              'Design,Build,Review,Ship',
+              '--at',
+              'Review',
+            ],
+            token: token,
+            input: 'The reviewer is re-reviewing the two fixes\n',
+          );
+
+          expect(
+            (item.stdout, item.exitCode),
+            ('conflict · Review · v1\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent puts schema up next as the feature "Schema export", After batch uploads unquoted, '
+        'then it prints "schema · next", and exits 0.',
+        () async {
+          final next = await ruddr([
+            'state',
+            'next',
+            'schema',
+            '--feature',
+            'Schema export',
+            'After',
+            'batch',
+            'uploads',
+          ], token: token);
+
+          expect((next.stdout, next.exitCode), ('schema · next\n', 0));
+        },
+      );
+
+      test(
+        'when its agent sets the fact release, "Released", to "0.9.2 on pub.dev", '
+        'then it prints "release · v1", and exits 0.',
+        () async {
+          final fact = await ruddr([
+            'state',
+            'fact',
+            'release',
+            'Released',
+            '0.9.2 on pub.dev',
+          ], token: token);
+
+          expect((fact.stdout, fact.exitCode), ('release · v1\n', 0));
+        },
+      );
+
+      test(
+        'when its agent flags ci, "Windows CI is twice as slow", with "Since Monday\'s runner image", '
+        'then it prints "ci · flag", and exits 0.',
+        () async {
+          final flag = await ruddr([
+            'state',
+            'flag',
+            'ci',
+            'Windows CI is twice as slow',
+            "Since Monday's runner image",
+          ], token: token);
+
+          expect((flag.stdout, flag.exitCode), ('ci · flag\n', 0));
+        },
+      );
+
+      test(
+        'when its agent puts crash in progress with both --fix and --feature, '
+        'then it prints its usage, and exits 2.',
+        () async {
+          final item = await ruddr(
+            [
+              'state',
+              'item',
+              'crash',
+              '--fix',
+              'Crash on an empty table',
+              '--feature',
+              'Crash on an empty table',
+              '--at',
+              'Build',
+            ],
+            token: token,
+            input: 'Building\n',
+          );
+
+          expect(
+            (item.exitCode, (item.stderr as String).startsWith('Usage:')),
+            (2, true),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat the server launched whose agent put retry in progress as the fix "Retry backoff caps at 30 s" at Build and flagged ci,',
+    () {
+      late String token;
+
+      setUpAll(() async {
+        token = await launchedToken();
+        await ruddr(
+          [
+            'state',
+            'item',
+            'retry',
+            '--fix',
+            'Retry backoff caps at 30 s',
+            '--at',
+            'Build',
+          ],
+          token: token,
+          input: 'Capped, with its test\n',
+        );
+        await ruddr([
+          'state',
+          'flag',
+          'ci',
+          'Windows CI is twice as slow',
+          "Since Monday's runner image",
+        ], token: token);
+      });
+
+      test(
+        'when its agent marks retry done with "Merged to main", '
+        'then it prints "retry · done", and exits 0.',
+        () async {
+          final done = await ruddr([
+            'state',
+            'done',
+            'retry',
+            'Merged to main',
+          ], token: token);
+
+          expect((done.stdout, done.exitCode), ('retry · done\n', 0));
+        },
+      );
+
+      test(
+        'when its agent drops ci with no line, '
+        'then it prints "ci · dropped", and exits 0.',
+        () async {
+          final dropped = await ruddr([
+            'state',
+            'drop',
+            'ci',
+          ], token: token);
+
+          expect((dropped.stdout, dropped.exitCode), ('ci · dropped\n', 0));
+        },
+      );
+    },
+  );
+
+  group(
     'Given a chat the server launched whose agent set s24, "S24 · Pause one agent", and your question q1 "How far is the review?" on it from the app,',
     () {
       late String token;

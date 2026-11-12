@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
@@ -24,11 +25,13 @@ final class StateWorld {
 
   /// Starts the services at [clock]'s time, local. The state writes its
   /// rows through [stateSessions] when given, as a test that stops the
-  /// server mid-write does.
+  /// server mid-write does. With [withDecisions], the decisions start
+  /// first, as `run` starts them, and the items wait on theirs.
   static Future<StateWorld> start(
     TestSessionBuilder sessionBuilder, {
     required DateTime clock,
     WithSession? stateSessions,
+    bool withDecisions = false,
   }) async {
     final chats = await ChatWorld.start(
       sessionBuilder,
@@ -42,6 +45,17 @@ final class StateWorld {
     addTearDown(() => directory.delete(recursive: true));
     final world = StateWorld._(chats, directory.path, sessionBuilder)
       ..clock = clock;
+    if (withDecisions) {
+      final decisions = world.decisions = DecisionService(
+        directory: directory.path,
+        withSession: <T>(action) => action(sessionBuilder.build()),
+        team: chats.team,
+        asks: chats.asks,
+        environment: scratchGit,
+      );
+      await decisions.start();
+      addTearDown(decisions.close);
+    }
     world.state = await world._stateOn(
       stateSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -62,6 +76,9 @@ final class StateWorld {
   /// The state now: the latest [restart]'s.
   late StateService state;
 
+  /// The decisions the items wait on, when the world started with them.
+  DecisionService? decisions;
+
   /// The morning's timers the state set.
   final _timers = <({void Function() fire, _HeldTimer timer})>[];
 
@@ -73,6 +90,7 @@ final class StateWorld {
       withSession: withSession,
       team: chats.team,
       agents: chats.agents,
+      decisions: decisions,
       now: () => clock,
       timer: (wait, fire) {
         final timer = _HeldTimer(clock.add(wait));
@@ -126,6 +144,13 @@ final class StateWorld {
   /// [caller]'s project.
   int projectOf(Teammate caller) =>
       chats.agents.chat(caller.chatId)!.projectId!;
+
+  /// What the app gets of [caller]'s chat's item [block] now, as its
+  /// stream's snapshot has it.
+  Future<StateBlockView> viewOf(Teammate caller, String block) async {
+    final snapshot = await state.watch(caller.chatId).first;
+    return snapshot.blocks!.singleWhere((view) => view.block == block);
+  }
 
   /// The folder of [caller]'s chat's block [block].
   String folderOf(Teammate caller, String block) =>

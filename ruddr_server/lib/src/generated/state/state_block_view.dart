@@ -13,12 +13,14 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../state/state_entry.dart' as _ihh8cmdj;
+import '../state/state_item_kind.dart' as _id0ql02t;
 import '../state/state_line.dart' as _ifxqry38;
 import '../state/state_member.dart' as _iy3lt2t0;
+import '../state/state_wait.dart' as _inpseyye;
 
-/// A block of a chat's state as the app shows it (quiet.md, The state):
-/// its title over its lines, the members on it, and when it last changed
-/// or was dropped.
+/// An item of a chat's state as the app shows it (design page 8; quiet.md,
+/// The state): its title over its lines, the members on it, and when it
+/// last changed or was dropped; what it is, and where it stands.
 abstract class StateBlockView
     implements _is.SerializableModel, _is.ProtocolSerialization {
   StateBlockView._({
@@ -29,7 +31,13 @@ abstract class StateBlockView
     required this.changedAt,
     this.droppedAt,
     required this.thread,
-  });
+    _id0ql02t.StateItemKind? kind,
+    this.steps,
+    this.step,
+    bool? upNext,
+    this.waits,
+  }) : kind = kind ?? _id0ql02t.StateItemKind.fix,
+       upNext = upNext ?? false;
 
   factory StateBlockView({
     required String block,
@@ -39,6 +47,11 @@ abstract class StateBlockView
     required DateTime changedAt,
     DateTime? droppedAt,
     required List<_ihh8cmdj.StateEntry> thread,
+    _id0ql02t.StateItemKind? kind,
+    List<String>? steps,
+    String? step,
+    bool? upNext,
+    _inpseyye.StateWait? waits,
   }) = _StateBlockViewImpl;
 
   factory StateBlockView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -60,30 +73,67 @@ abstract class StateBlockView
       thread: _i9eg9cwp.Protocol().deserialize<List<_ihh8cmdj.StateEntry>>(
         jsonSerialization['thread'],
       ),
+      kind: jsonSerialization['kind'] == null
+          ? null
+          : _id0ql02t.StateItemKind.fromJson(
+              (jsonSerialization['kind'] as String),
+            ),
+      steps: jsonSerialization['steps'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['steps'],
+            ),
+      step: jsonSerialization['step'] as String?,
+      upNext: jsonSerialization['upNext'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['upNext']),
+      waits: jsonSerialization['waits'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_inpseyye.StateWait>(
+              jsonSerialization['waits'],
+            ),
     );
   }
 
   /// Its id in its chat: `now`, the headline, or as `s24`.
   String block;
 
-  /// Null for `now`.
+  /// Null for `now`. A fact's label.
   String? title;
 
   List<_iy3lt2t0.StateMember> members;
 
-  /// Its lines, the newest first, up to the version its row points at.
+  /// Its lines, the newest first, up to the version its row points at: its
+  /// history.
   List<_ifxqry38.StateLine> lines;
 
   /// When its latest version was written, in UTC.
   DateTime changedAt;
 
-  /// When it was dropped, in UTC, under Done today until it goes; null
-  /// while it's open.
+  /// When it was dropped, in UTC: a feature or a fix done, under Done
+  /// today until it goes, or a fact or a flag out of the panel, its
+  /// history kept. Null while it's open.
   DateTime? droppedAt;
 
   /// Its thread (quiet.md, Questions on a block): your questions on it and
   /// its agent's answers, in the order the server took them.
   List<_ihh8cmdj.StateEntry> thread;
+
+  /// What it is: a block of `ruddr state set` is a fix with no stage.
+  _id0ql02t.StateItemKind kind;
+
+  /// A feature's steps, in order; null for the rest.
+  List<String>? steps;
+
+  /// The step a feature is at, or a fix's stage; null for none.
+  String? step;
+
+  /// Whether it's up next, not started yet.
+  bool upNext;
+
+  /// The decision it waits on, while that decision waits; null for none,
+  /// and once it's settled.
+  _inpseyye.StateWait? waits;
 
   /// Returns a shallow copy of this [StateBlockView]
   /// with some or all fields replaced by the given arguments.
@@ -96,6 +146,11 @@ abstract class StateBlockView
     DateTime? changedAt,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
     List<_ihh8cmdj.StateEntry>? thread,
+    _id0ql02t.StateItemKind? kind,
+    List<String>? steps = const _is.$UndefinedList<String>(),
+    String? step,
+    bool? upNext,
+    _inpseyye.StateWait? waits = const _UndefinedStateBlockView$waits(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -108,6 +163,11 @@ abstract class StateBlockView
       'changedAt': changedAt.toJson(),
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       'thread': thread.toJson(valueToJson: (v) => v.toJson()),
+      'kind': kind.toJson(),
+      if (steps != null) 'steps': steps?.toJson(),
+      if (step != null) 'step': step,
+      'upNext': upNext,
+      if (waits != null) 'waits': waits?.toJson(),
     };
   }
 
@@ -122,6 +182,11 @@ abstract class StateBlockView
       'changedAt': changedAt.toJson(),
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       'thread': thread.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'kind': kind.toJson(),
+      if (steps != null) 'steps': steps?.toJson(),
+      if (step != null) 'step': step,
+      'upNext': upNext,
+      if (waits != null) 'waits': waits?.toJsonForProtocol(),
     };
   }
 
@@ -133,6 +198,11 @@ abstract class StateBlockView
 
 class _Undefined {}
 
+class _UndefinedStateBlockView$waits extends _is.UndefinedSentinel
+    implements _inpseyye.StateWait {
+  const _UndefinedStateBlockView$waits();
+}
+
 class _StateBlockViewImpl extends StateBlockView {
   _StateBlockViewImpl({
     required String block,
@@ -142,6 +212,11 @@ class _StateBlockViewImpl extends StateBlockView {
     required DateTime changedAt,
     DateTime? droppedAt,
     required List<_ihh8cmdj.StateEntry> thread,
+    _id0ql02t.StateItemKind? kind,
+    List<String>? steps,
+    String? step,
+    bool? upNext,
+    _inpseyye.StateWait? waits,
   }) : super._(
          block: block,
          title: title,
@@ -150,6 +225,11 @@ class _StateBlockViewImpl extends StateBlockView {
          changedAt: changedAt,
          droppedAt: droppedAt,
          thread: thread,
+         kind: kind,
+         steps: steps,
+         step: step,
+         upNext: upNext,
+         waits: waits,
        );
 
   /// Returns a shallow copy of this [StateBlockView]
@@ -164,6 +244,11 @@ class _StateBlockViewImpl extends StateBlockView {
     DateTime? changedAt,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
     List<_ihh8cmdj.StateEntry>? thread,
+    _id0ql02t.StateItemKind? kind,
+    List<String>? steps = const _is.$UndefinedList<String>(),
+    Object? step = _Undefined,
+    bool? upNext,
+    _inpseyye.StateWait? waits = const _UndefinedStateBlockView$waits(),
   }) {
     return StateBlockView(
       block: block ?? this.block,
@@ -175,6 +260,13 @@ class _StateBlockViewImpl extends StateBlockView {
           ? this.droppedAt
           : droppedAt,
       thread: thread ?? this.thread.map((e0) => e0.copyWith()).toList(),
+      kind: kind ?? this.kind,
+      steps: steps is _is.UndefinedSentinel
+          ? this.steps?.map((e0) => e0).toList()
+          : steps,
+      step: step is String? ? step : this.step,
+      upNext: upNext ?? this.upNext,
+      waits: waits is _is.UndefinedSentinel ? this.waits?.copyWith() : waits,
     );
   }
 }

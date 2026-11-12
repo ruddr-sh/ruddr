@@ -60,6 +60,8 @@ import 'package:ruddr_client/src/protocol/projects/project_view.dart'
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/state/state_entry.dart' as _iyz7kafe;
 import 'package:ruddr_client/src/protocol/state/state_event.dart' as _ieslcmdk;
+import 'package:ruddr_client/src/protocol/state/state_item_kind.dart'
+    as _iiiwo13z;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
 import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
@@ -1121,12 +1123,13 @@ class EndpointRoles extends _isc.EndpointRef {
       );
 }
 
-/// The chats' state (quiet.md, The state; SPEC §20): the agents' CLI sets
-/// and drops its blocks, answers your questions on them and reads it back,
-/// each call carrying the calling agent's token, from its RUDDR_TOKEN, and
-/// acting in that chat; the app follows a chat's state, asks on its blocks
-/// and marks what it showed you. Errors are
-/// [AgentException]s; a token of no live chat is `unauthorized`.
+/// The chats' state (quiet.md, The state; design page 8; SPEC §20): the
+/// agents' CLI writes its items, sets and drops its blocks, answers your
+/// questions on them and reads it back, each call carrying the calling
+/// agent's token, from its RUDDR_TOKEN, and acting in that chat; the app
+/// follows a chat's state, asks on its blocks and marks what it showed
+/// you. Errors are [AgentException]s; a token of no live chat is
+/// `unauthorized`.
 /// {@category Endpoint}
 class EndpointState extends _isc.EndpointRef {
   EndpointState(_isc.EndpointCaller caller) : super(caller);
@@ -1156,13 +1159,120 @@ class EndpointState extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr state drop`: drops the caller's block [block] with its last
-  /// [line], under Done today until the next morning. Returns the CLI's
-  /// line, as `s24 · dropped`.
-  _ida.Future<String> drop(
+  /// `ruddr state item`: a new version of the caller's item [block] from
+  /// [markdown], in progress: a [kind] feature with its [steps] and the
+  /// one it's [at], or a fix at its stage [at], named [title]; [who]
+  /// replaces the members on it, and it waits on decision [waits], as
+  /// `sync/p3`. A later write leaves out what stays. Returns the CLI's
+  /// line, as `conflict · Review · v6`.
+  _ida.Future<String> item(
+    String token,
+    String block,
+    _iiiwo13z.StateItemKind? kind,
+    String? title,
+    List<String>? steps,
+    String? at,
+    List<String>? who,
+    String? waits,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'state',
+    'item',
+    {
+      'token': token,
+      'block': block,
+      'kind': kind,
+      'title': title,
+      'steps': steps,
+      'at': at,
+      'who': who,
+      'waits': waits,
+      'markdown': markdown,
+    },
+  );
+
+  /// `ruddr state done`: moves the caller's feature or fix [block] to done
+  /// with its last [line]. Returns the CLI's line, as `retry · done`.
+  _ida.Future<String> done(
     String token,
     String block,
     String line,
+  ) => caller.callServerEndpoint<String>(
+    'state',
+    'done',
+    {
+      'token': token,
+      'block': block,
+      'line': line,
+    },
+  );
+
+  /// `ruddr state next`: puts the caller's item [block] up next, a [kind]
+  /// feature or fix named [title], with its [line]. Returns the CLI's
+  /// line, as `schema · next`.
+  _ida.Future<String> next(
+    String token,
+    String block,
+    _iiiwo13z.StateItemKind kind,
+    String title,
+    String line,
+  ) => caller.callServerEndpoint<String>(
+    'state',
+    'next',
+    {
+      'token': token,
+      'block': block,
+      'kind': kind,
+      'title': title,
+      'line': line,
+    },
+  );
+
+  /// `ruddr state fact`: sets the caller's fact [block] of the routine,
+  /// its [label] and its [value]. Returns the CLI's line, as
+  /// `release · v3`.
+  _ida.Future<String> fact(
+    String token,
+    String block,
+    String label,
+    String value,
+  ) => caller.callServerEndpoint<String>(
+    'state',
+    'fact',
+    {
+      'token': token,
+      'block': block,
+      'label': label,
+      'value': value,
+    },
+  );
+
+  /// `ruddr state flag`: flags [block] for you, its [title] and its
+  /// [line]. Returns the CLI's line, as `ci · flag`.
+  _ida.Future<String> flag(
+    String token,
+    String block,
+    String title,
+    String line,
+  ) => caller.callServerEndpoint<String>(
+    'state',
+    'flag',
+    {
+      'token': token,
+      'block': block,
+      'title': title,
+      'line': line,
+    },
+  );
+
+  /// `ruddr state drop`: drops the caller's block [block] with its last
+  /// [line], under Done today until the next morning; a fact or a flag
+  /// goes out of the panel, and needs no [line]. Returns the CLI's line, as
+  /// `s24 · dropped`.
+  _ida.Future<String> drop(
+    String token,
+    String block,
+    String? line,
   ) => caller.callServerEndpoint<String>(
     'state',
     'drop',

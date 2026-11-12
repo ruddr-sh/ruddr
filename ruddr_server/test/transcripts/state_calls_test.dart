@@ -208,6 +208,145 @@ void main() {
         );
       },
     );
+
+    test(
+      'Given an item conflict, the feature "Conflict resolution" with its steps, at Review, with the reviewer on it and waiting on sync/p1, its line in a here-document, '
+      'when it is read, '
+      'then it is an update of conflict with its first line.',
+      () {
+        expect(
+          stateCallOf(
+            "ruddr state item conflict --feature 'Conflict resolution' "
+            "--steps 'Design,Build,Review,Ship' --at Review --who reviewer "
+            "--waits sync/p1 <<'MD'\n"
+            'The reviewer is re-reviewing the two fixes\n'
+            'Both fixes are in.\n'
+            'MD',
+          ),
+          (
+            kind: ChatItemKind.stateUpdated,
+            block: 'conflict',
+            line: 'The reviewer is re-reviewing the two fixes',
+          ),
+        );
+      },
+    );
+
+    test(
+      'Given an item crash, the fix "Crash on an empty table" at "Review", in double quotes, '
+      'when it is read, '
+      'then it is an update of crash with its first line.',
+      () {
+        expect(
+          stateCallOf(
+            'ruddr state item crash --fix "Crash on an empty table" '
+            '--at "Review" <<MD\n'
+            'Next for the reviewer: a guard\n'
+            'MD',
+          ),
+          (
+            kind: ChatItemKind.stateUpdated,
+            block: 'crash',
+            line: 'Next for the reviewer: a guard',
+          ),
+        );
+      },
+    );
+
+    test(
+      'Given an item with both --feature and --fix, '
+      'when it is read, '
+      'then it is no state line: the CLI takes one of them.',
+      () {
+        expect(
+          stateCallOf(
+            "ruddr state item crash --fix Crash --feature Crash --at Build "
+            "<<'MD'\nBuilding\nMD",
+          ),
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'Given retry marked done with "Merged to main", '
+      'when it is read, '
+      'then it is a drop of retry with that line.',
+      () {
+        expect(stateCallOf("ruddr state done retry 'Merged to main'"), (
+          kind: ChatItemKind.stateDropped,
+          block: 'retry',
+          line: 'Merged to main',
+        ));
+      },
+    );
+
+    test(
+      'Given schema put up next as the feature "Schema export", "After batch uploads", '
+      'when it is read, '
+      'then it is an update of schema with that line.',
+      () {
+        expect(
+          stateCallOf(
+            "ruddr state next schema --feature 'Schema export' "
+            "'After batch uploads'",
+          ),
+          (
+            kind: ChatItemKind.stateUpdated,
+            block: 'schema',
+            line: 'After batch uploads',
+          ),
+        );
+      },
+    );
+
+    test(
+      'Given the fact release, "Released", set to 0.9.2 on pub.dev in plain words, '
+      'when it is read, '
+      'then it is an update of release with its value.',
+      () {
+        expect(
+          stateCallOf("ruddr state fact release 'Released' 0.9.2 on pub.dev"),
+          (
+            kind: ChatItemKind.stateUpdated,
+            block: 'release',
+            line: '0.9.2 on pub.dev',
+          ),
+        );
+      },
+    );
+
+    test(
+      'Given ci flagged, "Windows CI is twice as slow", with its line in double quotes, '
+      'when it is read, '
+      'then it is an update of ci with that line.',
+      () {
+        expect(
+          stateCallOf(
+            "ruddr state flag ci 'Windows CI is twice as slow' "
+            "\"Since Monday's runner image; nothing fails\"",
+          ),
+          (
+            kind: ChatItemKind.stateUpdated,
+            block: 'ci',
+            line: "Since Monday's runner image; nothing fails",
+          ),
+        );
+      },
+    );
+
+    test(
+      'Given the flag ci dropped with no line, '
+      'when it is read, '
+      'then it is a drop of ci with no line.',
+      () {
+        expect(stateCallOf('ruddr state drop ci'), (
+          kind: ChatItemKind.stateDropped,
+          block: 'ci',
+          line: null,
+        ));
+      },
+    );
   });
 
   group('Claude\'s transcript', () {
