@@ -89,6 +89,16 @@ if [[ -r $image_config ]]; then
   fi
 fi
 
+# Reads the image's cap again, keeping the last one when the file can't be read: the cap can be raised while a run
+# waits, and the run that then starts is held to the cap it started under.
+image_cap() {
+  local cap_now path_now
+  if [[ -r $image_config ]] && read -r cap_now path_now < "$image_config" \
+    && [[ $cap_now =~ ^[1-9][0-9]*$ && -n $path_now ]]; then
+    image_max=$cap_now; image_path=$path_now
+  fi
+}
+
 mkdir -p "$tmp_root" "$state/disk"
 ledger_file=$state/ledger
 history_file=$state/history
@@ -261,6 +271,7 @@ ledger() {
       done
       avail=$(available_mb)
       free=$(( $2 - ramping * 100 ))
+      image_cap
       room=$(disk_room_mb)
       over=$(image_over)
       if (( avail < expect_mb + growth + min_mb || free < min_cpus * 100 \
@@ -312,6 +323,7 @@ while :; do
   sleep 3
 done
 cpu_cap=$note
+image_cap
 started=$(date +%s)
 waited=$SECONDS
 
