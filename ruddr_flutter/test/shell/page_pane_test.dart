@@ -1425,6 +1425,45 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given herdr's pages, P9 open on the decisions page from your note, "
+    'its state named longer than the margin, '
+    'and the panel docked beside Design pages at its least, '
+    'when P9 opens at its page, '
+    "then the line its thread starts with fits, the state's name cut short.",
+    (tester) async {
+      final web = FakePageWeb();
+      web.stateNames['#d-card'] =
+          'From the card, with its overlay open over the App tab while '
+          "Try it runs the project's harness";
+      await startWithPage(
+        tester,
+        HerdrPages.backend(),
+        web,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+      );
+
+      await openPageIn(
+        tester,
+        id: HerdrPages.decisions.id,
+        shows: const PageQuestionShows(DecisionId(9)),
+      );
+
+      expect(tester.takeException(), isNull);
+      final state = tester.renderObject<RenderParagraph>(
+        inPage(
+          find.text(
+            'From the card, with its overlay open over the App tab while '
+            "Try it runs the project's harness · resolved in v2",
+          ),
+        ),
+      );
+      expect(state.didExceedMaxLines, isTrue);
+    },
+  );
+
   testWidgets('Given the page showing and reduced motion, '
       'when the page tells a click to note the rule, '
       "then the new note's card stands beside the page as it comes, "

@@ -2884,9 +2884,14 @@ class _PageQuestion extends HookConsumerWidget {
 /// at its state, and what resolved it (the decisions page's next version
 /// state, "From your note on rule 7"). An info line, whose note is cut
 /// short before its state and resolve, as the composer's head keeps its
-/// state.
+/// state, down to nothing; then its state and resolve are cut short too,
+/// so that a state's long name fits beside the page (L73).
 class _FromNote extends StatelessWidget {
   const _FromNote({required this.note, required this.name});
+
+  /// The glyph's size, and the room between the line's parts.
+  static const _glyph = 14.0;
+  static const _gap = 8.0;
 
   final PageNote note;
 
@@ -2913,18 +2918,26 @@ class _FromNote extends StatelessWidget {
       child: LineBox(
         fontSize: FontSizes.s,
         height: InfoLineRow.height,
-        child: Row(
-          spacing: 8,
-          children: [
-            Glyph(Glyphs.message, size: 14, color: palette.ink4),
-            Flexible(
-              child: Text(
-                'From your note on ${elementTitleOf(note.text, note.path)}',
-                style: const TextStyle(fontWeight: FontWeight.w500),
+        child: LayoutBuilder(
+          builder: (context, room) => Row(
+            spacing: _gap,
+            children: [
+              Glyph(Glyphs.message, size: _glyph, color: palette.ink4),
+              Flexible(
+                child: Text(
+                  'From your note on ${elementTitleOf(note.text, note.path)}',
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
               ),
-            ),
-            Text('$name$resolved'),
-          ],
+              // Once the note is cut to nothing, its state gives way too.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.max(0, room.maxWidth - _glyph - 2 * _gap),
+                ),
+                child: Text('$name$resolved'),
+              ),
+            ],
+          ),
         ),
       ),
     );
