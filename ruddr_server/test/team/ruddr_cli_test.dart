@@ -400,7 +400,7 @@ void main() {
 
       test(
         'when its agent shows shell/p1 at version 1, '
-        'then it prints its id, state and version, then the Markdown as sent, and exits 0.',
+        'then it prints its id, its state, whom it waits on and its version, then the Markdown as sent, and exits 0.',
         () async {
           final shown = await ruddr([
             'decision',
@@ -412,7 +412,7 @@ void main() {
 
           expect(
             (shown.stdout, shown.exitCode),
-            ('shell/p1 · waiting · v1\n$window\n', 0),
+            ('shell/p1 · waiting · on the owner · v1\n$window\n', 0),
           );
         },
       );
@@ -923,7 +923,7 @@ void main() {
             () {
               expect(
                 shown.stdout,
-                'button-color/p1 · waiting · v1\n'
+                'button-color/p1 · waiting · on the owner · v1\n'
                 '# Should the button be red or blue?\n'
                 '## A. Red\n'
                 'Warm, and it stands out.\n'

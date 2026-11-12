@@ -49,7 +49,9 @@ typedef CallItem = ({
 ///   0. An end hc reports `killed` is someone's stop and never calls.
 /// - `decision`: a decision that waits, or any check, once its agent waits
 ///   on it: its transcript marked a turn's end since it opened, the agent
-///   working no more, or it runs `ruddr decision watch`.
+///   working no more, or it runs `ruddr decision watch`. One that waits on
+///   its agent, which you answered or wrote on meanwhile, doesn't, nor one
+///   a reply already called for: one move calls you once (S76).
 /// - `reply`: a reply to your note on a decision that waits (its entry
 ///   marked `calls`).
 /// - `finished`: a turn you started or wrote into, ended while none of its
@@ -113,6 +115,9 @@ final class CallService {
   /// The items called, by [_key]: what the `call` rows hold.
   final _made = <String>{};
 
+  /// The decisions a reply called for, by id: its call stands for theirs.
+  final _replied = <int>{};
+
   /// The decisions' rows, by id, as their stream tells them.
   final _decisions = <int, Decision>{};
 
@@ -144,6 +149,10 @@ final class CallService {
     });
     final made = await withSession((session) => Call.db.find(session));
     _made.addAll([for (final call in made) _key(call.type, call.item)]);
+    _replied.addAll([
+      for (final call in made)
+        if (call.type == CallType.reply) ?call.decisionId,
+    ]);
     _subscriptions
       ..add(decisions.watch().listen(_onDecisions))
       ..add(decisions.entries.listen(_onEntry))
@@ -464,7 +473,9 @@ final class CallService {
   ]);
 
   /// Decision [decisionId]'s call once its agent waits on it, when it
-  /// waits for you or is a check; null before then.
+  /// waits for you or is a check; null before then, while it waits on its
+  /// agent, as one you answered or wrote on does, and once a reply on it
+  /// called, which stands for it: one move calls you once (S76).
   CallItem? _decisionDue(int decisionId) {
     final row = _decisions[decisionId];
     final opened = row?.openedAt;
@@ -473,7 +484,11 @@ final class CallService {
         row.state == DecisionState.waiting ||
         (row.kind == DecisionKind.check &&
             row.state == DecisionState.notBlocking);
-    if (!open) return null;
+    if (!open ||
+        row.waitsOn == DecisionWaitsOn.agent ||
+        _replied.contains(decisionId)) {
+      return null;
+    }
     if (!decisions.watches(row.chatId) && !_endedSince(row.chatId, opened)) {
       return null;
     }
@@ -575,8 +590,19 @@ final class CallService {
   /// Makes the calls of [items], due in one check, as [_call] does, but
   /// those of one page's questions, and of replies on them (S52): each
   /// keeps its own row, and they go out as one call, naming the earliest
-  /// opened.
-  Future<void> _callAll(List<CallItem> items) async {
+  /// opened. A reply's call stands for its decision's own, due with it, as
+  /// at a start after both came (S76).
+  Future<void> _callAll(List<CallItem> due) async {
+    final replied = {
+      for (final item in due)
+        if (item.type == CallType.reply) item.decisionId,
+    };
+    final items = [
+      for (final item in due)
+        if (item.type != CallType.decision ||
+            !replied.contains(item.decisionId))
+          item,
+    ];
     final byPage = <String, List<CallItem>>{};
     for (final item in items) {
       final row = switch (item.decisionId) {
@@ -611,6 +637,7 @@ final class CallService {
     final key = _key(item.type, item.item);
     if (_made.contains(key) || item.moment.isBefore(_since)) return null;
     _made.add(key);
+    if (item.type == CallType.reply) _replied.add(item.decisionId!);
     final Call row;
     try {
       row = await withSession(

@@ -129,8 +129,11 @@ Usage:
       waits under Not blocking, or with --waits in Needs you. Prints
       `<topic>/c<n> · not blocking`.
   $cliName decision show <id> [--version <n>]
-      Prints your project's decision <id>, as shell/p8, back: its state,
-      then the version's Markdown, the latest without --version.
+      Prints your project's decision <id>, as shell/p8, back: its state
+      and, while it's open, whom it waits on, `on the owner` or, once they
+      answered or wrote, `on you` until you reply (`on chat:<n>` for
+      another chat's); then the version's Markdown, the latest without
+      --version.
   $cliName decision list --open
       Lists your project's open decisions, one line each: id, state and
       question.

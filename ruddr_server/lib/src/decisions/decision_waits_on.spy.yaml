@@ -1,0 +1,14 @@
+### Whom an open decision waits on (design page 2's round 2; decisions.md):
+### you, or its agent. A settled one waits on no one.
+enum: DecisionWaitsOn
+serialized: byName
+default: unknown
+values:
+  ### You: as it opens, and again once its agent replies to your note or
+  ### answer. It sits in Needs you, or under Not blocking.
+  - you
+  ### Its agent: once you answer it or write a note, until it replies. It
+  ### shows as answered, out of Needs you, with your answer when you gave
+  ### one; it takes no other answer until the reply.
+  - agent
+  - unknown

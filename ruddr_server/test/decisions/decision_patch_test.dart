@@ -356,7 +356,7 @@ void main() {
 
               expect(
                 shown,
-                'shell/p1 · waiting · v2\n'
+                'shell/p1 · waiting · on the owner · v2\n'
                 '${await versionIn(world, coordinator, 'shell', 'p1', 2)}',
               );
             },

@@ -50,7 +50,8 @@ class DecisionsEndpoint extends Endpoint {
       RuddrServices.decisions.ask(token, input);
 
   /// `ruddr decision show`: the caller's decision [id], as `shell/p8`, at
-  /// [version], else its latest: a line, then the version's Markdown.
+  /// [version], else its latest: a line with its state and, while it's
+  /// open, whom it waits on, then the version's Markdown.
   Future<String> show(
     Session session,
     String token,
@@ -134,7 +135,8 @@ class DecisionsEndpoint extends Endpoint {
   ) => RuddrServices.decisions.reply(token, id, note, markdown);
 
   /// Every decision's pointer row, with what a row of the Decisions view
-  /// shows of it, then each change.
+  /// shows of it and whom it waits on, then each change, whom it waits on
+  /// moving included.
   Stream<DecisionEvent> watch(Session session) =>
       RuddrServices.decisions.watch();
 
@@ -196,7 +198,8 @@ class DecisionsEndpoint extends Endpoint {
   }
 
   /// Your answer to decision [decisionId]: [options] of [version], the
-  /// version you saw, with [note] or none. Returns its entry. An agent's
+  /// version you saw, with [note] or none. Returns its entry. One that is
+  /// answered takes no other answer until its agent replies. An agent's
   /// process is refused (§20, Only the app speaks for you).
   Future<DecisionEntry> answer(
     Session session,

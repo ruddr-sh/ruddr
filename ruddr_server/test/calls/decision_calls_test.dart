@@ -101,6 +101,73 @@ void main() {
       );
 
       test(
+        'when its agent opens a decision it waits for, you answer A as its turn goes on, and its turn ends, '
+        'then no call is made: it waits on its agent.',
+        () async {
+          await world.decisions.decisions.open(
+            caller.token,
+            topic: 'shell',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown: '# Where does the window go?\n## A. Beside the chat',
+          );
+          await world.decisions.decisions.answer(
+            (await world.decisions.rowsOf(caller)).single.id!,
+            version: 1,
+            options: ['A'],
+          );
+          await world.endTurnOf(caller.agent);
+
+          expect(await world.made(), isEmpty);
+        },
+      );
+
+      test(
+        'when its agent opens a decision it waits for, you write a note on it as its turn goes on, and its turn ends, '
+        'then no call is made: it waits on its agent.',
+        () async {
+          await world.decisions.decisions.open(
+            caller.token,
+            topic: 'shell',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown: '# Where does the window go?\n## A. Beside the chat',
+          );
+          await world.decisions.decisions.note(
+            (await world.decisions.rowsOf(caller)).single.id!,
+            version: 1,
+            pin: 'q',
+            text: 'Beside which chat?',
+          );
+          await world.endTurnOf(caller.agent);
+
+          expect(await world.made(), isEmpty);
+        },
+      );
+
+      test(
+        'when its agent opens a check it doesn\'t wait for, you answer Done as its turn goes on, and its turn ends, '
+        'then no call is made: it waits on its agent.',
+        () async {
+          await world.decisions.decisions.open(
+            caller.token,
+            topic: 'release',
+            kind: DecisionKind.check,
+            waits: false,
+            markdown: '# The list is ready to check in the live app',
+          );
+          await world.decisions.decisions.answer(
+            (await world.decisions.rowsOf(caller)).single.id!,
+            version: 1,
+            options: [],
+          );
+          await world.endTurnOf(caller.agent);
+
+          expect(await world.made(), isEmpty);
+        },
+      );
+
+      test(
         'when its agent opens a decision it goes on without, and its turn ends, '
         'then no call is made.',
         () async {
@@ -267,6 +334,73 @@ void main() {
         },
       );
     });
+
+    group(
+      'Given a working coordinator whose waiting decision you answered A as its turn went on,',
+      () {
+        late CallWorld world;
+        late Teammate caller;
+        late String answerId;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          caller = await world.decisions.coordinatorOf('app');
+          await world.statusOf(caller.agent, 'working');
+          await world.decisions.decisions.open(
+            caller.token,
+            topic: 'shell',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown: '# Where does the window go?\n## A. Beside the chat',
+          );
+          answerId = (await world.decisions.decisions.answer(
+            (await world.decisions.rowsOf(caller)).single.id!,
+            version: 1,
+            options: ['A'],
+          )).id!;
+        });
+
+        test(
+          'when its agent replies to your answer, and its turn ends, '
+          'then only the reply calls: one move calls you once.',
+          () async {
+            await world.decisions.decisions.reply(
+              caller.token,
+              'shell/p1',
+              answerId,
+              'Beside the chat hides the notes. Still A?',
+            );
+            await world.endTurnOf(caller.agent);
+
+            expect(
+              [for (final call in await world.made()) call.type],
+              [CallType.reply],
+            );
+          },
+        );
+
+        test(
+          'when its agent replies to your answer and its turn ends while the server is down, and the server starts again, '
+          'then only the reply calls: one move calls you once.',
+          () async {
+            await world.stop();
+            await world.decisions.decisions.reply(
+              caller.token,
+              'shell/p1',
+              answerId,
+              'Beside the chat hides the notes. Still A?',
+            );
+            await world.endTurnOf(caller.agent);
+            await world.restart();
+
+            expect(
+              [for (final call in await world.made()) call.type],
+              [CallType.reply],
+            );
+          },
+        );
+      },
+    );
 
     group(
       'Given a coordinator whose decision it goes on without has your note "Why A?",',

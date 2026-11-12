@@ -112,17 +112,17 @@ void main() {
 
           test(
             'when the coordinator in "app" shows shell/p1, '
-            'then it prints its id, state and version, then v1\'s Markdown as sent.',
+            'then it prints its id, its state, whom it waits on and its version, then v1\'s Markdown as sent.',
             () async {
               final shown = await world.decisions.show(app.token, 'shell/p1');
 
-              expect(shown, 'shell/p1 · waiting · v1\n$window');
+              expect(shown, 'shell/p1 · waiting · on the owner · v1\n$window');
             },
           );
 
           test(
             'when the coordinator in "app" shows shell/p2 at version 1, '
-            'then it prints its id, state and version, then v1\'s Markdown as sent.',
+            'then it prints its id, its state, whom it waits on and its version, then v1\'s Markdown as sent.',
             () async {
               final shown = await world.decisions.show(
                 app.token,
@@ -132,7 +132,8 @@ void main() {
 
               expect(
                 shown,
-                'shell/p2 · not blocking, goes on with A · v1\n$badge',
+                'shell/p2 · not blocking, goes on with A · on the owner · v1\n'
+                '$badge',
               );
             },
           );
@@ -143,7 +144,10 @@ void main() {
             () async {
               final shown = await world.decisions.show(site.token, 'shell/p1');
 
-              expect(shown, 'shell/p1 · waiting · v1\n$siteFont');
+              expect(
+                shown,
+                'shell/p1 · waiting · on the owner · v1\n$siteFont',
+              );
             },
           );
 

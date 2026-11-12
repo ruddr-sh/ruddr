@@ -36,6 +36,13 @@ part 'pages.dart';
 /// the file written whole each time. A settled decision takes only notes,
 /// replies and links.
 ///
+/// An open decision waits on you as it opens, on its agent once you answer
+/// it or write a note, and on you again once its agent replies; a patch
+/// leaves it as it was (design page 2's round 2). Whom it waits on, and
+/// your answer while it waits on its agent, are read from its thread each
+/// time its row is sent, and told to every device as they move. Answered,
+/// it takes no other answer until that reply.
+///
 /// A caller of the CLI acts in its chat's project: a decision's id there is
 /// `<topic>/<code>`, as `shell/p8`.
 ///
@@ -510,9 +517,12 @@ final class DecisionService {
 
   /// Version [version] of the caller's decision [id], the latest when
   /// null, as `ruddr decision show` prints it: a line with its id, its
-  /// state and the version's number, then the version's Markdown as sent.
-  /// A settled one is built first when one of its linked commits is on
-  /// main now.
+  /// state, whom it waits on while it's open, `on the owner`, or its agent:
+  /// `on you` for the caller's own chat's, `on chat:<n>` for another's; and
+  /// the version's number, as `shell/p8 · waiting · on you · v2`; then the
+  /// version's Markdown as sent. A
+  /// settled one is built first when one of its linked commits is on main
+  /// now.
   ///
   /// Throws [AgentException]: `unauthorized` as [open]; `invalid` for an
   /// id that isn't `<topic>/<code>`; `notFound` for no such decision in the
@@ -522,7 +532,15 @@ final class DecisionService {
     final row = await _write(() => _followMain(_rowOf(caller, id)));
     final number = version ?? row.latestVersion;
     final markdown = await _versionOf(row, number);
-    return '${_idOf(row)} · ${await _stateOf(row)} · v$number\n$markdown';
+    final whom = switch (row.waitsOn) {
+      DecisionWaitsOn.you => ' · on the owner',
+      // Its own chat's agent is you; another chat's reads whose it is.
+      DecisionWaitsOn.agent when row.chatId == caller.chatId => ' · on you',
+      DecisionWaitsOn.agent => ' · on chat:${row.chatId}',
+      _ => '',
+    };
+    return '${_idOf(row)} · ${await _stateOf(row)}$whom · v$number\n'
+        '$markdown';
   }
 
   /// Replaces block [block] of the caller's decision [id] whole with
@@ -530,7 +548,9 @@ final class DecisionService {
   /// patch` does (patchedDecision): a new version, written once, one more
   /// than the last written. The block's code references are read from the
   /// caller's folder ([codeLinesOf]); the other blocks keep theirs as the
-  /// version before kept them, none for one written before they were.
+  /// version before kept them, none for one written before they were. It
+  /// leaves whom the decision waits on as it was: answered, it still waits
+  /// on its agent, which settles it next.
   /// Returns the CLI's line, as `shell/p8 · v2 · block A`.
   ///
   /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
@@ -756,7 +776,8 @@ final class DecisionService {
   /// state, settled included. A reply on a decision its agent waits for
   /// calls you, once; any reply marks the decision's row until the app
   /// shows it to you (decisions.md, A reply calls once, on a waiting
-  /// decision). Returns the CLI's line: the reply's id, as `n2`.
+  /// decision). On an open one it waits on you again, and takes your
+  /// answer. Returns the CLI's line: the reply's id, as `n2`.
   ///
   /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
   /// for blank [markdown], or a decision another chat opened: only its own
@@ -795,6 +816,8 @@ final class DecisionService {
       });
       if (!row.replyUnseen) {
         await _update(row.copyWith(replyUnseen: true), (t) => [t.replyUnseen]);
+      } else {
+        await _toldIfMoved(row);
       }
       return added.id!;
     });
@@ -1248,8 +1271,10 @@ final class DecisionService {
   /// Your note on decision [decisionId], pinned to [pin]: `q` for the
   /// question, one of the options of [version], the version you saw, or
   /// one of the decision's captures. It takes the decision's next id, as
-  /// `n1`, and waits for its agent's next `ruddr decision watch`. A
-  /// settled decision takes notes too. Returns the entry.
+  /// `n1`, and waits for its agent's next `ruddr decision watch`. An open
+  /// decision then waits on its agent, until it replies; an answered one
+  /// still takes notes. A settled decision takes notes too. Returns the
+  /// entry.
   ///
   /// A note on a page's question from its page (S64) keeps the element
   /// clicked, as a page's note does ([PageService.note]): the one [path]
@@ -1299,7 +1324,7 @@ final class DecisionService {
         }
       }
       final thread = await _threadOf(row);
-      return _addToThread(row, {
+      final added = await _addToThread(row, {
         'kind': 'note',
         'id': 'n${_nextNumber(thread)}',
         'pin': pin,
@@ -1312,6 +1337,8 @@ final class DecisionService {
         },
         'text': words,
       });
+      await _toldIfMoved(row);
+      return added;
     });
   }
 
@@ -1319,12 +1346,14 @@ final class DecisionService {
   /// version you saw, counted as its kind takes them (one option of one
   /// choice; any of several, none included; none for a check's Done), with
   /// [note] or none. It takes the decision's next id and waits for its
-  /// agent's next watch, which settles on it; another answer before the
-  /// settle stands in its place. Returns the entry.
+  /// agent's next watch, which settles on it. The decision is answered
+  /// then, and waits on its agent: it takes no other answer until its
+  /// agent replies, and one after the reply stands in its place. Returns
+  /// the entry.
   ///
   /// Throws [AgentException]: `notFound` as [get]; `invalid` for a settled
-  /// decision, an option [version] hasn't, or a count of options its kind
-  /// doesn't take.
+  /// decision, an answered one, an option [version] hasn't, or a count of
+  /// options its kind doesn't take.
   Future<DecisionEntry> answer(
     int decisionId, {
     required int version,
@@ -1332,6 +1361,13 @@ final class DecisionService {
     String? note,
   }) => _write(() async {
     final row = _unsettled(await _decisionOf(decisionId));
+    final thread = await _threadOf(row);
+    if (_turnIn(row, thread).answered != null) {
+      throw _invalid(
+        '${_idOf(row)} is answered: it takes another answer once its agent '
+        'replies',
+      );
+    }
     final chosen = await _chosenOf(
       row,
       version,
@@ -1342,14 +1378,15 @@ final class DecisionService {
       throw _invalid('${_idOf(row)} is answered with one option');
     }
     final words = note?.trim() ?? '';
-    final thread = await _threadOf(row);
-    return _addToThread(row, {
+    final added = await _addToThread(row, {
       'kind': 'answer',
       'id': 'n${_nextNumber(thread)}',
       'version': version,
       'options': chosen,
       if (words.isNotEmpty) 'text': words,
     });
+    await _told(row);
+    return added;
   });
 
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, as
@@ -1641,8 +1678,24 @@ final class DecisionService {
 
   /// Keeps [row] with what its folder holds now ([_summed]), and tells the
   /// watchers of it.
-  Future<Decision> _told(Decision row) async {
+  Future<Decision> _told(Decision row) async => _kept(await _summed(row));
+
+  /// Keeps [row] with what its folder holds now ([_summed]), and tells the
+  /// watchers of it when whom it waits on, or your answer, moved.
+  Future<Decision> _toldIfMoved(Decision row) async {
     final summed = await _summed(row);
+    String? answerOf(Decision row) => switch (row.answered) {
+      final options? => [for (final option in options) option.id].join(','),
+      null => null,
+    };
+    if (summed.waitsOn == row.waitsOn && answerOf(summed) == answerOf(row)) {
+      return row;
+    }
+    return _kept(summed);
+  }
+
+  /// Keeps [summed], and tells the watchers of it.
+  Future<Decision> _kept(Decision summed) async {
     _rows[summed.id!] = summed;
     if (!_changes.isClosed) {
       _changes.add(
@@ -1656,8 +1709,9 @@ final class DecisionService {
   /// [row] with what a row of the Decisions view shows of it (S46), read
   /// from its folder: its latest version's question, the options it
   /// recommends, and the title of the one it goes on with; and from its
-  /// thread, the options it was settled on and when, and how many commits
-  /// are linked to it and when it last got some. A row whose latest
+  /// thread, the options it was settled on and when, how many commits are
+  /// linked to it and when it last got some, whom it waits on, and your
+  /// answer while it waits on its agent ([_turnIn]). A row whose latest
   /// version can't be read, its folder gone from under it, goes without
   /// them, as a server before S46 sent it.
   Future<Decision> _summed(Decision row) async {
@@ -1679,6 +1733,7 @@ final class DecisionService {
         .where((entry) => entry['kind'] == 'settle')
         .lastOrNull;
     final link = thread.where((entry) => entry['kind'] == 'link').lastOrNull;
+    final turn = _turnIn(row, thread);
     return row.copyWith(
       question: blocks.first.text,
       recommended: [
@@ -1704,7 +1759,45 @@ final class DecisionService {
         final String at => DateTime.parse(at),
         _ => null,
       },
+      waitsOn: turn.waitsOn,
+      answered: switch (turn.answered) {
+        final ids? => [
+          for (final id in ids) TitledOption(id: id, title: titles[id] ?? ''),
+        ],
+        null => null,
+      },
     );
+  }
+
+  /// Whom [row] waits on by [thread] (design page 2's round 2), and the
+  /// options of your answer while it waits on its agent with one: you as
+  /// it opens, and again after its agent's reply; its agent after your
+  /// note or answer since, a patch leaving it as it was; no one once it's
+  /// settled. The page's note its thread starts with ([Decision.fromNote])
+  /// came before it opened.
+  static ({DecisionWaitsOn? waitsOn, List<String>? answered}) _turnIn(
+    Decision row,
+    List<Map<String, Object?>> thread,
+  ) {
+    if (row.state == DecisionState.settled ||
+        row.state == DecisionState.built) {
+      return (waitsOn: null, answered: null);
+    }
+    var waitsOn = DecisionWaitsOn.you;
+    List<String>? answered;
+    for (final entry in thread) {
+      switch (entry['kind']) {
+        case 'reply':
+          waitsOn = DecisionWaitsOn.you;
+          answered = null;
+        case 'answer':
+          waitsOn = DecisionWaitsOn.agent;
+          answered = (entry['options'] as List).cast<String>();
+        case 'note' when !(row.fromNote != null && entry['id'] == 'n1'):
+          waitsOn = DecisionWaitsOn.agent;
+      }
+    }
+    return (waitsOn: waitsOn, answered: answered);
   }
 
   /// The number [row]'s next version takes: one more than the last its

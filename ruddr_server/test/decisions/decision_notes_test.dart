@@ -542,13 +542,19 @@ void main() {
           );
 
           test(
-            'when you answer A, and B after it, '
-            'then its thread holds both, B last.',
+            'when you answer A, its coordinator replies to it, and you answer B after it, '
+            'then its thread holds all three, B last.',
             () async {
               await world.decisions.answer(
                 decisionId,
                 version: 1,
                 options: ['A'],
+              );
+              await world.decisions.reply(
+                coordinator.token,
+                'shell/p1',
+                'n1',
+                'Docked loses the real size. Still A?',
               );
               await world.decisions.answer(
                 decisionId,
@@ -559,15 +565,18 @@ void main() {
               expect(
                 [
                   for (final line in world.threadOf(coordinator, 'shell', 'p1'))
-                    [(line as Map)['id'], line['options']],
+                    [(line as Map)['id'], line['kind'], line['options']],
                 ],
                 [
                   [
                     'n1',
+                    'answer',
                     ['A'],
                   ],
+                  ['n2', 'reply', null],
                   [
-                    'n2',
+                    'n3',
+                    'answer',
                     ['B'],
                   ],
                 ],

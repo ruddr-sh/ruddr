@@ -84,6 +84,7 @@ import 'decisions/decision_state.dart' as _i5pq6poa;
 import 'decisions/decision_version.dart' as _iirggyxv;
 import 'decisions/decision_view_event.dart' as _i3fmutsc;
 import 'decisions/decision_view_event_kind.dart' as _iouhbuty;
+import 'decisions/decision_waits_on.dart' as _irdy6fkq;
 import 'decisions/matched_in.dart' as _iraho4mw;
 import 'decisions/titled_option.dart' as _iwvx0u37;
 import 'machine/machine.dart' as _ihja130y;
@@ -185,6 +186,7 @@ export 'decisions/decision_state.dart';
 export 'decisions/decision_version.dart';
 export 'decisions/decision_view_event.dart';
 export 'decisions/decision_view_event_kind.dart';
+export 'decisions/decision_waits_on.dart';
 export 'decisions/matched_in.dart';
 export 'decisions/titled_option.dart';
 export 'machine/machine.dart';
@@ -300,6 +302,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iirggyxv.DecisionVersion>,
           _is.getType<_i3fmutsc.DecisionViewEvent>,
           _is.getType<_iouhbuty.DecisionViewEventKind>,
+          _is.getType<_irdy6fkq.DecisionWaitsOn>,
           _is.getType<_iraho4mw.MatchedIn>,
           _is.getType<_iwvx0u37.TitledOption>,
           _is.getType<_ihja130y.Machine>,
@@ -401,6 +404,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iirggyxv.DecisionVersion?>,
           _is.getType<_i3fmutsc.DecisionViewEvent?>,
           _is.getType<_iouhbuty.DecisionViewEventKind?>,
+          _is.getType<_irdy6fkq.DecisionWaitsOn?>,
           _is.getType<_iraho4mw.MatchedIn?>,
           _is.getType<_iwvx0u37.TitledOption?>,
           _is.getType<_ihja130y.Machine?>,
@@ -553,6 +557,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'DecisionVersion',
           'DecisionViewEvent',
           'DecisionViewEventKind',
+          'DecisionWaitsOn',
           'MatchedIn',
           'TitledOption',
           'Machine',
@@ -2275,6 +2280,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iouhbuty.DecisionViewEventKind) {
       return _iouhbuty.DecisionViewEventKind.fromJson(data) as T;
     }
+    if (t == _irdy6fkq.DecisionWaitsOn) {
+      return _irdy6fkq.DecisionWaitsOn.fromJson(data) as T;
+    }
     if (t == _iraho4mw.MatchedIn) {
       return _iraho4mw.MatchedIn.fromJson(data) as T;
     }
@@ -2605,6 +2613,10 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? _iouhbuty.DecisionViewEventKind.fromJson(data)
               : null)
+          as T;
+    }
+    if (t == _is.getType<_irdy6fkq.DecisionWaitsOn?>()) {
+      return (data != null ? _irdy6fkq.DecisionWaitsOn.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_iraho4mw.MatchedIn?>()) {
@@ -3135,6 +3147,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iirggyxv.DecisionVersion => 'DecisionVersion',
       _i3fmutsc.DecisionViewEvent => 'DecisionViewEvent',
       _iouhbuty.DecisionViewEventKind => 'DecisionViewEventKind',
+      _irdy6fkq.DecisionWaitsOn => 'DecisionWaitsOn',
       _iraho4mw.MatchedIn => 'MatchedIn',
       _iwvx0u37.TitledOption => 'TitledOption',
       _ihja130y.Machine => 'Machine',
@@ -3309,6 +3322,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'DecisionViewEvent';
       case _iouhbuty.DecisionViewEventKind():
         return 'DecisionViewEventKind';
+      case _irdy6fkq.DecisionWaitsOn():
+        return 'DecisionWaitsOn';
       case _iraho4mw.MatchedIn():
         return 'MatchedIn';
       case _iwvx0u37.TitledOption():
@@ -3583,6 +3598,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'DecisionViewEventKind') {
       return deserialize<_iouhbuty.DecisionViewEventKind>(data['data']);
+    }
+    if (dataClassName == 'DecisionWaitsOn') {
+      return deserialize<_irdy6fkq.DecisionWaitsOn>(data['data']);
     }
     if (dataClassName == 'MatchedIn') {
       return deserialize<_iraho4mw.MatchedIn>(data['data']);

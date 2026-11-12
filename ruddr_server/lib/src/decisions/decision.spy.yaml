@@ -73,6 +73,16 @@ fields:
   ### When its agent last linked commits to it, in UTC; null while none
   ### are.
   linkedAt: DateTime?, !persist
+  ### Whom it waits on, by its thread: you as it opens, and again once its
+  ### agent replies; its agent once you answer it or write a note; a
+  ### patch leaves it as it was. Null once it's settled.
+  waitsOn: DecisionWaitsOn?, !persist
+  ### While it waits on its agent with your answer: the options you
+  ### picked, in your order, as the latest version names them; none for a
+  ### check's Done, or for several choices answered with none. Null while
+  ### it waits on you, on its agent for a note alone, and once it's
+  ### settled.
+  answered: List<TitledOption>?, !persist
 indexes:
   decision_code_idx:
     fields: projectId, topic, code

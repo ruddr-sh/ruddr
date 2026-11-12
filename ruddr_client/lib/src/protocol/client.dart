@@ -546,7 +546,8 @@ class EndpointDecisions extends _isc.EndpointRef {
   );
 
   /// `ruddr decision show`: the caller's decision [id], as `shell/p8`, at
-  /// [version], else its latest: a line, then the version's Markdown.
+  /// [version], else its latest: a line with its state and, while it's
+  /// open, whom it waits on, then the version's Markdown.
   _ida.Future<String> show(
     String token,
     String id,
@@ -700,7 +701,8 @@ class EndpointDecisions extends _isc.EndpointRef {
   );
 
   /// Every decision's pointer row, with what a row of the Decisions view
-  /// shows of it, then each change.
+  /// shows of it and whom it waits on, then each change, whom it waits on
+  /// moving included.
   _ida.Stream<_izx306qe.DecisionEvent> watch() =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_izx306qe.DecisionEvent>,
@@ -796,7 +798,8 @@ class EndpointDecisions extends _isc.EndpointRef {
   );
 
   /// Your answer to decision [decisionId]: [options] of [version], the
-  /// version you saw, with [note] or none. Returns its entry. An agent's
+  /// version you saw, with [note] or none. Returns its entry. One that is
+  /// answered takes no other answer until its agent replies. An agent's
   /// process is refused (§20, Only the app speaks for you).
   _ida.Future<_ieyncbfw.DecisionEntry> answer(
     int decisionId,

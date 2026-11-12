@@ -15,6 +15,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../decisions/decision_kind.dart' as _ie8t60ou;
 import '../decisions/decision_state.dart' as _i61yvdf6;
+import '../decisions/decision_waits_on.dart' as _ito542ms;
 import '../decisions/titled_option.dart' as _icqj2dl3;
 
 /// A decision's pointer row (SPEC §6, §25; decisions.md, The decision's
@@ -49,6 +50,8 @@ abstract class Decision
     this.commits,
     this.settledAt,
     this.linkedAt,
+    this.waitsOn,
+    this.answered,
   }) : watchedUpTo = watchedUpTo ?? 0,
        replyUnseen = replyUnseen ?? false,
        seenVersion = seenVersion ?? 0;
@@ -78,6 +81,8 @@ abstract class Decision
     int? commits,
     DateTime? settledAt,
     DateTime? linkedAt,
+    _ito542ms.DecisionWaitsOn? waitsOn,
+    List<_icqj2dl3.TitledOption>? answered,
   }) = _DecisionImpl;
 
   factory Decision.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -126,6 +131,16 @@ abstract class Decision
       linkedAt: jsonSerialization['linkedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['linkedAt']),
+      waitsOn: jsonSerialization['waitsOn'] == null
+          ? null
+          : _ito542ms.DecisionWaitsOn.fromJson(
+              (jsonSerialization['waitsOn'] as String),
+            ),
+      answered: jsonSerialization['answered'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_icqj2dl3.TitledOption>>(
+              jsonSerialization['answered'],
+            ),
     );
   }
 
@@ -223,6 +238,18 @@ abstract class Decision
   /// are.
   DateTime? linkedAt;
 
+  /// Whom it waits on, by its thread: you as it opens, and again once its
+  /// agent replies; its agent once you answer it or write a note; a
+  /// patch leaves it as it was. Null once it's settled.
+  _ito542ms.DecisionWaitsOn? waitsOn;
+
+  /// While it waits on its agent with your answer: the options you
+  /// picked, in your order, as the latest version names them; none for a
+  /// check's Done, or for several choices answered with none. Null while
+  /// it waits on you, on its agent for a note alone, and once it's
+  /// settled.
+  List<_icqj2dl3.TitledOption>? answered;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -256,6 +283,9 @@ abstract class Decision
     int? commits,
     DateTime? settledAt = const _is.$UndefinedDateTime(),
     DateTime? linkedAt = const _is.$UndefinedDateTime(),
+    _ito542ms.DecisionWaitsOn? waitsOn,
+    List<_icqj2dl3.TitledOption>? answered =
+        const _is.$UndefinedList<_icqj2dl3.TitledOption>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -287,6 +317,9 @@ abstract class Decision
       if (commits != null) 'commits': commits,
       if (settledAt != null) 'settledAt': settledAt?.toJson(),
       if (linkedAt != null) 'linkedAt': linkedAt?.toJson(),
+      if (waitsOn != null) 'waitsOn': waitsOn?.toJson(),
+      if (answered != null)
+        'answered': answered?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -322,6 +355,9 @@ abstract class Decision
       if (commits != null) 'commits': commits,
       if (settledAt != null) 'settledAt': settledAt?.toJson(),
       if (linkedAt != null) 'linkedAt': linkedAt?.toJson(),
+      if (waitsOn != null) 'waitsOn': waitsOn?.toJson(),
+      if (answered != null)
+        'answered': answered?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -381,6 +417,8 @@ class _DecisionImpl extends Decision {
     int? commits,
     DateTime? settledAt,
     DateTime? linkedAt,
+    _ito542ms.DecisionWaitsOn? waitsOn,
+    List<_icqj2dl3.TitledOption>? answered,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -406,6 +444,8 @@ class _DecisionImpl extends Decision {
          commits: commits,
          settledAt: settledAt,
          linkedAt: linkedAt,
+         waitsOn: waitsOn,
+         answered: answered,
        );
 
   /// Returns a shallow copy of this [Decision]
@@ -439,6 +479,9 @@ class _DecisionImpl extends Decision {
     Object? commits = _Undefined,
     DateTime? settledAt = const _is.$UndefinedDateTime(),
     DateTime? linkedAt = const _is.$UndefinedDateTime(),
+    Object? waitsOn = _Undefined,
+    List<_icqj2dl3.TitledOption>? answered =
+        const _is.$UndefinedList<_icqj2dl3.TitledOption>(),
   }) {
     return Decision(
       id: id is int? ? id : this.id,
@@ -471,6 +514,10 @@ class _DecisionImpl extends Decision {
           ? this.settledAt
           : settledAt,
       linkedAt: linkedAt is _is.UndefinedSentinel ? this.linkedAt : linkedAt,
+      waitsOn: waitsOn is _ito542ms.DecisionWaitsOn? ? waitsOn : this.waitsOn,
+      answered: answered is _is.UndefinedSentinel
+          ? this.answered?.map((e0) => e0.copyWith()).toList()
+          : answered,
     );
   }
 }
