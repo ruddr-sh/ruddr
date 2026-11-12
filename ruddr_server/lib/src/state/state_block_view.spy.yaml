@@ -20,12 +20,9 @@ fields:
   ### Its thread (quiet.md, Questions on a block): your questions on it and
   ### its agent's answers, in the order the server took them.
   thread: List<StateEntry>
-  ### What it is: a block of `ruddr state set` is a fix with no stage.
+  ### What it is: a block of `ruddr state set` is a fix. A feature or a
+  ### fix is in progress, up next ([upNext]) or done ([droppedAt]).
   kind: StateItemKind, default=fix
-  ### A feature's steps, in order; null for the rest.
-  steps: List<String>?
-  ### The step a feature is at, or a fix's stage; null for none.
-  step: String?
   ### Whether it's up next, not started yet.
   upNext: bool, default=false
   ### The decision it waits on, while that decision waits; null for none,

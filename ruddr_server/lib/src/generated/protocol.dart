@@ -1978,18 +1978,6 @@ class Protocol extends _is.DatabaseSerializationManager
           columnDefault: '\'fix\'',
         ),
         _isp.ColumnDefinition(
-          name: 'steps',
-          columnType: _isp.ColumnType.json,
-          isNullable: true,
-          dartType: 'List<String>?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'step',
-          columnType: _isp.ColumnType.text,
-          isNullable: true,
-          dartType: 'String?',
-        ),
-        _isp.ColumnDefinition(
           name: 'upNext',
           columnType: _isp.ColumnType.boolean,
           isNullable: false,

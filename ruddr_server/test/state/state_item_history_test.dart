@@ -6,9 +6,9 @@ import '../team/support/team_support.dart';
 import 'support/state_world.dart';
 
 /// An item's history (design page 8, An item open; S75): each of its
-/// versions a line on it, the latest first, with its time and the step it
-/// was at, from its folder after a restart as before it. A fact or a flag
-/// out of the panel keeps it past Clear all, which removes what's done.
+/// versions a line on it, the latest first, with its time, from its folder
+/// after a restart as before it. A fact or a flag out of the panel keeps it
+/// past Clear all, which removes what's done.
 void main() {
   withServerpod(
     "An item's history",
@@ -30,15 +30,12 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Design',
               markdown: 'Designed: per-field merges, as you chose',
             );
             world.clock = DateTime(2026, 11, 11, 15, 10);
             await world.state.item(
               coordinator.token,
               'conflict',
-              at: 'Build',
               markdown:
                   'Built: last-writer-wins per field, with the losing values '
                   'kept',
@@ -47,7 +44,6 @@ void main() {
             await world.state.item(
               coordinator.token,
               'conflict',
-              at: 'Review',
               markdown: 'Moved to review: the server half passed its checks',
             );
             world.clock = DateTime(2026, 11, 11, 18, 2);
@@ -60,40 +56,36 @@ void main() {
 
           test(
             'when the app watches its chat, '
-            'then conflict\'s lines are its history, the latest first, each with its time and step.',
+            'then conflict\'s lines are its history, the latest first, each with its time.',
             () async {
               final view = await world.viewOf(coordinator, 'conflict');
 
               expect(
                 [
                   for (final line in view.lines)
-                    (line.version, line.text, line.at, line.step),
+                    (line.version, line.text, line.at),
                 ],
                 [
                   (
                     4,
                     'Review asked for two fixes',
                     DateTime(2026, 11, 11, 18, 2).toUtc(),
-                    'Review',
                   ),
                   (
                     3,
                     'Moved to review: the server half passed its checks',
                     DateTime(2026, 11, 11, 17, 48).toUtc(),
-                    'Review',
                   ),
                   (
                     2,
                     'Built: last-writer-wins per field, with the losing values '
                         'kept',
                     DateTime(2026, 11, 11, 15, 10).toUtc(),
-                    'Build',
                   ),
                   (
                     1,
                     'Designed: per-field merges, as you chose',
                     DateTime(2026, 11, 11, 13, 30).toUtc(),
-                    'Design',
                   ),
                 ],
               );
@@ -108,36 +100,34 @@ void main() {
               view = await world.viewOf(coordinator, 'conflict');
             });
 
-            test(
-              'then its folder gives the same history, each line with its step.',
-              () {
-                expect(
-                  [for (final line in view.lines) (line.version, line.step)],
-                  [(4, 'Review'), (3, 'Review'), (2, 'Build'), (1, 'Design')],
-                );
-              },
-            );
+            test('then its folder gives the same history.', () {
+              expect(
+                [for (final line in view.lines) (line.version, line.text)],
+                [
+                  (4, 'Review asked for two fixes'),
+                  (3, 'Moved to review: the server half passed its checks'),
+                  (
+                    2,
+                    'Built: last-writer-wins per field, with the losing values '
+                        'kept',
+                  ),
+                  (1, 'Designed: per-field merges, as you chose'),
+                ],
+              );
+            });
 
-            test(
-              'then the feature stands as it did: at Review of its steps.',
-              () {
-                expect(
-                  [view.kind, view.steps, view.step, view.upNext],
-                  [
-                    StateItemKind.feature,
-                    ['Design', 'Build', 'Review', 'Ship'],
-                    'Review',
-                    false,
-                  ],
-                );
-              },
-            );
+            test('then the feature stands as it did: in progress.', () {
+              expect(
+                [view.kind, view.upNext, view.droppedAt],
+                [StateItemKind.feature, false, null],
+              );
+            });
           });
         },
       );
 
       group(
-        'Given a coordinator whose feature conflict is at Build, and whose v2, at Review, lost its row\'s write,',
+        'Given a coordinator whose feature conflict is up next, and whose v2, putting it in progress, lost its row\'s write,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -158,14 +148,12 @@ void main() {
               },
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.state.item(
+            await world.state.next(
               coordinator.token,
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
-              markdown: 'Built: last-writer-wins per field',
+              line: 'After the schema',
             );
             world.clock = DateTime(2026, 11, 11, 17, 48);
             failing = true;
@@ -173,8 +161,7 @@ void main() {
               () => world.state.item(
                 coordinator.token,
                 'conflict',
-                at: 'Review',
-                markdown: 'Moved to review',
+                markdown: 'Designing per-field merges',
               ),
             );
             rowsBefore = await world.rowsOf(coordinator);
@@ -200,37 +187,16 @@ void main() {
             });
 
             test(
-              'then its row, at v1 at Build until then, catches up to v2: the feature, its steps, at Review.',
+              'then its row, at v1 up next until then, catches up to v2: the feature in progress.',
               () {
                 expect(
                   [
                     for (final row in [...rowsBefore, ...rows])
-                      [
-                        row.block,
-                        row.latestVersion,
-                        row.kind,
-                        row.steps,
-                        row.step,
-                        row.upNext,
-                      ],
+                      [row.block, row.latestVersion, row.kind, row.upNext],
                   ],
                   [
-                    [
-                      'conflict',
-                      1,
-                      StateItemKind.feature,
-                      ['Design', 'Build', 'Review', 'Ship'],
-                      'Build',
-                      false,
-                    ],
-                    [
-                      'conflict',
-                      2,
-                      StateItemKind.feature,
-                      ['Design', 'Build', 'Review', 'Ship'],
-                      'Review',
-                      false,
-                    ],
+                    ['conflict', 1, StateItemKind.feature, true],
+                    ['conflict', 2, StateItemKind.feature, false],
                   ],
                 );
               },
@@ -268,7 +234,6 @@ void main() {
               'crash',
               kind: StateItemKind.fix,
               title: 'Crash on an empty table',
-              at: 'Review',
               markdown: 'Next for the reviewer: a guard',
             );
             world.clock = DateTime(2026, 11, 11, 19);

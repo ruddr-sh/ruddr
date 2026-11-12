@@ -21,14 +21,12 @@ abstract class StateLine
     required this.version,
     required this.text,
     required this.at,
-    this.step,
   });
 
   factory StateLine({
     required int version,
     required String text,
     required DateTime at,
-    String? step,
   }) = _StateLineImpl;
 
   factory StateLine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -36,7 +34,6 @@ abstract class StateLine
       version: jsonSerialization['version'] as int,
       text: jsonSerialization['text'] as String,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
-      step: jsonSerialization['step'] as String?,
     );
   }
 
@@ -48,10 +45,6 @@ abstract class StateLine
   /// When that version was written, in UTC.
   DateTime at;
 
-  /// The step a feature was at, or a fix's stage, as of that version; null
-  /// for none.
-  String? step;
-
   /// Returns a shallow copy of this [StateLine]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -59,7 +52,6 @@ abstract class StateLine
     int? version,
     String? text,
     DateTime? at,
-    String? step,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -68,7 +60,6 @@ abstract class StateLine
       'version': version,
       'text': text,
       'at': at.toJson(),
-      if (step != null) 'step': step,
     };
   }
 
@@ -79,7 +70,6 @@ abstract class StateLine
       'version': version,
       'text': text,
       'at': at.toJson(),
-      if (step != null) 'step': step,
     };
   }
 
@@ -89,19 +79,15 @@ abstract class StateLine
   }
 }
 
-class _Undefined {}
-
 class _StateLineImpl extends StateLine {
   _StateLineImpl({
     required int version,
     required String text,
     required DateTime at,
-    String? step,
   }) : super._(
          version: version,
          text: text,
          at: at,
-         step: step,
        );
 
   /// Returns a shallow copy of this [StateLine]
@@ -112,13 +98,11 @@ class _StateLineImpl extends StateLine {
     int? version,
     String? text,
     DateTime? at,
-    Object? step = _Undefined,
   }) {
     return StateLine(
       version: version ?? this.version,
       text: text ?? this.text,
       at: at ?? this.at,
-      step: step is String? ? step : this.step,
     );
   }
 }

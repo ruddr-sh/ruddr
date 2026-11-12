@@ -36,11 +36,6 @@ fields:
   ### What it is, as its latest version has it: a block of `ruddr state
   ### set` is a fix. `now` is the headline whatever this holds.
   kind: StateItemKind, default=fix
-  ### A feature's steps, in order; null for the rest.
-  steps: List<String>?
-  ### The step a feature is at, one of [steps], or a fix's stage; null for
-  ### a block of `ruddr state set` that never named one, and for the rest.
-  step: String?
   ### Whether it's up next (`ruddr state next`), not started yet.
   upNext: bool, default=false
   ### The decision it waits on (`--waits`), as `sync/p3`, shown while that

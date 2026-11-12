@@ -31,19 +31,16 @@ class StateEndpoint extends Endpoint {
   );
 
   /// `ruddr state item`: a new version of the caller's item [block] from
-  /// [markdown], in progress: a [kind] feature with its [steps] and the
-  /// one it's [at], or a fix at its stage [at], named [title]; [who]
-  /// replaces the members on it, and it waits on decision [waits], as
-  /// `sync/p3`. A later write leaves out what stays. Returns the CLI's
-  /// line, as `conflict · Review · v6`.
+  /// [markdown], in progress: a [kind] feature or fix named [title], with
+  /// no steps or stage; [who] replaces the members on it, and it waits on
+  /// decision [waits], as `sync/p3`. A later write leaves out what stays.
+  /// Returns the CLI's line, as `conflict · v6`.
   Future<String> item(
     Session session,
     String token,
     String block,
     StateItemKind? kind,
     String? title,
-    List<String>? steps,
-    String? at,
     List<String>? who,
     String? waits,
     String markdown,
@@ -52,8 +49,6 @@ class StateEndpoint extends Endpoint {
     block,
     kind: kind,
     title: title,
-    steps: steps,
-    at: at,
     who: who,
     waits: waits,
     markdown: markdown,

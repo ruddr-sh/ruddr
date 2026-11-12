@@ -38,15 +38,12 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               markdown: 'Built: last-writer-wins per field',
             );
             world.clock = DateTime(2026, 11, 11, 17, 48);
             await world.state.item(
               coordinator.token,
               'conflict',
-              at: 'Review',
               markdown: 'Moved to review',
             );
             world.clock = DateTime(2026, 11, 11, 18, 12);
@@ -55,8 +52,6 @@ void main() {
               'batch',
               kind: StateItemKind.feature,
               title: 'Batch uploads',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               markdown: 'Server half built',
             );
             world.clock = DateTime(2026, 11, 11, 18, 40);
@@ -124,7 +119,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose feature conflict is at v2, at Review, read at v2 on the phone, and then moved on with v3,',
+        'Given a coordinator whose feature conflict is at v2, read at v2 on the phone, and then moved on with v3,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -140,15 +135,12 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               markdown: 'Built: last-writer-wins per field',
             );
             world.clock = DateTime(2026, 11, 11, 17, 48);
             await world.state.item(
               coordinator.token,
               'conflict',
-              at: 'Review',
               markdown: 'Moved to review',
             );
             await world.state.read(coordinator.chatId, 'conflict', 2);
@@ -162,19 +154,17 @@ void main() {
 
           test(
             'when the app watches its chat, '
-            'then conflict is read at v2, at Review, with v3 since.',
+            'then conflict is read at v2, with v3 since.',
             () async {
               final view = await world.viewOf(coordinator, 'conflict');
 
               expect(
                 [
                   view.news?.readVersion,
-                  view.news?.readStep,
                   [for (final line in view.news!.lines) line.version],
                 ],
                 [
                   2,
-                  'Review',
                   [3],
                 ],
               );
@@ -223,14 +213,11 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               markdown: 'Built: last-writer-wins per field',
             );
             await world.state.item(
               coordinator.token,
               'conflict',
-              at: 'Review',
               markdown: 'Moved to review',
             );
             await world.state.item(
@@ -337,15 +324,12 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               markdown: 'Built: last-writer-wins per field',
             );
             world.clock = DateTime(2026, 11, 11, 17, 48);
             await world.state.item(
               coordinator.token,
               'conflict',
-              at: 'Review',
               markdown: 'Moved to review',
             );
             world.clock = DateTime(2026, 11, 11, 18, 12);
@@ -354,8 +338,6 @@ void main() {
               'batch',
               kind: StateItemKind.feature,
               title: 'Batch uploads',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               markdown: 'Server half built',
             );
             world.clock = DateTime(2026, 11, 11, 18, 40);
@@ -426,7 +408,7 @@ void main() {
               );
 
               test(
-                'then the phone opening the chat after finds conflict new since v2 at Review, with v3, and batch read.',
+                'then the phone opening the chat after finds conflict new since v2, with v3, and batch read.',
                 () {
                   expect(
                     [
@@ -434,7 +416,6 @@ void main() {
                         [
                           view.block,
                           view.news?.readVersion,
-                          view.news?.readStep,
                           [
                             for (final line
                                 in view.news?.lines ?? <StateLine>[])
@@ -446,10 +427,9 @@ void main() {
                       [
                         'conflict',
                         2,
-                        'Review',
                         [3],
                       ],
-                      ['batch', null, null, <int>[]],
+                      ['batch', null, <int>[]],
                     ],
                   );
                 },

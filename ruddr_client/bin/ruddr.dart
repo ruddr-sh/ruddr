@@ -35,9 +35,7 @@
 //   ruddr note resolve <note>
 //   ruddr state set now <<'MD'
 //   ruddr state set <id> [--title <title>] [--who <name>…] <<'MD'
-//   ruddr state item <id> --feature <title> --steps <step,…> --at <step>
-//       [--who <name>…] [--waits <decision>] <<'MD'
-//   ruddr state item <id> --fix <title> --at <stage> [--who <name>…]
+//   ruddr state item <id> (--feature | --fix) <title> [--who <name>…]
 //       [--waits <decision>] <<'MD'
 //   ruddr state done <id> '<line>'
 //   ruddr state next <id> (--feature | --fix) <title> '<line>'
@@ -389,8 +387,6 @@ Future<int> ruddr(
         :final block,
         :final kind,
         :final title,
-        :final steps,
-        :final at,
         :final who,
         :final waits,
       ):
@@ -400,8 +396,6 @@ Future<int> ruddr(
             block,
             kind,
             title,
-            steps,
-            at,
             who,
             waits,
             await _piped(input),
@@ -881,15 +875,7 @@ final class _SetState extends _Call {
 }
 
 final class _ItemState extends _Call {
-  const _ItemState(
-    this.block, {
-    this.kind,
-    this.title,
-    this.steps,
-    this.at,
-    this.who,
-    this.waits,
-  });
+  const _ItemState(this.block, {this.kind, this.title, this.who, this.waits});
 
   final String block;
 
@@ -897,10 +883,6 @@ final class _ItemState extends _Call {
   /// neither.
   final StateItemKind? kind;
   final String? title;
-
-  /// The steps of --steps, split at its commas; null without it.
-  final List<String>? steps;
-  final String? at;
 
   /// The names of --who, none to clear them; null without it.
   final List<String>? who;
@@ -912,8 +894,6 @@ final class _ItemState extends _Call {
   static _ItemState? parse(String block, List<String> flags) {
     StateItemKind? kind;
     String? title;
-    List<String>? steps;
-    String? at;
     List<String>? who;
     String? waits;
     for (var i = 0; i < flags.length; i++) {
@@ -924,10 +904,6 @@ final class _ItemState extends _Call {
               ? StateItemKind.feature
               : StateItemKind.fix;
           title = flags[++i];
-        case '--steps' when steps == null && hasValue:
-          steps = flags[++i].split(',');
-        case '--at' when at == null && hasValue:
-          at = flags[++i];
         case '--waits' when waits == null && hasValue:
           waits = flags[++i];
         case '--who' when who == null:
@@ -939,15 +915,7 @@ final class _ItemState extends _Call {
           return null;
       }
     }
-    return _ItemState(
-      block,
-      kind: kind,
-      title: title,
-      steps: steps,
-      at: at,
-      who: who,
-      waits: waits,
-    );
+    return _ItemState(block, kind: kind, title: title, who: who, waits: waits);
   }
 }
 

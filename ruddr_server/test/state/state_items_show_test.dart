@@ -12,15 +12,16 @@ const batchSize =
     '## B. 1000';
 
 /// `ruddr state show` with the items (S75): the headline, then what's in
-/// progress, each feature or staged fix saying what it is and where it
-/// stands, and the decision it waits on while it waits; then what's up
-/// next, what's done, the flags and the facts, none out of the panel.
+/// progress, each feature saying so, with no step (the owner, 2026-11-12,
+/// note state/n1), and the decision it waits on while it waits; then
+/// what's up next, what's done, the flags and the facts, none out of the
+/// panel.
 void main() {
   withServerpod(
     'Showing the state with its items',
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator with its member reviewer whose decision sync/p1 waits on you, and whose state holds, in the order first written: its headline; conflict, the feature at Review with the reviewer on it and a detail; batch, the feature at Build waiting on sync/p1; crash, the fix at Review; s24, a block of state set; schema up next; retry done; the flag ci; the fact release; and the flag web, dropped,',
+        'Given a coordinator with its member reviewer whose decision sync/p1 waits on you, and whose state holds, in the order first written: its headline; conflict, a feature with the reviewer on it and a detail; batch, a feature waiting on sync/p1; crash, a fix; s24, a block of state set; schema up next; retry done; the flag ci; the fact release; and the flag web, dropped,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -52,8 +53,6 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Review',
               who: ['reviewer'],
               markdown:
                   'The reviewer is re-reviewing the two fixes\n'
@@ -64,8 +63,6 @@ void main() {
               'batch',
               kind: StateItemKind.feature,
               title: 'Batch uploads',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               waits: 'sync/p1',
               markdown: 'Server half built',
             );
@@ -74,7 +71,6 @@ void main() {
               'crash',
               kind: StateItemKind.fix,
               title: 'Crash on an empty table',
-              at: 'Review',
               markdown: 'Next for the reviewer: a guard',
             );
             await state.set(
@@ -95,7 +91,6 @@ void main() {
               'retry',
               kind: StateItemKind.fix,
               title: 'Retry backoff caps at 30 s',
-              at: 'Build',
               markdown: 'Capped, with its test',
             );
             await state.done(token, 'retry', 'Merged to main');
@@ -122,15 +117,13 @@ void main() {
               expect(
                 await world.state.show(coordinator.token),
                 'now · Conflict resolution is in re-review\n'
-                'conflict · Conflict resolution · feature at Review of '
-                'Design,Build,Review,Ship · reviewer · The reviewer is '
-                're-reviewing the two fixes\n'
+                'conflict · Conflict resolution · feature · reviewer · The '
+                'reviewer is re-reviewing the two fixes\n'
                 'Both fixes are in.\n'
-                'batch · Batch uploads · feature at Build of '
-                'Design,Build,Review,Ship · waits on sync/p1 · Server half '
-                'built\n'
-                'crash · Crash on an empty table · fix at Review · Next for '
-                'the reviewer: a guard\n'
+                'batch · Batch uploads · feature · waits on sync/p1 · Server '
+                'half built\n'
+                'crash · Crash on an empty table · Next for the reviewer: a '
+                'guard\n'
                 's24 · S24 · Pause one agent · Through the gate, in review\n'
                 'up next: schema · Schema export · feature · After batch '
                 'uploads\n'
@@ -169,7 +162,6 @@ void main() {
               'batch',
               kind: StateItemKind.fix,
               title: 'Batch uploads',
-              at: 'Build',
               waits: 'sync/p1',
               markdown: 'Server half built',
             );
@@ -182,7 +174,7 @@ void main() {
             () async {
               expect(
                 await world.state.show(coordinator.token),
-                'batch · Batch uploads · fix at Build · Server half built',
+                'batch · Batch uploads · Server half built',
               );
             },
           );

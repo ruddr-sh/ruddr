@@ -210,15 +210,14 @@ void main() {
     );
 
     test(
-      'Given an item conflict, the feature "Conflict resolution" with its steps, at Review, with the reviewer on it and waiting on sync/p1, its line in a here-document, '
+      'Given an item conflict, the feature "Conflict resolution" with the reviewer on it and waiting on sync/p1, its line in a here-document, '
       'when it is read, '
       'then it is an update of conflict with its first line.',
       () {
         expect(
           stateCallOf(
             "ruddr state item conflict --feature 'Conflict resolution' "
-            "--steps 'Design,Build,Review,Ship' --at Review --who reviewer "
-            "--waits sync/p1 <<'MD'\n"
+            "--who reviewer --waits sync/p1 <<'MD'\n"
             'The reviewer is re-reviewing the two fixes\n'
             'Both fixes are in.\n'
             'MD',
@@ -233,14 +232,13 @@ void main() {
     );
 
     test(
-      'Given an item crash, the fix "Crash on an empty table" at "Review", in double quotes, '
+      'Given an item crash, the fix "Crash on an empty table" in double quotes, '
       'when it is read, '
       'then it is an update of crash with its first line.',
       () {
         expect(
           stateCallOf(
-            'ruddr state item crash --fix "Crash on an empty table" '
-            '--at "Review" <<MD\n'
+            'ruddr state item crash --fix "Crash on an empty table" <<MD\n'
             'Next for the reviewer: a guard\n'
             'MD',
           ),
@@ -260,8 +258,42 @@ void main() {
       () {
         expect(
           stateCallOf(
-            "ruddr state item crash --fix Crash --feature Crash --at Build "
+            "ruddr state item crash --fix Crash --feature Crash "
             "<<'MD'\nBuilding\nMD",
+          ),
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'Given an item conflict, the feature "Conflict resolution" with its steps, '
+      'when it is read, '
+      'then it is no state line, as the CLI refuses it too: an item has no steps.',
+      () {
+        expect(
+          stateCallOf(
+            "ruddr state item conflict --feature 'Conflict resolution' "
+            "--steps 'Design,Build,Review,Ship' <<'MD'\n"
+            'The reviewer is re-reviewing the two fixes\n'
+            'MD',
+          ),
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'Given an item crash, the fix "Crash on an empty table" at Review, '
+      'when it is read, '
+      'then it is no state line, as the CLI refuses it too: an item has no stage.',
+      () {
+        expect(
+          stateCallOf(
+            "ruddr state item crash --fix 'Crash on an empty table' "
+            "--at Review <<'MD'\n"
+            'Next for the reviewer: a guard\n'
+            'MD',
           ),
           isNull,
         );

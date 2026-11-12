@@ -18,11 +18,11 @@ enum StateItemKind implements _isc.SerializableModel {
   /// `now`, the headline.
   headline,
 
-  /// A feature: its steps, and the one it's at.
+  /// A feature, in progress, up next or done.
   feature,
 
-  /// A fix: a stage, and no steps. A block of `ruddr state set` is one,
-  /// with no stage until a `ruddr state item` names it.
+  /// A fix, in progress, up next or done. A block of `ruddr state set` is
+  /// one.
   fix,
 
   /// A fact of the routine, which the agent keeps current rather than

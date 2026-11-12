@@ -42,8 +42,6 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Review',
               markdown: 'Moved to review',
             );
             await world.state.next(
@@ -58,7 +56,6 @@ void main() {
               'retry',
               kind: StateItemKind.fix,
               title: 'Retry backoff caps at 30 s',
-              at: 'Build',
               markdown: 'Capping the backoff',
             );
             await world.state.done(first.token, 'retry', 'Merged to main');
@@ -93,7 +90,6 @@ void main() {
               'crash',
               kind: StateItemKind.fix,
               title: 'Crash on an empty table',
-              at: 'Review',
               markdown: 'Next for the reviewer: a guard',
             );
             await world.state.done(second.token, 'crash', 'Merged to main');

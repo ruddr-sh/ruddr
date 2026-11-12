@@ -1,5 +1,5 @@
 ### What changed on an item since you read it (design page 8, What
-### changed is marked where it stands): where it stood then, whether it
+### changed is marked where it stands): the version you read, whether it
 ### finished since, and its lines since. The app words it; the agent
 ### writes no summary.
 class: StateNews
@@ -7,9 +7,6 @@ fields:
   ### The newest of its versions you read, by ✓ on its row, a rest or a
   ### click on it, or Mark all read; 0 for none, an item new since.
   readVersion: int
-  ### The step a feature was at, or a fix's stage, as of that version;
-  ### null for none, an item new since or up next then included.
-  readStep: String?
   ### Whether it was done since.
   finished: bool
   ### Its lines since, the newest first.

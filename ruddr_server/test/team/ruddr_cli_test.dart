@@ -1096,28 +1096,65 @@ void main() {
       });
 
       test(
-        'when its agent puts conflict in progress as the feature "Conflict resolution" of the steps Design,Build,Review,Ship at Review from "The reviewer is re-reviewing the two fixes", '
-        'then it prints "conflict · Review · v1", and exits 0.',
+        'when its agent puts conflict in progress as the feature "Conflict resolution" from "The reviewer is re-reviewing the two fixes", '
+        'then it prints "conflict · v1", and exits 0.',
+        () async {
+          final item = await ruddr(
+            ['state', 'item', 'conflict', '--feature', 'Conflict resolution'],
+            token: token,
+            input: 'The reviewer is re-reviewing the two fixes\n',
+          );
+
+          expect((item.stdout, item.exitCode), ('conflict · v1\n', 0));
+        },
+      );
+
+      test(
+        'when its agent puts batch in progress as the feature "Batch uploads" at Review, '
+        'then it prints its usage, and exits 2: an item has no step.',
         () async {
           final item = await ruddr(
             [
               'state',
               'item',
-              'conflict',
+              'batch',
               '--feature',
-              'Conflict resolution',
-              '--steps',
-              'Design,Build,Review,Ship',
+              'Batch uploads',
               '--at',
               'Review',
             ],
             token: token,
-            input: 'The reviewer is re-reviewing the two fixes\n',
+            input: 'Server half built\n',
           );
 
           expect(
-            (item.stdout, item.exitCode),
-            ('conflict · Review · v1\n', 0),
+            (item.exitCode, (item.stderr as String).startsWith('Usage:')),
+            (2, true),
+          );
+        },
+      );
+
+      test(
+        'when its agent puts batch in progress as the feature "Batch uploads" of the steps Build,Review, '
+        'then it prints its usage, and exits 2: an item has no steps.',
+        () async {
+          final item = await ruddr(
+            [
+              'state',
+              'item',
+              'batch',
+              '--feature',
+              'Batch uploads',
+              '--steps',
+              'Build,Review',
+            ],
+            token: token,
+            input: 'Server half built\n',
+          );
+
+          expect(
+            (item.exitCode, (item.stderr as String).startsWith('Usage:')),
+            (2, true),
           );
         },
       );
@@ -1186,8 +1223,6 @@ void main() {
               'Crash on an empty table',
               '--feature',
               'Crash on an empty table',
-              '--at',
-              'Build',
             ],
             token: token,
             input: 'Building\n',
@@ -1203,22 +1238,14 @@ void main() {
   );
 
   group(
-    'Given a chat the server launched whose agent put retry in progress as the fix "Retry backoff caps at 30 s" at Build and flagged ci,',
+    'Given a chat the server launched whose agent put retry in progress as the fix "Retry backoff caps at 30 s" and flagged ci,',
     () {
       late String token;
 
       setUpAll(() async {
         token = await launchedToken();
         await ruddr(
-          [
-            'state',
-            'item',
-            'retry',
-            '--fix',
-            'Retry backoff caps at 30 s',
-            '--at',
-            'Build',
-          ],
+          ['state', 'item', 'retry', '--fix', 'Retry backoff caps at 30 s'],
           token: token,
           input: 'Capped, with its test\n',
         );

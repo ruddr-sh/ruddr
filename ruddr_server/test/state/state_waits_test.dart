@@ -49,7 +49,7 @@ void main() {
           });
 
           group(
-            'when it puts batch in progress as the feature "Batch uploads" at Build, waiting on sync/p1,',
+            'when it puts batch in progress as the feature "Batch uploads", waiting on sync/p1,',
             () {
               late String line;
               late StateBlockView view;
@@ -60,16 +60,14 @@ void main() {
                   'batch',
                   kind: StateItemKind.feature,
                   title: 'Batch uploads',
-                  steps: ['Design', 'Build', 'Review', 'Ship'],
-                  at: 'Build',
                   waits: 'sync/p1',
                   markdown: 'Server half built',
                 );
                 view = await world.viewOf(coordinator, 'batch');
               });
 
-              test('then it prints "batch · Build · v1".', () {
-                expect(line, 'batch · Build · v1');
+              test('then it prints "batch · v1".', () {
+                expect(line, 'batch · v1');
               });
 
               test(
@@ -122,7 +120,6 @@ void main() {
                 'batch',
                 kind: StateItemKind.fix,
                 title: 'Batch uploads',
-                at: 'Build',
                 waits: 'sync/p1',
                 markdown: 'Going on with 500 meanwhile',
               );
@@ -160,8 +157,6 @@ void main() {
               'batch',
               kind: StateItemKind.feature,
               title: 'Batch uploads',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               waits: 'sync/p1',
               markdown: 'Server half built',
             );
@@ -241,8 +236,6 @@ void main() {
               'batch',
               kind: StateItemKind.feature,
               title: 'Batch uploads',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               waits: 'sync/p1',
               markdown: 'Server half built',
             );
@@ -299,7 +292,6 @@ void main() {
                     'batch',
                     kind: StateItemKind.fix,
                     title: 'Batch uploads',
-                    at: 'Build',
                     waits: 'sync/p1',
                     markdown: 'Server half built',
                   ),
@@ -330,7 +322,6 @@ void main() {
                     'batch',
                     kind: StateItemKind.fix,
                     title: 'Batch uploads',
-                    at: 'Build',
                     waits: 'p1',
                     markdown: 'Server half built',
                   ),

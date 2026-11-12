@@ -37,11 +37,12 @@ final _piped = RegExp(
 /// with the names up to the next flag, none included.
 final _setFlag = RegExp(' --(?:(title) ($_word)|(who)((?: $_name)*))');
 
-/// One flag of an item, at its place: `--feature`, `--fix`, `--steps`,
-/// `--at` or `--waits` with one word, or `--who` with the names up to the
-/// next flag, none included.
+/// One flag of an item, at its place: `--feature`, `--fix` or `--waits`
+/// with one word, or `--who` with the names up to the next flag, none
+/// included. An item has no steps or stage (the owner, 2026-11-12, note
+/// state/n1), so the CLI takes no `--steps` or `--at`.
 final _itemFlag = RegExp(
-  ' --(?:(feature|fix|steps|at|waits) ($_word)|(who)((?: $_name)*))',
+  ' --(?:(feature|fix|waits) ($_word)|(who)((?: $_name)*))',
 );
 
 final _drop = RegExp('^$teamCommand state (drop|done) ($_block) (.+)\$');
@@ -65,7 +66,7 @@ final _trailing = RegExp(r'\n+$');
 ///
 /// - `ruddr state set <id> [--title '<title>'] [--who <name>…] <<'MD'`,
 ///   or `ruddr state item <id>` with its flags (`--feature` or `--fix`
-///   with its title, `--steps`, `--at`, `--who`, `--waits`), then the
+///   with its title, `--who`, `--waits`), then the
 ///   block's new line, its detail and `MD`: an update, with the first
 ///   line, trimmed;
 /// - `ruddr state next <id> --feature '<title>' '<line>'` (or `--fix`),

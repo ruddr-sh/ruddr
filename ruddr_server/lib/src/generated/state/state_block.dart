@@ -37,8 +37,6 @@ abstract class StateBlock
     required this.folder,
     int? typedUpTo,
     _id0ql02t.StateItemKind? kind,
-    this.steps,
-    this.step,
     bool? upNext,
     this.waits,
     int? readVersion,
@@ -59,8 +57,6 @@ abstract class StateBlock
     required String folder,
     int? typedUpTo,
     _id0ql02t.StateItemKind? kind,
-    List<String>? steps,
-    String? step,
     bool? upNext,
     String? waits,
     int? readVersion,
@@ -89,12 +85,6 @@ abstract class StateBlock
           : _id0ql02t.StateItemKind.fromJson(
               (jsonSerialization['kind'] as String),
             ),
-      steps: jsonSerialization['steps'] == null
-          ? null
-          : _i9eg9cwp.Protocol().deserialize<List<String>>(
-              jsonSerialization['steps'],
-            ),
-      step: jsonSerialization['step'] as String?,
       upNext: jsonSerialization['upNext'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['upNext']),
@@ -148,13 +138,6 @@ abstract class StateBlock
   /// set` is a fix. `now` is the headline whatever this holds.
   _id0ql02t.StateItemKind kind;
 
-  /// A feature's steps, in order; null for the rest.
-  List<String>? steps;
-
-  /// The step a feature is at, one of [steps], or a fix's stage; null for
-  /// a block of `ruddr state set` that never named one, and for the rest.
-  String? step;
-
   /// Whether it's up next (`ruddr state next`), not started yet.
   bool upNext;
 
@@ -186,8 +169,6 @@ abstract class StateBlock
     String? folder,
     int? typedUpTo,
     _id0ql02t.StateItemKind? kind,
-    List<String>? steps = const _is.$UndefinedList<String>(),
-    String? step,
     bool? upNext,
     String? waits,
     int? readVersion,
@@ -207,8 +188,6 @@ abstract class StateBlock
       'folder': folder,
       'typedUpTo': typedUpTo,
       'kind': kind.toJson(),
-      if (steps != null) 'steps': steps?.toJson(),
-      if (step != null) 'step': step,
       'upNext': upNext,
       if (waits != null) 'waits': waits,
       'readVersion': readVersion,
@@ -230,8 +209,6 @@ abstract class StateBlock
       'folder': folder,
       'typedUpTo': typedUpTo,
       'kind': kind.toJson(),
-      if (steps != null) 'steps': steps?.toJson(),
-      if (step != null) 'step': step,
       'upNext': upNext,
       if (waits != null) 'waits': waits,
       'readVersion': readVersion,
@@ -281,8 +258,6 @@ class _StateBlockImpl extends StateBlock {
     required String folder,
     int? typedUpTo,
     _id0ql02t.StateItemKind? kind,
-    List<String>? steps,
-    String? step,
     bool? upNext,
     String? waits,
     int? readVersion,
@@ -298,8 +273,6 @@ class _StateBlockImpl extends StateBlock {
          folder: folder,
          typedUpTo: typedUpTo,
          kind: kind,
-         steps: steps,
-         step: step,
          upNext: upNext,
          waits: waits,
          readVersion: readVersion,
@@ -321,8 +294,6 @@ class _StateBlockImpl extends StateBlock {
     String? folder,
     int? typedUpTo,
     _id0ql02t.StateItemKind? kind,
-    List<String>? steps = const _is.$UndefinedList<String>(),
-    Object? step = _Undefined,
     bool? upNext,
     Object? waits = _Undefined,
     int? readVersion,
@@ -341,10 +312,6 @@ class _StateBlockImpl extends StateBlock {
       folder: folder ?? this.folder,
       typedUpTo: typedUpTo ?? this.typedUpTo,
       kind: kind ?? this.kind,
-      steps: steps is _is.UndefinedSentinel
-          ? this.steps?.map((e0) => e0).toList()
-          : steps,
-      step: step is String? ? step : this.step,
       upNext: upNext ?? this.upNext,
       waits: waits is String? ? waits : this.waits,
       readVersion: readVersion ?? this.readVersion,
@@ -410,17 +377,6 @@ class StateBlockUpdateTable extends _is.UpdateTable<StateBlockTable> {
     value,
   );
 
-  _is.ColumnValue<List<String>, List<String>> steps(List<String>? value) =>
-      _is.ColumnValue(
-        table.steps,
-        value,
-      );
-
-  _is.ColumnValue<String, String> step(String? value) => _is.ColumnValue(
-    table.step,
-    value,
-  );
-
   _is.ColumnValue<bool, bool> upNext(bool value) => _is.ColumnValue(
     table.upNext,
     value,
@@ -483,14 +439,6 @@ class StateBlockTable extends _is.Table<int?> {
       _is.EnumSerialization.byName,
       hasDefault: true,
     );
-    steps = _is.ColumnSerializable<List<String>>(
-      'steps',
-      this,
-    );
-    step = _is.ColumnString(
-      'step',
-      this,
-    );
     upNext = _is.ColumnBool(
       'upNext',
       this,
@@ -547,13 +495,6 @@ class StateBlockTable extends _is.Table<int?> {
   /// set` is a fix. `now` is the headline whatever this holds.
   late final _is.ColumnEnum<_id0ql02t.StateItemKind> kind;
 
-  /// A feature's steps, in order; null for the rest.
-  late final _is.ColumnSerializable<List<String>> steps;
-
-  /// The step a feature is at, one of [steps], or a fix's stage; null for
-  /// a block of `ruddr state set` that never named one, and for the rest.
-  late final _is.ColumnString step;
-
   /// Whether it's up next (`ruddr state next`), not started yet.
   late final _is.ColumnBool upNext;
 
@@ -580,8 +521,6 @@ class StateBlockTable extends _is.Table<int?> {
     folder,
     typedUpTo,
     kind,
-    steps,
-    step,
     upNext,
     waits,
     readVersion,

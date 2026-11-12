@@ -6,9 +6,9 @@ import '../team/support/team_support.dart';
 import 'support/state_world.dart';
 
 /// `ruddr state set` among the items (S75): it keeps working for the agents
-/// already running, its blocks fixes with no stage, in progress, its drops
-/// done, and its headline the headline; a block takes a stage from
-/// `ruddr state item`, and a set keeps what an item is.
+/// already running, its blocks fixes, in progress, its drops done, and its
+/// headline the headline; a block takes its kind from `ruddr state item`,
+/// and a set keeps what an item is.
 void main() {
   withServerpod(
     'The blocks of state set as items',
@@ -63,30 +63,21 @@ void main() {
                   (await world.state.watch(coordinator.chatId).first).blocks!;
             });
 
-            test(
-              'then s24 is a fix in progress, with no stage or steps.',
-              () {
-                final view = views.singleWhere((view) => view.block == 's24');
+            test('then s24 is a fix in progress.', () {
+              final view = views.singleWhere((view) => view.block == 's24');
 
-                expect(
-                  [
-                    view.kind,
-                    view.step,
-                    view.steps,
-                    view.upNext,
-                    view.droppedAt,
-                  ],
-                  [StateItemKind.fix, null, null, false, null],
-                );
-              },
-            );
+              expect(
+                [view.kind, view.upNext, view.droppedAt],
+                [StateItemKind.fix, false, null],
+              );
+            });
 
-            test('then s23 is a fix done, with no stage.', () {
+            test('then s23 is a fix done.', () {
               final view = views.singleWhere((view) => view.block == 's23');
 
               expect(
-                [view.kind, view.step, view.droppedAt],
-                [StateItemKind.fix, null, DateTime(2026, 11, 9, 17, 2).toUtc()],
+                [view.kind, view.droppedAt],
+                [StateItemKind.fix, DateTime(2026, 11, 9, 17, 2).toUtc()],
               );
             });
 
@@ -127,50 +118,53 @@ void main() {
             );
           });
 
-          group('when it puts s24 at the stage Review, from "Round 3",', () {
-            late String line;
-            late StateBlockView view;
+          group(
+            'when it puts s24 in progress as a feature, with no title, from "Round 3",',
+            () {
+              late String line;
+              late StateBlockView view;
 
-            setUpAll(() async {
-              line = await world.state.item(
-                coordinator.token,
-                's24',
-                at: 'Review',
-                markdown: 'Round 3',
-              );
-              view = await world.viewOf(coordinator, 's24');
-            });
-
-            test('then it prints "s24 · Review · v2".', () {
-              expect(line, 's24 · Review · v2');
-            });
-
-            test(
-              'then s24 is a fix at Review, keeping its title and its member.',
-              () {
-                expect(
-                  [
-                    view.kind,
-                    view.step,
-                    view.title,
-                    for (final member in view.members)
-                      (member.name, member.chatId),
-                  ],
-                  [
-                    StateItemKind.fix,
-                    'Review',
-                    'S24 · Pause one agent',
-                    ('server-implementer', implementer.chatId),
-                  ],
+              setUpAll(() async {
+                line = await world.state.item(
+                  coordinator.token,
+                  's24',
+                  kind: StateItemKind.feature,
+                  markdown: 'Round 3',
                 );
-              },
-            );
-          });
+                view = await world.viewOf(coordinator, 's24');
+              });
+
+              test('then it prints "s24 · v2".', () {
+                expect(line, 's24 · v2');
+              });
+
+              test(
+                'then s24 is a feature in progress, keeping its title and its member.',
+                () {
+                  expect(
+                    [
+                      view.kind,
+                      view.upNext,
+                      view.title,
+                      for (final member in view.members)
+                        (member.name, member.chatId),
+                    ],
+                    [
+                      StateItemKind.feature,
+                      false,
+                      'S24 · Pause one agent',
+                      ('server-implementer', implementer.chatId),
+                    ],
+                  );
+                },
+              );
+            },
+          );
         },
       );
 
       group(
-        'Given a coordinator whose conflict is the feature "Conflict resolution" at Review of Design, Build, Review and Ship,',
+        'Given a coordinator whose conflict is the feature "Conflict resolution" in progress,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -186,8 +180,6 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Review',
               markdown: 'Review asked for two fixes',
             );
           });
@@ -210,23 +202,11 @@ void main() {
             });
 
             test(
-              'then conflict stays the feature at Review, its new line on top.',
+              'then conflict stays the feature in progress, its new line on top.',
               () {
                 expect(
-                  [
-                    view.kind,
-                    view.steps,
-                    view.step,
-                    view.lines.first.text,
-                    view.lines.first.step,
-                  ],
-                  [
-                    StateItemKind.feature,
-                    ['Design', 'Build', 'Review', 'Ship'],
-                    'Review',
-                    'Re-review running',
-                    'Review',
-                  ],
+                  [view.kind, view.upNext, view.lines.first.text],
+                  [StateItemKind.feature, false, 'Re-review running'],
                 );
               },
             );

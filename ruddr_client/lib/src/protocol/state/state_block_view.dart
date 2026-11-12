@@ -33,8 +33,6 @@ abstract class StateBlockView
     this.droppedAt,
     required this.thread,
     _id0ql02t.StateItemKind? kind,
-    this.steps,
-    this.step,
     bool? upNext,
     this.waits,
     int? version,
@@ -52,8 +50,6 @@ abstract class StateBlockView
     DateTime? droppedAt,
     required List<_ihh8cmdj.StateEntry> thread,
     _id0ql02t.StateItemKind? kind,
-    List<String>? steps,
-    String? step,
     bool? upNext,
     _inpseyye.StateWait? waits,
     int? version,
@@ -84,12 +80,6 @@ abstract class StateBlockView
           : _id0ql02t.StateItemKind.fromJson(
               (jsonSerialization['kind'] as String),
             ),
-      steps: jsonSerialization['steps'] == null
-          ? null
-          : _iiuo4gst.Protocol().deserialize<List<String>>(
-              jsonSerialization['steps'],
-            ),
-      step: jsonSerialization['step'] as String?,
       upNext: jsonSerialization['upNext'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['upNext']),
@@ -131,14 +121,9 @@ abstract class StateBlockView
   /// its agent's answers, in the order the server took them.
   List<_ihh8cmdj.StateEntry> thread;
 
-  /// What it is: a block of `ruddr state set` is a fix with no stage.
+  /// What it is: a block of `ruddr state set` is a fix. A feature or a
+  /// fix is in progress, up next ([upNext]) or done ([droppedAt]).
   _id0ql02t.StateItemKind kind;
-
-  /// A feature's steps, in order; null for the rest.
-  List<String>? steps;
-
-  /// The step a feature is at, or a fix's stage; null for none.
-  String? step;
 
   /// Whether it's up next, not started yet.
   bool upNext;
@@ -167,8 +152,6 @@ abstract class StateBlockView
     DateTime? droppedAt = const _isc.$UndefinedDateTime(),
     List<_ihh8cmdj.StateEntry>? thread,
     _id0ql02t.StateItemKind? kind,
-    List<String>? steps = const _isc.$UndefinedList<String>(),
-    String? step,
     bool? upNext,
     _inpseyye.StateWait? waits = const _UndefinedStateBlockView$waits(),
     int? version,
@@ -186,8 +169,6 @@ abstract class StateBlockView
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       'thread': thread.toJson(valueToJson: (v) => v.toJson()),
       'kind': kind.toJson(),
-      if (steps != null) 'steps': steps?.toJson(),
-      if (step != null) 'step': step,
       'upNext': upNext,
       if (waits != null) 'waits': waits?.toJson(),
       'version': version,
@@ -207,8 +188,6 @@ abstract class StateBlockView
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       'thread': thread.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'kind': kind.toJson(),
-      if (steps != null) 'steps': steps?.toJson(),
-      if (step != null) 'step': step,
       'upNext': upNext,
       if (waits != null) 'waits': waits?.toJsonForProtocol(),
       'version': version,
@@ -244,8 +223,6 @@ class _StateBlockViewImpl extends StateBlockView {
     DateTime? droppedAt,
     required List<_ihh8cmdj.StateEntry> thread,
     _id0ql02t.StateItemKind? kind,
-    List<String>? steps,
-    String? step,
     bool? upNext,
     _inpseyye.StateWait? waits,
     int? version,
@@ -259,8 +236,6 @@ class _StateBlockViewImpl extends StateBlockView {
          droppedAt: droppedAt,
          thread: thread,
          kind: kind,
-         steps: steps,
-         step: step,
          upNext: upNext,
          waits: waits,
          version: version,
@@ -280,8 +255,6 @@ class _StateBlockViewImpl extends StateBlockView {
     DateTime? droppedAt = const _isc.$UndefinedDateTime(),
     List<_ihh8cmdj.StateEntry>? thread,
     _id0ql02t.StateItemKind? kind,
-    List<String>? steps = const _isc.$UndefinedList<String>(),
-    Object? step = _Undefined,
     bool? upNext,
     _inpseyye.StateWait? waits = const _UndefinedStateBlockView$waits(),
     int? version,
@@ -298,10 +271,6 @@ class _StateBlockViewImpl extends StateBlockView {
           : droppedAt,
       thread: thread ?? this.thread.map((e0) => e0.copyWith()).toList(),
       kind: kind ?? this.kind,
-      steps: steps is _isc.UndefinedSentinel
-          ? this.steps?.map((e0) => e0).toList()
-          : steps,
-      step: step is String? ? step : this.step,
       upNext: upNext ?? this.upNext,
       waits: waits is _isc.UndefinedSentinel ? this.waits?.copyWith() : waits,
       version: version ?? this.version,

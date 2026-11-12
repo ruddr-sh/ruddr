@@ -1,0 +1,69 @@
+{
+  "__className__": "serverpod.DatabaseMigration",
+  "actions": [
+    {
+      "__className__": "serverpod.DatabaseMigrationAction",
+      "type": "alterTable",
+      "alterTable": {
+        "__className__": "serverpod.TableMigration",
+        "name": "state_block",
+        "schema": "public",
+        "addColumns": [],
+        "deleteColumns": [
+          "steps",
+          "step"
+        ],
+        "modifyColumns": [],
+        "addIndexes": [],
+        "deleteIndexes": [],
+        "addForeignKeys": [],
+        "deleteForeignKeys": [],
+        "warnings": [
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"steps\" of table \"state_block\" will be dropped.",
+            "table": "state_block",
+            "columns": [
+              "steps"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"step\" of table \"state_block\" will be dropped.",
+            "table": "state_block",
+            "columns": [
+              "step"
+            ],
+            "destrucive": true
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"steps\" of table \"state_block\" will be dropped.",
+      "table": "state_block",
+      "columns": [
+        "steps"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"step\" of table \"state_block\" will be dropped.",
+      "table": "state_block",
+      "columns": [
+        "step"
+      ],
+      "destrucive": true
+    }
+  ],
+  "migrationApiVersion": 1
+}

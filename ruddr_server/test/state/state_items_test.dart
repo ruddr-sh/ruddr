@@ -9,10 +9,11 @@ import '../team/support/team_support.dart';
 import 'support/state_world.dart';
 
 /// The state's items (design page 8, What the agent writes; S75): a
-/// feature with its steps and the one it's at, or a fix at its stage, each
-/// in progress, up next or done, beside the facts of the routine and the
-/// flags, each call printing its one short line, and each item read back
-/// by the app as it was written.
+/// feature or a fix, in progress, up next or done, with no steps or stage
+/// (S77; the owner, 2026-11-12, note state/n1: "There is no need for the
+/// `--steps` and `--at`"), beside the facts of the routine and the flags,
+/// each call printing its one short line, and each item read back by the
+/// app as it was written.
 void main() {
   withServerpod(
     "Writing the state's items",
@@ -38,7 +39,7 @@ void main() {
           });
 
           group(
-            'when it puts conflict in progress as the feature "Conflict resolution" of the steps Design, Build, Review and Ship at Review with the reviewer on it from "The reviewer is re-reviewing the two fixes" and a detail,',
+            'when it puts conflict in progress as the feature "Conflict resolution" with the reviewer on it from "The reviewer is re-reviewing the two fixes" and a detail,',
             () {
               late String line;
               late StateBlockView view;
@@ -50,8 +51,6 @@ void main() {
                   'conflict',
                   kind: StateItemKind.feature,
                   title: 'Conflict resolution',
-                  steps: ['Design', 'Build', 'Review', 'Ship'],
-                  at: 'Review',
                   who: ['reviewer'],
                   markdown:
                       'The reviewer is re-reviewing the two fixes\n'
@@ -65,34 +64,28 @@ void main() {
                 );
               });
 
-              test('then it prints "conflict · Review · v1".', () {
-                expect(line, 'conflict · Review · v1');
+              test('then it prints "conflict · v1".', () {
+                expect(line, 'conflict · v1');
               });
 
               test(
-                'then the app reads a feature in progress titled "Conflict resolution" at Review of its four steps with the reviewer on it and that line.',
+                'then the app reads a feature in progress titled "Conflict resolution" with the reviewer on it and that line.',
                 () {
                   expect(standing(view), {
                     'kind': StateItemKind.feature,
                     'title': 'Conflict resolution',
-                    'steps': ['Design', 'Build', 'Review', 'Ship'],
-                    'step': 'Review',
                     'upNext': false,
                     'dropped': false,
                     'members': [('reviewer', reviewer.chatId)],
                     'lines': [
-                      (
-                        1,
-                        'The reviewer is re-reviewing the two fixes',
-                        'Review',
-                      ),
+                      (1, 'The reviewer is re-reviewing the two fixes'),
                     ],
                   });
                 },
               );
 
               test(
-                'then v1.json beside it records the feature, its steps and the step it\'s at.',
+                'then v1.json beside it records the feature, with no steps or step.',
                 () {
                   expect(record, {
                     'at': DateTime(
@@ -108,8 +101,6 @@ void main() {
                     ],
                     'dropped': false,
                     'kind': 'feature',
-                    'steps': ['Design', 'Build', 'Review', 'Ship'],
-                    'step': 'Review',
                   });
                 },
               );
@@ -117,7 +108,7 @@ void main() {
           );
 
           group(
-            'when it puts crash in progress as the fix "Crash on an empty table" at Review from "Next for the reviewer: a guard, and a test that fails without it",',
+            'when it puts crash in progress as the fix "Crash on an empty table" from "Next for the reviewer: a guard, and a test that fails without it",',
             () {
               late String line;
               late StateBlockView view;
@@ -128,7 +119,6 @@ void main() {
                   'crash',
                   kind: StateItemKind.fix,
                   title: 'Crash on an empty table',
-                  at: 'Review',
                   markdown:
                       'Next for the reviewer: a guard, and a test that fails '
                       'without it',
@@ -136,18 +126,16 @@ void main() {
                 view = await world.viewOf(coordinator, 'crash');
               });
 
-              test('then it prints "crash · Review · v1".', () {
-                expect(line, 'crash · Review · v1');
+              test('then it prints "crash · v1".', () {
+                expect(line, 'crash · v1');
               });
 
               test(
-                'then the app reads a fix in progress at Review, with no steps and no one on it.',
+                'then the app reads a fix in progress, with no one on it.',
                 () {
                   expect(standing(view), {
                     'kind': StateItemKind.fix,
                     'title': 'Crash on an empty table',
-                    'steps': null,
-                    'step': 'Review',
                     'upNext': false,
                     'dropped': false,
                     'members': <(String, int)>[],
@@ -156,7 +144,6 @@ void main() {
                         1,
                         'Next for the reviewer: a guard, and a test that fails '
                             'without it',
-                        'Review',
                       ),
                     ],
                   });
@@ -187,17 +174,15 @@ void main() {
               });
 
               test(
-                'then the app reads a feature up next with no steps or step, and that line.',
+                'then the app reads a feature up next, and that line.',
                 () {
                   expect(standing(view), {
                     'kind': StateItemKind.feature,
                     'title': 'Schema export',
-                    'steps': null,
-                    'step': null,
                     'upNext': true,
                     'dropped': false,
                     'members': <(String, int)>[],
-                    'lines': [(1, 'After batch uploads', null)],
+                    'lines': [(1, 'After batch uploads')],
                   });
                 },
               );
@@ -230,12 +215,10 @@ void main() {
                   expect(standing(view), {
                     'kind': StateItemKind.fact,
                     'title': 'Released',
-                    'steps': null,
-                    'step': null,
                     'upNext': false,
                     'dropped': false,
                     'members': <(String, int)>[],
-                    'lines': [(1, '0.9.2 on pub.dev', null)],
+                    'lines': [(1, '0.9.2 on pub.dev')],
                   });
                 },
               );
@@ -266,14 +249,10 @@ void main() {
                 expect(standing(view), {
                   'kind': StateItemKind.flag,
                   'title': 'Windows CI is twice as slow',
-                  'steps': null,
-                  'step': null,
                   'upNext': false,
                   'dropped': false,
                   'members': <(String, int)>[],
-                  'lines': [
-                    (1, "Since Monday's runner image; nothing fails", null),
-                  ],
+                  'lines': [(1, "Since Monday's runner image; nothing fails")],
                 });
               });
             },
@@ -282,7 +261,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose retry is in progress as the fix "Retry backoff caps at 30 s" at Build,',
+        'Given a coordinator whose retry is in progress as the fix "Retry backoff caps at 30 s",',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -298,7 +277,6 @@ void main() {
               'retry',
               kind: StateItemKind.fix,
               title: 'Retry backoff caps at 30 s',
-              at: 'Build',
               markdown: 'Capped, with its test',
             );
           });
@@ -328,10 +306,7 @@ void main() {
                   [view.droppedAt, standing(view)['lines']],
                   [
                     DateTime(2026, 11, 11, 17, 30).toUtc(),
-                    [
-                      (2, 'Merged to main', 'Build'),
-                      (1, 'Capped, with its test', 'Build'),
-                    ],
+                    [(2, 'Merged to main'), (1, 'Capped, with its test')],
                   ],
                 );
               },
@@ -341,7 +316,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose fix retry, at Build, was done with "Merged to main",',
+        'Given a coordinator whose fix retry was done with "Merged to main",',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -357,7 +332,6 @@ void main() {
               'retry',
               kind: StateItemKind.fix,
               title: 'Retry backoff caps at 30 s',
-              at: 'Build',
               markdown: 'Capped, with its test',
             );
             await world.state.done(
@@ -368,7 +342,7 @@ void main() {
           });
 
           group(
-            'when it puts retry back in progress at Review, from "Reverted: the cap broke the sync",',
+            'when it puts retry back in progress, from "Reverted: the cap broke the sync",',
             () {
               late String line;
               late StateBlockView view;
@@ -377,31 +351,28 @@ void main() {
                 line = await world.state.item(
                   coordinator.token,
                   'retry',
-                  at: 'Review',
                   markdown: 'Reverted: the cap broke the sync',
                 );
                 view = await world.viewOf(coordinator, 'retry');
               });
 
-              test('then it prints "retry · Review · v3".', () {
-                expect(line, 'retry · Review · v3');
+              test('then it prints "retry · v3".', () {
+                expect(line, 'retry · v3');
               });
 
               test(
-                'then the app reads the fix in progress at Review, its history going on.',
+                'then the app reads the fix in progress, its history going on.',
                 () {
                   expect(standing(view), {
                     'kind': StateItemKind.fix,
                     'title': 'Retry backoff caps at 30 s',
-                    'steps': null,
-                    'step': 'Review',
                     'upNext': false,
                     'dropped': false,
                     'members': <(String, int)>[],
                     'lines': [
-                      (3, 'Reverted: the cap broke the sync', 'Review'),
-                      (2, 'Merged to main', 'Build'),
-                      (1, 'Capped, with its test', 'Build'),
+                      (3, 'Reverted: the cap broke the sync'),
+                      (2, 'Merged to main'),
+                      (1, 'Capped, with its test'),
                     ],
                   });
                 },
@@ -433,7 +404,7 @@ void main() {
           });
 
           group(
-            'when it puts schema in progress with the steps Design and Build at "build" from "Designing the export\'s format",',
+            'when it puts schema in progress from "Designing the export\'s format",',
             () {
               late String line;
               late StateBlockView view;
@@ -442,34 +413,27 @@ void main() {
                 line = await world.state.item(
                   coordinator.token,
                   'schema',
-                  steps: ['Design', 'Build'],
-                  at: 'build',
                   markdown: "Designing the export's format",
                 );
                 view = await world.viewOf(coordinator, 'schema');
               });
 
-              test(
-                'then it prints "schema · Build · v2", the step as its steps name it.',
-                () {
-                  expect(line, 'schema · Build · v2');
-                },
-              );
+              test('then it prints "schema · v2".', () {
+                expect(line, 'schema · v2');
+              });
 
               test(
-                'then the app reads the feature in progress at Build, after its line up next.',
+                'then the app reads the feature in progress, after its line up next.',
                 () {
                   expect(standing(view), {
                     'kind': StateItemKind.feature,
                     'title': 'Schema export',
-                    'steps': ['Design', 'Build'],
-                    'step': 'Build',
                     'upNext': false,
                     'dropped': false,
                     'members': <(String, int)>[],
                     'lines': [
-                      (2, "Designing the export's format", 'Build'),
-                      (1, 'After batch uploads', null),
+                      (2, "Designing the export's format"),
+                      (1, 'After batch uploads'),
                     ],
                   });
                 },
@@ -480,7 +444,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose conflict is the feature "Conflict resolution" at Review of the steps Design, Build, Review and Ship with the reviewer on it,',
+        'Given a coordinator whose conflict is the feature "Conflict resolution" in progress with the reviewer on it,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -502,8 +466,6 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Review',
               who: ['reviewer'],
               markdown: 'Review asked for two fixes',
             );
@@ -525,8 +487,8 @@ void main() {
                 view = await world.viewOf(coordinator, 'conflict');
               });
 
-              test('then it prints "conflict · Review · v2".', () {
-                expect(line, 'conflict · Review · v2');
+              test('then it prints "conflict · v2".', () {
+                expect(line, 'conflict · v2');
               });
 
               test(
@@ -535,18 +497,12 @@ void main() {
                   expect(standing(view), {
                     'kind': StateItemKind.feature,
                     'title': 'Conflict resolution',
-                    'steps': ['Design', 'Build', 'Review', 'Ship'],
-                    'step': 'Review',
                     'upNext': false,
                     'dropped': false,
                     'members': [('reviewer', reviewer.chatId)],
                     'lines': [
-                      (
-                        2,
-                        'The reviewer is re-reviewing the two fixes',
-                        'Review',
-                      ),
-                      (1, 'Review asked for two fixes', 'Review'),
+                      (2, 'The reviewer is re-reviewing the two fixes'),
+                      (1, 'Review asked for two fixes'),
                     ],
                   });
                 },
@@ -597,8 +553,8 @@ void main() {
 
             test('then the app reads both values, the newest first.', () {
               expect(standing(view)['lines'], [
-                (2, '0.9.2 on pub.dev', null),
-                (1, '0.9.1 on pub.dev', null),
+                (2, '0.9.2 on pub.dev'),
+                (1, '0.9.1 on pub.dev'),
               ]);
             });
           });
@@ -646,7 +602,7 @@ void main() {
                   [view.droppedAt, standing(view)['lines']],
                   [
                     DateTime(2026, 11, 11, 19).toUtc(),
-                    [(1, "Since Monday's runner image; nothing fails", null)],
+                    [(1, "Since Monday's runner image; nothing fails")],
                   ],
                 );
               },
@@ -704,8 +660,8 @@ void main() {
                     [
                       null,
                       [
-                        (3, "Slower again since today's image", null),
-                        (1, "Since Monday's runner image; nothing fails", null),
+                        (3, "Slower again since today's image"),
+                        (1, "Since Monday's runner image; nothing fails"),
                       ],
                     ],
                   );
@@ -761,7 +717,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator with the feature conflict at Review of Design, Build, Review and Ship, the fix crash at Review, schema up next, the fact release and the flag ci,',
+        'Given a coordinator with the feature conflict and the fix crash in progress, schema up next, the fact release and the flag ci,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -777,8 +733,6 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Review',
               markdown: 'The reviewer is re-reviewing the two fixes',
             );
             await world.state.item(
@@ -786,7 +740,6 @@ void main() {
               'crash',
               kind: StateItemKind.fix,
               title: 'Crash on an empty table',
-              at: 'Review',
               markdown: 'Next for the reviewer: a guard',
             );
             await world.state.next(
@@ -811,7 +764,7 @@ void main() {
           });
 
           test(
-            'when it puts batch in progress at Build without naming it a feature or a fix, '
+            'when it puts batch in progress without naming it a feature or a fix, '
             'then it is refused as new.',
             () async {
               expect(
@@ -819,7 +772,6 @@ void main() {
                   () => world.state.item(
                     coordinator.token,
                     'batch',
-                    at: 'Build',
                     markdown: 'Server half built',
                   ),
                 ),
@@ -832,7 +784,7 @@ void main() {
           );
 
           test(
-            'when it puts batch in progress as a fix at Build with no title, '
+            'when it puts batch in progress as a fix with no title, '
             'then it is refused as new.',
             () async {
               expect(
@@ -841,100 +793,12 @@ void main() {
                     coordinator.token,
                     'batch',
                     kind: StateItemKind.fix,
-                    at: 'Build',
                     markdown: 'Server half built',
                   ),
                 ),
                 refused(
                   AgentErrorKind.invalid,
                   "batch is new: name it --feature '<title>' or --fix '<title>'",
-                ),
-              );
-            },
-          );
-
-          test(
-            'when it puts batch in progress as the feature "Batch uploads" at Build with no steps, '
-            'then it is refused for its steps.',
-            () async {
-              expect(
-                await failureOf(
-                  () => world.state.item(
-                    coordinator.token,
-                    'batch',
-                    kind: StateItemKind.feature,
-                    title: 'Batch uploads',
-                    at: 'Build',
-                    markdown: 'Server half built',
-                  ),
-                ),
-                refused(
-                  AgentErrorKind.invalid,
-                  "a feature names its steps: --steps 'Design,Build,Review,Ship'",
-                ),
-              );
-            },
-          );
-
-          test(
-            'when it puts batch in progress as the fix "Batch uploads" with no stage, '
-            'then it is refused for its stage.',
-            () async {
-              expect(
-                await failureOf(
-                  () => world.state.item(
-                    coordinator.token,
-                    'batch',
-                    kind: StateItemKind.fix,
-                    title: 'Batch uploads',
-                    markdown: 'Server half built',
-                  ),
-                ),
-                refused(
-                  AgentErrorKind.invalid,
-                  'batch names its stage: --at <stage>',
-                ),
-              );
-            },
-          );
-
-          test(
-            'when it moves conflict to Deploy, none of its steps, '
-            'then it is refused, naming its steps.',
-            () async {
-              expect(
-                await failureOf(
-                  () => world.state.item(
-                    coordinator.token,
-                    'conflict',
-                    at: 'Deploy',
-                    markdown: 'Deploying',
-                  ),
-                ),
-                refused(
-                  AgentErrorKind.invalid,
-                  "Deploy is none of conflict's steps: Design,Build,Review,Ship",
-                ),
-              );
-            },
-          );
-
-          test(
-            'when it gives the fix crash steps, '
-            'then it is refused, a fix having none.',
-            () async {
-              expect(
-                await failureOf(
-                  () => world.state.item(
-                    coordinator.token,
-                    'crash',
-                    steps: ['Guard', 'Test'],
-                    markdown: 'Guarding',
-                  ),
-                ),
-                refused(
-                  AgentErrorKind.invalid,
-                  'a fix has no steps: --at names its stage',
                 ),
               );
             },
@@ -951,7 +815,6 @@ void main() {
                     'release',
                     kind: StateItemKind.fix,
                     title: 'Release 0.9.3',
-                    at: 'Build',
                     markdown: 'Building',
                   ),
                 ),
@@ -1050,7 +913,6 @@ void main() {
                     'now',
                     kind: StateItemKind.fix,
                     title: 'Now',
-                    at: 'Build',
                     markdown: 'Landing',
                   ),
                 ),
@@ -1069,20 +931,15 @@ void main() {
 }
 
 /// What [view] says of its item, to compare whole: what it is, its title,
-/// steps and step, whether it's up next or dropped, the members on it by
-/// name and chat, and its lines, the newest first, each with its version
-/// and step.
+/// whether it's up next or dropped, the members on it by name and chat,
+/// and its lines, the newest first, each with its version.
 Map<String, Object?> standing(StateBlockView view) => {
   'kind': view.kind,
   'title': view.title,
-  'steps': view.steps,
-  'step': view.step,
   'upNext': view.upNext,
   'dropped': view.droppedAt != null,
   'members': [for (final member in view.members) (member.name, member.chatId)],
-  'lines': [
-    for (final line in view.lines) (line.version, line.text, line.step),
-  ],
+  'lines': [for (final line in view.lines) (line.version, line.text)],
 };
 
 /// A refusal of [kind], saying [message].

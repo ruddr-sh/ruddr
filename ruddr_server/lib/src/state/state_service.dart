@@ -13,10 +13,10 @@ import '../transcripts/adapter.dart' show typedNote;
 /// through the agents' CLI, and the app follows them and marks what it
 /// showed you.
 ///
-/// An item is a feature, with its steps and the one it's at, or a fix,
-/// with a stage, each in progress, up next or done; or a fact of the
-/// routine, or a flag. A block of `ruddr state set` is a fix with no
-/// stage, done once dropped.
+/// An item is a feature or a fix, in progress, up next or done, with no
+/// steps or stage (the owner, 2026-11-12, note state/n1: "There is no need
+/// for the `--steps` and `--at`"); or a fact of the routine, or a flag. A
+/// block of `ruddr state set` is a fix, done once dropped.
 ///
 /// An item is its folder, `state/<project>/<chat>/<block>/` in the
 /// server's data directory, with each version as `v<N>.md`, the Markdown as
@@ -232,8 +232,8 @@ final class StateService {
   /// new line, the rest that line's detail. A block's first write names its
   /// [title], and a later one with [title] retitles it; [who] names the
   /// members on it, in the caller's team, replacing those before, none
-  /// clearing them; without it they stay. A new block is a fix with no
-  /// stage, in progress; an item keeps what it is and where it stands.
+  /// clearing them; without it they stay. A new block is a fix, in
+  /// progress; an item keeps what it is and where it stands.
   /// Returns the CLI's line, as `s24 · v5`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live chat;
@@ -284,32 +284,24 @@ final class StateService {
   }
 
   /// Writes a new version of item [block] of the caller's chat from
-  /// [markdown], as `ruddr state item` does, in progress: a [kind]
-  /// feature, with its [steps] and the one it's [at], or a fix at its
-  /// stage [at], with [title]; its first line is the item's new line, the
-  /// rest that line's detail. A later write leaves out what stays: the
-  /// kind with its title, the steps, the step or stage, the members [who]
-  /// names (none clearing them) and the decision it waits on, [waits], as
-  /// `sync/p3`. An item up next starts, and a done one is back in
-  /// progress, its history going on. A feature's step is one of its steps,
-  /// as named there, its case aside. Returns the CLI's line, as
-  /// `conflict · Review · v6`.
+  /// [markdown], as `ruddr state item` does, in progress: a [kind] feature
+  /// or fix with [title]; its first line is the item's new line, the rest
+  /// that line's detail. A later write leaves out what stays: the kind
+  /// with its title, the members [who] names (none clearing them) and the
+  /// decision it waits on, [waits], as `sync/p3`. An item up next starts,
+  /// and a done one is back in progress, its history going on. Returns the
+  /// CLI's line, as `conflict · v6`.
   ///
   /// Throws [AgentException]: as [set] for the caller, [block] and [who];
   /// `invalid` for `now`, a [kind] that is neither a feature nor a fix, a
-  /// blank or multi-line [title] or [at], a blank or repeated step, a
-  /// blank first line, a fact or a flag, a new item without its kind, a
-  /// feature without steps or a fix with them, an item with no step or
-  /// stage, or a step that is none of its feature's, or a [waits] that is
-  /// no decision's id; `notFound` for no decision [waits] in the caller's
-  /// project.
+  /// blank or multi-line [title], a blank first line, a fact or a flag, a
+  /// new item without its kind, or a [waits] that is no decision's id;
+  /// `notFound` for no decision [waits] in the caller's project.
   Future<String> item(
     String token,
     String block, {
     StateItemKind? kind,
     String? title,
-    List<String>? steps,
-    String? at,
     List<String>? who,
     String? waits,
     required String markdown,
@@ -323,8 +315,6 @@ final class StateService {
       throw _invalid('an item in progress is a feature or a fix');
     }
     final named = title == null ? null : _oneLine(title, 'a title');
-    final stage = at == null ? null : _oneLine(at, 'a step or a stage');
-    final namedSteps = steps == null ? null : _stepsOf(steps);
     if (waits != null && !_decisionId.hasMatch(waits)) {
       throw _invalid(
         '"$waits" is no decision\'s id: one is <topic>/<code>, as sync/p3',
@@ -350,32 +340,6 @@ final class StateService {
           "$block is new: name it --feature '<title>' or --fix '<title>'",
         );
       }
-      final isKind = kind ?? row!.kind;
-      final itemSteps = isKind == StateItemKind.feature
-          ? namedSteps ??
-                (row?.kind == StateItemKind.feature ? row?.steps : null) ??
-                (throw _invalid(
-                  "a feature names its steps: --steps 'Design,Build,Review,Ship'",
-                ))
-          : namedSteps == null
-          ? null
-          : (throw _invalid('a fix has no steps: --at names its stage'));
-      final step =
-          stage ??
-          (row?.kind == isKind ? row?.step : null) ??
-          (throw _invalid(
-            isKind == StateItemKind.feature
-                ? '$block names the step it\'s at: --at <step>'
-                : '$block names its stage: --at <stage>',
-          ));
-      final itemStep = itemSteps == null
-          ? step
-          : itemSteps.firstWhere(
-              (named) => named.toLowerCase() == step.toLowerCase(),
-              orElse: () => throw _invalid(
-                '$step is none of $block\'s steps: ${itemSteps.join(',')}',
-              ),
-            );
       if (waits != null &&
           decisions?.decisionIn(caller.projectId, waits) == null) {
         throw _notFound('no decision $waits in your project');
@@ -388,14 +352,12 @@ final class StateService {
         title: named ?? row?.title,
         members: members ?? row?.members ?? const [],
         item: (
-          kind: isKind,
-          steps: itemSteps,
-          step: itemStep,
+          kind: kind ?? row!.kind,
           upNext: false,
           waits: waits ?? row?.waits,
         ),
       );
-      return '$block · $itemStep · v${written.latestVersion}';
+      return '$block · v${written.latestVersion}';
     });
   }
 
@@ -436,13 +398,7 @@ final class StateService {
         title: row.title,
         members: row.members,
         dropped: true,
-        item: (
-          kind: row.kind,
-          steps: row.steps,
-          step: row.step,
-          upNext: false,
-          waits: null,
-        ),
+        item: (kind: row.kind, upNext: false, waits: null),
       );
       return '$block · done';
     });
@@ -450,7 +406,7 @@ final class StateService {
 
   /// Puts item [block] of the caller's chat up next, as `ruddr state next`
   /// does: a [kind] feature or fix with [title] and its [line], not started
-  /// yet, with no steps, stage or members; a later call rewrites it while
+  /// yet, with no members; a later call rewrites it while
   /// it's up next. Returns the CLI's line, as `schema · next`.
   ///
   /// Throws [AgentException]: as [set] for the caller and [block];
@@ -504,13 +460,7 @@ final class StateService {
         line,
         title: named,
         members: const [],
-        item: (
-          kind: kind,
-          steps: null,
-          step: null,
-          upNext: true,
-          waits: null,
-        ),
+        item: (kind: kind, upNext: true, waits: null),
       );
       return '$block · next';
     });
@@ -585,7 +535,7 @@ final class StateService {
         line,
         title: named,
         members: const [],
-        item: (kind: kind, steps: null, step: null, upNext: false, waits: null),
+        item: (kind: kind, upNext: false, waits: null),
       );
       return kind == StateItemKind.fact
           ? '$block · v${written.latestVersion}'
@@ -627,13 +577,7 @@ final class StateService {
         title: row.title,
         members: row.members,
         dropped: true,
-        item: (
-          kind: row.kind,
-          steps: row.steps,
-          step: row.step,
-          upNext: false,
-          waits: null,
-        ),
+        item: (kind: row.kind, upNext: false, waits: null),
       );
       return '$block · dropped';
     });
@@ -710,10 +654,10 @@ final class StateService {
   /// The caller's chat's state, as `ruddr state show` prints it for its
   /// agent after a compaction, each part in the order its items were first
   /// written: `now · <headline>`; each item in progress, as
-  /// `<id> · <title> · <members> · <latest line>`, a feature or a fix with
-  /// a stage saying so after its title, as
-  /// `feature at Review of Design,Build,Review,Ship` or `fix at Review`,
-  /// and the decision it waits on, while it waits, before its line, as
+  /// `<id> · <title> · <members> · <latest line>`, a feature saying so
+  /// after its title, as `feature`, a fix as a block of `ruddr state set`
+  /// reads, and the decision it waits on, while it waits, before its line,
+  /// as
   /// `waits on sync/p3`; then `up next: <id> · <title> · <kind> · <line>`
   /// for each one up next; `done: <id> · <last line>` for each one done,
   /// until you clear it; `flag: <id> · <title> · <line>` and
@@ -757,7 +701,7 @@ final class StateService {
             [
               row.block,
               ?row.title,
-              ?_standingOf(row),
+              if (row.kind == StateItemKind.feature) 'feature',
               if (row.members.isNotEmpty)
                 row.members.map((member) => member.name).join(', '),
               if (_waitOf(row) case final wait?) 'waits on ${wait.decision}',
@@ -777,17 +721,6 @@ final class StateService {
       ].join('\n');
     });
   }
-
-  /// What [row] in progress is and where it stands, as `state show` says
-  /// it: `feature at Review of Design,Build,Review,Ship`, or
-  /// `fix at Review`; null for a fix with no stage, as a block of
-  /// `ruddr state set` is.
-  static String? _standingOf(StateBlock row) => switch ((row.kind, row.step)) {
-    (StateItemKind.feature, final step?) =>
-      'feature at $step of ${(row.steps ?? const []).join(',')}',
-    (StateItemKind.fix, final stage?) => 'fix at $stage',
-    _ => null,
-  };
 
   /// Chat [chatId]'s state as the app shows it, as `state.watch` streams
   /// it: a snapshot of its blocks, in the order each was first written,
@@ -956,8 +889,6 @@ final class StateService {
         'dropped': dropped,
         // What a block of `ruddr state set` holds goes unsaid.
         if (item.kind != StateItemKind.fix) 'kind': item.kind.name,
-        'steps': ?item.steps,
-        'step': ?item.step,
         if (item.upNext) 'next': true,
         'waits': ?item.waits,
       }),
@@ -975,8 +906,6 @@ final class StateService {
       folder: folder,
       typedUpTo: row?.typedUpTo ?? 0,
       kind: item.kind,
-      steps: item.steps,
-      step: item.step,
       upNext: item.upNext,
       waits: item.waits,
       readVersion: row?.readVersion ?? 0,
@@ -994,12 +923,7 @@ final class StateService {
       _lines[saved.id!] = [
         ...lines,
         if (_lineOf(markdown).isNotEmpty)
-          StateLine(
-            version: version,
-            text: _lineOf(markdown),
-            at: at,
-            step: item.step,
-          ),
+          StateLine(version: version, text: _lineOf(markdown), at: at),
       ];
     }
     _threads[saved.id!] ??= const [];
@@ -1332,8 +1256,6 @@ final class StateService {
     folder: folder,
     typedUpTo: typedUpTo,
     kind: last.item.kind,
-    steps: last.item.steps,
-    step: last.item.step,
     upNext: last.item.upNext,
     waits: last.item.waits,
     readVersion: readVersion,
@@ -1348,7 +1270,8 @@ final class StateService {
   }
 
   /// Version [version]'s record in [folder], from the data directory: a key
-  /// it leaves out holds what a block of `ruddr state set` does.
+  /// it leaves out holds what a block of `ruddr state set` does. The steps
+  /// and step an item written before S77 kept go unread.
   Future<_Version> _recordOf(String folder, int version) async {
     final record =
         jsonDecode(
@@ -1370,14 +1293,6 @@ final class StateService {
           final String kind => StateItemKind.fromJson(kind),
           _ => StateItemKind.fix,
         },
-        steps: switch (record['steps']) {
-          final List<Object?> steps => [
-            for (final step in steps)
-              if (step is String) step,
-          ],
-          _ => null,
-        },
-        step: record['step'] as String?,
         upNext: record['next'] == true,
         waits: record['waits'] as String?,
       ),
@@ -1423,8 +1338,6 @@ final class StateService {
       droppedAt: row.droppedAt,
       thread: _threads[row.id] ?? const [],
       kind: row.block == headline ? StateItemKind.headline : row.kind,
-      steps: row.steps,
-      step: row.step,
       upNext: row.upNext,
       waits: wait,
       version: row.latestVersion,
@@ -1448,7 +1361,6 @@ final class StateService {
     if (read >= row.latestVersion) return null;
     return StateNews(
       readVersion: read,
-      readStep: _lineAt(lines, (line) => line.version <= read)?.step,
       finished: row.droppedAt != null,
       lines: [
         for (final line in lines.reversed)
@@ -1486,7 +1398,7 @@ final class StateService {
   }
 
   /// [row]'s lines, the oldest first, up to the version it points at: its
-  /// versions whose first line isn't blank, each with its step or stage.
+  /// versions whose first line isn't blank.
   Future<List<StateLine>> _linesOf(StateBlock row) async {
     final kept = _lines[row.id!];
     if (kept != null) return kept;
@@ -1496,14 +1408,7 @@ final class StateService {
       final text = _lineOf(await _markdownOf(row, version));
       if (text.isEmpty) continue;
       final record = await _recordOf(row.folder, version);
-      lines.add(
-        StateLine(
-          version: version,
-          text: text,
-          at: record.at,
-          step: record.item.step,
-        ),
-      );
+      lines.add(StateLine(version: version, text: text, at: record.at));
     }
     return _lines[row.id!] = lines;
   }
@@ -1615,21 +1520,6 @@ final class StateService {
     return trimmed;
   }
 
-  /// A feature's [steps], each trimmed, in order. Throws [AgentException]
-  /// `invalid` for none, a blank or multi-line one, or one named twice,
-  /// its case aside.
-  static List<String> _stepsOf(List<String> steps) {
-    final named = [for (final step in steps) _oneLine(step, 'a step')];
-    if (named.isEmpty) throw _invalid('a feature has steps');
-    final seen = <String>{};
-    for (final step in named) {
-      if (!seen.add(step.toLowerCase())) {
-        throw _invalid('$step is named twice in --steps');
-      }
-    }
-    return named;
-  }
-
   /// The members [who] names in [caller]'s team, each once, in order; null
   /// for no [who]. Throws [AgentException] `notFound` for a name no one in
   /// the team has.
@@ -1710,34 +1600,16 @@ typedef _Version = ({
   _Item item,
 });
 
-/// What an item is and where it stands, as a version has it: its kind, a
-/// feature's steps, the step it's at or a fix's stage, whether it's up
-/// next, and the decision it waits on, as `sync/p3`.
-typedef _Item = ({
-  StateItemKind kind,
-  List<String>? steps,
-  String? step,
-  bool upNext,
-  String? waits,
-});
+/// What an item is and where it stands, as a version has it: its kind,
+/// whether it's up next, and the decision it waits on, as `sync/p3`.
+typedef _Item = ({StateItemKind kind, bool upNext, String? waits});
 
-/// What a block of `ruddr state set` is: a fix with no stage, in progress.
-const _Item _aBlock = (
-  kind: StateItemKind.fix,
-  steps: null,
-  step: null,
-  upNext: false,
-  waits: null,
-);
+/// What a block of `ruddr state set` is: a fix, in progress.
+const _Item _aBlock = (kind: StateItemKind.fix, upNext: false, waits: null);
 
 /// What [row] is and where it stands.
-_Item _itemOf(StateBlock row) => (
-  kind: row.kind,
-  steps: row.steps,
-  step: row.step,
-  upNext: row.upNext,
-  waits: row.waits,
-);
+_Item _itemOf(StateBlock row) =>
+    (kind: row.kind, upNext: row.upNext, waits: row.waits);
 
 /// Whether [kind] is work in progress, up next or done: a feature or a
 /// fix, not a fact or a flag.

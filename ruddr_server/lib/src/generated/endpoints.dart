@@ -1856,16 +1856,6 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
-            'steps': _is.ParameterDescription(
-              name: 'steps',
-              type: _is.getType<List<String>?>(),
-              nullable: true,
-            ),
-            'at': _is.ParameterDescription(
-              name: 'at',
-              type: _is.getType<String?>(),
-              nullable: true,
-            ),
             'who': _is.ParameterDescription(
               name: 'who',
               type: _is.getType<List<String>?>(),
@@ -1892,8 +1882,6 @@ class Endpoints extends _is.EndpointDispatch {
                 params['block'],
                 params['kind'],
                 params['title'],
-                params['steps'],
-                params['at'],
                 params['who'],
                 params['waits'],
                 params['markdown'],

@@ -8,8 +8,8 @@ import 'support/state_world.dart';
 /// What's new on the state's items (design page 8, What changed is marked
 /// where it stands; S75): the server works out what changed on each item
 /// since you read it, so the agent writes no summary. Each view carries it
-/// as data, for the app to word: the version you read it at, where it
-/// stood then, whether it finished since, and its lines since. The
+/// as data, for the app to word: the version you read it at, whether it
+/// finished since, and its lines since, with no step it was at (S77). The
 /// headline, the facts and a flag out of the panel carry none. An item
 /// counts as read up to the later of its own mark and the chat's.
 void main() {
@@ -17,7 +17,7 @@ void main() {
     'What changed since you read it',
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator whose feature conflict, read at v1 at Build, then moved to review at 17:48 and was re-reviewed at 18:40, whose fix retry, read at v1 at Build, was done at 17:30, whose fix crash was read at its latest, and whose feature batch, schema up next and flag ci were never read, with the headline, the fact release and the flag old out of the panel,',
+        'Given a coordinator whose feature conflict, read at v1, then moved to review at 17:48 and was re-reviewed at 18:40, whose fix retry, read at v1, was done at 17:30, whose fix crash was read at its latest, and whose feature batch, schema up next and flag ci were never read, with the headline, the fact release and the flag old out of the panel,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -39,8 +39,6 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               markdown: 'Built: last-writer-wins per field',
             );
             await world.state.flag(
@@ -64,7 +62,6 @@ void main() {
               'retry',
               kind: StateItemKind.fix,
               title: 'Retry backoff caps at 30 s',
-              at: 'Build',
               markdown: 'Capping the backoff',
             );
             world.clock = DateTime(2026, 11, 11, 16);
@@ -80,7 +77,6 @@ void main() {
               'crash',
               kind: StateItemKind.fix,
               title: 'Crash on an empty table',
-              at: 'Review',
               markdown: 'Next for the reviewer: a guard',
             );
             world.clock = DateTime(2026, 11, 11, 16, 30);
@@ -97,7 +93,6 @@ void main() {
             await world.state.item(
               coordinator.token,
               'conflict',
-              at: 'Review',
               markdown: 'Moved to review, which asked for two fixes',
             );
             world.clock = DateTime(2026, 11, 11, 18, 12);
@@ -106,8 +101,6 @@ void main() {
               'batch',
               kind: StateItemKind.feature,
               title: 'Batch uploads',
-              steps: ['Design', 'Build', 'Review', 'Ship'],
-              at: 'Build',
               markdown: 'Server half built',
             );
             world.clock = DateTime(2026, 11, 11, 18, 20);
@@ -136,11 +129,10 @@ void main() {
             });
 
             test(
-              'then conflict\'s news is read at v1 at Build, not finished, with its lines since, the latest first.',
+              'then conflict\'s news is read at v1, not finished, with its lines since, the latest first.',
               () {
                 expect(newsOf(views['conflict']!), [
                   1,
-                  'Build',
                   false,
                   [
                     (3, 'The reviewer is re-reviewing the two fixes'),
@@ -151,11 +143,10 @@ void main() {
             );
 
             test(
-              'then retry\'s news is read at v1 at Build, finished since, with its done line.',
+              'then retry\'s news is read at v1, finished since, with its done line.',
               () {
                 expect(newsOf(views['retry']!), [
                   1,
-                  'Build',
                   true,
                   [(2, 'Merged to main')],
                 ]);
@@ -174,19 +165,16 @@ void main() {
                   [
                     [
                       0,
-                      null,
                       false,
                       [(1, 'Server half built')],
                     ],
                     [
                       0,
-                      null,
                       false,
                       [(1, 'After batch uploads')],
                     ],
                     [
                       0,
-                      null,
                       false,
                       [(1, "Since Monday's runner image; nothing fails")],
                     ],
@@ -297,7 +285,6 @@ void main() {
               () {
                 expect(newsOf(views['s24']!), [
                   1,
-                  null,
                   false,
                   [(2, 'Review round 3 · server-reviewer')],
                 ]);
@@ -311,7 +298,6 @@ void main() {
             test('then s25, first written after the mark, is new.', () {
               expect(newsOf(views['s25']!), [
                 0,
-                null,
                 false,
                 [(1, 'Approved · lands after S24')],
               ]);
@@ -324,15 +310,14 @@ void main() {
   );
 }
 
-/// [view]'s news as a list, which compares whole: the version read, the
-/// step then, whether it finished since, and its lines since, each as its
-/// version and text; null for none.
+/// [view]'s news as a list, which compares whole: the version read,
+/// whether it finished since, and its lines since, each as its version and
+/// text; null for none.
 List<Object?>? newsOf(StateBlockView view) {
   final news = view.news;
   if (news == null) return null;
   return [
     news.readVersion,
-    news.readStep,
     news.finished,
     [for (final line in news.lines) (line.version, line.text)],
   ];
