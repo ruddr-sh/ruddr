@@ -166,6 +166,9 @@ class ChatRow extends HookConsumerWidget {
       (now) => at == null ? null : whenLabelChanges(at, now),
     );
     final muted = TextStyle(color: palette.ink3);
+    // While it carries its dot, whatever marks it, its name is bold beside
+    // it, and both end together.
+    final marked = rowMarkOf(ref, chat) != null;
     final ring = rowRing(context, ground: hovered.value || selected);
     // A new chat's row is the open chat's already.
     final opens = chat.id != NewChat.id;
@@ -223,7 +226,9 @@ class ChatRow extends HookConsumerWidget {
                                     text: project ? '${chat.name} ' : chat.name,
                                     style: TextStyle(
                                       fontSize: sizes.rowName,
-                                      fontWeight: FontWeight.w500,
+                                      fontWeight: marked
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
                                       // Muted until its agent titles it.
                                       color: chat.titled ? null : palette.ink3,
                                     ),

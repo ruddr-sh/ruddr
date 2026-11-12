@@ -9,6 +9,20 @@ import 'news.dart';
 import 'team.dart';
 import 'time.dart';
 
+/// The dot a list row carries for [chat], as [ChatAvatar] draws it and the
+/// row's name is bold beside it: a stop or an Allow? in its team, once it
+/// reaches you, then news that needs you ([newsIn]); null when none.
+AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) =>
+    (chat.members.isEmpty
+        ? teamMarkOf(chat, const [])
+        : ref.watch(
+            chatsProvider.select(
+              (chats) =>
+                  teamMarkOf(chat, membersOf(chat, chats.value ?? const [])),
+            ),
+          )) ??
+    (ref.watch(chatNewsProvider(chat.id)) ? AvatarMark.need : null);
+
 /// A chat's agent as its avatar shows it: in its project's colours, moving
 /// while it works or runs a command it left in the background, quiet once
 /// it has worked 10 minutes with nothing new and nothing running, faded and
@@ -45,19 +59,7 @@ class ChatAvatar extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = useTime(ref.watch(clockProvider), (_) => chat.quietFrom);
-    final mark = !dot
-        ? (need ? AvatarMark.need : null)
-        : (chat.members.isEmpty
-                  ? teamMarkOf(chat, const [])
-                  : ref.watch(
-                      chatsProvider.select(
-                        (chats) => teamMarkOf(
-                          chat,
-                          membersOf(chat, chats.value ?? const []),
-                        ),
-                      ),
-                    )) ??
-              (ref.watch(chatNewsProvider(chat.id)) ? AvatarMark.need : null);
+    final mark = !dot ? (need ? AvatarMark.need : null) : rowMarkOf(ref, chat);
     return Avatar(
       seed: chat.avatarSeed,
       colors: AvatarPalettes.of(chat.palette),

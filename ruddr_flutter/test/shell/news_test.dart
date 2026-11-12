@@ -1,20 +1,27 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/phone.dart';
 import 'chat_avatar_test.dart' show avatarOf;
+import 'team_test.dart' show stoppedReviewer, withMember;
 
 // The chat list's dot for news that needs you, in round 2 of design page 2
 // (round2.html, rlist 4 to 7): a decision waiting on you puts it on its
 // chat until you open the chat, an answer to a message of yours does too,
-// and a mere update, or what goes on without you, has none.
+// and a mere update, or what goes on without you, has none. While a row
+// carries its dot, whatever marks it, its chat's name is bold.
 
 const briefRow = 'Brief · herdr';
 
@@ -29,6 +36,41 @@ Future<void> startOn(WidgetTester tester, FakeBackend backend) async {
   await pumpApp(tester, backend: backend);
   await readDecisions(tester);
 }
+
+/// Starts the phone's Home on [backend] and lets it read the decisions.
+Future<void> startPhoneOn(WidgetTester tester, FakeBackend backend) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(tester, backend: backend);
+  await readDecisions(tester);
+}
+
+/// The list's row of the chat named [name].
+Finder chatRowNamed(String name) => find.byWidgetPredicate(
+  (widget) => widget is ChatRow && widget.chat.name == name,
+);
+
+/// The weight the name on the row of the chat named [name] is drawn at.
+FontWeight nameWeightOf(WidgetTester tester, String name) => tester
+    .widget<Text>(
+      find.descendant(
+        of: chatRowNamed(name),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Text && widget.textSpan != null,
+        ),
+      ),
+    )
+    .textSpan!
+    .style!
+    .fontWeight!;
+
+/// Brief as its agent has it once it answered a message of yours at 14:10,
+/// you having seen it at 14:00.
+final briefAnswered = DecisionsPage.brief.copyWith(
+  seenAt: DateTime(2026, 11, 6, 14),
+  answeredAt: DateTime(2026, 11, 6, 14, 10),
+  latest: 'Yes: three next steps start now.',
+  latestAt: DateTime(2026, 11, 6, 14, 10),
+);
 
 void main() {
   group('Given P3 waiting on you in Brief, which you never opened,', () {
@@ -54,6 +96,30 @@ void main() {
       await settle(tester);
 
       expect(avatarOf(tester, briefRow).mark, isNull);
+    });
+
+    testWidgets('when the chats show, '
+        "then Brief's name is drawn bolder than Triage's, which has no news.", (
+      tester,
+    ) async {
+      await startOn(tester, backend);
+
+      expect(
+        nameWeightOf(tester, 'Brief').value,
+        greaterThan(nameWeightOf(tester, 'Triage').value),
+      );
+    });
+
+    testWidgets('when you open Brief, and then Triage, '
+        "then Brief's name is drawn lighter than before.", (tester) async {
+      await startOn(tester, backend);
+      final before = nameWeightOf(tester, 'Brief');
+
+      await showChat(tester, DecisionsPage.brief.id);
+      await showChat(tester, ChatState.triage.id);
+      await settle(tester);
+
+      expect(nameWeightOf(tester, 'Brief').value, lessThan(before.value));
     });
 
     testWidgets('when you open Brief, '
@@ -144,7 +210,89 @@ void main() {
 
       expect(avatarOf(tester, briefRow).mark, isNull);
     });
+
+    testWidgets('when its agent answers a message of yours at 14:10, '
+        "then Brief's name is drawn bolder than before.", (tester) async {
+      await startOn(tester, backend);
+      final before = nameWeightOf(tester, 'Brief');
+
+      backend.chats = chatsWith(briefAnswered);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(nameWeightOf(tester, 'Brief').value, greaterThan(before.value));
+    });
+
+    testWidgets('when its agent writes on its own at 14:10, '
+        "then Brief's name keeps its weight.", (tester) async {
+      await startOn(tester, backend);
+      final before = nameWeightOf(tester, 'Brief');
+
+      backend.chats = chatsWith(
+        DecisionsPage.brief.copyWith(
+          seenAt: DateTime(2026, 11, 6, 14),
+          latest: 'PROTOTYPES.md is in, with three next steps.',
+          latestAt: DateTime(2026, 11, 6, 14, 10),
+        ),
+      );
+      await deliver(tester);
+      await settle(tester);
+
+      expect(nameWeightOf(tester, 'Brief'), before);
+    });
+
+    testWidgets('when Projects opens on herdr, '
+        'and its agent answers a message of yours at 14:10, '
+        "then Brief's name is drawn bolder than before in herdr's chats.", (
+      tester,
+    ) async {
+      await startOn(tester, backend);
+      await showProject(tester, Projects.herdr.id);
+      final before = nameWeightOf(tester, 'Brief');
+
+      backend.chats = chatsWith(briefAnswered);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(nameWeightOf(tester, 'Brief').value, greaterThan(before.value));
+    });
+
+    testWidgets('when the phone shows Home, '
+        'and its agent answers a message of yours at 14:10, '
+        "then Brief's name is drawn bolder than before.", (tester) async {
+      await startPhoneOn(tester, backend);
+      final before = nameWeightOf(tester, 'Brief');
+
+      backend.chats = chatsWith(briefAnswered);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(nameWeightOf(tester, 'Brief').value, greaterThan(before.value));
+    });
   });
+
+  testWidgets(
+    'Given P3 waiting on you in Brief, which you never opened, on the phone, '
+    'when you open Brief from Home and come back, '
+    "then Brief's name is drawn lighter than before.",
+    (tester) async {
+      final backend = DecisionsPage.backend(decisions: [DecisionsPage.p3]);
+      await startPhoneOn(tester, backend);
+      final before = nameWeightOf(tester, 'Brief');
+
+      await tester.tap(chatRowNamed('Brief'));
+      await settle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ChatScreen),
+          matching: findGlyph(Glyphs.back),
+        ),
+      );
+      await settle(tester);
+
+      expect(nameWeightOf(tester, 'Brief').value, lessThan(before.value));
+    },
+  );
 
   testWidgets('Given Brief open, nothing waiting on you there, '
       'when its agent opens P3, '
@@ -230,6 +378,72 @@ void main() {
 
         expect(avatarOf(tester, 'Search · Larch').mark, isNull);
       });
+    },
+  );
+
+  testWidgets('Given Retry fix with nothing asked of you, '
+      'when its agent asks an Allow?, '
+      "then Retry fix's name is drawn bolder than before.", (tester) async {
+    final backend = FakeBackend(
+      chats: [ChatState.retryFix.copyWith(approvals: const [])],
+    );
+    await startOn(tester, backend);
+    final before = nameWeightOf(tester, 'Retry fix');
+
+    backend.chats = [ChatState.retryFix];
+    await deliver(tester);
+    await settle(tester);
+
+    expect(nameWeightOf(tester, 'Retry fix').value, greaterThan(before.value));
+  });
+
+  testWidgets('Given Retry fix whose agent asks an Allow?, '
+      'when it is answered, '
+      "then Retry fix's name is drawn lighter than before.", (tester) async {
+    final backend = FakeBackend(chats: [ChatState.retryFix]);
+    await startOn(tester, backend);
+    final before = nameWeightOf(tester, 'Retry fix');
+
+    backend.chats = [ChatState.retryFix.copyWith(approvals: const [])];
+    await deliver(tester);
+    await settle(tester);
+
+    expect(nameWeightOf(tester, 'Retry fix').value, lessThan(before.value));
+  });
+
+  testWidgets('Given Search at rest, '
+      'when its agent stops, '
+      "then Search's name is drawn bolder than before.", (tester) async {
+    final backend = FakeBackend(chats: [ChatState.search]);
+    await startOn(tester, backend);
+    final before = nameWeightOf(tester, 'Search');
+
+    backend.chats = [ChatState.search.copyWith(state: AgentState.stopped)];
+    await deliver(tester);
+    await settle(tester);
+
+    expect(nameWeightOf(tester, 'Search').value, greaterThan(before.value));
+  });
+
+  testWidgets(
+    'Given Search with its reviewer stopped on an error, its stop not yet forwarded to you, '
+    'when the stop is forwarded to you, '
+    "then Search's name is drawn bolder than before.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: withMember(TeamState.atRest, stoppedReviewer),
+      );
+      await startOn(tester, backend);
+      final before = nameWeightOf(tester, 'Search');
+
+      backend.chats = withMember(
+        TeamState.atRest,
+        stoppedReviewer.copyWith(stopForward: ForwardState.notRunning),
+      );
+      await deliver(tester);
+      await settle(tester);
+
+      expect(nameWeightOf(tester, 'Search').value, greaterThan(before.value));
     },
   );
 }
