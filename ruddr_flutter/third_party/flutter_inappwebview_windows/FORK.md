@@ -2,9 +2,9 @@
 
 The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
-change is marked `Ruddr (L45)` or `Ruddr (L65)` where it is. The example, the Dart tests, the
-README and the changelog are left out, and line endings are LF. Everything
-else is 0.6.0's.
+change is marked `Ruddr (L45)`, `Ruddr (L65)` or `Ruddr (L74)` where it is.
+The example, the Dart tests, the README and the changelog are left out, and
+line endings are LF. Everything else is 0.6.0's.
 
 Why: the owner read the first design page in the app and found it "very
 poorly rendered", stretched as it opened, and its scroll "too gross; runs
@@ -57,3 +57,16 @@ app in a hidden window, at the owner's widths, found the fourth cause.
    The view now paints the texture from the screen's whole pixel nearest
    its top left (`whole_pixels.dart`), less than half a pixel away, read
    each time it paints, so as it moves too.
+
+Later still, the owner found that "clicking on the artifact page is freezing
+the avatar animations as if I had left the window" (L74). A probe of a
+hidden window, its page clicked through Flutter's own pointer events, found
+the fifth cause.
+
+5. **A click in the page keeps the app's window active.** 0.6.0 parented
+   each view's WebView2 to a hidden window of its own, owned by the app's
+   but not inside it. A click gives the page the keyboard's focus, which
+   activated that window, so the app's got its blur (`WM_NCACTIVATE`) and
+   the app read the window as left. The window is now a child of
+   Flutter's view, still never shown: the page takes the focus, and the
+   app's window stays the active one.

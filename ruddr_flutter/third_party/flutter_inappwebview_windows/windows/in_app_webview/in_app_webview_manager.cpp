@@ -108,7 +108,11 @@ namespace flutter_inappwebview_plugin
     RECT bounds;
     GetClientRect(plugin->registrar->GetView()->GetNativeWindow(), &bounds);
 
-    auto hwnd = CreateWindowEx(0, windowClass_.lpszClassName, L"", 0, 0,
+    // Ruddr (L74): a child of Flutter's view, never shown, so that the page
+    // taking the keyboard's focus on a click keeps the app's window the
+    // active one. 0.6.0's was a window of its own, owned by the app's, and
+    // a click activated it, which the app read as the window left.
+    auto hwnd = CreateWindowEx(0, windowClass_.lpszClassName, L"", WS_CHILD, 0,
       0, bounds.right - bounds.left, bounds.bottom - bounds.top,
       plugin->registrar->GetView()->GetNativeWindow(),
       nullptr,
