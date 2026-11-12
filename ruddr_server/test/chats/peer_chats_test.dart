@@ -18,12 +18,13 @@ void main() {
   withServerpod(
     'Messages between Claude sessions in chats',
     (sessionBuilder, _) {
-      /// The receiver's probe session (fixtures/README.md), its lines'
-      /// times moved to [from] on, a millisecond apart, in their order.
-      List<String> receiverFrom(DateTime from) {
+      /// The receiver's probe session in [fixture] (fixtures/README.md), its
+      /// lines' times moved to [from] on, a millisecond apart, in their
+      /// order.
+      List<String> receiverFrom(String fixture, DateTime from) {
         var next = from;
         return [
-          for (final line in fixtureLines('claude/peer_receiver.jsonl'))
+          for (final line in fixtureLines(fixture))
             switch (jsonDecode(line)) {
               final Map<String, Object?> json when json['timestamp'] != null =>
                 jsonEncode({
@@ -68,7 +69,13 @@ void main() {
             sender = await world.launch();
             receiver = await world.launch();
             final path = '${(await scratchFolder()).path}/peer.jsonl';
-            await writeLines(path, receiverFrom(DateTime.now().toUtc()));
+            await writeLines(
+              path,
+              receiverFrom(
+                'claude/peer_receiver.jsonl',
+                DateTime.now().toUtc(),
+              ),
+            );
             await world.labelSession(
               receiver.id,
               sessionId: 'peer-receiver',
@@ -125,7 +132,10 @@ void main() {
             world.terminals.nextPid = 1803501;
             sender = await world.launch();
             receiver = await world.launch();
-            final lines = receiverFrom(DateTime.now().toUtc());
+            final lines = receiverFrom(
+              'claude/peer_receiver.jsonl',
+              DateTime.now().toUtc(),
+            );
             final answerAt = lines.indexWhere(isAnswer);
             answer = lines.sublist(answerAt);
             path = '${(await scratchFolder()).path}/peer.jsonl';
@@ -177,6 +187,77 @@ void main() {
       );
 
       group(
+        'Given a Claude chat whose terminal runs the session l78-sender, process 3925329, '
+        'and a Claude chat whose transcript is the receiver\'s probe session at work, l78-sender\'s message taken while it worked,',
+        () {
+          late ChatWorld world;
+          late AgentView sender;
+          late AgentView receiver;
+
+          setUpAll(() async {
+            world = await ChatWorld.start(sessionBuilder);
+            world.terminals.nextPid = 3925329;
+            sender = await world.launch();
+            receiver = await world.launch();
+            final path = '${(await scratchFolder()).path}/peer.jsonl';
+            await writeLines(
+              path,
+              receiverFrom(
+                'claude/peer_midturn_receiver.jsonl',
+                DateTime.now().toUtc(),
+              ),
+            );
+            await world.labelSession(
+              receiver.id,
+              sessionId: 'peer-midturn-receiver',
+              path: path,
+            );
+          });
+
+          group('when the app reads the receiving chat\'s page,', () {
+            late ChatPage page;
+
+            setUpAll(() async {
+              page = await world.transcripts.page(receiver.chatId);
+            });
+
+            test(
+              'then the message from l78-sender names the sending chat and its terminal, with its words.',
+              () {
+                final from = ofKind(page, ChatItemKind.fromAgent).single;
+
+                expect(
+                  [
+                    from.fromName,
+                    from.fromTerminal,
+                    from.fromChatId,
+                    from.text,
+                  ],
+                  [
+                    'l78-sender',
+                    sender.id,
+                    sender.chatId,
+                    'Probe ping from the sender. No answer needed.',
+                  ],
+                );
+              },
+            );
+
+            test('then nothing in it is your message, sent or queued.', () {
+              expect(
+                [
+                  for (final item in page.items)
+                    if (item.kind == ChatItemKind.userText || item.queued)
+                      item.id,
+                ],
+                isEmpty,
+              );
+            });
+          });
+        },
+      );
+
+      group(
         'Given a Claude chat whose transcript is the receiver\'s probe session, '
         'and no terminal running its sender\'s process,',
         () {
@@ -187,7 +268,13 @@ void main() {
             world = await ChatWorld.start(sessionBuilder);
             receiver = await world.launch();
             final path = '${(await scratchFolder()).path}/peer.jsonl';
-            await writeLines(path, receiverFrom(DateTime.now().toUtc()));
+            await writeLines(
+              path,
+              receiverFrom(
+                'claude/peer_receiver.jsonl',
+                DateTime.now().toUtc(),
+              ),
+            );
             await world.labelSession(
               receiver.id,
               sessionId: 'peer-receiver',

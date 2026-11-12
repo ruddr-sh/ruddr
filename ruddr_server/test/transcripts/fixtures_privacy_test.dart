@@ -32,8 +32,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are twenty-eight of them.', () {
-      expect(fixtures.length, 28);
+        'then there are twenty-nine of them.', () {
+      expect(fixtures.length, 29);
     });
 
     test(
@@ -143,6 +143,11 @@ void main() {
           'attachment.prompt',
           'attachment.prompt[].type',
           'attachment.prompt[].text',
+          'attachment.origin.kind',
+          'attachment.origin.name',
+          'attachment.origin.from',
+          'attachment.origin.verifiedPeerPid',
+          'attachment.origin.body',
           'compactMetadata.trigger',
           'compactMetadata.preTokens',
           'compactMetadata.postTokens',

@@ -53,7 +53,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final message = json['message'];
     if (id is! String || message is! Map) return const Skipped();
     // Another Claude session's message, which Claude marks as its own.
-    if (_originKind(json) == _peer) return _peerMessage(id, json, at);
+    if (json['origin'] case final Map origin when _originKind(json) == _peer) {
+      return _peerMessage(id, origin, stringOf(message['content']), at);
+    }
     // Where a message's images came from, after it.
     if (json['isMeta'] == true && json['turnCompanion'] == true) {
       return _imageSources(json, message['content']);
@@ -401,6 +403,11 @@ final class ClaudeAdapter implements TranscriptAdapter {
     }
     if (mode != null && mode != 'prompt') return const Skipped();
     final prompt = attachment['prompt'];
+    // Another Claude session's message, taken while it worked (S88).
+    if (attachment['origin'] case final Map origin
+        when _originKind(attachment) == _peer) {
+      return _peerMessage(id, origin, _promptText(prompt), at);
+    }
     final images = prompt is List
         ? prompt.whereType<Map>().where((b) => b['type'] == 'image').length
         : 0;
@@ -480,24 +487,25 @@ final class ClaudeAdapter implements TranscriptAdapter {
   );
 
   /// What Claude Code names another session's message by: its user line's
-  /// `origin.kind` (2.1.322, S49's probe).
+  /// `origin.kind` (2.1.322, S49's probe), or, taken while the agent
+  /// worked, its queued command's (L78's probe).
   static const _peer = 'peer';
 
   /// The SendMessage tool, which messages another Claude session.
   static const sendMessage = 'SendMessage';
 
-  /// Another Claude session's message (S49): from another agent, its text
-  /// `origin.body` (else its wrapper's), its sender's name `origin.name`,
-  /// and its process `origin.verifiedPeerPid` (else its socket's), for the
-  /// server to find its chat.
+  /// Another Claude session's message [id], at rest (S49) or taken while
+  /// the agent worked (S88), its [origin] the line's or its attachment's,
+  /// [content] its `<cross-session-message>` wrapper: from another agent,
+  /// its text `origin.body` (else its wrapper's), its sender's name
+  /// `origin.name`, and its process `origin.verifiedPeerPid` (else its
+  /// socket's), for the server to find its chat.
   static TranscriptEntry _peerMessage(
     String id,
-    Map<String, Object?> json,
+    Map<dynamic, dynamic> origin,
+    String? content,
     DateTime at,
   ) {
-    final origin = json['origin']! as Map;
-    final message = json['message'];
-    final content = message is Map ? stringOf(message['content']) : null;
     final start = content?.indexOf('<cross-session-message') ?? -1;
     const close = '</cross-session-message>';
     final end = start < 0 ? -1 : content!.indexOf(close, start);
@@ -554,7 +562,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
     );
   }
 
-  static String? _originKind(Map<String, Object?> json) =>
+  /// The kind of [json]'s `origin`: a line's, or a queued command's.
+  static String? _originKind(Map<dynamic, dynamic> json) =>
       switch (json['origin']) {
         final Map<dynamic, dynamic> origin => stringOf(origin['kind']),
         _ => null,
