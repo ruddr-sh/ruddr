@@ -184,9 +184,16 @@ class ThreadNotifier extends Notifier<Thread> {
   /// answer.
   _PageRead? _newest;
 
-  /// The older page on its way. A newest page read drops its answer, and its
-  /// cursor with it, when it begins and when it comes in.
+  /// The older page on its way, or the one that failed while it waits to be
+  /// asked for again. A newest page read drops its answer, and its cursor
+  /// with it, when it begins and when it comes in.
   _PageRead? _older;
+
+  /// When the newest page, after it failed, is asked for again.
+  final _newestAgain = _Again();
+
+  /// When the older page, after it failed, may be asked for again.
+  final _olderAgain = _Again();
 
   /// How long each of the queued messages the agent took has left to wait
   /// for its message, by id.
@@ -229,6 +236,11 @@ class ThreadNotifier extends Notifier<Thread> {
     final live = backend.watchThread(chat).listen(_arrive, onError: _failed);
     ref.onDispose(live.cancel);
     ref.onDispose(_stopWaiting);
+    // A thread that goes asks for no page again.
+    ref.onDispose(() {
+      _newestAgain.reset();
+      _olderAgain.reset();
+    });
     ref.onDispose(() {
       for (final landing in _landings.values) {
         landing.cancel();
@@ -392,6 +404,8 @@ class ThreadNotifier extends Notifier<Thread> {
     if (change.start) state = state.copyWith(started: true);
     final news = !change.start;
     if (change.ended case final ended?) {
+      _newestAgain.stop();
+      _olderAgain.stop();
       state = state.copyWith(ended: ended);
       return;
     }
@@ -402,19 +416,29 @@ class ThreadNotifier extends Notifier<Thread> {
     } else {
       _take(change, news: news);
     }
-    if (change.reread) {
+    // A stream that reconnects or brings anything says the server answers:
+    // a page that failed is asked for again at once.
+    if (change.reread || _newestAgain.waiting) {
+      _readAgain();
+    } else if (_olderAgain.waiting) {
       _dropOlder();
-      unawaited(
-        _readNewest(
-          ref.read(backendProvider),
-          known: [for (final item in state.items) item.id],
-          sent: {
-            for (final item in state.items)
-              if (_onItsWay(item)) item.id,
-          },
-        ),
-      );
     }
+  }
+
+  /// Reads the newest page again, as after a dropped connection.
+  void _readAgain() {
+    _dropOlder();
+    _newestAgain.stop();
+    unawaited(
+      _readNewest(
+        ref.read(backendProvider),
+        known: [for (final item in state.items) item.id],
+        sent: {
+          for (final item in state.items)
+            if (_onItsWay(item)) item.id,
+        },
+      ),
+    );
   }
 
   /// Takes [answers], what results answered their calls with as the stream
@@ -574,8 +598,11 @@ class ThreadNotifier extends Notifier<Thread> {
   }
 
   /// Drops the older page on its way, if one is: its answer, and the cursor
-  /// it brings, may not fit the thread the newest page leaves.
+  /// it brings, may not fit the thread the newest page leaves. One that
+  /// failed waits no more: the view asks for it again while it stands at
+  /// the thread's top.
   void _dropOlder() {
+    _olderAgain.stop();
     if (_older == null) return;
     _older = null;
     state = state.copyWith(loadingOlder: false);
@@ -597,7 +624,9 @@ class ThreadNotifier extends Notifier<Thread> {
   /// thread took before say it, but a take the stream brought meanwhile.
   /// Each message of yours new to the thread takes the place of the first
   /// of yours on its way with its words, of those [sent] before the page was
-  /// asked for, which it can hold.
+  /// asked for, which it can hold. One that fails is asked for again while
+  /// the thread is held ([_Again]), and at once when the stream reconnects
+  /// or brings anything, until one comes: the first of a run is reported.
   Future<void> _readNewest(
     Backend backend, {
     required List<String> known,
@@ -610,12 +639,15 @@ class ThreadNotifier extends Notifier<Thread> {
     } catch (error, stack) {
       if (ref.mounted && identical(_newest, read)) {
         _newest = null;
-        _failed(error, stack);
+        if (_newestAgain.first) _failed(error, stack);
+        if (state.ended == null) _newestAgain.after(_readAgain);
       }
       return;
     }
     if (!ref.mounted || !identical(_newest, read)) return;
     _newest = null;
+    _newestAgain.reset();
+    _olderAgain.reset();
     _older = null;
     _answers.addAll(page.answers);
     final heard = read.heard;
@@ -998,9 +1030,10 @@ class ThreadNotifier extends Notifier<Thread> {
   }
 
   /// Reads the page before the oldest item, unless the thread reaches the
-  /// chat's start or a page is on its way. One that fails is read again the
-  /// next time, and one that comes after the newest page was read again is
-  /// dropped. The page's items come before the thread's, in the page's
+  /// chat's start or a page is on its way. One that fails waits as a newest
+  /// page does ([_Again]), or until the stream reconnects or brings
+  /// anything, and is read again the next time after that; one that comes
+  /// after the newest page was read again is dropped. The page's items come before the thread's, in the page's
   /// order, each the thread holds as the thread has it, which the stream
   /// keeps fresh, and none the stream took away while the page was on its
   /// way. The lines no page holds that start the thread, kept as the newest
@@ -1017,11 +1050,17 @@ class ThreadNotifier extends Notifier<Thread> {
     try {
       page = await ref.read(backendProvider).page(chat, before: _before);
     } catch (_) {
-      if (ref.mounted && identical(_older, read)) _dropOlder();
+      // It stays on its way, as the thread reads it, until its wait ends.
+      if (ref.mounted && identical(_older, read)) {
+        _olderAgain.after(() {
+          if (identical(_older, read)) _dropOlder();
+        });
+      }
       rethrow;
     }
     if (!ref.mounted || !identical(_older, read)) return;
     _older = null;
+    _olderAgain.reset();
     _before = page.before;
     _answers.addAll(page.answers);
     final heard = read.heard;
@@ -1125,6 +1164,41 @@ String? _startOf(List<ThreadItem> items, {Set<String> untold = const {}}) {
 /// away since it was asked for, whose takes are newer than the page's.
 final class _PageRead {
   final heard = <String>{};
+}
+
+/// How long a page that failed waits to be asked for again: 1 s after the
+/// first of a run, twice as long after each next, and 30 s at most.
+final class _Again {
+  static const _first = Duration(seconds: 1);
+  static const _longest = Duration(seconds: 30);
+
+  Timer? _timer;
+  var _wait = _first;
+
+  /// Whether a page that failed waits.
+  bool get waiting => _timer?.isActive ?? false;
+
+  /// Whether no page failed since the last that came.
+  bool get first => _wait == _first;
+
+  /// Calls [ask] once the wait ends, and doubles the next.
+  void after(void Function() ask) {
+    _timer?.cancel();
+    _timer = Timer(_wait, ask);
+    _wait = _wait * 2 > _longest ? _longest : _wait * 2;
+  }
+
+  /// Ends the wait, keeping how long the next is.
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// Ends the wait, as a page came.
+  void reset() {
+    stop();
+    _wait = _first;
+  }
 }
 
 /// The Allow?s answered from this window, each by its chat and its id. An

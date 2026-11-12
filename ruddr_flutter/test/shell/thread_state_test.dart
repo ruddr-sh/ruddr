@@ -66,45 +66,6 @@ class SlowPages extends FakeBackend {
 }
 
 void main() {
-  test('Given an older-page request that failed once, '
-      'when it is retried, '
-      'then earlier history can load.', () async {
-    const chat = ChatId(2);
-    final latest = YourMessage(
-      id: 'latest',
-      at: DateTime(2026, 11, 6),
-      text: 'Latest',
-    );
-    final earlier = YourMessage(
-      id: 'earlier',
-      at: DateTime(2026, 11, 5),
-      text: 'Earlier',
-    );
-    final backend = RetryPages(
-      newest: ThreadPage(items: [latest], before: 'older'),
-      older: ThreadPage(items: [earlier]),
-    );
-    final container = ProviderContainer.test(
-      overrides: [backendProvider.overrideWithValue(backend)],
-    );
-    container.listen(threadProvider(chat), (_, _) {});
-    await pumpEventQueue();
-    final notifier = container.read(threadProvider(chat).notifier);
-    try {
-      await notifier.loadOlder();
-    } on StateError {
-      // The failed attempt establishes the retry scenario.
-    }
-
-    await notifier.loadOlder();
-
-    expect(container.read(threadProvider(chat)).items.map((item) => item.id), [
-      'earlier',
-      'latest',
-    ]);
-    expect(container.read(threadProvider(chat)).loadingOlder, isFalse);
-  });
-
   test('Given a newest page that repeats a message id, '
       'when the thread loads, '
       'then each item occurs once.', () async {

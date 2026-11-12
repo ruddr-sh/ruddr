@@ -384,7 +384,8 @@ class ThreadView extends HookConsumerWidget {
         if (now.loaded && !now.atStart && !now.loadingOlder) {
           asked.value = (now.pages, first, height);
         }
-        // A page that fails is read again at the next scroll.
+        // A page that fails is read again once its wait ends, as the thread
+        // builds again, while the view still stands here.
         ref.read(threadProvider(chat.id).notifier).loadOlder().ignore();
       }
     }

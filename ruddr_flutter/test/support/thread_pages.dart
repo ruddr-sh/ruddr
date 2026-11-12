@@ -75,21 +75,46 @@ class LatePages extends FakeBackend {
   }
 }
 
-/// An older page that fails once and succeeds when requested again.
-class RetryPages extends FakeBackend {
-  RetryPages({required this.newest, required this.older});
+/// The pages of a backend held in memory, [chat]'s failing as the server's
+/// do while it starts: its newest page the first [newestFails] times it is
+/// asked for, and the pages before it the first [olderFails]. Its chats'
+/// streams are the test's to drive.
+class FailingPages extends FakeBackend {
+  FailingPages({
+    super.chats,
+    super.threads,
+    super.pageSize,
+    required this.chat,
+    this.newestFails = 0,
+    this.olderFails = 0,
+  });
 
-  final ThreadPage newest;
-  final ThreadPage older;
-  bool failed = false;
+  final ChatId chat;
+  final int newestFails;
+  final int olderFails;
+
+  /// How many times [chat]'s newest page, and the pages before it, were
+  /// asked for.
+  var newestAsked = 0;
+  var olderAsked = 0;
+
+  final _streams = <ChatId, StreamController<ThreadChange>>{};
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async {
-    if (before == null) return newest;
-    if (!failed) {
-      failed = true;
-      throw StateError('temporary page failure');
+    if (chat == this.chat) {
+      final fails = before == null
+          ? newestAsked++ < newestFails
+          : olderAsked++ < olderFails;
+      if (fails) throw TimeoutException('chat.page');
     }
-    return older;
+    return super.page(chat, before: before);
   }
+
+  @override
+  Stream<ThreadChange> watchThread(ChatId chat) =>
+      (_streams[chat] = StreamController<ThreadChange>()).stream;
+
+  /// Sends [change] on [chat]'s stream.
+  void tell(ChatId chat, ThreadChange change) => _streams[chat]!.add(change);
 }
