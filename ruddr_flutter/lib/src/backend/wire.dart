@@ -125,6 +125,8 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     // a message of yours, for the list's dot (S82; round 2, rlist 4 and 5).
     seenAt: row.seenAt,
     answeredAt: row.answeredAt,
+    // When it last had something for you, which orders the list (S89).
+    newsAt: row.newsAt,
   );
 }
 

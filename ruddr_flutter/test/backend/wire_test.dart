@@ -198,6 +198,16 @@ void main() {
     );
   });
 
+  test('Given a row whose news came at 15:30, '
+      'when the app maps it, '
+      'then the chat had news at 15:30.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(newsAt: DateTime.utc(2026, 11, 6, 15, 30)),
+    );
+
+    expect(chat.newsAt, DateTime.utc(2026, 11, 6, 15, 30));
+  });
+
   test('Given a row whose terminal went, as it says its chat had one, '
       'when the app maps it, '
       'then the chat had a terminal.', () {

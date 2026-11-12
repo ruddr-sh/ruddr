@@ -250,6 +250,7 @@ class Chat {
     this.createdAt,
     this.seenAt,
     this.answeredAt,
+    this.newsAt,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -287,8 +288,9 @@ class Chat {
   /// The latest message, yours or the agent's; null before the first.
   final String? latest;
 
-  /// When the chat last had something new, which orders the list (shell.md,
-  /// *One list by activity*); null when unknown, which sorts last.
+  /// When the chat last had something new, a working agent's lines too,
+  /// which its row's time and [quietFrom] read; null when unknown. The list
+  /// orders by [newsAt], and by this where the server says none.
   final DateTime? latestAt;
 
   /// Whether its agent runs a command: a call with no result yet, or a
@@ -421,6 +423,13 @@ class Chat {
   /// rlist 5 and 7). Null before one did.
   final DateTime? answeredAt;
 
+  /// When it last had something for you (S89): its agent answered you, a
+  /// decision, a check, an Allow?, a stop or a page of it came to you, or
+  /// it was made or brought in; never a working agent's line, which moves
+  /// its row no more (the owner, 2026-11-12: "Chats should only reorder
+  /// when they have an update for me"). Null from a server before it.
+  final DateTime? newsAt;
+
   /// Whether its agent is paused, resuming or not.
   bool get paused => pausedAt != null;
 
@@ -519,6 +528,7 @@ class Chat {
     Object? stopForward = _same,
     DateTime? seenAt,
     DateTime? answeredAt,
+    DateTime? newsAt,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -567,6 +577,7 @@ class Chat {
     createdAt: createdAt,
     seenAt: seenAt ?? this.seenAt,
     answeredAt: answeredAt ?? this.answeredAt,
+    newsAt: newsAt ?? this.newsAt,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -601,6 +612,7 @@ class Chat {
     createdAt: createdAt,
     seenAt: seenAt,
     answeredAt: answeredAt,
+    newsAt: newsAt,
   );
 }
 
@@ -624,14 +636,31 @@ class Member {
   String toString() => 'Member(${chat.value}, $name)';
 }
 
-/// [chats] by their latest activity, the latest first (shell.md, *One list by
-/// activity*). Chats with none known follow, and ties keep their order.
+/// [chats] by when their teams last had something for you, the latest first
+/// (shell.md, *One list by activity*; the owner, 2026-11-12: "Chats should
+/// only reorder when they have an update for me"): the latest [Chat.newsAt]
+/// of a chat and of its members among [chats]. Where the server says none,
+/// a chat's [Chat.latestAt] stands for its own, and its members add
+/// nothing, as the list was before. Chats with none known follow, and ties
+/// keep their order.
 List<Chat> byActivity(List<Chat> chats) {
+  final byId = {for (final chat in chats) chat.id: chat};
+  final news = {
+    for (final chat in chats)
+      chat.id:
+          [
+            chat.newsAt ?? chat.latestAt,
+            for (final member in chat.members) byId[member.chat]?.newsAt,
+          ].nonNulls.fold<DateTime?>(
+            null,
+            (newest, at) => newest == null || at.isAfter(newest) ? at : newest,
+          ),
+  };
   final ordered = chats.indexed.toList()
     ..sort((a, b) {
       final (aIndex, aChat) = a;
       final (bIndex, bChat) = b;
-      final byTime = switch ((aChat.latestAt, bChat.latestAt)) {
+      final byTime = switch ((news[aChat.id], news[bChat.id])) {
         (final aAt?, final bAt?) => bAt.compareTo(aAt),
         (null, _?) => 1,
         (_?, null) => -1,

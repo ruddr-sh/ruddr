@@ -18,11 +18,12 @@ import 'open_chat.dart';
 import 'team.dart';
 import 'time.dart';
 
-/// Every chat by its latest activity (shell.md, *One list by activity*). A row
-/// glides to its new place as activity reorders the list, and the selection
-/// glides to the row of the chat you open. A team's members have no rows:
-/// their coordinator's row stands for them, and is the one selected while
-/// one of their chats is open.
+/// Every chat by when its team last had something for you ([byActivity];
+/// shell.md, *One list by activity*). A row glides to its new place as news
+/// reorders the list, never as a working agent's lines come, and the
+/// selection glides to the row of the chat you open. A team's members have
+/// no rows: their coordinator's row stands for them, with their news, and
+/// is the one selected while one of their chats is open.
 ///
 /// In Projects it lists one [project]'s chats, which [chats] are, with a new
 /// chat in it, and their rows leave the project's name out (the shell page,
@@ -70,7 +71,7 @@ class ChatList extends ConsumerWidget {
       selected: selected == null ? null : keyOf(selected),
       selection: const RowSelection(),
       children: [
-        for (final chat in byActivity(listedChats([...chats, ?drafted])))
+        for (final chat in listedChats(byActivity([...chats, ?drafted])))
           ChatRow(
             key: keyOf(chat),
             chat: chat,

@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
@@ -29,6 +30,23 @@ double shownOf(WidgetTester tester, String line) => tester
       ),
     )
     .height;
+
+/// The rows' first lines, a chat's name and project, from the list's top.
+List<String> listedOrder(WidgetTester tester) {
+  final rows = tester.widgetList<ChatRow>(find.byType(ChatRow)).toList();
+  final lines = [
+    for (final row in rows) '${row.chat.name} · ${row.chat.project}',
+  ];
+  return [
+    for (final (_, line) in [
+      for (final line in lines) (topOf(tester, line), line),
+    ]..sort((a, b) => a.$1.compareTo(b.$1)))
+      line,
+  ];
+}
+
+/// [hour]:[minute] on the day the shell page's rows were drawn.
+DateTime at(int hour, int minute) => DateTime(2026, 11, 6, hour, minute);
 
 /// Where the selection is drawn.
 Rect selectionRect(WidgetTester tester) =>
@@ -546,6 +564,155 @@ void main() {
       );
     });
   });
+
+  group(
+    'Given Retry fix at work, its latest line at 14:32 and its news at 14:30, '
+    'Search, its news at 14:29, '
+    'and Observações, its news at 14:07,',
+    () {
+      final retryFix = ChatState.retryFix.copyWith(
+        state: AgentState.working,
+        latestAt: at(14, 32),
+        newsAt: at(14, 30),
+      );
+      final search = ChatState.search.copyWith(newsAt: at(14, 29));
+      final observacoes = ChatState.observacoes.copyWith(newsAt: at(14, 7));
+
+      testWidgets('when Observações\'s agent, at work, writes a line at 14:31, '
+          'then the list keeps its order.', (tester) async {
+        final backend = FakeBackend(chats: [retryFix, search, observacoes]);
+        await pumpApp(tester, backend: backend);
+
+        backend.chats = [
+          retryFix,
+          search,
+          observacoes.copyWith(
+            state: AgentState.working,
+            latest: "Checking the list's totals.",
+            latestAt: at(14, 31),
+          ),
+        ];
+        await deliver(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        expect(listedOrder(tester), [
+          'Retry fix · pebble_sync',
+          'Search · Larch',
+          'Observações · field_notebook',
+        ]);
+      });
+
+      testWidgets(
+        'when Observações\'s agent answers you at 14:31, its news then, '
+        'then its row comes to the top.',
+        (tester) async {
+          final backend = FakeBackend(chats: [retryFix, search, observacoes]);
+          await pumpApp(tester, backend: backend);
+
+          backend.chats = [
+            retryFix,
+            search,
+            observacoes.copyWith(
+              latest: 'The totals are right now.',
+              latestAt: at(14, 31),
+              answeredAt: at(14, 31),
+              newsAt: at(14, 31),
+            ),
+          ];
+          await deliver(tester);
+          await tester.pump(motionLimit);
+          await tester.pump();
+
+          expect(listedOrder(tester), [
+            'Observações · field_notebook',
+            'Retry fix · pebble_sync',
+            'Search · Larch',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when a check of Observações\'s comes to wait on you at 14:31, '
+        'its news then, '
+        'then its row comes to the top.',
+        (tester) async {
+          final backend = FakeBackend(chats: [retryFix, search, observacoes]);
+          await pumpApp(tester, backend: backend);
+
+          backend
+            ..decisions = [DecisionsPage.releaseCheck]
+            ..chats = [
+              retryFix,
+              search,
+              observacoes.copyWith(newsAt: at(14, 31)),
+            ];
+          await deliver(tester);
+          await tester.pump(motionLimit);
+          await tester.pump();
+
+          expect(listedOrder(tester), [
+            'Observações · field_notebook',
+            'Retry fix · pebble_sync',
+            'Search · Larch',
+          ]);
+        },
+      );
+    },
+  );
+
+  testWidgets('Given Retry fix, its news at 14:30, '
+      'and Search, its news at 14:29, with its implementer, its news at 14:00, '
+      'when the implementer\'s news comes at 14:31, '
+      'then Search\'s row comes to the top.', (tester) async {
+    final retryFix = ChatState.retryFix.copyWith(newsAt: at(14, 30));
+    final search = TeamState.search.copyWith(newsAt: at(14, 29));
+    final implementer = TeamState.implementer.copyWith(newsAt: at(14, 0));
+    final backend = FakeBackend(chats: [retryFix, search, implementer]);
+    await pumpApp(tester, backend: backend);
+
+    backend.chats = [
+      retryFix,
+      search,
+      implementer.copyWith(newsAt: at(14, 31)),
+    ];
+    await deliver(tester);
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    expect(listedOrder(tester), ['Search · Larch', 'Retry fix · pebble_sync']);
+  });
+
+  testWidgets(
+    'Given Retry fix, Search and Observações from a server that tells no news, '
+    'their latest lines at 14:30, 14:29 and 14:07, '
+    'when Observações\'s agent writes a line at 14:31, '
+    'then its row comes to the top.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: [ChatState.retryFix, ChatState.search, ChatState.observacoes],
+      );
+      await pumpApp(tester, backend: backend);
+
+      backend.chats = [
+        ChatState.retryFix,
+        ChatState.search,
+        ChatState.observacoes.copyWith(
+          latest: "Checking the list's totals.",
+          latestAt: at(14, 31),
+        ),
+      ];
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(listedOrder(tester), [
+        'Observações · field_notebook',
+        'Retry fix · pebble_sync',
+        'Search · Larch',
+      ]);
+    },
+  );
 
   group('Given reduced motion and chats,', () {
     testWidgets('when one has something new, '

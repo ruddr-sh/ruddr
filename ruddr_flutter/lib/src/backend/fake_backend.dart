@@ -604,6 +604,8 @@ class FakeBackend implements Backend {
         state: AgentState.working,
         latest: task,
         latestAt: now,
+        // Made, as the server tells it (S89).
+        newsAt: now,
         seed: seed,
       ),
     ];

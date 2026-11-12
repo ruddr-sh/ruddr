@@ -257,7 +257,7 @@ class ProjectOverview extends ConsumerWidget {
         ],
       ),
     );
-    final listed = byActivity(listedChats(chats));
+    final listed = listedChats(byActivity(chats));
     final palette = Palette.of(context);
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
