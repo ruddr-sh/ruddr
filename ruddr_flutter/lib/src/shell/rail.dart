@@ -4,10 +4,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../app.dart';
 import '../backend/backend.dart';
-import '../model/chat.dart';
 import '../model/page.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
@@ -28,34 +28,16 @@ import 'window_frame.dart';
 /// The rail: its header, with its two views, Chats and Projects, and + for a
 /// new chat (the bell and the filter come with what backs them), which a
 /// desktop's window moves into a row of its bar over them, after its mark
-/// and name; then the view it shows. Chats holds Needs you, then every chat; Projects, one
-/// project's views, its chats and every project at its foot. The view that
-/// comes fades in, from below going to Projects and from above coming back
-/// (motion.md, *Rail views*).
-class Rail extends HookConsumerWidget {
+/// and name; then the view it shows, around its one list of chats
+/// ([_Views]).
+class Rail extends ConsumerWidget {
   const Rail({super.key});
-
-  /// How far a view that comes rises or comes down, as a share of its
-  /// height.
-  static const _rise = .02;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final view = ref.watch(railProvider.select((rail) => rail.view));
-    // Where the view shown came from, as it came: up from below, going to
-    // Projects, down from above, coming back to Chats.
-    final last = useRef(view);
-    final rise = useRef(0.0);
-    if (view != last.value) {
-      rise.value = view == RailView.projects ? _rise : -_rise;
-      last.value = view;
-    }
     final views = ref.read(railProvider.notifier);
-    final Widget shown = switch (view) {
-      RailView.chats => const _ChatsView(key: ValueKey(RailView.chats)),
-      RailView.projects => const ProjectsView(key: ValueKey(RailView.projects)),
-    };
     // A desktop's window has its bar in the rail's top row, which + ends.
     final bar = ref.watch(windowFrameProvider) != null;
     final newChat = IconButtonGhost(
@@ -109,29 +91,7 @@ class Rail extends HookConsumerWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: Motion.of(context).medium,
-              switchInCurve: Motion.curve,
-              switchOutCurve: Motion.reverseCurve,
-              layoutBuilder: (current, previous) => Stack(
-                fit: StackFit.expand,
-                children: [...previous, ?current],
-              ),
-              // The view that comes moves; the one that goes only fades.
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween(
-                    begin: Offset(0, child.key == shown.key ? rise.value : 0),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
-              ),
-              child: shown,
-            ),
-          ),
+          const Expanded(child: _Views()),
         ],
       ),
     );
@@ -226,71 +186,157 @@ class RailViewLink extends HookWidget {
   }
 }
 
-/// Chats: Needs you and Not blocking, then every chat.
-class _ChatsView extends ConsumerWidget {
-  const _ChatsView({super.key});
+/// The rail's views around its one list of chats (motion.md, *Rail views*).
+/// Chats: Needs you and Not blocking, then every chat. Projects: the open
+/// project's views, its chats, then every project at the foot. Both keep the
+/// same [ChatList], whose chats change under it as the view does: going to
+/// Projects, the project's chats glide to their places under its views and
+/// the others fold away, and coming back they glide to their places by
+/// activity as the others open in. What stands around it opens in, fading
+/// in, as the view comes, and folds away, fading out, as it goes, so the
+/// list's top moves with it: Needs you from above, the project's views and
+/// the projects at the foot in their places. Either way the list scrolls
+/// back to its top.
+class _Views extends HookConsumerWidget {
+  const _Views();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final sizes = Sizes.of(context);
+    final motion = Motion.of(context);
+    final scroll = useScrollController();
+    final rail = ref.watch(railProvider);
+    final projects = rail.view == RailView.projects;
+    // Going to a view, the list starts at its top, scrolling there as its
+    // rows move.
+    useValueChanged<RailView, void>(rail.view, (_, _) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!scroll.hasClients || scroll.offset == 0) return;
+        if (motion.medium == Duration.zero) return scroll.jumpTo(0);
+        scroll.animateTo(0, duration: motion.medium, curve: Motion.curve);
+      });
+    });
     // The first list shows at once; only what changes after it moves.
     final chats = ref.watch(chatsProvider).value;
     if (chats == null) return const SizedBox.shrink();
+    final project = ref.watch(openProjectProvider);
     final decisions = ref.watch(listedDecisionsProvider);
     // A page's questions are one row, the page's (decisions.md, *Questions
     // as decisions on the page*).
     final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
     final needs = needsOf(chats, decisions, pages);
     final notBlocking = notBlockingOf(chats, decisions, pages);
+    final divider = PixelLine(margin: sizes.divider, color: palette.line);
+    const gap = SizedBox(height: 2);
+    // The page draws no scrollbar, for calm.
+    final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
     return LayoutBuilder(
-      builder: (context, rail) => Column(
+      builder: (context, room) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Needs you takes half the rail at most, and the chats keep the
           // rest.
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: (rail.maxHeight + 42) / 2),
+            constraints: BoxConstraints(maxHeight: (room.maxHeight + 42) / 2),
             child: Fold(
-              child: needs.isEmpty && notBlocking.isEmpty
-                  ? EmptyStates.needsYou(context)
-                  : NeedsYou(needs: needs, notBlocking: notBlocking),
+              slides: true,
+              fades: true,
+              child: projects
+                  ? null
+                  : Fold(
+                      child: needs.isEmpty && notBlocking.isEmpty
+                          ? EmptyStates.needsYou(context)
+                          : NeedsYou(needs: needs, notBlocking: notBlocking),
+                    ),
             ),
           ),
-          Expanded(child: _Chats(chats: chats)),
+          Fold(
+            fades: true,
+            child: projects && project != null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ProjectViews(project: project, page: rail.page),
+                      gap,
+                      divider,
+                      gap,
+                    ],
+                  )
+                : null,
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              // Under the project's views, the projects take half the room
+              // at most, scrolling when they need more.
+              builder: (context, below) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ScrollConfiguration(
+                          behavior: calm,
+                          child: SingleChildScrollView(
+                            controller: scroll,
+                            child: ChatList(
+                              chats: [
+                                for (final chat in chats)
+                                  if (!projects ||
+                                      (project != null &&
+                                          chat.projectId == project.id))
+                                    chat,
+                              ],
+                              project: projects ? project?.id : null,
+                              selecting: !projects || rail.page == null,
+                            ),
+                          ),
+                        ),
+                        AnimatedSwitcher(
+                          duration: motion.medium,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          child: !projects && chats.isEmpty
+                              ? KeyedSubtree(
+                                  key: const ValueKey(EmptyStates),
+                                  child: EmptyStates.chats(context),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Fold(
+                    fades: true,
+                    child: projects
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              gap,
+                              divider,
+                              gap,
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: below.maxHeight / 2,
+                                ),
+                                child: ScrollConfiguration(
+                                  behavior: calm,
+                                  child: const SingleChildScrollView(
+                                    child: ProjectList(),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
-    );
-  }
-}
-
-/// Every chat, scrolling under Needs you, or the empty state without any.
-class _Chats extends StatelessWidget {
-  const _Chats({required this.chats});
-
-  final List<Chat> chats;
-
-  @override
-  Widget build(BuildContext context) {
-    final motion = Motion.of(context);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // The page draws no scrollbar, for calm.
-        ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: SingleChildScrollView(child: ChatList(chats: chats)),
-        ),
-        AnimatedSwitcher(
-          duration: motion.medium,
-          switchInCurve: Motion.curve,
-          switchOutCurve: Motion.reverseCurve,
-          child: chats.isEmpty
-              ? KeyedSubtree(
-                  key: const ValueKey(EmptyStates),
-                  child: EmptyStates.chats(context),
-                )
-              : const SizedBox.shrink(),
-        ),
-      ],
     );
   }
 }

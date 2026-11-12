@@ -7,20 +7,18 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
-import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
-import '../widgets/whole_pixels.dart';
-import 'chat_list.dart';
 import 'needs_you.dart';
 import 'rail_state.dart';
 
-// The rail's Projects view (the shell page, project): the open project's
-// views, then its chats, and every project at the rail's foot.
+// The rail's Projects view (the shell page, project), around its one list
+// of chats (rail.dart): the open project's views above its chats, and every
+// project at the rail's foot.
 
 /// Whether one of [project]'s agents needs you, as Needs you counts them
 /// among [chats]: a stop or an Allow?, or, among [decisions], a decision it
@@ -36,74 +34,6 @@ bool needsYouIn(
   ];
   return needsOf(inProject).isNotEmpty ||
       waitsIn({for (final chat in inProject) chat.id}, decisions);
-}
-
-/// Projects: the open project's views, its chats by activity, then every
-/// project at the foot, each part set off by a line. Under the views, the
-/// projects take half the room at most, scrolling when they need more, and
-/// the chats keep the rest.
-class ProjectsView extends ConsumerWidget {
-  const ProjectsView({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final sizes = Sizes.of(context);
-    final project = ref.watch(openProjectProvider);
-    final page = ref.watch(railProvider.select((rail) => rail.page));
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final divider = PixelLine(margin: sizes.divider, color: palette.line);
-    const gap = SizedBox(height: 2);
-    // The page draws no scrollbar, for calm.
-    final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (project != null) ...[
-          ProjectViews(project: project, page: page),
-          gap,
-          divider,
-          gap,
-        ],
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, room) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: ScrollConfiguration(
-                    behavior: calm,
-                    child: SingleChildScrollView(
-                      child: project == null
-                          ? const SizedBox.shrink()
-                          : ChatList(
-                              chats: [
-                                for (final chat in chats)
-                                  if (chat.projectId == project.id) chat,
-                              ],
-                              project: project.id,
-                              selecting: page == null,
-                            ),
-                    ),
-                  ),
-                ),
-                gap,
-                divider,
-                gap,
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: room.maxHeight / 2),
-                  child: ScrollConfiguration(
-                    behavior: calm,
-                    child: const SingleChildScrollView(child: ProjectList()),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// The open project's views (app.css's `.pmenu`): Overview, Decisions with

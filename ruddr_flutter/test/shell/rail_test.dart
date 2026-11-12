@@ -15,13 +15,15 @@ import '../support/system.dart';
 /// The height Needs you takes in the rail.
 double needsYouHeight(WidgetTester tester) => tester
     .getSize(
-      find.ancestor(of: find.text('NEEDS YOU'), matching: find.byType(Fold)),
+      find
+          .ancestor(of: find.text('NEEDS YOU'), matching: find.byType(Fold))
+          .first,
     )
     .height;
 
 /// Where Needs you is in the rail.
 Rect needsYouRect(WidgetTester tester) => tester.getRect(
-  find.ancestor(of: find.text('NEEDS YOU'), matching: find.byType(Fold)),
+  find.ancestor(of: find.text('NEEDS YOU'), matching: find.byType(Fold)).first,
 );
 
 /// Twenty chats whose agents stopped on an error, a minute apart, Check 1

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -57,6 +59,43 @@ List<String> railChats(WidgetTester tester) => [
   ))
     row.chat.name,
 ];
+
+/// The rail's row of the chat named [name].
+Finder railRow(String name) => find.descendant(
+  of: find.byType(Rail),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is ChatRow && widget.chat.name == name,
+  ),
+);
+
+/// How much of the rail's row of the chat named [name] shows as it opens in
+/// or folds away.
+double railRowShown(WidgetTester tester, String name) => tester
+    .getSize(
+      find
+          .ancestor(
+            of: railRow(name),
+            matching: find.bySubtype<SizeTransition>(),
+          )
+          .first,
+    )
+    .height;
+
+/// How opaque the project's name after the chat's name is drawn in the
+/// rail's row of the chat named [name]: 0 when the row names none.
+double projectNameAlpha(WidgetTester tester, String name) {
+  final text = tester.widget<RichText>(
+    find.descendant(of: railRow(name), matching: find.byType(RichText)).first,
+  );
+  var alpha = 0.0;
+  text.text.visitChildren((span) {
+    if (span is TextSpan && (span.text?.startsWith('· ') ?? false)) {
+      alpha = span.style!.color!.a;
+    }
+    return true;
+  });
+  return alpha;
+}
 
 /// The heading of the project's view the chat area shows that reads [text].
 Finder pageHeading(String text) => find.descendant(
@@ -660,36 +699,206 @@ void main() {
     },
   );
 
-  group('Given the rail in Chats,', () {
+  group('Given Search open in Chats,', () {
     testWidgets('when you click Projects, '
-        'then midway Projects rises from below as it fades in.', (
+        'then the next frame the rail is moving.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tap(viewLink('Projects'));
+      await tester.pump();
+
+      expect(tester.hasRunningAnimations, isTrue);
+    });
+
+    testWidgets(
+      'when you click Projects, '
+      "then midway Search's row lies between its place in Chats and its place under Larch's views.",
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+        await showChat(tester, ChatState.search.id);
+        final inChats = tester.getTopLeft(railRow('Search')).dy;
+
+        await tester.tap(viewLink('Projects'));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final midway = tester.getTopLeft(railRow('Search')).dy;
+        await settle(tester);
+
+        final inProjects = tester.getTopLeft(railRow('Search')).dy;
+        expect(inProjects, isNot(inChats));
+        expect(
+          midway,
+          inExclusiveRange(
+            math.min(inChats, inProjects),
+            math.max(inChats, inProjects),
+          ),
+        );
+      },
+    );
+
+    testWidgets('when you click Projects, '
+        "then midway Search's row is the one it was before the click.", (
       tester,
     ) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      final before = tester.state(railRow('Search'));
+
+      await tester.tap(viewLink('Projects'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(tester.state(railRow('Search')), same(before));
+    });
+
+    testWidgets('when you click Projects, '
+        "then midway Retry fix's row, pebble_sync's, is folding away.", (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      final open = railRowShown(tester, 'Retry fix');
+
+      await tester.tap(viewLink('Projects'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(railRowShown(tester, 'Retry fix'), inExclusiveRange(0, open));
+    });
+
+    testWidgets('when you click Projects, '
+        "then midway Search's row still names Larch, fading out.", (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tap(viewLink('Projects'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      final palette = Palette.of(tester.element(find.byType(Rail)));
+      expect(
+        projectNameAlpha(tester, 'Search'),
+        inExclusiveRange(0, palette.ink3.a),
+      );
+    });
+
+    testWidgets('when you click Projects, '
+        "then midway Larch's views rise from below as they fade in.", (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
 
       await tester.tap(viewLink('Projects'));
       await tester.pump();
       await tester.pump(midMotion);
       final midway = (
-        top: tester.getTopLeft(find.byType(ProjectsView)).dy,
-        opacity: opacityOf(tester, find.byType(ProjectsView)),
+        top: tester.getTopLeft(projectView('Overview')).dy,
+        opacity: opacityOf(tester, projectView('Overview')),
       );
       await settle(tester);
 
       expect(
         midway.top,
-        greaterThan(tester.getTopLeft(find.byType(ProjectsView)).dy),
+        greaterThan(tester.getTopLeft(projectView('Overview')).dy),
       );
       expect(midway.opacity, inExclusiveRange(0, 1));
     });
 
     testWidgets('when you click Projects, '
-        "then within motion.md's limit the views are at rest.", (tester) async {
+        "then within motion.md's limit the rail is at rest.", (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
 
       await tester.tap(viewLink('Projects'));
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+    });
+  });
+
+  group("Given Search open, then Projects on Larch's Overview,", () {
+    testWidgets(
+      'when you click Chats, '
+      "then midway Search's row lies between its place under Larch's views and its place in Chats.",
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+        await showChat(tester, ChatState.search.id);
+        await showView(tester, 'Projects');
+        final inProjects = tester.getTopLeft(railRow('Search')).dy;
+
+        await tester.tap(viewLink('Chats'));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final midway = tester.getTopLeft(railRow('Search')).dy;
+        await settle(tester);
+
+        final inChats = tester.getTopLeft(railRow('Search')).dy;
+        expect(inChats, isNot(inProjects));
+        expect(
+          midway,
+          inExclusiveRange(
+            math.min(inChats, inProjects),
+            math.max(inChats, inProjects),
+          ),
+        );
+      },
+    );
+
+    testWidgets('when you click Chats, '
+        "then midway Search's row is the one it was before the click.", (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      await showView(tester, 'Projects');
+      final before = tester.state(railRow('Search'));
+
+      await tester.tap(viewLink('Chats'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(tester.state(railRow('Search')), same(before));
+    });
+
+    testWidgets('when you click Chats, '
+        "then midway Retry fix's row, pebble_sync's, is opening in.", (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      final open = railRowShown(tester, 'Retry fix');
+      await showView(tester, 'Projects');
+
+      await tester.tap(viewLink('Chats'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(railRowShown(tester, 'Retry fix'), inExclusiveRange(0, open));
+    });
+
+    testWidgets('when you click Chats, '
+        "then within motion.md's limit the rail is at rest.", (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      await showView(tester, 'Projects');
+
+      await tester.tap(viewLink('Chats'));
       await tester.pump();
       final moved = await settle(tester);
 
@@ -749,23 +958,23 @@ void main() {
     },
   );
 
-  testWidgets('Given reduced motion and the rail in Chats, '
-      'when you click Projects, '
-      'then the next frame shows Projects in place, with nothing moving.', (
-    tester,
-  ) async {
-    setDesktopDrawingSize(tester);
-    setReducedMotion(tester);
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+  testWidgets(
+    'Given reduced motion and the rail in Chats, '
+    'when you click Projects, '
+    "then the next frame shows Larch's views and its chats alone in place, with nothing moving.",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setReducedMotion(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
-    await tester.tap(viewLink('Projects'));
-    await tester.pump();
-    await tester.pump();
+      await tester.tap(viewLink('Projects'));
+      await tester.pump();
 
-    expect(find.byType(ProjectsView), findsOneWidget);
-    expect(opacityOf(tester, find.byType(ProjectsView)), 1);
-    expect(tester.hasRunningAnimations, isFalse);
-  });
+      expect(opacityOf(tester, projectView('Overview')), 1);
+      expect(railChats(tester), ['Search', 'Home']);
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
 
   testWidgets(
     "Given Projects open on Larch's Overview in the light theme, "

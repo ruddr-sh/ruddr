@@ -208,33 +208,43 @@ class ChatRow extends HookConsumerWidget {
                     children: [
                       TableRow(
                         children: [
-                          LineBox(
-                            fontSize: sizes.rowName,
-                            child: Text.rich(
-                              TextSpan(
-                                text: showsProject && chat.project.isNotEmpty
-                                    ? '${chat.name} '
-                                    : chat.name,
-                                style: TextStyle(
-                                  fontSize: sizes.rowName,
-                                  fontWeight: FontWeight.w500,
-                                  // Muted until its agent titles it.
-                                  color: chat.titled ? null : palette.ink3,
-                                ),
-                                children: [
-                                  // A new chat with no folder yet has none.
-                                  if (showsProject && chat.project.isNotEmpty)
-                                    TextSpan(
-                                      text: '· ${chat.project}',
-                                      style: muted.copyWith(
-                                        fontWeight: FontWeight.w400,
-                                      ),
+                          // Its project fades out of the row as the rail
+                          // goes to Projects, and in as it comes back.
+                          StateFade(
+                            on: showsProject,
+                            builder: (context, shown, _) {
+                              // A new chat with no folder yet has none.
+                              final project =
+                                  shown > 0 && chat.project.isNotEmpty;
+                              return LineBox(
+                                fontSize: sizes.rowName,
+                                child: Text.rich(
+                                  TextSpan(
+                                    text: project ? '${chat.name} ' : chat.name,
+                                    style: TextStyle(
+                                      fontSize: sizes.rowName,
+                                      fontWeight: FontWeight.w500,
+                                      // Muted until its agent titles it.
+                                      color: chat.titled ? null : palette.ink3,
                                     ),
-                                ],
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                                    children: [
+                                      if (project)
+                                        TextSpan(
+                                          text: '· ${chat.project}',
+                                          style: muted.copyWith(
+                                            fontWeight: FontWeight.w400,
+                                            color: palette.ink3.withValues(
+                                              alpha: palette.ink3.a * shown,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+                            },
                           ),
                           Padding(
                             padding: EdgeInsets.only(left: sizes.rowSpacing),
