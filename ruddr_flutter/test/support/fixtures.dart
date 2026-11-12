@@ -443,6 +443,52 @@ abstract final class QuietState {
   ];
 }
 
+/// The owner's capture of a long code span in a list item (L79), in words
+/// of the app's own, its call longer than the capture's so that it is wider
+/// than the line on the desktop too; and your message naming a path with no
+/// break in it.
+abstract final class LongCodeState {
+  /// The call the list item names in a code span, as the capture's reads,
+  /// with its session and name.
+  static const call =
+      "['agent', 'start', '--session', session, '--name', name, "
+      'final role, ...final flags]';
+
+  /// The word just before the call.
+  static const wordsBefore = 'running';
+
+  /// The words that follow the call.
+  static const wordsAfter = 'with the brief on its input';
+
+  /// The list item, its call starting late in its first line.
+  static const listItem =
+      '- **Start:** the server spawns the member, $wordsBefore `$call` '
+      '$wordsAfter, and waits for its first line before it answers.';
+
+  /// A path wider than a bubble.
+  static const path =
+      '/home/owner/projects/command/ruddr_flutter/lib/src/shell/'
+      'message_text_inline_code_spans_that_wrap.dart';
+
+  /// Your message naming [path], then the coordinator's answer with
+  /// [listItem], in Search's thread.
+  static final thread = <ThreadItem>[
+    YourMessage(
+      id: 'long-code-1',
+      at: DateTime(2026, 11, 6, 14, 40),
+      text: 'Is it in `$path` now?',
+    ),
+    AgentMessage(
+      id: 'long-code-2',
+      at: DateTime(2026, 11, 6, 14, 41),
+      messageId: 'long-code-reply',
+      text:
+          'It starts the member in two steps:\n\n$listItem\n'
+          '- **Brief:** it writes the brief to the member\'s input.',
+    ),
+  ];
+}
+
 /// The shell page's formatted state (`design/shell/index.html#d-formatted`)
 /// in its own words: your question and the coordinator's answer in Search's
 /// thread, in Markdown, and what you are writing, its marks as you type them.

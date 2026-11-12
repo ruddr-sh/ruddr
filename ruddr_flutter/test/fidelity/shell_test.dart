@@ -336,6 +336,52 @@ void main() {
     expect(size, desktopDrawing);
   });
 
+  testWidgets(
+    'Given code spans wider than their lines in Search\'s thread in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: LongCodeState.thread},
+        ),
+        frame: FakeFrame(),
+      );
+      await showChat(tester, ChatState.search.id);
+
+      final size = await captureWindow(tester, 'long-code.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given code spans wider than their lines in Search\'s thread in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.chats,
+          threads: {ChatState.search.id: LongCodeState.thread},
+        ),
+        frame: FakeFrame(),
+      );
+      await showChat(tester, ChatState.search.id);
+
+      final size = await captureWindow(tester, 'long-code.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
   testWidgets('Given the hover drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {

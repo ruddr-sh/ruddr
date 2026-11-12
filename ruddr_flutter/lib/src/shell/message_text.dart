@@ -15,7 +15,6 @@ import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
-import '../widgets/inline_selection.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
@@ -327,7 +326,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       checkboxBuilder: null,
       bulletBuilder: _bullet,
       builders: {
-        _CodeSpan.tag: _CodeSpan(palette, _open),
+        _CodeSpan.tag: _CodeSpan(palette, (link) => createLink('', link, '')),
         _ImageMark.tag: _ImageMark(),
       },
       paddingBuilders: const {},
@@ -547,7 +546,7 @@ class _MessageTextState extends ConsumerState<MessageText>
   };
 
   /// [nodes] as the bubble shows them: a link that opens nothing as its
-  /// words, an image as its words, and a code span as a box of its own.
+  /// words, an image as its words, and a code span as its own element.
   List<md.Node> _shown(List<md.Node> nodes, {String? link}) => [
     for (final node in nodes)
       ...switch (node) {
@@ -715,14 +714,22 @@ class _LastFoot extends CustomPainter {
 /// A code span: its words in code's type and a colour of their own, with no
 /// ground and no line around them (the chat page's `.bubble code`), where a
 /// code block keeps its ground. Opens its link when a link holds it.
+///
+/// Its words are a run of the line's own, so they break where their text
+/// can, as the words around them do, and a span with no break in it, such
+/// as a long path, breaks anywhere rather than run past the line (L79): a
+/// box of their own, laid out apart, wrapped inside itself over the words
+/// after it.
 class _CodeSpan extends MarkdownElementBuilder {
-  _CodeSpan(this.palette, this.open);
+  _CodeSpan(this.palette, this.linkTo);
 
   /// The tag the bubble gives a code span, apart from a code block's.
   static const tag = 'code-span';
 
   final Palette palette;
-  final void Function(Uri link) open;
+
+  /// What opens [link] when its words are tapped.
+  final GestureRecognizer Function(String link) linkTo;
 
   /// A code block's lines (`.bubble pre code`), on [text], the bubble's type.
   static TextStyle block(TextStyle text) => text.copyWith(
@@ -743,37 +750,24 @@ class _CodeSpan extends MarkdownElementBuilder {
     TextStyle? parentStyle,
   ) {
     // The type's own height, as CSS draws an inline box; its weight and
-    // slant its own too, as `font` resets them.
-    Widget box = Text(
-      element.textContent,
-      style: TextStyle(
-        inherit: false,
-        fontFamily: Fonts.code,
-        fontFamilyFallback: Fonts.fallback,
-        fontSize: _size,
-        color: palette.code,
-        decoration: parentStyle?.decoration,
-        decorationColor: parentStyle?.decorationColor,
-      ),
-    );
-    if (element.attributes['href'] case final link?) {
-      // The click cursor in place of the selection's I-beam, which the
-      // words would show under it.
-      box = DefaultSelectionStyle.merge(
-        mouseCursor: SystemMouseCursors.click,
-        child: GestureDetector(onTap: () => open(Uri.parse(link)), child: box),
-      );
-    }
-    // Its box is shorter than its line, and selected as the line is.
+    // slant its own too, as `font` resets them. The package merges it into
+    // the line's words.
     return Text.rich(
       TextSpan(
-        children: [
-          WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
-            child: InlineSelection(child: box),
-          ),
-        ],
+        text: element.textContent,
+        recognizer: switch (element.attributes['href']) {
+          final link? => linkTo(link),
+          null => null,
+        },
+        style: TextStyle(
+          inherit: false,
+          fontFamily: Fonts.code,
+          fontFamilyFallback: Fonts.fallback,
+          fontSize: _size,
+          color: palette.code,
+          decoration: parentStyle?.decoration,
+          decorationColor: parentStyle?.decorationColor,
+        ),
       ),
     );
   }

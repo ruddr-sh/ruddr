@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
 
 import '../support/app.dart';
@@ -119,14 +118,9 @@ void main() {
 
       await showChat(tester, TeamState.search.id);
 
-      final code = tester.widget<Text>(
-        find.descendant(
-          of: find.byType(ThreadView),
-          matching: find.text('@reviewer'),
-        ),
-      );
-      expect(code.style?.fontFamily, Fonts.code);
-      expect(code.style?.fontWeight, isNot(FontWeight.w600));
+      final code = styleOf(tester, '@reviewer');
+      expect(code.fontFamily, Fonts.code);
+      expect(code.fontWeight, isNot(FontWeight.w600));
     },
   );
 

@@ -99,6 +99,35 @@ Offset middleOf(String text) {
   return words.renderObject.localToGlobal(boxes.first.toRect().center);
 }
 
+/// Where the open chat's thread draws the words [text]: a box for each line
+/// they take.
+List<Rect> linesOf(String text) {
+  final words = rangeOf(text).evaluate().single;
+  return [
+    for (final box in words.renderObject.getBoxesForSelection(
+      TextSelection(
+        baseOffset: words.textRange.start,
+        extentOffset: words.textRange.end,
+      ),
+    ))
+      MatrixUtils.transformRect(
+        words.renderObject.getTransformTo(null),
+        box.toRect(),
+      ),
+  ];
+}
+
+/// The block of the open chat's thread whose words hold [text]: the
+/// renderer's own edges, inside which its lines are drawn.
+Rect blockOf(WidgetTester tester, String text) => tester.getRect(
+  find
+      .ancestor(
+        of: find.textContaining(text, findRichText: true),
+        matching: find.byType(MessageText),
+      )
+      .first,
+);
+
 /// The cursor the mouse shows.
 MouseCursor? get mouseCursor =>
     RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
@@ -441,6 +470,102 @@ void main() {
   );
 
   testWidgets(
+    'Given an answer whose list item names a call in a code span wider than its line, '
+    'when Search\'s chat opens, '
+    'then the code takes two lines, clear of the words after it.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([answer(LongCodeState.listItem)]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      final code = linesOf(LongCodeState.call);
+      final after = linesOf(LongCodeState.wordsAfter);
+      expect(
+        [code.length, code.any((line) => after.any(line.overlaps))],
+        [greaterThan(1), false],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given an answer whose list item names a call in a code span wider than its line, '
+    'when Search\'s chat opens, '
+    'then the code starts on the line of the word before it, right after it.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([answer(LongCodeState.listItem)]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      final before = linesOf(LongCodeState.wordsBefore).last;
+      final code = linesOf(LongCodeState.call).first;
+      final onItsLine = code.top < before.bottom && before.top < code.bottom;
+      expect(
+        [code.left, onItsLine],
+        [greaterThanOrEqualTo(before.right), true],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given your message naming a path wider than its bubble in a code span, '
+    'when Search\'s chat opens, '
+    'then the path breaks within it, every line inside the bubble\'s edge.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          YourMessage(
+            id: 'path',
+            at: DateTime(2026, 11, 6, 14, 29),
+            text: 'Is it in `${LongCodeState.path}` now?',
+          ),
+        ]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      final edge = blockOf(tester, 'now?').right;
+      final lines = linesOf(LongCodeState.path);
+      expect(
+        [lines.length, lines.map((line) => line.right)],
+        [greaterThan(1), everyElement(lessThanOrEqualTo(edge))],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given your message naming a path wider than its bubble in a code span, '
+    'when Search\'s chat opens, '
+    'then the words after the path are clear of it.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          YourMessage(
+            id: 'path',
+            at: DateTime(2026, 11, 6, 14, 29),
+            text: 'Is it in `${LongCodeState.path}` now?',
+          ),
+        ]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      final after = linesOf('now?');
+      expect(
+        linesOf(LongCodeState.path).any((line) => after.any(line.overlaps)),
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
     'Given an answer whose code span links the test, open in Search\'s chat, '
     'when you tap the code, '
     'then the test opens.',
@@ -457,7 +582,7 @@ void main() {
       );
       await showChat(tester, ChatState.search.id);
 
-      await tester.tap(find.text('empty_state_test.dart'));
+      await tester.tapOnText(rangeOf('empty_state_test.dart'));
       await tester.pump();
 
       expect(web.shownSite.loads, [Uri.parse('https://example.com/test')]);
@@ -479,10 +604,7 @@ void main() {
       );
       await showChat(tester, ChatState.search.id);
 
-      await restMouseOn(
-        tester,
-        tester.getCenter(find.text('empty_state_test.dart')),
-      );
+      await restMouseOn(tester, middleOf('empty_state_test.dart'));
 
       expect(mouseCursor, SystemMouseCursors.click);
     },
