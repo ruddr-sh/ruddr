@@ -218,8 +218,9 @@ class Decision {
   final DateTime? waitsSince;
 
   /// Whether it is a page's question, pinned to the page of its project and
-  /// topic.
-  bool get onPage => pageAt != null || pageOn != null;
+  /// topic: by the state or the element it decides, or by the note of the
+  /// page's it started from alone (A67).
+  bool get onPage => pageAt != null || pageOn != null || fromNote != null;
 
   /// Whether it is open: its agent waits for it, or goes on meanwhile.
   bool get open =>

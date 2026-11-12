@@ -134,13 +134,21 @@ class ThreadView extends HookConsumerWidget {
     // A message the agent took from your queue arrived when its queued one
     // did: it waits, and opens in, as that one would have.
     String arrivedAs(String id) => thread.fromQueue[id] ?? id;
-    final drawnItems = [
+    // A page's question gets no card here: its page's card stands for it
+    // (round 2 of design page 2, rnext 4).
+    final items = [
       for (final item in thread.items)
+        if (!(item is DecisionCard &&
+            ref.watch(pageQuestionProvider(item.decision))))
+          item,
+    ];
+    final drawnItems = [
+      for (final item in items)
         if (!waiting.contains(arrivedAs(item.id))) item,
     ];
     // Whether what waits holds something you'd stop to read, which the
     // button to the latest marks with its dot.
-    final news = thread.items.any(
+    final news = items.any(
       (item) => waiting.contains(arrivedAs(item.id)) && _callsYou(item),
     );
     // What the agent does now ends the thread while it works, above what you
@@ -265,7 +273,7 @@ class ThreadView extends HookConsumerWidget {
     final (keyed, leaving) = _withLeaving(
       named.reversed.toList(),
       drawn: drawn.value,
-      held: {for (final item in thread.items) item.id},
+      held: {for (final item in items) item.id},
       built: built.containsKey,
       folded: folded,
     );

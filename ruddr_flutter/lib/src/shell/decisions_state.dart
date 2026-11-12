@@ -1606,6 +1606,32 @@ List<Object> waitingIn(
     if (decision.chat == chat) entryOf(decision, pages),
 }.toList();
 
+/// [items] in their order, each a decision as [decisionOf] reads it, with
+/// [pages] a page's questions gathered as one where the first of them
+/// stands: a decision alone, with no page, or a page with its questions in
+/// the order given (round 2 of design page 2: Needs you's entries, rlist 1
+/// and 8; the Decisions view's page rows, rview 3).
+List<(AgentPage?, List<T>)> byPage<T>(
+  Iterable<T> items,
+  Decision Function(T item) decisionOf,
+  List<AgentPage>? pages,
+) {
+  final grouped = <(AgentPage?, List<T>)>[];
+  final onPages = <PageId, List<T>>{};
+  for (final item in items) {
+    final page = pages == null ? null : pageOfQuestion(pages, decisionOf(item));
+    if (page == null) {
+      grouped.add((null, [item]));
+    } else if (onPages[page.id] case final questions?) {
+      questions.add(item);
+    } else {
+      final questions = onPages[page.id] = [item];
+      grouped.add((page, questions));
+    }
+  }
+  return grouped;
+}
+
 /// [decision]'s entry in Needs you: its page's, with [pages], when it is a
 /// question on one of them, else its own.
 Object entryOf(Decision decision, List<AgentPage>? pages) {

@@ -11,6 +11,8 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
+import 'decision_card.dart';
+import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
 import 'pages_state.dart';
@@ -18,10 +20,13 @@ import 'time.dart';
 
 /// A page's card in the chat whose agent put it there (decisions.md, *A page
 /// in the app*; A43's default 8): the decision card's frame, with Page, its
-/// topic and version, and when it opened; its file; and Open page, with how
-/// many of its questions wait. It is kept current from the page. Open page
-/// opens it in the side panel, or on the phone full screen (L56). Until the
-/// window has the page, it draws nothing.
+/// topic and version, and when it opened; its file; and at its foot, as a
+/// decision's card says whom it waits on, how many of its questions wait on
+/// you, with Open page. It stands for its questions, which get no card each
+/// (round 2 of design page 2, rnext 4). It is kept current from the page.
+/// Open page opens it in the side panel, or on the phone full screen (L56),
+/// at the first question waiting on you in page order, or at its list with
+/// none. Until the window has the page, it draws nothing.
 class PageCardView extends ConsumerWidget {
   const PageCardView({super.key, required this.card, required this.now});
 
@@ -33,21 +38,59 @@ class PageCardView extends ConsumerWidget {
     final page = ref.watch(agentPageProvider(card.page));
     if (page == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
-    final waiting = ref
-        .watch(pageQuestionsProvider(card.page))
-        .where((question) => question.needsYou)
-        .length;
+    final waiting = [
+      for (final question in ref.watch(pageQuestionsProvider(card.page)))
+        if (question.needsYou) question,
+    ];
     final meta = TextStyle(
       fontSize: FontSizes.xs,
       height: 1,
       color: palette.ink3,
     );
-    final waits = waiting == 0
-        ? null
-        : Text(
-            '$waiting ${waiting == 1 ? 'question waits' : 'questions wait'}',
-            style: meta,
+    void open() {
+      final first = questionsInPageOrder(
+        waiting,
+        ref.read(pageReadingProvider(page.id)),
+      ).firstOrNull;
+      ref
+          .read(sidePanelProvider.notifier)
+          .openPage(
+            page.id,
+            shows: first == null
+                ? const PageList()
+                : PageQuestionShows(first.id),
           );
+    }
+
+    // How many wait on you comes and goes as a decision's card's foot does
+    // ([CardFoot]); the count itself changes with no motion (round 2's
+    // motion).
+    final count = waiting.length;
+    final foot = Row(
+      key: ValueKey(count > 0),
+      spacing: 8,
+      children: [
+        Expanded(
+          child: count == 0
+              ? const SizedBox.shrink()
+              : Align(
+                  alignment: Alignment.centerLeft,
+                  child: DecisionPill(
+                    words:
+                        '$count ${count == 1 ? 'question waits' : 'questions wait'}'
+                        ' on you',
+                    look: DecisionStands.waits,
+                  ),
+                ),
+        ),
+        Button(
+          label: 'Open page',
+          look: ButtonLook.primary,
+          small: true,
+          onPressed: open,
+        ),
+      ],
+    );
     return Align(
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
@@ -110,22 +153,9 @@ class PageCardView extends ConsumerWidget {
                   ],
                 ),
               ),
-              Padding(
+              CardFoot(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                child: Row(
-                  children: [
-                    Button(
-                      label: 'Open page',
-                      look: ButtonLook.primary,
-                      small: true,
-                      onPressed: () => ref
-                          .read(sidePanelProvider.notifier)
-                          .openPage(page.id),
-                    ),
-                    if (waits != null) const SizedBox(width: 10),
-                    ?waits,
-                  ],
-                ),
+                child: foot,
               ),
             ],
           ),

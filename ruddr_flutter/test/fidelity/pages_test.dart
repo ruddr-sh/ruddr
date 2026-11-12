@@ -616,10 +616,20 @@ Future<FakePageWeb> drawPhonePage(
 /// its still, as wide as the phone, draws it.
 Rect phoneRule(int index) => Rect.fromLTWH(24, 86.0 + 26 * index, 326, 16);
 
+/// Puts away the threads Open page brought up at P9, the question waiting
+/// on you (A67c), as ← does, and waits out what that moves: the page bare,
+/// as v3 draws it.
+Future<void> putThreadsAway(WidgetTester tester) async {
+  await tester.tap(inPage(find.bySemanticsLabel('Back')));
+  await letPageSettle(tester);
+}
+
 /// The page on the phone (v3's *The page*): v1, P9 and your two notes open
 /// on it, its bar's Threads counting the three.
-Future<void> drawPhoneOpen(WidgetTester tester, Brightness brightness) =>
-    drawPhonePage(tester, brightness, backend: repliedBackend(const {}));
+Future<void> drawPhoneOpen(WidgetTester tester, Brightness brightness) async {
+  await drawPhonePage(tester, brightness, backend: repliedBackend(const {}));
+  await putThreadsAway(tester);
+}
 
 /// Its threads on the phone (v3's *Its threads*): v1, your two notes each
 /// with its agent's reply, from Threads in the sheet over the page's lower
@@ -632,6 +642,7 @@ Future<void> drawPhoneList(WidgetTester tester, Brightness brightness) async {
     notePlaces: {'n4': phoneRule(0), 'n1': phoneRule(2)},
     questionPlaces: {'9': phoneRule(2)},
   );
+  await putThreadsAway(tester);
   await openThreads(tester);
 }
 

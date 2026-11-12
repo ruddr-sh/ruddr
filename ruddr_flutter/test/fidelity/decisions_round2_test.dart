@@ -19,6 +19,7 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
+import '../support/rail_page_fixtures.dart';
 import '../support/system.dart';
 import 'decisions_test.dart' show decodeCaptures, drawDecision;
 import 'pages_test.dart' show drawPage, thirdRule;
@@ -30,19 +31,40 @@ import 'pages_test.dart' show drawPage, thirdRule;
 /// When you answer, as the round's drawing has it.
 final answeredAt = DateTime(2026, 11, 6, 14, 41);
 
-/// Design pages with P8's card, P8 and P10 waiting on you there and P3 in
-/// Brief, the server telling the time of what it takes as [answeredAt].
+/// P10 as the round draws it, asked at 09:40: the oldest waiting on you in
+/// Design pages, before Rail page's questions, from 12:40.
+final p10 = Decision(
+  id: DecisionsPage.p10.id,
+  project: DecisionsPage.p10.project,
+  topic: DecisionsPage.p10.topic,
+  code: DecisionsPage.p10.code,
+  chat: DecisionsPage.p10.chat,
+  state: DecisionState.waiting,
+  kind: DecisionsPage.p10.kind,
+  latestVersion: DecisionsPage.p10.latestVersion,
+  openedAt: DateTime(2026, 11, 6, 9, 40),
+);
+
+/// Design pages with Rail page's card and P8's, P8, P10 and Rail page's
+/// three questions waiting on you there, and P3 in Brief, the server
+/// telling the time of what it takes as [answeredAt].
 FakeBackend round2() => DecisionsPage.backend(
   decisions: [
     DecisionsPage.sortOrder,
     DecisionsPage.listCheck,
     DecisionsPage.p3,
     DecisionsPage.p8,
-    DecisionsPage.p10,
+    p10,
+    ...RailPage.questions,
   ],
-  threads: {DecisionsPage.designPages.id: DecisionsPage.designPagesCardThread},
+  threads: {
+    DecisionsPage.designPages.id: [
+      RailPage.card,
+      ...DecisionsPage.designPagesCardThread,
+    ],
+  },
   clock: Clock.fixed(answeredAt),
-);
+)..agentPages = [RailPage.page];
 
 /// What [finder] finds in the side panel's decision.
 Finder inPane(Finder finder) =>
@@ -119,7 +141,8 @@ Future<FakeBackend> drawBack(WidgetTester tester, Brightness brightness) async {
 }
 
 /// herdr's Decisions view as the round draws it: what waits on you, the
-/// oldest first, then P8, answered A, then Not blocking and Settled.
+/// oldest first, Rail page's questions under it, then P8, answered A, then
+/// Not blocking and Settled.
 Future<void> drawView(WidgetTester tester, Brightness brightness) async {
   setDesktopDrawingSize(tester);
   setSystemBrightness(tester, brightness);
@@ -128,8 +151,9 @@ Future<void> drawView(WidgetTester tester, Brightness brightness) async {
     backend: DecisionsView.backend(
       decisions: [
         ...DecisionsView.herdr,
-        DecisionsPage.p10.copyWith(question: DecisionsPage.p10Question),
+        p10.copyWith(question: DecisionsPage.p10Question),
         DecisionsPage.p3.copyWith(question: DecisionsPage.p3Question),
+        ...RailPage.questions,
         DecisionsPage.p8.copyWith(
           question: DecisionsPage.p8Question,
           waitsOn: () => WaitsOn.agent,
@@ -137,7 +161,7 @@ Future<void> drawView(WidgetTester tester, Brightness brightness) async {
         ),
         ...DecisionsView.larch,
       ],
-    ),
+    )..agentPages = [RailPage.page],
     frame: FakeFrame(),
     clock: drawingClock(DecisionsView.drawnAt),
   );

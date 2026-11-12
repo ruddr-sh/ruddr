@@ -386,11 +386,12 @@ void main() {
     );
 
     testWidgets(
-      'when the decisions page is open from its card and Pages is clicked, '
+      'when the decisions page is open, picked from Pages, and Pages is clicked again, '
       "then the list takes the page's place.",
       (tester) async {
         await startWithPage(tester, backend, web);
-        await tester.tap(find.widgetWithText(Button, 'Open page'));
+        await openPages(tester);
+        await tester.tap(find.text('Decisions page · v2 · 1 thread'));
         await letPageSettle(tester);
 
         await openPages(tester);

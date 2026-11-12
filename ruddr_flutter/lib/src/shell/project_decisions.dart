@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
+import '../model/page.dart';
 import '../model/project.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -17,6 +18,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
 import 'decisions_state.dart';
+import 'pages_state.dart';
 import 'time.dart';
 
 // A project's Decisions view (the decisions page's view, find and built
@@ -549,8 +551,10 @@ class _RowLook {
 /// Settled while they hold any, and Built, with a line while nothing is
 /// built; each newest first. With every topic shown, Settled goes by topic,
 /// the newest topic open with its three newest rows, and the rest of its
-/// rows a click away.
-class _DecisionList extends StatelessWidget {
+/// rows a click away. A page's questions that wait on you stand under
+/// their page, in page order, where its oldest stands (round 2 of design
+/// page 2, rview 3).
+class _DecisionList extends ConsumerWidget {
   const _DecisionList({
     required this.decisions,
     required this.shown,
@@ -567,8 +571,9 @@ class _DecisionList extends StatelessWidget {
   static const _firstRows = 3;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final topic = shown.topic;
+    final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
     final listed = _newestFirst([
       for (final decision in decisions)
         if (topic == null || decision.topic == topic) decision,
@@ -604,7 +609,7 @@ class _DecisionList extends StatelessWidget {
           ),
           if (waiting.isEmpty)
             const _None('Nothing waits on you.', key: ValueKey('no waiting')),
-          for (final decision in waiting) row(decision),
+          ..._byPage(ref, waiting, pages, row),
           if (answered.isNotEmpty) ...[
             _Section(
               'Answered, waiting on its agent',
@@ -642,6 +647,40 @@ class _DecisionList extends StatelessWidget {
       ],
     );
   }
+
+  /// [waiting], the oldest first, each page's questions gathered under its
+  /// row where the oldest of them stands, in page order (rview 3), as Needs
+  /// you gathers them ([byPage]). A click on the page's row opens it at the
+  /// first, as Open page and Needs you's page do (rlist 8, rnext 4).
+  List<Widget> _byPage(
+    WidgetRef ref,
+    List<Decision> waiting,
+    List<AgentPage> pages,
+    Widget Function(Decision decision) row,
+  ) => [
+    for (final (page, questions) in byPage(waiting, (each) => each, pages))
+      if (page == null)
+        row(questions.single)
+      else ...[
+        for (final (index, question) in questionsInPageOrder(
+          questions,
+          ref.watch(pageReadingProvider(page.id)),
+        ).indexed) ...[
+          if (index == 0)
+            _GroupRow(
+              key: ValueKey(('page', page.id)),
+              glyph: Glyphs.web,
+              label: page.topicLabel,
+              info:
+                  '${page.file} · ${questions.length} '
+                  '${questions.length == 1 ? 'waits' : 'wait'} on you',
+              onTap: () =>
+                  ref.read(sidePanelProvider.notifier).open(question.id),
+            ),
+          row(question),
+        ],
+      ],
+  ];
 
   /// [settled], newest first, by topic (How it behaves 5): each topic's
   /// row, the newest topic first and open, with its three newest rows and
@@ -832,19 +871,26 @@ class _None extends StatelessWidget {
 /// A topic's row in Settled (the decisions page's `.dv-g`): its chevron,
 /// which turns down as it opens, its name, how many settled and when.
 /// Clicking it opens the topic, or closes it, its rows opening downward
-/// from it and folding back into it (motion.md).
+/// from it and folding back into it (motion.md). A page's row over its
+/// questions (round 2 of design page 2, rview 3) has the page's [glyph],
+/// still, in the chevron's place, and opens nothing in the list.
 class _GroupRow extends HookWidget {
   const _GroupRow({
     super.key,
     required this.label,
     required this.info,
-    required this.open,
+    this.open = false,
+    this.glyph,
     required this.onTap,
   });
 
   final String label;
   final String info;
   final bool open;
+
+  /// A page's glyph, for a page's row.
+  final GlyphData? glyph;
+
   final VoidCallback onTap;
 
   @override
@@ -852,10 +898,11 @@ class _GroupRow extends HookWidget {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
     final hovered = useState(false);
+    final glyph = this.glyph;
     return _Clickable(
       hovered: hovered,
       label: label,
-      expanded: open,
+      expanded: glyph == null ? open : null,
       onTap: onTap,
       child: StateFade(
         on: hovered.value,
@@ -868,16 +915,19 @@ class _GroupRow extends HookWidget {
           ),
           child: Row(
             children: [
-              AnimatedRotation(
-                turns: open ? .25 : 0,
-                duration: motion.short,
-                curve: Motion.curve,
-                child: Glyph(
-                  Glyphs.chevronRight,
-                  size: 12,
-                  color: palette.ink4,
+              if (glyph != null)
+                Glyph(glyph, size: 12, color: palette.ink4)
+              else
+                AnimatedRotation(
+                  turns: open ? .25 : 0,
+                  duration: motion.short,
+                  curve: Motion.curve,
+                  child: Glyph(
+                    Glyphs.chevronRight,
+                    size: 12,
+                    color: palette.ink4,
+                  ),
                 ),
-              ),
               const SizedBox(width: 8),
               Text(
                 label,

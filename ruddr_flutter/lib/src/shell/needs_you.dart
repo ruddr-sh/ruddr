@@ -179,30 +179,13 @@ List<Need> _chatNeeds(
   List<AgentPage>? pages,
 ) {
   final byId = {for (final chat in chats) chat.id: chat};
-  final rows = <ChatId, (Chat, List<NeedEntry>, Map<PageId, NeedEntry>)>{};
+  final rows = <ChatId, (Chat, List<ListedDecision>)>{};
   for (final listed in decisions) {
     if (listed.decision.state != state || !listed.decision.onYou) continue;
     final own = byId[listed.decision.chat];
     if (own == null) continue;
     final chat = listedChatOf(own, chats);
-    final (_, entries, onPages) = rows.putIfAbsent(
-      chat.id,
-      () => (chat, [], {}),
-    );
-    final page = pages == null ? null : pageOfQuestion(pages, listed.decision);
-    if (page == null) {
-      entries.add(NeedEntry.decision(listed));
-    } else {
-      final questions = [...?onPages[page.id]?.questions, listed];
-      final entry = NeedEntry.page(page, questions);
-      final at = entries.indexWhere((each) => each.page?.id == page.id);
-      if (at < 0) {
-        entries.add(entry);
-      } else {
-        entries[at] = entry;
-      }
-      onPages[page.id] = entry;
-    }
+    rows.putIfAbsent(chat.id, () => (chat, [])).$2.add(listed);
   }
   int oldestFirst(NeedEntry a, NeedEntry b) => switch ((a.since, b.since)) {
     (final a?, final b?) => a.compareTo(b),
@@ -211,10 +194,19 @@ List<Need> _chatNeeds(
     (_, null) => -1,
   };
   return [
-    for (final (chat, entries, _) in rows.values)
+    for (final (chat, listed) in rows.values)
       Need.decisions(
         chat,
-        _sortedEntries(entries, oldestFirst),
+        _sortedEntries([
+          for (final (page, questions) in byPage(
+            listed,
+            (each) => each.decision,
+            pages,
+          ))
+            page == null
+                ? NeedEntry.decision(questions.single)
+                : NeedEntry.page(page, questions),
+        ], oldestFirst),
         notBlocking: state == DecisionState.notBlocking,
       ),
   ];

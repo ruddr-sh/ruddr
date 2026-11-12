@@ -18,41 +18,42 @@ import 'page_screen_test.dart' show n1OnPhone, n4OnPhone;
 // thread on its screen.
 
 void main() {
-  testWidgets('Given the decisions page full screen on the phone, n4 picked '
-      'in Threads, its sheet holding all of its thread, '
-      'when its agent replies at more length than the sheet holds, '
-      "then the reply ends at the sheet's foot, in sight.", (tester) async {
-    final backend = twoNotesBackend();
-    await startPhoneWithPage(
-      tester,
-      backend,
-      webWith(n4: n4OnPhone, n1: n1OnPhone),
-    );
-    await showChat(tester, PagesPage.chat.id);
-    await tester.tap(find.text('Open page'));
-    await letPageSettle(tester);
-    await openThreads(tester);
-    await tester.tap(n4Row);
-    await letPageSettle(tester);
+  testWidgets(
+    'Given the decisions page full screen on the phone from its card, n4 picked in the threads it brings up, its sheet holding all of its thread, '
+    'when its agent replies at more length than the sheet holds, '
+    "then the reply ends at the sheet's foot, in sight.",
+    (tester) async {
+      final backend = twoNotesBackend();
+      await startPhoneWithPage(
+        tester,
+        backend,
+        webWith(n4: n4OnPhone, n1: n1OnPhone),
+      );
+      await showChat(tester, PagesPage.chat.id);
+      await tester.tap(find.text('Open page'));
+      await letPageSettle(tester);
+      await tester.tap(n4Row);
+      await letPageSettle(tester);
 
-    backend.replyInPageNote(
-      PagesPage.id,
-      'n4',
-      [for (final entry in n4Talk) entry.words!, n4Reply].join(' '),
-    );
-    await deliver(tester);
-    await settle(tester);
+      backend.replyInPageNote(
+        PagesPage.id,
+        'n4',
+        [for (final entry in n4Talk) entry.words!, n4Reply].join(' '),
+      );
+      await deliver(tester);
+      await settle(tester);
 
-    expect(
-      tester.getRect(
-        find.descendant(
-          of: theSheet,
-          matching: find.textContaining(n4Reply, findRichText: true),
+      expect(
+        tester.getRect(
+          find.descendant(
+            of: theSheet,
+            matching: find.textContaining(n4Reply, findRichText: true),
+          ),
         ),
-      ),
-      endsIn(tester.getRect(talkIn(theSheet))),
-    );
-  });
+        endsIn(tester.getRect(talkIn(theSheet))),
+      );
+    },
+  );
 
   testWidgets('Given P8 at v2 on its screen on the phone, with your note on '
       'A and the patch it brought, its question scrolled to its foot, '

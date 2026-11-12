@@ -35,6 +35,19 @@ void openDecisionFromChat(BuildContext context, WidgetRef ref, DecisionId id) =>
     ? openOnPhone(ref, id)
     : ref.read(sidePanelProvider.notifier).open(id);
 
+/// Whether decision [DecisionId] is a page's question, which gets no card in
+/// its chat: the page's card stands for it (round 2 of design page 2, rnext
+/// 4). False while the window hasn't read it.
+final pageQuestionProvider = Provider.family<bool, DecisionId>(
+  (ref, id) => ref.watch(
+    decisionsProvider.select(
+      (decisions) =>
+          decisions.value?.where((each) => each.id == id).firstOrNull?.onPage ??
+          false,
+    ),
+  ),
+);
+
 /// A decision's card in the chat whose agent opened it (app.css's `.card`;
 /// the decisions page's From the card, Embeds, Not blocking and Settled;
 /// quiet.md's check): its kind, its topic and code, and when it opened or
@@ -68,7 +81,6 @@ class DecisionCardView extends ConsumerWidget {
     final view = ref.watch(decisionViewProvider(id)).value;
     if (decision == null || view == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
-    final motion = Motion.of(context);
     final check = decision.kind == DecisionKind.check;
     final settled =
         decision.state == DecisionState.settled ||
@@ -300,30 +312,7 @@ class DecisionCardView extends ConsumerWidget {
                             child: options,
                           ),
                   ),
-                  // The foot that comes takes its height at once, gliding
-                  // there, as the one that goes fades over it.
-                  GlideSize(
-                    alignment: Alignment.topLeft,
-                    child: AnimatedSwitcher(
-                      duration: motion.medium,
-                      switchInCurve: Motion.curve,
-                      switchOutCurve: Motion.reverseCurve,
-                      layoutBuilder: (current, previous) => Stack(
-                        alignment: Alignment.topLeft,
-                        clipBehavior: Clip.none,
-                        children: [
-                          for (final each in previous)
-                            Positioned(left: 0, top: 0, right: 0, child: each),
-                          ?current,
-                        ],
-                      ),
-                      child: Padding(
-                        key: foot.key,
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                        child: foot,
-                      ),
-                    ),
-                  ),
+                  CardFoot(child: foot),
                 ],
               ),
             ),
@@ -332,6 +321,42 @@ class DecisionCardView extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A card's foot in the chat (app.css's `.card-f`), [child], which
+/// cross-fades into another as its key changes: the one that comes takes
+/// its height at once, gliding there, as the one that goes fades over it
+/// (motion.md, *Cards*). A decision's card's, and a page's card's (round 2
+/// of design page 2, rnext 4).
+class CardFoot extends StatelessWidget {
+  const CardFoot({
+    super.key,
+    this.padding = const EdgeInsets.fromLTRB(12, 8, 12, 10),
+    required this.child,
+  });
+
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GlideSize(
+    alignment: Alignment.topLeft,
+    child: AnimatedSwitcher(
+      duration: Motion.of(context).medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topLeft,
+        clipBehavior: Clip.none,
+        children: [
+          for (final each in previous)
+            Positioned(left: 0, top: 0, right: 0, child: each),
+          ?current,
+        ],
+      ),
+      child: Padding(key: child.key, padding: padding, child: child),
+    ),
+  );
 }
 
 /// What a settled [decision]'s card says of it, in its pill (decisions.md,

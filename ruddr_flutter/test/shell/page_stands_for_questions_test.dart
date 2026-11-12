@@ -1,0 +1,395 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/decision_card.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/page_card.dart';
+import 'package:ruddr_flutter/src/shell/pages_state.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+
+import '../support/app.dart';
+import '../support/decision_fixtures.dart';
+import '../support/decisions_view.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import '../support/system.dart';
+
+// A page's questions come as the page (round 2 of design page 2,
+// round2.html, rnext 4 and rview 3): no card in the chat for a question on
+// a page, one opened from the page's note alone too; the page's card says
+// how many wait on you, and Open page opens the page at the first; and the
+// Decisions view lists them under their page.
+
+/// P9's card in Design pages' chat, as its agent opened it.
+final p9Card = DecisionCard(
+  id: 'decision-card:9',
+  at: PagesPage.p9.openedAt!,
+  decision: PagesPage.p9.id,
+);
+
+/// P9's card in the chat, while it shows.
+Finder get p9CardShown => find.byWidgetPredicate(
+  (widget) =>
+      widget is DecisionCardView && widget.card.decision == p9Card.decision,
+);
+
+/// What [finder] finds on the page's card in the chat.
+Finder onPageCard(Finder finder) =>
+    find.descendant(of: find.byType(PageCardView), matching: finder);
+
+/// [question] waiting on its agent with your answer A.
+Decision answeredA(Decision question) => question.copyWith(
+  waitsOn: () => WaitsOn.agent,
+  answered: () => const [TitledOption('A', 'An overlay with its own instance')],
+);
+
+/// Has the decisions page say where its questions stand on it, as it
+/// does once read: P10 first, then P9, although P9 opened first.
+void placeP10BeforeP9(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(RuddrApp)))
+        .read(pageReadingProvider(PagesPage.id).notifier)
+        .placed(
+          notes: const {},
+          questions: {PagesPage.p10.id: 1, PagesPage.p9.id: 2},
+        );
+
+/// The panel the window shows.
+SidePanel panelOf(WidgetTester tester) => ProviderScope.containerOf(
+  tester.element(find.byType(RuddrApp)),
+).read(sidePanelProvider);
+
+void main() {
+  group(
+    "Given Design pages holding the decisions page, P9 and P10 waiting on you on it, P9's card and P8's in its chat,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          questions: [PagesPage.p9, PagesPage.p10],
+          lines: [p9Card, DecisionsPage.p8Card],
+        ),
+      );
+
+      testWidgets('when Design pages shows, '
+          'then P9 has no card in its chat.', (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        expect(p9CardShown, findsNothing);
+      });
+
+      testWidgets('when Design pages shows, '
+          'then P8, on no page, keeps its card.', (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is DecisionCardView &&
+                widget.card.decision == DecisionsPage.p8.id,
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('when Design pages shows, '
+          "then the page's card says 2 questions wait on you.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        expect(
+          onPageCard(find.text('2 questions wait on you')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('when P9 comes to wait on its agent with your answer A, '
+          "then the page's card says 1 question waits on you.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        backend.decisions = [
+          ...DecisionsPage.decisions,
+          answeredA(PagesPage.p9),
+          PagesPage.p10,
+        ];
+        await deliver(tester);
+
+        expect(
+          onPageCard(find.text('1 question waits on you')),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    'Given Design pages holding the decisions page, P9 and P10 waiting on you on it, P10 standing before P9 on the page although P9 opened first, '
+    "when the page's card's Open page is clicked, "
+    'then the page opens with P10, its first question in page order, beside it.',
+    (tester) async {
+      final backend = PagesPage.backend(
+        questions: [PagesPage.p9, PagesPage.p10],
+      );
+      await startWithPage(tester, backend, FakePageWeb());
+      placeP10BeforeP9(tester);
+      await tester.pump();
+
+      await tester.tap(onPageCard(find.widgetWithText(Button, 'Open page')));
+      await letPageSettle(tester);
+
+      final panel = panelOf(tester);
+      expect(
+        (panel.agentPage, panel.pageShows),
+        (PagesPage.id, PageQuestionShows(PagesPage.p10.id)),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages holding the decisions page, P9 and P10 waiting on their agent with your answers, "
+    "when the page's card's Open page is clicked, "
+    "then the page opens with its list beside it.",
+    (tester) async {
+      final backend = PagesPage.backend(
+        questions: [answeredA(PagesPage.p9), answeredA(PagesPage.p10)],
+      );
+      await startWithPage(tester, backend, FakePageWeb());
+
+      await tester.tap(onPageCard(find.widgetWithText(Button, 'Open page')));
+      await letPageSettle(tester);
+
+      final panel = panelOf(tester);
+      expect(
+        (panel.agentPage, panel.pageShows),
+        (PagesPage.id, const PageList()),
+      );
+    },
+  );
+
+  group(
+    'Given Design pages holding the decisions page, P9 the one question waiting on you on it,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = PagesPage.backend(questions: [PagesPage.p9]));
+
+      Future<void> answerP9(WidgetTester tester) async {
+        backend.decisions = [
+          ...DecisionsPage.decisions,
+          answeredA(PagesPage.p9),
+        ];
+        await tester.idle();
+        await tester.pump();
+      }
+
+      testWidgets('when P9 comes to wait on its agent with your answer A, '
+          "then midway the page's card's count is fading out.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        await answerP9(tester);
+        await tester.pump(midMotion);
+
+        expect(
+          opacityOf(tester, onPageCard(find.text('1 question waits on you'))),
+          inExclusiveRange(0, 1),
+        );
+      });
+
+      testWidgets('when P9 comes to wait on its agent with your answer A, '
+          "then within motion.md's limit the page's card's count is gone.", (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        await answerP9(tester);
+        await tester.pump(motionLimit);
+
+        expect(onPageCard(find.text('1 question waits on you')), findsNothing);
+      });
+
+      testWidgets(
+        'when P9 comes to wait on its agent with your answer A, with reduced motion, '
+        "then the page's card's count is gone in the next frame.",
+        (tester) async {
+          setReducedMotion(tester);
+          await startWithPage(tester, backend, FakePageWeb());
+
+          await answerP9(tester);
+          await tester.pump();
+
+          expect(
+            onPageCard(find.text('1 question waits on you')),
+            findsNothing,
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages holding the decisions page, P9 waiting on its agent with your answer A, '
+    "when its agent's reply puts P9 back on you, "
+    "then midway the page's card's count is fading in.",
+    (tester) async {
+      final backend = PagesPage.backend(questions: [answeredA(PagesPage.p9)]);
+      await startWithPage(tester, backend, FakePageWeb());
+
+      backend.decisions = [...DecisionsPage.decisions, PagesPage.p9];
+      await tester.idle();
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(
+        opacityOf(tester, onPageCard(find.text('1 question waits on you'))),
+        inExclusiveRange(0, 1),
+      );
+    },
+  );
+
+  group(
+    "Given Design pages holding the decisions page, P9 opened from your note n1 on it alone, with no state or element, waiting on you, its card in the chat,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final p9 = PagesPage.p9;
+        backend = PagesPage.backend(
+          questions: [
+            Decision(
+              id: p9.id,
+              project: p9.project,
+              topic: p9.topic,
+              code: p9.code,
+              chat: p9.chat,
+              state: DecisionState.waiting,
+              kind: p9.kind,
+              latestVersion: 1,
+              openedAt: p9.openedAt,
+              fromNote: 'n1',
+            ),
+          ],
+          lines: [p9Card],
+        );
+      });
+
+      testWidgets('when Design pages shows, '
+          'then P9 has no card in its chat.', (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        expect(p9CardShown, findsNothing);
+      });
+
+      testWidgets('when Design pages shows, '
+          "then the page's card says 1 question waits on you.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        expect(
+          onPageCard(find.text('1 question waits on you')),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+
+  group(
+    "Given herdr's Decisions view, P3 waiting on you in Brief from 10:24, the decisions page's P9 from 14:20 and P10 from 14:21, P10 standing before P9 on the page, and P8 in Design pages from 14:31,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          questions: [PagesPage.p9, PagesPage.p10],
+        ),
+      );
+
+      Future<void> showView(WidgetTester tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        placeP10BeforeP9(tester);
+        await showProject(
+          tester,
+          Projects.herdr.id,
+          page: ProjectPage.decisions,
+        );
+      }
+
+      /// The view's row of decision [decision], by its topic and code.
+      Finder rowOf(Decision decision) =>
+          inView(find.text('${decision.topicLabel} ${decision.codeLabel}'));
+
+      testWidgets(
+        'when it shows, '
+        "then the decisions page's row says its file and that 2 wait on you.",
+        (tester) async {
+          await showView(tester);
+
+          expect(
+            inView(find.text('${PagesPage.file} · 2 wait on you')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when it shows, '
+        "then Waiting on you lists P3, the decisions page's row, P10 and P9 under it in page order, and then P8.",
+        (tester) async {
+          await showView(tester);
+
+          final tops = [
+            for (final row in [
+              rowOf(DecisionsPage.p3),
+              inView(find.text('${PagesPage.file} · 2 wait on you')),
+              rowOf(PagesPage.p10),
+              rowOf(PagesPage.p9),
+              rowOf(DecisionsPage.p8),
+            ])
+              tester.getTopLeft(row).dy,
+          ];
+          expect(tops, [...tops]..sort());
+        },
+      );
+
+      testWidgets(
+        "when the decisions page's row is clicked, "
+        'then the page opens with P10, its first question in page order, beside it.',
+        (tester) async {
+          await showView(tester);
+
+          await tester.tap(
+            inView(find.text('${PagesPage.file} · 2 wait on you')),
+          );
+          await letPageSettle(tester);
+
+          final panel = panelOf(tester);
+          expect(
+            (panel.agentPage, panel.pageShows),
+            (PagesPage.id, PageQuestionShows(PagesPage.p10.id)),
+          );
+        },
+      );
+
+      testWidgets('when P9 comes to wait on its agent with your answer A, '
+          "then the decisions page's row says 1 waits on you.", (tester) async {
+        await showView(tester);
+
+        backend.decisions = [
+          ...DecisionsPage.decisions,
+          answeredA(PagesPage.p9),
+          PagesPage.p10,
+        ];
+        await deliver(tester);
+        await settle(tester);
+
+        expect(
+          inView(find.text('${PagesPage.file} · 1 waits on you')),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+}
