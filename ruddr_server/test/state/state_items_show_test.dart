@@ -134,7 +134,7 @@ void main() {
                 's24 · S24 · Pause one agent · Through the gate, in review\n'
                 'up next: schema · Schema export · feature · After batch '
                 'uploads\n'
-                'done today: retry · Merged to main\n'
+                'done: retry · Merged to main\n'
                 "flag: ci · Windows CI is twice as slow · Since Monday's "
                 'runner image; nothing fails\n'
                 'fact: release · Released · 0.9.2 on pub.dev',

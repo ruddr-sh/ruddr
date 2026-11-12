@@ -21,8 +21,8 @@ const session = '5d0c7a21-0000-4000-8000-000000000024';
 /// answers, typed into the chat's agent as a note is, once, with the block
 /// it's on; owed until hc takes it, never resuming a paused agent. The
 /// agent answers with `ruddr state reply`, naming a question of the block.
-/// A dropped block takes no new question, but takes answers until it goes,
-/// and what it was owed goes with it.
+/// A dropped block takes no new question, but takes answers until you
+/// clear it, and what it was owed goes with it.
 void main() {
   withServerpod('Questions on a block', (sessionBuilder, _) {
     group(
@@ -406,7 +406,7 @@ void main() {
 
         test(
           'when its agent answers q1 with "Landed as a7e19eb.", '
-          'then it prints "s23 · q2": a dropped block takes answers until it goes.',
+          'then it prints "s23 · q2": a dropped block takes answers until you clear it.',
           () async {
             final printed = await world.state.reply(
               coordinator.token,
@@ -735,14 +735,12 @@ void main() {
         });
 
         group(
-          'when 06:00 comes and s23 goes, its agent is ready again, and you ask "Which tests?" on s24,',
+          'when you clear Done and s23 goes, its agent is ready again, and you ask "Which tests?" on s24,',
           () {
             late List<String> typed;
 
             setUpAll(() async {
-              world.ringAt(DateTime(2026, 11, 10, 6));
-              // Taken between two writes: after s23 went.
-              await world.watching(coordinator.chatId);
+              await world.state.clearDone(coordinator.chatId);
               world.chats.terminals
                 ..refuseSend = null
                 ..status(coordinator.agent.id, 'idle');

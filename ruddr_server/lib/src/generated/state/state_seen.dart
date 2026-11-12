@@ -13,9 +13,10 @@
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// When you last looked at a chat's state (quiet.md, Since you looked): the
-/// time of the newest version the app showed you, as its stream gave it,
-/// one row per chat for every device. It never moves back.
+/// When you last read a chat's state whole (quiet.md, Since you looked;
+/// design page 8, Mark all read): the time of the newest version the app
+/// showed you, as its stream gave it, one row per chat for every device.
+/// Every item's versions up to it count as read. It never moves back.
 abstract class StateSeen
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   StateSeen._({

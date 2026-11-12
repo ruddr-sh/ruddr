@@ -114,6 +114,7 @@ import 'state/state_event_kind.dart' as _iupfs36u;
 import 'state/state_item_kind.dart' as _i5nkautg;
 import 'state/state_line.dart' as _ia1gwqkw;
 import 'state/state_member.dart' as _ikcg568c;
+import 'state/state_news.dart' as _inwk0r1c;
 import 'state/state_seen.dart' as _irrpryll;
 import 'state/state_wait.dart' as _iwhaw9mb;
 import 'team/member_ask.dart' as _iijholvw;
@@ -214,6 +215,7 @@ export 'state/state_event_kind.dart';
 export 'state/state_item_kind.dart';
 export 'state/state_line.dart';
 export 'state/state_member.dart';
+export 'state/state_news.dart';
 export 'state/state_seen.dart';
 export 'state/state_wait.dart';
 export 'team/member_ask.dart';
@@ -328,6 +330,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5nkautg.StateItemKind>,
           _is.getType<_ia1gwqkw.StateLine>,
           _is.getType<_ikcg568c.StateMember>,
+          _is.getType<_inwk0r1c.StateNews>,
           _is.getType<_irrpryll.StateSeen>,
           _is.getType<_iwhaw9mb.StateWait>,
           _is.getType<_iijholvw.MemberAsk>,
@@ -428,6 +431,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5nkautg.StateItemKind?>,
           _is.getType<_ia1gwqkw.StateLine?>,
           _is.getType<_ikcg568c.StateMember?>,
+          _is.getType<_inwk0r1c.StateNews?>,
           _is.getType<_irrpryll.StateSeen?>,
           _is.getType<_iwhaw9mb.StateWait?>,
           _is.getType<_iijholvw.MemberAsk?>,
@@ -579,6 +583,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'StateItemKind',
           'StateLine',
           'StateMember',
+          'StateNews',
           'StateSeen',
           'StateWait',
           'MemberAsk',
@@ -1992,6 +1997,13 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'String?',
         ),
+        _isp.ColumnDefinition(
+          name: 'readVersion',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -2353,6 +2365,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ikcg568c.StateMember) {
       return _ikcg568c.StateMember.fromJson(data) as T;
     }
+    if (t == _inwk0r1c.StateNews) {
+      return _inwk0r1c.StateNews.fromJson(data) as T;
+    }
     if (t == _irrpryll.StateSeen) {
       return _irrpryll.StateSeen.fromJson(data) as T;
     }
@@ -2692,6 +2707,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ikcg568c.StateMember?>()) {
       return (data != null ? _ikcg568c.StateMember.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_inwk0r1c.StateNews?>()) {
+      return (data != null ? _inwk0r1c.StateNews.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_irrpryll.StateSeen?>()) {
       return (data != null ? _irrpryll.StateSeen.fromJson(data) : null) as T;
@@ -3147,6 +3165,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i5nkautg.StateItemKind => 'StateItemKind',
       _ia1gwqkw.StateLine => 'StateLine',
       _ikcg568c.StateMember => 'StateMember',
+      _inwk0r1c.StateNews => 'StateNews',
       _irrpryll.StateSeen => 'StateSeen',
       _iwhaw9mb.StateWait => 'StateWait',
       _iijholvw.MemberAsk => 'MemberAsk',
@@ -3350,6 +3369,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StateLine';
       case _ikcg568c.StateMember():
         return 'StateMember';
+      case _inwk0r1c.StateNews():
+        return 'StateNews';
       case _irrpryll.StateSeen():
         return 'StateSeen';
       case _iwhaw9mb.StateWait():
@@ -3652,6 +3673,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'StateMember') {
       return deserialize<_ikcg568c.StateMember>(data['data']);
+    }
+    if (dataClassName == 'StateNews') {
+      return deserialize<_inwk0r1c.StateNews>(data['data']);
     }
     if (dataClassName == 'StateSeen') {
       return deserialize<_irrpryll.StateSeen>(data['data']);

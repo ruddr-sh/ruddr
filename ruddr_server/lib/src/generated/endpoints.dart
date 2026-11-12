@@ -2181,6 +2181,55 @@ class Endpoints extends _is.EndpointDispatch {
                 params['at'],
               ),
         ),
+        'read': _is.MethodConnector(
+          name: 'read',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).read(
+                session,
+                params['chatId'],
+                params['block'],
+                params['version'],
+              ),
+        ),
+        'clearDone': _is.MethodConnector(
+          name: 'clearDone',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['state'] as _i13fkwog.StateEndpoint).clearDone(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
           params: {

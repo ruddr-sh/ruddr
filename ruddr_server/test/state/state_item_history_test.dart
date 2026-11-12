@@ -1,7 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
@@ -9,7 +8,7 @@ import 'support/state_world.dart';
 /// An item's history (design page 8, An item open; S75): each of its
 /// versions a line on it, the latest first, with its time and the step it
 /// was at, from its folder after a restart as before it. A fact or a flag
-/// out of the panel keeps it past the morning that removes what's done.
+/// out of the panel keeps it past Clear all, which removes what's done.
 void main() {
   withServerpod(
     "An item's history",
@@ -283,35 +282,11 @@ void main() {
           });
 
           test(
-            'when the state\'s timer fires with the clock at 06:00 on 12 November, '
+            'when you clear Done at 07:00 on 12 November, '
             'then only crash goes: release and ci keep their rows and their histories.',
             () async {
-              world.ringAt(DateTime(2026, 11, 12, 6));
-              await until(() => world.filesOf(coordinator, 'crash').isEmpty);
-
-              expect(
-                [
-                  [
-                    for (final row in await world.rowsOf(coordinator))
-                      row.block,
-                  ],
-                  world.filesOf(coordinator, 'release'),
-                  world.filesOf(coordinator, 'ci'),
-                ],
-                [
-                  ['release', 'ci'],
-                  ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
-                  ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
-                ],
-              );
-            },
-          );
-
-          test(
-            'when the server restarts at 07:00 on 12 November, '
-            'then only crash goes: release and ci keep their rows and their histories.',
-            () async {
-              await world.restart(at: DateTime(2026, 11, 12, 7));
+              world.clock = DateTime(2026, 11, 12, 7);
+              await world.state.clearDone(coordinator.chatId);
 
               expect(
                 [
@@ -328,6 +303,36 @@ void main() {
                   ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
                   ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
                   isEmpty,
+                ],
+              );
+            },
+          );
+
+          test(
+            'when the server restarts at 07:00 on 12 November, '
+            'then all three keep their rows and their histories, crash still done.',
+            () async {
+              await world.restart(at: DateTime(2026, 11, 12, 7));
+
+              expect(
+                [
+                  [
+                    for (final row in await world.rowsOf(coordinator))
+                      (row.block, row.droppedAt),
+                  ],
+                  world.filesOf(coordinator, 'release'),
+                  world.filesOf(coordinator, 'ci'),
+                  world.filesOf(coordinator, 'crash'),
+                ],
+                [
+                  [
+                    ('release', DateTime(2026, 11, 11, 19).toUtc()),
+                    ('ci', DateTime(2026, 11, 11, 19).toUtc()),
+                    ('crash', DateTime(2026, 11, 11, 19).toUtc()),
+                  ],
+                  ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
+                  ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
+                  ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
                 ],
               );
             },

@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
@@ -13,9 +12,9 @@ const landed = 'S23 and A23 · landed as a7e19eb';
 
 /// The state after a stop (state.md, Answers 2 and 4): at the start each
 /// row catches up to its folder's last version, a folder without its row
-/// gets one, a row without its folder goes, and a dropped block past its
-/// morning goes, its row then its folder; what a removal left aside is
-/// never read as a block.
+/// gets one, and a row without its folder goes; a block done stays, however
+/// long ago, until you clear Done; what a removal left aside is never read
+/// as a block.
 void main() {
   withServerpod(
     'The state after a restart',
@@ -265,88 +264,33 @@ void main() {
 
           group('when the server restarts at 06:00 on 10 November,', () {
             late List<StateBlock> rows;
-            late bool folder;
+            late List<String> files;
 
             setUpAll(() async {
               await world.restart(at: DateTime(2026, 11, 10, 6));
               rows = await world.rowsOf(coordinator);
-              folder = Directory(
-                world.folderOf(coordinator, 's23'),
-              ).existsSync();
+              files = world.filesOf(coordinator, 's23');
             });
 
-            test('then its row is gone.', () {
-              expect(rows, isEmpty);
+            test('then its row stays, done at v2.', () {
+              expect(
+                [
+                  for (final row in rows)
+                    (row.block, row.latestVersion, row.droppedAt),
+                ],
+                [('s23', 2, DateTime(2026, 11, 9, 18).toUtc())],
+              );
             });
 
-            test('then its folder is gone.', () {
-              expect(folder, isFalse);
+            test('then its folder stays.', () {
+              expect(files, ['v1.json', 'v1.md', 'v2.json', 'v2.md']);
             });
           });
         },
       );
 
       group(
-        'Given a coordinator whose s23 was dropped at 18:00 on 9 November, and the server restarted at 20:00, with the app watching,',
-        () {
-          late StateWorld world;
-          late Teammate coordinator;
-          late List<StateEvent> events;
-
-          setUpAll(() async {
-            world = await StateWorld.start(
-              sessionBuilder,
-              clock: DateTime(2026, 11, 9, 17),
-            );
-            coordinator = await world.coordinatorOf('app');
-            await world.state.set(
-              coordinator.token,
-              's23',
-              title: 'S23 and A23',
-              markdown: 'Through the gate, in review',
-            );
-            world.clock = DateTime(2026, 11, 9, 18);
-            await world.state.drop(coordinator.token, 's23', landed);
-            await world.restart(at: DateTime(2026, 11, 9, 20));
-            events = await world.watching(coordinator.chatId);
-          });
-
-          group(
-            'when the state\'s timer fires with the clock at 06:00 on 10 November,',
-            () {
-              late List<StateBlock> rows;
-
-              setUpAll(() async {
-                world.ringAt(DateTime(2026, 11, 10, 6));
-                await until(
-                  () =>
-                      events.any((event) => event.kind == StateEventKind.gone),
-                );
-                rows = await world.rowsOf(coordinator);
-              });
-
-              test('then s23 goes, its row with it.', () {
-                expect(
-                  [
-                    [
-                      for (final event in events.skip(1))
-                        (event.kind, event.gone),
-                    ],
-                    rows,
-                  ],
-                  [
-                    [(StateEventKind.gone, 's23')],
-                    isEmpty,
-                  ],
-                );
-              });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a coordinator whose s23, dropped at 18:00 on 9 November, lost its row to the morning, its folder still there,',
+        'Given a coordinator whose s23, dropped at 18:00 on 9 November, lost its row to a Clear all that stopped before its folder went,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -373,23 +317,24 @@ void main() {
 
           group('when the server restarts at 06:10 on 10 November,', () {
             late List<StateBlock> rows;
-            late bool folder;
 
             setUpAll(() async {
               await world.restart(at: DateTime(2026, 11, 10, 6, 10));
               rows = await world.rowsOf(coordinator);
-              folder = Directory(
-                world.folderOf(coordinator, 's23'),
-              ).existsSync();
             });
 
-            test('then s23 gets no row.', () {
-              expect(rows, isEmpty);
-            });
-
-            test('then its folder goes.', () {
-              expect(folder, isFalse);
-            });
+            test(
+              'then s23 gets its row back, done at v2, for the next Clear all.',
+              () {
+                expect(
+                  [
+                    for (final row in rows)
+                      (row.block, row.latestVersion, row.droppedAt),
+                  ],
+                  [('s23', 2, DateTime(2026, 11, 9, 18).toUtc())],
+                );
+              },
+            );
           });
         },
       );

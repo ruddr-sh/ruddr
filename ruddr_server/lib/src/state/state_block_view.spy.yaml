@@ -14,8 +14,8 @@ fields:
   ### When its latest version was written, in UTC.
   changedAt: DateTime
   ### When it was dropped, in UTC: a feature or a fix done, under Done
-  ### today until it goes, or a fact or a flag out of the panel, its
-  ### history kept. Null while it's open.
+  ### until you clear it, or a fact or a flag out of the panel, its history
+  ### kept. Null while it's open.
   droppedAt: DateTime?
   ### Its thread (quiet.md, Questions on a block): your questions on it and
   ### its agent's answers, in the order the server took them.
@@ -31,3 +31,9 @@ fields:
   ### The decision it waits on, while that decision waits; null for none,
   ### and once it's settled.
   waits: StateWait?
+  ### Its latest version's number, which `state.read` takes as the
+  ### version shown; 0 from a server that didn't send it.
+  version: int, default=0
+  ### What changed on it since you read it, on any device; null for
+  ### nothing, and for the headline, a fact, and a flag out of the panel.
+  news: StateNews?

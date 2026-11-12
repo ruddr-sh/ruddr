@@ -17,9 +17,9 @@ import '../../team/support/team_support.dart';
 
 /// The chats' state as `run` wires it, on a chat world whose chats join
 /// projects and whose coordinators start members ([teamRoles]), with a data
-/// directory of its own, a clock the test sets, and the morning's timers
-/// held for the test to ring: your questions are typed into the chats'
-/// agents. Stopped after the test or group that started it.
+/// directory of its own and a clock the test sets: your questions are
+/// typed into the chats' agents. Stopped after the test or group that
+/// started it.
 final class StateWorld {
   StateWorld._(this.chats, this.directory, this._sessionBuilder);
 
@@ -79,9 +79,6 @@ final class StateWorld {
   /// The decisions the items wait on, when the world started with them.
   DecisionService? decisions;
 
-  /// The morning's timers the state set.
-  final _timers = <({void Function() fire, _HeldTimer timer})>[];
-
   final TestSessionBuilder _sessionBuilder;
 
   Future<StateService> _stateOn(WithSession withSession) async {
@@ -92,11 +89,6 @@ final class StateWorld {
       agents: chats.agents,
       decisions: decisions,
       now: () => clock,
-      timer: (wait, fire) {
-        final timer = _HeldTimer(clock.add(wait));
-        _timers.add((fire: fire, timer: timer));
-        return timer;
-      },
       log: logLines.add,
     );
     await state.start();
@@ -113,20 +105,6 @@ final class StateWorld {
     state = await _stateOn(
       stateSessions ?? <T>(action) => action(_sessionBuilder.build()),
     );
-  }
-
-  /// Moves the clock to [at] and fires only the timers due by then.
-  /// A timer scheduled too late must not make an on-time removal pass.
-  void ringAt(DateTime at) {
-    clock = at;
-    final due = [
-      for (final timer in _timers)
-        if (timer.timer.isActive && !timer.timer.due.isAfter(at)) timer,
-    ];
-    for (final timer in due) {
-      timer.timer.isActive = false;
-      timer.fire();
-    }
   }
 
   /// A coordinator in a folder named [name] of its own, outside git, so
@@ -219,20 +197,4 @@ final class StateWorld {
     await until(() => events.isNotEmpty);
     return events;
   }
-}
-
-/// A morning's timer the test fires itself.
-final class _HeldTimer implements Timer {
-  _HeldTimer(this.due);
-
-  final DateTime due;
-
-  @override
-  bool isActive = true;
-
-  @override
-  int get tick => 0;
-
-  @override
-  void cancel() => isActive = false;
 }

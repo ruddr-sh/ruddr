@@ -3,7 +3,7 @@
 ### set`, or an item of `ruddr state item`, `next`, `fact` or `flag`. The
 ### item is its folder in the server's data directory, which holds its
 ### versions; this row points at it, and follows it, never ahead of it.
-### A done feature's or fix's row goes, then its folder, the next morning;
+### A done feature's or fix's row goes, then its folder, as you clear Done;
 ### a fact or a flag out of the panel stays, its history kept.
 class: StateBlock
 table: state_block
@@ -46,6 +46,11 @@ fields:
   ### The decision it waits on (`--waits`), as `sync/p3`, shown while that
   ### decision waits; null for none.
   waits: String?
+  ### The newest of its versions you read (`state.read`: ✓ on its row, a
+  ### rest or a click on it), for every device; 0 for none. Never moved
+  ### back. The chat's mark ([StateSeen], Mark all read) reads every
+  ### version up to it as well.
+  readVersion: int, default=0
 indexes:
   state_block_idx:
     fields: chatId, block

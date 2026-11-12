@@ -30,12 +30,21 @@ import '../transcripts/adapter.dart' show typedNote;
 /// item. Every write is taken whole, one at a time for the whole server,
 /// in the order the server takes it: a version is written once and never
 /// changed, and the row follows the folder, never ahead of it; at the
-/// start each row catches up to its folder. A done feature or fix goes at
-/// the first 06:00 local after it: its row, then its folder, so its id
-/// starts anew; until then it takes one write only, `ruddr state item`,
-/// which puts it back in progress. A fact or a flag out of the panel stays,
-/// its history kept, and `fact` or `flag` puts it back. Nothing goes into
-/// the project's repository.
+/// start each row catches up to its folder. A done feature or fix stays
+/// under Done until you clear it (Clear all), however long ago it
+/// finished: its row goes, then its folder, so its id starts anew. Until
+/// then it takes one write only, `ruddr state item`, which puts it back in
+/// progress; a fact or a flag out of the panel keeps its history, and
+/// `fact` or `flag` puts it back. Nothing goes into the project's
+/// repository.
+///
+/// What changed on an item since you read it is worked out here, so the
+/// agent writes no summary (design page 8, What's new): you read an item
+/// up to the version the app showed you (`state.read`: ✓ on its row, a
+/// rest or a click on it), or the whole chat up to the time of the newest
+/// version shown (`state.seen`: Mark all read). Each mark is kept for
+/// every device and never moves back; an item counts as read up to the
+/// later of the two. The headline and the facts carry no news.
 ///
 /// `now` is the headline: a block with no title or members, never dropped.
 /// Every other item's first write names its title.
@@ -50,7 +59,8 @@ import '../transcripts/adapter.dart' show typedNote;
 /// `q1`, `q2`…, never changed, and gone with the folder. You ask from the
 /// app; each question is typed into the chat's agent once, as a note is
 /// ([typedNote]), and the agent answers with `ruddr state reply`. A
-/// dropped block takes no new question, but takes answers until it goes.
+/// dropped block takes no new question, but takes answers until it's
+/// cleared.
 final class StateService {
   StateService({
     required this.directory,
@@ -59,10 +69,8 @@ final class StateService {
     this.agents,
     this.decisions,
     DateTime Function()? now,
-    Timer Function(Duration wait, void Function() fire)? timer,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
-       _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 
   /// The server's data directory: the chats' state is under its `state/`.
@@ -81,17 +89,10 @@ final class StateService {
   final DecisionService? decisions;
 
   final DateTime Function() _now;
-
-  /// Starts the timer that removes the dropped blocks the morning after.
-  final Timer Function(Duration wait, void Function() fire) _timer;
   final void Function(String message) _log;
 
   /// The headline's id.
   static const headline = 'now';
-
-  /// The hour, local, a dropped block goes at, the morning after its drop
-  /// (quiet.md, Done today).
-  static const morningHour = 6;
 
   /// A block's id: lowercase letters, digits and `-`.
   static final _id = RegExp(r'^[a-z0-9-]+$');
@@ -157,17 +158,11 @@ final class StateService {
   /// Whether the rows kept were read: every call waits for it.
   final _read = Completer<void>();
 
-  /// Wakes the server at the next dropped block's morning.
-  Timer? _morning;
-
-  var _closed = false;
-
   /// Reads the rows kept and the seen marks, and catches each row up to
-  /// its folder: a folder without its row gets one, a row without its
-  /// folder goes, and a dropped block past its morning goes. Then reads
-  /// the headlines and the threads, waits for the next dropped block's
-  /// morning, types the questions owed into each agent once it's ready,
-  /// and follows the decisions the items wait on.
+  /// its folder: a folder without its row gets one, and a row without its
+  /// folder goes. Then reads the headlines and the threads, types the
+  /// questions owed into each agent once it's ready, and follows the
+  /// decisions the items wait on.
   Future<void> start() async {
     try {
       final rows = await withSession(
@@ -181,7 +176,6 @@ final class StateService {
         ..clear()
         ..addEntries([for (final mark in marks) MapEntry(mark.chatId, mark)]);
       await _catchUp();
-      await _goneByMorning();
       for (final row in _rows.values) {
         _threads[row.id!] = await _readThread(row);
         if (row.block == headline) {
@@ -216,10 +210,8 @@ final class StateService {
     }
   }
 
-  /// Ends the state's streams and its morning's timer.
+  /// Ends the state's streams.
   Future<void> close() async {
-    _closed = true;
-    _morning?.cancel();
     await _ready?.cancel();
     await _decisionChanges?.cancel();
     await _changes.close();
@@ -409,9 +401,8 @@ final class StateService {
 
   /// Moves feature or fix [block] of the caller's chat to done with its
   /// last [line], as `ruddr state done` does: a version holding the line,
-  /// the item under Done until the first 06:00 local after it, when it
-  /// goes, as a drop does. One up next is done as it is. Returns the CLI's
-  /// line, as `retry · done`.
+  /// the item under Done until you clear it, as a drop does. One up next
+  /// is done as it is. Returns the CLI's line, as `retry · done`.
   ///
   /// Throws [AgentException]: as [set] for the caller and [block];
   /// `invalid` for `now`, a blank [line], a fact or a flag, or an item done
@@ -453,7 +444,6 @@ final class StateService {
           waits: null,
         ),
       );
-      _wakeAtMorning();
       return '$block · done';
     });
   }
@@ -605,10 +595,9 @@ final class StateService {
 
   /// Drops block [block] of the caller's chat with its last [line], as
   /// `ruddr state drop` does: a version holding the line, the block under
-  /// Done today until the first 06:00 local after it, when it goes. A fact
-  /// or a flag goes out of the panel, its history kept; it needs no
-  /// [line], and one without adds no line to its history. Returns the CLI's
-  /// line, as `s24 · dropped`.
+  /// Done until you clear it. A fact or a flag goes out of the panel, its
+  /// history kept; it needs no [line], and one without adds no line to its
+  /// history. Returns the CLI's line, as `s24 · dropped`.
   ///
   /// Throws [AgentException]: as [set] for the caller and [block];
   /// `invalid` for `now`, a feature or a fix without [line], or a block
@@ -646,7 +635,6 @@ final class StateService {
           waits: null,
         ),
       );
-      _wakeAtMorning();
       return '$block · dropped';
     });
   }
@@ -680,7 +668,7 @@ final class StateService {
   /// The caller's agent's answer to question [question] on its block
   /// [block], from [markdown], as `ruddr state reply` writes it: the next
   /// entry of the block's thread, told as [ask]'s is. A dropped block takes
-  /// answers until it goes. Returns the CLI's line, as `s24 · q2`.
+  /// answers until you clear it. Returns the CLI's line, as `s24 · q2`.
   ///
   /// Throws [AgentException]: as [set] for the caller and [block];
   /// `invalid` for a blank [markdown]; `notFound` for no such block in the
@@ -727,8 +715,8 @@ final class StateService {
   /// `feature at Review of Design,Build,Review,Ship` or `fix at Review`,
   /// and the decision it waits on, while it waits, before its line, as
   /// `waits on sync/p3`; then `up next: <id> · <title> · <kind> · <line>`
-  /// for each one up next; `done today: <id> · <last line>` for each one
-  /// done; `flag: <id> · <title> · <line>` and
+  /// for each one up next; `done: <id> · <last line>` for each one done,
+  /// until you clear it; `flag: <id> · <title> · <line>` and
   /// `fact: <id> · <label> · <value>`, none for one out of the panel. Each
   /// latest version's detail goes under its line. `no state` for none.
   ///
@@ -757,7 +745,7 @@ final class StateService {
             ?detail,
           ]);
         } else if (row.droppedAt != null) {
-          done.addAll(['done today: ${row.block} · $line', ?detail]);
+          done.addAll(['done: ${row.block} · $line', ?detail]);
         } else if (row.upNext) {
           next.addAll([
             'up next: '
@@ -843,15 +831,21 @@ final class StateService {
     return controller.stream;
   }
 
-  /// Marks chat [chatId]'s state seen up to [at]: the time of the newest
-  /// version the app showed you, as [watch] gave it. The mark keeps the
+  /// Marks chat [chatId]'s state read up to [at], as Mark all read does:
+  /// the time of the newest version the app showed you, as [watch] gave
+  /// it; every item's versions up to it count as read. The mark keeps the
   /// latest it's given, for every device, never moving back, so a call that
-  /// comes late marks only what was shown; [watch] tells each move.
+  /// comes late marks only what was shown; [watch] tells each move, then
+  /// each item it read.
   Future<void> seen(int chatId, DateTime at) => _write(() async {
     await _read.future;
     final mark = _toMillisecond(at);
     final kept = _seen[chatId];
     if (kept != null && !mark.isAfter(kept.seenAt)) return;
+    final readBefore = {
+      for (final row in _rowsOf(chatId))
+        if (_carriesNews(row)) row.id!: await _readOf(row),
+    };
     final saved = await withSession(
       (session) => kept == null
           ? StateSeen.db.insertRow(
@@ -866,17 +860,61 @@ final class StateService {
     );
     _seen[chatId] = saved;
     _tell(chatId, StateEvent(kind: StateEventKind.seen, seenAt: mark));
+    for (final row in _rowsOf(chatId)) {
+      final before = readBefore[row.id];
+      if (before != null && await _readOf(row) != before) {
+        _tell(
+          chatId,
+          StateEvent(kind: StateEventKind.changed, block: await _viewOf(row)),
+        );
+      }
+    }
   });
 
-  /// The first 06:00 local after [droppedAt]: when a block dropped then
-  /// goes.
-  static DateTime morningAfter(DateTime droppedAt) {
-    final local = droppedAt.toLocal();
-    final today = DateTime(local.year, local.month, local.day, morningHour);
-    return today.isAfter(local)
-        ? today
-        : DateTime(local.year, local.month, local.day + 1, morningHour);
-  }
+  /// Marks item [block] of chat [chatId] read up to [version], the version
+  /// the app showed you, as ✓ on its row, a rest on it or a click on it
+  /// does. The mark is kept for every device and never moves back, so a
+  /// call that comes late marks only what was shown; [watch] tells the item
+  /// as it's read.
+  ///
+  /// Throws [AgentException] `notFound` for no such item in the chat's
+  /// state, or a [version] it doesn't have.
+  Future<void> read(int chatId, String block, int version) => _write(() async {
+    await _read.future;
+    final row =
+        _rowOf(chatId, block) ??
+        (throw _notFound("no item $block in chat $chatId's state"));
+    if (version < 1 || version > row.latestVersion) {
+      throw _notFound('$block has no v$version');
+    }
+    if (version <= row.readVersion) return;
+    final before = await _readOf(row);
+    final saved = await withSession(
+      (session) => StateBlock.db.updateRow(
+        session,
+        row.copyWith(readVersion: version),
+        columns: (t) => [t.readVersion],
+      ),
+    );
+    _rows[saved.id!] = saved;
+    if (await _readOf(saved) != before) {
+      _tell(
+        chatId,
+        StateEvent(kind: StateEventKind.changed, block: await _viewOf(saved)),
+      );
+    }
+  });
+
+  /// Clears chat [chatId]'s Done, as Clear all does: each feature and fix
+  /// done goes, however long ago it finished, its row then its folder, so
+  /// its id starts anew; [watch] tells each one gone. A fact or a flag out
+  /// of the panel stays, its history kept.
+  Future<void> clearDone(int chatId) => _write(() async {
+    await _read.future;
+    for (final row in _rowsOf(chatId)) {
+      if (_isWork(row.kind) && row.droppedAt != null) await _clear(row);
+    }
+  });
 
   /// Runs [write] after the writes before it, in the order the server
   /// took them.
@@ -941,6 +979,7 @@ final class StateService {
       step: item.step,
       upNext: item.upNext,
       waits: item.waits,
+      readVersion: row?.readVersion ?? 0,
     );
     final saved = await withSession(
       (session) => row == null
@@ -1198,9 +1237,9 @@ final class StateService {
 
   /// Catches each row up to its folder's last version, gives a folder
   /// without its row one, and removes a row without its folder: the row
-  /// follows the folder. What a removal set aside goes; a dropped block
-  /// past its morning, whose row went first, then goes as any does
-  /// ([_goneByMorning]).
+  /// follows the folder. What a removal set aside goes; an item done whose
+  /// Clear all stopped after its row went gets its row back, still done
+  /// ([_clear]).
   Future<void> _catchUp() async {
     final folders = <String, ({int chatId, String block})>{};
     final state = Directory('$directory/state');
@@ -1244,6 +1283,7 @@ final class StateService {
               last,
               id: row.id,
               typedUpTo: row.typedUpTo,
+              readVersion: row.readVersion,
             ),
           ),
         );
@@ -1271,7 +1311,7 @@ final class StateService {
   }
 
   /// The row of [chatId]'s block [block] in [folder], as its version
-  /// [last] has it, with [typedUpTo] as it was.
+  /// [last] has it, with [typedUpTo] and [readVersion] as they were.
   static StateBlock _rowAt(
     int chatId,
     String block,
@@ -1279,6 +1319,7 @@ final class StateService {
     _Version last, {
     int? id,
     int typedUpTo = 0,
+    int readVersion = 0,
   }) => StateBlock(
     id: id,
     chatId: chatId,
@@ -1295,6 +1336,7 @@ final class StateService {
     step: last.item.step,
     upNext: last.item.upNext,
     waits: last.item.waits,
+    readVersion: readVersion,
   );
 
   /// The last version [folder] holds, from the data directory, with its
@@ -1342,54 +1384,17 @@ final class StateService {
     );
   }
 
-  /// Removes each feature and fix done past its morning, its row then its
-  /// folder, and tells the watchers; then waits for the next morning. A
-  /// fact or a flag out of the panel stays, its history kept.
-  Future<void> _goneByMorning() async {
-    final now = _now();
-    for (final row in [..._rows.values]) {
-      final dropped = row.droppedAt;
-      if (dropped == null ||
-          !_isWork(row.kind) ||
-          morningAfter(dropped).isAfter(now)) {
-        continue;
-      }
-      await withSession((session) => StateBlock.db.deleteRow(session, row));
-      _rows.remove(row.id);
-      _lines.remove(row.id);
-      _threads.remove(row.id);
-      _toldWaits.remove(row.id);
-      _tell(row.chatId, StateEvent(kind: StateEventKind.gone, gone: row.block));
-      await _removeFolder(row.folder);
-    }
-    _wakeAtMorning();
-  }
-
-  /// Sets the timer for the next done feature's or fix's morning, if any.
-  void _wakeAtMorning() {
-    _morning?.cancel();
-    _morning = null;
-    if (_closed) return;
-    DateTime? next;
-    for (final row in _rows.values) {
-      if (row.droppedAt case final dropped? when _isWork(row.kind)) {
-        final morning = morningAfter(dropped);
-        if (next == null || morning.isBefore(next)) next = morning;
-      }
-    }
-    if (next == null) return;
-    final wait = next.difference(_now());
-    _morning = _timer(wait.isNegative ? Duration.zero : wait, () {
-      _morning = null;
-      unawaited(
-        _write(_goneByMorning).catchError((Object error) {
-          _log('could not remove the blocks dropped before today: $error');
-          if (!_closed) {
-            _morning = _timer(const Duration(minutes: 1), _wakeAtMorning);
-          }
-        }),
-      );
-    });
+  /// Removes [row], done, as Clear all does: its row, then its folder, and
+  /// tells the watchers. A stop between leaves the folder, which gets its
+  /// row back at the start, still done, for the next Clear all.
+  Future<void> _clear(StateBlock row) async {
+    await withSession((session) => StateBlock.db.deleteRow(session, row));
+    _rows.remove(row.id);
+    _lines.remove(row.id);
+    _threads.remove(row.id);
+    _toldWaits.remove(row.id);
+    _tell(row.chatId, StateEvent(kind: StateEventKind.gone, gone: row.block));
+    await _removeFolder(row.folder);
   }
 
   /// Removes [folder], from the data directory: renamed aside first, so
@@ -1403,15 +1408,17 @@ final class StateService {
   }
 
   /// [row] as the app shows it, its lines the newest first, with the
-  /// decision it waits on while that decision waits; the wait shown is
-  /// kept, so a decision's change tells only what it changed.
+  /// decision it waits on while that decision waits, and what changed on
+  /// it since you read it; the wait shown is kept, so a decision's change
+  /// tells only what it changed.
   Future<StateBlockView> _viewOf(StateBlock row) async {
     final wait = _toldWaits[row.id!] = _waitOf(row);
+    final lines = await _linesOf(row);
     return StateBlockView(
       block: row.block,
       title: row.title,
       members: row.members,
-      lines: (await _linesOf(row)).reversed.toList(),
+      lines: lines.reversed.toList(),
       changedAt: row.changedAt,
       droppedAt: row.droppedAt,
       thread: _threads[row.id] ?? const [],
@@ -1420,7 +1427,62 @@ final class StateService {
       step: row.step,
       upNext: row.upNext,
       waits: wait,
+      version: row.latestVersion,
+      news: _carriesNews(row) ? _newsOf(row, lines) : null,
     );
+  }
+
+  /// Whether [row] can carry news: an item of the work, in progress, up
+  /// next or done, or a flag in the panel; not the headline or a fact,
+  /// which the strip and the routine's line show as they stand, nor a flag
+  /// out of the panel.
+  static bool _carriesNews(StateBlock row) =>
+      row.block != headline &&
+      (_isWork(row.kind) ||
+          (row.kind == StateItemKind.flag && row.droppedAt == null));
+
+  /// What changed on [row], with its [lines] the oldest first, since you
+  /// read it; null for nothing.
+  StateNews? _newsOf(StateBlock row, List<StateLine> lines) {
+    final read = _readIn(row, lines);
+    if (read >= row.latestVersion) return null;
+    return StateNews(
+      readVersion: read,
+      readStep: _lineAt(lines, (line) => line.version <= read)?.step,
+      finished: row.droppedAt != null,
+      lines: [
+        for (final line in lines.reversed)
+          if (line.version > read) line,
+      ],
+    );
+  }
+
+  /// The newest of [row]'s versions you read: the one `state.read` kept,
+  /// or the newest up to the chat's mark, whichever is later.
+  Future<int> _readOf(StateBlock row) async =>
+      _readIn(row, await _linesOf(row));
+
+  /// [_readOf], with [row]'s [lines] the oldest first.
+  int _readIn(StateBlock row, List<StateLine> lines) {
+    final mark = _seen[row.chatId]?.seenAt;
+    if (mark == null) return row.readVersion;
+    if (!row.changedAt.isAfter(mark)) return row.latestVersion;
+    final marked = _lineAt(lines, (line) => !line.at.isAfter(mark))?.version;
+    return marked != null && marked > row.readVersion
+        ? marked
+        : row.readVersion;
+  }
+
+  /// The newest of [lines], the oldest first, that [matches]; null for
+  /// none.
+  static StateLine? _lineAt(
+    List<StateLine> lines,
+    bool Function(StateLine line) matches,
+  ) {
+    for (final line in lines.reversed) {
+      if (matches(line)) return line;
+    }
+    return null;
   }
 
   /// [row]'s lines, the oldest first, up to the version it points at: its
@@ -1502,15 +1564,15 @@ final class StateService {
       if (row.chatId == chatId) row,
   ];
 
-  /// [row], while it isn't dropped: a dropped block takes no write until
-  /// it goes, and a fact or a flag out of the panel none but the call that
-  /// puts it back.
+  /// [row], while it isn't dropped: a done block takes no write but the
+  /// call that puts it back in progress, and a fact or a flag out of the
+  /// panel none but the call that puts it back.
   static StateBlock _open(StateBlock row) {
     if (row.droppedAt == null) return row;
     throw _invalid(
       _isWork(row.kind)
-          ? '${row.block} was dropped: it takes no write until it goes, at '
-                '06:00'
+          ? '${row.block} is done: state item ${row.block} puts it back in '
+                'progress'
           : '${row.block} is out of the panel: state ${row.kind.name} '
                 '${row.block} puts it back',
     );

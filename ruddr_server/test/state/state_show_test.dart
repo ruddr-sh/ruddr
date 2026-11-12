@@ -7,7 +7,7 @@ import 'support/state_world.dart';
 /// `ruddr state show` (quiet.md, The CLI; state.md, Answer 5): the
 /// caller's chat's state printed back for its agent after a compaction, the
 /// headline first, then each open block in the order first written, its
-/// latest line and that version's detail, then Done today.
+/// latest line and that version's detail, then what's done.
 void main() {
   withServerpod(
     'Showing the state',
@@ -84,7 +84,7 @@ void main() {
             });
 
             test(
-              'then it prints the headline and its detail, then s24 and a24 with their latest lines, s24\'s detail under its line, then s23 under Done today.',
+              'then it prints the headline and its detail, then s24 and a24 with their latest lines, s24\'s detail under its line, then s23 under Done.',
               () {
                 expect(
                   shown,
@@ -95,7 +95,7 @@ void main() {
                   'server-reviewer · Review round 3 · server-reviewer\n'
                   'Fixes four, accepts three in SPEC §21.\n'
                   'a24 · A24 · Pause, in the app · Approved · lands with S24\n'
-                  'done today: s23 · S23 and A23 · landed as a7e19eb',
+                  'done: s23 · S23 and A23 · landed as a7e19eb',
                 );
               },
             );

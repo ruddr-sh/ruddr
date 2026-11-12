@@ -56,6 +56,10 @@
 // the call's input piped in and prints what the hook tells the agent, as
 // the server words it. It stays out of the usage, which the agents' skill
 // teaches whole: no agent calls it.
+//
+// `ruddr state item`, `done`, `next`, `fact` and `flag` stay out of the
+// usage too, until the skill teaches them, with the app's half of the
+// state's items (design page 8).
 import 'dart:convert';
 import 'dart:io';
 
@@ -193,32 +197,9 @@ Usage:
       -: the first line you pipe in is its new line, the rest its detail. A
       block's first write names its title; --who names the members on it,
       replacing those before, none clearing them. Prints `<id> · v<n>`.
-  $cliName state item <id> --feature <title> --steps <step,…> --at <step> [--who <name>…] [--waits <decision>] <<'MD'
-  $cliName state item <id> --fix <title> --at <stage> [--who <name>…] [--waits <decision>] <<'MD'
-      Puts item <id> in progress: a feature, with its steps, as
-      'Design,Build,Review,Ship', and the one it's at, or a fix at its
-      stage. The first line you pipe in is its new line, the rest its
-      detail. A later write leaves out what stays; one up next starts, and
-      one done is back in progress. --who names the members on it,
-      replacing those before, none clearing them; --waits the decision it
-      waits on, as sync/p3, shown on it until that decision is settled.
-      Prints `<id> · <step> · v<n>`.
-  $cliName state done <id> '<line>'
-      Moves the feature or fix to Done with its last line. Prints
-      `<id> · done`.
-  $cliName state next <id> (--feature | --fix) <title> '<line>'
-      Puts a feature or a fix up next, not started, with its line. Prints
-      `<id> · next`.
-  $cliName state fact <id> '<label>' '<value>'
-      Sets a fact of your routine, as 'Released' '0.9.2 on pub.dev'.
-      Prints `<id> · v<n>`.
-  $cliName state flag <id> '<title>' '<line>'
-      Flags a case for the owner, one they'd rarely meet, left as it is.
-      Prints `<id> · flag`.
-  $cliName state drop <id> ['<last line>']
-      Drops the block with its last line, under Done today until the next
-      morning; a fact or a flag goes out of the panel, and needs no line.
-      Prints `<id> · dropped`.
+  $cliName state drop <id> '<last line>'
+      Drops the block with its last line, under Done until the owner clears
+      it. Prints `<id> · dropped`.
   $cliName state show
       Prints your chat's state back, each block's latest line with its
       detail.

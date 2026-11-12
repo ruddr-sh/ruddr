@@ -12,9 +12,10 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
-/// When you last looked at a chat's state (quiet.md, Since you looked): the
-/// time of the newest version the app showed you, as its stream gave it,
-/// one row per chat for every device. It never moves back.
+/// When you last read a chat's state whole (quiet.md, Since you looked;
+/// design page 8, Mark all read): the time of the newest version the app
+/// showed you, as its stream gave it, one row per chat for every device.
+/// Every item's versions up to it count as read. It never moves back.
 abstract class StateSeen
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   StateSeen._({

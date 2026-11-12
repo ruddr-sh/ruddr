@@ -108,8 +108,8 @@ class StateEndpoint extends Endpoint {
   ) => RuddrServices.state.flag(token, block, title, line);
 
   /// `ruddr state drop`: drops the caller's block [block] with its last
-  /// [line], under Done today until the next morning; a fact or a flag
-  /// goes out of the panel, and needs no [line]. Returns the CLI's line, as
+  /// [line], under Done until you clear it; a fact or a flag goes out of
+  /// the panel, and needs no [line]. Returns the CLI's line, as
   /// `s24 · dropped`.
   Future<String> drop(
     Session session,
@@ -146,14 +146,28 @@ class StateEndpoint extends Endpoint {
     return RuddrServices.state.ask(chatId, block, text);
   }
 
-  /// Chat [chatId]'s state: a snapshot of its blocks and of when you last
-  /// looked, then each block changed, each one gone and each move of the
+  /// Chat [chatId]'s state: a snapshot of its items, each with what
+  /// changed on it since you read it, and of when you last read it whole,
+  /// then each item changed or read, each one gone and each move of the
   /// mark.
   Stream<StateEvent> watch(Session session, int chatId) =>
       RuddrServices.state.watch(chatId);
 
-  /// Marks chat [chatId]'s state seen up to [at], the time of the newest
-  /// version the app showed you, as [watch] gave it; never moved back.
+  /// Mark all read: marks chat [chatId]'s state read up to [at], the time
+  /// of the newest version the app showed you, as [watch] gave it, on every
+  /// device; never moved back.
   Future<void> seen(Session session, int chatId, DateTime at) =>
       RuddrServices.state.seen(chatId, at);
+
+  /// Reads chat [chatId]'s item [block] up to [version], the version the
+  /// app showed you, by ✓ on its row, a rest on it or a click on it, on
+  /// every device; never moved back. Errors are [AgentException]s:
+  /// `notFound` for no such item, or a [version] it doesn't have.
+  Future<void> read(Session session, int chatId, String block, int version) =>
+      RuddrServices.state.read(chatId, block, version);
+
+  /// Clear all: each feature and fix done in chat [chatId] goes, however
+  /// long ago it finished.
+  Future<void> clearDone(Session session, int chatId) =>
+      RuddrServices.state.clearDone(chatId);
 }

@@ -7,7 +7,7 @@ fields:
   blocks: List<StateBlockView>?
   ### changed: the block as it is now, a new one included.
   block: StateBlockView?
-  ### gone: the id of the block that went, the morning after its drop.
+  ### gone: the id of the item that went, done and cleared (Clear all).
   gone: String?
   ### snapshot and seen: the time of the newest version you were shown
   ### (state.seen), in UTC; null for none, when every block counts as

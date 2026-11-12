@@ -16,6 +16,7 @@ import '../state/state_entry.dart' as _ihh8cmdj;
 import '../state/state_item_kind.dart' as _id0ql02t;
 import '../state/state_line.dart' as _ifxqry38;
 import '../state/state_member.dart' as _iy3lt2t0;
+import '../state/state_news.dart' as _ibxb3vdn;
 import '../state/state_wait.dart' as _inpseyye;
 
 /// An item of a chat's state as the app shows it (design page 8; quiet.md,
@@ -36,8 +37,11 @@ abstract class StateBlockView
     this.step,
     bool? upNext,
     this.waits,
+    int? version,
+    this.news,
   }) : kind = kind ?? _id0ql02t.StateItemKind.fix,
-       upNext = upNext ?? false;
+       upNext = upNext ?? false,
+       version = version ?? 0;
 
   factory StateBlockView({
     required String block,
@@ -52,6 +56,8 @@ abstract class StateBlockView
     String? step,
     bool? upNext,
     _inpseyye.StateWait? waits,
+    int? version,
+    _ibxb3vdn.StateNews? news,
   }) = _StateBlockViewImpl;
 
   factory StateBlockView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -92,6 +98,12 @@ abstract class StateBlockView
           : _i9eg9cwp.Protocol().deserialize<_inpseyye.StateWait>(
               jsonSerialization['waits'],
             ),
+      version: jsonSerialization['version'] as int?,
+      news: jsonSerialization['news'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ibxb3vdn.StateNews>(
+              jsonSerialization['news'],
+            ),
     );
   }
 
@@ -111,8 +123,8 @@ abstract class StateBlockView
   DateTime changedAt;
 
   /// When it was dropped, in UTC: a feature or a fix done, under Done
-  /// today until it goes, or a fact or a flag out of the panel, its
-  /// history kept. Null while it's open.
+  /// until you clear it, or a fact or a flag out of the panel, its history
+  /// kept. Null while it's open.
   DateTime? droppedAt;
 
   /// Its thread (quiet.md, Questions on a block): your questions on it and
@@ -135,6 +147,14 @@ abstract class StateBlockView
   /// and once it's settled.
   _inpseyye.StateWait? waits;
 
+  /// Its latest version's number, which `state.read` takes as the
+  /// version shown; 0 from a server that didn't send it.
+  int version;
+
+  /// What changed on it since you read it, on any device; null for
+  /// nothing, and for the headline, a fact, and a flag out of the panel.
+  _ibxb3vdn.StateNews? news;
+
   /// Returns a shallow copy of this [StateBlockView]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -151,6 +171,8 @@ abstract class StateBlockView
     String? step,
     bool? upNext,
     _inpseyye.StateWait? waits = const _UndefinedStateBlockView$waits(),
+    int? version,
+    _ibxb3vdn.StateNews? news = const _UndefinedStateBlockView$news(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -168,6 +190,8 @@ abstract class StateBlockView
       if (step != null) 'step': step,
       'upNext': upNext,
       if (waits != null) 'waits': waits?.toJson(),
+      'version': version,
+      if (news != null) 'news': news?.toJson(),
     };
   }
 
@@ -187,6 +211,8 @@ abstract class StateBlockView
       if (step != null) 'step': step,
       'upNext': upNext,
       if (waits != null) 'waits': waits?.toJsonForProtocol(),
+      'version': version,
+      if (news != null) 'news': news?.toJsonForProtocol(),
     };
   }
 
@@ -203,6 +229,11 @@ class _UndefinedStateBlockView$waits extends _is.UndefinedSentinel
   const _UndefinedStateBlockView$waits();
 }
 
+class _UndefinedStateBlockView$news extends _is.UndefinedSentinel
+    implements _ibxb3vdn.StateNews {
+  const _UndefinedStateBlockView$news();
+}
+
 class _StateBlockViewImpl extends StateBlockView {
   _StateBlockViewImpl({
     required String block,
@@ -217,6 +248,8 @@ class _StateBlockViewImpl extends StateBlockView {
     String? step,
     bool? upNext,
     _inpseyye.StateWait? waits,
+    int? version,
+    _ibxb3vdn.StateNews? news,
   }) : super._(
          block: block,
          title: title,
@@ -230,6 +263,8 @@ class _StateBlockViewImpl extends StateBlockView {
          step: step,
          upNext: upNext,
          waits: waits,
+         version: version,
+         news: news,
        );
 
   /// Returns a shallow copy of this [StateBlockView]
@@ -249,6 +284,8 @@ class _StateBlockViewImpl extends StateBlockView {
     Object? step = _Undefined,
     bool? upNext,
     _inpseyye.StateWait? waits = const _UndefinedStateBlockView$waits(),
+    int? version,
+    _ibxb3vdn.StateNews? news = const _UndefinedStateBlockView$news(),
   }) {
     return StateBlockView(
       block: block ?? this.block,
@@ -267,6 +304,8 @@ class _StateBlockViewImpl extends StateBlockView {
       step: step is String? ? step : this.step,
       upNext: upNext ?? this.upNext,
       waits: waits is _is.UndefinedSentinel ? this.waits?.copyWith() : waits,
+      version: version ?? this.version,
+      news: news is _is.UndefinedSentinel ? this.news?.copyWith() : news,
     );
   }
 }

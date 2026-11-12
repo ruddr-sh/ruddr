@@ -85,6 +85,8 @@ state:
   - ask:
   - watch:
   - seen:
+  - read:
+  - clearDone:
 team:
   - start:
   - bringIn:

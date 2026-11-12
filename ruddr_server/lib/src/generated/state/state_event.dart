@@ -65,7 +65,7 @@ abstract class StateEvent
   /// changed: the block as it is now, a new one included.
   _ikbrvii4.StateBlockView? block;
 
-  /// gone: the id of the block that went, the morning after its drop.
+  /// gone: the id of the item that went, done and cleared (Clear all).
   String? gone;
 
   /// snapshot and seen: the time of the newest version you were shown

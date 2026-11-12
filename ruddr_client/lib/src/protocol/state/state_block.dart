@@ -20,7 +20,7 @@ import '../state/state_member.dart' as _iy3lt2t0;
 /// set`, or an item of `ruddr state item`, `next`, `fact` or `flag`. The
 /// item is its folder in the server's data directory, which holds its
 /// versions; this row points at it, and follows it, never ahead of it.
-/// A done feature's or fix's row goes, then its folder, the next morning;
+/// A done feature's or fix's row goes, then its folder, as you clear Done;
 /// a fact or a flag out of the panel stays, its history kept.
 abstract class StateBlock
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
@@ -40,9 +40,11 @@ abstract class StateBlock
     this.step,
     bool? upNext,
     this.waits,
+    int? readVersion,
   }) : typedUpTo = typedUpTo ?? 0,
        kind = kind ?? _id0ql02t.StateItemKind.fix,
-       upNext = upNext ?? false;
+       upNext = upNext ?? false,
+       readVersion = readVersion ?? 0;
 
   factory StateBlock({
     int? id,
@@ -60,6 +62,7 @@ abstract class StateBlock
     String? step,
     bool? upNext,
     String? waits,
+    int? readVersion,
   }) = _StateBlockImpl;
 
   factory StateBlock.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -95,6 +98,7 @@ abstract class StateBlock
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['upNext']),
       waits: jsonSerialization['waits'] as String?,
+      readVersion: jsonSerialization['readVersion'] as int?,
     );
   }
 
@@ -155,6 +159,12 @@ abstract class StateBlock
   /// decision waits; null for none.
   String? waits;
 
+  /// The newest of its versions you read (`state.read`: ✓ on its row, a
+  /// rest or a click on it), for every device; 0 for none. Never moved
+  /// back. The chat's mark ([StateSeen], Mark all read) reads every
+  /// version up to it as well.
+  int readVersion;
+
   /// Returns a shallow copy of this [StateBlock]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -174,6 +184,7 @@ abstract class StateBlock
     String? step,
     bool? upNext,
     String? waits,
+    int? readVersion,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -194,6 +205,7 @@ abstract class StateBlock
       if (step != null) 'step': step,
       'upNext': upNext,
       if (waits != null) 'waits': waits,
+      'readVersion': readVersion,
     };
   }
 
@@ -216,6 +228,7 @@ abstract class StateBlock
       if (step != null) 'step': step,
       'upNext': upNext,
       if (waits != null) 'waits': waits,
+      'readVersion': readVersion,
     };
   }
 
@@ -244,6 +257,7 @@ class _StateBlockImpl extends StateBlock {
     String? step,
     bool? upNext,
     String? waits,
+    int? readVersion,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -260,6 +274,7 @@ class _StateBlockImpl extends StateBlock {
          step: step,
          upNext: upNext,
          waits: waits,
+         readVersion: readVersion,
        );
 
   /// Returns a shallow copy of this [StateBlock]
@@ -282,6 +297,7 @@ class _StateBlockImpl extends StateBlock {
     Object? step = _Undefined,
     bool? upNext,
     Object? waits = _Undefined,
+    int? readVersion,
   }) {
     return StateBlock(
       id: id is int? ? id : this.id,
@@ -303,6 +319,7 @@ class _StateBlockImpl extends StateBlock {
       step: step is String? ? step : this.step,
       upNext: upNext ?? this.upNext,
       waits: waits is String? ? waits : this.waits,
+      readVersion: readVersion ?? this.readVersion,
     );
   }
 }

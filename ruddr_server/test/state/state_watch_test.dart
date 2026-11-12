@@ -272,19 +272,35 @@ void main() {
                 coordinator.chatId,
                 events.first.blocks!.single.lines.first.at,
               );
-              await until(() => events.length > 1);
+              await until(() => events.length > 2);
               watchedAfter = await world.state.watch(coordinator.chatId).first;
             });
 
-            test('then the app is told the mark, at v2\'s time.', () {
-              expect(
-                [
-                  for (final event in events.skip(1))
-                    (event.kind, event.seenAt),
-                ],
-                [(StateEventKind.seen, DateTime(2026, 11, 9, 17, 2).toUtc())],
-              );
-            });
+            test(
+              'then the app is told the mark, at v2\'s time, then s24 read, with no news.',
+              () {
+                expect(
+                  [
+                    for (final event in events.skip(1))
+                      (
+                        event.kind,
+                        event.seenAt,
+                        event.block?.block,
+                        event.block?.news,
+                      ),
+                  ],
+                  [
+                    (
+                      StateEventKind.seen,
+                      DateTime(2026, 11, 9, 17, 2).toUtc(),
+                      null,
+                      null,
+                    ),
+                    (StateEventKind.changed, null, 's24', null),
+                  ],
+                );
+              },
+            );
 
             test('then a new watch\'s snapshot holds the mark.', () {
               expect(watchedAfter.seenAt, DateTime(2026, 11, 9, 17, 2).toUtc());
@@ -323,6 +339,7 @@ void main() {
               coordinator.chatId,
               DateTime(2026, 11, 9, 17, 2).toUtc(),
             );
+            await until(() => events.length > 2);
           });
 
           group(
@@ -347,15 +364,25 @@ void main() {
                 );
               });
 
-              test('then the app is told of no mark but the first.', () {
-                expect(
-                  [
-                    for (final event in events.skip(1))
-                      (event.kind, event.seenAt),
-                  ],
-                  [(StateEventKind.seen, DateTime(2026, 11, 9, 17, 2).toUtc())],
-                );
-              });
+              test(
+                'then the app is told of no mark but the first, with s24 read by it.',
+                () {
+                  expect(
+                    [
+                      for (final event in events.skip(1))
+                        (event.kind, event.seenAt, event.block?.block),
+                    ],
+                    [
+                      (
+                        StateEventKind.seen,
+                        DateTime(2026, 11, 9, 17, 2).toUtc(),
+                        null,
+                      ),
+                      (StateEventKind.changed, null, 's24'),
+                    ],
+                  );
+                },
+              );
             },
           );
         },
