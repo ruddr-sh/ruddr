@@ -262,7 +262,7 @@ void main() {
   testWidgets(
     'Given the decisions page docked beside Design pages, opened from its card, in a desktop window with another build installed, '
     'when Reopen is clicked, the page closes, and the app it starts comes up, '
-    'then it opens Design pages, its side panel closed.',
+    "then its panel lists Design pages' pages in the page's place, as one picked from them does (L62).",
     (tester) async {
       final backend = HerdrPages.backend();
       final install = FakeInstall(build: 'b2');
@@ -285,8 +285,8 @@ void main() {
         web: FakePageWeb(),
       );
 
-      expect(inChatArea(PagesPage.chat.name), findsOneWidget);
-      expect(find.byType(SidePanelView), findsNothing);
+      expect(pagesList, findsOneWidget);
+      expect(find.byType(PagePane), findsNothing);
     },
   );
 

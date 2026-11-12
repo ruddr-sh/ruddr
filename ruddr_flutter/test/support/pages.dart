@@ -541,7 +541,7 @@ List<String> pagesListed(WidgetTester tester) => [
     text.data ?? text.textSpan!.toPlainText(),
 ];
 
-/// The page's bar's back arrow, to the list it was picked from.
+/// The page's bar's back arrow, to the chat's pages.
 Finder get backToPages => inPage(find.byTooltip("The chat's pages"));
 
 /// What [finder] finds in the page's pane.

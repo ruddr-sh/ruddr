@@ -2,9 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
+import '../support/decisions_view.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
@@ -16,7 +19,8 @@ import 'reopen_view_test.dart' show clickReopen;
 // A chat's pages from its header (design page 9, The chat's pages): Pages,
 // with how many, the list it opens in the side panel, a pick and back; and
 // back to the list from a page in the chat's panel however it opened, by
-// its back arrow or Artifacts (L60).
+// its back arrow or Artifacts (L60), and from a page in a project view's
+// panel to its own chat's (L62).
 
 /// What the list names: its parts' headings and its rows' first lines.
 List<String> headingsAndRows(WidgetTester tester) => [
@@ -349,6 +353,38 @@ void main() {
         },
       );
     });
+
+    testWidgets(
+      "when herdr's Decisions view shows, P9's row is clicked and then the decisions page's back arrow, "
+      "then Design pages' list takes the page's place, the panel's head naming herdr · Design pages (L62).",
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await showProject(
+          tester,
+          Projects.herdr.id,
+          page: ProjectPage.decisions,
+        );
+        await tester.tap(inView(find.text('Decisions page P9')));
+        await letPageSettle(tester);
+
+        await tester.tap(backToPages);
+        await letPageSettle(tester);
+
+        expect(headingsAndRows(tester).take(3), [
+          "THIS CHAT'S PAGES",
+          'Decisions page · v2 · 1 thread',
+          'Where things stand · v2 · 2 threads',
+        ]);
+        expect(find.byType(PagePane), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(SidePanelView),
+            matching: find.text('herdr · Design pages'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'when the decisions page is open from its card and Pages is clicked, '

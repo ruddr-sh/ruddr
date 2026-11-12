@@ -5,11 +5,14 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart';
 
 import '../shell/page_pane_test.dart' show pageWords;
 import '../shell/question_note_test.dart' show decisionsViewRowClicked;
 import '../support/app.dart';
 import '../support/captures.dart';
+import '../support/decisions_view.dart';
+import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -492,6 +495,36 @@ Future<void> drawPickedPage(WidgetTester tester, Brightness brightness) async {
   await drawChatPages(tester, brightness);
   await tester.tap(find.text('Where things stand · v2 · 2 threads'));
   await letPageSettle(tester);
+  await decodeStill(tester);
+}
+
+/// The decisions page opened from P9's row in herdr's Decisions view
+/// (L62): docked beside the view, P9's card in its margin, its bar's back
+/// arrow to Design pages' list; or, once [back] is clicked, that list in
+/// its place, the panel's head naming Design pages.
+Future<void> drawProjectPage(
+  WidgetTester tester,
+  Brightness brightness, {
+  bool back = false,
+}) async {
+  final web = FakePageWeb()..still = pageStill(2, width: 472);
+  setDesktopDrawingSize(tester);
+  setSystemBrightness(tester, brightness);
+  await pumpApp(
+    tester,
+    backend: HerdrPages.backend(),
+    frame: FakeFrame(),
+    clock: drawingClock(PagesPage.v2Entry.at.add(const Duration(minutes: 4))),
+    overrides: [pageWebProvider.overrideWithValue(web)],
+  );
+  await readDecisions(tester);
+  await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+  await tester.tap(inView(find.text('Decisions page P9')));
+  await letPageSettle(tester);
+  if (back) {
+    await tester.tap(backToPages);
+    await letPageSettle(tester);
+  }
   await decodeStill(tester);
 }
 
@@ -1082,6 +1115,58 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    "Given the decisions page opened from herdr's Decisions view in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawProjectPage(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'pproject.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page opened from herdr's Decisions view in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawProjectPage(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'pproject.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' list, gone back to from the decisions page in herdr's Decisions view, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawProjectPage(tester, Brightness.light, back: true);
+
+      final size = await captureWindow(tester, 'pproject-list.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' list, gone back to from the decisions page in herdr's Decisions view, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawProjectPage(tester, Brightness.dark, back: true);
+
+      final size = await captureWindow(tester, 'pproject-list.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets(
     "Given the page's card and its row in Needs you in the light theme, "

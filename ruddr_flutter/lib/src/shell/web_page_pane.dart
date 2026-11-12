@@ -26,13 +26,15 @@ import 'side_panel.dart';
 /// title in it, laid out at the width the panel rests at, docked or given
 /// the window, as a page is (L45, L46). None of a page's own: no notes,
 /// Threads, versions or Seen, and no layer of the app's in it. Its links go
-/// on in it, and where they take it is kept, for Reopen to hand over.
+/// on in it, and where they take it is kept, for Reopen to hand over. Once
+/// the site can't go back, its Back goes to the chat's pages (L62).
 class WebPagePane extends ConsumerStatefulWidget {
   const WebPagePane({
     super.key,
     required this.url,
     required this.expanded,
     this.kept = true,
+    this.onPages,
   });
 
   /// Where it goes: where it opens, then where its links take it.
@@ -45,6 +47,10 @@ class WebPagePane extends ConsumerStatefulWidget {
   /// leaves, closed or fading out with the panel of a view the chat area
   /// left (A60), when the panel that shows is another's.
   final bool kept;
+
+  /// Back to the chat's pages, which its bar's Back goes to once the site
+  /// can't go back, its tip saying so; null for none, its Back off then.
+  final VoidCallback? onPages;
 
   @override
   ConsumerState<WebPagePane> createState() => _WebPagePaneState();
@@ -158,9 +164,12 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
           _BrowserBar(
             address: _address,
             typing: _typing,
+            back: _canBack || widget.onPages == null
+                ? 'Back'
+                : "The chat's pages",
             onBack: _canBack
                 ? () => _quietly(_surface.back(), 'while going back')
-                : null,
+                : widget.onPages,
             onForward: _canForward
                 ? () => _quietly(_surface.forward(), 'while going forward')
                 : null,
@@ -216,14 +225,15 @@ Uri? typedAddressOf(String typed) {
 }
 
 /// The web page's bar (the shell page's `.browserbar`): Back, Forward and
-/// Reload, each an icon button with its tip, off while it can't; the
-/// address in its field (`.addr`), which goes to an address typed into it
-/// on Enter, as Escape puts the shown one back; then Open in your browser
-/// (`#i-pop`).
+/// Reload, each an icon button with its tip, off while it can't, Back
+/// saying where it goes; the address in its field (`.addr`), which goes to
+/// an address typed into it on Enter, as Escape puts the shown one back;
+/// then Open in your browser (`#i-pop`).
 class _BrowserBar extends StatelessWidget {
   const _BrowserBar({
     required this.address,
     required this.typing,
+    required this.back,
     required this.onBack,
     required this.onForward,
     required this.onReload,
@@ -234,6 +244,11 @@ class _BrowserBar extends StatelessWidget {
 
   final TextEditingController address;
   final FocusNode typing;
+
+  /// Where Back goes, for its tip and screen readers: back on the site, or
+  /// to the chat's pages.
+  final String back;
+
   final VoidCallback? onBack;
   final VoidCallback? onForward;
   final VoidCallback onReload;
@@ -268,7 +283,7 @@ class _BrowserBar extends StatelessWidget {
       child: Row(
         spacing: 2,
         children: [
-          button(Glyphs.back, 'Back', onBack),
+          button(Glyphs.back, back, onBack),
           button(Glyphs.forward, 'Forward', onForward),
           button(Glyphs.reload, 'Reload', onReload),
           Expanded(

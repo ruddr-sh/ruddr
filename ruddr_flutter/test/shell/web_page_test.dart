@@ -3,15 +3,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../support/app.dart';
 import '../support/links.dart';
+import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_screen.dart';
+import 'chat_pages_test.dart' show headingsAndRows;
 
 // A web page by its address in the side panel (decisions.md, *Any page by
 // its address*; L52): a chat's artifact line opens it there, docked or
@@ -19,7 +22,8 @@ import '../support/phone_screen.dart';
 // draws it: back, forward and reload, the address in its field, which
 // takes what you type, and Open in your browser, over the site's own page,
 // with none of a page's controls; the panel's head names the chat it came
-// from. The phone opens it in a Chrome tab inside the app.
+// from. Back, once the site can't go back, and Artifacts go to the chat's
+// pages (L62). The phone opens it in a Chrome tab inside the app.
 
 /// How wide the window is.
 double windowWidth(WidgetTester tester) =>
@@ -102,19 +106,82 @@ void main() {
       );
     });
 
-    testWidgets('when its line is clicked, '
-        'then Back and Forward are off, with nowhere to go yet.', (
-      tester,
-    ) async {
+    testWidgets(
+      'when its line is clicked, '
+      "then, with nowhere on the site to go yet, Back goes to the chat's pages, its tip saying so, and Forward is off (L62).",
+      (tester) async {
+        await clickLine(tester);
+
+        expect(inWebPage(find.byTooltip("The chat's pages")), findsOneWidget);
+        expect(
+          [
+            barButton(tester, "The chat's pages").onPressed,
+            barButton(tester, 'Forward').onPressed,
+          ],
+          [isNotNull, isNull],
+        );
+      },
+    );
+
+    testWidgets('when its line is clicked and then Back, '
+        "then Design pages' list takes the web page's place.", (tester) async {
       await clickLine(tester);
 
-      expect(
-        [
-          barButton(tester, 'Back').onPressed,
-          barButton(tester, 'Forward').onPressed,
-        ],
-        [isNull, isNull],
-      );
+      await clickBar(tester, "The chat's pages");
+
+      expect(headingsAndRows(tester), [
+        "THIS CHAT'S PAGES",
+        'Decisions page · v1',
+      ]);
+      expect(find.byType(WebPagePane), findsNothing);
+    });
+
+    testWidgets('when its line is clicked and then Back, '
+        'then the list fades in within the motion limit.', (tester) async {
+      await clickLine(tester);
+
+      await tester.tap(inWebPage(find.bySemanticsLabel("The chat's pages")));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final fading = opacityOf(tester, pagesList);
+      await tester.pump(motionLimit - midMotion);
+
+      expect(fading, inExclusiveRange(0, 1));
+      expect(opacityOf(tester, pagesList), 1);
+    });
+
+    testWidgets(
+      'when its line is clicked, its own link takes it to its share page, and Back is clicked twice, '
+      "then Design pages' list takes the web page's place.",
+      (tester) async {
+        await clickLine(tester);
+        web.shownSite.go(ClaudeArtifact.shared);
+        await letPageSettle(tester);
+
+        await clickBar(tester, 'Back');
+        // Back on the artifact, the site can't go back, and Back says so.
+        await clickBar(tester, "The chat's pages");
+
+        expect(headingsAndRows(tester), [
+          "THIS CHAT'S PAGES",
+          'Decisions page · v1',
+        ]);
+        expect(find.byType(WebPagePane), findsNothing);
+      },
+    );
+
+    testWidgets('when its line is clicked and then Artifacts, '
+        "then Design pages' list takes the web page's place.", (tester) async {
+      await clickLine(tester);
+
+      await tester.tap(find.text('Artifacts'));
+      await letPageSettle(tester);
+
+      expect(headingsAndRows(tester), [
+        "THIS CHAT'S PAGES",
+        'Decisions page · v1',
+      ]);
+      expect(find.byType(WebPagePane), findsNothing);
     });
 
     testWidgets('when its line is clicked, '

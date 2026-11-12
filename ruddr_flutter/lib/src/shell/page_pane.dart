@@ -132,8 +132,8 @@ class PagePane extends ConsumerStatefulWidget {
 
   /// Back to the chat's pages, in its bar's first place: the list it was
   /// picked from, or, in a chat's panel, that chat's, however it opened
-  /// (L60); null for a page in another's panel, as a project view's, whose
-  /// bar has the page's icon there.
+  /// (L60), or, in a project view's, the list of the chat it belongs to
+  /// (L62); null for none, its bar having the page's icon there.
   final VoidCallback? onBack;
 
   /// Where it opens, as the window Reopen replaced left it (A54): at its

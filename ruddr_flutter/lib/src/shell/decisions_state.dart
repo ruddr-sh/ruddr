@@ -255,7 +255,7 @@ class SidePanel {
   /// chat's pages*): in [agentPage]'s place while it holds none, and the
   /// list [agentPage] was picked from, which its bar goes back to, while it
   /// holds one. Null for a page opened from anywhere else, which goes back
-  /// to its chat's list in a chat's panel all the same ([pagesBackOf]).
+  /// to a chat's list all the same ([pagesBackOf]).
   final ChatId? pagesOf;
 
   /// Where [agentPage] opens, as the window Reopen replaced left it (A54),
@@ -367,15 +367,16 @@ class SidePanel {
   );
 }
 
-/// The chat whose pages a page in [panel], [owner]'s, goes back to, by its
-/// bar's back arrow or Artifacts (shell.md, *One side panel*; L60): the
-/// list it was picked from, or else, in a chat's panel, that chat's,
-/// however it opened, from its line or card in the chat, from Needs you or
-/// by Reopen. Null in another's panel, as a project view's. The phone's
-/// back goes where it went before: to the list a page was picked from, or
-/// else to the chat.
-ChatId? pagesBackOf(SidePanel panel, Object? owner) =>
-    panel.pagesOf ?? (owner is ChatId ? owner : null);
+/// The chat whose pages a page or a web page in [panel], [owner]'s, goes
+/// back to, by its bar's back arrow, a web page's Back once its site can't
+/// go back, or Artifacts (shell.md, *One side panel*; L60, L62): the list
+/// it was picked from, or else, in a chat's panel, that chat's, however it
+/// opened, from its line or card in the chat, from Needs you or by Reopen;
+/// in another's, as a project view's, [pageChat]'s, the chat its page
+/// belongs to. Null for a web page there. The phone's back goes where it
+/// went before: to the list a page was picked from, or else to the chat.
+ChatId? pagesBackOf(SidePanel panel, Object? owner, {ChatId? pageChat}) =>
+    panel.pagesOf ?? (owner is ChatId ? owner : pageChat);
 
 /// What a side panel belongs to (shell.md, *One side panel*; A60): what the
 /// chat area shows, each with a panel of its own. A chat, by its id; a new
@@ -418,7 +419,7 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
         final panel = state[owner];
         if (page == null || panel == null || panel.agentPage != page) continue;
         if (!pages.any((each) => each.id == page)) {
-          _put(owner, panel._withoutPage());
+          _put(owner, panel._withoutPage(owner));
         }
       }
     });
@@ -575,8 +576,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// docked beside the chat unless the panel has the window already, what
   /// [shows] names open beside it, and the page going to its element when
   /// that is a note or a question. Opened from anywhere but a chat's list,
-  /// it goes back to the list of the chat whose panel it is in, if any
-  /// ([pagesBackOf]).
+  /// it goes back to the list of the chat whose panel it is in, or, in a
+  /// project view's, of the chat it belongs to ([pagesBackOf]).
   void openPage(PageId page, {PageShows shows = const PageList()}) =>
       _openPage(page, shows: shows, pagesOf: null);
 
@@ -590,11 +591,22 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   void pickPage(PageId page) =>
       _openPage(page, shows: const PageList(), pagesOf: state.pagesOf);
 
-  /// Goes back from the page to the chat's pages ([pagesBackOf]): the list
-  /// it was picked from, or the list of the chat whose panel it is in,
-  /// docked or with the window as the panel is.
+  /// Goes back from the page or the web page to the chat's pages
+  /// ([pagesBackOf]): the list it was picked from, the list of the chat
+  /// whose panel it is in, or, in a project view's, the list of the chat
+  /// its page belongs to, docked or with the window as the panel is.
   void backToPages() {
-    final chat = pagesBackOf(state, ref.read(panelOwnerProvider));
+    final page = state.agentPage;
+    final chat = pagesBackOf(
+      state,
+      ref.read(panelOwnerProvider),
+      pageChat: ref
+          .read(agentPagesProvider)
+          .value
+          ?.where((each) => each.id == page)
+          .firstOrNull
+          ?.chat,
+    );
     if (chat == null) return;
     _panel = state._listing(chat, expanded: state.expanded);
   }
@@ -752,10 +764,14 @@ extension _Changes on SidePanel {
     pagesOf: chat,
   );
 
-  /// It without its page, which has gone: the chat's list it was picked
-  /// from in its place, else its decision, else nothing.
-  SidePanel _withoutPage() {
-    if (pagesOf case final chat?) return _listing(chat, expanded: expanded);
+  /// It without its page, which has gone, as [owner]'s: the chat's list it
+  /// goes back to in its place ([pagesBackOf]), the one it was picked from
+  /// or, in a chat's panel, that chat's however it opened (L62), else its
+  /// decision, else nothing.
+  SidePanel _withoutPage(Object? owner) {
+    if (pagesBackOf(this, owner) case final chat?) {
+      return _listing(chat, expanded: expanded);
+    }
     if (decision == null) return const SidePanel();
     return SidePanel(
       decision: decision,
