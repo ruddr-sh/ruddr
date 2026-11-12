@@ -3,7 +3,7 @@
 
 Usage:
   team.py start <role> <agent> <first message>
-  team.py send [--fyi] <role> <message>
+  team.py send [--fyi | --unit] <role> <message>
   team.py mail <role>
   team.py await [minutes, default 30]
   team.py status
@@ -25,7 +25,10 @@ call reads their whole context again.
 `send` types one line into a member with `hc send`. It refuses a blocked member,
 whose screen needs reading first, and a working Codex member, which may not take
 a line mid-turn. With `--fyi` the line asks for no work, so a member that stays
-idle without mail after it is no stall.
+idle without mail after it is no stall. With `--unit` the line starts a new
+unit: an idle Claude member whose context holds over 250k tokens, as one that
+began this unit while its last was in review, compacts first, and the line says
+so (the owner, 2026-11-11: its re-reading costs less than the context it drops).
 
 `mail` is the member's: it checks `.fidelity/mail/<role>.md` and types its text
 into the coordinator with `hc send`. When the send gets through, it notes so in
@@ -56,8 +59,10 @@ anything but tests, and an index that already holds staged changes. With
 worktree of HEAD with every unit and its tests applied, and commits only if it
 passes; a failure keeps the worktree and the log. After the push it compacts
 each unit's Claude author that is idle, as `rest` does, and says so in its
-line, since the next unit needs none of the last one's context; `--keep` skips
-that. Last, it removes the units' review worktrees, `.fidelity/review-<unit>`
+line, since the next unit needs none of the last one's context, and each
+reviewed unit's reviewer that is idle, Codex's too, since its next review is of
+another unit (a review and its re-check share one, so nothing compacts between
+them); `--keep` skips both. Last, it removes the units' review worktrees, `.fidelity/review-<unit>`
 and `.fidelity/review-<unit>-<suffix>`, `<unit>` being a patch's stem.
 
 `rest` sends `/compact` to a member that isn't working. `stop` kills and removes
@@ -241,6 +246,37 @@ def status_of(record):
     return status.get('state'), status.get('msg')
 
 
+# A unit started on a context over this compacts first (`send --unit`).
+UNIT_COMPACT_TOKENS = 250_000
+
+
+def context_of(record):
+    """The tokens a Claude member's context holds: its last call's input,
+    cached or not, from the transcript the app labels its terminal with. Only
+    the usage is read. None for Codex, or when the transcript doesn't say."""
+    path = ((record or {}).get('labels') or {}).get('ruddr.transcript')
+    if not path:
+        return None
+    try:
+        with open(path, 'rb') as transcript:
+            transcript.seek(0, os.SEEK_END)
+            transcript.seek(max(0, transcript.tell() - (2 << 20)))
+            lines = transcript.read().splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        if b'"usage"' not in line:
+            continue
+        try:
+            usage = (json.loads(line).get('message') or {}).get('usage') or {}
+        except ValueError:
+            continue
+        if usage:
+            return sum(usage.get(key) or 0 for key in
+                       ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'))
+    return None
+
+
 def turn_of(sent, fallback):
     """The turn a `hc send` started, from its JSON."""
     try:
@@ -349,7 +385,7 @@ def name_tab(address, role):
         time.sleep(0.5)
 
 
-def send(role, message, fyi=False):
+def send(role, message, fyi=False, unit=False):
     roster = load()
     found = member(roster, role)
     record = terminal(found['address'])
@@ -360,6 +396,14 @@ def send(role, message, fyi=False):
         fail(f'{role} is blocked: read its screen with `hc read --lines 0 {found["address"]}` first', 5)
     if state == 'working' and AGENTS[found['agent']][0] == 'codex':
         fail(f'{role} is working, and Codex may not take a line mid-turn: wait for its turn to end')
+    if unit and AGENTS[found['agent']][0] == 'claude' and state in ('idle', 'done'):
+        held = context_of(record)
+        # Claude Code queues the line behind the compaction, as `land`'s does.
+        if held and held > UNIT_COMPACT_TOKENS and compact(found['address'], check=False):
+            time.sleep(2)
+            message += (f' Your context was compacted for this unit: read '
+                        f'{role_file(role) or "your role file"} and your brief again before you start it.')
+            print(f'compacted {role} first, at {held // 1000}k')
     sent = hc('send', found['address'], message, '--json')
     roster = load()
     found = member(roster, role)
@@ -722,6 +766,17 @@ def land(units, message, check=None, keep=False):
                  seen=max(found.get('seen', 0.0), mail_time(author)), fyi=fyi, idle_turn=None, idle_since=None)
     if fresh:
         print(f'compacted {" and ".join(fresh)} for the next unit')
+    # Each reviewed unit's review is over: its reviewer compacts before the
+    # next unit's review, which needs none of this one's context (the owner,
+    # 2026-11-11). Codex takes /compact as Claude does.
+    for unit in units if not keep else []:
+        reviewer = unit['role'].replace('implementer', 'reviewer')
+        found = roster['members'].get(reviewer)
+        if not unit.get('reviewed') or reviewer == unit['role'] or not found:
+            continue
+        if status_of(terminal(found['address']))[0] in ('idle', 'done') and compact(found['address'], check=False):
+            remember(reviewer, line=time.time(), fyi=True, idle_turn=None, idle_since=None)
+            print(f'compacted {reviewer} for its next review')
     remove_reviews(Path(unit['patch']).stem for unit in units)
     if undelivered:
         sys.exit(1)
@@ -773,6 +828,8 @@ def main(args):
             start(role, agent, message)
         case ['send', '--fyi', role, message]:
             send(role, message, fyi=True)
+        case ['send', '--unit', role, message]:
+            send(role, message, unit=True)
         case ['send', role, message]:
             send(role, message)
         case ['mail', role]:
