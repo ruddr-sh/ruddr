@@ -33,10 +33,11 @@ class StateView {
       if (!block.isHeadline && block.droppedAt == null) block,
   ];
 
-  /// The blocks dropped today, under Done today, the latest drop first.
+  /// The work dropped, under Done until you clear it, the latest drop
+  /// first: a fact or a flag dropped is out of the panel.
   List<StateBlock> get done => [
     for (final block in blocks)
-      if (block.droppedAt != null) block,
+      if (block.droppedAt != null && block.kind.isWork) block,
   ]..sort((a, b) => b.droppedAt!.compareTo(a.droppedAt!));
 
   /// The blocks but the headline with a version after [mark], when you
@@ -84,6 +85,7 @@ class StateBlock {
     required this.changedAt,
     this.droppedAt,
     this.thread = const [],
+    this.kind = StateKind.fix,
   });
 
   /// The headline's id.
@@ -104,13 +106,16 @@ class StateBlock {
   /// When its latest version was written.
   final DateTime changedAt;
 
-  /// When it was dropped, under Done today until it goes; null while it's
+  /// When it was dropped, under Done until you clear it; null while it's
   /// open.
   final DateTime? droppedAt;
 
   /// Your questions on it and its agent's answers, in the order the server
   /// took them.
   final List<StateEntry> thread;
+
+  /// What it is: a block of `ruddr state set` is a fix.
+  final StateKind kind;
 
   /// Whether it is the headline.
   bool get isHeadline => id == now;
@@ -143,6 +148,7 @@ class StateBlock {
     changedAt: changedAt,
     droppedAt: droppedAt,
     thread: thread ?? this.thread,
+    kind: kind,
   );
 
   @override
@@ -154,7 +160,8 @@ class StateBlock {
       listEquals(other.lines, lines) &&
       other.changedAt == changedAt &&
       other.droppedAt == droppedAt &&
-      listEquals(other.thread, thread);
+      listEquals(other.thread, thread) &&
+      other.kind == kind;
 
   @override
   int get hashCode => Object.hash(
@@ -165,7 +172,31 @@ class StateBlock {
     changedAt,
     droppedAt,
     Object.hashAll(thread),
+    kind,
   );
+}
+
+/// What a block of a chat's state is (design page 8, *What the agent
+/// writes*).
+enum StateKind {
+  /// A feature, in progress, up next or done.
+  feature,
+
+  /// A fix, in progress, up next or done.
+  fix,
+
+  /// A fact of the routine, which the agent keeps current.
+  fact,
+
+  /// A flag for you: a case you'd rarely meet.
+  flag,
+
+  /// One the app doesn't know yet, as from a newer server.
+  other;
+
+  /// Whether it is work, a feature or a fix: dropped, it is done, under
+  /// Done until you clear it; any other goes out of the panel.
+  bool get isWork => this == feature || this == fix;
 }
 
 /// One line of a block's timeline: the first line of one of its versions.

@@ -791,6 +791,9 @@ final class ServerBackend implements Backend {
   Future<void> seeState(ChatId chat, DateTime at) =>
       _api.seenState(chat.value, at);
 
+  @override
+  Future<void> clearDone(ChatId chat) => _api.clearDone(chat.value);
+
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<StateEntry> askState(ChatId chat, String block, String text) async {

@@ -1495,6 +1495,26 @@ class FakeBackend implements Backend {
     tellState(chat, StateView(blocks: state.blocks, seenAt: at));
   }
 
+  /// Each chat whose Done the window cleared, in order.
+  final donesCleared = <ChatId>[];
+
+  /// Takes the work dropped out of [chat]'s state, as the server does, and
+  /// tells it: a fact or a flag dropped stays, out of the panel.
+  @override
+  Future<void> clearDone(ChatId chat) async {
+    donesCleared.add(chat);
+    final state = stateOf(chat);
+    tellState(
+      chat,
+      state.copyWith(
+        blocks: [
+          for (final block in state.blocks)
+            if (block.droppedAt == null || !block.kind.isWork) block,
+        ],
+      ),
+    );
+  }
+
   /// Your questions as the server took them, in order: each one's chat, its
   /// block and the entry it made.
   final questions = <(ChatId, String, StateEntry)>[];

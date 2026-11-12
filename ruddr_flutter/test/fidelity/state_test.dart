@@ -81,6 +81,42 @@ void main() {
   );
 
   testWidgets(
+    'Given Round 2\'s state open over its thread, scrolled to Done and its Clear all, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await showRound2(tester, QuietPage.backend());
+      await openState(tester);
+      await tester.ensureVisible(inState(find.text('Clear all')));
+      await letMotionEnd(tester);
+
+      final size = await captureWindow(tester, 'state-done.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Round 2\'s state open over its thread, scrolled to Done and its Clear all, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await showRound2(tester, QuietPage.backend());
+      await openState(tester);
+      await tester.ensureVisible(inState(find.text('Clear all')));
+      await letMotionEnd(tester);
+
+      final size = await captureWindow(tester, 'state-done.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
     'Given Round 2 opened with four blocks changed since you looked, in the light theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',

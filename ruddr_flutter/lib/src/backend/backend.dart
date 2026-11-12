@@ -259,6 +259,11 @@ abstract interface class Backend {
   /// never moves the mark back.
   Future<void> seeState(ChatId chat, DateTime at);
 
+  /// Clears chat [chat]'s Done, as its Clear all does: each feature and fix
+  /// done goes, however long ago it finished, and [watchState] tells each
+  /// one gone.
+  Future<void> clearDone(ChatId chat);
+
   /// Your question [text] on chat [chat]'s block [block], typed into its
   /// agent (quiet.md, *Questions on a block*). Returns its entry, which the
   /// block's thread gains too. One the server refuses, as on a block dropped

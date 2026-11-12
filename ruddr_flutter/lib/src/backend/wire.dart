@@ -404,6 +404,13 @@ StateBlock stateBlockOf(wire.StateBlockView block) => StateBlock(
   thread: List.unmodifiable([
     for (final entry in block.thread) ?stateEntryOf(entry),
   ]),
+  kind: switch (block.kind) {
+    wire.StateItemKind.feature => StateKind.feature,
+    wire.StateItemKind.fix => StateKind.fix,
+    wire.StateItemKind.fact => StateKind.fact,
+    wire.StateItemKind.flag => StateKind.flag,
+    _ => StateKind.other,
+  },
 );
 
 /// [entry] of a block's thread; null for a kind the app doesn't know yet.

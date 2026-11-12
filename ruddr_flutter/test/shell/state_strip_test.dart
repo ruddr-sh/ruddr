@@ -32,6 +32,19 @@ final s25Dropped = StateBlock(
   thread: QuietPage.s25.thread,
 );
 
+/// Round 2's CI flag, dropped at 16:00, after S23 was done: out of the
+/// panel.
+final ciFlagDropped = StateBlock(
+  id: 'ci',
+  title: 'Windows CI is twice as slow',
+  lines: [
+    QuietPage.line(1, 15, 30, "Since Monday's runner image; nothing fails"),
+  ],
+  changedAt: QuietPage.at(16, 0),
+  droppedAt: QuietPage.at(16, 0),
+  kind: StateKind.flag,
+);
+
 void main() {
   group('Given Round 2 at rest, S24 and A24 changed as it showed,', () {
     late FakeBackend backend;
@@ -102,7 +115,7 @@ void main() {
 
     testWidgets(
       'when you click its strip, '
-      'then its blocks show in the order each was first written, Done today last.',
+      'then its blocks show in the order each was first written, Done last.',
       (tester) async {
         await showRound2(tester, backend);
         await tellRound2(tester, backend, QuietPage.atRest);
@@ -115,7 +128,7 @@ void main() {
           'S25 · Projects and notes',
           'A25 · Projects view',
           'Installed',
-          'Done today',
+          'Done',
         ]);
         expect(tops, [...tops]..sort());
       },
@@ -592,14 +605,14 @@ void main() {
       expect(find.text('Message Review S24…'), findsOneWidget);
     });
 
-    testWidgets('when you click Done today, '
+    testWidgets('when you click Done, '
         'then S23 shows as a block, its title over its last line.', (
       tester,
     ) async {
       await showRound2(tester, backend);
       await openState(tester);
 
-      await tapAndLetEnd(tester, inState(find.text('Done today')));
+      await tapAndLetEnd(tester, inState(find.text('Done')));
 
       expect(
         tester.getTopLeft(inState(find.text('S23 · Members strip'))).dy,
@@ -611,12 +624,12 @@ void main() {
       );
     });
 
-    testWidgets('when you click Done today, '
+    testWidgets('when you click Done, '
         'then midway S23 is opening in as a block.', (tester) async {
       await showRound2(tester, backend);
       await openState(tester);
 
-      await tester.tap(inState(find.text('Done today')));
+      await tester.tap(inState(find.text('Done')));
       await tester.pump();
       await tester.pump(midMotion);
 
@@ -626,10 +639,34 @@ void main() {
       );
     });
 
-    testWidgets('when S25 is dropped, '
-        'then S25 moves under Done today, its last line its drop.', (
+    testWidgets("when you click Done's Clear all, "
+        "then the server is asked to clear Round 2's Done.", (tester) async {
+      await showRound2(tester, backend);
+      await openState(tester);
+
+      await tapAndLetEnd(tester, inState(find.text('Clear all')));
+
+      expect(backend.donesCleared, [QuietPage.round2.id]);
+    });
+
+    testWidgets("when you click Done's Clear all, "
+        'then Done goes from the state as the server answers, S23 with it.', (
       tester,
     ) async {
+      await showRound2(tester, backend);
+      await openState(tester);
+
+      await tapAndLetEnd(tester, inState(find.text('Clear all')));
+
+      expect(inState(find.text('Done')), findsNothing);
+      expect(
+        inState(find.text('S23 and A23 · landed as a7e19eb')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('when S25 is dropped, '
+        'then S25 moves under Done, its last line its drop.', (tester) async {
       await showRound2(tester, backend);
       await openState(tester);
 
@@ -638,7 +675,7 @@ void main() {
       expect(inState(find.text('S25 · Projects and notes')), findsNothing);
       expect(
         tester.getTopLeft(inState(find.text('S25 landed'))).dy,
-        greaterThan(tester.getTopLeft(inState(find.text('Done today'))).dy),
+        greaterThan(tester.getTopLeft(inState(find.text('Done'))).dy),
       );
     });
 
@@ -660,7 +697,7 @@ void main() {
     });
 
     testWidgets('when S25 is dropped, '
-        'then midway its drop is opening in under Done today.', (tester) async {
+        'then midway its drop is opening in under Done.', (tester) async {
       await showRound2(tester, backend);
       await openState(tester);
 
@@ -674,6 +711,55 @@ void main() {
       );
     });
   });
+
+  group(
+    "Given Round 2's state open, its CI flag dropped after S23 was done,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = QuietPage.backend(
+          state: QuietPage.atRest.copyWith(
+            blocks: [...QuietPage.atRest.blocks, ciFlagDropped],
+          ),
+          chats: QuietPage.chatsAtRest,
+        ),
+      );
+
+      testWidgets('when you click Done, '
+          'then it lists S23 alone, the flag nowhere in the state.', (
+        tester,
+      ) async {
+        await showRound2(tester, backend);
+        await openState(tester);
+
+        await tapAndLetEnd(tester, inState(find.text('Done')));
+
+        expect(inState(find.text('S23 · Members strip')), findsOneWidget);
+        expect(inState(find.text('Windows CI is twice as slow')), findsNothing);
+        expect(
+          inState(find.text("Since Monday's runner image; nothing fails")),
+          findsNothing,
+        );
+      });
+
+      testWidgets("when you click Done's Clear all, "
+          'then Done goes from the state, nothing left under it.', (
+        tester,
+      ) async {
+        await showRound2(tester, backend);
+        await openState(tester);
+
+        await tapAndLetEnd(tester, inState(find.text('Clear all')));
+
+        expect(inState(find.text('Done')), findsNothing);
+        expect(
+          inState(find.text("Since Monday's runner image; nothing fails")),
+          findsNothing,
+        );
+      });
+    },
+  );
 
   group(
     'Given Round 2 opened with four blocks changed since you looked at 17:02,',

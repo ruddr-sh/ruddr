@@ -203,6 +203,34 @@ void main() {
       },
     );
 
+    testWidgets("when you tap Done's Clear all, "
+        "then the server is asked to clear Round 2's Done.", (tester) async {
+      await showRound2OnPhone(tester, backend);
+      await openState(tester);
+
+      await tester.ensureVisible(inState(find.text('Clear all')));
+      await tapAndLetEnd(tester, inState(find.text('Clear all')));
+
+      expect(backend.donesCleared, [QuietPage.round2.id]);
+    });
+
+    testWidgets("when you tap Done's Clear all, "
+        'then Done goes from the state as the server answers, S23 with it.', (
+      tester,
+    ) async {
+      await showRound2OnPhone(tester, backend);
+      await openState(tester);
+
+      await tester.ensureVisible(inState(find.text('Clear all')));
+      await tapAndLetEnd(tester, inState(find.text('Clear all')));
+
+      expect(inState(find.text('Done')), findsNothing);
+      expect(
+        inState(find.text('S23 and A23 · landed as a7e19eb')),
+        findsNothing,
+      );
+    });
+
     testWidgets('when you tap ←, '
         'then the state closes over Round 2, which stays.', (tester) async {
       await showRound2OnPhone(tester, backend);

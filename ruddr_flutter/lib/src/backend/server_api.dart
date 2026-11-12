@@ -158,6 +158,9 @@ abstract interface class ServerApi {
   /// `state.seen(chatId, at)`.
   Future<void> seenState(int chatId, DateTime at);
 
+  /// `state.clearDone(chatId)`.
+  Future<void> clearDone(int chatId);
+
   /// `state.ask(chatId, block, text)`: its entry.
   Future<wire.StateEntry> askState(int chatId, String block, String text);
 
@@ -373,6 +376,9 @@ class ClientApi implements ServerApi {
   @override
   Future<void> seenState(int chatId, DateTime at) =>
       client.state.seen(chatId, at);
+
+  @override
+  Future<void> clearDone(int chatId) => client.state.clearDone(chatId);
 
   @override
   Future<wire.StateEntry> askState(int chatId, String block, String text) =>

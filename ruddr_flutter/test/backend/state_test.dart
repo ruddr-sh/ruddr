@@ -257,6 +257,59 @@ void main() {
       );
     });
 
+    test('when S24 is done and its CI flag dropped after its snapshot, '
+        'then Done lists S24 alone.', () async {
+      api.states[80]!.last.add(snapshot());
+      await states.next;
+      api.states[80]!.last
+        ..add(
+          wire.StateEvent(
+            kind: wire.StateEventKind.changed,
+            block: wire.StateBlockView(
+              block: 's24',
+              title: 'S24 · Pause one agent',
+              members: [],
+              lines: [
+                wire.StateLine(
+                  version: 3,
+                  text: 'S24 landed',
+                  at: DateTime.utc(2026, 11, 6, 20, 30),
+                ),
+              ],
+              changedAt: DateTime.utc(2026, 11, 6, 20, 30),
+              droppedAt: DateTime.utc(2026, 11, 6, 20, 30),
+              thread: [],
+              kind: wire.StateItemKind.fix,
+            ),
+          ),
+        )
+        ..add(
+          wire.StateEvent(
+            kind: wire.StateEventKind.changed,
+            block: wire.StateBlockView(
+              block: 'ci',
+              title: 'Windows CI is twice as slow',
+              members: [],
+              lines: [
+                wire.StateLine(
+                  version: 1,
+                  text: "Since Monday's runner image; nothing fails",
+                  at: DateTime.utc(2026, 11, 6, 20, 20),
+                ),
+              ],
+              changedAt: DateTime.utc(2026, 11, 6, 20, 40),
+              droppedAt: DateTime.utc(2026, 11, 6, 20, 40),
+              thread: [],
+              kind: wire.StateItemKind.flag,
+            ),
+          ),
+        );
+      await states.next;
+      final state = await states.next;
+
+      expect([for (final block in state.done) block.id], ['s24']);
+    });
+
     test('when S24 goes the morning after its drop, '
         'then the state has the headline alone.', () async {
       api.states[80]!.last.add(snapshot());
@@ -333,6 +386,16 @@ void main() {
       80,
       DateTime.utc(2026, 11, 6, 20, 2),
     ]);
+  });
+
+  test("Given Round 2's state, "
+      'when you clear its Done, '
+      "then the server is asked to clear Round 2's Done.", () async {
+    final api = FakeApi();
+
+    await backendOver(api).clearDone(const ChatId(80));
+
+    expect(api.calls.single, ['clearDone', 80]);
   });
 
   group("Given Round 2's S24,", () {

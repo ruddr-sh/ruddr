@@ -22,6 +22,7 @@ import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
+import 'queue_link.dart';
 import 'state_strip.dart';
 import 'team.dart';
 import 'time.dart';
@@ -152,7 +153,7 @@ Future<void> _see(WidgetRef ref, ChatId chat, DateTime at) async {
 }
 
 /// The state open: Where things stand and when it was last updated, then
-/// each open block, then Done today. A dot marks a block changed since you
+/// each open block, then Done. A dot marks a block changed since you
 /// last looked as it opened, until it closes.
 class StatePanel extends HookConsumerWidget {
   const StatePanel({
@@ -220,8 +221,8 @@ class StatePanel extends HookConsumerWidget {
                     avatars: avatars,
                   ),
                 if (done.isNotEmpty)
-                  _DoneToday(
-                    key: const ValueKey(_DoneToday),
+                  _Done(
+                    key: const ValueKey(_Done),
                     chat: chat,
                     done: done,
                     mark: mark,
@@ -232,6 +233,23 @@ class StatePanel extends HookConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Asks the server to clear chat [chat]'s Done, which its watch then tells
+/// gone: a call it doesn't take leaves Done as it was, and is reported.
+Future<void> _clearDone(WidgetRef ref, ChatId chat) async {
+  try {
+    await ref.read(backendProvider).clearDone(chat);
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription("while clearing a chat's Done"),
       ),
     );
   }
@@ -304,7 +322,7 @@ class _Block extends HookConsumerWidget {
   /// How wide its avatars' place is.
   final double avatars;
 
-  /// Whether it was dropped, under Done today: muted, and with no field.
+  /// Whether it was dropped, under Done: muted, and with no field.
   final bool done;
 
   @override
@@ -356,12 +374,14 @@ class _Block extends HookConsumerWidget {
   }
 }
 
-/// Done today (quiet.md, *A dropped block stays a day*): each block dropped
-/// today, whole, until it goes the next morning. Folded, it shows the last
-/// line of the latest drop, and how many came before; unfolded, each
-/// dropped block as a block, the latest drop first, folded to its last line.
-class _DoneToday extends HookWidget {
-  const _DoneToday({
+/// Done (page 8's P3, settled as B): the work dropped, each whole, however
+/// long ago, until Clear all at its right takes it out; a fact or a flag
+/// dropped shows nowhere. Folded, it shows
+/// the last line of the latest drop, and how many came before; unfolded,
+/// each dropped block as a block, the latest drop first, folded to its last
+/// line.
+class _Done extends HookConsumerWidget {
+  const _Done({
     super.key,
     required this.chat,
     required this.done,
@@ -381,17 +401,26 @@ class _DoneToday extends HookWidget {
   final double avatars;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final unfolded = useState(false);
     final earlier = done.length - 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Row(
-          title: 'Done today',
+          title: 'Done',
           changed: done.any((block) => block.changedSince(mark)),
           count: !unfolded.value && earlier > 0 ? '$earlier earlier' : '',
           muted: true,
+          // The page's `.lk`.
+          action: QueueLink(
+            label: 'Clear all',
+            style: const TextStyle(
+              fontSize: FontSizes.s,
+              fontWeight: FontWeight.w500,
+            ),
+            onTap: () => unawaited(_clearDone(ref, chat.id)),
+          ),
           members: const [],
           avatars: avatars,
           onTap: () => unfolded.value = !unfolded.value,
@@ -435,6 +464,7 @@ class _Row extends HookWidget {
     required this.changed,
     required this.count,
     required this.muted,
+    this.action,
     required this.members,
     required this.avatars,
     required this.onTap,
@@ -449,8 +479,12 @@ class _Row extends HookWidget {
   /// unfolded.
   final String count;
 
-  /// Whether it is muted, as under Done today.
+  /// Whether it is muted, as under Done.
   final bool muted;
+
+  /// What stands in its members' place, as Done's Clear all; their avatars
+  /// without it.
+  final Widget? action;
 
   final List<Member> members;
   final double avatars;
@@ -532,7 +566,7 @@ class _Row extends HookWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  _Members(members: members, width: avatars),
+                  action ?? _Members(members: members, width: avatars),
                 ],
               ),
             ),
@@ -604,7 +638,7 @@ class _Timeline extends StatelessWidget {
   final List<StateLine> lines;
   final DateTime now;
 
-  /// Whether it is muted, as under Done today.
+  /// Whether it is muted, as under Done.
   final bool muted;
 
   @override
