@@ -327,6 +327,40 @@ void main() {
   );
 
   test(
+    "Given Search's newest page on the server, saying it begins in a turn you didn't start, right after the agent's words, and that the call its notice names was made in a turn of yours, "
+    'when the app reads it, '
+    'then the page says the same.',
+    () async {
+      final api = FakeApi()
+        ..pages[(2, null)] = wire.ChatPage(
+          items: [
+            itemOfKind(
+              wire.ChatItemKind.notice,
+              text: 'Background command "flutter test" completed',
+            ),
+          ],
+          before: 'c-1',
+          lead: wire.ChatPageLead(
+            yours: false,
+            turnEnded: true,
+            yourCalls: ['call-1'],
+          ),
+        );
+
+      final page = await backendOver(api).page(ChatState.search.id);
+
+      expect(
+        [page.lead?.yours, page.lead?.turnEnded, page.lead?.yourCalls],
+        [
+          false,
+          true,
+          {'call-1'},
+        ],
+      );
+    },
+  );
+
+  test(
     "Given Search's newest page on the server, holding the line of the push's Allow? that you allowed, "
     'when the app reads it, '
     "then it has the page's items in its order, the Allow?'s line among them.",

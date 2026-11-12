@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
@@ -153,11 +154,13 @@ class ThreadView extends HookConsumerWidget {
         chat.underway != null && chat.state != AgentState.stopped;
     final underway = useRef(underwayOf(chat));
     if (atEnd()) underway.value = underwayOf(chat);
-    // A turn whose start is on a page not read yet waits for it, undrawn,
-    // while the thread reads on (K2); and the call the agent runs shows on
-    // that line alone until it ends, whether the thread or the agent's state
-    // tells of it first (chat.md, *Its next step*). A session brought in
-    // reads as yours up to when it came in (quiet.md).
+    // What the oldest page holds is drawn at once as the page says its turns
+    // stand (A64); from a server that doesn't say, a turn whose start is on
+    // a page not read yet waits for it, undrawn, while the thread reads on
+    // (K2). The call the agent runs shows on that line alone until it ends,
+    // whether the thread or the agent's state tells of it first (chat.md,
+    // *Its next step*). A session brought in reads as yours up to when it
+    // came in (quiet.md).
     final entries = entriesOf(
       drawnItems,
       working: working.value,
@@ -165,6 +168,8 @@ class ThreadView extends HookConsumerWidget {
       underway: underway.value,
       fromStart: thread.atStart,
       waitsForStart: thread.waitsForStart,
+      lead: thread.lead,
+      untold: thread.untold,
       command: chat.command,
       commandSince: chat.commandSince,
       createdAt: chat.createdAt,
@@ -275,13 +280,118 @@ class ThreadView extends HookConsumerWidget {
       notice.value = expiresAt == null ? null : expiryNotice(expiresAt, now);
     }
 
+    // How tall what the thread draws is, its scroll view's content as laid
+    // out: lines that join a folded run leave it as it was.
+    final content = useMemoized(GlobalKey.new);
+    double? drawnHeight() =>
+        switch (content.currentContext?.findRenderObject()) {
+          final RenderSliver sliver => sliver.geometry?.scrollExtent,
+          _ => null,
+        };
+    // The pages read and the items held as this build has them, and whether
+    // a piece leaves; as the last frame laid them out, with how tall what it
+    // drew was and whether it rested; as the fill asked for the page before
+    // them, with the item first then and that height; and while a page that
+    // added no height holds the fill, the item first and the height then.
+    final building = useRef((0, 0, false))
+      ..value = (thread.pages, thread.items.length, leaving.isNotEmpty);
+    final drew = useRef<(int, int, double, bool)?>(null);
+    final asked = useRef<(int, String?, double)?>(null);
+    final held = useRef<(String?, double)?>(null);
+    // After a frame: what it laid out, and whether that rests, with no piece
+    // leaving, as one that folded away does until the thread builds again,
+    // and nothing moving, as a line opening in does: nothing animates, or
+    // what's drawn is as tall as the frame before drew it, unless the
+    // thread [built] in this frame, as what a build starts, such as the
+    // history's notice opening in, moves only from the next one.
+    bool measure({required bool built}) {
+      final height = drawnHeight();
+      if (height == null) return true;
+      final (pages, items, leaves) = building.value;
+      final rests =
+          !leaves &&
+          (WidgetsBinding.instance.transientCallbackCount == 0 ||
+              (!built && height == drew.value?.$3));
+      drew.value = (pages, items, height, rests);
+      return rests;
+    }
+
     void readOlder() {
       if (!context.mounted || !laidOut()) return;
+      // Only from what the last frame laid out: what the thread holds since
+      // reads on once a frame has laid it out.
+      final now = ref.read(threadProvider(chat.id));
+      final drawn = drew.value;
+      if (drawn == null ||
+          drawn.$1 != now.pages ||
+          drawn.$2 != now.items.length) {
+        return;
+      }
+      final (_, _, height, rests) = drawn;
+      final first = now.items.firstOrNull?.id;
       final position = scroll.position;
+      // Whether what's drawn is shorter than the window: only then does a
+      // page that adds nothing to it hold the fill (A64). Once it fills the
+      // window, scrolling up reads through runs as before, as you scroll
+      // back through a chat.
+      final short = height < position.viewportDimension;
+      // Once the page the fill asked for came and what's drawn rests: a page
+      // that brought items before those drawn but no height, as lines that
+      // join a folded run, holds the fill while what's drawn is short. While
+      // K2 waits, what it holds back draws nothing, and the fill reads on.
+      // What fills the window waits for nothing: the page before is asked
+      // for at once, as before.
+      if (asked.value case (
+        final pages,
+        final from,
+        final was,
+      ) when now.pages > pages) {
+        if (!rests && short) return;
+        asked.value = null;
+        if (short &&
+            height <= was &&
+            !now.waits &&
+            now.items.indexWhere((item) => item.id == from) > 0) {
+          held.value = (first, height);
+        }
+      }
+      // Held, the fill goes on once more height comes and rests, as when you
+      // open the run the page's lines joined, once what's drawn fills the
+      // window, or once the thread starts again from its newest page, after
+      // a drop.
+      if (held.value case (final from, final at)) {
+        if (first == from && (!rests || (height <= at && short))) return;
+        held.value = null;
+      }
+      // While a piece leaves, as after a drop, what's drawn isn't yet what
+      // the thread holds: a short thread asks for nothing until it's gone.
+      if (building.value.$3 && short) return;
       if (position.maxScrollExtent - position.pixels < _reach) {
+        if (now.loaded && !now.atStart && !now.loadingOlder) {
+          asked.value = (now.pages, first, height);
+        }
         // A page that fails is read again at the next scroll.
         ref.read(threadProvider(chat.id).notifier).loadOlder().ignore();
       }
+    }
+
+    // After the frame: what it laid out, then the fill; while what's drawn
+    // moves, again after each frame that comes, until it rests. Once a
+    // frame, and whether the thread built in it.
+    final measuring = useRef(false);
+    final buildsIn = useRef(false);
+    void afterFrame({bool build = false}) {
+      if (build) buildsIn.value = true;
+      if (measuring.value) return;
+      measuring.value = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        measuring.value = false;
+        if (!context.mounted) return;
+        final fresh = buildsIn.value;
+        buildsIn.value = false;
+        if (!measure(built: fresh)) afterFrame();
+        readOlder();
+      });
     }
 
     useEffect(() {
@@ -296,11 +406,19 @@ class ThreadView extends HookConsumerWidget {
       return () => scroll.removeListener(scrolled);
     }, [scroll]);
     // Until what's read fills the window, or the history ends, read the
-    // page before it, even after one that brought nothing new.
+    // page before it, even after one that brought nothing new. One that
+    // brought items but no height holds the fill until height comes (A64):
+    // else a chat whose turns are all another agent's, one run, reads its
+    // whole history. What's drawn is measured after each frame the thread
+    // builds in, as what it builds can change its height outside the list,
+    // as the history's notice does.
+    afterFrame(build: true);
+    // Height that comes as what's drawn changes, as when a run opens, lets a
+    // held fill go on.
     useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) => readOlder());
-      return null;
-    }, [thread.pages, thread.items.length]);
+      list.extentsChangedListenable.addListener(afterFrame);
+      return () => list.extentsChangedListenable.removeListener(afterFrame);
+    }, [list]);
 
     // The latest into view: from far up, a jump to near the end, then a
     // glide the rest of the way, as the review lands far down its page
@@ -543,6 +661,7 @@ class ThreadView extends HookConsumerWidget {
                   // window draws it bigger.
                   ScrolledSelection(
                     sliver: SliverPadding(
+                      key: content,
                       padding: padding.copyWith(left: left, right: right),
                       sliver: SliverMainAxisGroup(
                         slivers: [

@@ -1226,6 +1226,112 @@ void main() {
       expect(entries.map(shapeOf), isEmpty);
     },
   );
+
+  test(
+    'Given a page that begins with a member\'s mail and the agent\'s words, its lead saying the agent\'s words came last before it, in a turn of yours, '
+    'when the thread is drawn waiting for a turn\'s start, '
+    'then the mail and the words are one run, as the mail starts a turn you didn\'t start.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(
+        items,
+        waitsForStart: true,
+        lead: const PageLead(yours: true, turnEnded: true),
+      );
+
+      expect(entries.map(shapeOf), ['run: mail words']);
+    },
+  );
+
+  test(
+    'Given a page that begins with a member\'s mail and the agent\'s words, its lead saying a call came last before it, in a turn of yours, '
+    'when the thread is drawn waiting for a turn\'s start, '
+    'then the words are a bubble after the mail\'s line, as the agent read the mail within your turn.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(
+        items,
+        waitsForStart: true,
+        lead: const PageLead(yours: true, turnEnded: false),
+      );
+
+      expect(entries.map(shapeOf), ['run: mail', 'agent: words']);
+    },
+  );
+
+  test(
+    'Given a member\'s mail on a page that doesn\'t say where its turns stand, then the agent\'s call and words from a page whose lead says they are in a turn you didn\'t start, '
+    'when the thread is drawn waiting for a turn\'s start, '
+    'then only the call and the words are drawn, as one run.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+        ),
+        ToolCall(id: 'land', at: at, name: 'Bash', summary: 'git log -1'),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(
+        items,
+        waitsForStart: true,
+        lead: const PageLead(yours: false, turnEnded: false),
+        untold: const {'mail'},
+      );
+
+      expect(entries.map(shapeOf), ['run: land words']);
+    },
+  );
+
+  test(
+    'Given the agent\'s words on a page that doesn\'t say where its turns stand, then its call and words from a page whose lead says they are in a turn you didn\'t start, '
+    'when the thread is drawn no longer waiting for a turn\'s start, '
+    'then the words before that page are a bubble, and that page\'s call and words one run.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 40);
+
+      final items = [
+        AgentMessage(id: 'planned', at: at, text: 'A24 goes after S24.'),
+        ToolCall(id: 'land', at: at, name: 'Bash', summary: 'git log -1'),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(
+        items,
+        lead: const PageLead(yours: false, turnEnded: false),
+        untold: const {'planned'},
+      );
+
+      expect(entries.map(shapeOf), ['agent: planned', 'run: land words']);
+    },
+  );
 }
 
 /// The line for your note n1 on page 1's Try it rule, at [at].

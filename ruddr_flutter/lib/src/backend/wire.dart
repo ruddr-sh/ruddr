@@ -791,13 +791,22 @@ List<ThreadItem> itemsOf(List<wire.ChatItem>? items) => [
 
 /// [page] as a page of the thread, with what its results answered their
 /// calls with: each page answers what its own results do, whatever another
-/// page did.
+/// page did. Where the turns stand as it begins comes as the server says it
+/// (S74), or not at all from one that can't tell.
 ThreadPage pageOf(wire.ChatPage page) {
   final drawn = drawnOf(page.items);
   return ThreadPage(
     items: drawn.items,
     before: page.before,
     answers: drawn.answers,
+    lead: switch (page.lead) {
+      final lead? => PageLead(
+        yours: lead.yours,
+        turnEnded: lead.turnEnded,
+        yourCalls: {...lead.yourCalls},
+      ),
+      null => null,
+    },
   );
 }
 

@@ -665,7 +665,12 @@ class HistoryExpiry {
 /// A page of a chat's thread (SPEC §9.2).
 @immutable
 class ThreadPage {
-  const ThreadPage({required this.items, this.before, this.answers = const {}});
+  const ThreadPage({
+    required this.items,
+    this.before,
+    this.answers = const {},
+    this.lead,
+  });
 
   /// Its items, the oldest first.
   final List<ThreadItem> items;
@@ -677,6 +682,38 @@ class ThreadPage {
   /// calls have theirs already; a call on a page before it, or one the
   /// stream brought, takes its answer from here.
   final Map<String, CliAnswer> answers;
+
+  /// Where the turns stand as it begins, as the server read them from the
+  /// lines before it (S74). Null where it can't tell, as when that lies
+  /// further back than a page scans, and from a server before S74, which
+  /// tells none: the thread then waits for a turn's start it can tell (K2,
+  /// [entriesOf]).
+  final PageLead? lead;
+}
+
+/// Where the turns stand as a page of a chat's thread begins, in
+/// [entriesOf]'s own terms, as the server reads them from the lines before
+/// the page (S74).
+@immutable
+class PageLead {
+  const PageLead({
+    required this.yours,
+    required this.turnEnded,
+    this.yourCalls = const {},
+  });
+
+  /// Whether the turn the page's first items are in is yours.
+  final bool yours;
+
+  /// Whether the agent's words come last before the page, past what changes
+  /// nothing, so that a mail, a notice, or a note or answer of yours first
+  /// on it starts a turn.
+  final bool turnEnded;
+
+  /// The ids of the calls made in turns of yours, before the page, that its
+  /// notices name: a finished job's notice whose call is one of them starts
+  /// a turn of yours.
+  final Set<String> yourCalls;
 }
 
 /// What the thread draws as one piece: a bubble, a run of information lines,
@@ -893,13 +930,26 @@ final class NowLine extends ThreadEntry {
 /// the [items] don't tell, as when the call is on a page not read yet,
 /// starts a turn you didn't start.
 ///
-/// What comes before the first turn's start the [items] tell
-/// ([turnStartIn]), a turn whose start is on a page not read yet, waits
-/// undrawn while the thread [waitsForStart], so that no piece turns from the
-/// agent's words into a line as that page comes in (K2): only what waits at
-/// the foot shows, your messages queued, kept or on their way, and the cards
-/// that wait for you. Once the thread stops waiting, it is yours, as nothing
-/// that may answer you should fold away.
+/// Where the page the [items] begin with says where the turns stand as it
+/// begins ([lead], S74), they are drawn as it says at once: in a turn of
+/// yours or not, a mail, a notice or a note or answer of yours first on it
+/// starting a turn when the agent's words come last before it, and a
+/// finished job's notice starting a turn of yours when the page names its
+/// call as made in one. So nothing is drawn again as the pages before it
+/// come in. Where it doesn't say, what comes before the first turn's start
+/// the [items] tell ([turnStartIn]), a turn whose start is on a page not
+/// read yet, waits undrawn while the thread [waitsForStart], so that no
+/// piece turns from the agent's words into a line as that page comes in
+/// (K2): only what waits at the foot shows, your messages queued, kept or on
+/// their way, and the cards that wait for you. Once the thread stops
+/// waiting, it is yours, as nothing that may answer you should fold away.
+///
+/// When the pages before one that says don't say, as one whose turn began
+/// further back than the server scans, [lead] holds from past the last of
+/// the items those pages brought, by their ids, [untold], and only what
+/// comes up to there is read as K2 reads items with no lead: what was drawn
+/// from the page that says on stays as it was, whatever the stream takes
+/// from it or brings after it.
 List<ThreadEntry> entriesOf(
   List<ThreadItem> items, {
   bool working = false,
@@ -907,6 +957,8 @@ List<ThreadEntry> entriesOf(
   bool underway = false,
   bool fromStart = false,
   bool waitsForStart = false,
+  PageLead? lead,
+  Set<String> untold = const {},
   String? command,
   DateTime? commandSince,
   DateTime? createdAt,
@@ -928,18 +980,24 @@ List<ThreadEntry> entriesOf(
       latest = false;
     }
   }
-  // Where the items the thread draws begin, but for what waits at the foot.
-  final from = waitsForStart && !fromStart
-      ? turnStartIn(items) ?? items.length
+  // Where [lead] holds from: the first item, or past what K2 reads.
+  final leadAt = lead == null ? items.length : leadPast(items, untold);
+  // Where the items the thread draws begin, but for what waits at the foot:
+  // at the first, when their page says where the turns stand.
+  final from = waitsForStart && !fromStart && leadAt > 0
+      ? turnStartIn(items.sublist(0, leadAt)) ?? leadAt
       : 0;
+  // Where the turns stand as the items begin, as their page says, unless
+  // they begin at the chat's start, where no turn came before.
+  final before = fromStart || leadAt > 0 ? null : lead;
   // Whether the turn is yours.
-  var yours = true;
+  var yours = before?.yours ?? true;
   // The ids of the calls made in turns of yours, whose jobs answer you.
-  final yourCalls = <String>{};
+  final yourCalls = <String>{...?lead?.yourCalls};
   // Whether a user line now starts a turn: the agent's latest step is its
-  // words, or nothing came before it in the chat, or it is the turn's start
-  // the thread begins with.
-  var turnEnded = fromStart || from > 0;
+  // words, before the items too as their page says, or nothing came before
+  // it in the chat, or it is the turn's start the thread begins with.
+  var turnEnded = fromStart || from > 0 || (before?.turnEnded ?? false);
   void addLine(ThreadItem item) {
     if (entries.lastOrNull case final Run last) {
       entries.last = Run([...last.lines, item]);
@@ -950,6 +1008,11 @@ List<ThreadEntry> entriesOf(
 
   for (final (index, item) in items.indexed) {
     if (index < from && !_waitsAtFoot(item)) continue;
+    // From the item the lead holds from, the turns stand as it says.
+    if (index == leadAt && leadAt > 0 && lead != null) {
+      yours = lead.yours;
+      turnEnded = lead.turnEnded;
+    }
     final last = entries.lastOrNull;
     switch (item) {
       case YourMessage(queued: true) ||
@@ -1045,6 +1108,15 @@ List<ThreadEntry> entriesOf(
     ...queued,
   ];
 }
+
+/// Where a page's lead holds from among [items] ([entriesOf]): past the last
+/// of them that pages which don't say where their turns stand brought,
+/// [untold], by their ids, or from the first when there are none. Only
+/// those pages' items set it, so that it stays where it was as the stream
+/// takes away, puts back or brings what comes after it.
+int leadPast(List<ThreadItem> items, Set<String> untold) => untold.isEmpty
+    ? 0
+    : items.lastIndexWhere((item) => untold.contains(item.id)) + 1;
 
 /// Where the first turn starts whose start [items] tell, as [entriesOf]
 /// reads turns: your first message that went in, or the first mail from

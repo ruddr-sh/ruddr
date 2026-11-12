@@ -28,6 +28,8 @@ class Thread {
     this.ended,
     this.expiry,
     this.started = false,
+    this.lead,
+    this.untold = const {},
   });
 
   final List<ThreadItem> items;
@@ -54,10 +56,15 @@ class Thread {
   final int pagesWithoutStart;
 
   /// Whether what comes before the first turn's start the items tell waits
-  /// undrawn ([entriesOf]): until the thread reaches the chat's start, or
-  /// for [_startPages] pages with no start, after which it is drawn as
-  /// yours.
+  /// undrawn ([entriesOf]), when the oldest page doesn't say where its turns
+  /// stand ([lead]): until the thread reaches the chat's start, or for
+  /// [_startPages] pages with no start, after which it is drawn as yours.
   bool get waitsForStart => !atStart && pagesWithoutStart < _startPages;
+
+  /// Whether some of what the thread holds waits undrawn for a turn's start
+  /// (K2): all of it with no [lead], or what pages that don't say brought,
+  /// [untold].
+  bool get waits => waitsForStart && (lead == null || untold.isNotEmpty);
 
   /// The queued message that each message the agent took was, by id: it is
   /// drawn where that one was, and arrived when that one did, so that it
@@ -84,6 +91,21 @@ class Thread {
   /// shows at once, as the rest of what it brings does (A63).
   final bool started;
 
+  /// Where the turns stand as the items begin, as the oldest page read says
+  /// it (S74), with the calls of yours that each page read since names, or
+  /// past [untold], as the oldest page that says it says it, when the
+  /// pages before it don't; null when no page read says
+  /// ([ThreadPage.lead]). The thread draws its items by it at once (A64).
+  final PageLead? lead;
+
+  /// The ids of the items that pages read before [lead]'s brought when
+  /// they don't say where their turns stand, as one whose turn began
+  /// further back than the server scans: up to the last of them, the
+  /// thread is read as K2 reads items with no lead, and [lead] holds past
+  /// it ([entriesOf]), whatever the stream takes, puts back or brings
+  /// after it. Empty when [lead] holds from the first item.
+  final Set<String> untold;
+
   Thread copyWith({
     List<ThreadItem>? items,
     Set<String>? arrived,
@@ -97,6 +119,8 @@ class Thread {
     String? ended,
     HistoryExpiry? expiry,
     bool? started,
+    Object? lead = _asItWas,
+    Set<String>? untold,
   }) => Thread(
     items: items ?? this.items,
     arrived: arrived ?? this.arrived,
@@ -110,8 +134,14 @@ class Thread {
     ended: ended ?? this.ended,
     expiry: expiry ?? this.expiry,
     started: started ?? this.started,
+    lead: identical(lead, _asItWas) ? this.lead : lead as PageLead?,
+    untold: untold ?? this.untold,
   );
 }
+
+/// What [Thread.copyWith] takes for a lead it keeps as it was, as null
+/// says the oldest page doesn't say where its turns stand.
+const _asItWas = Object();
 
 /// How many pages in a row with no turn's start the thread reads while what
 /// comes before the first start it can tell waits undrawn, so that a turn
@@ -595,11 +625,24 @@ class ThreadNotifier extends Notifier<Thread> {
       _withLines([...older, ..._merge(fresh, rest)], atStart: atStart),
       ref.read(attentionsProvider)[chat] ?? const [],
     );
+    // Read again after a drop where no page the thread read says where its
+    // turns stand, one that says leads from its first item, and what the
+    // thread read before it is read as K2 reads (A64).
+    final adopts = loaded && reaches && state.lead == null && page.lead != null;
+    final untold = !loaded || !reaches
+        ? const <String>{}
+        : adopts
+        ? before
+        : state.untold;
     // Read again after a drop, it brings only what's newer: it counts no
-    // page, unless the first turn's start the thread tells is its own.
+    // page, unless the first turn's start the thread tells is its own while
+    // K2 still waits. Once K2 stopped waiting, a start after what it drew as
+    // yours tells nothing of it, which stays (A64).
     final start = _startOf(items);
     final pagesWithoutStart = loaded && reaches
-        ? (start == _startOf(state.items) ? state.pagesWithoutStart : 0)
+        ? (start == _startOf(state.items) || !state.waitsForStart
+              ? state.pagesWithoutStart
+              : 0)
         : (start == null ? 1 : 0);
     state = state.copyWith(
       items: items,
@@ -616,6 +659,12 @@ class ThreadNotifier extends Notifier<Thread> {
       atStart: atStart,
       loadingOlder: false,
       pages: state.pages + 1,
+      // Where the turns stand as the items begin: as the page says when the
+      // thread starts from it or had none, else as the thread had it.
+      lead: loaded && reaches && !adopts
+          ? _joined(state.lead, page.lead)
+          : page.lead,
+      untold: untold,
     );
   }
 
@@ -972,25 +1021,64 @@ class ThreadNotifier extends Notifier<Thread> {
       ),
       ref.read(attentionsProvider)[chat] ?? const [],
     );
+    // A page that doesn't say where its turns stand, as one whose turn began
+    // further back than the server scans, leaves the thread's lead holding
+    // where it held, past what such pages brought before what the thread
+    // held, as a page that overlaps the one after it repeats some of it:
+    // what was drawn from there stays as it was (A64).
+    final keepsLead = page.lead == null && state.lead != null;
+    final untold = keepsLead
+        ? {
+            ...state.untold,
+            ...page.items
+                .map((item) => item.id)
+                .takeWhile((id) => !had.containsKey(id)),
+          }
+        : const <String>{};
     state = state.copyWith(
       items: items,
       // A page that brings the first turn's start the thread tells ends the
-      // count; one that doesn't adds to it.
-      pagesWithoutStart: _startOf(items) == _startOf(state.items)
-          ? state.pagesWithoutStart + 1
-          : 0,
+      // count; one that doesn't adds to it. Where a lead holds past what
+      // such pages brought, only what they brought counts, from the first.
+      pagesWithoutStart: state.untold.isEmpty && untold.isNotEmpty
+          ? (_startOf(items, untold: untold) == null ? 1 : 0)
+          : (_startOf(items, untold: untold) ==
+                    _startOf(state.items, untold: state.untold)
+                ? state.pagesWithoutStart + 1
+                : 0),
       atStart: page.before == null,
       loadingOlder: false,
       pages: state.pages + 1,
+      lead: keepsLead ? state.lead : _joined(page.lead, state.lead),
+      untold: untold,
     );
   }
 }
 
-/// The id of the first turn's start [items] tell, if any ([turnStartIn]).
-String? _startOf(List<ThreadItem> items) => switch (turnStartIn(items)) {
-  final at? => items[at].id,
-  null => null,
+/// Where the turns stand as [lead]'s page begins, with the calls of yours
+/// that [newer]'s page names too, which hold for the whole thread; null when
+/// [lead]'s page doesn't say.
+PageLead? _joined(PageLead? lead, PageLead? newer) => switch ((lead, newer)) {
+  (final lead?, final newer?) => PageLead(
+    yours: lead.yours,
+    turnEnded: lead.turnEnded,
+    yourCalls: {...lead.yourCalls, ...newer.yourCalls},
+  ),
+  (final lead, _) => lead,
 };
+
+/// The id of the first turn's start [items] tell, if any ([turnStartIn]),
+/// of those K2 reads: up to the last that pages which don't say where their
+/// turns stand brought, [untold], when there are any ([leadPast]).
+String? _startOf(List<ThreadItem> items, {Set<String> untold = const {}}) {
+  final told = untold.isEmpty
+      ? items
+      : items.sublist(0, leadPast(items, untold));
+  return switch (turnStartIn(told)) {
+    final at? => told[at].id,
+    null => null,
+  };
+}
 
 /// A page on its way, with the ids of the items the stream brought or took
 /// away since it was asked for, whose takes are newer than the page's.

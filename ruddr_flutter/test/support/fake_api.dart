@@ -18,6 +18,21 @@ class FakeApi implements ServerApi {
   /// The page each chat's [page] reads, by where it ends.
   final pages = <(int, String?), wire.ChatPage>{};
 
+  /// The pages [page] holds on their way until [letPageCome] lets them, by
+  /// chat and where they end.
+  final heldPages = <(int, String?)>{};
+
+  /// The holds of the pages asked for while held, each made as its page is
+  /// asked for, in the zone that asks, so that a widget test's own clock
+  /// lets it come.
+  final _holds = <(int, String?), Completer<void>>{};
+
+  /// Lets [chatId]'s page that ends at [before], held on its way, come.
+  void letPageCome(int chatId, {String? before}) {
+    heldPages.remove((chatId, before));
+    _holds.remove((chatId, before))?.complete();
+  }
+
   /// What the backend called, in order, with what it passed.
   final calls = <List<Object?>>[];
 
@@ -49,6 +64,9 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.ChatPage> page(int chatId, {String? before}) async {
     calls.add(['page', chatId, before]);
+    if (heldPages.contains((chatId, before))) {
+      await (_holds[(chatId, before)] ??= Completer()).future;
+    }
     return pages[(chatId, before)] ?? wire.ChatPage(items: []);
   }
 
