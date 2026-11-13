@@ -860,7 +860,7 @@ void main() {
           files: [await pngNamed('red.png')],
         );
         given = RegExp(
-          '^${RegExp.escape('shell/p1 note n1 on A · “Too small next to [image 1]”')}\n'
+          '^${RegExp.escape("shell/p1 note n1 on A · “Too small next to [image 1]” · [image 1] is this message's image 1")}\n'
           '${RegExp.escape('${server.images}/$chatId/')}'
           r'\d{8}T\d{6}\.\d{3}Z-red\.png'
           '\n\$',
@@ -869,7 +869,7 @@ void main() {
 
       test(
         'when its agent watches, '
-        'then it prints the note\'s line, then the path of red.png in the chat\'s images on a line of its own, and exits 0.',
+        'then it prints the note\'s line, naming its [image 1] the message\'s image 1, then the path of red.png in the chat\'s images on a line of its own, and exits 0.',
         () async {
           final watched = await ruddr(['decision', 'watch'], token: token);
 
@@ -879,7 +879,7 @@ void main() {
 
       test(
         'when its agent waits for notes, '
-        'then it prints the note\'s line, then the path of red.png in the chat\'s images on a line of its own, and exits 0.',
+        'then it prints the note\'s line, naming its [image 1] the message\'s image 1, then the path of red.png in the chat\'s images on a line of its own, and exits 0.',
         () async {
           final waited = await ruddr(['note', 'wait'], token: token);
 

@@ -115,10 +115,10 @@ void main() {
               });
 
               test(
-                'then the watch gives n1\'s line, then red.png\'s path in the second\'s chat\'s images.',
+                'then the watch gives n1\'s line, naming its [image 1] the message\'s image 1, then red.png\'s path in the second\'s chat\'s images.',
                 () {
                   expect(watched, [
-                    'design page note n1 on #rules “Rules” · “Fewer, as [image 1]”',
+                    "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1",
                     '${world.directory}/images/${second.chatId}/'
                         '20261110T090000.000Z-red.png',
                   ]);
@@ -189,10 +189,10 @@ void main() {
               });
 
               test(
-                'then the watch gives p1\'s n1 line, then blue.png\'s path in the second\'s chat\'s images.',
+                'then the watch gives p1\'s n1 line, naming its [image 1] the message\'s image 1, then blue.png\'s path in the second\'s chat\'s images.',
                 () {
                   expect(watched, [
-                    'design/p1 note n1 on the question · “Overlay like [image 1]?”',
+                    "design/p1 note n1 on the question · “Overlay like [image 1]?” · [image 1] is this message's image 1",
                     '${world.directory}/images/${second.chatId}/'
                         '20261110T090000.000Z-blue.png',
                   ]);

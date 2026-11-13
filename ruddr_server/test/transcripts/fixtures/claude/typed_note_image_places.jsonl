@@ -1,0 +1,49 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"6928e240-ff1a-4dc7-a9ef-3a6f134fb054","timestamp":"2026-11-13T11:30:53.704Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"d61bfe6f-51bc-44e2-a33e-59e5fce7c74a","type":"user","message":{"content":[{"type":"text","text":"[Image #1] [Image #2]\n\n<pasted_content id=\"9173\">\n<ruddr-watch>\ndesign page note n1 on #rules “Rules” · “This note is long on purpose: it is filler for a probe of how a long typed note comes back once it is sent, and it asks for nothing of its own. This note is long on purpose: it is filler for a probe of how a long typed note comes back once it is sent, and it asks for nothing of its own. This note is long on purpose: it is filler for a probe of how a long typed note comes back once it is sent, and it asks for nothing of its own. The square [image 1] is of one color.” · [image 1] is this message's image 1\ndesign page note n2 on #cards “Cards” · “This note is long on purpose: it is filler for a probe of how a long typed note comes back once it is sent, and it asks for nothing of its own. This note is long on purpose: it is filler for a probe of how a long typed note comes back once it is sent, and it asks for nothing of its own. This note is long on purpose: it is filler for a probe of how a long typed note comes back once it is sent, and it asks for nothing of its own. Reply with two words: the colors of n1's square and of [image 1], in order.” · [image 1] is this message's image 2\n</ruddr-watch>\n</pasted_content id=\"9173\">\n"},{"type":"image"},{"type":"image"}]},"uuid":"931dbb41-d372-46cf-ae5c-5d9f84682f7a","timestamp":"2026-11-13T11:30:57.219Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"1b1ca148-1a04-4bd6-9519-10e7ce1a6bd9","timestamp":"2026-11-13T11:30:57.217Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"084eb3ee-30a2-4b59-b42f-7ef27e6a86a5","timestamp":"2026-11-13T11:30:57.218Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"22dd48d3-b546-4b0f-9813-341d3fe3f020","timestamp":"2026-11-13T11:30:57.218Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"b5830eb2-0122-4eea-94d8-4d6b0a3bbfd3","timestamp":"2026-11-13T11:30:57.218Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"64e7f435-f363-47b3-a78e-65fc39be2e23","timestamp":"2026-11-13T11:30:57.218Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"d3e03197-8fd0-42cf-9b78-f82edc400c3b","timestamp":"2026-11-13T11:30:57.218Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"a4724aa2-def2-454e-a012-45ac1fb74084","timestamp":"2026-11-13T11:30:57.218Z"}
+{"isSidechain":false,"promptId":"d61bfe6f-51bc-44e2-a33e-59e5fce7c74a","type":"user","message":{"content":[{"type":"text","text":"[Image: source: /dev/shm/s97probe/images/17/20261113T090000.000Z-claude-purple.png]"},{"type":"text","text":"[Image: source: /dev/shm/s97probe/images/17/20261113T090100.000Z-claude-red.png]"}]},"isMeta":true,"turnCompanion":true,"uuid":"139ac100-c8ca-4c82-a961-8ebb37ec13ae","timestamp":"2026-11-13T11:30:57.219Z"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"f60808dd-c231-4e29-bf85-a9ffaf4f0663","timestamp":"2026-11-13T11:30:57.286Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"510f78a8-c223-4638-a399-6baee2840ace","timestamp":"2026-11-13T11:30:57.287Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"7d286ba8-5a80-4abe-9364-915afd1b3831","timestamp":"2026-11-13T11:30:57.287Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"0e71ef8c-8478-49ea-9f7f-af54b59b0003","timestamp":"2026-11-13T11:30:57.298Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"8fc5038d-027d-47d3-8145-4a6c1af3f4ae","timestamp":"2026-11-13T11:30:57.302Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"04994079-3b1c-43b1-a74c-f946b20a8b6e","timestamp":"2026-11-13T11:30:57.308Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-shape","timestamp":"2026-11-13T11:30:57.666Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"},{"type":"image"},{"type":"image"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
+{"type":"api-request","timestamp":"2026-11-13T11:30:57.666Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"ai-title","aiTitle":"Ruddr-watch design page notes"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgzrMcuZXKjs3x7ekgpjP","content":[{"type":"thinking","thinking":""}],"usage":{"input_tokens":2,"cache_creation_input_tokens":22982,"cache_read_input_tokens":27190}},"type":"assistant","uuid":"6a8cd17d-d8c8-49d6-9dda-8a4ac6d00851","timestamp":"2026-11-13T11:31:01.095Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CgzrMcuZXKjs3x7ekgpjP","content":[{"type":"text","text":"Purple, red."}],"usage":{"input_tokens":2,"cache_creation_input_tokens":22982,"cache_read_input_tokens":27190}},"type":"assistant","uuid":"8637c16e-b331-4329-847d-9dbee4dd9b8c","timestamp":"2026-11-13T11:31:01.101Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"bc1d7b1e-4166-41c3-ab7d-487299974bef","timestamp":"2026-11-13T11:31:01.131Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"31ffafba-c856-40e5-9e28-5cc217c7ea96","timestamp":"2026-11-13T11:31:01.155Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-13T11:31:01.157Z","uuid":"133f05aa-a488-4e46-8930-08c91439057e"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":4039,"timestamp":"2026-11-13T11:31:01.165Z","uuid":"c8004a80-b4df-4d22-8727-b2df355427cf","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Ruddr-watch design page notes"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}

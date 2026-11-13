@@ -22,7 +22,8 @@ const window =
 /// Your notes' and answers' images on a decision (S84, A70's server half),
 /// as a message's are (S72): kept with the decision's chat's images, named
 /// in the thread's entry, and given to its agent in the watch's line, the
-/// words holding `[image N]` where each stood and each image's path on a
+/// words holding `[image N]` where each stood, the line naming each by its
+/// place among the message's images (S97), and each image's path on a
 /// line of its own after them.
 void main() {
   withServerpod(
@@ -90,11 +91,11 @@ void main() {
               );
 
               test(
-                'then the watch gives its line, then red.png\'s path on a line of its own.',
+                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
-                    'shell/p1 note n1 on A · “Too small next to [image 1]”\n'
+                    "shell/p1 note n1 on A · “Too small next to [image 1]” · [image 1] is this message's image 1\n"
                     '${keptAt('20261109T143000.000Z-red.png')}',
                   );
                 },
@@ -128,11 +129,11 @@ void main() {
               });
 
               test(
-                'then the watch gives its line, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                'then the watch gives its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
                 () {
                   expect(
                     given,
-                    'shell/p1 note n1 on B · “[image 1] or [image 2]?”\n'
+                    "shell/p1 note n1 on B · “[image 1] or [image 2]?” · [image 1] and [image 2] are this message's images 1 and 2\n"
                     '${keptAt('20261109T143000.000Z-red.png')}\n'
                     '${keptAt('20261109T143000.001Z-blue.png')}',
                   );
@@ -173,11 +174,11 @@ void main() {
               );
 
               test(
-                'then the watch gives its line, then red.png\'s path on a line of its own.',
+                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
-                    'shell/p1 answer n1: A · “Like [image 1]”\n'
+                    "shell/p1 answer n1: A · “Like [image 1]” · [image 1] is this message's image 1\n"
                     '${keptAt('20261109T143000.000Z-red.png')}',
                   );
                 },
@@ -211,11 +212,11 @@ void main() {
               });
 
               test(
-                'then the watch gives its line, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                'then the watch gives its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
                 () {
                   expect(
                     given,
-                    'shell/p1 answer n1: A · “[image 1], not [image 2]”\n'
+                    "shell/p1 answer n1: A · “[image 1], not [image 2]” · [image 1] and [image 2] are this message's images 1 and 2\n"
                     '${keptAt('20261109T143000.000Z-red.png')}\n'
                     '${keptAt('20261109T143000.001Z-blue.png')}',
                   );
@@ -226,7 +227,7 @@ void main() {
 
           test(
             'when you note red.png alone on A at v1, and its coordinator watches, '
-            'then the watch gives its line with no words, then red.png\'s path.',
+            'then the watch gives its line with no words, naming [image 1] the message\'s image 1, then red.png\'s path.',
             () async {
               await endpoints.decisions.note(
                 sessionBuilder,
@@ -239,7 +240,7 @@ void main() {
 
               expect(
                 await world.decisions.nextNotes(coordinator.token),
-                'shell/p1 note n1 on A\n'
+                "shell/p1 note n1 on A · [image 1] is this message's image 1\n"
                 '${keptAt('20261109T143000.000Z-red.png')}',
               );
             },
@@ -340,11 +341,11 @@ void main() {
               });
 
               test(
-                'then the watch gives its line, then red.png\'s path on a line of its own.',
+                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
-                    'shell/p1 note n1 on A · “Too small next to [image 1]”\n'
+                    "shell/p1 note n1 on A · “Too small next to [image 1]” · [image 1] is this message's image 1\n"
                     '${world.directory}/images/${coordinator.chatId}/'
                     '20261109T143000.000Z-red.png',
                   );
@@ -421,13 +422,13 @@ void main() {
 
           test(
             'when you send its notes, and its agent watches, '
-            'then the watch gives n1\'s line, then red.png\'s path on a line of its own.',
+            'then the watch gives n1\'s line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
             () async {
               await world.pages.sendNotes(pageId);
 
               expect(
                 await world.decisions.nextNotes(coordinator.token),
-                'design/p1 note n1 on the question · “Overlay like [image 1]?”\n'
+                "design/p1 note n1 on the question · “Overlay like [image 1]?” · [image 1] is this message's image 1\n"
                 '$red',
               );
             },

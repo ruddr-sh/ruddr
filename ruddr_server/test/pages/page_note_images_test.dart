@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -7,11 +8,34 @@ import 'package:test/test.dart';
 import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import '../transcripts/support/fixtures.dart';
+
+/// What each of S97's probe's two long notes opens with, words that ask for
+/// nothing, three times (docs/probes/s97-probe.txt).
+final filler =
+    'This note is long on purpose: it is filler for a probe of how a long '
+        'typed note comes back once it is sent, and it asks for nothing '
+        'of its own. ' *
+    3;
+
+/// The text of the user line in Claude's record [lines] that Claude wrote
+/// its images' placeholders first in, `[Image #1]`.
+String placeheld(List<String> lines) => [
+  for (final line in lines)
+    if (jsonDecode(line) case {
+      'type': 'user',
+      'message': {
+        'content': [{'type': 'text', 'text': final String text}, ...],
+      },
+    } when text.startsWith('[Image #'))
+      text,
+].single;
 
 /// Your notes' and writes' images on a page (S84, A70's server half), as a
 /// message's are (S72): kept with the page's chat's images, named in the
 /// thread's entry, and given to its agent in the watch's line, the words
-/// holding `[image N]` where each stood and each image's path on a line of
+/// holding `[image N]` where each stood, the line naming each by its place
+/// among the message's images (S97), and each image's path on a line of
 /// its own after them; those of notes that wait keep theirs until sent
 /// (S81), and a deleted one's go.
 void main() {
@@ -93,11 +117,11 @@ void main() {
               );
 
               test(
-                'then the watch gives its line, then red.png\'s path on a line of its own.',
+                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
-                    'design page note n1 on #rules “Rules” · “Fewer, as [image 1]”\n'
+                    "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1\n"
                     '${keptAt('20261109T143000.000Z-red.png')}',
                   );
                 },
@@ -133,11 +157,11 @@ void main() {
               });
 
               test(
-                'then the watch gives its line, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                'then the watch gives its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
                 () {
                   expect(
                     given,
-                    'design page note n1 on #rules “Rules” · “[image 1] or [image 2]?”\n'
+                    "design page note n1 on #rules “Rules” · “[image 1] or [image 2]?” · [image 1] and [image 2] are this message's images 1 and 2\n"
                     '${keptAt('20261109T143000.000Z-red.png')}\n'
                     '${keptAt('20261109T143000.001Z-blue.png')}',
                   );
@@ -184,12 +208,12 @@ void main() {
               );
 
               test(
-                'then the watch gives n1\'s line, then the write\'s, then red.png\'s path on a line of its own.',
+                'then the watch gives n1\'s line, then the write\'s, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
                     'design page note n1 on #rules “Rules” · “Fewer?”\n'
-                    'design page note n2 in n1 · “Like [image 1]”\n'
+                    "design page note n2 in n1 · “Like [image 1]” · [image 1] is this message's image 1\n"
                     '${keptAt('20261109T143000.000Z-red.png')}',
                   );
                 },
@@ -229,12 +253,12 @@ void main() {
               });
 
               test(
-                'then the watch gives n1\'s line, then the write\'s, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                'then the watch gives n1\'s line, then the write\'s, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
                 () {
                   expect(
                     given,
                     'design page note n1 on #rules “Rules” · “Fewer?”\n'
-                    'design page note n2 in n1 · “[image 1], not [image 2]”\n'
+                    "design page note n2 in n1 · “[image 1], not [image 2]” · [image 1] and [image 2] are this message's images 1 and 2\n"
                     '${keptAt('20261109T143000.000Z-red.png')}\n'
                     '${keptAt('20261109T143000.001Z-blue.png')}',
                   );
@@ -285,11 +309,11 @@ void main() {
               });
 
               test(
-                'then the watch gives its line, then red.png\'s path on a line of its own.',
+                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
-                    'design page note n1 on #rules “Rules” · “Fewer, as [image 1]”\n'
+                    "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1\n"
                     '${world.directory}/images/${coordinator.chatId}/'
                     '20261109T143000.000Z-red.png',
                   );
@@ -439,15 +463,15 @@ void main() {
 
           test(
             'when you send its notes, and its agent watches, '
-            'then the watch gives n1\'s line, then red.png\'s path, then n2\'s line, then blue.png\'s path and green.png\'s, each on a line of its own.',
+            'then the watch gives n1\'s line, naming its [image 1] the message\'s image 1, then red.png\'s path, then n2\'s line, naming its [image 1] and [image 2] the message\'s images 2 and 3, then blue.png\'s path and green.png\'s, each on a line of its own.',
             () async {
               await world.pages.sendNotes(pageId);
 
               expect(
                 await world.decisions.nextNotes(coordinator.token),
-                'design page note n1 on #rules “Rules” · “Fewer, as [image 1]”\n'
+                "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1\n"
                 '${keptAt('20261109T143000.000Z-red.png')}\n'
-                'design page note n2 in n1 · “[image 1] and [image 2]”\n'
+                "design page note n2 in n1 · “[image 1] and [image 2]” · [image 1] and [image 2] are this message's images 2 and 3\n"
                 '${keptAt('20261109T143000.000Z-blue.png')}\n'
                 '${keptAt('20261109T143000.001Z-green.png')}',
               );
@@ -484,6 +508,143 @@ void main() {
                   [true, true, true],
                   [true, false, false],
                 ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given the page on "design" open by its coordinator, its notes set together and typed in with no watch, with "Fewer, as [image 1]" on #rules with red.png and "Bigger, as [image 1]" on #cards with blue.png waiting, at 14:30,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late int pageId;
+
+          /// Where the chat's image [id] is kept.
+          String keptAt(String id) =>
+              '${world.directory}/images/${coordinator.chatId}/$id';
+
+          setUp(() async {
+            world = await DecisionWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 11, 9, 14, 30),
+              hold: Duration.zero,
+              typesNotes: true,
+            );
+            final repository = await gitRepository(name: 'app');
+            coordinator = await world.coordinatorInRepository(repository);
+            pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.together);
+            await world.pages.note(
+              pageId,
+              version: 1,
+              path: '#rules',
+              element: 'Rules',
+              text: 'Fewer, as [image 1]',
+              images: [pngImage('red.png')],
+            );
+            await world.pages.note(
+              pageId,
+              version: 1,
+              path: '#cards',
+              element: 'Cards',
+              text: 'Bigger, as [image 1]',
+              images: [pngImage('blue.png')],
+            );
+          });
+
+          test(
+            'when you send its notes, '
+            'then its agent is typed one ruddr-watch block: n1\'s line, naming its [image 1] the message\'s image 1, then red.png\'s path, then n2\'s line, naming its [image 1] the message\'s image 2, then blue.png\'s path.',
+            () async {
+              final given = world.pages.watch().firstWhere(
+                (event) => [
+                  ...?event.pages,
+                  ?event.page,
+                ].any((page) => page.id == pageId && page.watchedUpTo == 2),
+              );
+              await world.pages.sendNotes(pageId);
+              await given;
+
+              expect(world.typedInto(coordinator.agent.id), [
+                '<ruddr-watch>\n'
+                    "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1\n"
+                    '${keptAt('20261109T143000.000Z-red.png')}\n'
+                    "design page note n2 on #cards “Cards” · “Bigger, as [image 1]” · [image 1] is this message's image 2\n"
+                    '${keptAt('20261109T143000.000Z-blue.png')}\n'
+                    '</ruddr-watch>',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given the page on "design" open by its coordinator, its notes set together and typed in with no watch, with two long notes waiting, at 14:30, "…The square [image 1] is of one color." on #rules with purple.png and "…Reply with two words: the colors of n1\'s square and of [image 1], in order." on #cards with red.png, as S97\'s probe typed them into Claude, whose record of them is its fixture,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late int pageId;
+          late String recorded;
+
+          setUp(() async {
+            world = await DecisionWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 11, 9, 14, 30),
+              hold: Duration.zero,
+              typesNotes: true,
+            );
+            final repository = await gitRepository(name: 'app');
+            coordinator = await world.coordinatorInRepository(repository);
+            pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.together);
+            await world.pages.note(
+              pageId,
+              version: 1,
+              path: '#rules',
+              element: 'Rules',
+              text: '${filler}The square [image 1] is of one color.',
+              images: [pngImage('purple.png')],
+            );
+            await world.pages.note(
+              pageId,
+              version: 1,
+              path: '#cards',
+              element: 'Cards',
+              text:
+                  '${filler}Reply with two words: the colors of n1\'s square and of [image 1], in order.',
+              images: [pngImage('red.png')],
+            );
+            recorded = placeheld(
+              fixtureLines('claude/typed_note_image_places.jsonl'),
+            );
+          });
+
+          test(
+            'when you send its notes, '
+            'then Claude\'s record holds what its agent is typed, its paths\' lines taken out, behind a placeholder for each image and a paste\'s marks.',
+            () async {
+              final given = world.pages.watch().firstWhere(
+                (event) => [
+                  ...?event.pages,
+                  ?event.page,
+                ].any((page) => page.id == pageId && page.watchedUpTo == 2),
+              );
+              await world.pages.sendNotes(pageId);
+              await given;
+              final words = [
+                for (final line
+                    in world.typedInto(coordinator.agent.id).single.split('\n'))
+                  if (!line.startsWith('${world.directory}/images/')) line,
+              ].join('\n');
+
+              expect(
+                recorded,
+                '[Image #1] [Image #2]\n\n'
+                '<pasted_content id="9173">\n'
+                '$words\n'
+                '</pasted_content id="9173">\n',
               );
             },
           );

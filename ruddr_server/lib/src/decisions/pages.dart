@@ -1182,14 +1182,18 @@ final class PageService {
   /// Your notes and writes on the pages chat [chatId] holds that its agent
   /// wasn't given, and that don't wait to be sent (S81): each with its time,
   /// its place in the order the server took them since it started
-  /// ([DecisionService._takenOrder], 0 for one from before), and its line,
-  /// as a watch prints it, in its thread's order; and by page, the latest
-  /// of them.
+  /// ([DecisionService._takenOrder], 0 for one from before), its line, as
+  /// a watch prints it before its images, and their paths (S84), in its
+  /// thread's order; and by page, the latest of them.
   Future<
-    ({List<({DateTime at, int taken, String line})> lines, Map<int, int> upTo})
+    ({
+      List<({DateTime at, int taken, String line, List<String> paths})> lines,
+      Map<int, int> upTo,
+    })
   >
   _owedTo(int chatId) async {
-    final lines = <({DateTime at, int taken, String line})>[];
+    final lines =
+        <({DateTime at, int taken, String line, List<String> paths})>[];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (row.chatId != chatId) continue;
@@ -1204,11 +1208,8 @@ final class PageService {
         lines.add((
           at: DateTime.parse(entry['at'] as String),
           taken: _decisions._takenOrder['page:${row.id}:${entry['id']}'] ?? 0,
-          line: _decisions._withPaths(
-            row.chatId,
-            _watchedLineOf(row, entry),
-            entry,
-          ),
+          line: _watchedLineOf(row, entry),
+          paths: _decisions._pathsOf(row.chatId, entry),
         ));
         if (number > last) last = number;
       }

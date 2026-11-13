@@ -1769,9 +1769,10 @@ final class DecisionService {
   _owedTo(int chatId) async {
     final onPages = await pages._owedTo(chatId);
     final asked = asks?.owedTo(chatId) ?? const [];
-    final owed = <({DateTime at, int taken, String line})>[
+    final owed = <({DateTime at, int taken, String line, List<String> paths})>[
       ...onPages.lines,
-      for (final ask in asked) (at: ask.at, taken: 0, line: ask.line),
+      for (final ask in asked)
+        (at: ask.at, taken: 0, line: ask.line, paths: const <String>[]),
     ];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
@@ -1789,7 +1790,8 @@ final class DecisionService {
         owed.add((
           at: DateTime.parse(entry['at'] as String),
           taken: _takenOrder['decision:${row.id}:${entry['id']}'] ?? 0,
-          line: _withPaths(row.chatId, _watchedLineOf(row, entry), entry),
+          line: _watchedLineOf(row, entry),
+          paths: _pathsOf(row.chatId, entry),
         ));
         if (number > last) last = number;
       }
@@ -1804,8 +1806,15 @@ final class DecisionService {
         final byTaking = a.$2.taken.compareTo(b.$2.taken);
         return byTaking != 0 ? byTaking : a.$1.compareTo(b.$1);
       });
+    // Each one's images by their place among the message's (S97).
+    final lines = <String>[];
+    var first = 1;
+    for (final (_, note) in ordered) {
+      lines.add(_withImages(note.line, note.paths, first));
+      first += note.paths.length;
+    }
     return (
-      lines: [for (final (_, note) in ordered) note.line],
+      lines: lines,
       upTo: upTo,
       pagesUpTo: onPages.upTo,
       asked: [for (final ask in asked) ask.id],
@@ -2034,17 +2043,37 @@ final class DecisionService {
   void _moveImages(int from, int to, List<Map<String, Object?>> thread) =>
       images?.move(from, to, [for (final entry in thread) ..._imagesIn(entry)]);
 
-  /// [line], a watch's line of [entry] on a decision or a page of chat
-  /// [chatId], with the paths of the images [entry] carried after it, each
-  /// on a line of its own, as a message's are (S72, S84).
-  String _withPaths(int chatId, String line, Map<String, Object?> entry) {
-    final ids = _imagesIn(entry);
+  /// The paths of the images [entry], a line of a thread on a decision or a
+  /// page of chat [chatId], carried, in order (S84); none with no [images]
+  /// store.
+  List<String> _pathsOf(int chatId, Map<String, Object?> entry) {
     final store = images;
-    if (ids.isEmpty || store == null) return line;
-    return ChatImages.messageWith(line, [
-      for (final id in ids) store.pathOf(chatId, id),
-    ]);
+    if (store == null) return const [];
+    return [for (final id in _imagesIn(entry)) store.pathOf(chatId, id)];
   }
+
+  /// [line], a watch's line of a note, an answer or a write, naming its
+  /// images by their place among its message's, from [first] on, as
+  /// `· [image 1] is this message's image 2`, or `· [image 1] and
+  /// [image 2] are this message's images 2 and 3` (S97); then their
+  /// [paths], each on a line of its own, as a message's are (S72, S84).
+  /// Claude attaches a typed note's images before its words, in its paths'
+  /// order, numbered by what its session took before, so their place tells
+  /// its agent whose each is; a watch's output and Codex keep the paths
+  /// where they stand. [line] alone with none.
+  static String _withImages(String line, List<String> paths, int first) {
+    if (paths.isEmpty) return line;
+    final own = [for (var n = 1; n <= paths.length; n++) '[image $n]'];
+    final places = [for (var n = 0; n < paths.length; n++) '${first + n}'];
+    final named = paths.length == 1
+        ? "${own.single} is this message's image ${places.single}"
+        : "${_inWords(own)} are this message's images ${_inWords(places)}";
+    return ChatImages.messageWith('$line · $named', paths);
+  }
+
+  /// [items] as words: `a and b`, `a, b and c`.
+  static String _inWords(List<String> items) =>
+      '${items.take(items.length - 1).join(', ')} and ${items.last}';
 
   /// The ids of the images [entry], a line of a thread, carried (S84).
   static List<String> _imagesIn(Map<String, Object?> entry) =>
