@@ -36,6 +36,10 @@ import '../theme/motion.dart';
 /// - **A touchpad's pans:** `pan(x, y, dx, dy)` scrolls what is under the
 ///   fingers by their move at once, as Edge does (L45): WebView2 eases in
 ///   each wheel event the app could send it instead.
+/// - **Beside the margin** (L95): `scrollDown(by, glides)` scrolls the page
+///   itself, as a wheel or a touchpad over the app's margin moves it, and
+///   `bar(shows)` hides the page's own scrollbar while the app draws one
+///   at the margin's end; `ruddrPlaces` tells how tall the page is too.
 ///
 /// The page's own script sees all of it, and can call the handlers itself:
 /// what a note says comes from the page, not from a proven click.
@@ -259,7 +263,10 @@ const _script = r'''
   // how far down the page is, which the app keeps as it leaves the page.
   function tellPlaces() {
     const at = (item) => (shows(item.el) ? rectOf(item.el) : null);
-    const places = { notes: {}, questions: {}, viewport: [innerWidth, innerHeight], y: scrollY };
+    const places = {
+      notes: {}, questions: {}, viewport: [innerWidth, innerHeight], y: scrollY,
+      height: document.scrollingElement ? document.scrollingElement.scrollHeight : innerHeight,
+    };
     for (const n of layer.notes) places.notes[n.id] = at(n);
     for (const m of layer.marks) places.questions[m.id] = at(m);
     const said = JSON.stringify(places);
@@ -574,6 +581,21 @@ const _script = r'''
     },
     scrollY() { return scrollY; },
     scrollTo(y) { scrollTo(0, y); return scrollY; },
+    // Scrolls the page itself [by] down, whatever is under the pointer: a
+    // wheel's turn over the app's margin, eased in as Edge eases a notch
+    // when it [glides], else a touchpad's move there, at once (L95).
+    scrollDown(by, glides) {
+      scrollBy({ top: by, behavior: glides ? 'smooth' : 'instant' });
+      return true;
+    },
+    // The page's own scrollbar, which hides while the app draws one beside
+    // its margin (L95).
+    bar(shows) {
+      const style = document.documentElement.style;
+      if (shows) style.removeProperty('scrollbar-width');
+      else style.setProperty('scrollbar-width', 'none', 'important');
+      return true;
+    },
     // A touchpad's pan, as it comes: scrolls by [dx], [dy] the innermost
     // element under [x], [y] that can still scroll that way, or the page,
     // at once, as Edge follows the fingers. Where it lands on a whole

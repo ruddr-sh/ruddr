@@ -351,23 +351,17 @@ void main() {
     });
 
     testWidgets('when the page tells a click to note the rule, '
-        "then the panel takes the drawing's window, too narrow for the "
-        'margin beside the chat, within the motion limit.', (tester) async {
+        "then the panel stays docked beside the chat in the drawing's "
+        'window, the margin beside the page.', (tester) async {
       await startWithPage(tester, backend, web);
       await openPageIn(tester);
-      final docked = tester.getTopLeft(find.byType(PagePane)).dx;
+      final docked = tester.getRect(find.byType(PagePane));
 
       web.shown.tell(ruleClicked());
-      // A frame for the page's word to land, and one for the panel to
-      // start.
-      await tester.pump();
-      await tester.pump();
-      await tester.pump(midMotion);
-      final growing = tester.getTopLeft(find.byType(PagePane)).dx;
-      await tester.pump(motionLimit - midMotion);
+      await letPageSettle(tester);
 
-      expect(growing, inExclusiveRange(0, docked));
-      expect(tester.getTopLeft(find.byType(PagePane)).dx, 0);
+      expect(tester.getRect(find.byType(PagePane)), docked);
+      expect(theMargin, findsOneWidget);
     });
 
     testWidgets('when the page tells a click to note the rule, '
@@ -1139,7 +1133,7 @@ void main() {
   testWidgets('Given v2 docked beside the chat in the drawing\'s window, and '
       'reduced motion, '
       'when Threads is clicked, '
-      'then one frame shows the panel taking the window, the list over the '
+      'then one frame shows the panel docked as it stood, the list over the '
       'page whole.', (tester) async {
     setReducedMotion(tester);
     await startWithPage(
@@ -1152,11 +1146,12 @@ void main() {
       FakePageWeb(),
     );
     await openPageIn(tester);
+    final docked = tester.getRect(find.byType(PagePane));
 
     await tester.tap(threadsButton);
     await tester.pump();
 
-    expect(tester.getTopLeft(find.byType(PagePane)).dx, 0);
+    expect(tester.getRect(find.byType(PagePane)), docked);
     expect(
       opacityOf(tester, inList(find.text('P9 · ${PagesPage.p9Question}'))),
       1,
@@ -1309,8 +1304,8 @@ void main() {
   testWidgets('Given the page given a window wide enough for its margin '
       'beside the chat, '
       "when Collapse is clicked, Threads, and the note's row picked, "
-      "then the panel stays docked, widened by the margin, the note's card "
-      'in it.', (tester) async {
+      "then the panel stays docked, as wide as it is drawn, the note's card "
+      'in the margin.', (tester) async {
     await startWithPage(
       tester,
       PagesPage.backend(
@@ -1330,7 +1325,7 @@ void main() {
 
     expect(
       tester.getRect(find.byType(SidePanelView)).width,
-      SideWidths.drawnPanel + pageColumnWidth,
+      SideWidths.drawnPanel,
     );
     expect(
       tester.getTopLeft(threadOn(PagesPage.ruleText)).dx,
@@ -1598,9 +1593,8 @@ void main() {
   testWidgets("Given P9 waiting on the page, its card's question opened, in "
       "a window wide enough for the page's margin beside the chat, "
       'when the panel opens it, '
-      'then it opens the page docked, widened by the margin, P9 in it.', (
-    tester,
-  ) async {
+      'then it opens the page docked, as wide as it is drawn, P9 in its '
+      'margin.', (tester) async {
     final backend = PagesPage.backend(
       row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
       view: PagesPage.v2,
@@ -1617,7 +1611,7 @@ void main() {
     );
     expect(
       tester.getRect(find.byType(SidePanelView)).width,
-      SideWidths.drawnPanel + pageColumnWidth,
+      SideWidths.drawnPanel,
     );
     final pane = find.byType(DecisionPane);
     expect(tester.widget<DecisionPane>(pane).onPage, isTrue);

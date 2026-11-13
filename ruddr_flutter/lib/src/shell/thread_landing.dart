@@ -10,7 +10,6 @@ import '../theme/palette.dart';
 import 'decisions_state.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
-import 'side_panel.dart';
 
 /// Where a chat's thread goes back to, from a thing's head
 /// (navigation.md, *A thing's head carries its links*; design page 14,
@@ -119,11 +118,6 @@ void landOnCard(
     }
     final now = ref.read(sidePanelProvider);
     if (now.expanded) panel.collapse();
-    // A page's threads that took the window for the chat's least go.
-    if (now.pageThreads &&
-        !WindowBody.widensIn(context, ref.read(sideWidthsProvider))) {
-      panel.closePageThreads();
-    }
   }
   ref
       .read(threadLandingProvider.notifier)

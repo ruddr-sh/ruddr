@@ -70,7 +70,7 @@ class Popover extends StatefulWidget {
   /// window leaves it, as What's new does. It grows from the control, and
   /// the scrim fades in with it, and folds back into it. It is the window's,
   /// not the control's place's: it moves, hears and closes whatever covers
-  /// the control, as a page whose threads take the window covers the rail
+  /// the control, as a page given the window covers the rail
   /// (L98). On the phone it is the phone's sheet, as any popover is.
   final double? sheetWidth;
 
@@ -139,7 +139,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// The sheet over the window while it shows ([Popover.sheetWidth]), an
   /// entry of the window's overlay rather than the control's portal: what a
   /// portal shows takes on what covers the control's place, and a control
-  /// under a cover, as the rail under a page whose threads take the window,
+  /// under a cover, as the rail under a page given the window,
   /// would leave the sheet still, deaf to what changes, and unable to close
   /// (L98).
   OverlayEntry? _windowSheet;

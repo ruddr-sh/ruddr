@@ -75,8 +75,7 @@ void main() {
       'on a screen of a pixel a point, '
       "at the window's top left,", () {
     testWidgets("when it moves to half a pixel between the screen's pixels "
-        'across and down, as the panel widens by the margin of its '
-        'threads, '
+        'across and down, as the line between it and its margin moves, '
         'then it draws its texture from a whole pixel of the screen again.', (
       tester,
     ) async {

@@ -56,6 +56,10 @@ class FakePageSurface implements PageSurface {
   /// How far down the page is.
   double y = 0;
 
+  /// How tall the page is, scrolled whole, in its own pixels; none for one
+  /// that tells no height.
+  double height = 0;
+
   final loads = <Uri>[];
   final notings = <bool>[];
   final ctrls = <bool>[];
@@ -65,6 +69,8 @@ class FakePageSurface implements PageSurface {
       <({String? address, String? path, String? text, double covered})>[];
   final anchors = <String?>[];
   final scrolledTo = <double>[];
+  final scrolledDown = <({double by, bool glides})>[];
+  final ownBars = <bool>[];
   var firstChanges = 0;
   var disposed = false;
 
@@ -155,6 +161,7 @@ class FakePageSurface implements PageSurface {
         },
         viewport: sizes.isEmpty ? Size.zero : sizes.last,
         y: y,
+        height: height,
       ),
     );
   }
@@ -197,6 +204,13 @@ class FakePageSurface implements PageSurface {
 
   @override
   Future<void> scrollTo(double y) async => scrolledTo.add(y);
+
+  @override
+  Future<void> scrollDown(double by, {required bool glides}) async =>
+      scrolledDown.add((by: by, glides: glides));
+
+  @override
+  Future<void> ownBar(bool shows) async => ownBars.add(shows);
 
   @override
   void dispose() {
@@ -502,12 +516,15 @@ Finder get theSheet => inPage(find.bySemanticsLabel("The page's sheet"));
 /// The page itself, in its pane.
 Finder get thePage => inPage(find.bySemanticsLabel('The page'));
 
+/// The page's margin beside it, given the window or docked with its
+/// threads.
+Finder get theMargin => inPage(find.bySemanticsLabel("The page's margin"));
+
 /// The list of the page's questions and threads over the page, beside the
 /// margin.
 Finder get listOverPage => inPage(find.byType(ListView));
 
-/// A window wide enough for the docked panel to widen by a page's margin
-/// beside the chat: a full-HD screen's. The drawing's is too narrow.
+/// A full-HD screen's window, wider than the drawing's.
 const wideWindow = Size(1920, 1080);
 
 /// [finder]'s widgets in the list over the page.

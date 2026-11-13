@@ -342,27 +342,22 @@ void main() {
 
       testWidgets(
         'when Retry fix opens, '
-        "then its panel stands docked, the page's margin narrower, the chat wider by as much.",
+        'then its panel stands docked as wide, and the chat as wide, as Design pages had them.',
         (tester) async {
           await pagesBesideBoth(tester);
-          final widened = widthsOf(tester);
+          final beside = widthsOf(tester);
 
           await showChat(tester, ChatState.retryFix.id);
           await letPageSettle(tester);
 
           final docked = widthsOf(tester);
-          expect(
-            docked.panel,
-            moreOrLessEquals(widened.panel - pageColumnWidth),
-          );
-          expect(docked.chat, moreOrLessEquals(widened.chat + pageColumnWidth));
+          expect(docked.panel, moreOrLessEquals(beside.panel));
+          expect(docked.chat, moreOrLessEquals(beside.chat));
         },
       );
 
       testWidgets('when Retry fix opens and Design pages again, '
-          "then its panel stands widened by the page's margin again.", (
-        tester,
-      ) async {
+          "then its panel stands as wide as Retry fix's.", (tester) async {
         await pagesBesideBoth(tester);
 
         await showChat(tester, ChatState.retryFix.id);
@@ -371,15 +366,12 @@ void main() {
         await showChat(tester, PagesPage.chat.id);
         await letPageSettle(tester);
 
-        expect(
-          widthsOf(tester).panel,
-          moreOrLessEquals(docked + pageColumnWidth),
-        );
+        expect(widthsOf(tester).panel, moreOrLessEquals(docked));
       });
 
       testWidgets(
         'when Retry fix opens, the line beside its panel is dragged 80 px wider and Design pages opens again, '
-        "then Design pages' panel stands as wide as Retry fix's was dragged, widened by the page's margin.",
+        "then Design pages' panel stands as wide as Retry fix's was dragged.",
         (tester) async {
           await pagesBesideBoth(tester);
 
@@ -391,26 +383,23 @@ void main() {
           await showChat(tester, PagesPage.chat.id);
           await letPageSettle(tester);
 
-          expect(
-            widthsOf(tester).panel,
-            moreOrLessEquals(dragged + pageColumnWidth),
-          );
+          expect(widthsOf(tester).panel, moreOrLessEquals(dragged));
         },
       );
 
       testWidgets(
         'when Retry fix opens, '
-        "then midway the panel stands docked already, the page's margin gone with no glide.",
+        'then midway the panel left and Retry fix\'s stand as wide, with no glide.',
         (tester) async {
           await pagesBesideBoth(tester);
-          final widened = tester.getSize(find.byType(SidePanelView)).width;
+          final beside = tester.getSize(find.byType(SidePanelView)).width;
 
           openChat(tester, ChatState.retryFix.id);
           await tester.pump();
           await tester.pump(midMotion);
 
           // The panel left and Retry fix's, as they cross-fade.
-          final docked = moreOrLessEquals(widened - pageColumnWidth);
+          final docked = moreOrLessEquals(beside);
           expect(
             [
               for (final panel in find.byType(SidePanelView).evaluate())
@@ -423,7 +412,7 @@ void main() {
 
       testWidgets(
         'when Search, with nothing beside it, opens, '
-        "then midway the panel stands where it stood, widened by the page's margin, fading out.",
+        "then midway the panel stands where it stood, the page's margin beside the page, fading out.",
         (tester) async {
           await pagesBesideBoth(tester);
           final stood = tester.getRect(find.byType(SidePanelView));

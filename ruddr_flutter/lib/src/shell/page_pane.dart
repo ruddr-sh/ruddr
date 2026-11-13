@@ -3,7 +3,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show ValueListenable, clampDouble, listEquals, mapEquals, setEquals;
-import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
+import 'package:flutter/gestures.dart'
+    show
+        GestureBinding,
+        PointerPanZoomUpdateEvent,
+        PointerScrollEvent,
+        PointerSignalEvent,
+        kLongPressTimeout,
+        kTouchSlop;
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
@@ -50,13 +57,11 @@ import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'queue_link.dart';
 import 'side_panel.dart';
+import 'side_widths.dart';
 import 'thread_landing.dart';
 import 'time.dart';
 import 'window_bar.dart';
-
-/// How wide the page's margin is beside it, once the panel has the window
-/// (design page 9's `.margin`).
-const pageColumnWidth = 376.0;
+import 'window_frame.dart';
 
 /// A page its agent draws, under the side panel's Pages (decisions.md,
 /// *A page in the app*; the decisions page's group 4): its bar, with its
@@ -77,8 +82,16 @@ const pageColumnWidth = 376.0;
 /// note is its thread, beside its element*; L57): Threads brings it with
 /// the list over the page, and puts both away, as Escape does; a note or a
 /// question picked to show, and a new note, bring it alone. Meanwhile the
-/// panel widens by it, or takes the window, and the page stays laid out at
-/// its docked width, the margin coming in from the panel's end.
+/// margin takes its width from the page, never from the chat: the panel
+/// keeps its width, the margin slides in from its end, and the page is
+/// laid out at what the margin leaves it (L95).
+///
+/// Beside the margin (L95), the line between the page and the margin
+/// takes a drag, which shares the width between them, and a double click,
+/// which brings back the margin's width drawn, as the side panel's lines
+/// do; the wheel, or a touchpad, over the margin scrolls the page once a
+/// card's own scroll can't move; and the page's one scrollbar is the
+/// app's, at the margin's end, the page's own hidden.
 ///
 /// On the phone, the threads come up in a sheet over the page's lower half
 /// instead, the page in sight above it, where a note's thread opens too, as
@@ -153,10 +166,8 @@ class PagePane extends ConsumerStatefulWidget {
   ConsumerState<PagePane> createState() => _PagePaneState();
 }
 
-class _PagePaneState extends ConsumerState<PagePane> {
-  /// How narrow the page is laid out at the least, as the panel grows.
-  static const _narrowest = 640.0;
-
+class _PagePaneState extends ConsumerState<PagePane>
+    with TickerProviderStateMixin {
   late final PageSurface _surface;
   late final StreamSubscription<PageEvent> _heard;
   late final PageSpots _spots;
@@ -219,6 +230,31 @@ class _PagePaneState extends ConsumerState<PagePane> {
   /// Where the margin last laid its cards out, by their keys.
   final _cards = ValueNotifier<Map<String, Rect>>(const {});
 
+  /// How far down the page is and how tall, in its own pixels, as it last
+  /// told, for the scrollbar beside its margin (L95).
+  final _scroll = ValueNotifier<PageScroll>(const PageScroll());
+
+  /// How far in the margin stands beside the docked page as its threads
+  /// come and go (L95): it slides in from the panel's end over the page's
+  /// end, which gave it its width.
+  late final _marginIn = AnimationController(vsync: this);
+  late final _marginInCurved = Motion.curved(_marginIn);
+  bool _marginInSet = false;
+
+  /// How wide the margin is, one for every page (L95): as the window keeps
+  /// it, set as a drag on the line between it and the page follows the
+  /// pointer, and brought to the width kept as that changes, as a double
+  /// click on the line brings back the width drawn.
+  late final _marginWidth = AnimationController(
+    vsync: this,
+    value: ref.read(sideWidthsProvider).margin,
+    upperBound: double.infinity,
+  );
+
+  /// Whether the page shows its own scrollbar, as the app last told it:
+  /// not while the app draws one beside the margin (L95).
+  bool _ownBarShows = true;
+
   /// Whether the page's questions and notes show as a list over the page,
   /// beside the margin; on the phone, in the sheet, or a question over the
   /// whole page. Once Threads opens them, or, in the sheet, a note or a
@@ -236,8 +272,13 @@ class _PagePaneState extends ConsumerState<PagePane> {
   bool get _margin => !_sheeted && (widget.expanded || widget.threads);
 
   /// Whether it is docked beside the chat on a desktop's window, where its
-  /// threads widen it by the margin.
+  /// threads take the margin's width from the page.
   bool get _docked => !widget.expanded && !_sheeted;
+
+  /// Whether the margin stands beside the docked page for its threads, or
+  /// comes in to, given the window too, so that it stays as the panel
+  /// docks again.
+  bool get _threadsBeside => !_sheeted && widget.threads;
 
   @override
   void initState() {
@@ -256,6 +297,20 @@ class _PagePaneState extends ConsumerState<PagePane> {
         _forgetDeleted(last?.value, view);
       }
     }, fireImmediately: true);
+    // As the side panel's widths move (side_panel.dart's `_useWidth`).
+    ref.listenManual(sideWidthsProvider.select((widths) => widths.margin), (
+      _,
+      margin,
+    ) {
+      if (_marginWidth.value == margin) return;
+      unawaited(
+        _marginWidth.animateTo(
+          margin,
+          duration: Motion.of(context).long,
+          curve: Motion.curve,
+        ),
+      );
+    });
   }
 
   @override
@@ -263,6 +318,28 @@ class _PagePaneState extends ConsumerState<PagePane> {
     super.didChangeDependencies();
     // The layer follows the app's theme, as it changes.
     if (_shown != null) unawaited(_theme());
+    _marginIn.duration = Motion.of(context).medium;
+    // It stands as it opens, and moves as it changes after.
+    if (!_marginInSet) {
+      _marginInSet = true;
+      _marginIn.value = _threadsBeside ? 1 : 0;
+    } else {
+      _moveMargin();
+    }
+  }
+
+  /// Brings the margin in beside the docked page as its threads come, or
+  /// takes it out as they go.
+  void _moveMargin() {
+    if (_threadsBeside) {
+      if (_marginIn.status != AnimationStatus.forward &&
+          !_marginIn.isCompleted) {
+        unawaited(_marginIn.forward());
+      }
+    } else if (_marginIn.status != AnimationStatus.reverse &&
+        !_marginIn.isDismissed) {
+      unawaited(_marginIn.reverse());
+    }
   }
 
   /// Gives the page's layer the app's colours, once they changed.
@@ -293,6 +370,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
         (oldWidget.threads && !_margin)) {
       _listOpen = false;
     }
+    _moveMargin();
   }
 
   @override
@@ -304,6 +382,10 @@ class _PagePaneState extends ConsumerState<PagePane> {
     _focus.dispose();
     _places.dispose();
     _cards.dispose();
+    _scroll.dispose();
+    _marginInCurved.dispose();
+    _marginIn.dispose();
+    _marginWidth.dispose();
     super.dispose();
   }
 
@@ -346,6 +428,9 @@ class _PagePaneState extends ConsumerState<PagePane> {
       await _surface.load(url);
       if (!mounted) return;
       _address = address;
+      // A page loaded anew shows its own scrollbar, until the margin's
+      // hides it again.
+      _ownBarShows = true;
       // A page loaded anew takes the app's colours as they are now.
       _themed = null;
       await _theme();
@@ -450,8 +535,13 @@ class _PagePaneState extends ConsumerState<PagePane> {
         });
       case PageFound(:final found):
         _placed(found);
-      case PagePlaces(:final notes, :final questions, :final y):
+      case PagePlaces(:final notes, :final questions, :final y, :final height):
         _y = y;
+        _scroll.value = PageScroll(
+          y: y,
+          height: height,
+          viewport: event.viewport,
+        );
         // As far down alone, the page scrolling with nothing on it to
         // follow, moves nothing of the app's.
         final last = _places.value;
@@ -617,6 +707,16 @@ class _PagePaneState extends ConsumerState<PagePane> {
 
   Future<void> _sync() async {
     if (!mounted || _shown == null || _putting) return;
+    // One scrollbar beside the margin, the app's at its end (L95).
+    final ownBar = !_margin;
+    if (ownBar != _ownBarShows) {
+      _ownBarShows = ownBar;
+      await _quietly(
+        _surface.ownBar(ownBar),
+        "while showing or hiding a page's scrollbar",
+      );
+      if (!mounted) return;
+    }
     final wanted = _wanted;
     if (wanted != _put) {
       _putting = true;
@@ -971,255 +1071,318 @@ class _PagePaneState extends ConsumerState<PagePane> {
               toSend: ref.watch(pageNotesToSendProvider(widget.page)),
             ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, room) {
-                // The page is laid out at the width it has once the panel
-                // rests, docked or given the window, from the start of the
-                // panel's motion, and shows as much of it as the room lets:
-                // it lays out once as the panel moves, not at each of its
-                // widths, and the motion uncovers it (L45). Docked, that is
-                // the panel's own width, as a drag on its line leaves it
-                // (L46), its threads beside it or not (L57).
-                final widths = PanelWidths.of(context);
-                final whole = widths?.whole ?? room.maxWidth;
-                final docked = widths?.docked ?? room.maxWidth;
-                // The window it has, from Expand, or from its threads
-                // where the chat can't keep its least beside them.
-                final grows =
-                    expanded ||
-                    (margin &&
-                        !WindowBody.widensIn(
-                          context,
-                          ref.watch(sideWidthsProvider),
-                        ));
-                final pageWidth = grows
-                    ? math.max(whole - pageColumnWidth, _narrowest)
-                    : docked;
-                // The margin comes in from the panel's end as the panel
-                // grows to the window, or widens by it.
-                final grown = !margin
-                    ? 0.0
-                    : !grows
-                    ? clampDouble(
-                        (room.maxWidth - docked) / pageColumnWidth,
-                        0,
-                        1,
-                      )
-                    : whole - docked > 1
-                    ? clampDouble(
-                        (room.maxWidth - docked) / (whole - docked),
-                        0,
-                        1,
-                      )
-                    : 1.0;
-                final marginLeft = room.maxWidth - pageColumnWidth * grown;
-                // The page's own pixels to the window's.
-                final scale = _viewport.width > 0
-                    ? pageWidth / _viewport.width
-                    : 1.0;
-                final at = _at;
-                final element = click == null || at == null
-                    ? null
-                    : Rect.fromLTWH(
-                        at.left * scale,
-                        at.top * scale,
-                        at.width * scale,
-                        at.height * scale,
-                      );
-                final surface = _surface.build(context);
-                final pageView = ColoredBox(
-                  color: palette.well,
-                  child: Listener(
-                    onPointerDown: _pageDown,
-                    // On the phone, the page is laid out at the screen's own
-                    // width and drawn at its own pixels, as the phone's
-                    // browser does, under none of the app's zoom.
-                    child: phone
-                        ? Zoom(
-                            factor: 1 / Zoom.factorOf(context),
-                            child: surface,
-                          )
-                        : surface,
-                  ),
-                );
-                // In the sheet, what it holds: a new note, as it's written,
-                // else the list or a note's thread from Threads, and the
-                // list under a question picked to show.
-                final list = _PageList(
-                  key: const ValueKey(PageList()),
-                  page: widget.page,
-                  inSheet: true,
-                );
-                final Widget? sheet = !_sheeted
-                    ? null
-                    : switch (widget.shows) {
-                        _ when _composing && click != null => _NewNoteCard(
-                          key: const ValueKey('note'),
-                          click: click,
-                          name: click.name ?? reading.nameOf(click.address),
-                          onQuestion: _questionOf(click),
-                          page: widget.page,
-                          focus: _focus,
-                          refusal: _refusal,
-                          ready: _canSend,
-                          onSend: _send,
-                          onNotSent: _notSent,
-                          onClose: _closeComposer,
-                          boxed: false,
-                        ),
-                        _ when !_listOpen => null,
-                        PageList() => list,
-                        PageNoteShows(:final note) => _SheetThread(
-                          key: ValueKey(widget.shows),
-                          page: widget.page,
-                          note: note,
-                          active: widget.active,
-                          onShowVersion: showVersion,
-                        ),
-                        PageQuestionShows() => list,
-                      };
-                // In the sheet, the thread it holds draws its line.
-                final sheetThread = switch (widget.shows) {
-                  PageNoteShows(:final note)
-                      when _sheeted && _listOpen && !_composing =>
-                    '$_noteKey$note',
-                  _ => null,
-                };
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: math.max(0, marginLeft),
-                      child: ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topLeft,
-                          minWidth: pageWidth,
-                          maxWidth: pageWidth,
-                          child: pageView,
-                        ),
-                      ),
+            child: ListenableBuilder(
+              // As the margin slides in and out, and as its line moves.
+              listenable: Listenable.merge([_marginIn, _marginWidth]),
+              builder: (context, _) => LayoutBuilder(
+                builder: (context, room) {
+                  // The page is laid out at the width it has once the panel
+                  // rests, docked or given the window, from the start of the
+                  // panel's motion, and shows as much of it as the room lets:
+                  // it lays out once as the panel moves, not at each of its
+                  // widths, and the motion uncovers it (L45). Docked, that is
+                  // the panel's own width, as a drag on its line leaves it
+                  // (L46). Beside the margin, the page takes the rest of it,
+                  // the margin as wide as its line leaves it, down to the
+                  // page's least, and the margin's own least in a panel too
+                  // narrow for both (L95).
+                  final widths = PanelWidths.of(context);
+                  final whole = widths?.whole ?? room.maxWidth;
+                  final docked = widths?.docked ?? room.maxWidth;
+                  final rest = expanded ? whole : docked;
+                  // What the pane has at rest, docked beside the panel's
+                  // edge.
+                  final held = expanded || widths == null
+                      ? rest
+                      : rest - SidePanelView.edgeWidth;
+                  // The page is laid out beside the margin as it stands at
+                  // rest; the margin itself, at each frame, as wide as its
+                  // own or as leaves the page its least in the room it has
+                  // now, so that it narrows with the panel as collapsing
+                  // returns it and widens as Expand grows it (motion.md,
+                  // *Side panel*).
+                  final marginAtRest = SideWidths.marginWithin(
+                    _marginWidth.value,
+                    room: held,
+                  );
+                  final marginWidth = SideWidths.marginWithin(
+                    _marginWidth.value,
+                    room: room.maxWidth,
+                  );
+                  // Docked, the margin slides in from the panel's end as its
+                  // threads come, and out as they go; given the window, it
+                  // comes in from there as the panel grows, and goes as the
+                  // panel docks again without them.
+                  final threadsIn = _sheeted ? 0.0 : _marginInCurved.value;
+                  final growsIn = !expanded
+                      ? 0.0
+                      : whole - docked > 1
+                      ? clampDouble(
+                          (room.maxWidth - docked) / (whole - docked),
+                          0,
+                          1,
+                        )
+                      : 1.0;
+                  final grown = math.max(threadsIn, growsIn);
+                  // The page keeps the width it gave the margin until the
+                  // margin is out.
+                  final besideMargin =
+                      expanded || (!_sheeted && (margin || threadsIn > 0));
+                  final pageWidth = besideMargin ? held - marginAtRest : rest;
+                  final marginLeft = room.maxWidth - marginWidth * grown;
+                  // The line between them, once the margin stands whole, on
+                  // a desktop's window, as the side panel's lines are.
+                  final marginLine =
+                      margin &&
+                      grown == 1 &&
+                      (room.maxWidth - held).abs() < .5 &&
+                      ref.watch(windowFrameProvider) != null;
+                  // The page's own pixels to the window's.
+                  final scale = _viewport.width > 0
+                      ? pageWidth / _viewport.width
+                      : 1.0;
+                  final at = _at;
+                  final element = click == null || at == null
+                      ? null
+                      : Rect.fromLTWH(
+                          at.left * scale,
+                          at.top * scale,
+                          at.width * scale,
+                          at.height * scale,
+                        );
+                  final surface = _surface.build(context);
+                  final pageView = ColoredBox(
+                    color: palette.well,
+                    child: Listener(
+                      onPointerDown: _pageDown,
+                      // On the phone, the page is laid out at the screen's own
+                      // width and drawn at its own pixels, as the phone's
+                      // browser does, under none of the app's zoom.
+                      child: phone
+                          ? Zoom(
+                              factor: 1 / Zoom.factorOf(context),
+                              child: surface,
+                            )
+                          : surface,
                     ),
-                    // On the phone, the sheet over the page's lower half
-                    // (design page 9, *Its threads* and *A thread*; L55).
-                    Positioned.fill(
-                      child: _PageSheet(
-                        onClose: _putSheetAway,
-                        line: (sheetAt, moving) => PageThreadLine(
-                          card: sheetThread,
-                          cards: _cards,
-                          places: _places,
-                          element: null,
-                          pageWidth: pageWidth,
-                          marginLeft: marginLeft,
-                          sheet: sheetAt,
-                          moving: moving,
-                        ),
-                        child: sheet,
-                      ),
-                    ),
-                    if (margin)
+                  );
+                  // In the sheet, what it holds: a new note, as it's written,
+                  // else the list or a note's thread from Threads, and the
+                  // list under a question picked to show.
+                  final list = _PageList(
+                    key: const ValueKey(PageList()),
+                    page: widget.page,
+                    inSheet: true,
+                  );
+                  final Widget? sheet = !_sheeted
+                      ? null
+                      : switch (widget.shows) {
+                          _ when _composing && click != null => _NewNoteCard(
+                            key: const ValueKey('note'),
+                            click: click,
+                            name: click.name ?? reading.nameOf(click.address),
+                            onQuestion: _questionOf(click),
+                            page: widget.page,
+                            focus: _focus,
+                            refusal: _refusal,
+                            ready: _canSend,
+                            onSend: _send,
+                            onNotSent: _notSent,
+                            onClose: _closeComposer,
+                            boxed: false,
+                          ),
+                          _ when !_listOpen => null,
+                          PageList() => list,
+                          PageNoteShows(:final note) => _SheetThread(
+                            key: ValueKey(widget.shows),
+                            page: widget.page,
+                            note: note,
+                            active: widget.active,
+                            onShowVersion: showVersion,
+                          ),
+                          PageQuestionShows() => list,
+                        };
+                  // In the sheet, the thread it holds draws its line.
+                  final sheetThread = switch (widget.shows) {
+                    PageNoteShows(:final note)
+                        when _sheeted && _listOpen && !_composing =>
+                      '$_noteKey$note',
+                    _ => null,
+                  };
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
                       Positioned(
-                        left: marginLeft,
+                        left: 0,
                         top: 0,
                         bottom: 0,
-                        width: pageColumnWidth,
-                        child: _Margin(
-                          page: widget.page,
-                          shows: widget.shows,
-                          active: widget.active,
-                          places: _places,
-                          showingNotes: _showingNotes,
-                          showingQuestions: _showingQuestions,
-                          pageWidth: pageWidth,
-                          cards: _cards,
-                          onShowVersion: showVersion,
-                          composer: click == null || element == null
-                              ? null
-                              : (
-                                  top: element.top,
-                                  child: _Grow(
-                                    open: _composing,
-                                    onGone: _composerGone,
-                                    child: _NewNoteCard(
-                                      click: click,
-                                      name:
-                                          click.name ??
-                                          reading.nameOf(click.address),
-                                      onQuestion: _questionOf(click),
-                                      page: widget.page,
-                                      focus: _focus,
-                                      refusal: _refusal,
-                                      ready: _canSend,
-                                      onSend: _send,
-                                      onNotSent: _notSent,
-                                      onClose: _closeComposer,
-                                    ),
-                                  ),
-                                ),
+                        width: math.max(0, marginLeft),
+                        child: ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topLeft,
+                            minWidth: pageWidth,
+                            maxWidth: pageWidth,
+                            child: pageView,
+                          ),
                         ),
                       ),
-                    if (margin)
+                      // On the phone, the sheet over the page's lower half
+                      // (design page 9, *Its threads* and *A thread*; L55).
                       Positioned.fill(
-                        child: IgnorePointer(
-                          child: PageThreadLine(
-                            card: _focusedCard(element),
+                        child: _PageSheet(
+                          onClose: _putSheetAway,
+                          line: (sheetAt, moving) => PageThreadLine(
+                            card: sheetThread,
                             cards: _cards,
                             places: _places,
-                            element: element,
+                            element: null,
                             pageWidth: pageWidth,
                             marginLeft: marginLeft,
+                            sheet: sheetAt,
+                            moving: moving,
                           ),
+                          child: sheet,
                         ),
                       ),
-                    // Beside the margin, the list over the page, from Threads
-                    // at the bar's end, what's picked from it showing in
-                    // the margin; in the sheet, a question over the whole page.
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: math.max(0, marginLeft),
-                      child: AnimatedSwitcher(
-                        duration: motion.medium,
-                        switchInCurve: Motion.curve,
-                        switchOutCurve: Motion.reverseCurve,
-                        layoutBuilder: (current, previous) => Stack(
-                          fit: StackFit.expand,
-                          children: [...previous, ?current],
-                        ),
-                        transitionBuilder: (child, shows) => FadeTransition(
-                          opacity: shows,
-                          child: ScaleTransition(
-                            scale: Tween(begin: .96, end: 1.0).animate(shows),
-                            alignment: Alignment.topRight,
-                            child: child,
-                          ),
-                        ),
-                        child: switch (widget.shows) {
-                          _ when !_listOpen => const SizedBox.shrink(),
-                          _ when margin => _ListOver(
-                            key: const ValueKey('list'),
-                            child: _PageList(page: widget.page),
-                          ),
-                          PageQuestionShows(:final question) when !phone =>
-                            _ListOver(
-                              key: ValueKey(widget.shows),
-                              child: _PageQuestion(
-                                page: widget.page,
-                                id: question,
-                                active: widget.active,
+                      if (besideMargin)
+                        Positioned(
+                          left: marginLeft,
+                          top: 0,
+                          bottom: 0,
+                          width: marginWidth,
+                          child: _PageScroll(
+                            scroll: _scroll,
+                            pageWidth: pageWidth,
+                            onScrollTo: (y) => unawaited(
+                              _quietly(
+                                _surface.scrollTo(y),
+                                'while scrolling a page from its scrollbar',
                               ),
                             ),
-                          _ => const SizedBox.shrink(),
-                        },
+                            onScrollDown: (by, {required glides}) => unawaited(
+                              _quietly(
+                                _surface.scrollDown(by, glides: glides),
+                                'while scrolling a page from its margin',
+                              ),
+                            ),
+                            child: _Margin(
+                              page: widget.page,
+                              shows: widget.shows,
+                              active: widget.active,
+                              places: _places,
+                              showingNotes: _showingNotes,
+                              showingQuestions: _showingQuestions,
+                              pageWidth: pageWidth,
+                              laidWidth: marginAtRest,
+                              cards: _cards,
+                              onShowVersion: showVersion,
+                              composer: click == null || element == null
+                                  ? null
+                                  : (
+                                      top: element.top,
+                                      child: _Grow(
+                                        open: _composing,
+                                        onGone: _composerGone,
+                                        child: _NewNoteCard(
+                                          click: click,
+                                          name:
+                                              click.name ??
+                                              reading.nameOf(click.address),
+                                          onQuestion: _questionOf(click),
+                                          page: widget.page,
+                                          focus: _focus,
+                                          refusal: _refusal,
+                                          ready: _canSend,
+                                          onSend: _send,
+                                          onNotSent: _notSent,
+                                          onClose: _closeComposer,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      if (besideMargin)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: PageThreadLine(
+                              card: _focusedCard(element),
+                              cards: _cards,
+                              places: _places,
+                              element: element,
+                              pageWidth: pageWidth,
+                              marginLeft: marginLeft,
+                            ),
+                          ),
+                        ),
+                      // Beside the margin, the list over the page, from Threads
+                      // at the bar's end, what's picked from it showing in
+                      // the margin; in the sheet, a question over the whole page.
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: math.max(0, marginLeft),
+                        child: AnimatedSwitcher(
+                          duration: motion.medium,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          layoutBuilder: (current, previous) => Stack(
+                            fit: StackFit.expand,
+                            children: [...previous, ?current],
+                          ),
+                          transitionBuilder: (child, shows) => FadeTransition(
+                            opacity: shows,
+                            child: ScaleTransition(
+                              scale: Tween(begin: .96, end: 1.0).animate(shows),
+                              alignment: Alignment.topRight,
+                              child: child,
+                            ),
+                          ),
+                          child: switch (widget.shows) {
+                            _ when !_listOpen => const SizedBox.shrink(),
+                            _ when margin => _ListOver(
+                              key: const ValueKey('list'),
+                              child: _PageList(page: widget.page),
+                            ),
+                            PageQuestionShows(:final question) when !phone =>
+                              _ListOver(
+                                key: ValueKey(widget.shows),
+                                child: _PageQuestion(
+                                  page: widget.page,
+                                  id: question,
+                                  active: widget.active,
+                                ),
+                              ),
+                            _ => const SizedBox.shrink(),
+                          },
+                        ),
                       ),
-                    ),
-                  ],
-                );
-              },
+                      // The line between the page and its margin (L95), over
+                      // the list beside it.
+                      if (marginLine)
+                        Positioned(
+                          left: marginLeft - SideLine.reach,
+                          top: 0,
+                          bottom: 0,
+                          width: 2 * SideLine.reach,
+                          child: SideLine(
+                            width: _marginWidth,
+                            widensLeft: true,
+                            within: (width) =>
+                                SideWidths.marginWithin(width, room: held),
+                            onLeft: ref
+                                .read(sideWidthsProvider.notifier)
+                                .leaveMargin,
+                            onDrawn: () => ref
+                                .read(sideWidthsProvider.notifier)
+                                .leaveMargin(SideWidths.drawnMargin),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -3297,6 +3460,7 @@ class _Margin extends StatelessWidget {
     required this.showingNotes,
     required this.showingQuestions,
     required this.pageWidth,
+    required this.laidWidth,
     required this.cards,
     required this.onShowVersion,
     this.composer,
@@ -3321,44 +3485,294 @@ class _Margin extends StatelessWidget {
   /// room.
   final ({double top, Widget child})? composer;
 
+  /// How wide its cards are laid out: as wide as it rests, while it
+  /// narrows or widens with the panel (L95).
+  final double laidWidth;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: PixelBorder.of(context, left: BorderSide(color: palette.line)),
-      ),
-      child: AnimatedSwitcher(
-        duration: motion.medium,
-        switchInCurve: Motion.curve,
-        switchOutCurve: Motion.reverseCurve,
-        layoutBuilder: (current, previous) =>
-            Stack(fit: StackFit.expand, children: [...previous, ?current]),
-        child: switch (shows) {
-          PageQuestionShows(:final question) => ColoredBox(
-            key: ValueKey(shows),
-            color: palette.page,
-            child: _PageQuestion(page: page, id: question, active: active),
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: "The page's margin",
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.surface,
+          border: PixelBorder.of(
+            context,
+            left: BorderSide(color: palette.line),
           ),
-          _ => _MarginCards(
-            key: const ValueKey(PageList),
-            page: page,
-            shows: shows,
-            active: active,
-            places: places,
-            showingNotes: showingNotes,
-            showingQuestions: showingQuestions,
-            pageWidth: pageWidth,
-            cards: cards,
-            onShowVersion: onShowVersion,
-            composer: composer,
+        ),
+        // Laid out once at the width it rests at, as the page is (L45),
+        // while the margin narrows or widens with the panel around it.
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: laidWidth,
+            maxWidth: laidWidth,
+            child: AnimatedSwitcher(
+              duration: motion.medium,
+              switchInCurve: Motion.curve,
+              switchOutCurve: Motion.reverseCurve,
+              layoutBuilder: (current, previous) => Stack(
+                fit: StackFit.expand,
+                children: [...previous, ?current],
+              ),
+              child: switch (shows) {
+                PageQuestionShows(:final question) => ColoredBox(
+                  key: ValueKey(shows),
+                  color: palette.page,
+                  child: _PageQuestion(
+                    page: page,
+                    id: question,
+                    active: active,
+                  ),
+                ),
+                _ => _MarginCards(
+                  key: const ValueKey(PageList),
+                  page: page,
+                  shows: shows,
+                  active: active,
+                  places: places,
+                  showingNotes: showingNotes,
+                  showingQuestions: showingQuestions,
+                  pageWidth: pageWidth,
+                  cards: cards,
+                  onShowVersion: onShowVersion,
+                  composer: composer,
+                ),
+              },
+            ),
           ),
-        },
+        ),
       ),
     );
   }
+}
+
+/// How far down a page is, [y], and how tall, [height], in its own pixels,
+/// in a window [viewport] big, as it last told (L95).
+@immutable
+class PageScroll {
+  const PageScroll({this.y = 0, this.height = 0, this.viewport = Size.zero});
+
+  final double y;
+  final double height;
+  final Size viewport;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageScroll &&
+      other.y == y &&
+      other.height == height &&
+      other.viewport == viewport;
+
+  @override
+  int get hashCode => Object.hash(y, height, viewport);
+}
+
+/// The page's margin, [child], with the page's one scrollbar at its end
+/// (L95): the app's own, as the chat's thread draws it, as long as the
+/// page is tall and as far down as [scroll] tells, which a drag on its
+/// thumb scrolls the page to ([onScrollTo]), in the page's pixels, the
+/// page laid out [pageWidth] wide in the window's points. The wheel, or a
+/// touchpad, over the margin scrolls the page itself ([onScrollDown]) once
+/// what is under the pointer can't scroll that way, as a card's thread or
+/// a question's.
+class _PageScroll extends StatefulWidget {
+  const _PageScroll({
+    required this.scroll,
+    required this.pageWidth,
+    required this.onScrollTo,
+    required this.onScrollDown,
+    required this.child,
+  });
+
+  final ValueListenable<PageScroll> scroll;
+  final double pageWidth;
+  final ValueChanged<double> onScrollTo;
+  final void Function(double by, {required bool glides}) onScrollDown;
+  final Widget child;
+
+  @override
+  State<_PageScroll> createState() => _PageScrollState();
+}
+
+class _PageScrollState extends State<_PageScroll> {
+  late final _bar = _BarScroll(onWheel: _wheel);
+
+  /// Whether the bar is being brought to where the page told it is, which
+  /// scrolls the page nowhere.
+  bool _following = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scroll.addListener(_told);
+    _bar.addListener(_moved);
+  }
+
+  @override
+  void didUpdateWidget(_PageScroll oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scroll != widget.scroll) {
+      oldWidget.scroll.removeListener(_told);
+      widget.scroll.addListener(_told);
+    }
+    if (oldWidget.pageWidth != widget.pageWidth) _followSoon();
+  }
+
+  @override
+  void dispose() {
+    widget.scroll.removeListener(_told);
+    _bar.dispose();
+    super.dispose();
+  }
+
+  /// The window's points a page's pixel.
+  double get _scale {
+    final width = widget.scroll.value.viewport.width;
+    return width > 0 ? widget.pageWidth / width : 1;
+  }
+
+  void _told() {
+    if (!mounted) return;
+    setState(() {});
+    _followSoon();
+  }
+
+  /// Brings the bar to where the page is, once it is laid out as tall.
+  void _followSoon() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
+
+  void _follow() {
+    if (!mounted || !_bar.hasClients) return;
+    final position = _bar.position;
+    // Not while its thumb is held.
+    if (position.isScrollingNotifier.value) return;
+    final to = clampDouble(
+      widget.scroll.value.y * _scale,
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (to == position.pixels) return;
+    _following = true;
+    position.jumpTo(to);
+    _following = false;
+  }
+
+  void _moved() {
+    if (_following || !_bar.hasClients) return;
+    widget.onScrollTo(_bar.position.pixels / _scale);
+  }
+
+  /// A wheel's turn [by] the window's points down, as Flutter's embedder
+  /// makes it of a notch: Windows' lines a notch times a hundred thirds of
+  /// a pixel, then the window's pixels a point. Over the page, WebView2
+  /// scrolls a notch as many of the page's pixels as Edge does, which is
+  /// as many as those pixels of the window (the Windows fork's FORK.md, 3),
+  /// so that the margin's notch goes as far as the page's.
+  void _wheel(double by) =>
+      widget.onScrollDown(by * View.of(context).devicePixelRatio, glides: true);
+
+  void _signal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+    // After what is under the pointer, which hears it first, and takes it
+    // while it can scroll that way.
+    GestureBinding.instance.pointerSignalResolver.register(
+      event,
+      (event) => _wheel((event as PointerScrollEvent).scrollDelta.dy),
+    );
+  }
+
+  /// A touchpad's fingers moving over the margin: the page follows them,
+  /// as it does under them.
+  void _pan(PointerPanZoomUpdateEvent event) {
+    final moved = event.localPanDelta.dy;
+    if (moved == 0) return;
+    widget.onScrollDown(-moved / _scale, glides: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scroll = widget.scroll.value;
+    return Listener(
+      onPointerSignal: _signal,
+      onPointerPanZoomUpdate: _pan,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          Positioned(
+            top: 0,
+            right: 0,
+            bottom: 0,
+            width: _reach,
+            child: ScrollConfiguration(
+              // Its one bar is the one below, on every platform.
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false, overscroll: false),
+              child: RawScrollbar(
+                controller: _bar,
+                child: SingleChildScrollView(
+                  controller: _bar,
+                  physics: const ClampingScrollPhysics(),
+                  child: SizedBox(
+                    width: _reach,
+                    height: scroll.height * _scale,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// How wide the bar's room is at the margin's end: as wide as the app's
+  /// bars are drawn, inside the cards' own inset.
+  static const _reach = 6.0;
+}
+
+/// The scrollbar's scroll beside the margin, whose wheel scrolls the page
+/// ([onWheel]) rather than itself: the bar follows as the page tells
+/// where it went.
+class _BarScroll extends ScrollController {
+  _BarScroll({required this.onWheel});
+
+  final ValueChanged<double> onWheel;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _BarPosition(
+    onWheel: onWheel,
+    physics: physics,
+    context: context,
+    oldPosition: oldPosition,
+    debugLabel: debugLabel,
+  );
+}
+
+class _BarPosition extends ScrollPositionWithSingleContext {
+  _BarPosition({
+    required this.onWheel,
+    required super.physics,
+    required super.context,
+    super.oldPosition,
+    super.debugLabel,
+  }) : super(keepScrollOffset: false);
+
+  final ValueChanged<double> onWheel;
+
+  @override
+  void pointerScroll(double delta) => onWheel(delta);
 }
 
 /// The margin's cards (design page 9, *At rest*, How it behaves 1 to 3):

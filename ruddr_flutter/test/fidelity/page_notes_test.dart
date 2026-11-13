@@ -8,7 +8,14 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show phoneDrawing;
 import 'pages_test.dart'
-    show dockedRule, drawPage, drawPhonePage, firstRule, phoneRule, thirdRule;
+    show
+        besideMargin,
+        drawPage,
+        drawPhonePage,
+        firstRule,
+        marginRule,
+        phoneRule,
+        thirdRule;
 
 // A page's notes going together, captured for the coordinator's gate
 // (S81's switch and Send notes; decisions.md, *A page's notes go together
@@ -41,7 +48,7 @@ Future<void> drawWindow(WidgetTester tester, Brightness brightness) async {
 
 /// Docked in a full-HD window: the bar's switch on Together with Send
 /// notes, its icon and count, and n4 picked from Threads, whole in the
-/// margin the panel widened by.
+/// margin beside the page (L95).
 Future<void> drawDocked(WidgetTester tester, Brightness brightness) async {
   final web = await drawPage(
     tester,
@@ -49,11 +56,12 @@ Future<void> drawDocked(WidgetTester tester, Brightness brightness) async {
     backend: togetherBackend(),
     docked: true,
     window: wideWindow,
+    stillWidth: besideMargin,
   );
   web.shown
-    ..notePlaces['n4'] = dockedRule(web, 0)
-    ..notePlaces['n1'] = dockedRule(web, 2)
-    ..questionPlaces['9'] = dockedRule(web, 2)
+    ..notePlaces['n4'] = marginRule(0)
+    ..notePlaces['n1'] = marginRule(2)
+    ..questionPlaces['9'] = marginRule(2)
     ..tellPlaces();
   await openThreads(tester);
   await tester.tap(

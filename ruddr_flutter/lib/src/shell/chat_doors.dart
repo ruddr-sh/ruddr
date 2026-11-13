@@ -14,6 +14,7 @@ import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_or_none.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
 import 'pages_state.dart';
@@ -132,7 +133,7 @@ class ChatDoor extends HookConsumerWidget {
                       children: [
                         Glyph(glyph, size: 14, color: ink),
                         Flexible(
-                          child: _Whole(
+                          child: WholeOrNone(
                             child: Padding(
                               padding: const EdgeInsetsDirectional.only(
                                 start: 6,
@@ -186,68 +187,6 @@ class ChatDoor extends HookConsumerWidget {
         ),
       ),
     );
-  }
-}
-
-/// [child], a door's name, whole or not at all: as wide as it is where the
-/// door has the room, else none of it, not drawn, touched or read.
-class _Whole extends SingleChildRenderObjectWidget {
-  const _Whole({required Widget super.child});
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderWhole();
-}
-
-class _RenderWhole extends RenderProxyBox {
-  /// Whether its child shows, whole.
-  var _shows = true;
-
-  // Folded, it takes nothing.
-  @override
-  double computeMinIntrinsicWidth(double height) => 0;
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    final whole = child!.getDryLayout(
-      BoxConstraints(maxHeight: constraints.maxHeight),
-    );
-    return constraints.constrain(
-      whole.width <= constraints.maxWidth + precisionErrorTolerance
-          ? whole
-          : Size(0, whole.height),
-    );
-  }
-
-  @override
-  void performLayout() {
-    final child = this.child!;
-    child.layout(
-      BoxConstraints(maxHeight: constraints.maxHeight),
-      parentUsesSize: true,
-    );
-    final shows =
-        child.size.width <= constraints.maxWidth + precisionErrorTolerance;
-    if (shows != _shows) {
-      _shows = shows;
-      markNeedsSemanticsUpdate();
-    }
-    size = constraints.constrain(
-      shows ? child.size : Size(0, child.size.height),
-    );
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (_shows) super.paint(context, offset);
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      _shows && super.hitTestChildren(result, position: position);
-
-  @override
-  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
-    if (_shows) super.visitChildrenForSemantics(visitor);
   }
 }
 

@@ -336,6 +336,72 @@ void main() {
         expect((told as num?)?.toDouble(), stands);
       },
     );
+
+    test(
+      'when it scrolls 300 px down, telling the app what it tells, '
+      "then it tells the app how tall it is, for the scrollbar beside the app's margin (L95).",
+      () async {
+        await page.evaluate('''(() => {
+          window.told = [];
+          window.flutter_inappwebview = {
+            callHandler: (name, data) => window.told.push([name, data]),
+          };
+          scrollTo(0, 300);
+          return true;
+        })()''');
+        await page.nextFrame();
+
+        final tall =
+            (await page.evaluate('document.scrollingElement.scrollHeight')
+                    as num)
+                .toDouble();
+        final told = await page.evaluate('''(() => {
+          const told = window.told.filter(([name]) => name === 'ruddrPlaces');
+          return told.length ? told[told.length - 1][1].height : null;
+        })()''');
+        expect(tall, greaterThan(0));
+        expect((told as num?)?.toDouble(), tall);
+      },
+    );
+
+    test(
+      "when the app scrolls it 300 px down from its margin, as a touchpad's fingers move it, "
+      'then it stands 300 px down at once.',
+      () async {
+        await page.evaluate('__ruddr.scrollDown(300, false)');
+
+        expect((await page.evaluate('scrollY') as num).toDouble(), 300);
+      },
+    );
+
+    test('when the app hides its scrollbar, '
+        'then the page draws none.', () async {
+      await page.evaluate('__ruddr.bar(false)');
+
+      expect(
+        await page.evaluate(
+          'getComputedStyle(document.documentElement).scrollbarWidth',
+        ),
+        'none',
+      );
+    });
+
+    test('when the app hides its scrollbar and shows it again, '
+        'then the page draws its own as it did.', () async {
+      final own = await page.evaluate(
+        'getComputedStyle(document.documentElement).scrollbarWidth',
+      );
+
+      await page.evaluate('__ruddr.bar(false)');
+      await page.evaluate('__ruddr.bar(true)');
+
+      expect(
+        await page.evaluate(
+          'getComputedStyle(document.documentElement).scrollbarWidth',
+        ),
+        own,
+      );
+    });
   });
 }
 

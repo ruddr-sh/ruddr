@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 
 import '../shell/page_pane_test.dart' show pageWords;
 import '../shell/question_note_test.dart' show decisionsViewRowClicked;
@@ -255,19 +256,19 @@ Future<void> drawUnread(WidgetTester tester, Brightness brightness) => drawPage(
 );
 
 /// The page docked, its list from Threads with n1's reply one you haven't
-/// read (design page 9, *Its threads*; L57): in the drawing's window, too
-/// narrow for the margin beside the chat, the panel takes the window, the
-/// page laid out as given it, and the list stands over the page beside
-/// the margin: P9, then n4, then n1, the dot before its reply.
+/// read (design page 9, *Its threads*; L57, L95): in the drawing's window,
+/// the panel docked as it stood, the page laid out at what the margin
+/// leaves it, and the list over the page beside the margin: P9, then n4,
+/// then n1, the dot before its reply.
 Future<void> drawUnreadList(WidgetTester tester, Brightness brightness) async {
   await drawPage(
     tester,
     brightness,
     backend: repliedBackend({'n1'}),
     docked: true,
-    stillWidth: 904,
-    notePlaces: {'n4': firstRule, 'n1': thirdRule},
-    questionPlaces: {'9': thirdRule},
+    stillWidth: besideMargin,
+    notePlaces: {'n4': marginRule(0), 'n1': marginRule(2)},
+    questionPlaces: {'9': marginRule(2)},
   );
   await openThreads(tester);
 }
@@ -284,10 +285,10 @@ Future<void> drawDocked(WidgetTester tester, Brightness brightness) => drawPage(
 );
 
 /// The page docked, its questions and threads from Threads (design page
-/// 9, *Its threads*; L57): in the drawing's window, too narrow for the
-/// margin beside the chat, the panel takes the window, the page laid out
-/// as given it, and the list stands over the page beside the margin, P9's
-/// card in it at its rule, as given the window: P9 and P10, then Resolved.
+/// 9, *Its threads*; L57, L95): in the drawing's window, the panel docked
+/// as it stood, the page laid out at what the margin leaves it, and the
+/// list over the page beside the margin, P9's card in it at its rule, as
+/// given the window: P9 and P10, then Resolved.
 Future<void> drawDockedList(WidgetTester tester, Brightness brightness) async {
   await drawPage(
     tester,
@@ -295,9 +296,9 @@ Future<void> drawDockedList(WidgetTester tester, Brightness brightness) async {
     backend: waitingBackend(),
     still: 2,
     docked: true,
-    stillWidth: 904,
-    notePlaces: {'n1': thirdRule},
-    questionPlaces: {'9': thirdRule},
+    stillWidth: besideMargin,
+    notePlaces: {'n1': marginRule(2)},
+    questionPlaces: {'9': marginRule(2)},
   );
   await openThreads(tester);
 }
@@ -308,8 +309,8 @@ Finder get n4Row =>
 
 /// A thread docked (design page 9, *A thread focused*; L57): v1, your two
 /// notes each with its agent's reply, n4 picked from Threads, in the
-/// drawing's window, which the panel takes: n4's card whole in the margin,
-/// level with its rule, the light line to it, the list gone.
+/// drawing's window, the panel docked as it stood (L95): n4's card whole in
+/// the margin, level with its rule, the light line to it, the list gone.
 Future<void> drawDockedThread(
   WidgetTester tester,
   Brightness brightness,
@@ -319,9 +320,9 @@ Future<void> drawDockedThread(
     brightness,
     backend: repliedBackend(const {}),
     docked: true,
-    stillWidth: 904,
-    notePlaces: {'n4': firstRule, 'n1': thirdRule},
-    questionPlaces: {'9': thirdRule},
+    stillWidth: besideMargin,
+    notePlaces: {'n4': marginRule(0), 'n1': marginRule(2)},
+    questionPlaces: {'9': marginRule(2)},
   );
   await openThreads(tester);
   await tester.tap(n4Row);
@@ -329,49 +330,49 @@ Future<void> drawDockedThread(
 }
 
 /// A new note docked (design page 9, *A new note*; L57): v1, the Try it
-/// rule Ctrl+clicked in the drawing's window, which the panel takes, your
-/// words written in its card in the margin, level with the rule. The page
-/// tells where the ringed rule is once laid out anew, as its script does.
+/// rule Ctrl+clicked in the drawing's window, the panel docked as it stood
+/// (L95), your words written in its card in the margin, level with the
+/// rule. The page tells where the ringed rule is once laid out anew, as its
+/// script does.
 Future<void> drawDockedNote(WidgetTester tester, Brightness brightness) async {
   final web = await drawPage(
     tester,
     brightness,
     backend: PagesPage.backend(row: PagesPage.page.copyWith(seenVersion: 1)),
     docked: true,
-    stillWidth: 904,
+    stillWidth: besideMargin,
   );
   web.shown.tell(
     PageNoteClick(
       path: PagesPage.rulePath,
       tag: 'li',
       text: PagesPage.ruleText,
-      rect: thirdRule,
+      rect: marginRule(2),
       viewport: web.shown.sizes.last,
       address: '#d-card',
       name: 'From the card',
     ),
   );
   await letPageSettle(tester);
-  web.shown.tell(PageRect(rect: thirdRule, viewport: web.shown.sizes.last));
+  web.shown.tell(PageRect(rect: marginRule(2), viewport: web.shown.sizes.last));
   await letPageSettle(tester);
   await tester.enterText(pageWords, PagesPage.noteWords);
   await tester.pump();
 }
 
-/// Where the docked page's rule [index], from 0, is in its window [web]
-/// shows, as its still, as wide as the panel rests, draws it in its middle.
-Rect dockedRule(FakePageWeb web, int index) => Rect.fromLTWH(
-  (web.shown.sizes.last.width - 472) / 2 + 24,
-  86.0 + 26 * index,
-  326,
-  16,
-);
+/// How wide the docked page's still is drawn beside its margin, where the
+/// drawn panel leaves the page its least (L95).
+final besideMargin = SideWidths.pageLeast.toInt();
 
-/// The page docked in a full-HD window, wide enough for its margin beside
-/// the chat (L57): v2, laid out at the panel's width, your answered note
-/// and P9 on its Try it rule, and the panel widened by the margin from
-/// Threads, the chat narrowing as much: the list over the page beside the
-/// margin, P9's card in it at its rule.
+/// Where the docked page's rule [index], from 0, is in its window beside
+/// its margin, as its still, [besideMargin] wide, draws it.
+Rect marginRule(int index) =>
+    Rect.fromLTWH(24, 86.0 + 26 * index, SideWidths.pageLeast - 48, 16);
+
+/// The page docked in a full-HD window (L57, L95): v2, your answered note
+/// and P9 on its Try it rule, the panel docked as it stood, the page laid
+/// out at what the margin leaves it, and the list over the page beside
+/// the margin from Threads, P9's card in it at its rule.
 Future<void> drawWideList(WidgetTester tester, Brightness brightness) async {
   final web = await drawPage(
     tester,
@@ -380,18 +381,19 @@ Future<void> drawWideList(WidgetTester tester, Brightness brightness) async {
     still: 2,
     docked: true,
     window: wideWindow,
+    stillWidth: besideMargin,
   );
   web.shown
-    ..notePlaces['n1'] = dockedRule(web, 2)
-    ..questionPlaces['9'] = dockedRule(web, 2)
+    ..notePlaces['n1'] = marginRule(2)
+    ..questionPlaces['9'] = marginRule(2)
     ..tellPlaces();
   await openThreads(tester);
 }
 
-/// A thread docked in a full-HD window (L57): v1, your two notes each with
-/// its agent's reply, n4 picked from Threads, its card whole in the margin
-/// the panel widened by, level with the page's first rule, the light line
-/// to it, then P9's and n1's folded, pushed down from the Try it rule.
+/// A thread docked in a full-HD window (L57, L95): v1, your two notes each
+/// with its agent's reply, n4 picked from Threads, its card whole in the
+/// margin beside the page, level with the page's first rule, the light
+/// line to it, then P9's and n1's folded, pushed down from the Try it rule.
 Future<void> drawWideThread(WidgetTester tester, Brightness brightness) async {
   final web = await drawPage(
     tester,
@@ -399,20 +401,22 @@ Future<void> drawWideThread(WidgetTester tester, Brightness brightness) async {
     backend: repliedBackend(const {}),
     docked: true,
     window: wideWindow,
+    stillWidth: besideMargin,
   );
   web.shown
-    ..notePlaces['n4'] = dockedRule(web, 0)
-    ..notePlaces['n1'] = dockedRule(web, 2)
-    ..questionPlaces['9'] = dockedRule(web, 2)
+    ..notePlaces['n4'] = marginRule(0)
+    ..notePlaces['n1'] = marginRule(2)
+    ..questionPlaces['9'] = marginRule(2)
     ..tellPlaces();
   await openThreads(tester);
   await tester.tap(n4Row);
   await letPageSettle(tester);
 }
 
-/// A new note docked in a full-HD window (L57): v1, the Try it rule
-/// Ctrl+clicked, the panel widened by the margin, your words written in
-/// the new note's card, level with the rule.
+/// A new note docked in a full-HD window (L57, L95): v1, the Try it rule
+/// Ctrl+clicked, the margin beside the page, your words written in the new
+/// note's card, level with the rule. The page tells where the ringed rule
+/// is once laid out anew, as its script does.
 Future<void> drawWideNote(WidgetTester tester, Brightness brightness) async {
   final web = await drawPage(
     tester,
@@ -420,18 +424,21 @@ Future<void> drawWideNote(WidgetTester tester, Brightness brightness) async {
     backend: PagesPage.backend(row: PagesPage.page.copyWith(seenVersion: 1)),
     docked: true,
     window: wideWindow,
+    stillWidth: besideMargin,
   );
   web.shown.tell(
     PageNoteClick(
       path: PagesPage.rulePath,
       tag: 'li',
       text: PagesPage.ruleText,
-      rect: dockedRule(web, 2),
+      rect: marginRule(2),
       viewport: web.shown.sizes.last,
       address: '#d-card',
       name: 'From the card',
     ),
   );
+  await letPageSettle(tester);
+  web.shown.tell(PageRect(rect: marginRule(2), viewport: web.shown.sizes.last));
   await letPageSettle(tester);
   await tester.enterText(pageWords, PagesPage.noteWords);
   await tester.pump();

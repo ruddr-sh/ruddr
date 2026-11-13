@@ -93,13 +93,15 @@ final class PageFound extends PageEvent {
 /// window, which is [viewport] big, as the page scrolls, resizes and
 /// changes: null for one that doesn't show at the state the page is at.
 /// The app sets each one's card level with it (L47). And how far down the
-/// page is, [y], for the panel the chat area leaves to keep (A60).
+/// page is, [y], for the panel the chat area leaves to keep (A60), and how
+/// tall it is, [height], for the scrollbar beside its margin (L95).
 final class PagePlaces extends PageEvent {
   const PagePlaces({
     this.notes = const {},
     this.questions = const {},
     required this.viewport,
     this.y = 0,
+    this.height = 0,
   });
 
   /// By the note's number, as `n3`.
@@ -110,6 +112,9 @@ final class PagePlaces extends PageEvent {
 
   final Size viewport;
   final double y;
+
+  /// How tall the page is, scrolled whole, in its own pixels.
+  final double height;
 }
 
 /// A note as the layer follows it: its element, found again by its text
@@ -304,6 +309,15 @@ abstract class PageSurface {
 
   /// Scrolls the page to [y].
   Future<void> scrollTo(double y);
+
+  /// Scrolls the page itself [by] its pixels down, whatever is under the
+  /// pointer: easing it in as Edge eases a wheel's notch when it [glides],
+  /// or at once, as fingers on a touchpad move it (L95).
+  Future<void> scrollDown(double by, {required bool glides});
+
+  /// Shows the page's own scrollbar, or hides it while the app draws one
+  /// beside its margin (L95).
+  Future<void> ownBar(bool shows);
 
   void dispose();
 }
@@ -707,6 +721,7 @@ class _WebSurface implements PageSurface {
         questions: rects(json['questions']),
         viewport: _sizeOf(json['viewport']),
         y: (json['y'] as num?)?.toDouble() ?? 0,
+        height: (json['height'] as num?)?.toDouble() ?? 0,
       );
     });
   }
@@ -806,6 +821,13 @@ class _WebSurface implements PageSurface {
 
   @override
   Future<void> scrollTo(double y) => _call('scrollTo(y)', {'y': y});
+
+  @override
+  Future<void> scrollDown(double by, {required bool glides}) =>
+      _call('scrollDown(by, glides)', {'by': by, 'glides': glides});
+
+  @override
+  Future<void> ownBar(bool shows) => _call('bar(shows)', {'shows': shows});
 
   @override
   void dispose() => unawaited(_events.close());

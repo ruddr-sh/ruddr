@@ -263,9 +263,9 @@ class SidePanel {
   /// Whether, docked, [agentPage]'s threads stand in the margin beside it
   /// (decisions.md, *A note is its thread, beside its element*; L57): from
   /// Threads, a thread or a question picked to show, or a new note, until
-  /// Threads again or Escape. The panel widens by the margin meanwhile, or
-  /// takes the window when the chat can't keep its least beside it. Given
-  /// the window, the margin stands there anyway.
+  /// Threads again or Escape. The margin takes its width from the page
+  /// meanwhile, the panel keeping its own (L95). Given the window, the
+  /// margin stands there anyway.
   final bool pageThreads;
 
   /// The chat whose pages Pages lists (design page 9, *The chat's pages*):
@@ -816,14 +816,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     _panel = state._showing(pageShows: shows);
   }
 
-  /// Docked, stands the page's threads in the margin beside it, the panel
-  /// widening by it (L57), as Threads or a new note does.
+  /// Docked, stands the page's threads in the margin beside it, which takes
+  /// its width from the page (L57, L95), as Threads or a new note does.
   void openPageThreads() {
     if (state.agentPage == null || state.pageThreads) return;
     _panel = state._showing(pageThreads: true);
   }
 
-  /// Docked, puts the page's threads away, giving the panel's width back,
+  /// Docked, puts the page's threads away, giving the page its width back,
   /// as Threads again or Escape does: nothing on the page stays focused.
   void closePageThreads() {
     if (!state.pageThreads) return;

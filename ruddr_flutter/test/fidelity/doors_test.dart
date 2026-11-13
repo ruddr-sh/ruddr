@@ -12,7 +12,7 @@ import 'pages_test.dart' show decodeStill;
 
 // The chat's doors and the panel without tabs (A76), beside design page
 // 14's v9: state 1, Design pages with its doors; state 2, its decisions in
-// the panel, and P9 on the decisions page, the panel widened by its margin,
+// the panel, and P9 on the decisions page, in its margin beside the page,
 // the doors keeping their icons and counts; and the phone's app bar and its
 // list of decisions.
 

@@ -25,13 +25,29 @@ void main() {
 
     test('when widths are kept and read back, '
         'then it gives those widths.', () async {
-      const kept = SideWidths(rail: 235.5, panel: 544.25);
+      const kept = SideWidths(rail: 235.5, panel: 544.25, margin: 300.5);
 
       await widths.write(kept);
       final read = await widths.read();
 
       expect(read, kept);
     });
+
+    test(
+      "holding a rail's and a panel's widths, kept before a page's "
+      "margin's, "
+      'when it is read, '
+      'then it gives those widths, the margin as wide as it is drawn.',
+      () async {
+        await widths.file.parent.create(recursive: true);
+        await widths.file.writeAsString('{"rail": 240, "panel": 500}');
+
+        final read = await widths.read();
+
+        expect(read, const SideWidths(rail: 240, panel: 500));
+        expect(read?.margin, SideWidths.drawnMargin);
+      },
+    );
 
     test('holding what are no widths, '
         'when it is read, '

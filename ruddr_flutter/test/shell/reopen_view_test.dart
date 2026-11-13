@@ -155,9 +155,9 @@ void main() {
   );
 
   testWidgets(
-    'Given the decisions page docked beside Design pages, its questions and threads listed over it and the panel widened by its margin, in a window wide enough for it, with another build installed, '
+    'Given the decisions page docked beside Design pages, its questions and threads listed over it and its margin beside it, in a full-HD window, with another build installed, '
     'when Reopen is clicked and the app it starts comes up, '
-    'then the panel stands docked, widened by the margin, the list over the page.',
+    'then the panel stands docked, as wide as it was, the list over the page.',
     (tester) async {
       final backend = HerdrPages.backend();
       final install = FakeInstall(build: 'b2');
@@ -185,7 +185,7 @@ void main() {
       // The docked width comes back as its share of the window, to a pixel.
       expect(
         tester.getSize(find.byType(SidePanelView)).width,
-        moreOrLessEquals(SideWidths.drawnPanel + pageColumnWidth, epsilon: 1),
+        moreOrLessEquals(SideWidths.drawnPanel, epsilon: 1),
       );
       expect(inPage(find.text('THREADS')), findsOneWidget);
     },

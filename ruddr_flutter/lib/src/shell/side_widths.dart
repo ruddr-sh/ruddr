@@ -9,10 +9,15 @@ import 'window_place.dart';
 /// How wide the rail and the side panel are on a desktop's window (shell.md,
 /// *One side panel*), in the app's points: as drawn until a drag on the line
 /// between either and the chat sets them, and as they were left since, which
-/// the window keeps between starts.
+/// the window keeps between starts. And how wide a page's margin is beside
+/// it, as the line between them leaves it (L95), one for every page.
 @immutable
 class SideWidths {
-  const SideWidths({this.rail = drawnRail, this.panel = drawnPanel});
+  const SideWidths({
+    this.rail = drawnRail,
+    this.panel = drawnPanel,
+    this.margin = drawnMargin,
+  });
 
   /// How wide the rail is drawn (app.css's `.rail`), as a double click on
   /// its line brings it back.
@@ -36,8 +41,26 @@ class SideWidths {
   /// panel is drawn.
   static const chatLeast = 472.0;
 
+  /// How wide a page's margin is drawn beside it (design page 9's
+  /// `.margin`), as a double click on the line between them brings it back.
+  static const drawnMargin = 376.0;
+
+  /// The least a drag leaves a page's margin, and what it keeps in a panel
+  /// too narrow for both its least and the page's.
+  static const marginLeast = 240.0;
+
+  /// The least the margin's width leaves the page beside it.
+  static const pageLeast = 200.0;
+
   final double rail;
   final double panel;
+  final double margin;
+
+  /// [width] for a page's margin in a pane [room] wide: from its least to
+  /// what leaves the page its least ([pageLeast]), or its least alone in a
+  /// pane too narrow for both.
+  static double marginWithin(double width, {required double room}) =>
+      clampDouble(width, marginLeast, math.max(marginLeast, room - pageLeast));
 
   /// How wide a window is at the least, in its own pixels, for the panel to
   /// sit beside the chat: the rail, the panel and the chat's least, as the
@@ -72,18 +95,26 @@ class SideWidths {
     math.max(panelLeast, panelMost(rail: rail, room: room)),
   );
 
-  SideWidths copyWith({double? rail, double? panel}) =>
-      SideWidths(rail: rail ?? this.rail, panel: panel ?? this.panel);
+  SideWidths copyWith({double? rail, double? panel, double? margin}) =>
+      SideWidths(
+        rail: rail ?? this.rail,
+        panel: panel ?? this.panel,
+        margin: margin ?? this.margin,
+      );
 
   @override
   bool operator ==(Object other) =>
-      other is SideWidths && other.rail == rail && other.panel == panel;
+      other is SideWidths &&
+      other.rail == rail &&
+      other.panel == panel &&
+      other.margin == margin;
 
   @override
-  int get hashCode => Object.hash(rail, panel);
+  int get hashCode => Object.hash(rail, panel, margin);
 
   @override
-  String toString() => 'SideWidths(rail: $rail, panel: $panel)';
+  String toString() =>
+      'SideWidths(rail: $rail, panel: $panel, margin: $margin)';
 }
 
 /// The file a desktop's window keeps the rail's and the panel's widths in
@@ -101,14 +132,20 @@ class SideWidthsFile {
   };
 
   /// The widths kept, or null while none are, or what's kept can't be read
-  /// as them.
+  /// as them. One kept before the margin's (L95) gives the margin drawn.
   Future<SideWidths?> read() async {
     try {
-      if (jsonDecode(await file.readAsString()) case {
-        'rail': final num rail,
-        'panel': final num panel,
-      } when rail > 0 && panel > 0) {
-        return SideWidths(rail: rail.toDouble(), panel: panel.toDouble());
+      if (jsonDecode(await file.readAsString())
+          case {'rail': final num rail, 'panel': final num panel} &&
+              final Map<String, Object?> kept when rail > 0 && panel > 0) {
+        return SideWidths(
+          rail: rail.toDouble(),
+          panel: panel.toDouble(),
+          margin: switch (kept['margin']) {
+            final num margin when margin > 0 => margin.toDouble(),
+            _ => SideWidths.drawnMargin,
+          },
+        );
       }
     } on FileSystemException {
       // None kept yet.
@@ -121,6 +158,10 @@ class SideWidthsFile {
   /// Keeps [widths], whole or not at all ([writeWhole]).
   Future<void> write(SideWidths widths) => writeWhole(
     file,
-    jsonEncode({'rail': widths.rail, 'panel': widths.panel}),
+    jsonEncode({
+      'rail': widths.rail,
+      'panel': widths.panel,
+      'margin': widths.margin,
+    }),
   );
 }

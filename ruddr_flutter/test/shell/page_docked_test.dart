@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
@@ -23,14 +24,16 @@ import 'page_pane_test.dart' show sendNote, threadOn;
 // Docked, a page's threads stand in the margin beside it, as given the
 // window, never in the phone's sheet: Threads brings the margin with the
 // list over the page, a thread picked elsewhere or a new note the margin
-// alone, and the panel widens by it meanwhile, or takes the window where
-// the chat can't keep its least beside it; Threads again, or Escape, gives
-// the width back (decisions.md, *A note is its thread, beside its
-// element*; L57).
+// alone; Threads again, or Escape, puts it away (decisions.md, *A note is
+// its thread, beside its element*; L57). The margin takes its width from
+// the page, never from the chat: the panel keeps its width, in any window,
+// and the page is laid out at what the margin leaves it (the owner,
+// 2026-11-12: "It should squeeze the pages to the center instead. The user
+// can always expand if they need."; L95).
 
 /// Where n4's element is in the docked page's window: its first rule, as
-/// the panel's width lays it out.
-const n4Docked = Rect.fromLTWH(24, 30, 300, 22);
+/// the width its margin leaves it lays it out.
+const n4Docked = Rect.fromLTWH(24, 30, 150, 22);
 
 /// The docked panel's width and the chat's, as the window lays them out
 /// now.
@@ -56,8 +59,8 @@ Finder get n4Row =>
     inPage(find.text('On “${PagesPage.n4.text}” · From the card'));
 
 void main() {
-  group('Given v1 docked beside the chat in a window wide enough for its '
-      'margin beside the chat, P9 and your two open notes,', () {
+  group('Given v1 docked beside the chat in a full-HD window, P9 and your '
+      'two open notes,', () {
     late FakePageWeb web;
 
     setUp(() => web = webWith(n4: n4Docked));
@@ -68,29 +71,40 @@ void main() {
     }
 
     testWidgets('when Threads is clicked, '
-        'then the panel widens by the margin, the chat narrowing as much.', (
-      tester,
-    ) async {
+        'then the panel and the chat keep their widths.', (tester) async {
       await show(tester);
       final before = widthsOf(tester);
 
       await openThreads(tester);
 
-      final after = widthsOf(tester);
-      expect(after.panel, moreOrLessEquals(before.panel + pageColumnWidth));
-      expect(after.chat, moreOrLessEquals(before.chat - pageColumnWidth));
+      expect(widthsOf(tester), before);
     });
 
     testWidgets('when Threads is clicked, '
-        'then the page keeps its docked width, the cards beside it.', (
-      tester,
-    ) async {
+        'then the page ends where the margin starts, the two as wide as '
+        'the panel.', (tester) async {
       await show(tester);
-      final docked = tester.getSize(thePage).width;
+      final panel = tester.getRect(find.byType(PagePane));
 
       await openThreads(tester);
 
-      expect(tester.getSize(thePage).width, docked);
+      final page = tester.getRect(thePage);
+      final margin = tester.getRect(theMargin);
+      expect(page.left, panel.left);
+      expect(margin.left, moreOrLessEquals(page.right));
+      expect(margin.right, moreOrLessEquals(panel.right));
+    });
+
+    testWidgets('when Threads is clicked, '
+        'then the page is laid out at the width the margin leaves it, the '
+        'cards beside it.', (tester) async {
+      await show(tester);
+      final docked = web.shown.sizes.last.width;
+
+      await openThreads(tester);
+
+      expect(web.shown.sizes.last.width, lessThan(docked));
+      expect(web.shown.sizes.last.width, tester.getSize(thePage).width);
       expect(
         tester.getTopLeft(n4Card).dx,
         greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
@@ -112,49 +126,64 @@ void main() {
     });
 
     testWidgets('when Threads is clicked, '
-        "then the panel widens within the motion limit, midway between its "
-        'widths.', (tester) async {
+        "then midway the margin's start lies between the panel's end and "
+        'where it comes to stand.', (tester) async {
       await show(tester);
-      final docked = widthsOf(tester).panel;
+      final panel = tester.getRect(find.byType(PagePane));
 
       await tester.tap(threadsButton);
       await tester.pump();
       await tester.pump(midMotion);
-      final widening = widthsOf(tester).panel;
-      await tester.pump(motionLimit - midMotion);
+      final midway = tester.getRect(theMargin).left;
+      await letPageSettle(tester);
 
-      expect(widening, inExclusiveRange(docked, docked + pageColumnWidth));
       expect(
-        widthsOf(tester).panel,
-        moreOrLessEquals(docked + pageColumnWidth),
+        midway,
+        inExclusiveRange(tester.getRect(theMargin).left, panel.right),
       );
     });
 
-    testWidgets('when Threads is clicked twice, '
-        'then the panel gives the width back, with no card beside the '
-        'page.', (tester) async {
+    testWidgets('when Threads is clicked, '
+        "then within motion.md's limit the margin stands where it comes "
+        'to rest.', (tester) async {
       await show(tester);
-      final before = widthsOf(tester);
+
+      await tester.tap(threadsButton);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      final within = tester.getRect(theMargin);
+      await letPageSettle(tester);
+
+      expect(within, tester.getRect(theMargin));
+    });
+
+    testWidgets('when Threads is clicked twice, '
+        'then the page has its width back, with no margin beside it.', (
+      tester,
+    ) async {
+      await show(tester);
+      final before = tester.getRect(thePage);
 
       await openThreads(tester);
       await openThreads(tester);
 
-      expect(widthsOf(tester), before);
-      expect(n4Card, findsNothing);
+      expect(tester.getRect(thePage), before);
+      expect(theMargin, findsNothing);
     });
 
     testWidgets('when Threads is clicked and Escape is pressed, '
-        'then the panel gives the width back, with no card beside the '
-        'page.', (tester) async {
+        'then the page has its width back, with no margin beside it.', (
+      tester,
+    ) async {
       await show(tester);
-      final before = widthsOf(tester);
+      final before = tester.getRect(thePage);
       await openThreads(tester);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await letPageSettle(tester);
 
-      expect(widthsOf(tester), before);
-      expect(n4Card, findsNothing);
+      expect(tester.getRect(thePage), before);
+      expect(theMargin, findsNothing);
     });
 
     testWidgets("when Threads is clicked and n4's row is picked, "
@@ -175,23 +204,22 @@ void main() {
     });
 
     testWidgets("when Threads is clicked and n4's row is picked, "
-        'then the panel stays widened by the margin.', (tester) async {
+        'then the margin stays beside the page, the panel as wide as it '
+        'was.', (tester) async {
       await show(tester);
-      final docked = widthsOf(tester).panel;
+      final before = widthsOf(tester);
       await openThreads(tester);
 
       await tester.tap(n4Row);
       await letPageSettle(tester);
 
-      expect(
-        widthsOf(tester).panel,
-        moreOrLessEquals(docked + pageColumnWidth),
-      );
+      expect(theMargin, findsOneWidget);
+      expect(widthsOf(tester), before);
     });
   });
 
-  group('Given v1 docked beside the chat in a window wide enough for its '
-      'margin, with no note on it,', () {
+  group('Given v1 docked beside the chat in a full-HD window, with no note '
+      'on it,', () {
     late FakePageWeb web;
 
     setUp(() => web = FakePageWeb());
@@ -201,21 +229,29 @@ void main() {
       await openPageIn(tester);
       web.shown.tell(ruleClicked200Down(web.shown.sizes.last));
       await letPageSettle(tester);
+      // Laid out beside the margin, the page tells where the rule is now,
+      // as the layer's anchor follows it.
+      web.shown.tell(
+        PageRect(
+          rect: const Rect.fromLTWH(24, 200, 150, 22),
+          viewport: web.shown.sizes.last,
+        ),
+      );
+      await letPageSettle(tester);
     }
 
     testWidgets('when the page tells a click to note its rule, '
-        'then the panel widens by the margin.', (tester) async {
+        'then the margin comes beside the page, the panel as wide as it '
+        'was.', (tester) async {
       await startWithPage(tester, PagesPage.backend(), web, size: wideWindow);
       await openPageIn(tester);
-      final docked = widthsOf(tester).panel;
+      final before = widthsOf(tester);
 
       web.shown.tell(ruleClicked200Down(web.shown.sizes.last));
       await letPageSettle(tester);
 
-      expect(
-        widthsOf(tester).panel,
-        moreOrLessEquals(docked + pageColumnWidth),
-      );
+      expect(theMargin, findsOneWidget);
+      expect(widthsOf(tester), before);
     });
 
     testWidgets('when the page tells a click to note its rule, '
@@ -309,8 +345,8 @@ void main() {
     expect(listOverPage, findsNothing);
   });
 
-  group("Given v1 docked beside the chat in the drawing's window, too "
-      'narrow for its margin beside the chat, P9 and your two open notes,', () {
+  group("Given v1 docked beside the chat in the drawing's 1,280 px window, "
+      'P9 and your two open notes,', () {
     late FakePageWeb web;
 
     setUp(() => web = webWith(n4: n4Docked));
@@ -321,24 +357,40 @@ void main() {
     }
 
     testWidgets('when Threads is clicked, '
-        'then the panel takes the window, the margin beside the page.', (
-      tester,
-    ) async {
+        'then the panel and the chat keep their widths, the margin beside '
+        'the page.', (tester) async {
       await show(tester);
+      final before = widthsOf(tester);
 
       await openThreads(tester);
 
-      expect(tester.getRect(find.byType(PagePane)).left, 0);
+      expect(widthsOf(tester), before);
       expect(
         tester.getTopLeft(n4Card).dx,
         greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
       );
     });
 
-    testWidgets('when Threads is clicked twice, '
-        'then the panel docks beside the chat again, as wide as it was.', (
+    testWidgets('when Threads is clicked, '
+        'then the page keeps its least, the margin the rest of the panel.', (
       tester,
     ) async {
+      await show(tester);
+
+      await openThreads(tester);
+
+      expect(
+        web.shown.sizes.last.width,
+        moreOrLessEquals(SideWidths.pageLeast),
+      );
+      expect(
+        tester.getRect(theMargin).right,
+        moreOrLessEquals(tester.getRect(find.byType(PagePane)).right),
+      );
+    });
+
+    testWidgets('when Threads is clicked twice, '
+        'then the panel stands beside the chat as it was.', (tester) async {
       await show(tester);
       final docked = tester.getRect(find.byType(PagePane));
 
@@ -349,10 +401,11 @@ void main() {
     });
   });
 
-  testWidgets('Given v1 docked beside the chat in a window wide enough for '
-      'its margin, P9 and your two open notes, and reduced motion, '
+  testWidgets('Given v1 docked beside the chat in a full-HD window, P9 and '
+      'your two open notes, and reduced motion, '
       'when Threads is clicked, '
-      'then one frame shows the panel widened by the margin.', (tester) async {
+      'then the next frame shows the margin whole beside the page, and '
+      'nothing moves.', (tester) async {
     setReducedMotion(tester);
     await startWithPage(
       tester,
@@ -361,12 +414,13 @@ void main() {
       size: wideWindow,
     );
     await openPageIn(tester);
-    final docked = widthsOf(tester).panel;
+    final panel = tester.getRect(find.byType(PagePane));
 
     await tester.tap(threadsButton);
     await tester.pump();
     await tester.pump();
 
-    expect(widthsOf(tester).panel, moreOrLessEquals(docked + pageColumnWidth));
+    expect(tester.getRect(theMargin).right, moreOrLessEquals(panel.right));
+    expect(tester.hasRunningAnimations, isFalse);
   });
 }

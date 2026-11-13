@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart' show Theme, Tooltip;
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
+import 'package:flutter/material.dart' show Theme, Tooltip, TooltipVisibility;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -21,6 +23,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/whole_or_none.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
 import 'decision_card.dart';
@@ -824,62 +827,242 @@ class DecisionHeader extends ConsumerWidget {
             bottom: BorderSide(color: palette.line),
           ),
         ),
-        child: Row(
-          spacing: 8,
+        // Where the head is narrower than its code, version, pill and
+        // actions need, its topic cut to nothing first, the pill folds to
+        // its dot (L95).
+        child: _HeadRow(
+          gap: 8,
+          pill: stands,
           children: [
-            Expanded(
-              child: Row(
-                spacing: 8,
-                children: [
-                  ?back,
-                  // Its code and topic, one link back to where it was asked,
-                  // the topic and the version dotted under (design page 14's
-                  // `.dec-h a.up`).
-                  if (onAsked != null)
-                    Flexible(
-                      child: HeadLink(
-                        label: 'Where it was asked',
-                        onPressed: onAsked,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 6,
-                          children: [
-                            codeText,
-                            Flexible(child: DottedUnder(child: topicText)),
-                          ],
-                        ),
-                      ),
-                    )
-                  else ...[
-                    codeText,
-                    Flexible(child: topicText),
-                  ],
-                  if (onVersion != null)
-                    HeadLink(
-                      label: 'Its history',
-                      onPressed: onVersion,
-                      child: DottedUnder(child: versionText),
-                    )
-                  else
-                    versionText,
-                  if (builtIn != null && onBuiltIn != null)
-                    HeadLink(
-                      label: 'Its commits',
-                      onPressed: onBuiltIn,
-                      child: DottedUnder(
-                        child: Text('Built in $builtIn', style: versionStyle),
+            Row(
+              spacing: 8,
+              children: [
+                ?back,
+                // Its code and topic, one link back to where it was asked,
+                // the topic and the version dotted under (design page 14's
+                // `.dec-h a.up`).
+                if (onAsked != null)
+                  Flexible(
+                    child: HeadLink(
+                      label: 'Where it was asked',
+                      onPressed: onAsked,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          codeText,
+                          Flexible(
+                            child: _CutsFirst(
+                              child: DottedUnder(child: topicText),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                  )
+                else ...[
+                  codeText,
+                  Flexible(child: _CutsFirst(child: topicText)),
                 ],
-              ),
+                if (onVersion != null)
+                  HeadLink(
+                    label: 'Its history',
+                    onPressed: onVersion,
+                    child: DottedUnder(child: versionText),
+                  )
+                else
+                  versionText,
+                if (builtIn != null && onBuiltIn != null)
+                  HeadLink(
+                    label: 'Its commits',
+                    onPressed: onBuiltIn,
+                    child: DottedUnder(
+                      child: Text('Built in $builtIn', style: versionStyle),
+                    ),
+                  ),
+              ],
             ),
-            if (stands) DecisionPill(words: words, look: look),
+            if (stands) DecisionPill(words: words, look: look, folds: true),
             ...actions,
           ],
         ),
       ),
     );
   }
+}
+
+/// A decision's head (L95): its code, topic and version first, taking the
+/// room the rest leaves them, then its pill where [pill] says it has one,
+/// and its actions, [gap] apart, all on the head's middle line. The pill
+/// shows its words while the head holds them with the least of the first,
+/// the topic cut to nothing ([_CutsFirst]); narrower, it folds to its dot
+/// ([DecisionPill.folds]), and the code, version and actions keep their
+/// place.
+class _HeadRow extends MultiChildRenderObjectWidget {
+  const _HeadRow({
+    required this.gap,
+    required this.pill,
+    required super.children,
+  });
+
+  final double gap;
+  final bool pill;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeadRow(gap, pill);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHeadRow renderObject) =>
+      renderObject
+        ..gap = gap
+        ..pill = pill;
+}
+
+class _HeadSlot extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderHeadRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _HeadSlot>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _HeadSlot> {
+  _RenderHeadRow(this._gap, this._pill);
+
+  double _gap;
+  set gap(double gap) {
+    if (gap == _gap) return;
+    _gap = gap;
+    markNeedsLayout();
+  }
+
+  bool _pill;
+  set pill(bool pill) {
+    if (pill == _pill) return;
+    _pill = pill;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _HeadSlot) child.parentData = _HeadSlot();
+  }
+
+  List<RenderBox> get _children => [
+    for (var child = firstChild; child != null; child = childAfter(child))
+      child,
+  ];
+
+  double get _gaps => _gap * math.max(0, childCount - 1);
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _children.fold(_gaps, (sum, child) {
+        return sum + child.getMinIntrinsicWidth(height);
+      });
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _children.fold(_gaps, (sum, child) {
+        return sum + child.getMaxIntrinsicWidth(height);
+      });
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _children.fold(
+    0,
+    (most, child) => math.max(most, child.getMinIntrinsicHeight(width)),
+  );
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _children.fold(
+    0,
+    (most, child) => math.max(most, child.getMaxIntrinsicHeight(width)),
+  );
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(
+    Size(
+      constraints.maxWidth,
+      _children.fold(
+        0,
+        (most, child) => math.max(
+          most,
+          child
+              .getDryLayout(BoxConstraints(maxHeight: constraints.maxHeight))
+              .height,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  void performLayout() {
+    final children = _children;
+    if (children.isEmpty) {
+      size = constraints.smallest;
+      return;
+    }
+    final room = constraints.maxWidth;
+    final tall = BoxConstraints(maxHeight: constraints.maxHeight);
+    final first = children.first;
+    final pill = _pill && children.length > 1 ? children[1] : null;
+    final actions = children.skip(pill == null ? 1 : 2).toList();
+    var taken = _gaps;
+    for (final action in actions) {
+      action.layout(tall, parentUsesSize: true);
+      taken += action.size.width;
+    }
+    if (pill != null) {
+      final whole = pill.getMaxIntrinsicWidth(double.infinity);
+      final least = first.getMinIntrinsicWidth(double.infinity);
+      final holds = room - taken - least - whole >= -precisionErrorTolerance;
+      pill.layout(
+        tall.copyWith(
+          maxWidth: holds ? whole : pill.getMinIntrinsicWidth(double.infinity),
+        ),
+        parentUsesSize: true,
+      );
+      taken += pill.size.width;
+    }
+    final firstWidth = math.max(0.0, room - taken);
+    first.layout(
+      tall.copyWith(minWidth: firstWidth, maxWidth: firstWidth),
+      parentUsesSize: true,
+    );
+    final height = children.fold<double>(
+      0,
+      (most, child) => math.max(most, child.size.height),
+    );
+    size = constraints.constrain(Size(room, height));
+    var x = 0.0;
+    for (final child in children) {
+      (child.parentData! as _HeadSlot).offset = Offset(
+        x,
+        (size.height - child.size.height) / 2,
+      );
+      x += child.size.width + _gap;
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
+/// [child], a decision's topic in its head, which the head cuts to nothing
+/// first: its least width is none (L95).
+class _CutsFirst extends SingleChildRenderObjectWidget {
+  const _CutsFirst({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderCutsFirst();
+}
+
+class _RenderCutsFirst extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
 }
 
 /// The decision's History, in its header (the decisions page's `#i-hist`),
@@ -1007,23 +1190,55 @@ enum DecisionStands {
 
 /// Where a decision stands, as its header's pill shows it, and its card's
 /// once it settled (the decisions page's `.dst`): its words after a dot, on
-/// one line, cut short where they don't fit.
-class DecisionPill extends StatelessWidget {
-  const DecisionPill({super.key, required this.words, required this.look});
+/// one line, cut short where they don't fit. Where it [folds], as in its
+/// header, its words go where they don't fit whole, its dot alone showing
+/// with the words in its tip, as the chat's doors fold to their icons
+/// (L95).
+class DecisionPill extends StatefulWidget {
+  const DecisionPill({
+    super.key,
+    required this.words,
+    required this.look,
+    this.folds = false,
+  });
 
   final String words;
   final DecisionStands look;
+  final bool folds;
+
+  @override
+  State<DecisionPill> createState() => _DecisionPillState();
+}
+
+class _DecisionPillState extends State<DecisionPill> {
+  /// Whether its words show, as its fold last laid them out.
+  bool _whole = true;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (ground, dot, ring) = switch (look) {
+    final (ground, dot, ring) = switch (widget.look) {
       DecisionStands.waits => (palette.accentSoft, palette.accent, null),
       DecisionStands.done => (palette.positiveSoft, palette.positive, null),
       DecisionStands.goes => (null, null, palette.line2),
       DecisionStands.answered => (null, palette.ink4, palette.line2),
     };
-    return Container(
+    final words = Padding(
+      padding: const EdgeInsetsDirectional.only(start: 6),
+      child: Text(
+        widget.words,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w500,
+          height: 1,
+          color: ground == null ? palette.ink2 : palette.ink,
+        ),
+      ),
+    );
+    final pill = Container(
       height: 22,
       padding: const EdgeInsets.symmetric(horizontal: 9),
       decoration: BoxDecoration(
@@ -1033,7 +1248,6 @@ class DecisionPill extends StatelessWidget {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: 6,
         children: [
           // On the screen's pixels, as a browser snaps its box; the ring
           // keeps its 1.5, as the page's inset shadow does.
@@ -1048,20 +1262,26 @@ class DecisionPill extends StatelessWidget {
             child: const SizedBox.square(dimension: 7),
           ),
           Flexible(
-            child: Text(
-              words,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                height: 1,
-                color: ground == null ? palette.ink2 : palette.ink,
-              ),
-            ),
+            child: widget.folds
+                ? WholeOrNone(
+                    onShows: (whole) {
+                      if (mounted) setState(() => _whole = whole);
+                    },
+                    child: words,
+                  )
+                : words,
           ),
         ],
+      ),
+    );
+    if (!widget.folds) return pill;
+    // One tree whether folded or not, so that the fold keeps its place.
+    return TooltipVisibility(
+      visible: !_whole,
+      child: Tooltip(
+        message: widget.words,
+        excludeFromSemantics: _whole,
+        child: pill,
       ),
     );
   }
