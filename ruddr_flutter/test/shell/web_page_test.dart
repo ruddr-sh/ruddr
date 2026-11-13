@@ -129,10 +129,7 @@ void main() {
 
       await clickBar(tester, "The chat's pages");
 
-      expect(headingsAndRows(tester), [
-        "THIS CHAT'S PAGES",
-        'Decisions page · v1',
-      ]);
+      expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
       expect(find.byType(WebPagePane), findsNothing);
     });
 
@@ -162,10 +159,7 @@ void main() {
         // Back on the artifact, the site can't go back, and Back says so.
         await clickBar(tester, "The chat's pages");
 
-        expect(headingsAndRows(tester), [
-          "THIS CHAT'S PAGES",
-          'Decisions page · v1',
-        ]);
+        expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
         expect(find.byType(WebPagePane), findsNothing);
       },
     );
@@ -177,10 +171,7 @@ void main() {
       await tester.tap(pagesButton);
       await letPageSettle(tester);
 
-      expect(headingsAndRows(tester), [
-        "THIS CHAT'S PAGES",
-        'Decisions page · v1',
-      ]);
+      expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
       expect(find.byType(WebPagePane), findsNothing);
     });
 

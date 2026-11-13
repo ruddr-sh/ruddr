@@ -511,6 +511,24 @@ abstract final class HerdrPages {
     ],
   );
 
+  /// Its agent's reply in your n1 on Where things stand, after its v2: n1's
+  /// last word, so n1 waits on you.
+  static final stateReply = PageEntry(
+    kind: PageEntryKind.reply,
+    at: DateTime(2026, 11, 6, 14, 16),
+    id: 'n3',
+    note: 'n1',
+    words: 'It could: done steps fold under the day, a click away.',
+  );
+
+  /// [stateView] with [stateReply] after its v2.
+  static final stateReplied = AgentPageView(
+    page: state.id,
+    version: 2,
+    file: state.file,
+    thread: [...stateView.thread, stateReply],
+  );
+
   /// Brief's Projects page, whose file has no title, opened the day before.
   static final projects = AgentPage(
     id: const PageId(3),
@@ -548,29 +566,29 @@ abstract final class HerdrPages {
 
   /// A backend with the card state's chats and decisions, P9 open on the
   /// decisions page, which v2 answered your note on, and herdr's pages and
-  /// pebble_sync's, the decisions page's card in Design pages' chat, then
-  /// [lines].
-  static FakeBackend backend({List<ThreadItem> lines = const []}) =>
-      FakeBackend(
-        chats: DecisionsPage.chats,
-        projects: Projects.all,
-        threads: {
-          PagesPage.chat.id: [PagesPage.card, ...lines],
-        },
-        decisions: [...DecisionsPage.decisions, PagesPage.p9],
-        decisionViews: {
-          ...DecisionsPage.views,
-          PagesPage.p9.id: PagesPage.p9View,
-        },
-        pages: [decisions, state, projects, offline],
-        pageViews: {
-          decisions.id: PagesPage.v2,
-          state.id: stateView,
-          projects.id: projectsView,
-          offline.id: offlineView,
-        },
-        pageFiles: PagesPage.files,
-      );
+  /// pebble_sync's, Where things stand's thread as [stateThread] has it,
+  /// [stateView] unless given, the decisions page's card in Design pages'
+  /// chat, then [lines].
+  static FakeBackend backend({
+    List<ThreadItem> lines = const [],
+    AgentPageView? stateThread,
+  }) => FakeBackend(
+    chats: DecisionsPage.chats,
+    projects: Projects.all,
+    threads: {
+      PagesPage.chat.id: [PagesPage.card, ...lines],
+    },
+    decisions: [...DecisionsPage.decisions, PagesPage.p9],
+    decisionViews: {...DecisionsPage.views, PagesPage.p9.id: PagesPage.p9View},
+    pages: [decisions, state, projects, offline],
+    pageViews: {
+      decisions.id: PagesPage.v2,
+      state.id: stateThread ?? stateView,
+      projects.id: projectsView,
+      offline.id: offlineView,
+    },
+    pageFiles: PagesPage.files,
+  );
 }
 
 /// Elements as rendered from [elements], each its depth, tag and own text

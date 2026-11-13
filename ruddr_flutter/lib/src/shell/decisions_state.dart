@@ -1430,7 +1430,7 @@ class DecisionsShown {
     this.topic,
     this.find = '',
     this.everywhere = false,
-    this.flipped = const {},
+    this.opened = const {},
     this.whole = const {},
   });
 
@@ -1445,9 +1445,9 @@ class DecisionsShown {
   /// Whether Find looks in every project, not only the view's.
   final bool everywhere;
 
-  /// The topics of Settled you opened or closed, against how they start:
-  /// the newest topic open, the others closed.
-  final Set<String> flipped;
+  /// The topics of Settled you opened, each closed until you do (design
+  /// page 14, navigation.md's *Every list in three groups*).
+  final Set<String> opened;
 
   /// The topics of Settled that show every row, not only their three
   /// newest.
@@ -1461,14 +1461,14 @@ class DecisionsShown {
     String? Function()? topic,
     String? find,
     bool? everywhere,
-    Set<String>? flipped,
+    Set<String>? opened,
     Set<String>? whole,
   }) => DecisionsShown(
     tab: tab ?? this.tab,
     topic: topic == null ? this.topic : topic(),
     find: find ?? this.find,
     everywhere: everywhere ?? this.everywhere,
-    flipped: flipped ?? this.flipped,
+    opened: opened ?? this.opened,
     whole: whole ?? this.whole,
   );
 
@@ -1479,7 +1479,7 @@ class DecisionsShown {
       other.topic == topic &&
       other.find == find &&
       other.everywhere == everywhere &&
-      setEquals(other.flipped, flipped) &&
+      setEquals(other.opened, opened) &&
       setEquals(other.whole, whole);
 
   @override
@@ -1488,7 +1488,7 @@ class DecisionsShown {
     topic,
     find,
     everywhere,
-    Object.hashAllUnordered(flipped),
+    Object.hashAllUnordered(opened),
     Object.hashAllUnordered(whole),
   );
 }
@@ -1527,9 +1527,9 @@ class DecisionsShownNotifier extends Notifier<DecisionsShown> {
 
   /// Opens one of Settled's topics, or closes it.
   void flip(String topic) => state = state.copyWith(
-    flipped: state.flipped.contains(topic)
-        ? {...state.flipped}.difference({topic})
-        : {...state.flipped, topic},
+    opened: state.opened.contains(topic)
+        ? {...state.opened}.difference({topic})
+        : {...state.opened, topic},
   );
 
   /// Shows every row of one of Settled's topics.

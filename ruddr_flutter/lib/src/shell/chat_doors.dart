@@ -15,6 +15,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'decisions_state.dart';
+import 'list_groups.dart';
 import 'pages_state.dart';
 import 'project_decisions.dart';
 
@@ -26,10 +27,10 @@ import 'project_decisions.dart';
 /// Chat [ChatId]'s door to [PanelKind] (navigation.md, *One door per
 /// kind*): how many of what it holds wait on you, as its count says, or
 /// null while the chat has none of it, and so no door to it. Pages counts
-/// the chat's pages that wait on you, as a page stands for its questions
-/// and your notes on it: with a question waiting on you, or notes of yours
-/// to send; Decisions, its decisions and its team's waiting on you, Not
-/// blocking ones and a page's questions among them.
+/// the chat's pages under Waiting on you in its list ([PageStanding]):
+/// with a question or a thread waiting on you, or notes of yours to send;
+/// Decisions, its decisions and its team's waiting on you, Not blocking
+/// ones and a page's questions among them.
 final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
   (ref, of) {
     final (chat, kind) = of;
@@ -42,9 +43,8 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
         for (final page in pages) {
           if (page.chat != chat) continue;
           any = true;
-          final questions = ref.watch(pageQuestionsProvider(page.id));
-          if (questions.any((question) => question.onYou) ||
-              ref.watch(pageNotesToSendProvider(page.id)) > 0) {
+          if (ref.watch(pageStandingProvider(page.id)).standing ==
+              Standing.waiting) {
             waiting++;
           }
         }

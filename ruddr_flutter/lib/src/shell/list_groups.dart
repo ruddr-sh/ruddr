@@ -1,0 +1,214 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+
+import '../model/decision.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/glyph.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
+
+// What every list shares (navigation.md, *Every list in three groups*;
+// design page 14's `.dl-h` and `.dl-f`): the three groups, each under its
+// section's heading, and the rows that fold a part of one away.
+
+/// Where something stands in a list, the group it is under (navigation.md,
+/// *Every list in three groups*): waiting on you, answered and waiting on
+/// its agent, or settled. Each list shows its groups in this order, each
+/// while it holds any.
+enum Standing {
+  waiting('Waiting on you'),
+  answered('Answered'),
+  settled('Settled');
+
+  const Standing(this.label);
+
+  /// Its section's name, as its heading says it.
+  final String label;
+}
+
+/// Where [decision] stands: waiting while it waits on you, a Not blocking
+/// one too, answered while it waits on its agent, and settled once it
+/// settled or was built.
+Standing standingOf(Decision decision) => decision.onYou
+    ? Standing.waiting
+    : decision.onAgent
+    ? Standing.answered
+    : Standing.settled;
+
+/// A part's heading in a list (design page 14's `.dl-h`): its name, and how
+/// many it holds after it.
+class ListSection extends StatelessWidget {
+  const ListSection(this.name, this.count, {super.key});
+
+  final String name;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+      child: Row(
+        spacing: 6,
+        children: [
+          Text(
+            name.toUpperCase(),
+            style: TextStyle(
+              fontSize: FontSizes.xs,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+              letterSpacing: .08 * FontSizes.xs,
+              color: palette.ink3,
+            ),
+          ),
+          Text(
+            '$count',
+            style: TextStyle(
+              fontSize: FontSizes.xs,
+              fontWeight: FontWeight.w400,
+              height: 1.3,
+              color: palette.ink3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A row that folds a part of a list away (the decisions page's `.dv-g`,
+/// design page 14's `.dl-f`): its chevron, which turns down as it opens, its
+/// name, and [info], such as how many it holds and when. Clicking it opens
+/// the part, or closes it, its rows opening downward from it and folding
+/// back into it (motion.md): a topic of Settled, or a project's other
+/// pages. A page's row over its questions (round 2 of design page 2, rview
+/// 3) has the page's [glyph], still, in the chevron's place, and opens
+/// nothing in the list.
+class GroupRow extends HookWidget {
+  const GroupRow({
+    super.key,
+    required this.label,
+    required this.info,
+    this.open = false,
+    this.glyph,
+    required this.onTap,
+  });
+
+  final String label;
+  final String info;
+  final bool open;
+
+  /// A page's glyph, for a page's row.
+  final GlyphData? glyph;
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final hovered = useState(false);
+    final glyph = this.glyph;
+    return ListButton(
+      hovered: hovered,
+      label: label,
+      expanded: glyph == null ? open : null,
+      onTap: onTap,
+      child: StateFade(
+        on: hovered.value,
+        builder: (context, t, _) => Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: palette.hover.withValues(alpha: palette.hover.a * t),
+            borderRadius: BorderRadius.circular(Radii.control),
+          ),
+          child: Row(
+            children: [
+              if (glyph != null)
+                Glyph(glyph, size: 12, color: palette.ink4)
+              else
+                AnimatedRotation(
+                  turns: open ? .25 : 0,
+                  duration: motion.short,
+                  curve: Motion.curve,
+                  child: Glyph(
+                    Glyphs.chevronRight,
+                    size: 12,
+                    color: palette.ink4,
+                  ),
+                ),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  fontWeight: FontWeight.w500,
+                  color: palette.ink2,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  info,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: FontSizes.s,
+                    color: Color.lerp(palette.ink3, palette.ink2, t),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [child] as a list's button for the pointer, a tap and screen readers,
+/// named [label], which tells [hovered] while the pointer is on it.
+class ListButton extends StatelessWidget {
+  const ListButton({
+    super.key,
+    required this.hovered,
+    required this.label,
+    this.selected,
+    this.expanded,
+    required this.onTap,
+    required this.child,
+  });
+
+  final ValueNotifier<bool> hovered;
+  final String label;
+  final bool? selected;
+  final bool? expanded;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TouchTarget(
+    child: Semantics(
+      button: true,
+      label: label,
+      selected: selected,
+      expanded: expanded,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: child,
+        ),
+      ),
+    ),
+  );
+}

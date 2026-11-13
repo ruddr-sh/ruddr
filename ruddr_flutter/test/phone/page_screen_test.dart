@@ -216,20 +216,21 @@ void main() {
       },
     );
 
-    testWidgets("when its app bar's Pages is tapped, "
-        "then the chat's pages list over it, the decisions page first.", (
-      tester,
-    ) async {
-      await show(tester);
+    testWidgets(
+      "when its app bar's Pages is tapped, "
+      "then the chat's pages list over it, the decisions page under Waiting on you, its question waiting.",
+      (tester) async {
+        await show(tester);
 
-      await listPagesFromAppBar(tester);
+        await listPagesFromAppBar(tester);
 
-      expect(pagesListed(tester).take(3), [
-        "THIS CHAT'S PAGES",
-        '1',
-        startsWith('Decisions page · '),
-      ]);
-    });
+        expect(pagesListed(tester).take(3), [
+          'WAITING ON YOU',
+          '1',
+          'Decisions page · v1 · 1 question',
+        ]);
+      },
+    );
 
     testWidgets(
       "when its app bar's Pages is tapped and the decisions page is picked, "

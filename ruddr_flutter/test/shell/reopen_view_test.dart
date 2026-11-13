@@ -306,7 +306,7 @@ void main() {
         overrides: runningBuild('b1', install: install),
       );
       await openPages(tester);
-      await tester.tap(find.text('Decisions page · v2 · 1 thread'));
+      await tester.tap(find.text('Decisions page · v2 · 1 question'));
       await letPageSettle(tester);
 
       final args = await clickReopen(tester, install);

@@ -9,10 +9,11 @@ import '../support/decisions_view.dart';
 import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
 
-// herdr's Decisions view in round 2 of design page 2 (round2.html, rview):
-// what waits on you, the oldest first, then what you answered, waiting on
-// its agent, with your option and the agent's name, then Not blocking,
-// Settled and Built.
+// herdr's Decisions view in round 2 of design page 2 (round2.html, rview),
+// in the three groups of design page 14 (navigation.md, Every list in three
+// groups): what waits on you, the oldest first, then what you answered,
+// waiting on its agent, with your option and the agent's name, then
+// Settled.
 
 /// P3 in Brief, waiting on you since 10:24.
 final p3 = DecisionsPage.p3.copyWith(question: DecisionsPage.p3Question);
@@ -54,7 +55,7 @@ void main() {
 
       testWidgets(
         "when herdr's Decisions view shows, "
-        'then its header counts 2 waiting on you, 1 answered and 73 settled.',
+        'then its header counts 6 waiting on you, its four not blocking ones among them, 1 answered and 73 settled.',
         (tester) async {
           await showDecisionsView(tester, backend, Projects.herdr.id);
 
@@ -62,7 +63,7 @@ void main() {
             find.descendant(
               of: find.byType(ProjectPageView),
               matching: find.text(
-                'herdr · 2 wait on you · 1 answered · 73 settled',
+                'herdr · 6 wait on you · 1 answered · 73 settled',
               ),
             ),
             findsOneWidget,
@@ -70,20 +71,36 @@ void main() {
         },
       );
 
-      testWidgets(
-        "when herdr's Decisions view shows, "
-        'then Answered, waiting on its agent comes between Waiting on you and Not blocking.',
-        (tester) async {
-          await showDecisionsView(tester, backend, Projects.herdr.id);
+      testWidgets("when herdr's Decisions view shows, "
+          'then Answered comes between Waiting on you and Settled.', (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
 
-          final tops = headingTops(tester, [
-            'WAITING ON YOU',
-            'ANSWERED, WAITING ON ITS AGENT',
-            'NOT BLOCKING',
-          ]);
-          expect(tops, orderedEquals([...tops]..sort()));
-        },
-      );
+        final tops = headingTops(tester, [
+          'WAITING ON YOU',
+          'ANSWERED',
+          'SETTLED',
+        ]);
+        expect(tops, orderedEquals([...tops]..sort()));
+      });
+
+      testWidgets("when you click Open in herdr's Decisions view, "
+          'then Waiting on you and Answered show, and no Settled.', (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await clickInView(tester, 'Open');
+
+        expect(
+          [
+            for (final part in ['WAITING ON YOU', 'ANSWERED', 'SETTLED'])
+              inView(find.text(part)).evaluate().length,
+          ],
+          [1, 1, 0],
+        );
+      });
 
       testWidgets("when herdr's Decisions view shows, "
           'then Waiting on you lists P3, then P10, the oldest first.', (
@@ -116,18 +133,14 @@ void main() {
       });
 
       testWidgets("when herdr's Decisions view shows, "
-          'then P8 is under Answered, waiting on its agent.', (tester) async {
+          'then P8 is under Answered, before Settled.', (tester) async {
         await showDecisionsView(tester, backend, Projects.herdr.id);
 
-        final answered = tester
-            .getTopLeft(inView(find.text('ANSWERED, WAITING ON ITS AGENT')))
-            .dy;
-        final notBlocking = tester
-            .getTopLeft(inView(find.text('NOT BLOCKING')))
-            .dy;
+        final answered = tester.getTopLeft(inView(find.text('ANSWERED'))).dy;
+        final settled = tester.getTopLeft(inView(find.text('SETTLED'))).dy;
         expect(
           tester.getTopLeft(inView(find.text(DecisionsPage.p8Question))).dy,
-          inExclusiveRange(answered, notBlocking),
+          inExclusiveRange(answered, settled),
         );
       });
     },
@@ -215,7 +228,7 @@ void main() {
 
   testWidgets(
     "Given Observações's release, a check asking for a go, approved and settled, "
-    "when field_notebook's Decisions view shows, "
+    "when field_notebook's Decisions view shows and its Observacoes topic is opened under Settled, "
     'then its row says Approved.',
     (tester) async {
       await showDecisionsView(
@@ -227,6 +240,8 @@ void main() {
         ),
         Projects.fieldNotebook.id,
       );
+
+      await clickRow(tester, 'Observacoes');
 
       expect(
         inRow('C2. Release Observações list', find.text('Approved')),

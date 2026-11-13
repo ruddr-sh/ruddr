@@ -469,6 +469,16 @@ class PageNote {
 
   bool get open => resolvedIn == null;
 
+  /// Whether its last word is its agent's: a reply after all of yours, as
+  /// a thread that waits on you says it (navigation.md, *Every list in
+  /// three groups*).
+  bool get repliedLast =>
+      thread
+          .where((entry) => entry.yours || entry.kind == PageEntryKind.reply)
+          .lastOrNull
+          ?.kind ==
+      PageEntryKind.reply;
+
   /// Whether words of yours in it, its note or a write, wait to be sent on
   /// [page], its page's row (S81).
   bool waitsOn(AgentPage page) =>

@@ -9,26 +9,28 @@ import '../model/page.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'decisions_state.dart';
+import 'list_groups.dart';
 import 'pages_state.dart';
 import 'time.dart';
 
 // A chat's pages from its header's Pages (design page 9, *The chat's pages*;
-// navigation.md, *One door per kind*): the list it opens in the side panel.
+// navigation.md, *One door per kind* and *Every list in three groups*):
+// the list it opens in the side panel.
 
 /// A page as the chat's list shows it: its row, when its latest version
-/// came, how many of its questions and notes are open, and how many of your
-/// notes on it wait to be sent.
+/// came, what of it waits on you or on its agent, and its agent's name.
 @immutable
 class ListedPage {
   const ListedPage({
     required this.page,
     required this.at,
-    required this.open,
-    this.toSend = 0,
+    this.standing = const PageStanding(),
+    this.agent = '',
   });
 
   final AgentPage page;
@@ -38,42 +40,52 @@ class ListedPage {
   /// for a page opened before the server kept when.
   final DateTime? at;
 
-  /// How many of its questions and notes are open.
-  final int open;
+  /// What of it waits, by kind, and so where it stands.
+  final PageStanding standing;
 
-  /// How many of your notes on it wait to be sent (S81), as
-  /// [pageNotesToSendProvider] counts them.
-  final int toSend;
+  /// The name of the agent of the chat that holds it, as what waits on it
+  /// says it.
+  final String agent;
 
   @override
   bool operator ==(Object other) =>
       other is ListedPage &&
       other.page == page &&
       other.at == at &&
-      other.open == open &&
-      other.toSend == toSend;
+      other.standing == standing &&
+      other.agent == agent;
 
   @override
-  int get hashCode => Object.hash(page, at, open, toSend);
+  int get hashCode => Object.hash(page, at, standing, agent);
 }
 
-/// A chat's list of pages (How it behaves 2): its own, then its project's
-/// others, each the latest first.
+/// A chat's list of pages (How it behaves 2; design page 14): its own, by
+/// where each stands, and its project's others; each the latest first.
 @immutable
 class ChatPages {
   const ChatPages({required this.own, required this.others});
 
-  final List<ListedPage> own;
+  /// Its own pages, by where each stands, a group for each that holds any.
+  final Map<Standing, List<ListedPage>> own;
+
   final List<ListedPage> others;
 
   @override
   bool operator ==(Object other) =>
       other is ChatPages &&
-      listEquals(other.own, own) &&
+      Standing.values.every(
+        (standing) => listEquals(other.own[standing], own[standing]),
+      ) &&
       listEquals(other.others, others);
 
   @override
-  int get hashCode => Object.hash(Object.hashAll(own), Object.hashAll(others));
+  int get hashCode => Object.hash(
+    Object.hashAll([
+      for (final standing in Standing.values)
+        Object.hashAll(own[standing] ?? const <ListedPage>[]),
+    ]),
+    Object.hashAll(others),
+  );
 }
 
 /// Page [id] as the chat's list shows it, reading its thread while the
@@ -85,22 +97,20 @@ final _listedPageProvider = Provider.autoDispose.family<ListedPage?, PageId>((
   final page = ref.watch(agentPageProvider(id));
   if (page == null) return null;
   final view = ref.watch(pageViewProvider(id)).value;
-  final questions = ref.watch(pageQuestionsProvider(id)).length;
   final made = view?.thread
       .where((entry) => entry.kind == PageEntryKind.version)
       .lastOrNull;
   return ListedPage(
     page: page,
     at: made?.at ?? page.openedAt,
-    open:
-        questions +
-        (view?.notes ?? const <PageNote>[]).where((note) => note.open).length,
-    toSend: ref.watch(pageNotesToSendProvider(id)),
+    standing: ref.watch(pageStandingProvider(id)),
+    agent: ref.watch(agentNameProvider(page.chat)),
   );
 });
 
-/// Chat [id]'s list of pages: those it holds, then the others of its
-/// project, each the latest first, one with no time last.
+/// Chat [id]'s list of pages: those it holds, by where each stands, then
+/// the others of its project, each the latest first, one with no time
+/// last.
 final chatPagesProvider = Provider.autoDispose.family<ChatPages, ChatId>((
   ref,
   id,
@@ -121,7 +131,11 @@ final chatPagesProvider = Provider.autoDispose.family<ChatPages, ChatId>((
       if (page.chat != id && page.project == project)
         ?ref.watch(_listedPageProvider(page.id)),
   ];
-  return ChatPages(own: _latestFirst(own), others: _latestFirst(others));
+  final byStanding = <Standing, List<ListedPage>>{};
+  for (final listed in _latestFirst(own)) {
+    (byStanding[listed.standing.standing] ??= []).add(listed);
+  }
+  return ChatPages(own: byStanding, others: _latestFirst(others));
 });
 
 /// [pages], the latest first; of those as late, the one opened last first.
@@ -139,11 +153,45 @@ List<ListedPage> _latestFirst(List<ListedPage> pages) {
   return [for (final (_, page) in indexed) page];
 }
 
+/// What a page's row says after its version of what stands it where it is
+/// (design page 14's `.pl-r .w span`): waiting on you, how many of its
+/// questions, of your notes to send and of its threads wait on you, in that
+/// order; answered, how many of its questions and threads wait on its
+/// agent; settled, nothing.
+List<String> standsLabel(ListedPage listed) {
+  final ListedPage(:standing, :agent) = listed;
+  String count(int n, String one) => '$n ${n == 1 ? one : '${one}s'}';
+  switch (standing.standing) {
+    case Standing.waiting:
+      return [
+        if (standing.questions > 0) count(standing.questions, 'question'),
+        if (standing.toSend > 0) notesToSendLabel(standing.toSend),
+        if (standing.threads > 0) count(standing.threads, 'thread'),
+      ];
+    case Standing.answered:
+      final waiting = standing.questionsOnAgent + standing.threadsOnAgent;
+      final kinds = [
+        if (standing.questionsOnAgent > 0)
+          count(standing.questionsOnAgent, 'question'),
+        if (standing.threadsOnAgent > 0)
+          count(standing.threadsOnAgent, 'thread'),
+      ];
+      return [
+        '${kinds.join(' and ')} ${waiting == 1 ? 'waits' : 'wait'} on $agent',
+      ];
+    case Standing.settled:
+      return const [];
+  }
+}
+
 /// Chat [chat]'s list of pages under the side panel's Pages (design page
-/// 9's `.plist`; How it behaves 2): This chat's pages, then its project's
-/// other pages, each with its title, version, open threads, time and file,
-/// and the others with their chat. A pick opens the page as the panel is,
-/// its bar going back here.
+/// 14's `.plist`; navigation.md, *Every list in three groups*): its own in
+/// Waiting on you, Answered and Settled, each while it holds any, then its
+/// project's other pages, folded under one row until a click opens them;
+/// each row with its title, version, what stands it where it is, its time
+/// and its file, and the others' with their chat. A page that comes to
+/// stand elsewhere glides there (motion.md). A pick opens the page as the
+/// panel is, its bar going back here.
 class ChatPagesList extends HookConsumerWidget {
   const ChatPagesList({super.key, required this.chat});
 
@@ -153,12 +201,14 @@ class ChatPagesList extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final ChatPages(:own, :others) = ref.watch(chatPagesProvider(chat));
+    final othersOpen = useState(false);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final project = chats.where((each) => each.id == chat).firstOrNull?.project;
+    final listed = [for (final group in own.values) ...group, ...others];
     final now = useTime(ref.watch(clockProvider), (now) {
       DateTime? soonest;
-      for (final listed in [...own, ...others]) {
-        final at = listed.at;
+      for (final each in listed) {
+        final at = each.at;
         final next = at == null ? null : stampLabelChanges(at, now);
         if (next != null && (soonest == null || next.isBefore(soonest))) {
           soonest = next;
@@ -169,83 +219,62 @@ class ChatPagesList extends HookConsumerWidget {
     String? chatOf(AgentPage page) =>
         chats.where((each) => each.id == page.chat).firstOrNull?.name;
     final panel = ref.read(sidePanelProvider.notifier);
+    // The panel draws no scrollbar, for calm, as the decisions' list does.
+    final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
     return ColoredBox(
       color: palette.page,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-        children: [
-          _PagesHead(label: "This chat's pages", count: own.length),
-          for (final listed in own)
-            _PageRow(
-              key: ValueKey(listed.page.id),
-              listed: listed,
-              now: now,
-              onTap: () => panel.pickPage(listed.page.id),
-            ),
-          if (others.isNotEmpty) ...[
-            _PagesHead(
-              label: project == null ? 'Other pages' : "$project's other pages",
-              count: others.length,
-            ),
-            for (final listed in others)
-              _PageRow(
-                key: ValueKey(listed.page.id),
-                listed: listed,
-                now: now,
-                chat: chatOf(listed.page),
-                onTap: () => panel.pickPage(listed.page.id),
-              ),
-          ],
-        ],
+      child: ScrollConfiguration(
+        behavior: calm,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+          child: GlideColumn(
+            children: [
+              for (final standing in Standing.values)
+                if (own[standing] case final pages?) ...[
+                  ListSection(
+                    standing.label,
+                    pages.length,
+                    key: ValueKey(standing),
+                  ),
+                  for (final listed in pages)
+                    _PageRow(
+                      key: ValueKey(listed.page.id),
+                      listed: listed,
+                      now: now,
+                      onTap: () => panel.pickPage(listed.page.id),
+                    ),
+                ],
+              if (others.isNotEmpty)
+                GroupRow(
+                  key: const ValueKey('others'),
+                  label: project == null
+                      ? 'Other pages'
+                      : "$project's other pages",
+                  info: '${others.length}',
+                  open: othersOpen.value,
+                  onTap: () => othersOpen.value = !othersOpen.value,
+                ),
+              if (othersOpen.value)
+                for (final listed in others)
+                  _PageRow(
+                    key: ValueKey(listed.page.id),
+                    listed: listed,
+                    now: now,
+                    chat: chatOf(listed.page),
+                    onTap: () => panel.pickPage(listed.page.id),
+                  ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-/// A part's heading in the list (design page 9's `.dl-h`), with how many it
-/// holds.
-class _PagesHead extends StatelessWidget {
-  const _PagesHead({required this.label, required this.count});
-
-  final String label;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
-      child: Row(
-        spacing: 6,
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
-              letterSpacing: .08 * FontSizes.xs,
-              color: palette.ink3,
-            ),
-          ),
-          Text(
-            '$count',
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              height: 1.3,
-              color: palette.ink3,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A page's row in the list (design page 9's `.pl-r`): its icon, its title,
-/// version, open threads, your notes waiting to be sent on it, in the
-/// accent as what waits on you, and, for another chat's, that chat; when
-/// its latest version came; and its file under them.
+/// A page's row in the list (design page 14's `.pl-r`): its icon, its
+/// title, version and what stands it where it is ([standsLabel]), muted,
+/// and, for another chat's, that chat; when its latest version came; and
+/// its file under them.
 class _PageRow extends HookWidget {
   const _PageRow({
     super.key,
@@ -266,11 +295,8 @@ class _PageRow extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    final ListedPage(:page, :at, :open, :toSend) = listed;
-    final meta = [
-      'v${page.latestVersion}',
-      if (open > 0) '$open ${open == 1 ? 'thread' : 'threads'}',
-    ];
+    final ListedPage(:page, :at) = listed;
+    final meta = ['v${page.latestVersion}', ...standsLabel(listed), ?chat];
     final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return TouchTarget(
       child: MouseRegion(
@@ -321,22 +347,6 @@ class _PageRow extends HookWidget {
                                       color: palette.ink3,
                                     ),
                                   ),
-                                  if (toSend > 0)
-                                    TextSpan(
-                                      text: ' · ${notesToSendLabel(toSend)}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w400,
-                                        color: palette.accent,
-                                      ),
-                                    ),
-                                  if (chat case final chat?)
-                                    TextSpan(
-                                      text: ' · $chat',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w400,
-                                        color: palette.ink3,
-                                      ),
-                                    ),
                                 ],
                               ),
                               maxLines: 1,

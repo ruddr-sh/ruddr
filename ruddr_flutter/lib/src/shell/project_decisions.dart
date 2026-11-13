@@ -20,6 +20,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
 import 'decisions_state.dart';
+import 'list_groups.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
 import 'team.dart';
@@ -30,7 +31,8 @@ import 'time.dart';
 // the side panel beside the list.
 
 /// How a project's Decisions view's header counts its decisions after
-/// [project], its name: how many wait on you, how many you answered,
+/// [project], its name, as its list's groups hold them ([standingOf]): how
+/// many wait on you, Not blocking ones among them, how many you answered,
 /// waiting on their agents, and how many are settled and built, each left
 /// out at none (decisions-app.md, A38's answer 6; design page 2's round 2).
 String decisionsSummary(String project, Iterable<Decision> decisions) {
@@ -39,18 +41,15 @@ String decisionsSummary(String project, Iterable<Decision> decisions) {
   var settled = 0;
   var built = 0;
   for (final decision in decisions) {
-    switch (decision.state) {
-      case DecisionState.waiting || DecisionState.notBlocking
-          when decision.onAgent:
-        answered++;
-      case DecisionState.waiting:
+    switch (standingOf(decision)) {
+      case Standing.waiting:
         onYou++;
-      case DecisionState.notBlocking:
-        break;
-      case DecisionState.settled:
-        settled++;
-      case DecisionState.built:
+      case Standing.answered:
+        answered++;
+      case Standing.settled when decision.state == DecisionState.built:
         built++;
+      case Standing.settled:
+        settled++;
     }
   }
   return [
@@ -198,14 +197,14 @@ class DecisionsFind extends HookConsumerWidget {
 
 /// A project's Decisions view under its header (the decisions page's view
 /// and built states, How it behaves 2 to 5): its tabs and its topics' chips,
-/// then its decisions by where they stand, Waiting, Not blocking, Settled
-/// and Built, each newest first, and Settled by topic with the newest topic
-/// open. While Find looks, what it found, by where each stands, and in place
-/// of the tabs and chips, where it looks. A row opens its decision in the
-/// side panel, beside the list (the view state's last rule), which narrows
-/// its rows to two lines (the built state). Another tab or topic, or Find,
-/// cross-fades the list in, and within it rows open in, fold away and glide
-/// (motion.md).
+/// then its decisions in the three groups, Waiting on you, Answered and
+/// Settled (navigation.md, *Every list in three groups*), and Settled by
+/// topic, each closed until a click opens it. While Find looks, what it
+/// found, in the same groups, and in place of the tabs and chips, where it
+/// looks. A row opens its decision in the side panel, beside the list (the
+/// view state's last rule), which narrows its rows to two lines (the built
+/// state). Another tab or topic, or Find, cross-fades the list in, and
+/// within it rows open in, fold away and glide (motion.md).
 class ProjectDecisions extends HookConsumerWidget {
   const ProjectDecisions({super.key, required this.project});
 
@@ -638,14 +637,18 @@ class _RowLook {
   final Map<ProjectId, String> projects;
 }
 
-/// The view's decisions as its tab and topic show them (How it behaves 2
-/// and 5): Waiting, with a line when nothing waits, Not blocking and
-/// Settled while they hold any, and Built, with a line while nothing is
-/// built; each newest first. With every topic shown, Settled goes by topic,
-/// the newest topic open with its three newest rows, and the rest of its
-/// rows a click away. A page's questions that wait on you stand under
-/// their page, in page order, where its oldest stands (round 2 of design
-/// page 2, rview 3).
+/// The view's decisions as its tab and topic show them, in the three groups
+/// (navigation.md, *Every list in three groups*), each while it holds any:
+/// Waiting on you, the oldest first, Not blocking ones among them; Answered,
+/// waiting on its agent; and Settled, built ones among them; each but the
+/// first newest first. The tabs narrow them: Open to the first two,
+/// Settled to the settled, and Built to the built, under Settled. A list
+/// with nothing at all has its one line: that nothing waits on you, or
+/// under Built that nothing is built. With every topic shown, Settled goes
+/// by topic, the latest first, each closed until a click opens it with its
+/// three newest rows, and the rest of its rows a click away (design page
+/// 14). A page's questions stand under their page, in page order, where its
+/// oldest stands (round 2 of design page 2, rview 3).
 class _DecisionList extends ConsumerWidget {
   const _DecisionList({
     required this.decisions,
@@ -659,175 +662,201 @@ class _DecisionList extends ConsumerWidget {
   final DecisionsShownNotifier views;
   final _RowLook look;
 
-  /// How many of an open topic's rows show until you ask for the rest.
-  static const _firstRows = 3;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final topic = shown.topic;
-    final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
+    final tab = shown.tab;
     final listed = _newestFirst([
       for (final decision in decisions)
-        if (topic == null || decision.topic == topic) decision,
+        if ((topic == null || decision.topic == topic) &&
+            switch (tab) {
+              DecisionsTab.all => true,
+              DecisionsTab.open => decision.open,
+              DecisionsTab.settled => decision.state == DecisionState.settled,
+              DecisionsTab.built => decision.state == DecisionState.built,
+            })
+          decision,
     ]);
-    List<Decision> standing(DecisionState state) => [
-      for (final decision in listed)
-        if (decision.state == state && !decision.onAgent) decision,
-    ];
-    // What waits on you, the oldest first, and then what you answered,
-    // waiting on its agent (design page 2's round 2).
-    final waiting = standing(DecisionState.waiting).reversed.toList();
-    final answered = [
-      for (final decision in listed)
-        if (decision.onAgent) decision,
-    ];
-    final notBlocking = standing(DecisionState.notBlocking);
-    final settled = standing(DecisionState.settled);
-    final built = standing(DecisionState.built);
-    final tab = shown.tab;
-    final all = tab == DecisionsTab.all;
-    Widget row(Decision decision) => _DecisionRow(
+    Widget row(Decision decision, {double indent = 0}) => _DecisionRow(
       key: ValueKey(decision.id),
       decision: decision,
       look: look,
+      indent: indent,
     );
     return GlideColumn(
       children: [
-        if (all || tab == DecisionsTab.open) ...[
-          _Section(
-            'Waiting on you',
-            waiting.length,
-            key: const ValueKey('waiting'),
-          ),
-          if (waiting.isEmpty)
-            const _None('Nothing waits on you.', key: ValueKey('no waiting')),
-          ..._byPage(ref, waiting, pages, row),
-          if (answered.isNotEmpty) ...[
-            _Section(
-              'Answered, waiting on its agent',
-              answered.length,
-              key: const ValueKey('answered'),
-            ),
-            for (final decision in answered) row(decision),
-          ],
-          if (notBlocking.isNotEmpty) ...[
-            _Section(
-              'Not blocking',
-              notBlocking.length,
-              key: const ValueKey('not blocking'),
-            ),
-            for (final decision in notBlocking) row(decision),
-          ],
-        ],
-        if ((all && settled.isNotEmpty) || tab == DecisionsTab.settled) ...[
-          _Section('Settled', settled.length, key: const ValueKey('settled')),
-          if (topic != null)
-            for (final decision in settled) row(decision)
-          else
-            ..._byTopic(settled, row),
-        ],
-        if (all || tab == DecisionsTab.built) ...[
-          _Section('Built', built.length, key: const ValueKey('built')),
-          if (built.isEmpty)
-            const _None(
+        if (listed.isEmpty)
+          ?switch (tab) {
+            DecisionsTab.built => const _None(
               'Nothing built yet. A settled decision moves here once one of '
               'its commits is on main.',
               key: ValueKey('none built'),
             ),
-          for (final decision in built) row(decision),
-        ],
-      ],
-    );
-  }
-
-  /// [waiting], the oldest first, each page's questions gathered under its
-  /// row where the oldest of them stands, in page order (rview 3), as Needs
-  /// you gathers them ([byPage]). A click on the page's row opens it at the
-  /// first, as Open page and Needs you's page do (rlist 8, rnext 4).
-  List<Widget> _byPage(
-    WidgetRef ref,
-    List<Decision> waiting,
-    List<AgentPage> pages,
-    Widget Function(Decision decision) row,
-  ) => [
-    for (final (page, questions) in byPage(waiting, (each) => each, pages))
-      if (page == null)
-        row(questions.single)
-      else ...[
-        for (final (index, question) in questionsInPageOrder(
-          questions,
-          ref.watch(pageReadingProvider(page.id)),
-        ).indexed) ...[
-          if (index == 0)
-            _GroupRow(
-              key: ValueKey(('page', page.id)),
-              glyph: Glyphs.web,
-              label: page.topicLabel,
-              info:
-                  '${page.file} · ${questions.length} '
-                  '${questions.length == 1 ? 'waits' : 'wait'} on you',
-              onTap: () =>
-                  ref.read(sidePanelProvider.notifier).open(question.id),
+            DecisionsTab.settled => null,
+            _ => const _None(
+              'Nothing waits on you.',
+              key: ValueKey('no waiting'),
             ),
-          row(question),
-        ],
-      ],
-  ];
-
-  /// [settled], newest first, by topic (How it behaves 5): each topic's
-  /// row, the newest topic first and open, with its three newest rows and
-  /// the rest a click away, the others closed until you open them.
-  List<Widget> _byTopic(
-    List<Decision> settled,
-    Widget Function(Decision decision) row,
-  ) {
-    final topics = <String, List<Decision>>{};
-    for (final decision in settled) {
-      (topics[decision.topic] ??= []).add(decision);
-    }
-    return [
-      for (final (index, MapEntry(key: topic, value: rows))
-          in topics.entries.indexed) ...[
-        _GroupRow(
-          key: ValueKey('topic $topic'),
-          label: topicLabelOf(topic),
-          info: _groupInfo(rows, look.now),
-          open: (index == 0) != shown.flipped.contains(topic),
-          onTap: () => views.flip(topic),
+          },
+        ..._grouped(
+          ref,
+          listed,
+          row: row,
+          settled: (settled) => topic != null
+              ? [for (final decision in settled) row(decision)]
+              : _byTopic(settled, row, shown, views, look.now),
         ),
-        if ((index == 0) != shown.flipped.contains(topic)) ...[
-          for (final decision
-              in shown.whole.contains(topic) ? rows : rows.take(_firstRows))
-            row(decision),
-          if (!shown.whole.contains(topic) && rows.length > _firstRows)
-            _MoreRow(
-              key: ValueKey('more $topic'),
-              words:
-                  '${rows.length - _firstRows} more in ${topicLabelOf(topic)}',
-              onTap: () => views.showWhole(topic),
-            ),
-        ],
       ],
-    ];
-  }
-
-  /// How a topic's row of Settled counts [rows], newest first, and says
-  /// when they settled: their time when they settled together, as a
-  /// design page's round settles its questions, else the newest's.
-  static String _groupInfo(List<Decision> rows, DateTime now) {
-    final newest = rows.first.standsSince;
-    if (newest == null) return '${rows.length}';
-    final together = rows.every(
-      (decision) => switch (decision.standsSince) {
-        final at? => newest.difference(at) < const Duration(minutes: 1),
-        null => false,
-      },
     );
-    final stamp = _rowStamp(newest, now);
-    if (together) return '${rows.length} · $stamp';
-    final when = daysUntil(newest, now) == 0 ? 'at $stamp' : 'on $stamp';
-    return '${rows.length} · the newest $when';
   }
+}
+
+/// How many of an open topic's rows show until you ask for the rest.
+const _firstRows = 3;
+
+/// [listed], newest first, in the three groups, each under its heading
+/// while it holds any (navigation.md, *Every list in three groups*): what
+/// waits on you the oldest first, then what you answered, waiting on its
+/// agent, each page's questions in either under their page ([_byPage]); and
+/// Settled as [settled] lays it out.
+List<Widget> _grouped(
+  WidgetRef ref,
+  List<Decision> listed, {
+  required Widget Function(Decision decision, {double indent}) row,
+  required List<Widget> Function(List<Decision> settled) settled,
+}) {
+  final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
+  List<Decision> under(Standing standing) => [
+    for (final decision in listed)
+      if (standingOf(decision) == standing) decision,
+  ];
+  final waiting = under(Standing.waiting).reversed.toList();
+  final answered = under(Standing.answered);
+  final done = under(Standing.settled);
+  return [
+    if (waiting.isNotEmpty) ...[
+      ListSection(
+        Standing.waiting.label,
+        waiting.length,
+        key: const ValueKey(Standing.waiting),
+      ),
+      ..._byPage(ref, waiting, pages, row),
+    ],
+    if (answered.isNotEmpty) ...[
+      ListSection(
+        Standing.answered.label,
+        answered.length,
+        key: const ValueKey(Standing.answered),
+      ),
+      ..._byPage(ref, answered, pages, row),
+    ],
+    if (done.isNotEmpty) ...[
+      ListSection(
+        Standing.settled.label,
+        done.length,
+        key: const ValueKey(Standing.settled),
+      ),
+      ...settled(done),
+    ],
+  ];
+}
+
+/// [decisions], in their group's order, each page's questions gathered
+/// under its row where the first of them stands, in page order (rview 3),
+/// as Needs you gathers them ([byPage]), and set in under it (design page
+/// 14's `.dl-r.sub`). The page's row says how many wait on you, or on its
+/// agent, and a click on it opens the page at the first, as Open page and
+/// Needs you's page do (rlist 8, rnext 4). Each row keeps its key there, so
+/// that one leaving for another group glides there.
+List<Widget> _byPage(
+  WidgetRef ref,
+  List<Decision> decisions,
+  List<AgentPage> pages,
+  Widget Function(Decision decision, {double indent}) row,
+) => [
+  for (final (page, questions) in byPage(decisions, (each) => each, pages))
+    if (page == null)
+      row(questions.single)
+    else ...[
+      for (final (index, question) in questionsInPageOrder(
+        questions,
+        ref.watch(pageReadingProvider(page.id)),
+      ).indexed) ...[
+        if (index == 0)
+          GroupRow(
+            key: ValueKey(('page', page.id, standingOf(question))),
+            glyph: Glyphs.web,
+            label: page.topicLabel,
+            info:
+                '${page.file} · ${questions.length} '
+                '${questions.length == 1 ? 'waits' : 'wait'} on '
+                '${question.onAgent ? ref.watch(agentNameProvider(question.chat)) : 'you'}',
+            onTap: () => ref.read(sidePanelProvider.notifier).open(question.id),
+          ),
+        row(question, indent: _underPage),
+      ],
+    ],
+];
+
+/// How far a page's question is set in under its page's row (design page
+/// 14's `.dl-r.sub`).
+const _underPage = 24.0;
+
+/// [settled], newest first, by topic (How it behaves 5; design page 14):
+/// each topic's row, the latest topic first, with how many it holds and
+/// when, each closed until you open it, then with its three newest rows
+/// and the rest a click away.
+List<Widget> _byTopic(
+  List<Decision> settled,
+  Widget Function(Decision decision) row,
+  DecisionsShown shown,
+  DecisionsShownNotifier views,
+  DateTime now,
+) {
+  final topics = <String, List<Decision>>{};
+  for (final decision in settled) {
+    (topics[decision.topic] ??= []).add(decision);
+  }
+  return [
+    for (final MapEntry(key: topic, value: rows) in topics.entries) ...[
+      GroupRow(
+        key: ValueKey('topic $topic'),
+        label: topicLabelOf(topic),
+        info: _groupInfo(rows, now),
+        open: shown.opened.contains(topic),
+        onTap: () => views.flip(topic),
+      ),
+      if (shown.opened.contains(topic)) ...[
+        for (final decision
+            in shown.whole.contains(topic) ? rows : rows.take(_firstRows))
+          row(decision),
+        if (!shown.whole.contains(topic) && rows.length > _firstRows)
+          _MoreRow(
+            key: ValueKey('more $topic'),
+            words: '${rows.length - _firstRows} more in ${topicLabelOf(topic)}',
+            onTap: () => views.showWhole(topic),
+          ),
+      ],
+    ],
+  ];
+}
+
+/// How a topic's row of Settled counts [rows], newest first, and says
+/// when they settled: their time when they settled together, as a
+/// design page's round settles its questions, else the newest's.
+String _groupInfo(List<Decision> rows, DateTime now) {
+  final newest = rows.first.standsSince;
+  if (newest == null) return '${rows.length}';
+  final together = rows.every(
+    (decision) => switch (decision.standsSince) {
+      final at? => newest.difference(at) < const Duration(minutes: 1),
+      null => false,
+    },
+  );
+  final stamp = _rowStamp(newest, now);
+  if (together) return '${rows.length} · $stamp';
+  final when = daysUntil(newest, now) == 0 ? 'at $stamp' : 'on $stamp';
+  return '${rows.length} · the newest $when';
 }
 
 /// When [at] was, as a row of the Decisions view stamps it (the decisions
@@ -836,10 +865,11 @@ class _DecisionList extends ConsumerWidget {
 String _rowStamp(DateTime at, DateTime now) =>
     daysUntil(at, now) == 0 ? stampLabel(at, now) : dayLabel(at, now);
 
-/// What Find found (the decisions page's find state), by where each stands,
-/// each part as the list without Find has it: what waits on you the oldest
-/// first, and the others newest first, with nothing found said so.
-class _FoundList extends StatelessWidget {
+/// What Find found (the decisions page's find state), in the list's three
+/// groups as the list without Find has them ([_grouped]), but whole: what
+/// it found under Settled shows, newest first, with no topic folding it.
+/// Nothing found is said so.
+class _FoundList extends ConsumerWidget {
   const _FoundList({
     required this.found,
     required this.find,
@@ -854,35 +884,17 @@ class _FoundList extends StatelessWidget {
   final _RowLook look;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final found = this.found;
     if (found == null) return const SizedBox.shrink();
     final matches = {for (final (decision, match) in found) decision.id: match};
-    final listed = _newestFirst([for (final (decision, _) in found) decision]);
-    // Each part as the list's: what waits on you, the oldest first, then
-    // what you answered, then Not blocking (design page 2's round 2).
-    List<Widget> part(
-      String name,
-      bool Function(Decision decision) holds, {
-      bool oldestFirst = false,
-    }) {
-      final rows = [
-        for (final decision in oldestFirst ? listed.reversed : listed)
-          if (holds(decision)) decision,
-      ];
-      return [
-        if (rows.isNotEmpty)
-          _Section(name, rows.length, key: ValueKey('found $name')),
-        for (final decision in rows)
-          _DecisionRow(
-            key: ValueKey(decision.id),
-            decision: decision,
-            look: look,
-            match: matches[decision.id],
-          ),
-      ];
-    }
-
+    Widget row(Decision decision, {double indent = 0}) => _DecisionRow(
+      key: ValueKey(decision.id),
+      decision: decision,
+      look: look,
+      match: matches[decision.id],
+      indent: indent,
+    );
     return GlideColumn(
       children: [
         if (found.isEmpty)
@@ -890,56 +902,13 @@ class _FoundList extends StatelessWidget {
             'No decision holds “$find”.',
             key: const ValueKey('none found'),
           ),
-        ...part('Waiting on you', (each) => each.needsYou, oldestFirst: true),
-        ...part('Answered, waiting on its agent', (each) => each.onAgent),
-        ...part(
-          'Not blocking',
-          (each) => each.state == DecisionState.notBlocking && each.onYou,
+        ..._grouped(
+          ref,
+          _newestFirst([for (final (decision, _) in found) decision]),
+          row: row,
+          settled: (settled) => [for (final decision in settled) row(decision)],
         ),
-        ...part('Settled', (each) => each.state == DecisionState.settled),
-        ...part('Built', (each) => each.state == DecisionState.built),
       ],
-    );
-  }
-}
-
-/// A part's heading in the list (the decisions page's `.dv-l .sec`): its
-/// name, and how many it holds after it.
-class _Section extends StatelessWidget {
-  const _Section(this.name, this.count, {super.key});
-
-  final String name;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
-      child: Row(
-        spacing: 6,
-        children: [
-          Text(
-            name.toUpperCase(),
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
-              letterSpacing: .08 * FontSizes.xs,
-              color: palette.ink3,
-            ),
-          ),
-          Text(
-            '$count',
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              fontWeight: FontWeight.w500,
-              height: 1.3,
-              color: palette.ink3,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -960,96 +929,6 @@ class _None extends StatelessWidget {
   );
 }
 
-/// A topic's row in Settled (the decisions page's `.dv-g`): its chevron,
-/// which turns down as it opens, its name, how many settled and when.
-/// Clicking it opens the topic, or closes it, its rows opening downward
-/// from it and folding back into it (motion.md). A page's row over its
-/// questions (round 2 of design page 2, rview 3) has the page's [glyph],
-/// still, in the chevron's place, and opens nothing in the list.
-class _GroupRow extends HookWidget {
-  const _GroupRow({
-    super.key,
-    required this.label,
-    required this.info,
-    this.open = false,
-    this.glyph,
-    required this.onTap,
-  });
-
-  final String label;
-  final String info;
-  final bool open;
-
-  /// A page's glyph, for a page's row.
-  final GlyphData? glyph;
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final motion = Motion.of(context);
-    final hovered = useState(false);
-    final glyph = this.glyph;
-    return _Clickable(
-      hovered: hovered,
-      label: label,
-      expanded: glyph == null ? open : null,
-      onTap: onTap,
-      child: StateFade(
-        on: hovered.value,
-        builder: (context, t, _) => Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: palette.hover.withValues(alpha: palette.hover.a * t),
-            borderRadius: BorderRadius.circular(Radii.control),
-          ),
-          child: Row(
-            children: [
-              if (glyph != null)
-                Glyph(glyph, size: 12, color: palette.ink4)
-              else
-                AnimatedRotation(
-                  turns: open ? .25 : 0,
-                  duration: motion.short,
-                  curve: Motion.curve,
-                  child: Glyph(
-                    Glyphs.chevronRight,
-                    size: 12,
-                    color: palette.ink4,
-                  ),
-                ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  fontWeight: FontWeight.w500,
-                  color: palette.ink2,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  info,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    color: Color.lerp(palette.ink3, palette.ink2, t),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// The rest of an open topic's rows, a click away (the decisions page's
 /// `.dv-g` after a topic's rows): how many more there are.
 class _MoreRow extends HookWidget {
@@ -1062,7 +941,7 @@ class _MoreRow extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    return _Clickable(
+    return ListButton(
       hovered: hovered,
       label: words,
       onTap: onTap,
@@ -1090,48 +969,6 @@ class _MoreRow extends HookWidget {
       ),
     );
   }
-}
-
-/// [child] as a button for the pointer, a tap and screen readers, named
-/// [label], which tells [hovered] while the pointer is on it.
-class _Clickable extends StatelessWidget {
-  const _Clickable({
-    required this.hovered,
-    required this.label,
-    this.selected,
-    this.expanded,
-    required this.onTap,
-    required this.child,
-  });
-
-  final ValueNotifier<bool> hovered;
-  final String label;
-  final bool? selected;
-  final bool? expanded;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => TouchTarget(
-    child: Semantics(
-      button: true,
-      label: label,
-      selected: selected,
-      expanded: expanded,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: child,
-        ),
-      ),
-    ),
-  );
 }
 
 /// How a decision's answer column is marked (the decisions page's `.m`): a
@@ -1293,6 +1130,7 @@ class _DecisionRow extends HookConsumerWidget {
     required this.decision,
     required this.look,
     this.match,
+    this.indent = 0,
   });
 
   final Decision decision;
@@ -1300,6 +1138,9 @@ class _DecisionRow extends HookConsumerWidget {
 
   /// Where Find found it, while it looks.
   final DecisionMatch? match;
+
+  /// How far it is set in: under its page's row, or not.
+  final double indent;
 
   /// The width of what it goes with, beside its question (`.dv-r`'s
   /// fourth column).
@@ -1472,31 +1313,38 @@ class _DecisionRow extends HookConsumerWidget {
             );
     }
     final twoLines = look.narrow || found != null;
-    return _Clickable(
-      hovered: hovered,
-      label: '${decision.codeLabel}. $question',
-      selected: selected,
-      // On the phone, a chat's Decisions opens it on its own screen, as
-      // Needs you does.
-      onTap: () => FormFactor.of(context) == FormFactor.phone
-          ? openOnPhone(ref, decision.id)
-          : ref.read(sidePanelProvider.notifier).open(decision.id),
-      child: StateFade(
-        on: hovered.value || selected,
-        builder: (context, t, content) => Container(
-          constraints: BoxConstraints(minHeight: twoLines ? 44 : 30),
-          padding: EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: twoLines ? 6 : 0,
-          ),
-          alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: palette.hover.withValues(alpha: palette.hover.a * t),
-            borderRadius: BorderRadius.circular(Radii.control),
+    // Set in under its page's row, it glides out to its new place's edge as
+    // it leaves for another group, while the column glides it there.
+    return AnimatedPadding(
+      duration: Motion.of(context).medium,
+      curve: Motion.curve,
+      padding: EdgeInsets.only(left: indent),
+      child: ListButton(
+        hovered: hovered,
+        label: '${decision.codeLabel}. $question',
+        selected: selected,
+        // On the phone, a chat's Decisions opens it on its own screen, as
+        // Needs you does.
+        onTap: () => FormFactor.of(context) == FormFactor.phone
+            ? openOnPhone(ref, decision.id)
+            : ref.read(sidePanelProvider.notifier).open(decision.id),
+        child: StateFade(
+          on: hovered.value || selected,
+          builder: (context, t, content) => Container(
+            constraints: BoxConstraints(minHeight: twoLines ? 44 : 30),
+            padding: EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: twoLines ? 6 : 0,
+            ),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: palette.hover.withValues(alpha: palette.hover.a * t),
+              borderRadius: BorderRadius.circular(Radii.control),
+            ),
+            child: content,
           ),
           child: content,
         ),
-        child: content,
       ),
     );
   }

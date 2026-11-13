@@ -306,7 +306,11 @@ void main() {
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await openPages(tester);
-          await tester.tap(find.text('Where things stand · v2 · 2 threads'));
+          await tester.tap(
+            find.text(
+              'Where things stand · v2 · 2 threads wait on Design pages',
+            ),
+          );
           await letPageSettle(tester);
           await goThrough(tester, PanelKind.decisions);
 

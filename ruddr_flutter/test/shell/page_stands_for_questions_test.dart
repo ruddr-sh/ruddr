@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
+import '../support/decision_panel.dart' show foldShown;
 import '../support/decisions_view.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -390,6 +391,226 @@ void main() {
           findsOneWidget,
         );
       });
+
+      testWidgets('when it shows, '
+          "then P10 and P9 stand set in under the decisions page's row.", (
+        tester,
+      ) async {
+        await showView(tester);
+
+        double leftOf(Pattern label) =>
+            tester.getTopLeft(inView(find.bySemanticsLabel(label))).dx;
+        expect([
+          leftOf(RegExp(r'^P10\. ')),
+          leftOf(RegExp(r'^P9\. ')),
+        ], everyElement(greaterThan(leftOf('Decisions page'))));
+      });
+
+      testWidgets(
+        'when P9 comes to wait on its agent with your answer A, '
+        "then Answered holds the decisions page's row again, over P9, saying 1 waits on Design pages.",
+        (tester) async {
+          await showView(tester);
+
+          backend.decisions = [
+            ...DecisionsPage.decisions,
+            answeredA(PagesPage.p9),
+            PagesPage.p10,
+          ];
+          await deliver(tester);
+          await settle(tester);
+
+          final tops = [
+            for (final row in [
+              inView(find.text('ANSWERED')),
+              inView(find.text('${PagesPage.file} · 1 waits on Design pages')),
+              rowOf(PagesPage.p9),
+            ])
+              tester.getTopLeft(row).dy,
+          ];
+          expect(tops, [...tops]..sort());
+        },
+      );
+
+      testWidgets(
+        'when P9 comes to wait on its agent with your answer A, '
+        "then its row glides down into Answered, on its way midway and there by motion.md's limit.",
+        (tester) async {
+          await showView(tester);
+          final from = tester.getTopLeft(rowOf(PagesPage.p9)).dy;
+
+          backend.decisions = [
+            ...DecisionsPage.decisions,
+            answeredA(PagesPage.p9),
+            PagesPage.p10,
+          ];
+          await deliver(tester);
+          await tester.pump(midMotion);
+          final midway = tester.getTopLeft(rowOf(PagesPage.p9)).dy;
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = tester.getTopLeft(rowOf(PagesPage.p9)).dy;
+          await settle(tester);
+
+          expect(midway, inExclusiveRange(from, atLimit));
+          expect(atLimit, tester.getTopLeft(rowOf(PagesPage.p9)).dy);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Decisions view, the decisions page's P9 and P10 waiting on you under its row, and reduced motion, "
+    'when P9 comes to wait on its agent with your answer A, '
+    'then one frame takes its row under Answered, and nothing moves.',
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = PagesPage.backend(
+        questions: [PagesPage.p9, PagesPage.p10],
+      );
+      await startWithPage(tester, backend, FakePageWeb());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+
+      backend.decisions = [
+        ...DecisionsPage.decisions,
+        answeredA(PagesPage.p9),
+        PagesPage.p10,
+      ];
+      await deliver(tester);
+      await tester.pump();
+
+      expect(
+        tester.getTopLeft(inView(find.text('Decisions page P9'))).dy,
+        greaterThan(tester.getTopLeft(inView(find.text('ANSWERED'))).dy),
+      );
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
+
+  group(
+    "Given herdr's Decisions view, the decisions page's P9 waiting on you under its row and its P10 settled, the decisions page's topic open under Settled,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          questions: [
+            PagesPage.p9,
+            PagesPage.p10.copyWith(state: DecisionState.settled),
+          ],
+        ),
+      );
+
+      /// P9's row in the view, each while it shows.
+      final p9 = inView(find.text('Decisions page P9'));
+
+      Future<void> showView(WidgetTester tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await showProject(
+          tester,
+          Projects.herdr.id,
+          page: ProjectPage.decisions,
+        );
+        // The decisions page's topic under Settled, below its page's row.
+        await tester.tap(inView(find.bySemanticsLabel('Decisions page')).last);
+        await tester.pump();
+        await settle(tester);
+      }
+
+      Future<void> settleP9(WidgetTester tester) async {
+        backend.decisions = [
+          ...DecisionsPage.decisions,
+          PagesPage.p9.copyWith(state: DecisionState.settled),
+          PagesPage.p10.copyWith(state: DecisionState.settled),
+        ];
+        await deliver(tester);
+      }
+
+      testWidgets('when P9 is settled, '
+          'then midway one P9 shows, whole, neither folding nor opening.', (
+        tester,
+      ) async {
+        await showView(tester);
+        final whole = foldShown(tester, p9);
+
+        await settleP9(tester);
+        await tester.pump(midMotion);
+        final shown = [
+          for (var copy = 0; copy < p9.evaluate().length; copy++)
+            foldShown(tester, p9.at(copy)),
+        ];
+
+        expect(shown, [whole]);
+      });
+
+      testWidgets(
+        'when P9 is settled, '
+        "then its row glides down into Settled, on its way midway and there by motion.md's limit.",
+        (tester) async {
+          await showView(tester);
+          final from = tester.getTopLeft(p9).dy;
+
+          await settleP9(tester);
+          await tester.pump(midMotion);
+          final midway = tester.getTopLeft(p9).dy;
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = tester.getTopLeft(p9).dy;
+          await settle(tester);
+
+          expect(midway, inExclusiveRange(from, atLimit));
+          expect(atLimit, tester.getTopLeft(p9).dy);
+        },
+      );
+
+      testWidgets(
+        'when P9 is settled, '
+        "then its row glides out from under its page's row to Settled's edge, on its way midway and there by motion.md's limit.",
+        (tester) async {
+          await showView(tester);
+          final from = tester.getTopLeft(p9).dx;
+
+          await settleP9(tester);
+          await tester.pump(midMotion);
+          final midway = tester.getTopLeft(p9).dx;
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = tester.getTopLeft(p9).dx;
+          await settle(tester);
+
+          expect(midway, inExclusiveRange(atLimit, from));
+          expect(atLimit, tester.getTopLeft(p9).dx);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Decisions view, the decisions page's P9 waiting on you under its row and its P10 settled, the decisions page's topic open under Settled, and reduced motion, "
+    'when P9 is settled, '
+    "then one frame shows it once, at Settled's edge, and nothing moves.",
+    (tester) async {
+      setReducedMotion(tester);
+      final p10 = PagesPage.p10.copyWith(state: DecisionState.settled);
+      final backend = PagesPage.backend(questions: [PagesPage.p9, p10]);
+      await startWithPage(tester, backend, FakePageWeb());
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+      await tester.tap(inView(find.bySemanticsLabel('Decisions page')).last);
+      await tester.pump();
+      await settle(tester);
+
+      backend.decisions = [
+        ...DecisionsPage.decisions,
+        PagesPage.p9.copyWith(state: DecisionState.settled),
+        p10,
+      ];
+      await deliver(tester);
+      await tester.pump();
+
+      final p9 = inView(find.text('Decisions page P9'));
+      expect(p9, findsOneWidget);
+      expect(
+        tester.getTopLeft(p9).dx,
+        tester.getTopLeft(inView(find.text('Decisions page P10'))).dx,
+      );
+      expect(tester.hasRunningAnimations, isFalse);
     },
   );
 }

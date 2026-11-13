@@ -493,7 +493,9 @@ Future<void> drawWeb(
 /// back arrow to the list.
 Future<void> drawPickedPage(WidgetTester tester, Brightness brightness) async {
   await drawChatPages(tester, brightness);
-  await tester.tap(find.text('Where things stand · v2 · 2 threads'));
+  await tester.tap(
+    find.text('Where things stand · v2 · 2 threads wait on Design pages'),
+  );
   await letPageSettle(tester);
   await decodeStill(tester);
 }

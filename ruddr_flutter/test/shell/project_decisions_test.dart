@@ -40,30 +40,31 @@ void main() {
 
       setUp(() => backend = DecisionsView.backend());
 
-      testWidgets('when you click Decisions in its views, '
-          "then the chat area shows herdr's Decisions, 73 settled.", (
-        tester,
-      ) async {
-        setDesktopDrawingSize(tester);
-        await pumpApp(
-          tester,
-          backend: backend,
-          clock: drawingClock(DecisionsView.drawnAt),
-        );
-        await readDecisions(tester);
-        await showProject(tester, Projects.herdr.id);
+      testWidgets(
+        'when you click Decisions in its views, '
+        "then the chat area shows herdr's Decisions, 4 waiting on you and 73 settled.",
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await pumpApp(
+            tester,
+            backend: backend,
+            clock: drawingClock(DecisionsView.drawnAt),
+          );
+          await readDecisions(tester);
+          await showProject(tester, Projects.herdr.id);
 
-        await tester.tap(projectView('Decisions'));
-        await settle(tester);
+          await tester.tap(projectView('Decisions'));
+          await settle(tester);
 
-        expect(
-          find.descendant(
-            of: find.byType(ProjectPageView),
-            matching: find.text('herdr · 73 settled'),
-          ),
-          findsOneWidget,
-        );
-      });
+          expect(
+            find.descendant(
+              of: find.byType(ProjectPageView),
+              matching: find.text('herdr · 4 wait on you · 73 settled'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
 
       testWidgets('when you click Decisions in its views, '
           'then midway the view comes up from below as it fades in.', (
@@ -143,35 +144,54 @@ void main() {
 
     setUp(() => backend = DecisionsView.backend());
 
-    testWidgets("when herdr's Decisions view shows, "
-        'then Waiting on you says nothing waits on you.', (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+    testWidgets(
+      "when herdr's Decisions view shows, "
+      'then it shows Waiting on you and Settled alone, with no Not blocking, Built or line saying nothing waits.',
+      (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
 
-      expect(inView(find.text('Nothing waits on you.')), findsOneWidget);
-    });
+        expect(
+          [
+            for (final part in [
+              'WAITING ON YOU',
+              'ANSWERED',
+              'SETTLED',
+              'NOT BLOCKING',
+              'BUILT',
+              'Nothing waits on you.',
+            ])
+              inView(find.text(part)).evaluate().length,
+          ],
+          [1, 0, 1, 0, 0, 0],
+        );
+      },
+    );
 
-    testWidgets("when herdr's Decisions view shows, "
-        'then Not blocking lists its four, newest first.', (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+    testWidgets(
+      "when herdr's Decisions view shows, "
+      'then Waiting on you lists its four not blocking ones, the oldest first.',
+      (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
 
-      expect(
-        rowsShown(tester, [
-          for (final decision in [
-            DecisionsView.reviewScreen,
-            DecisionsView.knot,
-            DecisionsView.kinds,
-            DecisionsView.pencil,
-          ])
-            decision.question,
-        ]),
-        [
-          "Where does the first design's analysis run?",
-          'Does the review screen edit code?',
-          'What replaces Pencil in field_notebook?',
-          'Which kinds does Larch prototype with?',
-        ],
-      );
-    });
+        expect(
+          rowsShown(tester, [
+            for (final decision in [
+              DecisionsView.reviewScreen,
+              DecisionsView.knot,
+              DecisionsView.kinds,
+              DecisionsView.pencil,
+            ])
+              decision.question,
+          ]),
+          [
+            'Which kinds does Larch prototype with?',
+            'What replaces Pencil in field_notebook?',
+            'Does the review screen edit code?',
+            "Where does the first design's analysis run?",
+          ],
+        );
+      },
+    );
 
     testWidgets(
       "when herdr's Decisions view shows, "
@@ -194,56 +214,68 @@ void main() {
 
     testWidgets(
       "when herdr's Decisions view shows, "
-      'then Settled opens its newest topic, the Review page, with its three newest rows.',
-      (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
-
-        expect(rowsShown(tester, reviewQuestions), [
-          'Notes on the phone',
-          'knot as the engine',
-          'How your notes reach the agent',
-        ]);
-      },
-    );
-
-    testWidgets("when herdr's Decisions view shows, "
-        "then the Review page's other four are a click away.", (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
-
-      expect(inView(find.text('4 more in Review page')), findsOneWidget);
-    });
-
-    testWidgets(
-      "when herdr's Decisions view shows, "
-      'then the other topics show closed, each with how many settled and when.',
+      "then Settled's topics all show closed, the Review page's too, each with how many settled and when.",
       (tester) async {
         await showDecisionsView(tester, backend, Projects.herdr.id);
 
         expect(
           [
+            inView(find.text('7 · 02:20')).evaluate().length,
             inView(find.text('15 · 02:09')).evaluate().length,
             inView(find.text('12 · the newest at 01:31')).evaluate().length,
             inView(find.text('18 · the newest on Nov 6')).evaluate().length,
+            rowsShown(tester, reviewQuestions).length,
             rowsShown(tester, githubQuestions).length,
           ],
-          [1, 1, 1, 0],
+          [1, 1, 1, 1, 0, 0],
         );
       },
     );
 
-    testWidgets("when herdr's Decisions view shows, "
-        'then Built says nothing is built yet.', (tester) async {
+    testWidgets(
+      "when herdr's Decisions view shows, "
+      "then Settled's topics stand the latest first, the Review page, the Github page, the Decisions page and the Shell.",
+      (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        const topics = [
+          'Shell',
+          'Decisions page',
+          'Review page',
+          'Github page',
+        ];
+        final tops = {
+          for (final topic in topics) topic: tester.getTopLeft(rowOf(topic)).dy,
+        };
+        expect([...topics]..sort((a, b) => tops[a]!.compareTo(tops[b]!)), [
+          'Review page',
+          'Github page',
+          'Decisions page',
+          'Shell',
+        ]);
+      },
+    );
+
+    testWidgets("when you click herdr's Review page topic, "
+        'then it opens with its three newest rows.', (tester) async {
       await showDecisionsView(tester, backend, Projects.herdr.id);
 
-      expect(
-        inView(
-          find.text(
-            'Nothing built yet. A settled decision moves here once one of '
-            'its commits is on main.',
-          ),
-        ),
-        findsOneWidget,
-      );
+      await clickRow(tester, 'Review page');
+
+      expect(rowsShown(tester, reviewQuestions), [
+        'Notes on the phone',
+        'knot as the engine',
+        'How your notes reach the agent',
+      ]);
+    });
+
+    testWidgets("when you click herdr's Review page topic, "
+        'then its other four are a click away.', (tester) async {
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      await clickRow(tester, 'Review page');
+
+      expect(inView(find.text('4 more in Review page')), findsOneWidget);
     });
 
     testWidgets(
@@ -272,14 +304,18 @@ void main() {
       },
     );
 
-    testWidgets("when you click 4 more in herdr's Review page, "
-        'then its other four rows show too.', (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+    testWidgets(
+      "when you open herdr's Review page topic and click 4 more in it, "
+      'then its other four rows show too.',
+      (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await clickRow(tester, 'Review page');
 
-      await clickInView(tester, '4 more in Review page');
+        await clickInView(tester, '4 more in Review page');
 
-      expect(rowsShown(tester, reviewQuestions), reviewQuestions);
-    });
+        expect(rowsShown(tester, reviewQuestions), reviewQuestions);
+      },
+    );
 
     testWidgets("when you click herdr's Github page topic, "
         'then it opens with its three newest rows.', (tester) async {
@@ -293,45 +329,70 @@ void main() {
       );
     });
 
-    testWidgets("when you click herdr's Review page topic, open, "
+    testWidgets(
+      "when you click herdr's Github page topic, "
+      "then its rows open in under it, partly midway and whole by motion.md's limit.",
+      (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+
+        await tester.tap(rowOf('Github page'));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final row = inView(find.text(githubQuestions.first));
+        final opening = foldShown(tester, row);
+        await tester.pump(motionLimit - midMotion);
+        final atLimit = foldShown(tester, row);
+        await settle(tester);
+
+        expect(opening, inExclusiveRange(0, atLimit));
+        expect(atLimit, foldShown(tester, row));
+      },
+    );
+
+    testWidgets("when you click herdr's Review page topic, opened, again, "
         'then it closes, its rows gone.', (tester) async {
       await showDecisionsView(tester, backend, Projects.herdr.id);
+      await clickRow(tester, 'Review page');
 
       await clickRow(tester, 'Review page');
 
       expect(rowsShown(tester, reviewQuestions), isEmpty);
     });
 
-    testWidgets("when you click herdr's Review page topic, open, "
-        'then midway its rows are folding away.', (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
-      final row = inView(find.text('Notes on the phone'));
-      final open = foldShown(tester, row);
+    testWidgets(
+      "when you click herdr's Review page topic, opened, again, "
+      "then its rows fold away, partly midway and gone by motion.md's limit.",
+      (tester) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await clickRow(tester, 'Review page');
+        final row = inView(find.text('Notes on the phone'));
+        final open = foldShown(tester, row);
 
-      await tester.tap(rowOf('Review page'));
-      await tester.pump();
-      await tester.pump(midMotion);
+        await tester.tap(rowOf('Review page'));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final folding = foldShown(tester, row);
+        await tester.pump(motionLimit - midMotion);
 
-      expect(foldShown(tester, row), inExclusiveRange(0, open));
-    });
+        expect(folding, inExclusiveRange(0, open));
+        expect(row, findsNothing);
+      },
+    );
 
     testWidgets("when you click Open in herdr's Decisions view, "
-        'then only Waiting on you and Not blocking show.', (tester) async {
+        'then only Waiting on you shows, as nothing waits on its agent.', (
+      tester,
+    ) async {
       await showDecisionsView(tester, backend, Projects.herdr.id);
 
       await clickInView(tester, 'Open');
 
       expect(
         [
-          for (final part in [
-            'WAITING ON YOU',
-            'NOT BLOCKING',
-            'SETTLED',
-            'BUILT',
-          ])
+          for (final part in ['WAITING ON YOU', 'ANSWERED', 'SETTLED'])
             inView(find.text(part)).evaluate().length,
         ],
-        [1, 1, 0, 0],
+        [1, 0, 0],
       );
     });
 
@@ -343,36 +404,33 @@ void main() {
 
       expect(
         [
-          for (final part in [
-            'WAITING ON YOU',
-            'NOT BLOCKING',
-            'SETTLED',
-            'BUILT',
-          ])
+          for (final part in ['WAITING ON YOU', 'ANSWERED', 'SETTLED'])
             inView(find.text(part)).evaluate().length,
         ],
-        [0, 0, 1, 0],
+        [0, 0, 1],
       );
     });
 
     testWidgets("when you click Built in herdr's Decisions view, "
-        'then only Built shows, nothing built yet.', (tester) async {
+        'then the list says nothing is built yet, and nothing else.', (
+      tester,
+    ) async {
       await showDecisionsView(tester, backend, Projects.herdr.id);
 
       await clickInView(tester, 'Built');
 
       expect(
         [
-          for (final part in [
-            'WAITING ON YOU',
-            'NOT BLOCKING',
-            'SETTLED',
-            'BUILT',
-          ])
+          for (final part in ['WAITING ON YOU', 'ANSWERED', 'SETTLED', 'BUILT'])
             inView(find.text(part)).evaluate().length,
-          inView(find.textContaining('Nothing built yet')).evaluate().length,
+          inView(
+            find.text(
+              'Nothing built yet. A settled decision moves here once one '
+              'of its commits is on main.',
+            ),
+          ).evaluate().length,
         ],
-        [0, 0, 0, 1, 1],
+        [0, 0, 0, 0, 1],
       );
     });
 
@@ -391,20 +449,22 @@ void main() {
         inExclusiveRange(0, 1),
       );
       expect(
-        opacityOf(tester, inView(find.text('NOT BLOCKING')).last),
+        opacityOf(tester, inView(find.text('WAITING ON YOU')).last),
         inExclusiveRange(0, 1),
       );
     });
 
     testWidgets("when you click Brief's chip in herdr's Decisions view, "
-        "then the list holds Brief's two decisions alone.", (tester) async {
+        "then the list holds Brief's two decisions alone, the oldest first.", (
+      tester,
+    ) async {
       await showDecisionsView(tester, backend, Projects.herdr.id);
 
       await clickChip(tester, 'Brief');
 
       expect(rowsShown(tester, herdrQuestions), [
-        "Where does the first design's analysis run?",
         'Does the review screen edit code?',
+        "Where does the first design's analysis run?",
       ]);
     });
 
@@ -455,7 +515,7 @@ void main() {
 
   testWidgets(
     "Given herdr's Shell P30 built, from a server before S46, which says neither what it was settled on nor how many commits built it, "
-    "when herdr's Decisions view lists it, "
+    "when herdr's Decisions view lists it and its Shell topic is opened under Settled, "
     'then its row says nothing of either.',
     (tester) async {
       final built = Decision(
@@ -474,6 +534,8 @@ void main() {
 
       await showDecisionsView(tester, backend, Projects.herdr.id);
 
+      await clickRow(tester, 'Shell');
+
       expect(wordsIn(tester, rowOf('P30. Where does the inbox go?')), [
         'P30',
         'Where does the inbox go?',
@@ -485,7 +547,7 @@ void main() {
 
   testWidgets(
     "Given herdr's Shell P30 settled, from a server before S46, which doesn't say what it was settled on, "
-    "when herdr's Decisions view lists it, "
+    "when herdr's Decisions view lists it and its Shell topic is opened under Settled, "
     'then its row says nothing of it.',
     (tester) async {
       final settled = Decision(
@@ -504,12 +566,123 @@ void main() {
 
       await showDecisionsView(tester, backend, Projects.herdr.id);
 
+      await clickRow(tester, 'Shell');
+
       expect(wordsIn(tester, rowOf('P30. Where does the inbox go?')), [
         'P30',
         'Where does the inbox go?',
         'Shell',
         'Nov 6',
       ]);
+    },
+  );
+
+  testWidgets(
+    "Given herdr holding Shell's P30 alone, settled, "
+    "when herdr's Decisions view shows, "
+    'then it shows Settled alone, with no Waiting on you, no line saying nothing waits and no Built.',
+    (tester) async {
+      final settled = Decision(
+        id: const DecisionId(300),
+        project: Projects.herdr.id,
+        topic: 'shell',
+        code: 'p30',
+        chat: DecisionsView.designPages.id,
+        state: DecisionState.settled,
+        kind: DecisionKind.one,
+        latestVersion: 1,
+        openedAt: DateTime(2026, 11, 6, 9, 0),
+        question: 'Where does the inbox go?',
+      );
+      final backend = DecisionsView.backend(decisions: [settled]);
+
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      expect(
+        [
+          for (final part in [
+            'WAITING ON YOU',
+            'Nothing waits on you.',
+            'SETTLED',
+            'BUILT',
+          ])
+            inView(find.text(part)).evaluate().length,
+          inView(find.textContaining('Nothing built yet')).evaluate().length,
+        ],
+        [0, 0, 1, 0, 0],
+      );
+    },
+  );
+
+  testWidgets("Given herdr holding Shell's P30 alone, built, "
+      "when herdr's Decisions view shows, "
+      'then Settled holds it under its Shell topic, with no Built.', (
+    tester,
+  ) async {
+    final built = Decision(
+      id: const DecisionId(300),
+      project: Projects.herdr.id,
+      topic: 'shell',
+      code: 'p30',
+      chat: DecisionsView.designPages.id,
+      state: DecisionState.built,
+      kind: DecisionKind.one,
+      latestVersion: 1,
+      openedAt: DateTime(2026, 11, 6, 9, 0),
+      question: 'Where does the inbox go?',
+    );
+    final backend = DecisionsView.backend(decisions: [built]);
+
+    await showDecisionsView(tester, backend, Projects.herdr.id);
+
+    expect(
+      [
+        for (final part in ['SETTLED', 'BUILT', '1 · Nov 6'])
+          inView(find.text(part)).evaluate().length,
+        rowOf('Shell').evaluate().length,
+      ],
+      [1, 0, 1, 1],
+    );
+  });
+
+  testWidgets('Given herdr with no decision, '
+      "when herdr's Decisions view shows, "
+      'then it says nothing waits on you, and nothing else.', (tester) async {
+    await showDecisionsView(
+      tester,
+      DecisionsView.backend(decisions: const []),
+      Projects.herdr.id,
+    );
+
+    expect(
+      [
+        inView(find.text('Nothing waits on you.')).evaluate().length,
+        inView(find.textContaining('Nothing built yet')).evaluate().length,
+        for (final part in ['WAITING ON YOU', 'SETTLED', 'BUILT'])
+          inView(find.text(part)).evaluate().length,
+      ],
+      [1, 0, 0, 0, 0],
+    );
+  });
+
+  testWidgets(
+    'Given herdr holding "Does the review screen edit code?" alone, not blocking and waiting on you, '
+    "when herdr's Decisions view shows, "
+    'then its header counts it as waiting on you, as Waiting on you lists it.',
+    (tester) async {
+      await showDecisionsView(
+        tester,
+        DecisionsView.backend(decisions: [DecisionsView.reviewScreen]),
+        Projects.herdr.id,
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(ProjectPageView),
+          matching: find.text('herdr · 1 wait on you'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -539,25 +712,28 @@ void main() {
 
     setUp(() => backend = DecisionsView.backend());
 
-    testWidgets('when it shows, '
-        'then its header counts 1 waiting on you and 2 built.', (tester) async {
-      await showDecisionsView(
-        tester,
-        backend,
-        Projects.larch.id,
-        clock: drawingClock(DecisionsPage.drawnAt),
-      );
+    testWidgets(
+      'when it shows, '
+      'then its header counts 2 waiting on you, its not blocking one among them, and 2 built.',
+      (tester) async {
+        await showDecisionsView(
+          tester,
+          backend,
+          Projects.larch.id,
+          clock: drawingClock(DecisionsPage.drawnAt),
+        );
 
-      expect(
-        find.descendant(
-          of: find.byType(ProjectPageView),
-          matching: find.text('Larch · 1 wait on you · 2 built'),
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(
+          find.descendant(
+            of: find.byType(ProjectPageView),
+            matching: find.text('Larch · 2 wait on you · 2 built'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('when it shows, '
+    testWidgets('when its Search topic is opened under Settled, '
         "then P2's row says it was built on B by 3 commits.", (tester) async {
       await showDecisionsView(
         tester,
@@ -565,6 +741,8 @@ void main() {
         Projects.larch.id,
         clock: drawingClock(DecisionsPage.drawnAt),
       );
+
+      await clickRow(tester, 'Search');
 
       expect(
         inRow(
@@ -593,7 +771,7 @@ void main() {
       );
     });
 
-    testWidgets("when you click P2's row, "
+    testWidgets("when you open its Search topic and click P2's row, "
         'then P2 opens in the side panel, beside the list.', (tester) async {
       await showDecisionsView(
         tester,
@@ -601,6 +779,7 @@ void main() {
         Projects.larch.id,
         clock: drawingClock(DecisionsPage.drawnAt),
       );
+      await clickRow(tester, 'Search');
 
       await clickRow(tester, 'P2. Search: result rows. How dense are they?');
 
@@ -614,7 +793,7 @@ void main() {
       );
     });
 
-    testWidgets("when you click P2's row, "
+    testWidgets("when you open its Search topic and click P2's row, "
         'then its row is selected.', (tester) async {
       await showDecisionsView(
         tester,
@@ -622,6 +801,7 @@ void main() {
         Projects.larch.id,
         clock: drawingClock(DecisionsPage.drawnAt),
       );
+      await clickRow(tester, 'Search');
 
       await clickRow(tester, 'P2. Search: result rows. How dense are they?');
 
@@ -634,7 +814,7 @@ void main() {
     });
 
     testWidgets(
-      "when you click P2's row, "
+      "when you open its Search topic and click P2's row, "
       'then the narrowed rows put what each goes with under its question, with no topic.',
       (tester) async {
         await showDecisionsView(
@@ -643,6 +823,7 @@ void main() {
           Projects.larch.id,
           clock: drawingClock(DecisionsPage.drawnAt),
         );
+        await clickRow(tester, 'Search');
 
         await clickRow(tester, 'P2. Search: result rows. How dense are they?');
 
@@ -660,5 +841,66 @@ void main() {
         expect(inRow(row, find.text('Search')), findsNothing);
       },
     );
+
+    testWidgets(
+      'when it shows, '
+      'then P3 and its not blocking Home P1 wait on you, and Settled holds its two built, under Search, with no Built.',
+      (tester) async {
+        await showDecisionsView(
+          tester,
+          backend,
+          Projects.larch.id,
+          clock: drawingClock(DecisionsPage.drawnAt),
+        );
+
+        expect(
+          [
+            for (final part in ['WAITING ON YOU', 'SETTLED', 'BUILT'])
+              inView(find.text(part)).evaluate().length,
+            for (final row in [
+              'P3. Search: empty state',
+              'P1. Home: header spacing',
+              'Search',
+            ])
+              rowOf(row).evaluate().length,
+            inView(find.text('2 · the newest at 09:15')).evaluate().length,
+          ],
+          [1, 1, 0, 1, 1, 1, 1],
+        );
+      },
+    );
+
+    testWidgets('when you click Built and open its Search topic, '
+        'then Settled holds its two built alone, under Search.', (
+      tester,
+    ) async {
+      await showDecisionsView(
+        tester,
+        backend,
+        Projects.larch.id,
+        clock: drawingClock(DecisionsPage.drawnAt),
+      );
+
+      await clickInView(tester, 'Built');
+      await clickRow(tester, 'Search');
+
+      expect(
+        [
+          for (final part in ['WAITING ON YOU', 'SETTLED'])
+            inView(find.text(part)).evaluate().length,
+          ...rowsShown(tester, [
+            'Search: empty state',
+            'Search: result rows. How dense are they?',
+            'Search: where the field sits',
+          ]),
+        ],
+        [
+          0,
+          1,
+          'Search: result rows. How dense are they?',
+          'Search: where the field sits',
+        ],
+      );
+    });
   });
 }

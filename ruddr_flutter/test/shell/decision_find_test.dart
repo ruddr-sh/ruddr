@@ -163,7 +163,7 @@ void main() {
         await tester.pump(midMotion);
 
         expect(
-          opacityOf(tester, inView(find.text('NOT BLOCKING'))),
+          opacityOf(tester, inView(find.text('WAITING ON YOU'))),
           inExclusiveRange(0, 1),
         );
         expect(
@@ -211,15 +211,11 @@ void main() {
 
         expect(
           [
-            for (final part in [
-              'WAITING ON YOU',
-              'NOT BLOCKING',
-              'SETTLED',
-              'BUILT',
-            ])
+            for (final part in ['WAITING ON YOU', 'SETTLED'])
               inView(find.text(part)).evaluate().length,
+            rowOf('Review page').evaluate().length,
           ],
-          [1, 1, 1, 1],
+          [1, 1, 1],
         );
       });
     },
@@ -436,6 +432,53 @@ void main() {
         'Decisions page',
         '01:31',
       ]);
+    },
+  );
+
+  testWidgets(
+    "Given Find finding Brief's P1, which its agent goes on without, and Larch's Search P2, built, for 'rows' in every project, "
+    "when you look for 'rows' in all projects, "
+    'then P1 shows under Waiting on you and P2 under Settled, with no Not blocking or Built.',
+    (tester) async {
+      final backend = DecisionsView.backend(
+        finds: {
+          ('rows', null): [
+            DecisionMatch(
+              decision: DecisionsView.reviewScreen.id,
+              where: MatchedIn.option,
+              option: 'A',
+              line: 'No, editing stays in VS Code',
+            ),
+            DecisionMatch(
+              decision: DecisionsView.rows.id,
+              where: MatchedIn.question,
+              line: 'Search: result rows. How dense are they?',
+            ),
+          ],
+        },
+      );
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      await typeInFind(tester, 'rows');
+      await clickInView(tester, 'All projects');
+
+      final tops = [
+        for (final row in [
+          inView(find.text('WAITING ON YOU')),
+          rowOf('P1. Does the review screen edit code?'),
+          inView(find.text('SETTLED')),
+          rowOf('P2. Search: result rows. How dense are they?'),
+        ])
+          tester.getTopLeft(row).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      expect(
+        [
+          for (final part in ['NOT BLOCKING', 'BUILT'])
+            inView(find.text(part)).evaluate().length,
+        ],
+        [0, 0],
+      );
     },
   );
 }

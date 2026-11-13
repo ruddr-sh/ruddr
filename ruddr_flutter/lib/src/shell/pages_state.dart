@@ -6,6 +6,7 @@ import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
 import 'decisions_state.dart';
+import 'list_groups.dart';
 import 'page_web.dart';
 
 // What the window keeps of the pages agents draw (decisions.md, *A page in
@@ -120,6 +121,91 @@ final pageNotesToSendProvider = Provider.autoDispose.family<int, PageId>((
 /// its row: `2 notes to send`.
 String notesToSendLabel(int count) =>
     '$count ${count == 1 ? 'note' : 'notes'} to send';
+
+/// What of a page waits, on you or on its agent, by kind, and so where it
+/// stands in its lists (navigation.md, *Every list in three groups*: a
+/// page stands for its questions, and its threads with them).
+@immutable
+class PageStanding {
+  const PageStanding({
+    this.questions = 0,
+    this.toSend = 0,
+    this.threads = 0,
+    this.questionsOnAgent = 0,
+    this.threadsOnAgent = 0,
+  });
+
+  /// How many of its questions wait on you.
+  final int questions;
+
+  /// How many of your notes on it and its questions wait to be sent (S81).
+  final int toSend;
+
+  /// How many of its threads wait on you: open, their last word their
+  /// agent's.
+  final int threads;
+
+  /// How many of its questions wait on its agent, with your answer or note.
+  final int questionsOnAgent;
+
+  /// How many of its threads wait on its agent: open, their last word
+  /// yours, given to it.
+  final int threadsOnAgent;
+
+  /// Waiting while one of its questions or threads waits on you, or a note
+  /// of yours waits to be sent; answered while none does and one waits on
+  /// its agent; settled once none is open.
+  Standing get standing => questions + toSend + threads > 0
+      ? Standing.waiting
+      : questionsOnAgent + threadsOnAgent > 0
+      ? Standing.answered
+      : Standing.settled;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageStanding &&
+      other.questions == questions &&
+      other.toSend == toSend &&
+      other.threads == threads &&
+      other.questionsOnAgent == questionsOnAgent &&
+      other.threadsOnAgent == threadsOnAgent;
+
+  @override
+  int get hashCode =>
+      Object.hash(questions, toSend, threads, questionsOnAgent, threadsOnAgent);
+}
+
+/// What of page [id] waits, by kind, and so where it stands: its open
+/// questions by whom each waits on, your notes to send, and its open
+/// threads by whose word is the last, one with words of yours waiting to be
+/// sent counted with those alone.
+final pageStandingProvider = Provider.autoDispose.family<PageStanding, PageId>((
+  ref,
+  id,
+) {
+  final page = ref.watch(agentPageProvider(id));
+  if (page == null) return const PageStanding();
+  final questions = ref.watch(pageQuestionsProvider(id));
+  final notes =
+      ref.watch(pageViewProvider(id)).value?.notes ?? const <PageNote>[];
+  var threads = 0;
+  var threadsOnAgent = 0;
+  for (final note in notes) {
+    if (!note.open || note.waitsOn(page)) continue;
+    if (note.repliedLast) {
+      threads++;
+    } else {
+      threadsOnAgent++;
+    }
+  }
+  return PageStanding(
+    questions: questions.where((question) => question.onYou).length,
+    toSend: ref.watch(pageNotesToSendProvider(id)),
+    threads: threads,
+    questionsOnAgent: questions.where((question) => question.onAgent).length,
+    threadsOnAgent: threadsOnAgent,
+  );
+});
 
 /// What the window read of a page as it showed it (decisions.md, *Notes on
 /// elements and states*): the names of its states by their addresses, and
