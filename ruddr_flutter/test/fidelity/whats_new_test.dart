@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -12,6 +13,8 @@ import '../support/captures.dart';
 import '../support/changes_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 
@@ -67,6 +70,48 @@ Future<void> startOnPhone(
   await settle(tester);
 }
 
+/// Starts the app in a desktop window in [brightness], as after the Reopen
+/// that brought 5ecfe92, which handed over the decisions page beside Design
+/// pages with P9's thread open, its threads taking the window (L98).
+Future<void> startUnderThreads(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  setDesktopDrawingSize(tester);
+  setSystemBrightness(tester, brightness);
+  await pumpApp(
+    tester,
+    backend: HerdrPages.backend(),
+    frame: FakeFrame(),
+    overrides: [
+      pageWebProvider.overrideWithValue(FakePageWeb()),
+      changesAtStartProvider.overrideWithValue(PageChanges.afterReopen),
+      ...startedWith([
+        '--chat=${PagesPage.chat.id.value}',
+        '--panel=pages',
+        '--page=${HerdrPages.decisions.id.value}',
+        '--page-question=${PagesPage.p9.id.value}',
+        '--page-threads',
+      ]),
+    ],
+  );
+  await settle(tester);
+}
+
+/// Closes What's new as its Close does, then puts the page's threads away as
+/// Threads does, so that Design pages shows.
+Future<void> closeThenPutThreadsAway(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(WhatsNewSheet),
+      matching: find.text('Close'),
+    ),
+  );
+  await settle(tester);
+  await tester.tap(threadsButton);
+  await letPageSettle(tester);
+}
+
 /// Rests the pointer on Reopen.
 Future<void> restOnReopen(WidgetTester tester) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -115,6 +160,54 @@ void main() {
     await startOnDesktop(tester, Brightness.dark, PageChanges.afterReopen);
 
     final size = await captureWindow(tester, 'whats-new.after.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the app after the Reopen that brought 5ecfe92, a '
+      "page's threads taking the window, in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await startUnderThreads(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'whats-new.under-threads.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the app after the Reopen that brought 5ecfe92, a '
+      "page's threads taking the window, in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await startUnderThreads(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'whats-new.under-threads.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the app after the Reopen that brought 5ecfe92, a '
+      "page's threads taking the window, in the light theme, "
+      "when What's new is closed, the threads put away and the window "
+      'captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await startUnderThreads(tester, Brightness.light);
+    await closeThenPutThreadsAway(tester);
+
+    final size = await captureWindow(tester, 'whats-new.closed.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the app after the Reopen that brought 5ecfe92, a '
+      "page's threads taking the window, in the dark theme, "
+      "when What's new is closed, the threads put away and the window "
+      'captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await startUnderThreads(tester, Brightness.dark);
+    await closeThenPutThreadsAway(tester);
+
+    final size = await captureWindow(tester, 'whats-new.closed.dark');
 
     expect(size, desktopDrawing);
   });

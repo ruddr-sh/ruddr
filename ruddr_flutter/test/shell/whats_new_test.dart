@@ -1,11 +1,15 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/change.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
+import 'package:ruddr_flutter/src/shell/page_card.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
 
 import '../support/app.dart';
@@ -13,6 +17,8 @@ import '../support/captures.dart';
 import '../support/changes_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
 import '../support/system.dart';
 
 /// Finds the sheet of What's new and Changes.
@@ -59,13 +65,17 @@ Future<void> startWith(
   WidgetTester tester,
   KnownChanges changes, {
   FakeBackend? backend,
+  List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend ?? FakeBackend(chats: ChatState.atRest),
     frame: FakeFrame(),
-    overrides: [changesAtStartProvider.overrideWithValue(changes)],
+    overrides: [
+      changesAtStartProvider.overrideWithValue(changes),
+      ...overrides,
+    ],
   );
   await settle(tester);
 }
@@ -212,6 +222,59 @@ void main() {
 
       expect(tester.getRect(sheet), first);
       expect(find.text('Yesterday 20:26'), findsOneWidget);
+    });
+  });
+
+  group('Given the app starting after the Reopen that brought 5ecfe92, '
+      "which handed over Design pages with P9's thread open on the "
+      'decisions page, its threads taking the window,', () {
+    /// Starts the app as that Reopen starts it.
+    Future<void> startUnderThreads(WidgetTester tester) => startWith(
+      tester,
+      PageChanges.afterReopen,
+      backend: HerdrPages.backend(),
+      overrides: [
+        pageWebProvider.overrideWithValue(FakePageWeb()),
+        ...startedWith([
+          '--chat=${PagesPage.chat.id.value}',
+          '--panel=pages',
+          '--page=${HerdrPages.decisions.id.value}',
+          '--page-question=${PagesPage.p9.id.value}',
+          '--page-threads',
+        ]),
+      ],
+    );
+
+    testWidgets('when Close is clicked, '
+        'then What\'s new closes.', (tester) async {
+      await startUnderThreads(tester);
+
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Close')),
+      );
+      await settle(tester);
+
+      expect(sheet, findsNothing);
+    });
+
+    testWidgets('when Close is clicked and Threads puts the threads away, '
+        "then Design pages shows its thread.", (tester) async {
+      await startUnderThreads(tester);
+
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Close')),
+      );
+      await settle(tester);
+      await tester.tap(threadsButton);
+      await letPageSettle(tester);
+
+      expect(
+        find.descendant(
+          of: find.byType(ThreadView),
+          matching: find.byType(PageCardView),
+        ),
+        findsOneWidget,
+      );
     });
   });
 

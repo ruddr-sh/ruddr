@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -67,14 +68,17 @@ class Popover extends StatefulWidget {
   /// wide (app.css's `.sheet` over its `.scrim`): across the window's
   /// middle, [sheetTop] under its top, over the scrim, no taller than the
   /// window leaves it, as What's new does. It grows from the control, and
-  /// the scrim fades in with it, and folds back into it. On the phone it is
-  /// the phone's sheet, as any popover is.
+  /// the scrim fades in with it, and folds back into it. It is the window's,
+  /// not the control's place's: it moves, hears and closes whatever covers
+  /// the control, as a page whose threads take the window covers the rail
+  /// (L98). On the phone it is the phone's sheet, as any popover is.
   final double? sheetWidth;
 
-  /// Whether it is open as it comes: on the desktop at its end in its first
-  /// frame, with no growth, so that it shows as the window does, as What's
-  /// new after a Reopen fades in with the window; on the phone, its sheet
-  /// rises as it comes.
+  /// Whether it is open as it comes: on the desktop at its end as it first
+  /// shows, with no growth, so that it shows as the window does, as What's
+  /// new after a Reopen fades in with the window; a sheet over the window
+  /// enters the frame after the first, which the tree's building keeps it
+  /// from. On the phone, its sheet rises as it comes.
   final bool openAtStart;
 
   /// Whether it opens as the pointer rests on the control, and closes once
@@ -129,8 +133,20 @@ class Popover extends StatefulWidget {
   State<Popover> createState() => _PopoverState();
 }
 
-class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
+class _PopoverState extends State<Popover> implements TickerProvider {
   final _portal = OverlayPortalController();
+
+  /// The sheet over the window while it shows ([Popover.sheetWidth]), an
+  /// entry of the window's overlay rather than the control's portal: what a
+  /// portal shows takes on what covers the control's place, and a control
+  /// under a cover, as the rail under a page whose threads take the window,
+  /// would leave the sheet still, deaf to what changes, and unable to close
+  /// (L98).
+  OverlayEntry? _windowSheet;
+
+  /// What ticks its growth, and what tells whether it may.
+  Ticker? _ticker;
+  ValueListenable<TickerModeData>? _tickerMode;
   final _link = LayerLink();
   late final _growth = AnimationController(vsync: this)
     ..addStatusListener((status) {
@@ -177,6 +193,15 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     _motion = Motion.of(context);
     _growth.duration = _motion.short;
     _asSheet = FormFactor.of(context) == FormFactor.phone;
+    _followTickerMode();
+    // The sheet over the window, built apart from here, takes again the
+    // themes it takes from here ([_float]) once they change.
+    DefaultTextStyle.of(context);
+    if (_windowSheet != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _windowSheet?.markNeedsBuild(),
+      );
+    }
     if (widget.openAtStart && !_started) {
       _started = true;
       if (_asSheet) {
@@ -185,14 +210,101 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
           if (mounted && !_open) _show();
         });
       } else {
-        // At its end in its first frame: nothing to build here but that.
+        // At its end as it first shows: nothing to build here but that.
         _returnTo = FocusManager.instance.primaryFocus;
         _growth.value = 1;
-        _portal.show();
+        _float();
         HardwareKeyboard.instance.addHandler(_escape);
         _tell(true);
       }
     }
+  }
+
+  @override
+  Ticker createTicker(TickerCallback onTick) {
+    final ticker = _ticker = Ticker(
+      onTick,
+      debugLabel: 'created by ${describeIdentity(this)}',
+    );
+    _muteTicker();
+    return ticker;
+  }
+
+  /// Whether it floats as the sheet over the window.
+  bool get _overWindow => widget.sheetWidth != null && !_asSheet;
+
+  /// Has its growth tick as what floats may move: a menu as its control
+  /// may, which a cover stills, and the sheet over the window as the window
+  /// may, whatever covers its control.
+  void _followTickerMode() {
+    final mode = _overWindow ? null : TickerMode.getValuesNotifier(context);
+    if (!identical(mode, _tickerMode)) {
+      _tickerMode?.removeListener(_muteTicker);
+      _tickerMode = mode?..addListener(_muteTicker);
+    }
+    _muteTicker();
+  }
+
+  void _muteTicker() {
+    final mode = _tickerMode?.value ?? TickerModeData.fallback;
+    _ticker
+      ?..muted = !mode.enabled
+      ..forceFrames = mode.forceFrames;
+  }
+
+  /// Whether the sheet over the window enters the overlay after this frame.
+  var _sheetDue = false;
+
+  /// Whether what floats shows.
+  bool get _floats =>
+      _overWindow ? _windowSheet != null || _sheetDue : _portal.isShowing;
+
+  /// Shows what floats: the sheet over the window enters the window's
+  /// overlay, after the frame when the tree is being built, which it can't
+  /// change meanwhile.
+  void _float() {
+    if (!_overWindow) return _portal.show();
+    if (_windowSheet != null) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_sheetDue) return;
+      _sheetDue = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_sheetDue) return;
+        _sheetDue = false;
+        _float();
+      });
+      return;
+    }
+    _sheetDue = false;
+    // It takes the themes the control has, its words' style among them, as
+    // a portal's would, but not what covers the control.
+    final overlay = Overlay.of(context);
+    final sheet = _windowSheet = OverlayEntry(
+      builder: (_) => InheritedTheme.captureAll(
+        context,
+        LayoutBuilder(
+          builder: (context, window) => _sheetOver(
+            context,
+            window: window.biggest,
+            width: widget.sheetWidth!,
+          ),
+        ),
+        to: overlay.context,
+      ),
+    );
+    overlay.insert(sheet);
+  }
+
+  /// Puts what floats away.
+  void _sink() {
+    _sheetDue = false;
+    if (_portal.isShowing) _portal.hide();
+    final sheet = _windowSheet;
+    _windowSheet = null;
+    sheet
+      ?..remove()
+      ..dispose();
   }
 
   /// Tells [Popover.onOpen] it opened or closed, after this frame when the
@@ -213,6 +325,7 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(Popover oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _followTickerMode();
     if (widget.openOn != oldWidget.openOn) {
       // It opens after the frame that asks, outside its build.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -241,6 +354,8 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
     HardwareKeyboard.instance.removeHandler(_escape);
     _leaving?.cancel();
     _sheet?.leave();
+    _sink();
+    _tickerMode?.removeListener(_muteTicker);
     _growing.dispose();
     _growth.dispose();
     super.dispose();
@@ -248,7 +363,7 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
 
   bool get _open =>
       (_sheet?.open ?? false) ||
-      _portal.isShowing && _growth.status != AnimationStatus.reverse;
+      _floats && _growth.status != AnimationStatus.reverse;
 
   void _toggle() => _open ? _close() : _show();
 
@@ -260,7 +375,7 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
       final sheet = _sheet = _SheetRoute(this, from: from, motion: _motion);
       unawaited(Navigator.of(context).push(sheet));
     } else {
-      setState(_portal.show);
+      setState(_float);
       _growth.forward();
     }
     HardwareKeyboard.instance.addHandler(_escape);
@@ -321,8 +436,8 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
       : child;
 
   void _hide() {
-    if (!_portal.isShowing) return;
-    setState(_portal.hide);
+    if (!_floats) return;
+    setState(_sink);
   }
 
   /// Closes it on Escape, wherever the focus is.
@@ -344,16 +459,8 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
       groupId: this,
       child: _resting(widget.anchor(context, _toggle)),
     );
-    if (widget.sheetWidth case final width? when !_asSheet) {
-      return OverlayPortal(
-        controller: _portal,
-        overlayChildBuilder: (context) => LayoutBuilder(
-          builder: (context, window) =>
-              _sheetOver(context, window: window.biggest, width: width),
-        ),
-        child: anchor,
-      );
-    }
+    // The sheet over the window floats in an entry of its own ([_float]).
+    if (_overWindow) return anchor;
     if (widget.over) {
       // Laid out from where the control is, rather than following it as a
       // layer does, so that what it holds can float tips of its own.
@@ -465,7 +572,7 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
           child: FadeTransition(
             opacity: _growing,
             child: PointerGate.around(
-              context,
+              this.context,
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 child: ColoredBox(color: Palette.of(context).scrim),
@@ -503,7 +610,7 @@ class _PopoverState extends State<Popover> with SingleTickerProviderStateMixin {
                     child: sheet,
                   ),
                   child: PointerGate.around(
-                    context,
+                    this.context,
                     widget.panel(context, _close),
                   ),
                 ),
