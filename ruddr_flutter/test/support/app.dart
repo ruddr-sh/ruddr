@@ -23,6 +23,7 @@ import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/state_fade.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -71,6 +72,15 @@ Clock drawingClock([DateTime? at]) {
 /// it in one frame, and the window builds with it in the next.
 Future<void> deliver(WidgetTester tester) async {
   await tester.pump();
+  await tester.pump();
+}
+
+/// Turns a mouse's wheel over [at] by [by], up when it is less than zero, as
+/// Flutter's embedder makes a notch of it.
+Future<void> turnWheel(WidgetTester tester, Offset at, double by) async {
+  final mouse = TestPointer(1, PointerDeviceKind.mouse);
+  await tester.sendEventToBinding(mouse.hover(at));
+  await tester.sendEventToBinding(mouse.scroll(Offset(0, by)));
   await tester.pump();
 }
 

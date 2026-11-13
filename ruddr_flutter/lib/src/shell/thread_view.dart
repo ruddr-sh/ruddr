@@ -26,6 +26,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/room_above.dart';
 import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/wheel_glide.dart';
@@ -57,6 +58,11 @@ const _reach = 600.0;
 /// through, toward the turn's start or the chat's, before the fill holds
 /// (L100).
 const _readsOn = 20;
+
+/// How much longer than its window a thread with older history scrolls, at
+/// the least: about the room the history's line takes above what's drawn,
+/// where it stands while the page before comes (L104).
+const _roomAbove = 48.0;
 
 /// How far from the end the way to the latest glides, after it jumps there
 /// from further up (motion.md, *The review*).
@@ -334,17 +340,27 @@ class ThreadView extends HookConsumerWidget {
     // line where its history will stand says (L100).
     final bare = useRef(0);
     final readsBack = useState(false);
+    // And whether it reads the page before what it holds for you, scrolled
+    // up to its top (L104).
+    final readsOlder = useState(false);
     final onItsWay = useOnItsWay(
-      historyWaitOf(thread, readsBack: readsBack.value),
+      historyWaitOf(
+        thread,
+        readsBack: readsBack.value,
+        readsOlder: readsOlder.value,
+      ),
     );
-    void sayReadsBack(bool reads) {
-      if (readsBack.value == reads) return;
+    void say(ValueNotifier<bool> says, bool reads) {
+      if (says.value == reads) return;
       // Out of the frame that read it, as a notification of the scroll's
       // layout can.
       scheduleMicrotask(() {
-        if (context.mounted) readsBack.value = reads;
+        if (context.mounted) says.value = reads;
       });
     }
+
+    void sayReadsBack(bool reads) => say(readsBack, reads);
+    void sayReadsOlder(bool reads) => say(readsOlder, reads);
 
     // After a frame: what it laid out, and whether that rests, with no piece
     // leaving, as one that folded away does until the thread builds again,
@@ -407,6 +423,14 @@ class ThreadView extends HookConsumerWidget {
         bare.value = added ? 0 : bare.value + 1;
         if (bare.value >= _readsOn) held.value = (first, height);
       }
+      // Scrolled up off its foot, as only you scroll it while what's drawn
+      // is short, into the room above it, the thread reads on whatever the
+      // pages before brought: nothing holds the fill (L104).
+      final up = position.pixels > position.minScrollExtent + .5;
+      if (short && up) {
+        bare.value = 0;
+        held.value = null;
+      }
       // It reads back while what's drawn is short and, before a page that
       // brought nothing, while it reads the page before what it holds,
       // which begins inside a turn of yours, as the oldest page read says,
@@ -417,6 +441,13 @@ class ThreadView extends HookConsumerWidget {
             !now.atStart &&
             bare.value < _readsOn &&
             (bare.value > 0 || (now.loadingOlder && now.lead?.yours != false)),
+      );
+      // So does a page you scrolled up to the top for while it comes, in
+      // the line's own words (L104).
+      sayReadsOlder(
+        up &&
+            now.loadingOlder &&
+            position.maxScrollExtent - position.pixels < _reach,
       );
       // Held, the fill goes on once more height comes and rests, as when you
       // open the run the page's lines joined, once what's drawn fills the
@@ -910,6 +941,12 @@ class ThreadView extends HookConsumerWidget {
                       ),
                     ),
                   ),
+                  // Above that, while the chat has history older than
+                  // what's drawn, room to scroll up into, however little
+                  // is drawn: it reads the page before, and the scrollbar
+                  // shows there's more. None at the chat's start (L104).
+                  if (thread.loaded && !thread.atStart)
+                    const RoomAbove(extent: _roomAbove),
                 ],
               );
             },

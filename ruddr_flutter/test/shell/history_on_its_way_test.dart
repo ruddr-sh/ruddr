@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
-import 'package:ruddr_flutter/src/backend/server_backend.dart';
-import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/app.dart';
 import '../support/fake_api.dart';
+import '../support/long_turn.dart';
 import '../support/motion.dart';
-import '../support/wire_fixtures.dart';
+import '../support/phone.dart';
+import '../support/phone_screen.dart';
 
 // A chat's history on its first open (L100; the owner, 2026-11-13, chat 5
 // on the phone just updated: "Same problem of the chat not loading on
@@ -21,93 +21,6 @@ import '../support/wire_fixtures.dart';
 /// How long a cause of the history's wait holds before its line says it.
 const halfASecond = Duration(milliseconds: 500);
 
-/// Retry fix's chat, the one the server lists.
-const retryFix = ChatId(1);
-
-/// Your message that began the long turn, at 14:00.
-const longCheck = 'Run the long check.';
-
-/// The agent's call [n] in the long turn, done, [n] seconds after 14:00.
-wire.ChatItem call(int n) => wire.ChatItem(
-  id: 'c$n',
-  kind: wire.ChatItemKind.toolCall,
-  toolName: 'Bash',
-  toolSummary: 'dart test part $n',
-  toolCallId: 'k$n',
-  truncated: false,
-  running: false,
-  queued: false,
-  at: DateTime.utc(2026, 11, 6, 14).add(Duration(seconds: n + 1)),
-);
-
-/// Where the turns stand as a page of the long turn begins: in a turn of
-/// yours, not ended.
-final inYourTurn = wire.ChatPageLead(
-  yours: true,
-  turnEnded: false,
-  yourCalls: [],
-);
-
-/// Where the turns stand as a page of the long turn begins when the agent
-/// wrote words between its calls: in a turn of yours, its words last.
-final afterItsWords = wire.ChatPageLead(
-  yours: true,
-  turnEnded: true,
-  yourCalls: [],
-);
-
-/// Retry fix's history ending in a turn of yours, [longCheck], then 10
-/// calls on each of [pages] pages before, each page's cursor `p<n>`, the
-/// newest first, each beginning where [lead] says, or saying nothing of it
-/// with none; the page from the chat's start holds your message.
-FakeApi longTurn({required int pages, required wire.ChatPageLead? lead}) {
-  final api = FakeApi();
-  for (var page = 0; page < pages; page++) {
-    final newest = (pages - page) * 10 - 1;
-    api.pages[(1, page == 0 ? null : 'p$page')] = wire.ChatPage(
-      items: [for (var n = newest - 9; n <= newest; n++) call(n)],
-      before: 'p${page + 1}',
-      lead: lead,
-    );
-  }
-  api.pages[(1, 'p$pages')] = wire.ChatPage(
-    items: [
-      wire.ChatItem(
-        id: 'ask',
-        kind: wire.ChatItemKind.userText,
-        text: longCheck,
-        truncated: false,
-        running: false,
-        queued: false,
-        at: DateTime.utc(2026, 11, 6, 14),
-      ),
-    ],
-  );
-  return api;
-}
-
-/// Starts the app over [api], which lists Retry fix, and opens it.
-Future<void> openRetryFix(WidgetTester tester, FakeApi api) async {
-  await pumpApp(tester, backend: ServerBackend(api));
-  api.lists.last.add(
-    wire.ChatListEvent(
-      kind: wire.ChatListEventKind.snapshot,
-      rows: [retryFixRow()],
-    ),
-  );
-  await deliver(tester);
-  openChat(tester, retryFix);
-  await tester.pump();
-  await tester.pump(motionLimit);
-}
-
-/// Lets the thread read as far as it reads, a frame at a time.
-Future<void> readOn(WidgetTester tester) async {
-  for (var frame = 0; frame < 200; frame++) {
-    await tester.pump(midMotion);
-  }
-}
-
 /// Sends [event] on Retry fix's stream opened last, as the server does.
 void tell(FakeApi api, wire.ChatEvent event) => api.chats[1]!.last.add(event);
 
@@ -117,12 +30,6 @@ void drop(FakeApi api) {
   stream.addError(const wire.WebSocketClosedException());
   unawaited(stream.close());
 }
-
-/// What the thread draws of [text].
-Finder inThread(String text) => find.descendant(
-  of: find.byType(ThreadView),
-  matching: find.textContaining(text, findRichText: true),
-);
 
 /// How many pages before the newest [api] was asked for.
 int olderAsked(FakeApi api) =>
@@ -403,6 +310,74 @@ void main() {
       final api = longTurn(pages: 4, lead: null)..heldPages.add((1, 'p1'));
 
       await openRetryFix(tester, api);
+      await readOn(tester);
+
+      expect(inThread("Reading back to this turn's start"), findsOneWidget);
+    },
+  );
+
+  // The thread scrolls up while there's more (L104; the owner, 2026-11-13:
+  // "my message and your first answer fit on the chat; then I can't scroll
+  // back because there is not scrollbar"): what's drawn fitting the window
+  // as the fill holds, a scroll up at its top reads on.
+  group('Given Retry fix in a turn of yours whose calls fill 25 pages before '
+      'your message that began it, open and read as far as it reads, what '
+      'it draws fitting the window,', () {
+    late FakeApi api;
+
+    setUp(() {
+      api = longTurn(pages: 25, lead: inYourTurn);
+    });
+
+    testWidgets('when you turn the wheel up over the thread, '
+        'then it reads on to your message.', (tester) async {
+      await openRetryFix(tester, api);
+      await readOn(tester);
+
+      await turnWheel(tester, tester.getCenter(find.byType(ThreadView)), -120);
+      await readOn(tester);
+
+      expect(inThread(longCheck), findsOneWidget);
+    });
+
+    testWidgets('when you drag the thread down, '
+        'then it reads on to your message.', (tester) async {
+      await openRetryFix(tester, api);
+      await readOn(tester);
+
+      await tester.drag(find.byType(ThreadView), const Offset(0, 200));
+      await readOn(tester);
+
+      expect(inThread(longCheck), findsOneWidget);
+    });
+
+    testWidgets('when you drag the thread down on the phone, '
+        'then it reads on to your message.', (tester) async {
+      setWindowSize(tester, phoneScreen);
+      await openRetryFix(tester, api);
+      await readOn(tester);
+
+      await tester.drag(find.byType(ThreadView), const Offset(0, 200));
+      await readOn(tester);
+
+      expect(inThread(longCheck), findsOneWidget);
+    });
+  });
+
+  testWidgets(
+    'Given Retry fix in a turn of yours whose calls fill 25 pages before your '
+    'message that began it, open and read as far as it reads, what it draws '
+    'fitting the window, the 21st page before the newest on its way, '
+    'when you turn the wheel up over the thread, '
+    "then where its history will stand says it reads back to the turn's "
+    'start.',
+    (tester) async {
+      final api = longTurn(pages: 25, lead: inYourTurn)
+        ..heldPages.add((1, 'p21'));
+      await openRetryFix(tester, api);
+      await readOn(tester);
+
+      await turnWheel(tester, tester.getCenter(find.byType(ThreadView)), -120);
       await readOn(tester);
 
       expect(inThread("Reading back to this turn's start"), findsOneWidget);

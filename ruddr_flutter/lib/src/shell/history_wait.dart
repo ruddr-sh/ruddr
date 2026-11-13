@@ -36,16 +36,21 @@ const onItsWayAfter = Duration(milliseconds: 500);
 /// What, if anything, keeps [thread]'s history on its way, the first that
 /// holds of: its stream reconnecting, a failed read waiting to be asked
 /// again, the thread reading back while [readsBack], and its newest page on
-/// its way; none once it ended.
-HistoryWait? historyWaitOf(Thread thread, {required bool readsBack}) =>
-    switch (thread) {
-      Thread(ended: _?) => null,
-      Thread(reconnecting: true) => HistoryWait.reconnecting,
-      Thread(retryAt: _?) => HistoryWait.server,
-      _ when readsBack => HistoryWait.readingBack,
-      Thread(loaded: false) => HistoryWait.reading,
-      _ => null,
-    };
+/// its way, or the page before what it holds while [readsOlder], as you
+/// scrolled up to its top for it (L104); none once it ended.
+HistoryWait? historyWaitOf(
+  Thread thread, {
+  required bool readsBack,
+  required bool readsOlder,
+}) => switch (thread) {
+  Thread(ended: _?) => null,
+  Thread(reconnecting: true) => HistoryWait.reconnecting,
+  Thread(retryAt: _?) => HistoryWait.server,
+  _ when readsBack => HistoryWait.readingBack,
+  Thread(loaded: false) => HistoryWait.reading,
+  _ when readsOlder => HistoryWait.reading,
+  _ => null,
+};
 
 /// [wait] once some cause has held for [onItsWayAfter], and for as long as
 /// one holds since, its cause changing or not; null until then, and from
