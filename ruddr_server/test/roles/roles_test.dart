@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/services.dart';
@@ -201,30 +202,67 @@ Members write to you with `ruddr agent send coordinator`.
   );
 
   withServerpod('The roles endpoint', (sessionBuilder, endpoints) {
-    group('Given the server\'s roles folder with the coordinator,', () {
-      setUpAll(() async {
-        RuddrServices.roles = Roles(
-          directory: await rolesFolder({'coordinator.md': coordinator}),
+    group(
+      'Given the server\'s roles folder with the coordinator, and no model lists,',
+      () {
+        setUpAll(() async {
+          final folder = await rolesFolder({'coordinator.md': coordinator});
+          RuddrServices.roles = Roles(directory: folder);
+          RuddrServices.models = ModelLists(path: '$folder/models.yaml');
+          addTearDown(() {
+            RuddrServices.roles = null;
+            RuddrServices.models = null;
+          });
+        });
+
+        test(
+          'when the app lists the roles for New chat\'s chip, '
+          'then it gets the coordinator, with what it runs.',
+          () async {
+            final listed = await endpoints.roles.list(sessionBuilder);
+
+            expect(
+              [
+                for (final role in listed)
+                  (role.name, role.agent, role.model, role.effort),
+              ],
+              [('coordinator', AgentKind.claude, 'opus', 'max')],
+            );
+          },
         );
-        addTearDown(() => RuddrServices.roles = null);
-      });
+      },
+    );
 
-      test(
-        'when the app lists the roles for New chat\'s chip, '
-        'then it gets the coordinator, with what it runs.',
-        () async {
-          final listed = await endpoints.roles.list(sessionBuilder);
-
-          expect(
-            [
-              for (final role in listed)
-                (role.name, role.agent, role.model, role.effort),
-            ],
-            [('coordinator', AgentKind.claude, 'opus', 'max')],
+    group(
+      'Given the server\'s roles folder with the coordinator, on opus, and model lists naming Claude\'s Opus claude-opus-5-5,',
+      () {
+        setUpAll(() async {
+          RuddrServices.roles = Roles(
+            directory: await rolesFolder({'coordinator.md': coordinator}),
           );
-        },
-      );
-    });
+          final lists = await Directory.systemTemp.createTemp('models.');
+          addTearDown(() => lists.delete(recursive: true));
+          await File('${lists.path}/models.yaml').writeAsString(
+            'claude:\n  models:\n    Opus: claude-opus-5-5\n  efforts: [max]\n',
+          );
+          RuddrServices.models = ModelLists(path: '${lists.path}/models.yaml');
+          addTearDown(() {
+            RuddrServices.roles = null;
+            RuddrServices.models = null;
+          });
+        });
+
+        test(
+          'when the app lists the roles, '
+          'then the coordinator\'s model comes by its name, as a chat\'s card shows it.',
+          () async {
+            final listed = await endpoints.roles.list(sessionBuilder);
+
+            expect([for (final role in listed) role.model], ['Opus']);
+          },
+        );
+      },
+    );
   });
 }
 

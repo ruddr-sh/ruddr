@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/agents/settings_file.dart';
 import 'package:ruddr_server/src/chats/claude_windows.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -71,7 +72,7 @@ final class CompactionWorld {
     final list = ChatList(
       agents: agents,
       transcripts: transcripts,
-      windows: ClaudeWindows(settingsPath: settingsPath),
+      windows: ClaudeWindows(settings: claudeSettingsFile(settingsPath)),
     );
     final world = CompactionWorld._(
       hc,

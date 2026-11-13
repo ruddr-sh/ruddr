@@ -50,6 +50,7 @@ import 'agents/launch_request.dart' as _i6r409nh;
 import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/screen_view.dart' as _igpmwh8l;
+import 'agents/session_default.dart' as _igpz21nt;
 import 'agents/session_state.dart' as _id82vc12;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
 import 'approvals/approval_end.dart' as _ip0cqfke;
@@ -160,6 +161,7 @@ export 'agents/launch_request.dart';
 export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
 export 'agents/screen_view.dart';
+export 'agents/session_default.dart';
 export 'agents/session_state.dart';
 export 'approvals/approval_answer.dart';
 export 'approvals/approval_end.dart';
@@ -284,6 +286,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivy343fl.PulledMessages>,
           _is.getType<_i57yxfei.RunsOn>,
           _is.getType<_igpmwh8l.ScreenView>,
+          _is.getType<_igpz21nt.SessionDefault>,
           _is.getType<_id82vc12.SessionState>,
           _is.getType<_ie44jpe2.ApprovalAnswer>,
           _is.getType<_ip0cqfke.ApprovalEnd>,
@@ -394,6 +397,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivy343fl.PulledMessages?>,
           _is.getType<_i57yxfei.RunsOn?>,
           _is.getType<_igpmwh8l.ScreenView?>,
+          _is.getType<_igpz21nt.SessionDefault?>,
           _is.getType<_id82vc12.SessionState?>,
           _is.getType<_ie44jpe2.ApprovalAnswer?>,
           _is.getType<_ip0cqfke.ApprovalEnd?>,
@@ -557,6 +561,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'PulledMessages',
           'RunsOn',
           'ScreenView',
+          'SessionDefault',
           'SessionState',
           'ApprovalAnswer',
           'ApprovalEnd',
@@ -2083,6 +2088,62 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'session_default',
+      dartName: 'SessionDefault',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agent',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:AgentKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'model',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'effort',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'session_default_agent_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'agent',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'state_block',
       dartName: 'StateBlock',
       schema: 'public',
@@ -2412,6 +2473,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _igpmwh8l.ScreenView) {
       return _igpmwh8l.ScreenView.fromJson(data) as T;
+    }
+    if (t == _igpz21nt.SessionDefault) {
+      return _igpz21nt.SessionDefault.fromJson(data) as T;
     }
     if (t == _id82vc12.SessionState) {
       return _id82vc12.SessionState.fromJson(data) as T;
@@ -2751,6 +2815,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_igpmwh8l.ScreenView?>()) {
       return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_igpz21nt.SessionDefault?>()) {
+      return (data != null ? _igpz21nt.SessionDefault.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_id82vc12.SessionState?>()) {
       return (data != null ? _id82vc12.SessionState.fromJson(data) : null) as T;
@@ -3413,6 +3481,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ivy343fl.PulledMessages => 'PulledMessages',
       _i57yxfei.RunsOn => 'RunsOn',
       _igpmwh8l.ScreenView => 'ScreenView',
+      _igpz21nt.SessionDefault => 'SessionDefault',
       _id82vc12.SessionState => 'SessionState',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
       _ip0cqfke.ApprovalEnd => 'ApprovalEnd',
@@ -3560,6 +3629,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'RunsOn';
       case _igpmwh8l.ScreenView():
         return 'ScreenView';
+      case _igpz21nt.SessionDefault():
+        return 'SessionDefault';
       case _id82vc12.SessionState():
         return 'SessionState';
       case _ie44jpe2.ApprovalAnswer():
@@ -3816,6 +3887,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ScreenView') {
       return deserialize<_igpmwh8l.ScreenView>(data['data']);
+    }
+    if (dataClassName == 'SessionDefault') {
+      return deserialize<_igpz21nt.SessionDefault>(data['data']);
     }
     if (dataClassName == 'SessionState') {
       return deserialize<_id82vc12.SessionState>(data['data']);
@@ -4102,6 +4176,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iz6dwt1j.ChatPick.t;
       case _izmubjjy.HeldMessage:
         return _izmubjjy.HeldMessage.t;
+      case _igpz21nt.SessionDefault:
+        return _igpz21nt.SessionDefault.t;
       case _i8sno6ia.ApprovalLine:
         return _i8sno6ia.ApprovalLine.t;
       case _ik0dxo2n.Call:

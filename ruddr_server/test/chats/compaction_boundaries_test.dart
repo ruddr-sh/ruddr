@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/settings_file.dart';
 import 'package:ruddr_server/src/chats/claude_windows.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -352,7 +353,9 @@ void main() {
       final path = await claudeSettings({});
       await File(path).writeAsString('{"token":"$privateValue",broken}');
       logs = [];
-      windows = ClaudeWindows(settingsPath: path, log: logs.add);
+      windows = ClaudeWindows(
+        settings: claudeSettingsFile(path, log: logs.add),
+      );
     });
 
     group('when the context window is read,', () {

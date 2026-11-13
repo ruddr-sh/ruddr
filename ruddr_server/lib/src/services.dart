@@ -1,4 +1,5 @@
 import 'agents/agent_service.dart';
+import 'agents/model_lists.dart';
 import 'agents/owner_voice.dart';
 import 'agents/queue_pulls.dart';
 import 'approvals/approval_service.dart';
@@ -85,6 +86,15 @@ abstract final class RuddrServices {
       _roles ?? (throw StateError('the roles are not set up'));
 
   static set roles(Roles? roles) => _roles = roles;
+
+  static ModelLists? _models;
+
+  /// What a chat's card lists to pick, and each model's name (S85, S98).
+  /// Throws [StateError] before `run` set them up.
+  static ModelLists get models =>
+      _models ?? (throw StateError('the model lists are not set up'));
+
+  static set models(ModelLists? models) => _models = models;
 
   static MemberAnswers? _memberAnswers;
 

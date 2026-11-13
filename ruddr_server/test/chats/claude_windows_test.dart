@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/settings_file.dart';
 import 'package:ruddr_server/src/chats/claude_windows.dart';
 import 'package:test/test.dart';
 
@@ -13,13 +14,15 @@ void main() {
 
       setUp(() async {
         windows = ClaudeWindows(
-          settingsPath: await claudeSettings({
-            'autoCompactWindow': 400000,
-            'modelSettings': {
-              'claude-haiku-5-5': {'autoCompactWindow': 200000},
-              'claude-opus-5-5': {'effort': 'max'},
-            },
-          }),
+          settings: claudeSettingsFile(
+            await claudeSettings({
+              'autoCompactWindow': 400000,
+              'modelSettings': {
+                'claude-haiku-5-5': {'autoCompactWindow': 200000},
+                'claude-opus-5-5': {'effort': 'max'},
+              },
+            }),
+          ),
         );
       });
 
@@ -53,11 +56,13 @@ void main() {
 
       setUp(() async {
         windows = ClaudeWindows(
-          settingsPath: await claudeSettings({
-            'modelSettings': {
-              'claude-haiku-5-5': {'autoCompactWindow': 200000},
-            },
-          }),
+          settings: claudeSettingsFile(
+            await claudeSettings({
+              'modelSettings': {
+                'claude-haiku-5-5': {'autoCompactWindow': 200000},
+              },
+            }),
+          ),
         );
       });
 
@@ -74,7 +79,9 @@ void main() {
     setUp(() async {
       final folder = await Directory.systemTemp.createTemp('claude.');
       addTearDown(() => folder.delete(recursive: true));
-      windows = ClaudeWindows(settingsPath: '${folder.path}/settings.json');
+      windows = ClaudeWindows(
+        settings: claudeSettingsFile('${folder.path}/settings.json'),
+      );
     });
 
     test('when a window is read, '
@@ -91,7 +98,9 @@ void main() {
       final path = await claudeSettings({});
       await File(path).writeAsString('{"autoCompactWindow": 4');
       logged = [];
-      windows = ClaudeWindows(settingsPath: path, log: logged.add);
+      windows = ClaudeWindows(
+        settings: claudeSettingsFile(path, log: logged.add),
+      );
     });
 
     test('when a window is read, '
@@ -107,7 +116,7 @@ void main() {
 
     setUp(() async {
       path = await claudeSettings({'autoCompactWindow': 400000});
-      windows = ClaudeWindows(settingsPath: path);
+      windows = ClaudeWindows(settings: claudeSettingsFile(path));
       windows.of('claude-haiku-5-5');
     });
 

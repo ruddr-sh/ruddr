@@ -7,8 +7,10 @@ import 'src/agents/agent_service.dart';
 import 'src/agents/codex_skills.dart';
 import 'src/agents/model_lists.dart';
 import 'src/agents/outside_sessions.dart';
+import 'src/agents/own_defaults.dart';
 import 'src/agents/owner_voice.dart';
 import 'src/agents/queue_pulls.dart';
+import 'src/agents/settings_file.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/calls/call_service.dart';
@@ -98,6 +100,37 @@ Future<Serverpod> run(List<String> args) async {
   // (S72): the service's own folder, or the checkout's for a development
   // run (README).
   final images = ChatImages(directory: '${pod.serverDirectory.path}/images');
+  // Where the agents keep their own settings and sessions, as they find it
+  // themselves.
+  final claudeHome =
+      environment['CLAUDE_CONFIG_DIR'] ??
+      (home == null ? null : '$home/.claude');
+  final codexHome =
+      environment['CODEX_HOME'] ?? (home == null ? null : '$home/.codex');
+  // Claude's own settings, read only: its auto-compact windows (§22) and
+  // its own model and effort (S98).
+  final claudeSettings = claudeSettingsFile(
+    claudeHome == null ? null : '$claudeHome/settings.json',
+    log: (message) => stderr.writeln('settings: $message'),
+  );
+  // What a chat's card lists to pick (S85): beside the server's config,
+  // the checkout's or the service's (tool/install_service.sh); and what
+  // each agent runs on when nothing names it (S98).
+  final own = OwnDefaults(
+    claude: claudeSettings,
+    codex: codexConfigFile(
+      codexHome == null ? null : '$codexHome/config.toml',
+      log: (message) => stderr.writeln('settings: $message'),
+    ),
+    withSession: withSession,
+    log: (message) => stderr.writeln('models: $message'),
+  );
+  final models = RuddrServices.models = ModelLists(
+    path: '${pod.serverDirectory.path}/config/models.yaml',
+    roles: roles,
+    own: own,
+    log: (message) => stderr.writeln('models: $message'),
+  );
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
@@ -106,21 +139,16 @@ Future<Serverpod> run(List<String> args) async {
     projectOf: projects.projectFor,
     projectHeld: projects.projectHolding,
     images: images,
-    // What a chat's card lists to pick (S85): beside the server's config,
-    // the checkout's or the service's (tool/install_service.sh).
-    models: ModelLists(
-      path: '${pod.serverDirectory.path}/config/models.yaml',
-      roles: roles,
-      log: (message) => stderr.writeln('models: $message'),
-    ),
-    // Where the agents keep their sessions, as they find it themselves:
-    // read only, to bring a session in (SPEC §8.5).
-    outside: home == null
-        ? null
-        : OutsideSessions(
-            claudeHome: environment['CLAUDE_CONFIG_DIR'] ?? '$home/.claude',
-            codexHome: environment['CODEX_HOME'] ?? '$home/.codex',
-          ),
+    models: models,
+    // Where the agents keep their sessions: read only, to bring a session
+    // in (SPEC §8.5).
+    outside: switch ((claudeHome, codexHome)) {
+      (final claude?, final codex?) => OutsideSessions(
+        claudeHome: claude,
+        codexHome: codex,
+      ),
+      _ => null,
+    },
     log: (message) => stderr.writeln('agents: $message'),
   );
   // What a Codex agent is taught: Claude's plugins' text (S45), from the
@@ -226,11 +254,7 @@ Future<Serverpod> run(List<String> args) async {
   final chatList = RuddrServices.chatList = ChatList(
     agents: agents,
     transcripts: transcripts,
-    // Claude's own settings, read only: its auto-compact windows (§22).
-    windows: ClaudeWindows(
-      settingsPath: home == null ? null : '$home/.claude/settings.json',
-      log: (message) => stderr.writeln('chats: $message'),
-    ),
+    windows: ClaudeWindows(settings: claudeSettings),
     // Each row's headline, from its chat's state.
     state: state,
     asks: asks,
@@ -315,6 +339,8 @@ Future<Serverpod> run(List<String> args) async {
   await state.start();
   // Before the gateway starts, so its first snapshot's labels count.
   await machine.start();
+  // Before the chats load, whose sessions' words it takes (S98).
+  await own.start();
   await agents.start();
   chatList.start();
   compactor.start();

@@ -102,9 +102,10 @@ class AgentsEndpoint extends Endpoint {
 
   /// Each agent's models and efforts, for a chat's card (S85; picker.md,
   /// The lists): the server's settings' (config/models.yaml), each model
-  /// by its name, then any model a role's file names that none of them is.
-  Future<List<AgentModels>> models(Session session) async =>
-      await RuddrServices.agents.models?.lists() ?? [];
+  /// by its name, then any model a role's file names that none of them is;
+  /// and its own default, what a session with none named runs on (S98).
+  Future<List<AgentModels>> models(Session session) =>
+      RuddrServices.models.lists();
 
   /// Has chat [chatId]'s agent run on [model], by its name in its agent's
   /// list, at [effort] (S85; picker.md, When a pick applies, p9 D): an idle

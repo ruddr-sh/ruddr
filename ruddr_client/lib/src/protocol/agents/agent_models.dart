@@ -13,6 +13,7 @@
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../agents/runs_on.dart' as _iqoq7scq;
 
 /// An agent's models and efforts, as a chat's card lists them to pick
 /// (picker.md, The lists; S85's agents.models): the server's settings'
@@ -24,12 +25,14 @@ abstract class AgentModels
     required this.agent,
     required this.models,
     required this.efforts,
+    this.own,
   });
 
   factory AgentModels({
     required _i36msw6e.AgentKind agent,
     required List<String> models,
     required List<String> efforts,
+    _iqoq7scq.RunsOn? own,
   }) = _AgentModelsImpl;
 
   factory AgentModels.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -43,6 +46,11 @@ abstract class AgentModels
       efforts: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['efforts'],
       ),
+      own: jsonSerialization['own'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_iqoq7scq.RunsOn>(
+              jsonSerialization['own'],
+            ),
     );
   }
 
@@ -52,6 +60,13 @@ abstract class AgentModels
 
   List<String> efforts;
 
+  /// The agent's own default (S98; picker.md, A new chat, p2): what a
+  /// session started with no model or effort named runs on, its model by
+  /// its name as the card shows it. Each of the two is what the agent's
+  /// own settings name, else what the latest such session first named, as
+  /// its own words told the server; null while either is unknown.
+  _iqoq7scq.RunsOn? own;
+
   /// Returns a shallow copy of this [AgentModels]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -59,6 +74,7 @@ abstract class AgentModels
     _i36msw6e.AgentKind? agent,
     List<String>? models,
     List<String>? efforts,
+    _iqoq7scq.RunsOn? own = const _UndefinedAgentModels$own(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -67,6 +83,7 @@ abstract class AgentModels
       'agent': agent.toJson(),
       'models': models.toJson(),
       'efforts': efforts.toJson(),
+      if (own != null) 'own': own?.toJson(),
     };
   }
 
@@ -77,6 +94,7 @@ abstract class AgentModels
       'agent': agent.toJson(),
       'models': models.toJson(),
       'efforts': efforts.toJson(),
+      if (own != null) 'own': own?.toJsonForProtocol(),
     };
   }
 
@@ -86,15 +104,22 @@ abstract class AgentModels
   }
 }
 
+class _UndefinedAgentModels$own extends _isc.UndefinedSentinel
+    implements _iqoq7scq.RunsOn {
+  const _UndefinedAgentModels$own();
+}
+
 class _AgentModelsImpl extends AgentModels {
   _AgentModelsImpl({
     required _i36msw6e.AgentKind agent,
     required List<String> models,
     required List<String> efforts,
+    _iqoq7scq.RunsOn? own,
   }) : super._(
          agent: agent,
          models: models,
          efforts: efforts,
+         own: own,
        );
 
   /// Returns a shallow copy of this [AgentModels]
@@ -105,11 +130,13 @@ class _AgentModelsImpl extends AgentModels {
     _i36msw6e.AgentKind? agent,
     List<String>? models,
     List<String>? efforts,
+    _iqoq7scq.RunsOn? own = const _UndefinedAgentModels$own(),
   }) {
     return AgentModels(
       agent: agent ?? this.agent,
       models: models ?? this.models.map((e0) => e0).toList(),
       efforts: efforts ?? this.efforts.map((e0) => e0).toList(),
+      own: own is _isc.UndefinedSentinel ? this.own?.copyWith() : own,
     );
   }
 }

@@ -18,6 +18,8 @@ dependencies:
   # Opens a database migrated before the rename, before Serverpod does
   # (lib/src/former_migrations.dart): the version Serverpod runs on.
   sqlite3: ^3.9.0
+  # Codex's own config.toml, for its default model and effort (S98).
+  toml: ^0.18.0
   # The models a chat's card lists (S85; config/models.yaml): the version
   # Serverpod reads its own config with.
   yaml: ^3.1.3

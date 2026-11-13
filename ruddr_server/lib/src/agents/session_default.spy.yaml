@@ -1,0 +1,23 @@
+### What an agent ran on when its session started with nothing named, as
+### its own words told the server (S98; picker.md, A new chat): per agent,
+### the latest such session's model and effort, each as it first told it,
+### so a pick later in that session doesn't count. The agent's own default
+### where its own settings name none (OwnDefaults).
+class: SessionDefault
+serverOnly: true
+table: session_default
+fields:
+  agent: AgentKind
+  ### Its model's id, as the agent names it (`claude-opus-5-5`,
+  ### `gpt-6.1-terra`); null while no session started with no model named
+  ### told one.
+  model: String?
+  ### Its effort; null while no session started with no effort named told
+  ### one.
+  effort: String?
+  ### When a session last told either.
+  at: DateTime
+indexes:
+  session_default_agent_idx:
+    fields: agent
+    unique: true

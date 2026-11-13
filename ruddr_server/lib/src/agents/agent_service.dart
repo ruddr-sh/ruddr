@@ -3279,7 +3279,8 @@ final class AgentService {
   /// its id and [effort], as its agent writes it: Claude's status line's
   /// labels, at once ([_keepLabelled]); Codex's thread settings, as its
   /// transcript tells them. From then on its resumes and relaunches pass
-  /// them (§8.5), and its row says them.
+  /// them (§8.5), and its row says them. What a session started with its
+  /// model or its effort unnamed first names is its agent's own (S98).
   void runsOnRead(
     int chatId, {
     required String model,
@@ -3287,6 +3288,7 @@ final class AgentService {
   }) {
     final chat = _chats[chatId];
     if (chat == null || chat.endedAt != null) return;
+    _toldOwn(chat, model: model, effort: effort);
     if (chat.model == model && chat.effort == effort && chat.launchKept) {
       return;
     }
@@ -3310,6 +3312,20 @@ final class AgentService {
     scheduleMicrotask(() {
       if (_chats[chatId] case final now?) _announce(now);
     });
+  }
+
+  /// Tells the agents' own defaults (S98) what [chat]'s session names it
+  /// runs on, [model] and [effort], where its row holds none yet: its
+  /// launch named none, and this is the session's first word of it. A chat
+  /// from before the rows kept their launch's tells nothing, since nothing
+  /// says what its launch named.
+  void _toldOwn(Chat chat, {required String? model, required String? effort}) {
+    if (!chat.launchKept) return;
+    models?.own?.told(
+      chat.agentKind,
+      model: chat.model == null ? model : null,
+      effort: chat.effort == null ? effort : null,
+    );
   }
 
   /// Records that [chatId]'s session took [pick], ids as its agent took
@@ -3387,7 +3403,9 @@ final class AgentService {
   /// terminal's status line labels while hc keeps the terminal, else from
   /// its transcript's latest reply; the permission mode, and all three of
   /// Codex's, from its transcript. A choice no source names stays as kept.
-  /// A failed read is logged, and what was read is kept.
+  /// A failed read is logged, and what was read is kept. What a session
+  /// started with its model or its effort unnamed first names is its
+  /// agent's own (S98).
   Future<void> _keepChoices(int chatId) async {
     final chat = _chats[chatId];
     if (chat == null) return;
@@ -3404,10 +3422,17 @@ final class AgentService {
       }
     }
     final claude = chat.agentKind == AgentKind.claude;
+    final model =
+        (claude ? labels[LaunchRecipe.modelLabel] : null) ?? read.model;
+    final effort =
+        (claude ? labels[LaunchRecipe.effortLabel] : null) ?? read.effort;
+    if (_chats[chatId] case final now?) {
+      _toldOwn(now, model: model, effort: effort);
+    }
     await _keepChosen(
       chatId,
-      model: (claude ? labels[LaunchRecipe.modelLabel] : null) ?? read.model,
-      effort: (claude ? labels[LaunchRecipe.effortLabel] : null) ?? read.effort,
+      model: model,
+      effort: effort,
       permissionMode: read.permissionMode,
     );
   }

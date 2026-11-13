@@ -7,3 +7,9 @@ fields:
   agent: AgentKind
   models: List<String>
   efforts: List<String>
+  ### The agent's own default (S98; picker.md, A new chat, p2): what a
+  ### session started with no model or effort named runs on, its model by
+  ### its name as the card shows it. Each of the two is what the agent's
+  ### own settings name, else what the latest such session first named, as
+  ### its own words told the server; null while either is unknown.
+  own: RunsOn?

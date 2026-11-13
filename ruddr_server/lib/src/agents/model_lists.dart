@@ -4,6 +4,7 @@ import 'package:yaml/yaml.dart';
 
 import '../generated/protocol.dart';
 import '../roles/roles.dart';
+import 'own_defaults.dart';
 
 /// One model of an agent's list: the name its card shows, and the id its
 /// launch passes.
@@ -26,11 +27,12 @@ typedef AgentList = ({List<ListedModel> models, List<String> efforts});
 /// Read again whenever the file changed, so an edit counts with no restart.
 /// A file that is missing or isn't the lists gives none, logged. After an
 /// agent's own, any model a role's file names ([roles]) that none of them
-/// is, by its id.
+/// is, by its id. Each agent's list says its own default ([own], S98).
 final class ModelLists {
   ModelLists({
     required this.path,
     this.roles,
+    this.own,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -39,6 +41,10 @@ final class ModelLists {
 
   /// The roles, whose models the lists take too; none without.
   final Roles? roles;
+
+  /// What each agent runs on when nothing names it (S98); none known
+  /// without.
+  final OwnDefaults? own;
   final void Function(String message) _log;
 
   Map<AgentKind, AgentList> _lists = const {};
@@ -69,7 +75,8 @@ final class ModelLists {
   }
 
   /// Each agent's models and efforts, for its card: the settings', then
-  /// each model a role names that none of them is.
+  /// each model a role names that none of them is; and its own default,
+  /// its model by its name.
   Future<List<AgentModels>> lists() async {
     final lists = current;
     final named = await _roleModels();
@@ -84,9 +91,27 @@ final class ModelLists {
               ...?named[agent],
             ],
             efforts: [...?lists[agent]?.efforts],
+            own: _ownOf(agent),
           ),
     ];
   }
+
+  /// [agent]'s own default ([own]), its model by its name; null while its
+  /// model or its effort is unknown.
+  RunsOn? _ownOf(AgentKind agent) => switch (own?.of(agent)) {
+    (model: final model?, effort: final effort?) => RunsOn(
+      model: nameOf(agent, model),
+      effort: effort,
+    ),
+    _ => null,
+  };
+
+  /// [role] as the app gets it (S98): its model by its name as a chat's
+  /// card shows it ([nameOf]), so the app keeps no copy of that rule.
+  AgentRole named(AgentRole role) => switch (role.model) {
+    final model? => role.copyWith(model: nameOf(role.agent, model)),
+    null => role,
+  };
 
   /// The name [id], a model of [agent]'s as a launch, a role or a session
   /// names it, goes by: its listed model's, by its id, its name, or a word

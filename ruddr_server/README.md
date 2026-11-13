@@ -267,7 +267,17 @@ the agent takes, in its launch and in its own `/model`, at its latest
 version only, then its efforts. A new model is one line. It is read again
 whenever it changed, so an edit counts with no restart; an install copies
 it with `config/production.yaml`. `agents.models()` gives each agent's
-lists, any model a role names that none of them is after them, by its id.
+lists, any model a role names that none of them is after them, by its id,
+and its own default (S98, `AgentModels.own`): what a session started with
+no model or effort named runs on, its model by its name. Each of the two is
+what the agent's own settings name, read only and again whenever they
+change (Claude's `model` and `effortLevel` in its `settings.json`, the file
+its auto-compact windows come from too; Codex's top-level `model` and
+`model_reasoning_effort` in its `config.toml`), else what the latest
+session started with it unnamed first named, as its status line's labels or
+its thread settings told it, kept in `session_default` across a restart;
+none while either is unknown. `roles.list()` gives each role's model by its
+name too, so the app keeps no copy of that rule.
 `agents.pick(chatId, model, effort)`, your voice alone, takes a model by
 its name, and the pick is typed as you would type it (picker.md, p9 D;
 docs/probes/s85-probe.txt): at its agent's idle moment, at once for an idle
