@@ -1779,15 +1779,20 @@ class FakeBackend implements Backend {
     _stateChanges.add((chat, state));
   }
 
-  /// Each mark the window gave a chat's state, in order: the chat, and when
-  /// the newest version it showed was written.
-  final statesSeen = <(ChatId, DateTime)>[];
+  /// Each mark the window gave a chat's state, in order: the chat, when the
+  /// newest version it showed was written, and whether it came as the
+  /// state opened.
+  final statesSeen = <(ChatId, DateTime, {bool opened})>[];
 
   /// Keeps the latest mark it's given, never moved back, and tells it, as
   /// the server does.
   @override
-  Future<void> seeState(ChatId chat, DateTime at) async {
-    statesSeen.add((chat, at));
+  Future<void> seeState(
+    ChatId chat,
+    DateTime at, {
+    required bool opened,
+  }) async {
+    statesSeen.add((chat, at, opened: opened));
     final state = stateOf(chat);
     if (state.seenAt case final mark? when !at.isAfter(mark)) return;
     tellState(chat, StateView(blocks: state.blocks, seenAt: at));

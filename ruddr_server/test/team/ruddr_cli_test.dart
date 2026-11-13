@@ -897,6 +897,53 @@ void main() {
   );
 
   group(
+    'Given the owner\'s shell, with no RUDDR_TOKEN, '
+    'and a server whose chats\' state no one opened,',
+    () {
+      /// [day] as `ruddr savings` names it: `2026-11-12`.
+      String dayOf(DateTime day) =>
+          '${day.year}-${'${day.month}'.padLeft(2, '0')}-'
+          '${'${day.day}'.padLeft(2, '0')}';
+
+      test(
+        'when the owner runs `ruddr savings`, '
+        'then it prints that the state was never opened in the last 7 days, '
+        'and exits 0.',
+        () async {
+          final today = DateTime.now();
+          final read = await ruddr(['savings']);
+
+          expect(
+            (read.stdout, read.exitCode),
+            (
+              '${dayOf(DateTime(today.year, today.month, today.day - 6))} to '
+                  '${dayOf(today)}: where things stand never opened\n',
+              0,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when the owner runs `ruddr savings --days 0`, '
+        'then it prints the server\'s refusal, and exits 1.',
+        () async {
+          final read = await ruddr(['savings', '--days', '0']);
+
+          expect(
+            (read.stdout, read.exitCode),
+            (
+              'refused: savings reads 1 to 366 days, the year the log keeps: '
+                  'not 0\n',
+              1,
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a chat the server launched, the token its agent got, '
     'and its hooks with the agents\' CLI on their PATH,',
     () {

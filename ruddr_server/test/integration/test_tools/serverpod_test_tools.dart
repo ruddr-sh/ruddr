@@ -3319,8 +3319,9 @@ class _StateEndpoint {
   _ida.Future<void> seen(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
-    DateTime at,
-  ) async {
+    DateTime at, {
+    bool? opened,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -3335,6 +3336,7 @@ class _StateEndpoint {
           parameters: _ist.testObjectToJson({
             'chatId': chatId,
             'at': at,
+            'opened': opened,
           }),
           serializationManager: _serializationManager,
         );
@@ -3344,6 +3346,37 @@ class _StateEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> savings(
+    _ist.TestSessionBuilder sessionBuilder,
+    int days,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'state',
+            method: 'savings',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'state',
+          methodName: 'savings',
+          parameters: _ist.testObjectToJson({'days': days}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

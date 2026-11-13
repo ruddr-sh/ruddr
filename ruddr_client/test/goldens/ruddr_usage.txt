@@ -151,5 +151,11 @@ Usage:
       the Markdown you pipe in, under the block. Prints `<id> · q<n>`. Each
       question is typed into your chat once, as `<id> question q1 · “…”`,
       a line of a `<ruddr-watch>` message.
-Only an agent the app started can call: it carries RUDDR_TOKEN. The server
-is RUDDR_SERVER, else http://localhost:8740/.
+  ruddr savings [--days <n>]
+      Prints how often the owner opened where things stand over the last
+      <n> days, 7 without --days, today's included, up to 366: the opens
+      per day and per chat, the items each read, and the context tokens a
+      question to the agent would have had it read again. Read-only, for
+      the owner and an agent alike: it needs no RUDDR_TOKEN.
+Only an agent the app started can call, but for savings: it carries
+RUDDR_TOKEN. The server is RUDDR_SERVER, else http://localhost:8740/.

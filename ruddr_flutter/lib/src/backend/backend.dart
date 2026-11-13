@@ -286,8 +286,10 @@ abstract interface class Backend {
 
   /// Marks chat [chat]'s state seen up to [at], when the newest version the
   /// window showed you was written, as [watchState] gave it; the server
-  /// never moves the mark back.
-  Future<void> seeState(ChatId chat, DateTime at);
+  /// never moves the mark back. [opened] as the state opens, or the chat's
+  /// first shows in it, which the server counts as a time you opened it
+  /// (S87); not for a newer version shown while it stays open.
+  Future<void> seeState(ChatId chat, DateTime at, {required bool opened});
 
   /// Clears chat [chat]'s Done, as its Clear all does: each feature and fix
   /// done goes, however long ago it finished, and [watchState] tells each

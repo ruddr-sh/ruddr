@@ -150,9 +150,26 @@ class StateEndpoint extends Endpoint {
 
   /// Mark all read: marks chat [chatId]'s state read up to [at], the time
   /// of the newest version the app showed you, as [watch] gave it, on every
-  /// device; never moved back.
-  Future<void> seen(Session session, int chatId, DateTime at) =>
-      RuddrServices.state.seen(chatId, at);
+  /// device; never moved back. With [opened], the app's call as the state
+  /// opens or the chat's first shows in it, it's also a time you opened it
+  /// (S87; `ruddr savings`); a newer version shown while it stays open
+  /// comes without. An app built before [opened] calls without it, and
+  /// logs no open.
+  Future<void> seen(
+    Session session,
+    int chatId,
+    DateTime at, {
+    bool? opened,
+  }) => RuddrServices.state.seen(chatId, at, opened: opened ?? false);
+
+  /// `ruddr savings`: how often you opened where things stand over the
+  /// last [days] days, today's included, per day and per chat, the items
+  /// each open read, and the context a question to the agent would have
+  /// had it read again (S87). Read-only, for you and an agent alike: it
+  /// carries no token. Errors are [AgentException]s: `invalid` for [days]
+  /// outside 1 to 366, the year the log keeps.
+  Future<String> savings(Session session, int days) =>
+      RuddrServices.state.savings(days: days);
 
   /// Reads chat [chatId]'s item [block] up to [version], the version the
   /// app showed you, by ✓ on its row, a rest on it or a click on it, on

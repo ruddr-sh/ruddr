@@ -61,6 +61,11 @@ import '../transcripts/adapter.dart' show typedNote;
 /// ([typedNote]), and the agent answers with `ruddr state reply`. A
 /// dropped block takes no new question, but takes answers until it's
 /// cleared.
+///
+/// Each time you open a chat's state, as the app tells it seen as it opens,
+/// is logged (S87; [StateOpen]): when, the items you read in it, and the chat's
+/// context then, which a question to its agent would have had it read
+/// again. [savings] reads the log back for `ruddr savings`.
 final class StateService {
   StateService({
     required this.directory,
@@ -68,6 +73,7 @@ final class StateService {
     required this.team,
     this.agents,
     this.decisions,
+    this.rowOf,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
@@ -87,6 +93,11 @@ final class StateService {
   /// The decisions an item's `--waits` names, which tell as each settles;
   /// without them, `--waits` names none.
   final DecisionService? decisions;
+
+  /// A chat's row on the rail, as the chat list reads it (S87): the
+  /// context its transcript tells and the chat's name, for the log of the
+  /// state's opens; without it, an open's context is unknown.
+  final ChatListRow? Function(int chatId)? rowOf;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -162,13 +173,15 @@ final class StateService {
   /// its folder: a folder without its row gets one, and a row without its
   /// folder goes. Then reads the headlines and the threads, types the
   /// questions owed into each agent once it's ready, and follows the
-  /// decisions the items wait on.
+  /// decisions the items wait on. The log of the opens loses those older
+  /// than a year (S87).
   Future<void> start() async {
     try {
       final rows = await withSession(
         (session) => StateBlock.db.find(session, orderBy: (t) => t.id),
       );
       final marks = await withSession((session) => StateSeen.db.find(session));
+      await _trimOpens();
       _rows
         ..clear()
         ..addEntries([for (final row in rows) MapEntry(row.id!, row)]);
@@ -769,12 +782,23 @@ final class StateService {
   /// it; every item's versions up to it count as read. The mark keeps the
   /// latest it's given, for every device, never moving back, so a call that
   /// comes late marks only what was shown; [watch] tells each move, then
-  /// each item it read.
-  Future<void> seen(int chatId, DateTime at) => _write(() async {
-    await _read.future;
-    final mark = _toMillisecond(at);
+  /// each item it read. A call [opened], as the app says when the state
+  /// opens or the chat's first shows in it, is a time you opened it,
+  /// logged with the items it read (S87); one for a newer version while it
+  /// stays open logs none.
+  Future<void> seen(int chatId, DateTime at, {bool opened = false}) =>
+      _write(() async {
+        await _read.future;
+        final read = await _markSeen(chatId, _toMillisecond(at));
+        if (opened) await _logOpen(chatId, read);
+      });
+
+  /// Moves chat [chatId]'s mark to [mark] if it's later, and tells it, as
+  /// [seen] does; returns how many of its items it read, those whose read
+  /// version moved with it.
+  Future<int> _markSeen(int chatId, DateTime mark) async {
     final kept = _seen[chatId];
-    if (kept != null && !mark.isAfter(kept.seenAt)) return;
+    if (kept != null && !mark.isAfter(kept.seenAt)) return 0;
     final readBefore = {
       for (final row in _rowsOf(chatId))
         if (_carriesNews(row)) row.id!: await _readOf(row),
@@ -793,16 +817,186 @@ final class StateService {
     );
     _seen[chatId] = saved;
     _tell(chatId, StateEvent(kind: StateEventKind.seen, seenAt: mark));
+    var read = 0;
     for (final row in _rowsOf(chatId)) {
       final before = readBefore[row.id];
       if (before != null && await _readOf(row) != before) {
+        read++;
         _tell(
           chatId,
           StateEvent(kind: StateEventKind.changed, block: await _viewOf(row)),
         );
       }
     }
-  });
+    return read;
+  }
+
+  /// How soon after an open of a chat's state a second counts as the same
+  /// (S87).
+  static const _sameOpen = Duration(minutes: 1);
+
+  /// How long the log keeps an open (S87).
+  static const _opensKept = Duration(days: 365);
+
+  /// The most days [savings] reads: the year the log keeps, a leap day's
+  /// included.
+  static const _mostDays = 366;
+
+  /// Logs chat [chatId]'s state opened now, [items] read in it (S87): a
+  /// row of its own, with the context its rail row reads now; or, within
+  /// a minute of the chat's last open, that one, taking the items. Then
+  /// the opens older than a year go. A write that fails leaves the mark,
+  /// and is logged.
+  Future<void> _logOpen(int chatId, int items) async {
+    final now = _toMillisecond(_now());
+    try {
+      await withSession((session) async {
+        // One at most: an open a minute after the chat's last one is its
+        // own.
+        final last = await StateOpen.db.findFirstRow(
+          session,
+          where: (t) =>
+              t.chatId.equals(chatId) & (t.at > now.subtract(_sameOpen)),
+        );
+        if (last == null) {
+          await StateOpen.db.insertRow(
+            session,
+            StateOpen(
+              chatId: chatId,
+              at: now,
+              items: items,
+              contextTokens: rowOf?.call(chatId)?.contextTokens,
+            ),
+          );
+        } else if (items > 0) {
+          await StateOpen.db.updateRow(
+            session,
+            last.copyWith(items: last.items + items),
+            columns: (t) => [t.items],
+          );
+        }
+      });
+    } on Object catch (error) {
+      _log('could not log chat $chatId\'s state opened: $error');
+      return;
+    }
+    await _trimOpens();
+  }
+
+  /// Takes the opens older than a year out of the log (S87); one that
+  /// fails is logged, and tried again at the next open or start.
+  Future<void> _trimOpens() async {
+    final from = _toMillisecond(_now()).subtract(_opensKept);
+    try {
+      await withSession(
+        (session) =>
+            StateOpen.db.deleteWhere(session, where: (t) => t.at < from),
+      );
+    } on Object catch (error) {
+      _log('could not trim the state\'s opens: $error');
+    }
+  }
+
+  /// `ruddr savings` (S87): how often you opened where things stand over
+  /// the last [days] days, today's included, by the server's clock, local:
+  /// a line of the whole, then one per day and one per chat, each with
+  /// the items read and the context tokens a question to the agent would
+  /// have had it read again, summed over the opens whose context its row
+  /// read; the others are counted apart. The chats with most opens come
+  /// first. No message's text.
+  ///
+  /// Throws [AgentException] `invalid` for [days] outside 1 to 366, the
+  /// year the log keeps.
+  Future<String> savings({required int days}) async {
+    if (days < 1 || days > _mostDays) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message:
+            'savings reads 1 to $_mostDays days, the year the log keeps: '
+            'not $days',
+      );
+    }
+    await _read.future;
+    final now = _now().toLocal();
+    final from = DateTime(now.year, now.month, now.day - (days - 1));
+    final opens = await withSession(
+      (session) => StateOpen.db.find(
+        session,
+        where: (t) => t.at >= from.toUtc(),
+        orderBy: (t) => t.at,
+      ),
+    );
+    final span = days == 1 ? _dayOf(now) : '${_dayOf(from)} to ${_dayOf(now)}';
+    if (opens.isEmpty) return '$span: where things stand never opened';
+    final byDay = <String, List<StateOpen>>{};
+    final byChat = <int, List<StateOpen>>{};
+    for (final open in opens) {
+      (byDay[_dayOf(open.at.toLocal())] ??= []).add(open);
+      (byChat[open.chatId] ??= []).add(open);
+    }
+    final chats = byChat.keys.toList()
+      ..sort((a, b) {
+        final most = byChat[b]!.length.compareTo(byChat[a]!.length);
+        return most != 0 ? most : a.compareTo(b);
+      });
+    return [
+      '$span: where things stand ${_opensRead(opens, tokens: 'tokens a question would have had the agent read again')}',
+      'by day:',
+      for (final MapEntry(key: day, value: each) in byDay.entries)
+        '  $day: ${_opensRead(each)}',
+      'by chat:',
+      for (final chatId in chats)
+        '  ${_chatLabel(chatId)}: ${_opensRead(byChat[chatId]!)}',
+    ].join('\n');
+  }
+
+  /// [opens] read as [savings] words them: how often, the items read,
+  /// and the [tokens] summed, those whose context is unknown apart.
+  static String _opensRead(List<StateOpen> opens, {String tokens = 'tokens'}) {
+    final count = switch (opens.length) {
+      1 => 'once',
+      2 => 'twice',
+      final many => '$many times',
+    };
+    final items = opens.fold(0, (sum, open) => sum + open.items);
+    final known = opens.fold(0, (sum, open) => sum + (open.contextTokens ?? 0));
+    final unknown = opens.where((open) => open.contextTokens == null).length;
+    return [
+      'opened $count',
+      '$items ${items == 1 ? 'item' : 'items'} read',
+      '${_thousands(known)} $tokens',
+      if (unknown > 0)
+        '$unknown ${unknown == 1 ? 'open\'s' : 'opens\''} context unknown',
+    ].join(', ');
+  }
+
+  /// Chat [chatId] as [savings] names it: its number, then its name on the
+  /// rail, else its member's, else its folder's.
+  String _chatLabel(int chatId) {
+    final row = rowOf?.call(chatId);
+    final name =
+        row?.name ??
+        row?.memberName ??
+        row?.cwd.substring(row.cwd.lastIndexOf('/') + 1);
+    return name == null || name.isEmpty ? 'chat $chatId' : 'chat $chatId $name';
+  }
+
+  /// [day] as `2026-11-12`.
+  static String _dayOf(DateTime day) =>
+      '${day.year}-${_twoDigits(day.month)}-${_twoDigits(day.day)}';
+
+  static String _twoDigits(int value) => '$value'.padLeft(2, '0');
+
+  /// [value] with its thousands apart, as `250,000`.
+  static String _thousands(int value) {
+    final digits = '$value';
+    final grouped = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) grouped.write(',');
+      grouped.write(digits[i]);
+    }
+    return grouped.toString();
+  }
 
   /// Marks item [block] of chat [chatId] read up to [version], the version
   /// the app showed you, as ✓ on its row, a rest on it or a click on it

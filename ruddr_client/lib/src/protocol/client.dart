@@ -1468,17 +1468,35 @@ class EndpointState extends _isc.EndpointRef {
 
   /// Mark all read: marks chat [chatId]'s state read up to [at], the time
   /// of the newest version the app showed you, as [watch] gave it, on every
-  /// device; never moved back.
+  /// device; never moved back. With [opened], the app's call as the state
+  /// opens or the chat's first shows in it, it's also a time you opened it
+  /// (S87; `ruddr savings`); a newer version shown while it stays open
+  /// comes without. An app built before [opened] calls without it, and
+  /// logs no open.
   _ida.Future<void> seen(
     int chatId,
-    DateTime at,
-  ) => caller.callServerEndpoint<void>(
+    DateTime at, {
+    bool? opened,
+  }) => caller.callServerEndpoint<void>(
     'state',
     'seen',
     {
       'chatId': chatId,
       'at': at,
+      'opened': opened,
     },
+  );
+
+  /// `ruddr savings`: how often you opened where things stand over the
+  /// last [days] days, today's included, per day and per chat, the items
+  /// each open read, and the context a question to the agent would have
+  /// had it read again (S87). Read-only, for you and an agent alike: it
+  /// carries no token. Errors are [AgentException]s: `invalid` for [days]
+  /// outside 1 to 366, the year the log keeps.
+  _ida.Future<String> savings(int days) => caller.callServerEndpoint<String>(
+    'state',
+    'savings',
+    {'days': days},
   );
 
   /// Reads chat [chatId]'s item [block] up to [version], the version the

@@ -4903,6 +4903,110 @@ void main() {
   );
 
   test(
+    "Given no agent token, when the owner runs savings, then it asks the server for the last 7 days and prints what it read.",
+    () async {
+      final result = await cli.run(
+        ["savings"],
+        replies: [
+          "2026-11-06 to 2026-11-12: where things stand opened once\n"
+              "by day:\n"
+              "  2026-11-12: opened once",
+        ],
+        token: null,
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "2026-11-06 to 2026-11-12: where things stand opened once\n"
+            "by day:\n"
+            "  2026-11-12: opened once\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/savings",
+            "body": {"days": 7},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an agent token, when the agent runs savings --days 3, then it asks the server for the last 3 days, without its token, and prints what it read.",
+    () async {
+      final result = await cli.run(
+        ["savings", "--days", "3"],
+        replies: ["2026-11-10 to 2026-11-12: where things stand never opened"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "2026-11-10 to 2026-11-12: where things stand never opened\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/savings",
+            "body": {"days": 3},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no agent token, when savings --days 0 is refused, then the server's refusal is printed.",
+    () async {
+      final result = await cli.run(
+        ["savings", "--days", "0"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+        token: null,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/savings",
+            "body": {"days": 0},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given savings --days week, when the command line is invalid, then the usage and exit code are printed.",
+    () async {
+      final result = await cli.run(
+        ["savings", "--days", "week"],
+        replies: [],
+        token: null,
+      );
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given savings with an operand, when the command line is invalid, then the usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["savings", "7"], replies: [], token: null);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
     "Given an unavailable endpoint, when the server responds with an HTTP error, then the original failure is printed.",
     () async {
       final result = await cli.run(

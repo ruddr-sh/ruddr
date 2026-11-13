@@ -10,10 +10,12 @@ import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
+import '../../chats/support/compaction_world.dart' show claudeReply;
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../projects/support/folders.dart';
 import '../../team/support/team_support.dart';
+import '../../transcripts/support/fixtures.dart' show writeLines;
 
 /// The chats' state as `run` wires it, on a chat world whose chats join
 /// projects and whose coordinators start members ([teamRoles]), with a data
@@ -59,6 +61,12 @@ final class StateWorld {
       await decisions.start();
       addTearDown(decisions.close);
     }
+    // A server of its own: the log of the state's opens holds none of
+    // another world's (S87), as its chats are its own.
+    await StateOpen.db.deleteWhere(
+      sessionBuilder.build(),
+      where: (t) => t.id >= 0,
+    );
     world.state = await world._stateOn(
       stateSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -91,6 +99,8 @@ final class StateWorld {
       team: chats.team,
       agents: chats.agents,
       decisions: decisions,
+      // Its chats' rows, once the rail is up, as `run` reads them.
+      rowOf: (chatId) => _rail?.rowOf(chatId),
       now: () => clock,
       log: logLines.add,
     );
@@ -149,15 +159,35 @@ final class StateWorld {
   }
 
   /// The rail's rows on the state now, as `run` builds them, with their
-  /// headlines: started, and closed after the test or group.
+  /// headlines, and the rows the state reads its chats' context from:
+  /// started, and closed after the test or group.
   ChatList rail() {
-    final rail = ChatList(
+    final rail = _rail = ChatList(
       agents: chats.agents,
       transcripts: chats.transcripts,
       state: state,
     )..start();
-    addTearDown(rail.close);
+    addTearDown(() {
+      if (identical(_rail, rail)) _rail = null;
+      return rail.close();
+    });
     return rail;
+  }
+
+  /// The rail [rail] started last, while it runs.
+  ChatList? _rail;
+
+  /// Gives [caller]'s chat [tokens] of context, as the reply in its
+  /// session's transcript tells them, and waits until [rail]'s row reads
+  /// them.
+  Future<void> giveContext(ChatList rail, Teammate caller, int tokens) async {
+    final session = 'context-${caller.chatId}';
+    final path = '${await scratchFolder(session)}/$session.jsonl';
+    await writeLines(path, [
+      claudeReply(session, 'Ready.', clock.toUtc(), tokens: tokens),
+    ]);
+    await chats.labelSession(caller.agent.id, sessionId: session, path: path);
+    await until(() => rail.rowOf(caller.chatId)?.contextTokens == tokens);
   }
 
   /// What the server typed into [agentId], in order, what hc refused
@@ -182,6 +212,12 @@ final class StateWorld {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
   }
+
+  /// The log of the state's opens (S87), the earliest first.
+  Future<List<StateOpen>> opens() => StateOpen.db.find(
+    _sessionBuilder.build(),
+    orderBy: (t) => t.at,
+  );
 
   /// [caller]'s chat's state rows, in the order they were made.
   Future<List<StateBlock>> rowsOf(Teammate caller) => StateBlock.db.find(

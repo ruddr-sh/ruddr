@@ -119,7 +119,10 @@ class StateOverThread extends HookConsumerWidget {
 
 /// Marks chat [chat]'s state seen up to [newest], the time of the newest
 /// version it shows, while it is [showing] it, and again as a newer one
-/// shows: nothing is seen on its way out (state.md's answer 6).
+/// shows: nothing is seen on its way out (state.md's answer 6). The first
+/// as it shows, the state opening or the chat's first showing in it, says
+/// it opened, which the server counts as a time you opened it (S87); a
+/// newer one while it stays open doesn't.
 void useStateSeen(
   WidgetRef ref,
   ChatId chat, {
@@ -127,20 +130,36 @@ void useStateSeen(
   required bool showing,
 }) {
   final sent = useRef<DateTime?>(null);
+  // The chat whose state this showing told the server it opened.
+  final opened = useRef<ChatId?>(null);
   useEffect(() {
-    if (!showing || newest == null) return null;
-    if (sent.value case final last? when !newest.isAfter(last)) return null;
+    if (!showing) {
+      opened.value = null;
+      return null;
+    }
+    if (newest == null) return null;
+    final opens = opened.value != chat;
+    if (!opens) {
+      if (sent.value case final last? when !newest.isAfter(last)) return null;
+    }
+    opened.value = chat;
     sent.value = newest;
-    unawaited(_see(ref, chat, newest));
+    unawaited(_see(ref, chat, newest, opened: opens));
     return null;
-  }, [showing, newest]);
+  }, [showing, newest, chat]);
 }
 
-/// Tells the server you saw chat [chat]'s state up to [at]: a call it
-/// doesn't take leaves the mark, and is reported.
-Future<void> _see(WidgetRef ref, ChatId chat, DateTime at) async {
+/// Tells the server you saw chat [chat]'s state up to [at], as it
+/// [opened] or not: a call it doesn't take leaves the mark, and is
+/// reported.
+Future<void> _see(
+  WidgetRef ref,
+  ChatId chat,
+  DateTime at, {
+  required bool opened,
+}) async {
   try {
-    await ref.read(backendProvider).seeState(chat, at);
+    await ref.read(backendProvider).seeState(chat, at, opened: opened);
   } catch (error, stack) {
     FlutterError.reportError(
       FlutterErrorDetails(

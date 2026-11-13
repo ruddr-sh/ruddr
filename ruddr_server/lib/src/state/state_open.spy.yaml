@@ -1,0 +1,24 @@
+### A time you opened a chat's state (S87; `ruddr savings`): each time
+### the app tells the state seen as it opens (`state.seen`, `opened`),
+### one row;
+### a second within a minute for the same chat counts once, the first's
+### row taking the items it read. Kept a year, then trimmed. It holds no
+### message's text.
+class: StateOpen
+table: state_open
+fields:
+  chatId: int
+  ### When it opened, by the server's clock, in UTC.
+  at: DateTime
+  ### How many of its items you read in it: those it showed with
+  ### something new since you last read them.
+  items: int
+  ### The chat's context tokens then, as its row reads them from its
+  ### transcript: what a question to its agent, instead, would have had
+  ### it read again. Null when its row had none.
+  contextTokens: int?
+indexes:
+  state_open_at_idx:
+    fields: at
+  state_open_chat_idx:
+    fields: chatId, at

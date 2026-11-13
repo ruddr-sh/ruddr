@@ -10,6 +10,7 @@ import 'command.dart';
 import 'decision.dart';
 import 'note.dart';
 import 'page.dart';
+import 'savings.dart';
 import 'state.dart';
 import 'usage.dart';
 import 'worktree.dart';
@@ -32,6 +33,7 @@ final class RuddrCommandRunner
       PageCommand(context),
       NoteCommand(context),
       StateCommand(context),
+      savingsCommand(context),
     ]);
   }
 
@@ -41,22 +43,32 @@ final class RuddrCommandRunner
   @override
   void printUsage() => stderr.writeln(usage);
 
+  /// A family's action, as `state show`, or an action of its own, as
+  /// `savings`, with its operands.
   @override
   ArgResults parse(Iterable<String> args) {
     final raw = args.toList();
-    requireArguments(raw.length >= 2);
-    final family = commands[raw[0]];
-    requireArguments(family is RuddrFamily);
-    final action = family!.subcommands[raw[1]];
+    requireArguments(raw.isNotEmpty);
+    final (names, action) = switch (commands[raw[0]]) {
+      final RuddrAction own => ([raw[0]], own),
+      final RuddrFamily family when raw.length >= 2 => (
+        [raw[0], raw[1]],
+        family.subcommands[raw[1]],
+      ),
+      _ => (const <String>[], null),
+    };
     requireArguments(action is RuddrAction);
     action as RuddrAction;
-    final operands = raw.sublist(2);
+    final operands = raw.sublist(names.length);
     final prepared = action.shape.prepare(operands);
     action.emptyLists = prepared.emptyLists;
-    final parsed = super.parse([raw[0], raw[1], ...prepared.normalized]);
+    final parsed = super.parse([...names, ...prepared.normalized]);
+    final results = names.length == 1
+        ? parsed.command!
+        : parsed.command!.command!;
     action.shape.validate?.call(
       operands,
-      CliArguments(parsed.command!.command!, prepared.emptyLists),
+      CliArguments(results, prepared.emptyLists),
     );
     return parsed;
   }

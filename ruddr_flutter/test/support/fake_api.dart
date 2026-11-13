@@ -554,8 +554,11 @@ class FakeApi implements ServerApi {
   Completer<void>? _stateOpened;
 
   @override
-  Future<void> seenState(int chatId, DateTime at) async =>
-      calls.add(['seenState', chatId, at]);
+  Future<void> seenState(
+    int chatId,
+    DateTime at, {
+    required bool opened,
+  }) async => calls.add(['seenState', chatId, at, opened]);
 
   @override
   Future<void> clearDone(int chatId) async => calls.add(['clearDone', chatId]);

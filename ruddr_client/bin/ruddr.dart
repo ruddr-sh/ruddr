@@ -2,8 +2,9 @@
 // decisions, its pages and its chat's state with it. Each call prints one
 // short line, or one per member for `agent ls`, one per decision for
 // `decision list`, one per note or answer for `decision watch` and
-// `note wait`, a version for `decision show` and the state for
-// `state show`, and exits 0; a refused one prints why and exits 1.
+// `note wait`, a version for `decision show`, the state for `state show`
+// and the state's opens for `savings`, and exits 0; a refused one prints
+// why and exits 1.
 //
 //   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
 //   ruddr agent start <role> --name <name> --session <id> [--codex] [--stop]
@@ -46,9 +47,11 @@
 //   ruddr state drop <id> ['<last line>']
 //   ruddr state show
 //   ruddr state reply <id> <question> <<'MD'
+//   ruddr savings [--days <n>]
 //
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
-// each agent it starts. The server is RUDDR_SERVER, else
+// each agent it starts; `ruddr savings`, read-only, is the owner's too,
+// and needs none (S87). The server is RUDDR_SERVER, else
 // http://localhost:8740/.
 //
 // `ruddr decision ask`, Claude's AskUserQuestion hook's own call

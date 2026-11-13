@@ -120,6 +120,7 @@ import 'state/state_item_kind.dart' as _i5nkautg;
 import 'state/state_line.dart' as _ia1gwqkw;
 import 'state/state_member.dart' as _ikcg568c;
 import 'state/state_news.dart' as _inwk0r1c;
+import 'state/state_open.dart' as _im4r3kpx;
 import 'state/state_seen.dart' as _irrpryll;
 import 'state/state_wait.dart' as _iwhaw9mb;
 import 'team/member_ask.dart' as _iijholvw;
@@ -226,6 +227,7 @@ export 'state/state_item_kind.dart';
 export 'state/state_line.dart';
 export 'state/state_member.dart';
 export 'state/state_news.dart';
+export 'state/state_open.dart';
 export 'state/state_seen.dart';
 export 'state/state_wait.dart';
 export 'team/member_ask.dart';
@@ -346,6 +348,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ia1gwqkw.StateLine>,
           _is.getType<_ikcg568c.StateMember>,
           _is.getType<_inwk0r1c.StateNews>,
+          _is.getType<_im4r3kpx.StateOpen>,
           _is.getType<_irrpryll.StateSeen>,
           _is.getType<_iwhaw9mb.StateWait>,
           _is.getType<_iijholvw.MemberAsk>,
@@ -452,6 +455,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ia1gwqkw.StateLine?>,
           _is.getType<_ikcg568c.StateMember?>,
           _is.getType<_inwk0r1c.StateNews?>,
+          _is.getType<_im4r3kpx.StateOpen?>,
           _is.getType<_irrpryll.StateSeen?>,
           _is.getType<_iwhaw9mb.StateWait?>,
           _is.getType<_iijholvw.MemberAsk?>,
@@ -610,6 +614,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'StateLine',
           'StateMember',
           'StateNews',
+          'StateOpen',
           'StateSeen',
           'StateWait',
           'MemberAsk',
@@ -2099,6 +2104,79 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'state_open',
+      dartName: 'StateOpen',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'items',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'contextTokens',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'state_open_at_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'at',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'state_open_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'at',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'state_seen',
       dartName: 'StateSeen',
       schema: 'public',
@@ -2453,6 +2531,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _inwk0r1c.StateNews) {
       return _inwk0r1c.StateNews.fromJson(data) as T;
+    }
+    if (t == _im4r3kpx.StateOpen) {
+      return _im4r3kpx.StateOpen.fromJson(data) as T;
     }
     if (t == _irrpryll.StateSeen) {
       return _irrpryll.StateSeen.fromJson(data) as T;
@@ -2813,6 +2894,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_inwk0r1c.StateNews?>()) {
       return (data != null ? _inwk0r1c.StateNews.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_im4r3kpx.StateOpen?>()) {
+      return (data != null ? _im4r3kpx.StateOpen.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_irrpryll.StateSeen?>()) {
       return (data != null ? _irrpryll.StateSeen.fromJson(data) : null) as T;
@@ -3280,6 +3364,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ia1gwqkw.StateLine => 'StateLine',
       _ikcg568c.StateMember => 'StateMember',
       _inwk0r1c.StateNews => 'StateNews',
+      _im4r3kpx.StateOpen => 'StateOpen',
       _irrpryll.StateSeen => 'StateSeen',
       _iwhaw9mb.StateWait => 'StateWait',
       _iijholvw.MemberAsk => 'MemberAsk',
@@ -3495,6 +3580,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StateMember';
       case _inwk0r1c.StateNews():
         return 'StateNews';
+      case _im4r3kpx.StateOpen():
+        return 'StateOpen';
       case _irrpryll.StateSeen():
         return 'StateSeen';
       case _iwhaw9mb.StateWait():
@@ -3816,6 +3903,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'StateNews') {
       return deserialize<_inwk0r1c.StateNews>(data['data']);
     }
+    if (dataClassName == 'StateOpen') {
+      return deserialize<_im4r3kpx.StateOpen>(data['data']);
+    }
     if (dataClassName == 'StateSeen') {
       return deserialize<_irrpryll.StateSeen>(data['data']);
     }
@@ -3893,6 +3983,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _il77500d.Project.t;
       case _inzkjam3.StateBlock:
         return _inzkjam3.StateBlock.t;
+      case _im4r3kpx.StateOpen:
+        return _im4r3kpx.StateOpen.t;
       case _irrpryll.StateSeen:
         return _irrpryll.StateSeen.t;
       case _iijholvw.MemberAsk:

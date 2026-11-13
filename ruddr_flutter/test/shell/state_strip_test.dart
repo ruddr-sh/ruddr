@@ -136,7 +136,7 @@ void main() {
 
     testWidgets(
       'when you click its strip, '
-      'then the server is told you saw its state up to 17:02, its newest version.',
+      'then the server is told you opened its state, seen up to 17:02, its newest version.',
       (tester) async {
         await showRound2(tester, backend);
         await tellRound2(tester, backend, QuietPage.atRest);
@@ -144,7 +144,7 @@ void main() {
         await openState(tester);
 
         expect(backend.statesSeen, [
-          (QuietPage.round2.id, QuietPage.at(17, 2)),
+          (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
         ]);
       },
     );
@@ -411,6 +411,41 @@ void main() {
     });
 
     testWidgets('when you close it and open it again, '
+        'then the server is told you opened it twice, each up to 17:02.', (
+      tester,
+    ) async {
+      await showRound2(tester, backend);
+      await openState(tester);
+
+      await openState(tester);
+      await openState(tester);
+
+      expect(backend.statesSeen, [
+        (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
+        (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
+      ]);
+    });
+
+    testWidgets(
+      'when you click its strip again and again midway as it folds back, '
+      'then the server is told you opened it twice, each up to 17:02.',
+      (tester) async {
+        await showRound2(tester, backend);
+        await openState(tester);
+
+        await tester.tap(stateStrip);
+        await tester.pump();
+        await tester.pump(midMotion);
+        await tapAndLetEnd(tester, stateStrip);
+
+        expect(backend.statesSeen, [
+          (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
+          (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
+        ]);
+      },
+    );
+
+    testWidgets('when you close it and open it again, '
         'then no block shows a dot.', (tester) async {
       await showRound2(tester, backend);
       await openState(tester);
@@ -444,7 +479,28 @@ void main() {
         expect(backend.statesSeen.last, (
           QuietPage.round2.id,
           QuietPage.at(17, 10),
+          opened: false,
         ));
+      },
+    );
+
+    testWidgets(
+      'when S25 gets a new line, '
+      'then the server is told you opened it once, up to 17:02, and saw that line after, not as an open.',
+      (tester) async {
+        await showRound2(tester, backend);
+        await openState(tester);
+
+        await tellRound2(
+          tester,
+          backend,
+          QuietPage.atRestWith(QuietPage.s25Moved),
+        );
+
+        expect(backend.statesSeen, [
+          (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
+          (QuietPage.round2.id, QuietPage.at(17, 10), opened: false),
+        ]);
       },
     );
 

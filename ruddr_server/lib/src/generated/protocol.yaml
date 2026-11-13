@@ -94,6 +94,7 @@ state:
   - ask:
   - watch:
   - seen:
+  - savings:
   - read:
   - clearDone:
 team:

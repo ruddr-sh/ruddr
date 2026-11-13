@@ -21,13 +21,17 @@ final class CliContext {
     return text.endsWith('\n') ? text.substring(0, text.length - 1) : text;
   }
 
+  /// Calls the server with [request], which carries the agent's token;
+  /// with [tokenless], a read-only call that is the owner's too (S87),
+  /// it goes without one.
   Future<int> invoke(
     Future<String> Function(Client client, String token) request, {
     Duration? timeout,
     bool sending = false,
+    bool tokenless = false,
   }) async {
     final token = environment['RUDDR_TOKEN'] ?? '';
-    if (token.isEmpty) {
+    if (token.isEmpty && !tokenless) {
       stdout.writeln(
         'refused: no RUDDR_TOKEN: only an agent the app started can call',
       );
@@ -100,6 +104,7 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
     this.request, {
     this.hidden = false,
     this.sending = false,
+    this.tokenless = false,
     this.timeout,
   }) {
     shape.register(argParser);
@@ -110,6 +115,9 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
   @override
   final bool hidden;
   final bool sending;
+
+  /// Whether it calls without RUDDR_TOKEN, as [CliContext.invoke] says.
+  final bool tokenless;
   final CliContext context;
   final ArgumentShape shape;
   final Future<String> Function(Client, String, CliArguments) request;
@@ -139,6 +147,7 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
     return context.invoke(
       (client, token) => request(client, token, args),
       sending: sending,
+      tokenless: tokenless,
       timeout: timeout?.call(args),
     );
   }

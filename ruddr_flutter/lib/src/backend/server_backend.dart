@@ -812,8 +812,8 @@ final class ServerBackend implements Backend {
   }
 
   @override
-  Future<void> seeState(ChatId chat, DateTime at) =>
-      _api.seenState(chat.value, at);
+  Future<void> seeState(ChatId chat, DateTime at, {required bool opened}) =>
+      _api.seenState(chat.value, at, opened: opened);
 
   @override
   Future<void> clearDone(ChatId chat) => _api.clearDone(chat.value);

@@ -2354,6 +2354,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<DateTime>(),
               nullable: false,
             ),
+            'opened': _is.ParameterDescription(
+              name: 'opened',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2363,7 +2368,27 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 params['at'],
+                opened: params['opened'],
               ),
+        ),
+        'savings': _is.MethodConnector(
+          name: 'savings',
+          params: {
+            'days': _is.ParameterDescription(
+              name: 'days',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['state'] as _i13fkwog.StateEndpoint).savings(
+                    session,
+                    params['days'],
+                  ),
         ),
         'read': _is.MethodConnector(
           name: 'read',

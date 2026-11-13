@@ -373,18 +373,40 @@ void main() {
   });
 
   test("Given Round 2's state shown up to 20:02, "
-      'when the window marks it seen, '
-      'then the server is told Round 2 up to 20:02.', () async {
+      'when the window marks it seen as it opens, '
+      'then the server is told Round 2 up to 20:02, opened.', () async {
     final api = FakeApi();
 
-    await backendOver(
-      api,
-    ).seeState(const ChatId(80), DateTime.utc(2026, 11, 6, 20, 2));
+    await backendOver(api).seeState(
+      const ChatId(80),
+      DateTime.utc(2026, 11, 6, 20, 2),
+      opened: true,
+    );
 
     expect(api.calls.single, [
       'seenState',
       80,
       DateTime.utc(2026, 11, 6, 20, 2),
+      true,
+    ]);
+  });
+
+  test("Given Round 2's state open, "
+      'when the window marks its newer version of 20:10 seen while it stays open, '
+      'then the server is told Round 2 up to 20:10, not opened.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).seeState(
+      const ChatId(80),
+      DateTime.utc(2026, 11, 6, 20, 10),
+      opened: false,
+    );
+
+    expect(api.calls.single, [
+      'seenState',
+      80,
+      DateTime.utc(2026, 11, 6, 20, 10),
+      false,
     ]);
   });
 

@@ -152,6 +152,9 @@ Future<Serverpod> run(List<String> args) async {
     agents: agents,
     // An item shows the decision it waits on while it waits.
     decisions: decisions,
+    // Each open's context and chat, as the rail's rows read them (S87),
+    // set up below, before any call comes.
+    rowOf: (chatId) => RuddrServices.chatList.rowOf(chatId),
     log: (message) => stderr.writeln('state: $message'),
   );
   // Windows' figures from its own PowerShell, WSL's, and each vendor's

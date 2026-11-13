@@ -170,8 +170,8 @@ abstract interface class ServerApi {
   /// then each change.
   Stream<wire.StateEvent> watchState(int chatId);
 
-  /// `state.seen(chatId, at)`.
-  Future<void> seenState(int chatId, DateTime at);
+  /// `state.seen(chatId, at, opened:)`.
+  Future<void> seenState(int chatId, DateTime at, {required bool opened});
 
   /// `state.clearDone(chatId)`.
   Future<void> clearDone(int chatId);
@@ -410,8 +410,8 @@ class ClientApi implements ServerApi {
   Stream<wire.StateEvent> watchState(int chatId) => client.state.watch(chatId);
 
   @override
-  Future<void> seenState(int chatId, DateTime at) =>
-      client.state.seen(chatId, at);
+  Future<void> seenState(int chatId, DateTime at, {required bool opened}) =>
+      client.state.seen(chatId, at, opened: opened);
 
   @override
   Future<void> clearDone(int chatId) => client.state.clearDone(chatId);
