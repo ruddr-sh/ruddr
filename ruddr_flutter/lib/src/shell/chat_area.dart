@@ -49,6 +49,22 @@ import 'window_bar.dart';
 /// the next decision the side panel passes on to (design page 2's round 2).
 const viewRise = .02;
 
+/// Whether the chat area shows a chat's state under its header: an open
+/// chat's, not a new chat's, its agent's screen's or a project's view's,
+/// while it has a state and its team's strip isn't open in its place. The
+/// side panel's bar beside it ends where the state does (L99).
+final stateUnderHeaderProvider = Provider.autoDispose<bool>((ref) {
+  if (ref.watch(newChatProvider) != null) return false;
+  if (ref.watch(openPageProvider) != null) return false;
+  final chat = ref.watch(openChatProvider);
+  if (chat == null || ref.watch(openScreenProvider) == chat.id) return false;
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final teamStrip =
+      ref.watch(openTeamStripProvider) == chat.id &&
+      membersOf(chat, chats).isNotEmpty;
+  return !teamStrip && stateShows(ref.watch(stateViewProvider(chat.id)));
+});
+
 /// The chat area: the open chat, which fades in as it opens, a new chat, one
 /// of the open project's views in Projects, or the empty state while none is
 /// open. A member's chat opened from its coordinator's is another view in

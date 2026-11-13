@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart'
     show ValueListenable, precisionErrorTolerance;
@@ -34,6 +33,7 @@ import 'project_decisions.dart';
 import 'rail.dart';
 import 'reopen.dart';
 import 'side_widths.dart';
+import 'state_strip.dart';
 import 'team.dart';
 import 'web_page_pane.dart';
 import 'window_bar.dart';
@@ -149,8 +149,10 @@ class WindowBody extends HookConsumerWidget {
     return room * Zoom.factorOf(context);
   }
 
-  /// How tall the panel's head is (app.css's `.panel-h`).
-  static const panelHead = 40.0;
+  /// How tall the panel's head is (app.css's `.panel-h`): as tall as the
+  /// chat's header, so that the two end on one line across the panel's edge
+  /// (L99: the owner, 2026-11-13).
+  static const panelHead = ChatArea.header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -342,13 +344,24 @@ class WindowBody extends HookConsumerWidget {
               child: PanelWidths(
                 whole: wholeWidth,
                 docked: dockedWidth,
-                child: _PanelPlace(
-                  switching: switching,
-                  left: held ? left.value : null,
-                  shown: panelShows
-                      ? (owner: owner, panel: shown, leaving: !showing)
-                      : null,
-                  edge: !whole,
+                // Its bars as tall as the chat's state beside it, while it
+                // stands docked there (L99).
+                child: Consumer(
+                  builder: (context, ref, place) => PanelBarLevel(
+                    height:
+                        beside && !grows && ref.watch(stateUnderHeaderProvider)
+                        ? StateStrip.height
+                        : null,
+                    child: place!,
+                  ),
+                  child: _PanelPlace(
+                    switching: switching,
+                    left: held ? left.value : null,
+                    shown: panelShows
+                        ? (owner: owner, panel: shown, leaving: !showing)
+                        : null,
+                    edge: !whole,
+                  ),
                 ),
               ),
             ),
@@ -537,14 +550,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     if (hasChild(_Part.buttons)) {
       final buttons = layoutChild(
         _Part.buttons,
-        BoxConstraints(
-          maxWidth: size.width,
-          maxHeight: lerpDouble(
-            ChatArea.header,
-            WindowBody.panelHead,
-            open.value,
-          )!,
-        ),
+        BoxConstraints(maxWidth: size.width, maxHeight: WindowBody.panelHead),
       );
       positionChild(_Part.buttons, Offset(size.width - buttons.width, 0));
     }
@@ -638,6 +644,48 @@ class PanelWidths extends InheritedWidget {
   @override
   bool updateShouldNotify(PanelWidths oldWidget) =>
       whole != oldWidget.whole || docked != oldWidget.docked;
+}
+
+/// How tall the bars under the side panel's head stand over [child]: as
+/// tall as the chat's state under its header, [height], while the panel is
+/// docked beside a chat that shows it, so that each pair ends on one line
+/// across the panel's edge (L99); null for their own heights.
+class PanelBarLevel extends InheritedWidget {
+  const PanelBarLevel({super.key, required this.height, required super.child});
+
+  final double? height;
+
+  @override
+  bool updateShouldNotify(PanelBarLevel oldWidget) =>
+      height != oldWidget.height;
+}
+
+/// A bar under the side panel's head, such as a page's, a decision's or a
+/// web page's: [height] tall, or as tall as its [PanelBarLevel] says, gliding
+/// there as the chat's state opens or folds beside it (motion.md, *The state
+/// and the team strip*).
+class PanelBar extends StatelessWidget {
+  const PanelBar({super.key, required this.height, required this.child});
+
+  /// How tall it is on its own.
+  final double height;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = context
+        .dependOnInheritedWidgetOfExactType<PanelBarLevel>()
+        ?.height;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: level ?? height),
+      duration: Motion.of(context).medium,
+      curve: Motion.curve,
+      builder: (context, height, child) =>
+          SizedBox(height: height, child: child),
+      child: child,
+    );
+  }
 }
 
 /// The line between the rail or the side panel and the chat, as a drag

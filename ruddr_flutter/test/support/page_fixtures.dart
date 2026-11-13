@@ -5,9 +5,11 @@ import 'dart:ui' show Color, Rect;
 
 import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
+import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import 'decision_fixtures.dart';
@@ -568,13 +570,16 @@ abstract final class HerdrPages {
   /// decisions page, which v2 answered your note on, and herdr's pages and
   /// pebble_sync's, Where things stand's thread as [stateThread] has it,
   /// [stateView] unless given, the decisions page's card in Design pages'
-  /// chat, then [lines].
+  /// chat, then [lines], and each chat's state in [states], none unless
+  /// given.
   static FakeBackend backend({
     List<ThreadItem> lines = const [],
     AgentPageView? stateThread,
+    Map<ChatId, StateView> states = const {},
   }) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
+    states: states,
     threads: {
       PagesPage.chat.id: [PagesPage.card, ...lines],
     },

@@ -270,35 +270,37 @@ class _BrowserBar extends StatelessWidget {
             onPressed: onPressed,
           ),
         );
-    return Container(
+    return PanelBar(
       height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          border: PixelBorder.of(
+            context,
+            bottom: BorderSide(color: palette.line),
+          ),
         ),
-      ),
-      child: Row(
-        spacing: 2,
-        children: [
-          button(Glyphs.back, back, onBack),
-          button(Glyphs.forward, 'Forward', onForward),
-          button(Glyphs.reload, 'Reload', onReload),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: _AddressField(
-                address: address,
-                typing: typing,
-                onGo: onGo,
-                onPutBack: onPutBack,
+        child: Row(
+          spacing: 2,
+          children: [
+            button(Glyphs.back, back, onBack),
+            button(Glyphs.forward, 'Forward', onForward),
+            button(Glyphs.reload, 'Reload', onReload),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: _AddressField(
+                  address: address,
+                  typing: typing,
+                  onGo: onGo,
+                  onPutBack: onPutBack,
+                ),
               ),
             ),
-          ),
-          button(Glyphs.pop, outside, onOutside),
-        ],
+            button(Glyphs.pop, outside, onOutside),
+          ],
+        ),
       ),
     );
   }

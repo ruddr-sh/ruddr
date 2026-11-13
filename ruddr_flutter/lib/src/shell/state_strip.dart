@@ -90,6 +90,11 @@ class OpenState extends Notifier<ChatId?> {
   void close() => state = null;
 }
 
+/// Whether a chat whose state is [state] shows it under its header, unless
+/// what opens there takes its place: a chat with no state shows none (quiet.md,
+/// *No state, no strip*).
+bool stateShows(StateView? state) => state != null && !state.isEmpty;
+
 /// [headline]'s lead, its words up to and with its first colon, which the
 /// strip sets in bold, and the rest; no lead when it has no colon.
 (String, String) headlineLead(String headline) {
@@ -120,6 +125,9 @@ class StateStrip extends HookConsumerWidget {
     this.folded = false,
     this.rule = false,
   });
+
+  /// How tall it is under a desktop chat's header, its line with it.
+  static const height = 36.0;
 
   final ChatId chat;
 
@@ -155,7 +163,7 @@ class StateStrip extends HookConsumerWidget {
       ];
     }
     if (open) opened.value = true;
-    final shows = state != null && !state.isEmpty && !folded;
+    final shows = state != null && stateShows(state) && !folded;
     final Widget? line;
     if (shows) {
       final since = opened.value
@@ -250,7 +258,7 @@ class _Line extends HookWidget {
             child: StateFade(
               on: hovered.value,
               builder: (context, t, child) => Container(
-                height: phone ? 40 : 36,
+                height: phone ? 40 : StateStrip.height,
                 padding: EdgeInsets.symmetric(horizontal: phone ? 16 : 20),
                 decoration: BoxDecoration(
                   color: Color.lerp(palette.surface, palette.hoverRaised, t),

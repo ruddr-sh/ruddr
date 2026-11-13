@@ -1323,142 +1323,144 @@ class _PageBar extends StatelessWidget {
     final page = this.page;
     final shown = this.shown;
     final onBack = this.onBack;
-    return Container(
+    return PanelBar(
       height: 44,
-      // The back arrow's icon stands about where the page's would.
-      padding: EdgeInsets.fromLTRB(
-        onBack != null
-            ? 6
-            : expanded
-            ? 18
-            : 14,
-        0,
-        12,
-        0,
-      ),
-      decoration: BoxDecoration(
-        color: palette.page,
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
+      child: Container(
+        // The back arrow's icon stands about where the page's would.
+        padding: EdgeInsets.fromLTRB(
+          onBack != null
+              ? 6
+              : expanded
+              ? 18
+              : 14,
+          0,
+          12,
+          0,
         ),
-      ),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        child: CustomMultiChildLayout(
-          delegate: _BarLayout(gap: expanded ? 10 : 8),
-          children: [
-            // What the page is takes the room the rest leaves, its file
-            // cut short first, then its end.
-            LayoutId(
-              id: _BarPart.title,
-              child: CutRow(
-                spacing: expanded ? 10 : 8,
-                children: [
-                  if (onBack != null)
-                    BackButtonGhost(
-                      label: "The chat's pages",
-                      onPressed: onBack,
-                    )
-                  else
-                    Glyph(Glyphs.web, size: 14, color: palette.ink3),
-                  if (page != null) ...[
-                    _TitleLink(
-                      onPressed: onTitle,
-                      child: Text(
-                        page.topicLabel,
-                        style: TextStyle(
-                          fontSize: FontSizes.m,
-                          fontWeight: FontWeight.w600,
-                          color: palette.ink,
-                        ),
-                      ),
-                    ),
-                    if (expanded)
-                      Flexible(
+        decoration: BoxDecoration(
+          color: palette.page,
+          border: PixelBorder.of(
+            context,
+            bottom: BorderSide(color: palette.line),
+          ),
+        ),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          child: CustomMultiChildLayout(
+            delegate: _BarLayout(gap: expanded ? 10 : 8),
+            children: [
+              // What the page is takes the room the rest leaves, its file
+              // cut short first, then its end.
+              LayoutId(
+                id: _BarPart.title,
+                child: CutRow(
+                  spacing: expanded ? 10 : 8,
+                  children: [
+                    if (onBack != null)
+                      BackButtonGhost(
+                        label: "The chat's pages",
+                        onPressed: onBack,
+                      )
+                    else
+                      Glyph(Glyphs.web, size: 14, color: palette.ink3),
+                    if (page != null) ...[
+                      _TitleLink(
+                        onPressed: onTitle,
                         child: Text(
-                          page.file,
-                          style: const TextStyle(
-                            fontFamily: Fonts.mono,
-                            fontSize: 12.5,
+                          page.topicLabel,
+                          style: TextStyle(
+                            fontSize: FontSizes.m,
+                            fontWeight: FontWeight.w600,
+                            color: palette.ink,
                           ),
                         ),
                       ),
+                      if (expanded)
+                        Flexible(
+                          child: Text(
+                            page.file,
+                            style: const TextStyle(
+                              fontFamily: Fonts.mono,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                    ],
+                    if (shown != null) Text('v$shown'),
                   ],
-                  if (shown != null) Text('v$shown'),
-                ],
+                ),
               ),
-            ),
-            if (canSee && changes > 0)
+              if (canSee && changes > 0)
+                LayoutId(
+                  id: _BarPart.changes,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      WholePixelBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: palette.accent,
+                        ),
+                        child: const SizedBox.square(dimension: 7),
+                      ),
+                      Flexible(
+                        child: Text(
+                          '$changes ${changes == 1 ? 'change' : 'changes'} '
+                          'since you looked',
+                          style: TextStyle(color: palette.ink2),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               LayoutId(
-                id: _BarPart.changes,
+                id: _BarPart.buttons,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  spacing: 6,
+                  spacing: 8,
                   children: [
-                    WholePixelBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: palette.accent,
+                    if (canSee)
+                      Button(label: 'Seen', small: true, onPressed: onSeen),
+                    // The notes' switch, and Send notes after it while notes
+                    // wait (S81).
+                    if (page != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _NotesSwitch(page: page),
+                          _SendNotes(
+                            page: page,
+                            count: toSend,
+                            shows: expanded,
+                            gap: 8,
+                          ),
+                        ],
                       ),
-                      child: const SizedBox.square(dimension: 7),
+                    _BarButton(
+                      glyph: Glyphs.thread,
+                      label: 'Threads',
+                      // Docked, its icon and its count alone.
+                      shows: expanded,
+                      count: threads,
+                      on: listOpen,
+                      ghost: true,
+                      onPressed: onList,
                     ),
-                    Flexible(
-                      child: Text(
-                        '$changes ${changes == 1 ? 'change' : 'changes'} '
-                        'since you looked',
-                        style: TextStyle(color: palette.ink2),
-                      ),
+                    _BarButton(
+                      glyph: Glyphs.notePlus,
+                      label: 'Note',
+                      on: noting,
+                      onPressed: onNoting,
                     ),
                   ],
                 ),
               ),
-            LayoutId(
-              id: _BarPart.buttons,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: [
-                  if (canSee)
-                    Button(label: 'Seen', small: true, onPressed: onSeen),
-                  // The notes' switch, and Send notes after it while notes
-                  // wait (S81).
-                  if (page != null)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _NotesSwitch(page: page),
-                        _SendNotes(
-                          page: page,
-                          count: toSend,
-                          shows: expanded,
-                          gap: 8,
-                        ),
-                      ],
-                    ),
-                  _BarButton(
-                    glyph: Glyphs.thread,
-                    label: 'Threads',
-                    // Docked, its icon and its count alone.
-                    shows: expanded,
-                    count: threads,
-                    on: listOpen,
-                    ghost: true,
-                    onPressed: onList,
-                  ),
-                  _BarButton(
-                    glyph: Glyphs.notePlus,
-                    label: 'Note',
-                    on: noting,
-                    onPressed: onNoting,
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

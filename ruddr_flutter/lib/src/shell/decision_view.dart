@@ -811,70 +811,72 @@ class DecisionHeader extends ConsumerWidget {
       'v${version ?? decision.latestVersion}',
       style: versionStyle,
     );
-    return Container(
+    return PanelBar(
       height: 40,
-      padding: EdgeInsets.only(
-        left: back == null ? start : start - 6,
-        right: expanded ? 28 : 16,
-      ),
-      decoration: BoxDecoration(
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
+      child: Container(
+        padding: EdgeInsets.only(
+          left: back == null ? start : start - 6,
+          right: expanded ? 28 : 16,
         ),
-      ),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(
-            child: Row(
-              spacing: 8,
-              children: [
-                ?back,
-                // Its code and topic, one link back to where it was asked,
-                // the topic and the version dotted under (design page 14's
-                // `.dec-h a.up`).
-                if (onAsked != null)
-                  Flexible(
-                    child: HeadLink(
-                      label: 'Where it was asked',
-                      onPressed: onAsked,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 6,
-                        children: [
-                          codeText,
-                          Flexible(child: DottedUnder(child: topicText)),
-                        ],
+        decoration: BoxDecoration(
+          border: PixelBorder.of(
+            context,
+            bottom: BorderSide(color: palette.line),
+          ),
+        ),
+        child: Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Row(
+                spacing: 8,
+                children: [
+                  ?back,
+                  // Its code and topic, one link back to where it was asked,
+                  // the topic and the version dotted under (design page 14's
+                  // `.dec-h a.up`).
+                  if (onAsked != null)
+                    Flexible(
+                      child: HeadLink(
+                        label: 'Where it was asked',
+                        onPressed: onAsked,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 6,
+                          children: [
+                            codeText,
+                            Flexible(child: DottedUnder(child: topicText)),
+                          ],
+                        ),
+                      ),
+                    )
+                  else ...[
+                    codeText,
+                    Flexible(child: topicText),
+                  ],
+                  if (onVersion != null)
+                    HeadLink(
+                      label: 'Its history',
+                      onPressed: onVersion,
+                      child: DottedUnder(child: versionText),
+                    )
+                  else
+                    versionText,
+                  if (builtIn != null && onBuiltIn != null)
+                    HeadLink(
+                      label: 'Its commits',
+                      onPressed: onBuiltIn,
+                      child: DottedUnder(
+                        child: Text('Built in $builtIn', style: versionStyle),
                       ),
                     ),
-                  )
-                else ...[
-                  codeText,
-                  Flexible(child: topicText),
                 ],
-                if (onVersion != null)
-                  HeadLink(
-                    label: 'Its history',
-                    onPressed: onVersion,
-                    child: DottedUnder(child: versionText),
-                  )
-                else
-                  versionText,
-                if (builtIn != null && onBuiltIn != null)
-                  HeadLink(
-                    label: 'Its commits',
-                    onPressed: onBuiltIn,
-                    child: DottedUnder(
-                      child: Text('Built in $builtIn', style: versionStyle),
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
-          if (stands) DecisionPill(words: words, look: look),
-          ...actions,
-        ],
+            if (stands) DecisionPill(words: words, look: look),
+            ...actions,
+          ],
+        ),
       ),
     );
   }
