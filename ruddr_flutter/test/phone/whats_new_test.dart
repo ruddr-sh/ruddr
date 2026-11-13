@@ -1,22 +1,29 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/phone/changes_screen.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/app.dart';
 import '../support/changes_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/system.dart';
 
 /// Finds What's new's sheet.
 final sheet = find.byType(WhatsNewSheet);
 
-/// Finds the Changes screen.
-final changesScreen = find.byType(ChangesScreen);
+/// Taps What's new in Home's ⋮, and lets its sheet rise.
+Future<void> tapWhatsNewInMore(WidgetTester tester) async {
+  await tester.tap(findGlyph(Glyphs.more));
+  await settle(tester);
+  await tester.tap(find.text('What\'s new'));
+  await settle(tester);
+}
 
 /// Starts the app on the phone, as it starts with [changes], on [backend]
 /// when given, else a server older than its changes.
@@ -77,49 +84,97 @@ void main() {
         await settle(tester);
       }
 
-      testWidgets('then the Changes screen shows each build\'s node, the '
-          'newest first.', (tester) async {
+      testWidgets('then the sheet stands at the screen\'s top, under the '
+          'system\'s bar.', (tester) async {
+        await tapAllChanges(tester);
+
+        expect(
+          tester.getTopLeft(sheet).dy,
+          MediaQuery.paddingOf(tester.element(sheet)).top,
+        );
+      });
+
+      testWidgets('then its grab still heads it.', (tester) async {
+        await tapAllChanges(tester);
+
+        expect(
+          find.descendant(of: sheet, matching: find.byType(SheetGrab)),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('then the sheet shows each build\'s node, the newest '
+          'first.', (tester) async {
         await tapAllChanges(tester);
 
         final tops = [
           for (final label in ['Today 14:20', 'Today 12:45', 'Yesterday 20:26'])
             tester
                 .getTopLeft(
-                  find.descendant(
-                    of: changesScreen,
-                    matching: find.text(label),
-                  ),
+                  find.descendant(of: sheet, matching: find.text(label)),
                 )
                 .dy,
         ];
         expect(tops, orderedEquals([...tops]..sort()));
       });
-
-      testWidgets('then the sheet is gone from under the screen.', (
-        tester,
-      ) async {
-        await tapAllChanges(tester);
-
-        expect(sheet, findsNothing);
-      });
     });
 
     testWidgets('when All changes is tapped, '
-        'then halfway the screen is rising from where the sheet was.', (
-      tester,
-    ) async {
+        'then halfway the sheet\'s top is between where it stood and the '
+        'screen\'s top.', (tester) async {
       await startWith(tester, PageChanges.afterReopen);
-      final sheetTop = tester.getTopLeft(sheet).dy;
+      final stood = tester.getTopLeft(sheet).dy;
 
       await tester.tap(find.text('All changes'));
       await tester.pump();
       await tester.pump(midMotion);
-      final midway = tester.getTopLeft(changesScreen).dy;
+      final midway = tester.getTopLeft(sheet).dy;
       await settle(tester);
-      final risen = tester.getTopLeft(changesScreen).dy;
+      final grown = tester.getTopLeft(sheet).dy;
 
-      expect(midway, lessThan(sheetTop));
-      expect(midway, greaterThan(risen));
+      expect(midway, lessThan(stood));
+      expect(midway, greaterThan(grown));
+    });
+
+    testWidgets('when All changes is tapped, '
+        'then the sheet has grown within motion.md\'s limit.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen);
+
+      await tester.tap(find.text('All changes'));
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+    });
+
+    testWidgets('under reduced motion, '
+        'when All changes is tapped, '
+        'then the sheet stands at the screen\'s top in one frame.', (
+      tester,
+    ) async {
+      setReducedMotion(tester);
+      await startWith(tester, PageChanges.afterReopen);
+
+      await tester.tap(find.text('All changes'));
+      await tester.pump();
+      final first = tester.getTopLeft(sheet).dy;
+      await settle(tester);
+
+      expect(first, tester.getTopLeft(sheet).dy);
+      expect(first, MediaQuery.paddingOf(tester.element(sheet)).top);
+    });
+
+    testWidgets('when All changes and then Close are tapped, '
+        'then the sheet goes back down, leaving Home.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen);
+      await tester.tap(find.text('All changes'));
+      await settle(tester);
+
+      await tester.tap(find.bySemanticsLabel('Close'));
+      await settle(tester);
+
+      expect(sheet, findsNothing);
+      expect(find.byType(Home), findsOneWidget);
     });
   });
 
@@ -132,22 +187,36 @@ void main() {
     });
 
     testWidgets('when What\'s new is tapped in Home\'s ⋮, '
-        'then the Changes screen shows, and Back takes it back to Home.', (
-      tester,
-    ) async {
+        'then What\'s new\'s sheet stands over Home, with what the running '
+        'build 5ecfe92 brought, and not the builds before.', (tester) async {
       await startWith(tester, PageChanges.again);
 
-      await tester.tap(findGlyph(Glyphs.more));
-      await settle(tester);
-      await tester.tap(find.text('What\'s new'));
-      await settle(tester);
-      final opened = changesScreen.evaluate().length;
+      await tapWhatsNewInMore(tester);
+
+      expect(
+        find.descendant(of: sheet, matching: find.text('What\'s new')),
+        findsOneWidget,
+      );
+      expect(find.byType(Home), findsOneWidget);
+      expect(find.text(PageChanges.bold.text), findsOneWidget);
+      expect(find.text(PageChanges.moves.text), findsOneWidget);
+      expect(find.text(PageChanges.wraps.text), findsOneWidget);
+      expect(find.text(PageChanges.age.text), findsNothing);
+    });
+
+    testWidgets('when What\'s new is tapped in Home\'s ⋮ and Back is '
+        'pressed, '
+        'then the sheet goes down, leaving Home.', (tester) async {
+      await startWith(tester, PageChanges.again);
+
+      await tapWhatsNewInMore(tester);
+      final rose = sheet.evaluate().length;
       await tester.binding.handlePopRoute();
       await tester.pump(Duration.zero);
       await settle(tester);
 
-      expect(opened, 1);
-      expect(changesScreen, findsNothing);
+      expect(rose, 1);
+      expect(sheet, findsNothing);
       expect(find.byType(Home), findsOneWidget);
     });
   });

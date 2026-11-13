@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -16,7 +17,7 @@ import '../support/system.dart';
 
 // Design page 13's five states, beside its drawings: on the desktop What's
 // new after a Reopen (`#d-after`), Changes (`#d-log`) and what Reopen brings
-// (`#d-staged`); on the phone What's new (`#p-after`) and Changes
+// (`#d-staged`); on the phone What's new (`#p-after`), from ⋮ too, and Changes
 // (`#p-log`). The server runs 88be31a, which brings two changes of its own.
 
 /// Starts the app in a desktop window in [brightness], with Search open,
@@ -84,6 +85,14 @@ Future<void> openChanges(WidgetTester tester) async {
   await tester.tap(
     find.descendant(of: find.byType(ChangesDoor), matching: find.text('ruddr')),
   );
+  await settle(tester);
+}
+
+/// Opens What's new from Home's ⋮ on the phone.
+Future<void> openFromMore(WidgetTester tester) async {
+  await tester.tap(findGlyph(Glyphs.more));
+  await settle(tester);
+  await tester.tap(find.text('What\'s new'));
   await settle(tester);
 }
 
@@ -188,7 +197,8 @@ void main() {
     expect(size, phoneDrawing);
   });
 
-  testWidgets('Given the phone\'s Changes, risen from What\'s new, in the '
+  testWidgets('Given the phone\'s Changes, grown from What\'s new to the '
+      'screen\'s top, in the '
       'light theme, '
       'when the screen is captured, '
       'then the capture is the size of a phone drawing.', (tester) async {
@@ -201,7 +211,8 @@ void main() {
     expect(size, phoneDrawing);
   });
 
-  testWidgets('Given the phone\'s Changes, risen from What\'s new, in the '
+  testWidgets('Given the phone\'s Changes, grown from What\'s new to the '
+      'screen\'s top, in the '
       'dark theme, '
       'when the screen is captured, '
       'then the capture is the size of a phone drawing.', (tester) async {
@@ -210,6 +221,30 @@ void main() {
     await settle(tester);
 
     final size = await captureWindow(tester, 'whats-new.phone-log.dark');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets('Given the phone started again on the build it ran before, in '
+      'the light theme, '
+      'when What\'s new is tapped in Home\'s ⋮ and the screen is captured, '
+      'then the capture is the size of a phone drawing.', (tester) async {
+    await startOnPhone(tester, Brightness.light, PageChanges.again);
+    await openFromMore(tester);
+
+    final size = await captureWindow(tester, 'whats-new.phone-more.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets('Given the phone started again on the build it ran before, in '
+      'the dark theme, '
+      'when What\'s new is tapped in Home\'s ⋮ and the screen is captured, '
+      'then the capture is the size of a phone drawing.', (tester) async {
+    await startOnPhone(tester, Brightness.dark, PageChanges.again);
+    await openFromMore(tester);
+
+    final size = await captureWindow(tester, 'whats-new.phone-more.dark');
 
     expect(size, phoneDrawing);
   });

@@ -119,6 +119,12 @@ class Popover extends StatefulWidget {
   static ScrollController? scrollOf(BuildContext context) =>
       _Sheet.of(context)?.scroll;
 
+  /// Grows the phone's sheet [context] is in to the screen's top, under the
+  /// system's bar, its grab still on top, as Changes' All changes does; it
+  /// stays so until it goes back down. Nothing outside a sheet.
+  static void growSheet(BuildContext context) =>
+      _Sheet.of(context)?.route._grow();
+
   @override
   State<Popover> createState() => _PopoverState();
 }
@@ -722,6 +728,11 @@ class _SheetRoute extends PopupRoute<void> {
 
   var _gone = false;
 
+  /// Whether it has grown to the screen's top ([Popover.growSheet]).
+  final _whole = ValueNotifier(false);
+
+  void _grow() => _whole.value = true;
+
   /// The scrim a sheet that needs more room than it has leaves above it,
   /// under the system's bar: Material's gap, which keeps the control that
   /// opened it in sight, where a tap closes it.
@@ -787,6 +798,7 @@ class _SheetRoute extends PopupRoute<void> {
     _keyboard.dispose();
     _scroll.dispose();
     _shown.dispose();
+    _whole.dispose();
     super.dispose();
   }
 
@@ -958,26 +970,48 @@ class _SheetPage extends StatefulWidget {
   State<_SheetPage> createState() => _SheetPageState();
 }
 
-class _SheetPageState extends State<_SheetPage> {
+class _SheetPageState extends State<_SheetPage>
+    with SingleTickerProviderStateMixin {
   /// Where the sheet is: below the screen's foot, risen, or on its way
   /// between.
   late final _rising = widget.route.animation!.drive(
     Tween(begin: const Offset(0, 1), end: Offset.zero),
   );
 
+  /// How far it has grown from its height to the screen's top, once it
+  /// grows ([Popover.growSheet]), on the one curve, as long as its rise.
+  late final AnimationController _growth;
+  late final CurvedAnimation _growing;
+
+  /// Its height as it started to grow.
+  var _grewFrom = 0.0;
+
   @override
   void initState() {
     super.initState();
+    _growth = AnimationController(vsync: this);
+    _growing = Motion.curved(_growth);
     widget.route._shown.addListener(_again);
+    widget.route._whole.addListener(_grow);
   }
 
   @override
   void dispose() {
     widget.route._shown.removeListener(_again);
+    widget.route._whole.removeListener(_grow);
+    _growing.dispose();
+    _growth.dispose();
     super.dispose();
   }
 
   void _again() => setState(() {});
+
+  void _grow() {
+    _grewFrom = widget.route._sheet.currentContext?.size?.height ?? 0;
+    _growth.duration = widget.route._motion.medium;
+    unawaited(_growth.forward());
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1002,13 +1036,18 @@ class _SheetPageState extends State<_SheetPage> {
               builder: (context, screen) {
                 // The room above the keyboard and under the system's bar, less
                 // the gap, which a panel taller than it scrolls in, as
-                // MenuPanel does.
+                // MenuPanel does; the whole of it, gap and all, once grown.
+                final whole = route._whole.value;
                 final room = math.max(
                   0.0,
                   screen.maxHeight -
                       keyboard -
                       MediaQuery.paddingOf(context).top -
-                      _SheetRoute._gap,
+                      (whole ? 0 : _SheetRoute._gap),
+                );
+                final panel = KeyedSubtree(
+                  key: route._sheet,
+                  child: route._buildPanel(context),
                 );
                 return Stack(
                   children: [
@@ -1026,11 +1065,28 @@ class _SheetPageState extends State<_SheetPage> {
                             onVerticalDragEnd: (details) =>
                                 route.let(details.velocity.pixelsPerSecond.dy),
                             child: _Sheet(
-                              scroll: route._scroll,
-                              child: KeyedSubtree(
-                                key: route._sheet,
-                                child: route._buildPanel(context),
-                              ),
+                              route: route,
+                              child: !whole
+                                  ? panel
+                                  // Grown, it is at least as tall as it has
+                                  // grown to, from its height then to the
+                                  // whole room.
+                                  : AnimatedBuilder(
+                                      animation: _growing,
+                                      builder: (context, panel) =>
+                                          ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              minHeight: math.min(
+                                                room,
+                                                _grewFrom +
+                                                    (room - _grewFrom) *
+                                                        _growing.value,
+                                              ),
+                                            ),
+                                            child: panel,
+                                          ),
+                                      child: panel,
+                                    ),
                             ),
                           ),
                         ),
@@ -1050,15 +1106,17 @@ class _SheetPageState extends State<_SheetPage> {
 /// Marks a popover's panel as the phone's sheet, with the scroll that hands
 /// the sheet a pull past its menu's top.
 class _Sheet extends InheritedWidget {
-  const _Sheet({required this.scroll, required super.child});
+  const _Sheet({required this.route, required super.child});
 
-  final ScrollController scroll;
+  final _SheetRoute route;
+
+  ScrollController get scroll => route._scroll;
 
   static _Sheet? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Sheet>();
 
   @override
-  bool updateShouldNotify(_Sheet oldWidget) => scroll != oldWidget.scroll;
+  bool updateShouldNotify(_Sheet oldWidget) => route != oldWidget.route;
 }
 
 /// A sheet's menu's scroll, which hands [sheet] a pull down past the menu's

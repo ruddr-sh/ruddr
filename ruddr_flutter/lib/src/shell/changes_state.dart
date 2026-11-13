@@ -496,37 +496,3 @@ final reopenBringsProvider = FutureProvider<List<Change>>((ref) async {
     brings.where((c) => c.shipsOn(platform) && !own.contains(c.file)),
   );
 });
-
-/// The phone's Changes screen, while it shows: null while it doesn't, else
-/// where it rose from, as a fraction of the screen down from its top, when
-/// it rose from What's new's sheet, or null in [ChangesScreenShows.from]
-/// when it came from Home's ⋮.
-final changesScreenProvider =
-    NotifierProvider<ChangesScreenOpen, ChangesScreenShows?>(
-      ChangesScreenOpen.new,
-    );
-
-@immutable
-class ChangesScreenShows {
-  const ChangesScreenShows({this.from, this.onRisen});
-
-  /// Where it rose from, down from the screen's top as a fraction of its
-  /// height, or null for one that slides in from the right.
-  final double? from;
-
-  /// What it does once it has risen, as closing the sheet it rose from,
-  /// which it covers then.
-  final VoidCallback? onRisen;
-}
-
-class ChangesScreenOpen extends Notifier<ChangesScreenShows?> {
-  @override
-  ChangesScreenShows? build() => null;
-
-  /// Shows it, rising from [from] when given, and doing [onRisen] once it
-  /// has.
-  void open({double? from, VoidCallback? onRisen}) =>
-      state = ChangesScreenShows(from: from, onRisen: onRisen);
-
-  void close() => state = null;
-}

@@ -464,8 +464,8 @@ String changesCount(int count) => count == 1 ? '1 change' : '$count changes';
 /// All changes and Close at its foot; with [all], or once All changes is
 /// clicked, Changes, the whole timeline, its older builds unfolding under
 /// the first as the sheet grows down, its top kept, ending in Older builds
-/// as you scroll while more lies below. On the phone, All changes raises
-/// the sheet into the Changes screen instead.
+/// as you scroll while more lies below. On the phone, All changes grows the
+/// sheet to the screen's top as well, still a sheet.
 class WhatsNewSheet extends HookConsumerWidget {
   const WhatsNewSheet({super.key, required this.all, required this.onClose});
 
@@ -500,22 +500,9 @@ class WhatsNewSheet extends HookConsumerWidget {
       _ => known.nodes,
     };
     void allChanges() {
-      if (!phone) {
-        all.value = true;
-        return;
-      }
-      // The sheet rises into the Changes screen from where its top is, and
-      // goes once the screen has risen over it.
-      final screen = Navigator.of(context).context.findRenderObject();
-      final sheet = context.findRenderObject();
-      double? from;
-      if (screen is RenderBox && sheet is RenderBox && screen.hasSize) {
-        final top = sheet.localToGlobal(Offset.zero, ancestor: screen).dy;
-        from = (top / screen.size.height).clamp(0.0, 1.0);
-      }
-      ref
-          .read(changesScreenProvider.notifier)
-          .open(from: from, onRisen: onClose);
+      all.value = true;
+      // On the phone the sheet grows to the screen's top as well.
+      Popover.growSheet(context);
     }
 
     final head = all.value
@@ -531,7 +518,7 @@ class WhatsNewSheet extends HookConsumerWidget {
                   Text(
                     'Changes',
                     style: TextStyle(
-                      fontSize: FontSizes.l,
+                      fontSize: phone ? 17 : FontSizes.l,
                       fontWeight: FontWeight.w600,
                       height: Fonts.height,
                       color: palette.ink,
@@ -543,7 +530,7 @@ class WhatsNewSheet extends HookConsumerWidget {
                     Text(
                       'the server runs $commit',
                       style: TextStyle(
-                        fontSize: FontSizes.s,
+                        fontSize: phone ? 14 : FontSizes.s,
                         height: Fonts.height,
                         color: palette.ink3,
                       ),
@@ -555,6 +542,7 @@ class WhatsNewSheet extends HookConsumerWidget {
               IconButtonGhost(
                 glyph: Glyphs.x,
                 label: 'Close',
+                small: !phone,
                 onPressed: onClose,
               ),
             ],

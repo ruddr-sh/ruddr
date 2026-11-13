@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
-import '../shell/changes_state.dart';
 import '../shell/chat_list.dart';
 import '../shell/decisions_state.dart';
 import '../shell/empty_states.dart';
@@ -30,7 +30,7 @@ import 'machine_foot.dart';
 /// What's new, the door to Changes (design page 13): Projects, the bell and
 /// the filter come with what backs them. After an update, What's new rises
 /// over it once.
-class Home extends ConsumerWidget {
+class Home extends HookConsumerWidget {
   const Home({super.key});
 
   @override
@@ -38,6 +38,8 @@ class Home extends ConsumerWidget {
     final palette = Palette.of(context);
     // The first list shows at once; only what changes after it moves.
     final chats = ref.watch(chatsProvider).value;
+    // How many times ⋮'s What's new was tapped, each opening its sheet.
+    final asked = useState(0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -72,7 +74,7 @@ class Home extends ConsumerWidget {
                     label: 'What\'s new',
                     onTap: () {
                       close();
-                      ref.read(changesScreenProvider.notifier).open();
+                      asked.value++;
                     },
                   ),
                 ],
@@ -80,8 +82,8 @@ class Home extends ConsumerWidget {
             ),
           ],
         ),
-        // What's new, after an update, once: a sheet over Home.
-        const _WhatsNewOnce(),
+        // What's new, after an update, once, and from ⋮: a sheet over Home.
+        _WhatsNewOnce(asked: asked.value),
         Expanded(
           child: chats == null
               ? const SizedBox.shrink()
@@ -98,17 +100,21 @@ class Home extends ConsumerWidget {
 }
 
 /// What's new after an update, once, with what the server's first answer
-/// brings (design page 13's phone): the phone's sheet rising over Home,
-/// which takes no room of its own.
+/// brings (design page 13's phone), and each time [asked] changes, as ⋮'s
+/// What's new is tapped, on the latest changes: the phone's sheet rising
+/// over Home, which takes no room of its own. All changes grows it to the
+/// screen's top, as Changes.
 class _WhatsNewOnce extends HookConsumerWidget {
-  const _WhatsNewOnce();
+  const _WhatsNewOnce({required this.asked});
+
+  final int asked;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final opens = useWhatsNew(ref);
     return Popover(
       openAtStart: opens.atStart,
-      openOn: opens.on,
+      openOn: (opens.on, asked),
       onOpen: (opened) {
         if (context.mounted) whatsNewOpened(ref, opened);
       },
