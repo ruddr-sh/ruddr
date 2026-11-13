@@ -126,22 +126,21 @@ void main() {
       web = FakePageWeb();
     });
 
-    testWidgets(
-      'when Open page is clicked, '
-      'then the panel docks the page beside the chat, in its Artifacts tab.',
-      (tester) async {
-        await startWithPage(tester, backend, web);
+    testWidgets('when Open page is clicked, '
+        'then the panel docks the page beside the chat, under Pages.', (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, web);
 
-        await tester.tap(find.widgetWithText(Button, 'Open page'));
-        await letPageSettle(tester);
+      await tester.tap(find.widgetWithText(Button, 'Open page'));
+      await letPageSettle(tester);
 
-        expect(
-          tester.getRect(find.byType(SidePanelView)).width,
-          SideWidths.drawnPanel,
-        );
-        expect(find.text('Artifacts'), findsOneWidget);
-      },
-    );
+      expect(
+        tester.getRect(find.byType(SidePanelView)).width,
+        SideWidths.drawnPanel,
+      );
+      expect(panelNamed('Pages'), findsOneWidget);
+    });
 
     testWidgets('when Open page is clicked, '
         'then the page itself shows in the panel, as wide as the panel is.', (
@@ -1224,7 +1223,7 @@ void main() {
     );
 
     testWidgets(
-      'when a decision is opened and the Artifacts tab is chosen again, '
+      'when a decision is opened and then Pages is clicked, '
       'then the page fades back in as the decision fades out, within the motion limit.',
       (tester) async {
         await startWithPage(tester, backend, web);
@@ -1232,7 +1231,7 @@ void main() {
         openDecision(tester, DecisionsPage.p8.id);
         await letPageSettle(tester);
 
-        await tester.tap(find.text('Artifacts'));
+        await tester.tap(pagesButton);
         await tester.pump();
         await tester.pump(midMotion);
         final coming = opacityOf(tester, find.byType(PagePane));
@@ -1246,25 +1245,22 @@ void main() {
       },
     );
 
-    testWidgets(
-      'when a decision is opened and the Artifacts tab is chosen again, '
-      'then the page shows as it was, on the one surface.',
-      (tester) async {
-        await startWithPage(tester, backend, web);
-        await openPageIn(tester);
-        openDecision(tester, DecisionsPage.p8.id);
-        await letPageSettle(tester);
+    testWidgets('when a decision is opened and then Pages is clicked, '
+        'then the page shows as it was, on the one surface.', (tester) async {
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+      openDecision(tester, DecisionsPage.p8.id);
+      await letPageSettle(tester);
 
-        await tester.tap(find.text('Artifacts'));
-        await letPageSettle(tester);
+      await tester.tap(pagesButton);
+      await letPageSettle(tester);
 
-        expect(
-          containerOf(tester).read(sidePanelProvider).shows,
-          PanelTab.artifacts,
-        );
-        expect(web.surfaces, hasLength(1));
-      },
-    );
+      expect(
+        containerOf(tester).read(sidePanelProvider).shows,
+        PanelKind.pages,
+      );
+      expect(web.surfaces, hasLength(1));
+    });
 
     testWidgets('when the panel is closed, '
         "then the page's surface is closed with it.", (tester) async {
@@ -1505,7 +1501,7 @@ void main() {
 
   testWidgets(
     'Given a decision in the panel, given the window, before any page opened, '
-    'when the first page opens in Artifacts, '
+    'when the first page opens under Pages, '
     'then the page fades in over the decision as the decision fades out, within the motion limit.',
     (tester) async {
       await startWithPage(tester, PagesPage.backend(), FakePageWeb());
@@ -1530,7 +1526,7 @@ void main() {
 
   testWidgets(
     'Given a decision in the panel before any page opened, and reduced motion, '
-    'when the first page opens in Artifacts, '
+    'when the first page opens under Pages, '
     'then one frame shows the page whole, and the decision hidden.',
     (tester) async {
       setReducedMotion(tester);

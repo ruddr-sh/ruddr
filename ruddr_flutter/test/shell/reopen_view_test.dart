@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
@@ -365,6 +366,58 @@ void main() {
         ),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' decisions listed in its panel, from its Decisions, in a desktop window with another build installed, "
+    'when Reopen is clicked and the app it starts comes up, '
+    "then its panel lists Design pages' decisions again, under Decisions.",
+    (tester) async {
+      final backend = HerdrPages.backend();
+      final install = FakeInstall(build: 'b2');
+      await startWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      await goThrough(tester, PanelKind.decisions);
+
+      final args = await clickReopen(tester, install);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: FakePageWeb(),
+      );
+
+      expect(find.byType(ChatDecisions), findsOneWidget);
+      expect(panelNamed('Decisions'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given the app started by a build before the doors, which handed it the decisions page in its Artifacts tab, '
+    'when it comes up, '
+    'then its panel shows the page, under Pages.',
+    (tester) async {
+      await startWithPage(
+        tester,
+        HerdrPages.backend(),
+        FakePageWeb(),
+        overrides: startedWith([
+          '--chat=${PagesPage.chat.id.value}',
+          '--panel=artifacts',
+          '--page=${PagesPage.id.value}',
+        ]),
+      );
+      await letPageSettle(tester);
+
+      expect(tester.widget<PagePane>(find.byType(PagePane)).page, PagesPage.id);
+      expect(panelNamed('Pages'), findsOneWidget);
     },
   );
 }

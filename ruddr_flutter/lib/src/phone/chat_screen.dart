@@ -6,16 +6,13 @@ import '../model/chat.dart';
 import '../shell/chat_area.dart';
 import '../shell/chat_avatar.dart';
 import '../shell/chat_name.dart';
-import '../shell/chat_pages.dart';
-import '../shell/decisions_state.dart';
+import '../shell/chat_doors.dart';
 import '../shell/new_chat.dart';
 import '../shell/pause.dart';
 import '../shell/state_strip.dart';
 import '../shell/team.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
-import '../widgets/buttons.dart';
-import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import 'app_bar.dart';
 
@@ -29,9 +26,11 @@ import 'app_bar.dart';
 /// strip as a sheet (the phone page's chat, note 1). A member's chat comes
 /// over its coordinator's, and its app bar has its name in the team over
 /// its title, muted. Pause, or Resume once its agent paused, follows the
-/// name, as in the desktop's header (L68), and ⋮ ends the bar for a chat
-/// with pages, its Pages listing them (L56). With the chat's state open
-/// over its thread, Back closes it, and the next Back leaves the chat.
+/// name, as in the desktop's header (L68), and the chat's doors follow
+/// them, Pages and Decisions, each listing what it holds on a screen of its
+/// own (navigation.md, *The phone*), their names folding away before the
+/// chat's name is cut short. With the chat's state open over its thread,
+/// Back closes it, and the next Back leaves the chat.
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({
     super.key,
@@ -90,19 +89,6 @@ class ChatScreen extends ConsumerWidget {
                   panel: (context, close) =>
                       _TeamSheet(coordinator: chat.id, onOpened: close),
                 ),
-              // Then ⋮, with the chat's pages, for a chat with any (L56).
-              if (draft == null &&
-                  ref.watch(chatPageCountProvider(chat.id)) > 0)
-                Popover(
-                  anchor: (context, toggle) => IconButtonGhost(
-                    glyph: Glyphs.more,
-                    label: 'More',
-                    small: false,
-                    onPressed: toggle,
-                  ),
-                  panel: (context, close) =>
-                      _MoreSheet(chat: chat.id, onPicked: close),
-                ),
             ],
             title: Row(
               children: [
@@ -113,54 +99,74 @@ class ChatScreen extends ConsumerWidget {
                   ring: palette.page,
                 ),
                 const SizedBox(width: 8),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // The chat's name renames it; a member's name in its
-                      // team stays, and its title under it renames its chat.
-                      if (draft == null && coordinator == null)
-                        ChatName(
-                          chat: chat,
-                          style: title.copyWith(color: palette.ink),
-                          // Muted until its agent titles it.
-                          untitled: palette.ink3,
-                        )
-                      else
-                        Text(
-                          switch (coordinator) {
-                            final coordinator? when draft == null => teamNameOf(
-                              chat,
-                              coordinator,
-                            ),
-                            _ => 'New chat',
-                          },
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: title.copyWith(
-                            color: draft == null ? palette.ink : palette.ink3,
+                Expanded(
+                  child: NameAndDoors(
+                    gap: 8,
+                    name: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // The chat's name renames it; a member's name
+                              // in its team stays, and its title under it
+                              // renames its chat.
+                              if (draft == null && coordinator == null)
+                                ChatName(
+                                  chat: chat,
+                                  style: title.copyWith(color: palette.ink),
+                                  // Muted until its agent titles it.
+                                  untitled: palette.ink3,
+                                )
+                              else
+                                Text(
+                                  switch (coordinator) {
+                                    final coordinator? when draft == null =>
+                                      teamNameOf(chat, coordinator),
+                                    _ => 'New chat',
+                                  },
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: title.copyWith(
+                                    color: draft == null
+                                        ? palette.ink
+                                        : palette.ink3,
+                                  ),
+                                ),
+                              switch ((draft, coordinator)) {
+                                (final draft?, _) => NewChatChips(draft: draft),
+                                (null, _?) => ChatName(
+                                  chat: chat,
+                                  style: under,
+                                ),
+                                (null, null) => Text(
+                                  chat.project,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: under,
+                                ),
+                              },
+                            ],
                           ),
                         ),
-                      switch ((draft, coordinator)) {
-                        (final draft?, _) => NewChatChips(draft: draft),
-                        (null, _?) => ChatName(chat: chat, style: under),
-                        (null, null) => Text(
-                          chat.project,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: under,
-                        ),
-                      },
-                    ],
+                        // Pause, or Resume once paused, right after the
+                        // name, apart from the doors and the team, as in
+                        // the desktop's header (L68).
+                        if (draft == null)
+                          PauseButton(
+                            chat: chat,
+                            coordinator: coordinator,
+                            gap: 8,
+                          ),
+                      ],
+                    ),
+                    doors: [if (draft == null) ...chatDoorsOf(ref, chat.id)],
                   ),
                 ),
-                // Pause, or Resume once paused, right after the name, apart
-                // from the team and ⋮, as in the desktop's header (L68).
-                if (draft == null)
-                  PauseButton(chat: chat, coordinator: coordinator, gap: 8),
               ],
             ),
           ),
@@ -183,37 +189,6 @@ class ChatScreen extends ConsumerWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// The app bar's ⋮ as the phone's sheet (design page 9 v3, *Phone*; L56):
-/// Pages, with how many the chat holds, which lists them over the chat and
-/// closes the sheet. It reads the count itself, so it follows the chat's
-/// pages while it's open.
-class _MoreSheet extends ConsumerWidget {
-  const _MoreSheet({required this.chat, required this.onPicked});
-
-  final ChatId chat;
-  final VoidCallback onPicked;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(chatPageCountProvider(chat));
-    return MenuPanel(
-      children: [
-        MenuItem(
-          label: 'Pages',
-          trailing: Text(
-            '$count',
-            style: TextStyle(color: Palette.of(context).ink3),
-          ),
-          onTap: () {
-            onPicked();
-            ref.read(sidePanelProvider.notifier).listPages(chat);
-          },
-        ),
-      ],
     );
   }
 }

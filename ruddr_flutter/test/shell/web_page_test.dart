@@ -22,7 +22,7 @@ import 'chat_pages_test.dart' show headingsAndRows;
 // draws it: back, forward and reload, the address in its field, which
 // takes what you type, and Open in your browser, over the site's own page,
 // with none of a page's controls; the panel's head names the chat it came
-// from. Back, once the site can't go back, and Artifacts go to the chat's
+// from. Back, once the site can't go back, and Pages go to the chat's
 // pages (L62). The phone opens it in a Chrome tab inside the app.
 
 /// How wide the window is.
@@ -170,11 +170,11 @@ void main() {
       },
     );
 
-    testWidgets('when its line is clicked and then Artifacts, '
+    testWidgets('when its line is clicked and then Pages, '
         "then Design pages' list takes the web page's place.", (tester) async {
       await clickLine(tester);
 
-      await tester.tap(find.text('Artifacts'));
+      await tester.tap(pagesButton);
       await letPageSettle(tester);
 
       expect(headingsAndRows(tester), [
@@ -182,6 +182,13 @@ void main() {
         'Decisions page · v1',
       ]);
       expect(find.byType(WebPagePane), findsNothing);
+    });
+
+    testWidgets('when its line is clicked, '
+        "then the panel's head names Pages, where it opened.", (tester) async {
+      await clickLine(tester);
+
+      expect(panelNamed('Pages'), findsOneWidget);
     });
 
     testWidgets('when its line is clicked, '

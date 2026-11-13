@@ -18,7 +18,7 @@ import 'message_text.dart';
 import 'page_web.dart';
 import 'side_panel.dart';
 
-/// A web page by its address in the side panel's Artifacts (decisions.md,
+/// A web page by its address under the side panel's Pages (decisions.md,
 /// *Any page by its address*; L52), as a chat's artifact line or a link
 /// opens it: a browser on purpose (the shell page's `d-artifacts`), its bar
 /// back, forward and reload, each off while it can't, the address in its

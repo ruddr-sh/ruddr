@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
@@ -20,7 +21,7 @@ import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart' show PagesPage;
-import '../support/pages.dart' show pagesButton;
+import '../support/pages.dart' show doorTo;
 import '../support/phone.dart';
 import '../support/system.dart';
 import 'side_panel_test.dart' show openDesignPages, panelOf, showP8;
@@ -337,53 +338,59 @@ void main() {
     },
   );
 
-  group('Given Design pages open with a page of its own, '
-      'its Pages ending its header row, '
-      'in a desktop window as wide as a drawing,', () {
-    testWidgets(
-      'when P8 opens in the side panel beside it, '
-      "then the chat's Pages stays clear of the window's buttons as the panel comes.",
-      (tester) async {
-        setDesktopDrawingSize(tester);
-        await pumpApp(
-          tester,
-          backend: DecisionsPage.backend()..agentPages = [PagesPage.page],
-          frame: FakeFrame(),
-        );
-        await readDecisions(tester);
-        await showChat(tester, DecisionsPage.designPages.id);
+  group(
+    'Given Design pages open with a page of its own and P8, its Decisions ending its header row, in a desktop window as wide as a drawing,',
+    () {
+      testWidgets(
+        'when P8 opens in the side panel beside it, '
+        "then the chat's Decisions stays clear of the window's buttons as the panel comes.",
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await pumpApp(
+            tester,
+            backend: DecisionsPage.backend()..agentPages = [PagesPage.page],
+            frame: FakeFrame(),
+          );
+          await readDecisions(tester);
+          await showChat(tester, DecisionsPage.designPages.id);
 
-        openDecision(tester, DecisionsPage.p8.id);
-        await tester.pump();
-        final clear = <bool>[];
-        for (var frame = 0; frame < 20; frame++) {
-          await tester.pump(motionLimit ~/ 20);
-          clear.add(tester.getRect(pagesButton).right < buttonsOf(tester).left);
-        }
+          openDecision(tester, DecisionsPage.p8.id);
+          await tester.pump();
+          final clear = <bool>[];
+          for (var frame = 0; frame < 20; frame++) {
+            await tester.pump(motionLimit ~/ 20);
+            clear.add(
+              tester.getRect(doorTo(PanelKind.decisions)).right <
+                  buttonsOf(tester).left,
+            );
+          }
 
-        expect(clear, everyElement(isTrue));
-      },
-    );
-
-    testWidgets('when P8 opens in the side panel beside it, '
-        "then the chat's Pages keeps before its header row's end "
-        "the room it kept before the window's buttons.", (tester) async {
-      setDesktopDrawingSize(tester);
-      await pumpApp(
-        tester,
-        backend: DecisionsPage.backend()..agentPages = [PagesPage.page],
-        frame: FakeFrame(),
+          expect(clear, everyElement(isTrue));
+        },
       );
-      await readDecisions(tester);
-      await showChat(tester, DecisionsPage.designPages.id);
-      Rect pages() => tester.getRect(pagesButton);
-      final beforeButtons = buttonsOf(tester).left - pages().right;
 
-      await showP8(tester);
+      testWidgets(
+        'when P8 opens in the side panel beside it, '
+        "then the chat's Decisions keeps before its header row's end the room it kept before the window's buttons.",
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await pumpApp(
+            tester,
+            backend: DecisionsPage.backend()..agentPages = [PagesPage.page],
+            frame: FakeFrame(),
+          );
+          await readDecisions(tester);
+          await showChat(tester, DecisionsPage.designPages.id);
+          Rect decisions() => tester.getRect(doorTo(PanelKind.decisions));
+          final beforeButtons = buttonsOf(tester).left - decisions().right;
 
-      expect(headerRowOf(tester).right - pages().right, beforeButtons);
-    });
-  });
+          await showP8(tester);
+
+          expect(headerRowOf(tester).right - decisions().right, beforeButtons);
+        },
+      );
+    },
+  );
 
   testWidgets(
     "Given Design pages open in a desktop window 600 px wide, the narrowest a desktop's layout gets, "

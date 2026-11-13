@@ -15,8 +15,8 @@ import '../model/decision.dart';
 import '../model/page.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
-import '../widgets/chips.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/whole_pixels.dart';
@@ -30,6 +30,7 @@ import 'decisions_state.dart';
 import 'news.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
+import 'project_decisions.dart';
 import 'rail.dart';
 import 'reopen.dart';
 import 'side_widths.dart';
@@ -842,15 +843,16 @@ class _PanelPlace extends HookWidget {
   }
 }
 
-/// The side panel (app.css's `.side`): its head, with its tabs, where what
-/// it shows comes from, Expand or Collapse, and ✕, over what its tab shows:
-/// a decision, its history, or one of its versions, in Decisions; a page its
-/// agent draws, a web page by its address, or a chat's list of pages, in
-/// Artifacts. On the surface, set off by a line on its left while it is
-/// docked. Another tab, another decision, the other layout, the
-/// history, a version and back each cross-fade in (motion.md, *Side panel*;
-/// decisions-app.md, A38's answer 9). A page stays as it was while the
-/// other tab shows, until the panel closes.
+/// The side panel (app.css's `.side`): its head, naming what it holds, with
+/// where that comes from, Expand or Collapse, and ✕, over what it shows
+/// (navigation.md, *One door per kind*): a chat's decisions, a decision,
+/// its history, or one of its versions, under Decisions; a chat's pages, a
+/// page its agent draws or a web page by its address, under Pages. On the
+/// surface, set off by a line on its left while it is docked. The other
+/// kind, the list and what it lists, another decision, the other layout,
+/// the history, a version and back each cross-fade in (motion.md, *Side
+/// panel*; decisions-app.md, A38's answer 9). A page stays as it was while
+/// Decisions shows, until the panel closes.
 /// While it shows a decision, a reply you hadn't seen there is seen, as it
 /// comes too, and so is each version it shows you newer than the newest you
 /// had seen (decisions-app.md, A37's answers): not while its history or an
@@ -858,9 +860,9 @@ class _PanelPlace extends HookWidget {
 /// marked for when the decision shows again, nor as it slides out once
 /// closed, showing what it showed.
 /// A page in a chat's panel goes back to the chat's pages, by its bar's
-/// back arrow or Artifacts, however it opened (L60); so does a web page, by
-/// its Back once its site can't go back, and a page in a project view's
-/// panel, to its own chat's (L62).
+/// back arrow or the chat's Pages, however it opened (L60); so does a web
+/// page, by its Back once its site can't go back, and a page in a project
+/// view's panel, to its own chat's (L62).
 class SidePanelView extends HookConsumerWidget {
   const SidePanelView({
     super.key,
@@ -873,7 +875,7 @@ class SidePanelView extends HookConsumerWidget {
   /// What it shows, whole: its decision, which it has, what of it shows,
   /// whether it has the whole window, with the options side by side, and
   /// its thread's column there, and the newest version you had seen as it
-  /// opened; its page, and what the page's column shows; and which tab
+  /// opened; its page, and what the page's column shows; and which kind
   /// shows.
   final SidePanel shown;
 
@@ -891,8 +893,7 @@ class SidePanelView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final tab = shown.shows;
-    final decision = shown.decision;
+    final kind = shown.shows;
     final page = shown.agentPage;
     final pagesBack =
         pagesBackOf(
@@ -916,33 +917,32 @@ class SidePanelView extends HookConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _PanelHead(shown: shown, pagesBack: pagesBack),
+            _PanelHead(shown: shown),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Each tab keeps its own fade, whichever came first.
-                  if (shown.hasArtifacts)
-                    _TabShows(
-                      key: const ValueKey(PanelTab.artifacts),
-                      on: tab == PanelTab.artifacts,
-                      fadesIn: decision != null,
-                      child: _ArtifactsShows(
+                  // Each kind keeps its own fade, whichever came first.
+                  if (shown.hasPages)
+                    _KindShows(
+                      key: const ValueKey(PanelKind.pages),
+                      on: kind == PanelKind.pages,
+                      fadesIn: shown.hasDecisions,
+                      child: _PagesShows(
                         shown: shown,
-                        active: !leaving && tab == PanelTab.artifacts,
+                        active: !leaving && kind == PanelKind.pages,
                         leaving: leaving,
                         pagesBack: pagesBack,
                       ),
                     ),
-                  if (decision != null)
-                    _TabShows(
-                      key: const ValueKey(PanelTab.decisions),
-                      on: tab == PanelTab.decisions,
-                      fadesIn: shown.hasArtifacts,
-                      child: _DecisionShows(
-                        decision: decision,
+                  if (shown.hasDecisions)
+                    _KindShows(
+                      key: const ValueKey(PanelKind.decisions),
+                      on: kind == PanelKind.decisions,
+                      fadesIn: shown.hasPages,
+                      child: _DecisionsShows(
                         shown: shown,
-                        showing: !leaving && tab == PanelTab.decisions,
+                        showing: !leaving && kind == PanelKind.decisions,
                       ),
                     ),
                 ],
@@ -955,12 +955,12 @@ class SidePanelView extends HookConsumerWidget {
   }
 }
 
-/// [child], one tab's, which cross-fades in as its tab comes to show, and
+/// [child], one kind's, which cross-fades in as its kind comes to show, and
 /// out as the other does, kept as it is meanwhile (motion.md, *Side
 /// panel*): hidden, it takes no taps, keys or screen reader, and nothing in
 /// it moves.
-class _TabShows extends StatefulWidget {
-  const _TabShows({
+class _KindShows extends StatefulWidget {
+  const _KindShows({
     super.key,
     required this.on,
     required this.fadesIn,
@@ -969,17 +969,17 @@ class _TabShows extends StatefulWidget {
 
   final bool on;
 
-  /// Whether it fades in as it first comes, over the other tab's, rather
+  /// Whether it fades in as it first comes, over the other kind's, rather
   /// than coming whole with the panel.
   final bool fadesIn;
 
   final Widget child;
 
   @override
-  State<_TabShows> createState() => _TabShowsState();
+  State<_KindShows> createState() => _KindShowsState();
 }
 
-class _TabShowsState extends State<_TabShows>
+class _KindShowsState extends State<_KindShows>
     with SingleTickerProviderStateMixin {
   late final AnimationController _shown = AnimationController(
     vsync: this,
@@ -995,7 +995,7 @@ class _TabShowsState extends State<_TabShows>
   }
 
   @override
-  void didUpdateWidget(_TabShows oldWidget) {
+  void didUpdateWidget(_KindShows oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.on == oldWidget.on) return;
     unawaited(widget.on ? _shown.forward() : _shown.reverse());
@@ -1015,13 +1015,13 @@ class _TabShowsState extends State<_TabShows>
   );
 }
 
-/// What the Artifacts tab shows: its page, a web page by its address, or
-/// the chat's list of pages it was picked from or holds in its place, each
+/// What Pages shows: its page, a web page by its address, or the chat's
+/// list of pages it was picked from or holds in its place, each
 /// cross-fading in as the other goes (motion.md, *Side panel*). Another
 /// page opened over a page takes its place at once, as it did before the
 /// list, and another web page goes to its address in the same view.
-class _ArtifactsShows extends ConsumerWidget {
-  const _ArtifactsShows({
+class _PagesShows extends ConsumerWidget {
+  const _PagesShows({
     required this.shown,
     required this.active,
     required this.leaving,
@@ -1086,9 +1086,47 @@ class _ArtifactsShows extends ConsumerWidget {
   }
 }
 
-/// What the Decisions tab shows of [decision]: the decision itself, its
-/// history, or one of its versions, as [shown] says, each cross-fading in;
-/// its replies and versions seen while it is [showing] the decision itself.
+/// What Decisions shows: its decision, or the chat's list of decisions in
+/// its place, each cross-fading in as the other goes (motion.md, *Side
+/// panel*), as Pages' list and its page do; the decision's replies and
+/// versions seen while it is [showing].
+class _DecisionsShows extends StatelessWidget {
+  const _DecisionsShows({required this.shown, required this.showing});
+
+  final SidePanel shown;
+  final bool showing;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = Motion.of(context);
+    return AnimatedSwitcher(
+      duration: motion.medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: switch ((shown.decision, shown.decisionsOf)) {
+        (final decision?, _) => KeyedSubtree(
+          key: const ValueKey(_DecisionShows),
+          child: _DecisionShows(
+            decision: decision,
+            shown: shown,
+            showing: showing,
+          ),
+        ),
+        (null, final chat?) => ChatDecisions(
+          key: ValueKey((ChatDecisions, chat)),
+          chat: chat,
+        ),
+        (null, null) => const SizedBox.shrink(),
+      },
+    );
+  }
+}
+
+/// What Decisions shows of [decision]: the decision itself, its history,
+/// or one of its versions, as [shown] says, each cross-fading in; its
+/// replies and versions seen while it is [showing] the decision itself.
 class _DecisionShows extends HookConsumerWidget {
   const _DecisionShows({
     required this.decision,
@@ -1153,35 +1191,33 @@ class _DecisionShows extends HookConsumerWidget {
   }
 }
 
-/// The panel's head (app.css's `.panel-h`): its tabs, Artifacts while it
-/// holds a page and Decisions while it holds a decision, App to come; then
-/// where what its tab shows comes from, its project and chat, Expand or
-/// Collapse, and ✕, which closes it, then the window's buttons on a
-/// desktop's window, whose bar it is then a row of. Artifacts, clicked while
-/// its page or web page shows, goes back to the chat's pages, as the page's
-/// back arrow does (L60, L62).
+/// The panel's head (app.css's `.panel-h`; design page 14's `.pw-top`): the
+/// name of what it holds, Pages or Decisions, crossing to the other's as
+/// that comes (navigation.md, *One door per kind*); then where it comes
+/// from, its project and chat, Expand or Collapse, and ✕, which closes it,
+/// then the window's buttons on a desktop's window, whose bar it is then a
+/// row of.
 class _PanelHead extends ConsumerWidget {
-  const _PanelHead({required this.shown, required this.pagesBack});
+  const _PanelHead({required this.shown});
 
   final SidePanel shown;
-
-  /// Whether its page or web page goes back to the chat's pages
-  /// ([pagesBackOf]).
-  final bool pagesBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final motion = Motion.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
-    final tab = shown.shows;
+    final kind = shown.shows;
     final from = switch ((
       shown.pageShown,
       shown.pagesShown,
       shown.decisionShown,
+      shown.decisionsShown,
     )) {
-      (final page?, _, _) => ref.watch(_pageFromProvider(page)),
-      (_, final chat?, _) => ref.watch(_chatFromProvider(chat)),
-      (_, _, final decision?) => ref.watch(_fromProvider(decision)),
+      (final page?, _, _, _) => ref.watch(_pageFromProvider(page)),
+      (_, final chat?, _, _) => ref.watch(_chatFromProvider(chat)),
+      (_, _, final decision?, _) => ref.watch(_fromProvider(decision)),
+      (_, _, _, final chat?) => ref.watch(_chatFromProvider(chat)),
       // A web page, by the chat it was opened from (L52).
       _ => switch ((shown.webShown, shown.webFrom)) {
         (_?, final chat?) => ref.watch(_chatFromProvider(chat)),
@@ -1204,22 +1240,25 @@ class _PanelHead extends ConsumerWidget {
             child: CutRow(
               spacing: 8,
               children: [
-                Tabs(
-                  values: [
-                    if (shown.hasArtifacts) PanelTab.artifacts,
-                    if (shown.decision != null) PanelTab.decisions,
-                  ],
-                  chosen: tab,
-                  labelOf: (tab) => switch (tab) {
-                    PanelTab.artifacts => 'Artifacts',
-                    PanelTab.decisions => 'Decisions',
-                  },
-                  onChosen: (chosen) =>
-                      chosen == PanelTab.artifacts &&
-                          (shown.pageShown != null || shown.webShown != null) &&
-                          pagesBack
-                      ? panel.backToPages()
-                      : panel.choose(chosen),
+                AnimatedSwitcher(
+                  duration: motion.medium,
+                  switchInCurve: Motion.curve,
+                  switchOutCurve: Motion.reverseCurve,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: AlignmentDirectional.centerStart,
+                    children: [...previous, ?current],
+                  ),
+                  child: Text(
+                    kind.label,
+                    key: ValueKey(kind),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: FontSizes.m,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
                 ),
                 Expanded(
                   child: Text(

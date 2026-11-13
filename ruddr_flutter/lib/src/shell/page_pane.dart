@@ -56,7 +56,7 @@ import 'window_bar.dart';
 /// (design page 9's `.margin`).
 const pageColumnWidth = 376.0;
 
-/// A page its agent draws, in the side panel's Artifacts tab (decisions.md,
+/// A page its agent draws, under the side panel's Pages (decisions.md,
 /// *A page in the app*; the decisions page's group 4): its bar, with its
 /// topic, its version, what changed since you looked and Seen, Threads and
 /// Note, and back to its chat's list once picked from it (design page 9,

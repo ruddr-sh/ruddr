@@ -177,7 +177,7 @@ final launchLinkProvider =
 
 /// Opens the page at [url], a link's or an artifact's (decisions.md, *Any
 /// page by its address*): in a Chrome tab inside the app on the phone
-/// (SPEC D9), and on the desktop in the side panel's Artifacts, docked
+/// (SPEC D9), and on the desktop under the side panel's Pages, docked
 /// beside the chat unless the panel has the window, its head naming [from],
 /// the chat it came from, else the chat open. A launch that fails is
 /// reported.

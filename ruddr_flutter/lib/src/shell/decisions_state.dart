@@ -104,10 +104,20 @@ final decisionVersionProvider = StreamProvider.autoDispose
 /// opens from the history, read-only.
 enum PanelPage { decision, history, version }
 
-/// The side panel's tabs (app.css's `.panel-h .tabs`): Artifacts, for a
-/// page its agent draws, and Decisions. App waits for the app under
-/// development (SPEC §28).
-enum PanelTab { artifacts, decisions }
+/// What the side panel holds, each kind behind its door in the chat's
+/// header (navigation.md, *One door per kind*): Pages, a chat's pages, a
+/// page its agent draws or a web page by its address; and Decisions, a
+/// chat's decisions or one of them. Threads waits for a chat's own threads
+/// (design page 11).
+enum PanelKind {
+  pages('Pages'),
+  decisions('Decisions');
+
+  const PanelKind(this.label);
+
+  /// Its name, as its door and the panel's head say it.
+  final String label;
+}
 
 /// What a page's column shows beside it (the decisions page's *A page in the
 /// app*): its open questions and notes, a note's thread, or a question.
@@ -177,11 +187,11 @@ class PageSpot {
   int get hashCode => Object.hash(address, y, listOpen);
 }
 
-/// What the side panel shows (shell.md, *One side panel*): a decision, in
-/// its Decisions tab, a page its agent draws, a web page by its address or
-/// a chat's list of pages, in its Artifacts tab, or nothing while it is
-/// closed; which of them shows,
-/// while it holds both;
+/// What the side panel shows (shell.md, *One side panel*; navigation.md):
+/// a decision or a chat's list of decisions, under Decisions, a page its
+/// agent draws, a web page by its address or a chat's list of pages, under
+/// Pages, or nothing while it is closed; which of them shows, while it
+/// holds both, each kind keeping where you were in it;
 /// whether Expand gave it the whole window;
 /// whether, expanded, the decision's thread shows as a column on its right
 /// (the decisions page's expanded state, How it behaves 5); the newest
@@ -200,7 +210,7 @@ class SidePanel {
     this.page = PanelPage.decision,
     this.version,
     this.agentPage,
-    this.tab = PanelTab.decisions,
+    this.kind = PanelKind.decisions,
     this.pageShows = const PageList(),
     this.pageGoes = 0,
     this.pageThreads = false,
@@ -208,10 +218,16 @@ class SidePanel {
     this.spot,
     this.webPage,
     this.webFrom,
+    this.decisionsOf,
   });
 
   /// The decision it holds, or null while it holds none.
   final DecisionId? decision;
+
+  /// The chat whose decisions Decisions lists in [decision]'s place, from
+  /// the chat's Decisions (navigation.md, *A door is its list*), and while
+  /// it holds one, the list it was picked from. Null for none.
+  final ChatId? decisionsOf;
 
   final bool expanded;
 
@@ -234,8 +250,8 @@ class SidePanel {
   /// The page it holds, or null while it holds none.
   final PageId? agentPage;
 
-  /// The tab you chose, of those it has something for.
-  final PanelTab tab;
+  /// The kind you went to, of those it has something for.
+  final PanelKind kind;
 
   /// What [agentPage]'s column shows.
   final PageShows pageShows;
@@ -252,8 +268,8 @@ class SidePanel {
   /// the window, the margin stands there anyway.
   final bool pageThreads;
 
-  /// The chat whose pages the Artifacts tab lists (design page 9, *The
-  /// chat's pages*): in [agentPage]'s place while it holds none, and the
+  /// The chat whose pages Pages lists (design page 9, *The chat's pages*):
+  /// in [agentPage]'s place while it holds none, and the
   /// list [agentPage] was picked from, which its bar goes back to, while it
   /// holds one. Null for a page opened from anywhere else, which goes back
   /// to a chat's list all the same ([pagesBackOf]).
@@ -265,7 +281,7 @@ class SidePanel {
   /// shows next forgets it.
   final PageSpot? spot;
 
-  /// The web page the Artifacts tab holds in a page's place, by its address
+  /// The web page Pages holds in a page's place, by its address
   /// as its own links last took it (decisions.md, *Any page by its
   /// address*), or null while it holds none.
   final Uri? webPage;
@@ -274,39 +290,45 @@ class SidePanel {
   /// it names a page's; null for none.
   final ChatId? webFrom;
 
-  /// Whether the Artifacts tab has something: a page, a web page, or a
-  /// chat's list.
-  bool get hasArtifacts =>
-      agentPage != null || webPage != null || pagesOf != null;
+  /// Whether Pages has something: a page, a web page, or a chat's list.
+  bool get hasPages => agentPage != null || webPage != null || pagesOf != null;
 
-  /// Whether it is open: it holds a decision, a page, a web page or a
-  /// chat's list.
-  bool get open => decision != null || hasArtifacts;
+  /// Whether Decisions has something: a decision, or a chat's list.
+  bool get hasDecisions => decision != null || decisionsOf != null;
 
-  /// The tab that shows: the one chosen, while it has something, else the
-  /// other.
-  PanelTab get shows => switch (tab) {
-    PanelTab.artifacts when hasArtifacts => PanelTab.artifacts,
-    PanelTab.decisions when decision != null => PanelTab.decisions,
-    _ => hasArtifacts ? PanelTab.artifacts : PanelTab.decisions,
+  /// Whether it is open: it holds a decision, a chat's decisions, a page, a
+  /// web page or a chat's pages.
+  bool get open => hasDecisions || hasPages;
+
+  /// The kind that shows: the one gone to, while it has something, else
+  /// the other.
+  PanelKind get shows => switch (kind) {
+    PanelKind.pages when hasPages => PanelKind.pages,
+    PanelKind.decisions when hasDecisions => PanelKind.decisions,
+    _ => hasPages ? PanelKind.pages : PanelKind.decisions,
   };
 
-  /// The page that shows, while its tab does.
-  PageId? get pageShown => shows == PanelTab.artifacts ? agentPage : null;
+  /// The page that shows, while Pages does.
+  PageId? get pageShown => shows == PanelKind.pages ? agentPage : null;
 
-  /// The web page that shows, while its tab does.
-  Uri? get webShown => shows == PanelTab.artifacts ? webPage : null;
+  /// The web page that shows, while Pages does.
+  Uri? get webShown => shows == PanelKind.pages ? webPage : null;
 
-  /// The chat whose list of pages shows, while its tab does and it holds no
+  /// The chat whose list of pages shows, while Pages does and it holds no
   /// page or web page.
   ChatId? get pagesShown =>
-      shows == PanelTab.artifacts && agentPage == null && webPage == null
+      shows == PanelKind.pages && agentPage == null && webPage == null
       ? pagesOf
       : null;
 
-  /// The decision that shows, while its tab does.
+  /// The decision that shows, while Decisions does.
   DecisionId? get decisionShown =>
-      shows == PanelTab.decisions ? decision : null;
+      shows == PanelKind.decisions ? decision : null;
+
+  /// The chat whose list of decisions shows, while Decisions does and it
+  /// holds no decision.
+  ChatId? get decisionsShown =>
+      shows == PanelKind.decisions && decision == null ? decisionsOf : null;
 
   /// It as it is, its page to open where [spot] says, as the chat area or a
   /// window left it (A54, A60), or at what it shows of it when [spot] is
@@ -319,7 +341,7 @@ class SidePanel {
     page: page,
     version: version,
     agentPage: agentPage,
-    tab: tab,
+    kind: kind,
     pageShows: pageShows,
     pageGoes: pageGoes,
     pageThreads: pageThreads,
@@ -327,6 +349,7 @@ class SidePanel {
     spot: spot,
     webPage: webPage,
     webFrom: webFrom,
+    decisionsOf: decisionsOf,
   );
 
   @override
@@ -339,14 +362,15 @@ class SidePanel {
       other.page == page &&
       other.version == version &&
       other.agentPage == agentPage &&
-      other.tab == tab &&
+      other.kind == kind &&
       other.pageShows == pageShows &&
       other.pageGoes == pageGoes &&
       other.pageThreads == pageThreads &&
       other.pagesOf == pagesOf &&
       other.spot == spot &&
       other.webPage == webPage &&
-      other.webFrom == webFrom;
+      other.webFrom == webFrom &&
+      other.decisionsOf == decisionsOf;
 
   @override
   int get hashCode => Object.hash(
@@ -357,7 +381,7 @@ class SidePanel {
     page,
     version,
     agentPage,
-    tab,
+    kind,
     pageShows,
     pageGoes,
     pageThreads,
@@ -365,12 +389,14 @@ class SidePanel {
     spot,
     webPage,
     webFrom,
+    decisionsOf,
   );
 }
 
 /// The chat whose pages a page or a web page in [panel], [owner]'s, goes
 /// back to, by its bar's back arrow, a web page's Back once its site can't
-/// go back, or Artifacts (shell.md, *One side panel*; L60, L62): the list
+/// go back, or the chat's Pages (shell.md, *One side panel*; L60, L62;
+/// navigation.md, *A door is its list*): the list
 /// it was picked from, or else, in a chat's panel, that chat's, however it
 /// opened, from its line or card in the chat, from Needs you or by Reopen;
 /// in another's, as a project view's, [pageChat]'s, the chat its page
@@ -546,6 +572,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       pagesOf: state.pagesOf,
       webPage: state.webPage,
       webFrom: state.webFrom,
+      decisionsOf: state.decisionsOf,
     );
   }
 
@@ -638,10 +665,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     );
   }
 
-  /// Opens the web page at [url] in the Artifacts tab, in place of the page
-  /// or the list it held (decisions.md, *Any page by its address*), docked
-  /// beside the chat unless the panel has the window already; [from], the
-  /// chat it was opened from, names where it comes from.
+  /// Opens the web page at [url] under Pages, in place of the page or the
+  /// list it held (decisions.md, *Any page by its address*; navigation.md,
+  /// *One door per kind*), docked beside the chat unless the panel has the
+  /// window already; [from], the chat it was opened from, names where it
+  /// comes from.
   void openWeb(Uri url, {ChatId? from}) => _panel = SidePanel(
     decision: state.decision,
     expanded: state.expanded,
@@ -649,10 +677,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     seenAtOpen: state.seenAtOpen,
     page: state.page,
     version: state.version,
-    tab: PanelTab.artifacts,
+    kind: PanelKind.pages,
     pageGoes: state.pageGoes,
     webPage: url,
     webFrom: from,
+    decisionsOf: state.decisionsOf,
   );
 
   /// Keeps [url] as where the web page it holds is, as its own links took
@@ -662,7 +691,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     _panel = state._showing(webPage: url);
   }
 
-  /// Opens page [page] in the Artifacts tab (decisions.md, *The file*),
+  /// Opens page [page] under Pages (decisions.md, *The file*),
   /// docked beside the chat unless the panel has the window already, what
   /// [shows] names open beside it, and the page going to its element when
   /// that is a note or a question. Opened from anywhere but a chat's list,
@@ -671,10 +700,75 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   void openPage(PageId page, {PageShows shows = const PageList()}) =>
       _openPage(page, shows: shows, pagesOf: null);
 
-  /// Lists [chat]'s pages in the Artifacts tab, docked beside the chat, in
-  /// place of the page it held (design page 9, *The chat's pages*, How it
-  /// behaves 1).
+  /// Lists [chat]'s pages under Pages, docked beside the chat, in place of
+  /// the page it held (design page 9, *The chat's pages*, How it behaves
+  /// 1).
   void listPages(ChatId chat) => _panel = state._listing(chat, expanded: false);
+
+  /// Lists [chat]'s decisions under Decisions, in place of the decision it
+  /// held (navigation.md, *A door is its list*).
+  void listDecisions(ChatId chat) => _panel = state._listingDecisions(chat);
+
+  /// Goes through [kind]'s door in [chat]'s header (navigation.md, *A door
+  /// is its list, with your place kept*): from the other kind, back to where
+  /// you were in it, unless that has ended, as a decision that settled, a
+  /// page that went, or a page's question that settled or note that was
+  /// resolved, else to its list; within it, or with the panel closed, to
+  /// its list.
+  void door(ChatId chat, PanelKind kind) {
+    final shown = state;
+    final within = shown.open && shown.shows == kind;
+    final kept =
+        !within &&
+        switch (kind) {
+          PanelKind.pages =>
+            shown.hasPages &&
+                switch (shown.agentPage) {
+                  final page? => _pageStands(page) && _onPageStands(shown),
+                  null => true,
+                },
+          PanelKind.decisions => switch (shown.decision) {
+            final decision? => _stillOpen(decision),
+            null => shown.decisionsOf != null,
+          },
+        };
+    if (kept) return choose(kind);
+    switch (kind) {
+      case PanelKind.pages:
+        listPages(chat);
+      case PanelKind.decisions:
+        listDecisions(chat);
+    }
+  }
+
+  /// Whether page [page] is still among the pages.
+  bool _pageStands(PageId page) =>
+      ref.read(agentPagesProvider).value?.any((each) => each.id == page) ??
+      false;
+
+  /// Whether what [shown]'s page showed beside it still stands: its
+  /// question still open, its note not resolved, or the page alone. A note
+  /// of a page whose thread the window hasn't read stands.
+  bool _onPageStands(SidePanel shown) => switch (shown.pageShows) {
+    PageQuestionShows(:final question) => _stillOpen(question),
+    PageNoteShows(:final note) => switch (ref
+        .read(pageViewProvider(shown.agentPage!))
+        .value) {
+      final view? => view.notes.any((each) => each.id == note && each.open),
+      null => true,
+    },
+    PageList() => true,
+  };
+
+  /// Whether decision [decision] is still open.
+  bool _stillOpen(DecisionId decision) =>
+      ref
+          .read(decisionsProvider)
+          .value
+          ?.where((each) => each.id == decision)
+          .firstOrNull
+          ?.open ??
+      false;
 
   /// Opens page [page], picked from the list that shows, as the panel is:
   /// its bar goes back to the list (How it behaves 2).
@@ -748,15 +842,16 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     page: state.page,
     version: state.version,
     agentPage: page,
-    tab: PanelTab.artifacts,
+    kind: PanelKind.pages,
     pageShows: shows,
     pageGoes: state.pageGoes + 1,
     pageThreads: shows is! PageList,
     pagesOf: pagesOf,
+    decisionsOf: state.decisionsOf,
   );
 
-  /// Shows [tab]'s, while it has something.
-  void choose(PanelTab tab) => _panel = state._showing(tab: tab);
+  /// Shows what [kind] holds, while it has something.
+  void choose(PanelKind kind) => _panel = state._showing(kind: kind);
 
   /// Closes the panel, docked again for the next one it shows.
   void close() => _panel = const SidePanel();
@@ -816,7 +911,7 @@ extension _Changes on SidePanel {
     bool? thread,
     PanelPage? page,
     int? version,
-    PanelTab? tab,
+    PanelKind? kind,
     PageShows? pageShows,
     bool? pageThreads,
     Uri? webPage,
@@ -830,18 +925,19 @@ extension _Changes on SidePanel {
       page: shown,
       version: shown == PanelPage.version ? version ?? this.version : null,
       agentPage: agentPage,
-      tab: tab ?? this.tab,
+      kind: kind ?? this.kind,
       pageShows: pageShows ?? this.pageShows,
       pageGoes: pageGoes,
       pageThreads: pageThreads ?? this.pageThreads,
       pagesOf: pagesOf,
       webPage: webPage ?? this.webPage,
       webFrom: webFrom,
+      decisionsOf: decisionsOf,
     );
   }
 
-  /// It listing [chat]'s pages in the Artifacts tab, in place of the page
-  /// it held, given the window when [expanded].
+  /// It listing [chat]'s pages under Pages, in place of the page it held,
+  /// given the window when [expanded].
   SidePanel _listing(ChatId chat, {required bool expanded}) => SidePanel(
     decision: decision,
     expanded: expanded,
@@ -849,20 +945,35 @@ extension _Changes on SidePanel {
     seenAtOpen: seenAtOpen,
     page: page,
     version: version,
-    tab: PanelTab.artifacts,
+    kind: PanelKind.pages,
     pageGoes: pageGoes,
     pagesOf: chat,
+    decisionsOf: decisionsOf,
+  );
+
+  /// It listing [chat]'s decisions under Decisions, in place of the
+  /// decision it held, what Pages holds kept.
+  SidePanel _listingDecisions(ChatId chat) => SidePanel(
+    expanded: expanded,
+    agentPage: agentPage,
+    pageShows: pageShows,
+    pageGoes: pageGoes,
+    pageThreads: pageThreads,
+    pagesOf: pagesOf,
+    webPage: webPage,
+    webFrom: webFrom,
+    decisionsOf: chat,
   );
 
   /// It without its page, which has gone, as [owner]'s: the chat's list it
   /// goes back to in its place ([pagesBackOf]), the one it was picked from
   /// or, in a chat's panel, that chat's however it opened (L62), else its
-  /// decision, else nothing.
+  /// decision or the chat's decisions, else nothing.
   SidePanel _withoutPage(Object? owner) {
     if (pagesBackOf(this, owner) case final chat?) {
       return _listing(chat, expanded: expanded);
     }
-    if (decision == null) return const SidePanel();
+    if (!hasDecisions) return const SidePanel();
     return SidePanel(
       decision: decision,
       expanded: expanded,
@@ -871,23 +982,26 @@ extension _Changes on SidePanel {
       page: page,
       version: version,
       pageGoes: pageGoes,
+      decisionsOf: decisionsOf,
     );
   }
 
-  /// It without its decision, which has gone: its page, a web page or the
-  /// chat's list, else nothing.
+  /// It without its decision, which has gone: the chat's decisions it was
+  /// picked from, in its place, else its page, a web page or the chat's
+  /// pages, else nothing.
   SidePanel _withoutDecision() {
-    if (!hasArtifacts) return const SidePanel();
+    if (!hasPages && decisionsOf == null) return const SidePanel();
     return SidePanel(
       expanded: expanded,
       agentPage: agentPage,
-      tab: PanelTab.artifacts,
+      kind: decisionsOf == null ? PanelKind.pages : kind,
       pageShows: pageShows,
       pageGoes: pageGoes,
       pageThreads: pageThreads,
       pagesOf: pagesOf,
       webPage: webPage,
       webFrom: webFrom,
+      decisionsOf: decisionsOf,
     );
   }
 }
@@ -1382,14 +1496,20 @@ class DecisionsShown {
 /// What project [ProjectId]'s Decisions view shows, while it shows.
 final decisionsShownProvider = NotifierProvider.autoDispose
     .family<DecisionsShownNotifier, DecisionsShown, ProjectId>(
-      DecisionsShownNotifier.new,
+      (_) => DecisionsShownNotifier(),
     );
 
+/// What chat [ChatId]'s Decisions lists show, while one shows
+/// (navigation.md, *One door per kind*): the topics of Settled you opened,
+/// closed or showed whole, as in a project's view.
+final chatDecisionsShownProvider = NotifierProvider.autoDispose
+    .family<DecisionsShownNotifier, DecisionsShown, ChatId>(
+      (_) => DecisionsShownNotifier(),
+    );
+
+/// What a list of decisions shows: a project's Decisions view, or a chat's
+/// Decisions.
 class DecisionsShownNotifier extends Notifier<DecisionsShown> {
-  DecisionsShownNotifier(this.project);
-
-  final ProjectId project;
-
   @override
   DecisionsShown build() => const DecisionsShown();
 

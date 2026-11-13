@@ -89,9 +89,10 @@ void openItem(
     if (decision != null) return openOnPhone(ref, decision, chat: chat);
     screen.close();
     ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
-    // So does a page over it, or the chat's pages.
+    // So does a page over it, or the chat's pages or decisions.
     if (ref.read(pageOverChatProvider(shows)) != null ||
-        ref.read(sidePanelProvider).pagesShown != null) {
+        ref.read(sidePanelProvider).pagesShown != null ||
+        ref.read(sidePanelProvider).decisionsShown != null) {
       ref.read(sidePanelProvider.notifier).close();
     }
     return;

@@ -16,11 +16,12 @@ import '../support/system.dart';
 import 'page_questions_test.dart' show needOf;
 import 'reopen_view_test.dart' show clickReopen;
 
-// A chat's pages from its header (design page 9, The chat's pages): Pages,
-// with how many, the list it opens in the side panel, a pick and back; and
+// A chat's pages from its header (design page 9, The chat's pages;
+// navigation.md, One door per kind): Pages, counting those with a question
+// waiting on you, the list it opens in the side panel, a pick and back; and
 // back to the list from a page in the chat's panel however it opened, by
-// its back arrow or Artifacts (L60), and from a page in a project view's
-// panel to its own chat's (L62).
+// its back arrow or Pages (L60), and from a page in a project view's panel
+// to its own chat's (L62).
 
 /// What the list names: its parts' headings and its rows' first lines.
 List<String> headingsAndRows(WidgetTester tester) => [
@@ -40,19 +41,22 @@ void main() {
       web = FakePageWeb();
     });
 
-    testWidgets('when Design pages shows, '
-        'then its header has Pages, counting its two pages.', (tester) async {
-      await startWithPage(tester, backend, web);
+    testWidgets(
+      'when Design pages shows, '
+      'then its header has Pages, counting the decisions page, whose P9 waits on you, and not Where things stand, which asks nothing.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
 
-      expect(
-        find.descendant(of: pagesButton, matching: find.text('Pages')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: pagesButton, matching: find.text('2')),
-        findsOneWidget,
-      );
-    });
+        expect(
+          find.descendant(of: pagesButton, matching: find.text('Pages')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: pagesButton, matching: find.text('1')),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('when Triage, which holds no page, shows, '
         'then its header has no Pages.', (tester) async {
@@ -63,23 +67,24 @@ void main() {
       expect(pagesButton, findsNothing);
     });
 
-    testWidgets('when Pages is clicked, '
-        "then the side panel's Artifacts lists This chat's pages, the latest "
-        'version first: the decisions page, then Where things stand, though '
-        "it opened later; then herdr's other pages.", (tester) async {
-      await startWithPage(tester, backend, web);
+    testWidgets(
+      'when Pages is clicked, '
+      "then the side panel's Pages lists This chat's pages, the latest version first, the decisions page before Where things stand, though it opened later, and herdr's other pages after them.",
+      (tester) async {
+        await startWithPage(tester, backend, web);
 
-      await openPages(tester);
+        await openPages(tester);
 
-      expect(headingsAndRows(tester), [
-        "THIS CHAT'S PAGES",
-        'Decisions page · v2 · 1 thread',
-        'Where things stand · v2 · 2 threads',
-        "HERDR'S OTHER PAGES",
-        'Projects · v1 · Brief',
-      ]);
-      expect(find.text('Artifacts'), findsOneWidget);
-    });
+        expect(headingsAndRows(tester), [
+          "THIS CHAT'S PAGES",
+          'Decisions page · v2 · 1 thread',
+          'Where things stand · v2 · 2 threads',
+          "HERDR'S OTHER PAGES",
+          'Projects · v1 · Brief',
+        ]);
+        expect(panelNamed('Pages'), findsOneWidget);
+      },
+    );
 
     testWidgets('when Pages is clicked, '
         "then the decisions page's row has its title, v2, P9 as its open "
@@ -241,42 +246,44 @@ void main() {
       },
     );
 
-    group('when the decisions page opens from its card and Artifacts is '
-        'clicked,', () {
-      Future<void> openAndClickArtifacts(WidgetTester tester) async {
-        await startWithPage(tester, backend, web);
-        await tester.tap(find.widgetWithText(Button, 'Open page'));
-        await letPageSettle(tester);
-        await tester.tap(find.text('Artifacts'));
-      }
+    group(
+      'when, in a full-HD window, the decisions page opens from its card, its threads beside it as the chat keeps its least, and Pages is clicked,',
+      () {
+        Future<void> openAndClickPages(WidgetTester tester) async {
+          await startWithPage(tester, backend, web, size: wideWindow);
+          await tester.tap(find.widgetWithText(Button, 'Open page'));
+          await letPageSettle(tester);
+          await tester.tap(pagesButton);
+        }
 
-      testWidgets("then Design pages' list takes the page's place.", (
-        tester,
-      ) async {
-        await openAndClickArtifacts(tester);
-        await letPageSettle(tester);
+        testWidgets("then Design pages' list takes the page's place.", (
+          tester,
+        ) async {
+          await openAndClickPages(tester);
+          await letPageSettle(tester);
 
-        expect(headingsAndRows(tester).take(3), [
-          "THIS CHAT'S PAGES",
-          'Decisions page · v2 · 1 thread',
-          'Where things stand · v2 · 2 threads',
-        ]);
-        expect(find.byType(PagePane), findsNothing);
-      });
+          expect(headingsAndRows(tester).take(3), [
+            "THIS CHAT'S PAGES",
+            'Decisions page · v2 · 1 thread',
+            'Where things stand · v2 · 2 threads',
+          ]);
+          expect(find.byType(PagePane), findsNothing);
+        });
 
-      testWidgets('then the list fades in within the motion limit.', (
-        tester,
-      ) async {
-        await openAndClickArtifacts(tester);
-        await tester.pump();
-        await tester.pump(midMotion);
-        final fading = opacityOf(tester, pagesList);
-        await tester.pump(motionLimit - midMotion);
+        testWidgets('then the list fades in within the motion limit.', (
+          tester,
+        ) async {
+          await openAndClickPages(tester);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final fading = opacityOf(tester, pagesList);
+          await tester.pump(motionLimit - midMotion);
 
-        expect(fading, inExclusiveRange(0, 1));
-        expect(opacityOf(tester, pagesList), 1);
-      });
-    });
+          expect(fading, inExclusiveRange(0, 1));
+          expect(opacityOf(tester, pagesList), 1);
+        });
+      },
+    );
 
     group("and the decisions page's v2 line in Design pages' chat,", () {
       setUp(() {

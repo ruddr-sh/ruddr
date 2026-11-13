@@ -44,12 +44,13 @@ import 'phone_page.dart';
 /// What is open pushes its screen: a chat whose row you tap, or the new chat
 /// that + opens, and over a chat its agent's screen, from Open screen on its
 /// card. A member's chat comes over its coordinator's, which Back goes back
-/// to. Over them, a chat's pages, from its app bar's ⋮, and a page full
-/// screen, from its card, that list, or one of its questions, as the side
-/// panel holds them (L56). A decision comes over all of them, from its row
-/// on Home, its card in its chat (decisions-app.md, A39's answers), or a
-/// page's list, and what's under it takes nothing while it shows, nor
-/// what's under a page or the chat's pages. Back, from the app bar's ← or
+/// to. Over them, a chat's pages or its decisions, from its app bar's doors
+/// (navigation.md, *The phone*), and a page full screen, from its card, the
+/// pages, or one of its questions, as the side panel holds them (L56). A
+/// decision comes over all of them, from its row on Home, its card in its
+/// chat (decisions-app.md, A39's answers), a page's list or the chat's
+/// decisions, and what's under it takes nothing while it shows, nor what's
+/// under a page or the chat's lists. Back, from the app bar's ← or
 /// Android's, takes the top one off and closes it. A screen takes the
 /// keyboard, clicks and taps only while what is open shows it, as the
 /// desktop's chat area does, so one on its way out takes none, its menus and
@@ -79,9 +80,14 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// The agent's screen over its chat: one at most, as on the desktop.
   static const _screen = ValueKey(EmergencyScreen);
 
-  /// A chat's pages, and a page full screen, over what opened them (L56).
+  /// A chat's pages, and a page full screen, over what opened them (L56);
+  /// the pages from the chat's app bar's Pages.
   static const _pages = ValueKey(PagesScreen);
   static const _page = ValueKey(PageScreen);
+
+  /// A chat's decisions, from its app bar's Decisions (navigation.md, *The
+  /// phone*).
+  static const _decisions = ValueKey(DecisionsScreen);
 
   /// Changes, from Home's ⋮ or What's new's sheet.
   static const _changes = ValueKey(ChangesScreen);
@@ -114,16 +120,18 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final decision = ref.watch(phoneDecisionProvider);
     final panel = ref.watch(sidePanelProvider);
     final pages = pagesListedOn(panel);
+    final listed = decisionsListedOn(panel);
     final page = panel.pageShown;
     final changes = ref.watch(changesScreenProvider);
     final palette = Palette.of(context);
     // What's under a decision takes nothing while it shows, nor what's
-    // under a page or a chat's pages.
+    // under a page or a chat's lists.
     bool undecided(WidgetRef ref) => ref.read(phoneDecisionProvider) == null;
     bool uncovered(WidgetRef ref) {
       final panel = ref.read(sidePanelProvider);
       return undecided(ref) &&
           pagesListedOn(panel) == null &&
+          decisionsListedOn(panel) == null &&
           panel.pageShown == null;
     }
 
@@ -147,7 +155,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // and 5; A67b's review): its agent's screen, its pages, a page or a
     // decision. A member's chat covers its coordinator's.
     final chatCovered =
-        screenOver || pages != null || page != null || decision != null;
+        screenOver ||
+        pages != null ||
+        listed != null ||
+        page != null ||
+        decision != null;
     // A member's chat comes over its coordinator's, when the window has it.
     final under = switch ((draft, chat?.coordinator)) {
       (null, final coordinator?) =>
@@ -287,6 +299,24 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             ),
                           ),
                         ),
+                      if (listed != null)
+                        PhonePage(
+                          key: _decisions,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while a decision is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  decisionsListedOn(
+                                        ref.read(sidePanelProvider),
+                                      ) ==
+                                      listed,
+                              child: DecisionsScreen(chat: listed),
+                            ),
+                          ),
+                        ),
                       if (page != null)
                         PhonePage(
                           key: _page,
@@ -335,8 +365,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// Back took [page] off: what it showed closes, the agent's screen back to
   /// its chat, a member's chat back to its coordinator's under it, a page
   /// back to the chat's pages it was picked from, or else to what opened
-  /// it, as the chat's pages go back to their chat, and a chat so that Home
-  /// holds none open.
+  /// it, as the chat's pages and its decisions go back to their chat, and a
+  /// chat so that Home holds none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
     if (page.key == _changes) {
@@ -345,6 +375,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     }
     if (page.key is _DecisionKey) {
       ref.read(phoneDecisionProvider.notifier).close();
+      return;
+    }
+    if (page.key == _decisions) {
+      ref.read(sidePanelProvider.notifier).close();
       return;
     }
     if (page.key == _page || page.key == _pages) {

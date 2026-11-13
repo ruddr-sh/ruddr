@@ -24,7 +24,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart';
-import 'chat_pages.dart';
+import 'chat_doors.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'context_donut.dart';
@@ -313,36 +313,40 @@ class _ChatView extends ConsumerWidget {
                     ring: palette.page,
                   ),
                   const SizedBox(width: 10),
+                  // The doors, then the team, end the row (navigation.md,
+                  // One door per kind), the doors' names folding away
+                  // before the chat's name is cut short.
                   Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: switch ((draft, coordinator)) {
-                            (final draft?, _) => _NewChatHeader(draft: draft),
-                            (null, final coordinator?) => _MemberName(
-                              name: teamNameOf(chat, coordinator),
-                              member: chat,
-                            ),
-                            (null, null) => _Name(chat: chat),
-                          },
-                        ),
-                        // Pause, or Resume once paused, right after the
-                        // name and its folder, apart from what ends the
-                        // row, so that a click for Pages, the team or the
-                        // panel never meets it (L68: the owner,
-                        // 2026-11-12).
-                        if (draft == null)
-                          PauseButton(
-                            chat: chat,
-                            coordinator: coordinator,
-                            gap: 10,
+                    child: NameAndDoors(
+                      name: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: switch ((draft, coordinator)) {
+                              (final draft?, _) => _NewChatHeader(draft: draft),
+                              (null, final coordinator?) => _MemberName(
+                                name: teamNameOf(chat, coordinator),
+                                member: chat,
+                              ),
+                              (null, null) => _Name(chat: chat),
+                            },
                           ),
-                      ],
+                          // Pause, or Resume once paused, right after the
+                          // name and its folder, apart from what ends the
+                          // row, so that a click for a door, the team or
+                          // the panel never meets it (L68: the owner,
+                          // 2026-11-12).
+                          if (draft == null)
+                            PauseButton(
+                              chat: chat,
+                              coordinator: coordinator,
+                              gap: 10,
+                            ),
+                        ],
+                      ),
+                      doors: [if (draft == null) ...chatDoorsOf(ref, chat.id)],
                     ),
                   ),
-                  // Pages, then the team, end the row (design page 9, The
-                  // chat's pages, How it behaves 1).
-                  if (draft == null) PagesButton(chat: chat.id, gap: 10),
                   if (members.isNotEmpty) ...[
                     const SizedBox(width: 10),
                     TeamButton(

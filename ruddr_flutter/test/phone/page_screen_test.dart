@@ -20,8 +20,8 @@ import '../support/phone_decision.dart' show onDecision;
 
 // A page on the phone, full screen (design page 9 v3, *Phone*; L56): from
 // its card in the chat, one of its questions, or the chat's Pages in its
-// app bar's ⋮; its threads in a sheet over its lower half, a long press
-// noting.
+// app bar (navigation.md, The phone); its threads in a sheet over its lower
+// half, a long press noting.
 
 /// Where n4's element and n1's are in the page's window on the phone: the
 /// page's first rule and its third, at the phone's width.
@@ -58,9 +58,6 @@ Finder get n1Thread => threadOn(PagesPage.ruleText);
   );
 }
 
-/// The chat's ⋮, in its app bar.
-Finder get moreButton => find.bySemanticsLabel('More');
-
 /// The page's ←, in its app bar.
 Finder get pageBack => inPage(find.bySemanticsLabel('Back'));
 
@@ -95,11 +92,9 @@ Future<void> openFromCard(WidgetTester tester, FakePageWeb web) async {
   await letPageSettle(tester);
 }
 
-/// Taps the chat's ⋮ and its Pages, and waits out what that moves.
-Future<void> listPagesFromMore(WidgetTester tester) async {
-  await tester.tap(moreButton);
-  await letPageSettle(tester);
-  await tester.tap(find.text('Pages'));
+/// Taps the chat's Pages in its app bar, and waits out what that moves.
+Future<void> listPagesFromAppBar(WidgetTester tester) async {
+  await tester.tap(pagesButton);
   await letPageSettle(tester);
 }
 
@@ -221,13 +216,13 @@ void main() {
       },
     );
 
-    testWidgets("when ⋮'s Pages is tapped, "
+    testWidgets("when its app bar's Pages is tapped, "
         "then the chat's pages list over it, the decisions page first.", (
       tester,
     ) async {
       await show(tester);
 
-      await listPagesFromMore(tester);
+      await listPagesFromAppBar(tester);
 
       expect(pagesListed(tester).take(3), [
         "THIS CHAT'S PAGES",
@@ -236,29 +231,38 @@ void main() {
       ]);
     });
 
-    testWidgets("when ⋮'s Pages is tapped and the decisions page is picked, "
-        'then the page takes the whole screen.', (tester) async {
-      await show(tester);
-      await listPagesFromMore(tester);
+    testWidgets(
+      "when its app bar's Pages is tapped and the decisions page is picked, "
+      'then the page takes the whole screen.',
+      (tester) async {
+        await show(tester);
+        await listPagesFromAppBar(tester);
 
-      await tester.tap(decisionsPageRow);
-      await letPageSettle(tester);
+        await tester.tap(decisionsPageRow);
+        await letPageSettle(tester);
 
-      expect(tester.getRect(find.byType(PagePane)), Offset.zero & phoneDrawing);
-    });
+        expect(
+          tester.getRect(find.byType(PagePane)),
+          Offset.zero & phoneDrawing,
+        );
+      },
+    );
 
-    testWidgets("when ⋮'s Pages is tapped, the decisions page is picked "
-        "and then ←, then the chat's pages show again.", (tester) async {
-      await show(tester);
-      await listPagesFromMore(tester);
-      await tester.tap(decisionsPageRow);
-      await letPageSettle(tester);
+    testWidgets(
+      "when its app bar's Pages is tapped, the decisions page picked, and ← tapped, "
+      "then the chat's pages show again.",
+      (tester) async {
+        await show(tester);
+        await listPagesFromAppBar(tester);
+        await tester.tap(decisionsPageRow);
+        await letPageSettle(tester);
 
-      await goBack(tester, pageBack);
+        await goBack(tester, pageBack);
 
-      expect(find.byType(PagePane), findsNothing);
-      expect(pagesList, findsOneWidget);
-    });
+        expect(find.byType(PagePane), findsNothing);
+        expect(pagesList, findsOneWidget);
+      },
+    );
   });
 
   group('Given P9, a question on the decisions page, waiting in Needs you '

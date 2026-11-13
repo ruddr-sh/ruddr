@@ -171,7 +171,7 @@ List<String> _panelArgs(SidePanel panel, {ChatId? of}) {
   String flag(String name, [Object? value]) =>
       value == null ? '--$name$at' : '--$name$at=$value';
   return [
-    flag('panel', panel.tab.name),
+    flag('panel', panel.kind.name),
     if (panel.expanded) flag('expanded'),
     if (panel.thread) flag('thread'),
     if (panel.decision case final decision?) ...[
@@ -198,6 +198,7 @@ List<String> _panelArgs(SidePanel panel, {ChatId? of}) {
       ],
     ],
     if (panel.pagesOf case final chat?) flag('pages-of', chat.value),
+    if (panel.decisionsOf case final chat?) flag('decisions-of', chat.value),
     if (panel.webPage case final url?) ...[
       flag('web', url),
       if (panel.webFrom case final chat?) flag('web-from', chat.value),
@@ -245,17 +246,21 @@ List<String> _panelArgs(SidePanel panel, {ChatId? of}) {
 /// nothing, or none.
 SidePanel? _panelIn(Map<String, String> named) {
   int? number(String flag) => int.tryParse(named[flag] ?? '');
-  return switch (PanelTab.values.asNameMap()[named['panel']]) {
-    final tab? => _panelOf(named, tab, number),
+  // A build before the doors named Pages' kind by its tab, Artifacts.
+  final kind = named['panel'] == 'artifacts'
+      ? PanelKind.pages
+      : PanelKind.values.asNameMap()[named['panel']];
+  return switch (kind) {
+    final kind? => _panelOf(named, kind, number),
     null => null,
   };
 }
 
-/// The side panel [named] hands over, its tab [tab]; null for one that
-/// holds nothing.
+/// The side panel [named] hands over, its kind [kind] showing; null for
+/// one that holds nothing.
 SidePanel? _panelOf(
   Map<String, String> named,
-  PanelTab tab,
+  PanelKind kind,
   int? Function(String flag) number,
 ) {
   final decision = number('decision');
@@ -267,6 +272,7 @@ SidePanel? _panelOf(
   final note = named['page-note'];
   final question = number('page-question');
   final pagesOf = number('pages-of');
+  final decisionsOf = number('decisions-of');
   final web = webAddressOf(named['web']);
   final webFrom = number('web-from');
   final y = double.tryParse(named['page-y'] ?? '');
@@ -281,7 +287,7 @@ SidePanel? _panelOf(
         : shows,
     version: shows == PanelPage.version ? version : null,
     agentPage: page == null ? null : PageId(page),
-    tab: tab,
+    kind: kind,
     pageShows: switch ((note, question)) {
       (final note?, _) when note.isNotEmpty => PageNoteShows(note),
       (_, final question?) => PageQuestionShows(DecisionId(question)),
@@ -289,7 +295,7 @@ SidePanel? _panelOf(
     },
     pageThreads: page != null && named.containsKey('page-threads'),
     pagesOf: pagesOf == null ? null : ChatId(pagesOf),
-    // A page of the app's holds the tab before a web page.
+    // A page of the app's holds Pages before a web page.
     webPage: page == null ? web : null,
     webFrom: page == null && web != null && webFrom != null
         ? ChatId(webFrom)
@@ -301,6 +307,7 @@ SidePanel? _panelOf(
             listOpen: named.containsKey('page-list'),
           )
         : null,
+    decisionsOf: decisionsOf == null ? null : ChatId(decisionsOf),
   );
   return panel.open ? panel : null;
 }

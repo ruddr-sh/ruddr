@@ -10,10 +10,12 @@ import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
+import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 
@@ -522,7 +524,23 @@ Future<void> openThreads(WidgetTester tester) async {
 }
 
 /// The chat's Pages in its header, which lists its pages in the side panel.
-Finder get pagesButton => find.widgetWithText(PagesButton, 'Pages');
+Finder get pagesButton => doorTo(PanelKind.pages);
+
+/// The chat's door to [kind], in its header or the phone's app bar.
+Finder doorTo(PanelKind kind) => find.byWidgetPredicate(
+  (widget) => widget is ChatDoor && widget.kind == kind,
+);
+
+/// [name] in the side panel, as its head names what it holds, Pages or
+/// Decisions.
+Finder panelNamed(String name) =>
+    find.descendant(of: find.byType(SidePanelView), matching: find.text(name));
+
+/// Clicks the chat's door to [kind], and waits out what it moves.
+Future<void> goThrough(WidgetTester tester, PanelKind kind) async {
+  await tester.tap(doorTo(kind));
+  await letPageSettle(tester);
+}
 
 /// Clicks the chat's Pages, and waits out what it moves.
 Future<void> openPages(WidgetTester tester) async {

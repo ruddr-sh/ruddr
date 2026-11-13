@@ -4,9 +4,11 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -18,7 +20,9 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
 import 'decisions_state.dart';
+import 'open_item.dart';
 import 'pages_state.dart';
+import 'team.dart';
 import 'time.dart';
 
 // A project's Decisions view (the decisions page's view, find and built
@@ -342,6 +346,93 @@ class ProjectDecisions extends HookConsumerWidget {
   }
 }
 
+/// Chat [id]'s decisions, as its Decisions lists and counts them
+/// (navigation.md, *One door per kind*): its own and its team's, as Needs
+/// you lists its team's under it, a page's questions among them.
+final chatDecisionsProvider = Provider.autoDispose
+    .family<List<Decision>, ChatId>((ref, id) {
+      final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+      final team = {
+        id,
+        for (final chat in chats)
+          if (listedChatOf(chat, chats).id == id) chat.id,
+      };
+      return [
+        for (final decision
+            in ref.watch(decisionsProvider).value ?? const <Decision>[])
+          if (team.contains(decision.chat)) decision,
+      ];
+    });
+
+/// Chat [chat]'s decisions behind its header's Decisions (navigation.md,
+/// *One door per kind*; design page 14's `.tp-list`), in the side panel and
+/// on the phone's screen: the Decisions view's list (How it behaves 2 to
+/// 5), by where each stands, over [chatDecisionsProvider]'s, narrowed to
+/// two lines where it is narrow. A row opens its decision, and a page's
+/// question its page.
+class ChatDecisions extends HookConsumerWidget {
+  const ChatDecisions({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final shown = ref.watch(chatDecisionsShownProvider(chat));
+    final views = ref.read(chatDecisionsShownProvider(chat).notifier);
+    final decisions = ref.watch(chatDecisionsProvider(chat));
+    final home = ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value
+            ?.where((each) => each.id == chat)
+            .firstOrNull
+            ?.projectId,
+      ),
+    );
+    final projects = ref.watch(
+      projectsProvider.select(
+        (all) => {
+          for (final each in all.value ?? const <Project>[]) each.id: each.name,
+        },
+      ),
+    );
+    final selected = ref.watch(
+      sidePanelProvider.select((panel) => panel.decision),
+    );
+    // Each row's time changes at midnight at the most.
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => DateTime(now.year, now.month, now.day + 1),
+    );
+    // The panel draws no scrollbar, for calm, as the view does.
+    final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
+    return ColoredBox(
+      color: palette.page,
+      child: LayoutBuilder(
+        builder: (context, room) => ScrollConfiguration(
+          behavior: calm,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+            child: _DecisionList(
+              decisions: decisions,
+              shown: shown,
+              views: views,
+              look: _RowLook(
+                narrow: room.maxWidth < ProjectDecisions.narrowBelow,
+                now: now,
+                selected: selected,
+                find: '',
+                home: home,
+                projects: projects,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// [decisions] newest first, as the view orders each part (How it behaves
 /// 2): by when each came to stand where it does, one whose time isn't known
 /// after those whose is, and of two at once, the one opened later first: by
@@ -539,9 +630,10 @@ class _RowLook {
   /// doesn't look.
   final String find;
 
-  /// The project the view is of: a row of another, which Find finds in
-  /// every project, says its project after its topic.
-  final ProjectId home;
+  /// The project the view, or the chat, is of: a row of another, as Find
+  /// finds in every project, says its project after its topic. Null for a
+  /// chat no project holds yet.
+  final ProjectId? home;
 
   final Map<ProjectId, String> projects;
 }
@@ -1384,7 +1476,11 @@ class _DecisionRow extends HookConsumerWidget {
       hovered: hovered,
       label: '${decision.codeLabel}. $question',
       selected: selected,
-      onTap: () => ref.read(sidePanelProvider.notifier).open(decision.id),
+      // On the phone, a chat's Decisions opens it on its own screen, as
+      // Needs you does.
+      onTap: () => FormFactor.of(context) == FormFactor.phone
+          ? openOnPhone(ref, decision.id)
+          : ref.read(sidePanelProvider.notifier).open(decision.id),
       child: StateFade(
         on: hovered.value || selected,
         builder: (context, t, content) => Container(

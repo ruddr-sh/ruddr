@@ -16,8 +16,8 @@ import 'decisions_state.dart';
 import 'pages_state.dart';
 import 'time.dart';
 
-// A chat's pages from its header (design page 9, *The chat's pages*): Pages,
-// with how many, and the list it opens in the side panel's Artifacts.
+// A chat's pages from its header's Pages (design page 9, *The chat's pages*;
+// navigation.md, *One door per kind*): the list it opens in the side panel.
 
 /// A page as the chat's list shows it: its row, when its latest version
 /// came, and how many of its questions and notes are open.
@@ -64,17 +64,6 @@ class ChatPages {
   @override
   int get hashCode => Object.hash(Object.hashAll(own), Object.hashAll(others));
 }
-
-/// How many pages chat [id] holds, as its header's Pages says.
-final chatPageCountProvider = Provider.autoDispose.family<int, ChatId>(
-  (ref, id) => ref.watch(
-    agentPagesProvider.select(
-      (pages) => (pages.value ?? const <AgentPage>[])
-          .where((page) => page.chat == id)
-          .length,
-    ),
-  ),
-);
 
 /// Page [id] as the chat's list shows it, reading its thread while the
 /// list shows; null while the window has no row for it.
@@ -138,97 +127,7 @@ List<ListedPage> _latestFirst(List<ListedPage> pages) {
   return [for (final (_, page) in indexed) page];
 }
 
-/// A chat's Pages in its header (design page 9's `.tbtn.ghost`), with how
-/// many it holds: a click lists them in the side panel. Nothing for a chat
-/// with none, the room before it going with it.
-class PagesButton extends HookConsumerWidget {
-  const PagesButton({super.key, required this.chat, this.gap = 0});
-
-  final ChatId chat;
-
-  /// The room before it.
-  final double gap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(chatPageCountProvider(chat));
-    final hovered = useState(false);
-    if (count == 0) return const SizedBox.shrink();
-    final palette = Palette.of(context);
-    return Padding(
-      padding: EdgeInsetsDirectional.only(start: gap),
-      child: TouchTarget(
-        child: Semantics(
-          button: true,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => hovered.value = true,
-            onExit: (_) => hovered.value = false,
-            child: GestureDetector(
-              onTap: () => ref.read(sidePanelProvider.notifier).listPages(chat),
-              child: StateFade(
-                on: hovered.value,
-                builder: (context, t, _) => Container(
-                  height: 28,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: palette.hoverRaised.withValues(
-                      alpha: palette.hoverRaised.a * t,
-                    ),
-                    borderRadius: BorderRadius.circular(Radii.control),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      Glyph(Glyphs.pages, size: 14, color: palette.ink2),
-                      Text(
-                        'Pages',
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          fontWeight: FontWeight.w500,
-                          height: 1,
-                          color: palette.ink2,
-                        ),
-                      ),
-                      // Its count stands on the raised ground, and on the
-                      // page's once the button takes that ground.
-                      Container(
-                        constraints: const BoxConstraints(minWidth: 16),
-                        height: 16,
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: Color.lerp(
-                            palette.hoverRaised,
-                            palette.page,
-                            t,
-                          ),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '$count',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            height: 1,
-                            color: palette.ink,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Chat [chat]'s list of pages in the side panel's Artifacts (design page
+/// Chat [chat]'s list of pages under the side panel's Pages (design page
 /// 9's `.plist`; How it behaves 2): This chat's pages, then its project's
 /// other pages, each with its title, version, open threads, time and file,
 /// and the others with their chat. A pick opens the page as the panel is,
