@@ -1,0 +1,122 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+/// Runs the same native entry points the install builds, in a clean process.
+/// Every invocation gets a loopback fake on a free port and its own requests.
+final class CliHarness {
+  CliHarness._(this.folder);
+
+  final Directory folder;
+
+  static Future<CliHarness> build() async {
+    final folder = await Directory.systemTemp.createTemp('ruddr-cli.');
+    final harness = CliHarness._(folder);
+    try {
+      for (final entry in ['ruddr', 'bring_in']) {
+        final built = await Process.run(Platform.resolvedExecutable, [
+          'compile',
+          'exe',
+          'bin/$entry.dart',
+          '-o',
+          '${folder.path}/$entry',
+        ]);
+        if (built.exitCode != 0) {
+          throw StateError('Building $entry: ${built.stdout}${built.stderr}');
+        }
+      }
+      return harness;
+    } catch (_) {
+      await harness.close();
+      rethrow;
+    }
+  }
+
+  Future<void> close() => folder.delete(recursive: true);
+
+  Future<Map<String, Object?>> run(
+    List<String> args, {
+    required List<Object?> replies,
+    String input = '',
+    String? token = 'test-token',
+    int status = HttpStatus.ok,
+    String entry = 'ruddr',
+    bool trailingSlash = true,
+  }) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final requests = <Map<String, Object?>>[];
+    final handlers = <Future<void>>[];
+    final errors = <Object>[];
+    // The OS chooses the port; reserve the owner's and Serverpod's ports too.
+    if ({8080, 8081, 8082, 8740, 8741, 8742}.contains(server.port)) {
+      await server.close(force: true);
+      return run(
+        args,
+        replies: replies,
+        input: input,
+        token: token,
+        status: status,
+        entry: entry,
+        trailingSlash: trailingSlash,
+      );
+    }
+    final listener = server.listen((request) {
+      handlers.add(() async {
+        try {
+          final body = jsonDecode(await utf8.decoder.bind(request).join());
+          final index = requests.length;
+          requests.add({'path': request.uri.path, 'body': body});
+          request.response.statusCode = status;
+          request.response.headers.contentType = ContentType.json;
+          if (index >= replies.length) {
+            throw StateError('Unexpected request: ${requests.last}');
+          }
+          final reply = replies[index];
+          request.response.write(
+            jsonEncode(
+              status != HttpStatus.ok && reply is Map
+                  ? {'className': reply['__className__'], 'data': reply}
+                  : reply,
+            ),
+          );
+        } catch (error) {
+          errors.add(error);
+          request.response.statusCode = HttpStatus.internalServerError;
+        } finally {
+          await request.response.close();
+        }
+      }());
+    });
+    Process? process;
+    try {
+      process = await Process.start(
+        '${folder.path}/$entry',
+        args,
+        environment: {
+          'RUDDR_SERVER':
+              'http://127.0.0.1:${server.port}${trailingSlash ? '/' : ''}',
+          if (token != null) 'RUDDR_TOKEN': token,
+        },
+        includeParentEnvironment: false,
+      );
+      final output = utf8.decoder.bind(process.stdout).join();
+      final error = utf8.decoder.bind(process.stderr).join();
+      process.stdin.write(input);
+      await process.stdin.close();
+      final code = await process.exitCode;
+      await Future.wait(handlers);
+      if (errors.isNotEmpty) throw StateError('$errors');
+      return {
+        'code': code,
+        'out': await output,
+        'err': await error,
+        'requests': requests,
+      };
+    } finally {
+      // Only this invocation's process and socket belong to the harness.
+      process?.kill();
+      await listener.cancel();
+      await server.close(force: true);
+    }
+  }
+}

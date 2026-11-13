@@ -1,0 +1,5140 @@
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+import 'support/cli_harness.dart';
+
+// Frozen against the pre-S92 executable. These contract expectations stay
+// unchanged when the dispatcher moves to cli_tools. All data is synthetic.
+void main() {
+  late CliHarness cli;
+  final usage = File('test/goldens/ruddr_usage.txt').readAsStringSync();
+  final bringInUsage = File(
+    'test/goldens/bring_in_usage.txt',
+  ).readAsStringSync();
+
+  setUpAll(() async {
+    cli = await CliHarness.build();
+  });
+
+  tearDownAll(() async {
+    await cli.close();
+  });
+
+  test(
+    "Given a role to start, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "start", "reviewer"],
+        replies: ["started reviewer, chat 12"],
+        input: "Read this patch.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "started reviewer, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/start",
+            "body": {
+              "token": "test-token",
+              "role": "reviewer",
+              "name": null,
+              "worktree": null,
+              "task": "Read this patch.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a role to start, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "start", "reviewer"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Read this patch.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/start",
+            "body": {
+              "token": "test-token",
+              "role": "reviewer",
+              "name": null,
+              "worktree": null,
+              "task": "Read this patch.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a named member in a worktree, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "agent",
+          "start",
+          "reviewer",
+          "--worktree",
+          "topic",
+          "--name",
+          "review",
+        ],
+        replies: ["started review, chat 12"],
+        input: "First line\n\n\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "started review, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/start",
+            "body": {
+              "token": "test-token",
+              "role": "reviewer",
+              "name": "review",
+              "worktree": "topic",
+              "task": "First line\n\n",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a named member in a worktree, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "agent",
+          "start",
+          "reviewer",
+          "--worktree",
+          "topic",
+          "--name",
+          "review",
+        ],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "First line\n\n\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/start",
+            "body": {
+              "token": "test-token",
+              "role": "reviewer",
+              "name": "review",
+              "worktree": "topic",
+              "task": "First line\n\n",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a Claude session to bring in, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "agent",
+          "start",
+          "reviewer",
+          "--name",
+          "review",
+          "--session",
+          "scratch-session",
+        ],
+        replies: ["brought in review, chat 12"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "brought in review, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/bringIn",
+            "body": {
+              "token": "test-token",
+              "role": "reviewer",
+              "name": "review",
+              "sessionId": "scratch-session",
+              "kind": "claude",
+              "stop": false,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a Claude session to bring in, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "agent",
+          "start",
+          "reviewer",
+          "--name",
+          "review",
+          "--session",
+          "scratch-session",
+        ],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/bringIn",
+            "body": {
+              "token": "test-token",
+              "role": "reviewer",
+              "name": "review",
+              "sessionId": "scratch-session",
+              "kind": "claude",
+              "stop": false,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a Codex session with stop requested, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "agent",
+          "start",
+          "reviewer",
+          "--stop",
+          "--session",
+          "scratch-session",
+          "--codex",
+          "--name",
+          "review",
+        ],
+        replies: ["review is in already, chat 12"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "review is in already, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/bringIn",
+            "body": {
+              "token": "test-token",
+              "role": "reviewer",
+              "name": "review",
+              "sessionId": "scratch-session",
+              "kind": "codex",
+              "stop": true,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a Codex session with stop requested, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "agent",
+          "start",
+          "reviewer",
+          "--stop",
+          "--session",
+          "scratch-session",
+          "--codex",
+          "--name",
+          "review",
+        ],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/bringIn",
+            "body": {
+              "token": "test-token",
+              "role": "reviewer",
+              "name": "review",
+              "sessionId": "scratch-session",
+              "kind": "codex",
+              "stop": true,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a member message, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "send", "review"],
+        replies: ["sent to review, chat 12"],
+        input: "Hello\nworld\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "sent to review, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/send",
+            "body": {
+              "token": "test-token",
+              "name": "review",
+              "text": "Hello\nworld",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a member message, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "send", "review"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Hello\nworld\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/send",
+            "body": {
+              "token": "test-token",
+              "name": "review",
+              "text": "Hello\nworld",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a message to another chat, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "send", "chat:5"],
+        replies: ["sent to chat:5, chat 5"],
+        input: "Hello",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "sent to chat:5, chat 5\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/send",
+            "body": {"token": "test-token", "name": "chat:5", "text": "Hello"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a message to another chat, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "send", "chat:5"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Hello",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/send",
+            "body": {"token": "test-token", "name": "chat:5", "text": "Hello"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a denial reason, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "deny", "review", "a1"],
+        replies: ["denied review's a1"],
+        input: "Keep it local.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "denied review's a1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/deny",
+            "body": {
+              "token": "test-token",
+              "name": "review",
+              "approvalId": "a1",
+              "reason": "Keep it local.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a denial reason, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "deny", "review", "a1"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Keep it local.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/deny",
+            "body": {
+              "token": "test-token",
+              "name": "review",
+              "approvalId": "a1",
+              "reason": "Keep it local.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a forwarded stop, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "forward", "review", "s1"],
+        replies: ["forwarded review's s1"],
+        input: "Needs the owner.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "forwarded review's s1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/forward",
+            "body": {
+              "token": "test-token",
+              "name": "review",
+              "item": "s1",
+              "note": "Needs the owner.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a forwarded stop, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "forward", "review", "s1"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Needs the owner.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/forward",
+            "body": {
+              "token": "test-token",
+              "name": "review",
+              "item": "s1",
+              "note": "Needs the owner.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an empty team, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(["agent", "ls"], replies: [[]]);
+
+      expect(result, {
+        "code": 0,
+        "out": "no members\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/list",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an empty team, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "ls"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/list",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given members with multiline and absent messages, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "ls"],
+        replies: [
+          [
+            {
+              "__className__": "TeamMemberView",
+              "name": "review",
+              "chatId": 12,
+              "role": "reviewer",
+              "agentKind": "codex",
+              "state": "working",
+              "message": "  Reading\n the\tpatch  ",
+            },
+            {
+              "__className__": "TeamMemberView",
+              "name": "coordinator",
+              "chatId": 8,
+              "agentKind": "claude",
+              "state": "idle",
+            },
+            {
+              "__className__": "TeamMemberView",
+              "name": "helper",
+              "chatId": 13,
+              "role": "helper",
+              "agentKind": "codex",
+              "state": "done",
+              "message": "",
+            },
+          ],
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "review reviewer codex working Reading the patch\ncoordinator - claude idle\nhelper helper codex done\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/list",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given members with multiline and absent messages, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "ls"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/list",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a running member, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "stop", "review"],
+        replies: [true],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "stopped review\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/stop",
+            "body": {"token": "test-token", "name": "review"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a running member, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "stop", "review"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/stop",
+            "body": {"token": "test-token", "name": "review"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an ended member, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "stop", "review"],
+        replies: [false],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "review had ended\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/stop",
+            "body": {"token": "test-token", "name": "review"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an ended member, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "stop", "review"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/stop",
+            "body": {"token": "test-token", "name": "review"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a member to detach, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "detach", "review"],
+        replies: ["detached review, chat 12"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "detached review, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/detach",
+            "body": {"token": "test-token", "name": "review"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a member to detach, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "detach", "review"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/detach",
+            "body": {"token": "test-token", "name": "review"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a worktree branch, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["worktree", "add", "topic"],
+        replies: ["/scratch/topic"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "/scratch/topic\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/addWorktree",
+            "body": {"token": "test-token", "branch": "topic"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a worktree branch, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["worktree", "add", "topic"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/addWorktree",
+            "body": {"token": "test-token", "branch": "topic"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a decision without scheduling flags, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "open", "--topic", "shell"],
+        replies: ["shell/p8 · not blocking · v1"],
+        input:
+            "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · not blocking · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "one",
+              "waits": false,
+              "goesOnWith": null,
+              "markdown":
+                  "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a decision without scheduling flags, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "open", "--topic", "shell"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input:
+            "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "one",
+              "waits": false,
+              "goesOnWith": null,
+              "markdown":
+                  "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a waiting decision, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "open", "--waits", "--topic", "shell"],
+        replies: ["shell/p8 · waiting · v1"],
+        input:
+            "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · waiting · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "one",
+              "waits": true,
+              "goesOnWith": null,
+              "markdown":
+                  "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a waiting decision, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "open", "--waits", "--topic", "shell"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input:
+            "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "one",
+              "waits": true,
+              "goesOnWith": null,
+              "markdown":
+                  "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a decision that goes on with A, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "open", "--topic", "shell", "--goes-on-with", "A"],
+        replies: ["shell/p8 · not blocking · v1"],
+        input:
+            "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · not blocking · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "one",
+              "waits": false,
+              "goesOnWith": "A",
+              "markdown":
+                  "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a decision that goes on with A, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "open", "--topic", "shell", "--goes-on-with", "A"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input:
+            "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "one",
+              "waits": false,
+              "goesOnWith": "A",
+              "markdown":
+                  "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given several choices on a page note, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "decision",
+          "open",
+          "--topic",
+          "shell",
+          "--several",
+          "--waits",
+          "--at",
+          "#card",
+          "--on",
+          ".choice",
+          "--from",
+          "n3",
+        ],
+        replies: ["shell/p8 · waiting · v1"],
+        input:
+            "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · waiting · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "several",
+              "waits": true,
+              "goesOnWith": null,
+              "markdown":
+                  "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+              "pageAt": "#card",
+              "pageOn": ".choice",
+              "fromNote": "n3",
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given several choices on a page note, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "decision",
+          "open",
+          "--topic",
+          "shell",
+          "--several",
+          "--waits",
+          "--at",
+          "#card",
+          "--on",
+          ".choice",
+          "--from",
+          "n3",
+        ],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input:
+            "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "several",
+              "waits": true,
+              "goesOnWith": null,
+              "markdown":
+                  "# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+              "pageAt": "#card",
+              "pageOn": ".choice",
+              "fromNote": "n3",
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a check with its default answer, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "open", "--topic", "shell", "--check"],
+        replies: ["shell/c2 · not blocking"],
+        input: "# Check the window\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/c2 · not blocking\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "check",
+              "waits": false,
+              "goesOnWith": null,
+              "markdown": "# Check the window",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a check with its default answer, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "open", "--topic", "shell", "--check"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "# Check the window\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "check",
+              "waits": false,
+              "goesOnWith": null,
+              "markdown": "# Check the window",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a check asking approval, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "decision",
+          "open",
+          "--check",
+          "--waits",
+          "--answer",
+          "Approve",
+          "--topic",
+          "shell",
+        ],
+        replies: ["shell/c2 · waiting"],
+        input: "# Publish the window\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/c2 · waiting\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "check",
+              "waits": true,
+              "goesOnWith": null,
+              "markdown": "# Publish the window",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": "Approve",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a check asking approval, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "decision",
+          "open",
+          "--check",
+          "--waits",
+          "--answer",
+          "Approve",
+          "--topic",
+          "shell",
+        ],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "# Publish the window\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/open",
+            "body": {
+              "token": "test-token",
+              "topic": "shell",
+              "kind": "check",
+              "waits": true,
+              "goesOnWith": null,
+              "markdown": "# Publish the window",
+              "pageAt": null,
+              "pageOn": null,
+              "fromNote": null,
+              "checkAnswer": "Approve",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given the latest decision version, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "show", "shell/p8"],
+        replies: [
+          "shell/p8 · waiting · v2\n# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "shell/p8 · waiting · v2\n# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/show",
+            "body": {"token": "test-token", "id": "shell/p8", "version": null},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given the latest decision version, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "show", "shell/p8"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/show",
+            "body": {"token": "test-token", "id": "shell/p8", "version": null},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a numbered decision version, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "show", "shell/p8", "--version", "2"],
+        replies: [
+          "shell/p8 · waiting · v2\n# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "shell/p8 · waiting · v2\n# Choose a window\n## A. Docked {rec}\nIn the panel.\n## B. Separate\nIn a window.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/show",
+            "body": {"token": "test-token", "id": "shell/p8", "version": 2},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a numbered decision version, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "show", "shell/p8", "--version", "2"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/show",
+            "body": {"token": "test-token", "id": "shell/p8", "version": 2},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given open decisions, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "list", "--open"],
+        replies: [
+          "shell/p8 · waiting · Choose a window\nshell/c2 · not blocking · Check the window",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "shell/p8 · waiting · Choose a window\nshell/c2 · not blocking · Check the window\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/listOpen",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given open decisions, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "list", "--open"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/listOpen",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given search words, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "find", "window", "layout"],
+        replies: ["shell/p8\nshell/p4"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8\nshell/p4\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/find",
+            "body": {"token": "test-token", "text": "window layout"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given search words, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "find", "window", "layout"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/find",
+            "body": {"token": "test-token", "text": "window layout"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a replacement block, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "patch", "shell/p8", "ctx"],
+        replies: ["shell/p8 · v3 · block ctx"],
+        input: "New context\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · v3 · block ctx\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/patch",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "block": "ctx",
+              "markdown": "New context",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a replacement block, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "patch", "shell/p8", "ctx"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "New context\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/patch",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "block": "ctx",
+              "markdown": "New context",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given two capture paths, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "decision",
+          "capture",
+          "shell/p8",
+          "a.rest.1280.light.png",
+          "b.rest.1280.dark.png",
+        ],
+        replies: ["shell/p8 · 2 captures added"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · 2 captures added\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/addCaptures",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "paths": [
+                File("a.rest.1280.light.png").absolute.path,
+                File("b.rest.1280.dark.png").absolute.path,
+              ],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given two capture paths, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "decision",
+          "capture",
+          "shell/p8",
+          "a.rest.1280.light.png",
+          "b.rest.1280.dark.png",
+        ],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/addCaptures",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "paths": [
+                File("a.rest.1280.light.png").absolute.path,
+                File("b.rest.1280.dark.png").absolute.path,
+              ],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a decision to wait on, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "wait", "shell/p8"],
+        replies: ["shell/p8 · waiting"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · waiting\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/wait",
+            "body": {"token": "test-token", "id": "shell/p8"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a decision to wait on, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "wait", "shell/p8"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/wait",
+            "body": {"token": "test-token", "id": "shell/p8"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an answered decision, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "settle", "shell/p8", "A", "B"],
+        replies: ["shell/p8 · settled A B"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · settled A B\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/settle",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "options": ["A", "B"],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an answered decision, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "settle", "shell/p8", "A", "B"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/settle",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "options": ["A", "B"],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an answered check, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "settle", "shell/c2"],
+        replies: ["shell/c2 · settled"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/c2 · settled\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/settle",
+            "body": {"token": "test-token", "id": "shell/c2", "options": []},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an answered check, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "settle", "shell/c2"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/settle",
+            "body": {"token": "test-token", "id": "shell/c2", "options": []},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a mistaken decision, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "withdraw", "shell/p8"],
+        replies: ["shell/p8 · withdrawn"],
+        input: "Asked twice.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · withdrawn\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/withdraw",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "reason": "Asked twice.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a mistaken decision, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "withdraw", "shell/p8"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Asked twice.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/withdraw",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "reason": "Asked twice.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given two commits to link, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "link", "shell/p8", "abc123", "def456"],
+        replies: ["shell/p8 · linked abc123 def456"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · linked abc123 def456\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/link",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "commits": ["abc123", "def456"],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given two commits to link, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "link", "shell/p8", "abc123", "def456"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/link",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "commits": ["abc123", "def456"],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a queued decision note, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "watch"],
+        replies: ["shell/p8 note n1 on A · “Keep it docked”"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 note n1 on A · “Keep it docked”\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/nextNotes",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a queued decision note, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "watch"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/nextNotes",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a reply to a decision note, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "reply", "shell/p8", "n1"],
+        replies: ["shell/p8 · n2"],
+        input: "Done.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 · n2\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/reply",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "note": "n1",
+              "markdown": "Done.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a reply to a decision note, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "reply", "shell/p8", "n1"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Done.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/reply",
+            "body": {
+              "token": "test-token",
+              "id": "shell/p8",
+              "note": "n1",
+              "markdown": "Done.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a hook question, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "ask"],
+        replies: ["Questions opened."],
+        input: "{\"questions\":[]}\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "Questions opened.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/ask",
+            "body": {"token": "test-token", "input": "{\"questions\":[]}"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a hook question, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["decision", "ask"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "{\"questions\":[]}\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/ask",
+            "body": {"token": "test-token", "input": "{\"questions\":[]}"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an HTML page, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "open", "design/team/index.html", "--topic", "team"],
+        replies: ["team · page · v1"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team · page · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/open",
+            "body": {
+              "token": "test-token",
+              "file": File("design/team/index.html").absolute.path,
+              "topic": "team",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an HTML page, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "open", "design/team/index.html", "--topic", "team"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/open",
+            "body": {
+              "token": "test-token",
+              "file": File("design/team/index.html").absolute.path,
+              "topic": "team",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a topic before its page file, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "open", "--topic", "team", "design/team/index.html"],
+        replies: ["team · page · v1"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team · page · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/open",
+            "body": {
+              "token": "test-token",
+              "file": File("design/team/index.html").absolute.path,
+              "topic": "team",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a topic before its page file, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "open", "--topic", "team", "design/team/index.html"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/open",
+            "body": {
+              "token": "test-token",
+              "file": File("design/team/index.html").absolute.path,
+              "topic": "team",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page round with no answers, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "publish", "team"],
+        replies: ["team · v2"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team · v2\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/publish",
+            "body": {"token": "test-token", "topic": "team", "answers": []},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page round with no answers, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "publish", "team"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/publish",
+            "body": {"token": "test-token", "topic": "team", "answers": []},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page round answering two notes, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "publish", "team", "--answers", "n3", "n5"],
+        replies: ["team · v2 · resolved n3 n5 · opened p9"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team · v2 · resolved n3 n5 · opened p9\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/publish",
+            "body": {
+              "token": "test-token",
+              "topic": "team",
+              "answers": ["n3", "n5"],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page round answering two notes, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "publish", "team", "--answers", "n3", "n5"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/publish",
+            "body": {
+              "token": "test-token",
+              "topic": "team",
+              "answers": ["n3", "n5"],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page opened by mistake, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "drop", "team"],
+        replies: ["team · dropped · withdrew p1 p2"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team · dropped · withdrew p1 p2\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/drop",
+            "body": {"token": "test-token", "topic": "team"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page opened by mistake, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["page", "drop", "team"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/drop",
+            "body": {"token": "test-token", "topic": "team"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a queued page note, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "wait"],
+        replies: ["team page note n3 on card “Window” in #card · “Dock it”"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team page note n3 on card “Window” in #card · “Dock it”\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/nextNotes",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a queued page note, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "wait"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/nextNotes",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a reply to a page note, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "reply", "team/n3"],
+        replies: ["team · n4"],
+        input: "Done.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team · n4\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/reply",
+            "body": {
+              "token": "test-token",
+              "note": "team/n3",
+              "markdown": "Done.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a reply to a page note, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "reply", "team/n3"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Done.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/reply",
+            "body": {
+              "token": "test-token",
+              "note": "team/n3",
+              "markdown": "Done.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page note to resolve, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "resolve", "team/n3"],
+        replies: ["team · resolved n3"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team · resolved n3\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/resolve",
+            "body": {"token": "test-token", "note": "team/n3"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page note to resolve, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "resolve", "team/n3"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/resolve",
+            "body": {"token": "test-token", "note": "team/n3"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a chat headline, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "set", "now"],
+        replies: ["now · v1"],
+        input: "Building the window\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "now · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/setBlock",
+            "body": {
+              "token": "test-token",
+              "block": "now",
+              "title": null,
+              "who": null,
+              "markdown": "Building the window",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a chat headline, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "set", "now"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Building the window\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/setBlock",
+            "body": {
+              "token": "test-token",
+              "block": "now",
+              "title": null,
+              "who": null,
+              "markdown": "Building the window",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a titled block with two members, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "state",
+          "set",
+          "s24",
+          "--who",
+          "review",
+          "builder",
+          "--title",
+          "Window",
+        ],
+        replies: ["s24 · v2"],
+        input: "Building\nThe panel\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v2\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/setBlock",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "title": "Window",
+              "who": ["review", "builder"],
+              "markdown": "Building\nThe panel",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a titled block with two members, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "state",
+          "set",
+          "s24",
+          "--who",
+          "review",
+          "builder",
+          "--title",
+          "Window",
+        ],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Building\nThe panel\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/setBlock",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "title": "Window",
+              "who": ["review", "builder"],
+              "markdown": "Building\nThe panel",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a block whose members are cleared, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "set", "s24", "--who"],
+        replies: ["s24 · v3"],
+        input: "Done\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v3\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/setBlock",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "title": null,
+              "who": [],
+              "markdown": "Done",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a block whose members are cleared, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "set", "s24", "--who"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Done\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/setBlock",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "title": null,
+              "who": [],
+              "markdown": "Done",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a state item with no kind, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "item", "s24"],
+        replies: ["s24 · v1"],
+        input: "Building\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/item",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": null,
+              "title": null,
+              "who": null,
+              "waits": null,
+              "markdown": "Building",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a state item with no kind, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "item", "s24"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Building\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/item",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": null,
+              "title": null,
+              "who": null,
+              "waits": null,
+              "markdown": "Building",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a feature item waiting on a decision, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "state",
+          "item",
+          "s24",
+          "--feature",
+          "Window",
+          "--who",
+          "builder",
+          "--waits",
+          "shell/p8",
+        ],
+        replies: ["s24 · v1"],
+        input: "Building\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/item",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": "feature",
+              "title": "Window",
+              "who": ["builder"],
+              "waits": "shell/p8",
+              "markdown": "Building",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a feature item waiting on a decision, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "state",
+          "item",
+          "s24",
+          "--feature",
+          "Window",
+          "--who",
+          "builder",
+          "--waits",
+          "shell/p8",
+        ],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Building\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/item",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": "feature",
+              "title": "Window",
+              "who": ["builder"],
+              "waits": "shell/p8",
+              "markdown": "Building",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a fix item with no members, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "item", "s24", "--fix", "Window", "--who"],
+        replies: ["s24 · v1"],
+        input: "Fixing\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/item",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": "fix",
+              "title": "Window",
+              "who": [],
+              "waits": null,
+              "markdown": "Fixing",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a fix item with no members, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "item", "s24", "--fix", "Window", "--who"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Fixing\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/item",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": "fix",
+              "title": "Window",
+              "who": [],
+              "waits": null,
+              "markdown": "Fixing",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a completed item, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "done", "s24", "Window", "built"],
+        replies: ["s24 · done"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · done\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/done",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "line": "Window built",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a completed item, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "done", "s24", "Window", "built"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/done",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "line": "Window built",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a next feature, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "next", "s24", "--feature", "Window", "Build", "next"],
+        replies: ["s24 · v2"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v2\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/next",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": "feature",
+              "title": "Window",
+              "line": "Build next",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a next feature, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "next", "s24", "--feature", "Window", "Build", "next"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/next",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": "feature",
+              "title": "Window",
+              "line": "Build next",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a next fix, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "next", "s24", "--fix", "Window", "Fix", "next"],
+        replies: ["s24 · v2"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v2\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/next",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": "fix",
+              "title": "Window",
+              "line": "Fix next",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a next fix, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "next", "s24", "--fix", "Window", "Fix", "next"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/next",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "kind": "fix",
+              "title": "Window",
+              "line": "Fix next",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a state fact, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "fact", "s24", "Branch", "topic", "branch"],
+        replies: ["s24 · v1"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/fact",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "label": "Branch",
+              "value": "topic branch",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a state fact, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "fact", "s24", "Branch", "topic", "branch"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/fact",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "label": "Branch",
+              "value": "topic branch",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a state flag, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "flag", "s24", "Waiting", "Owner", "answer"],
+        replies: ["s24 · v1"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/flag",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "title": "Waiting",
+              "line": "Owner answer",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a state flag, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "flag", "s24", "Waiting", "Owner", "answer"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/flag",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "title": "Waiting",
+              "line": "Owner answer",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a dropped block with its last line, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "drop", "s24", "Window", "built"],
+        replies: ["s24 · dropped"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · dropped\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/drop",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "line": "Window built",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a dropped block with its last line, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "drop", "s24", "Window", "built"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/drop",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "line": "Window built",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a dropped block with no last line, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "drop", "s24"],
+        replies: ["s24 · dropped"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · dropped\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/drop",
+            "body": {"token": "test-token", "block": "s24", "line": null},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a dropped block with no last line, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "drop", "s24"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/drop",
+            "body": {"token": "test-token", "block": "s24", "line": null},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a chat state, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "show"],
+        replies: ["Window\ns24 · v2 · Building\nThe panel"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "Window\ns24 · v2 · Building\nThe panel\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/show",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a chat state, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "show"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/show",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a reply to a state question, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "reply", "s24", "q1"],
+        replies: ["s24 · q2"],
+        input: "Done.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · q2\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/reply",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "question": "q1",
+              "markdown": "Done.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a reply to a state question, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["state", "reply", "s24", "q1"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Done.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/reply",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "question": "q1",
+              "markdown": "Done.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no arguments, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given an unknown family, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["unknown"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given root help, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["--help"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a help command, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["help"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given root short help, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["-h"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent start, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "start"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent bring-in missing name, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "agent",
+        "start",
+        "reviewer",
+        "--session",
+        "s",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent send, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "send"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent deny, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "deny", "review"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent forward, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "forward", "review"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent list extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "ls", "extra"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent stop, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "stop"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent detach, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "detach"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given worktree add, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["worktree", "add"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision open, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "open"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision show, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "show"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision list, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "list"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision find, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "find"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision patch, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "patch",
+        "shell/p8",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision capture, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "capture",
+        "shell/p8",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision wait, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "wait"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision settle, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "settle"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision withdraw, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "withdraw"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision link, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "link",
+        "shell/p8",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision watch extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "watch", "extra"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision reply, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "reply",
+        "shell/p8",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision ask extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "ask", "extra"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given page open, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["page", "open"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given page publish, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["page", "publish"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given page drop, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["page", "drop"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given note wait extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["note", "wait", "extra"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given note reply, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["note", "reply"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given note resolve, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["note", "resolve"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state set, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["state", "set"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state item, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["state", "item"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state done, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["state", "done", "s24"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state next, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "next",
+        "s24",
+        "--feature",
+        "Window",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state fact, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "fact",
+        "s24",
+        "Branch",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state flag, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "flag",
+        "s24",
+        "Waiting",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state drop, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["state", "drop"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state show extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["state", "show", "extra"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state reply, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["state", "reply", "s24"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent help, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "--help"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given agent unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "unknown"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given worktree without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["worktree"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given worktree help, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["worktree", "--help"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given worktree unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["worktree", "unknown"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision help, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "--help"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given decision unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["decision", "unknown"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given page without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["page"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given page help, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["page", "--help"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given page unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["page", "unknown"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given note without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["note"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given note help, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["note", "--help"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given note unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["note", "unknown"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["state"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state help, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["state", "--help"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given state unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["state", "unknown"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate start name, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "agent",
+        "start",
+        "reviewer",
+        "--name",
+        "a",
+        "--name",
+        "b",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a missing start value, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "agent",
+        "start",
+        "reviewer",
+        "--name",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given an unknown start flag, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "agent",
+        "start",
+        "reviewer",
+        "--codex",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate worktree, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "agent",
+        "start",
+        "reviewer",
+        "--worktree",
+        "a",
+        "--worktree",
+        "b",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate session, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "agent",
+        "start",
+        "reviewer",
+        "--name",
+        "a",
+        "--session",
+        "s",
+        "--session",
+        "t",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate codex, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "agent",
+        "start",
+        "reviewer",
+        "--name",
+        "a",
+        "--session",
+        "s",
+        "--codex",
+        "--codex",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate stop, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "agent",
+        "start",
+        "reviewer",
+        "--name",
+        "a",
+        "--session",
+        "s",
+        "--stop",
+        "--stop",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given bring-in worktree, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "agent",
+        "start",
+        "reviewer",
+        "--name",
+        "a",
+        "--session",
+        "s",
+        "--worktree",
+        "b",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a zero version, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "show",
+        "shell/p8",
+        "--version",
+        "0",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a nonnumeric version, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "show",
+        "shell/p8",
+        "--version",
+        "new",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a misplaced version, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "show",
+        "--version",
+        "2",
+        "shell/p8",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given an empty answers flag, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "page",
+        "publish",
+        "team",
+        "--answers",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given two page files, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "page",
+        "open",
+        "one.html",
+        "two.html",
+        "--topic",
+        "team",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a missing page topic, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["page", "open", "one.html"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a duplicate page topic, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "page",
+        "open",
+        "one.html",
+        "--topic",
+        "a",
+        "--topic",
+        "b",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a long option as a page file, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "page",
+        "open",
+        "--file",
+        "--topic",
+        "team",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a conflicting decision kind, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "open",
+        "--topic",
+        "shell",
+        "--check",
+        "--several",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate decision topic, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "open",
+        "--topic",
+        "shell",
+        "--topic",
+        "other",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate waits, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "open",
+        "--topic",
+        "shell",
+        "--waits",
+        "--waits",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a missing decision option value, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "open",
+        "--topic",
+        "shell",
+        "--on",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given an unknown decision option, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "decision",
+        "open",
+        "--topic",
+        "shell",
+        "--unknown",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a duplicate block title, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "set",
+        "s24",
+        "--title",
+        "a",
+        "--title",
+        "b",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a missing block title, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "set",
+        "s24",
+        "--title",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate block members, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "set",
+        "s24",
+        "--who",
+        "a",
+        "--who",
+        "b",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given an unknown block flag, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "set",
+        "s24",
+        "--unknown",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a conflicting state item kind, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "item",
+        "s24",
+        "--feature",
+        "a",
+        "--fix",
+        "b",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a missing state item title, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "item",
+        "s24",
+        "--fix",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate state waits, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "item",
+        "s24",
+        "--waits",
+        "a",
+        "--waits",
+        "b",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given duplicate item members, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "item",
+        "s24",
+        "--who",
+        "a",
+        "--who",
+        "b",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given an unknown next kind, when the command line is invalid, then the original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([
+        "state",
+        "next",
+        "s24",
+        "--unknown",
+        "Title",
+        "Line",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a name beginning with dashes, when its command runs, then its original arguments and output are preserved.",
+    () async {
+      final result = await cli.run(
+        ["agent", "send", "--help"],
+        replies: ["sent to --help, chat 12"],
+        input: "Hello",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "sent to --help, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/send",
+            "body": {"token": "test-token", "name": "--help", "text": "Hello"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a title beginning with dashes, when its command runs, then its original arguments and output are preserved.",
+    () async {
+      final result = await cli.run(
+        ["state", "set", "s24", "--title", "--help"],
+        replies: ["s24 · v1"],
+        input: "Line",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "s24 · v1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/setBlock",
+            "body": {
+              "token": "test-token",
+              "block": "s24",
+              "title": "--help",
+              "who": null,
+              "markdown": "Line",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given literal search flags, when its command runs, then its original arguments and output are preserved.",
+    () async {
+      final result = await cli.run(
+        ["decision", "find", "--version=2", "--", "-h"],
+        replies: ["shell/p8"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/find",
+            "body": {"token": "test-token", "text": "--version=2 -- -h"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a server URL without its trailing slash, when its command runs, then its original arguments and output are preserved.",
+    () async {
+      final result = await cli.run(
+        ["agent", "stop", "review"],
+        replies: [true],
+        trailingSlash: false,
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "stopped review\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/stop",
+            "body": {"token": "test-token", "name": "review"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a blocked member, when a message is sent, then the original delivery error is printed.",
+    () async {
+      final result = await cli.run(
+        ["agent", "send", "review"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "blocked",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Hello",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "not sent: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/send",
+            "body": {"token": "test-token", "name": "review", "text": "Hello"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a stopped member, when a message is sent, then the original delivery error is printed.",
+    () async {
+      final result = await cli.run(
+        ["agent", "send", "review"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "stopped",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Hello",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "not sent: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/send",
+            "body": {"token": "test-token", "name": "review", "text": "Hello"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a notFound member, when a message is sent, then the original delivery error is printed.",
+    () async {
+      final result = await cli.run(
+        ["agent", "send", "review"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "notFound",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Hello",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/send",
+            "body": {"token": "test-token", "name": "review", "text": "Hello"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no agent token, when a valid command runs, then the original missing-token refusal is printed.",
+    () async {
+      final result = await cli.run(["agent", "ls"], replies: [], token: null);
+
+      expect(result, {
+        "code": 1,
+        "out":
+            "refused: no RUDDR_TOKEN: only an agent the app started can call\n",
+        "err": "",
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given an empty agent token, when a valid command runs, then the original missing-token refusal is printed.",
+    () async {
+      final result = await cli.run(["agent", "ls"], replies: [], token: "");
+
+      expect(result, {
+        "code": 1,
+        "out":
+            "refused: no RUDDR_TOKEN: only an agent the app started can call\n",
+        "err": "",
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given an unavailable endpoint, when the server responds with an HTTP error, then the original failure is printed.",
+    () async {
+      final result = await cli.run(
+        ["state", "show"],
+        replies: ["No route"],
+        status: 404,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "failed: ServerpodClientNotFound: Not found, statusCode: 404\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/state/show",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an empty decision poll followed by a note, when watching, then only the delivered note is printed.",
+    () async {
+      final result = await cli.run(
+        ["decision", "watch"],
+        replies: ["", "shell/p8 note n1 on A · “Dock it”"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "shell/p8 note n1 on A · “Dock it”\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/nextNotes",
+            "body": {"token": "test-token"},
+          },
+          {
+            "path": "/decisions/nextNotes",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an empty page poll followed by a note, when waiting, then only the delivered page note is printed.",
+    () async {
+      final result = await cli.run(
+        ["note", "wait"],
+        replies: [
+          "",
+          "team page note n3 on card “Window” in #card · “Dock it”",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team page note n3 on card “Window” in #card · “Dock it”\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/decisions/nextNotes",
+            "body": {"token": "test-token"},
+          },
+          {
+            "path": "/decisions/nextNotes",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no bring-in operands, when the bring-in command line is invalid, then its original usage and exit code are printed.",
+    () async {
+      final result = await cli.run([], replies: [], entry: "bring_in");
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": bringInUsage,
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given a list with stop, when the bring-in command line is invalid, then its original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(
+        ["--list", "/scratch", "--stop"],
+        replies: [],
+        entry: "bring_in",
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": bringInUsage,
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given a list with model, when the bring-in command line is invalid, then its original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(
+        ["--list", "/scratch", "--model", "sample"],
+        replies: [],
+        entry: "bring_in",
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": bringInUsage,
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given a missing session, when the bring-in command line is invalid, then its original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(
+        ["/scratch"],
+        replies: [],
+        entry: "bring_in",
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": bringInUsage,
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given an unknown bring-in flag, when the bring-in command line is invalid, then its original usage and exit code are printed.",
+    () async {
+      final result = await cli.run(
+        ["/scratch", "session", "--unknown"],
+        replies: [],
+        entry: "bring_in",
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": bringInUsage,
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given no outside sessions, when listing, then the original empty result is printed.",
+    () async {
+      final result = await cli.run(
+        ["--list", "/scratch"],
+        replies: [[]],
+        entry: "bring_in",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "No sessions to bring in.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/agents/sessions",
+            "body": {"kind": "claude", "folder": "/scratch"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a refused outside session, when bringing it in, then the original refusal is printed on stderr.",
+    () async {
+      final result = await cli.run(
+        [
+          "/scratch",
+          "session",
+          "--codex",
+          "--model",
+          "sample",
+          "--effort",
+          "low",
+          "--stop",
+        ],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "blocked",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+        entry: "bring_in",
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "",
+        "err": "refused (blocked): Synthetic refusal.\n",
+        "requests": [
+          {
+            "path": "/agents/bringIn",
+            "body": {
+              "request": {
+                "__className__": "LaunchRequest",
+                "kind": "codex",
+                "cwd": "/scratch",
+                "session": "session",
+                "model": "sample",
+                "effort": "low",
+                "stop": true,
+              },
+            },
+          },
+        ],
+      });
+    },
+  );
+}

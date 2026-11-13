@@ -1,0 +1,155 @@
+Usage:
+  ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
+      Starts a member of your team in the role, with the task you pipe in,
+      and prints its name and chat: `started <name>, chat <id>`. Its name is
+      --name, else the role, numbered when taken. With --worktree, it runs
+      in that branch's worktree, made if missing.
+  ruddr agent start <role> --name <name> --session <id> [--codex] [--stop]
+      Brings a session from outside Ruddr in as a member of your team, named
+      <name> in <role>: Claude's, or Codex's with --codex. It resumes in its
+      own folder with its own model, effort and context, and no first
+      message. With --stop, a Claude session that runs is stopped there once
+      it's idle, then comes in; a Codex session open elsewhere, as in Codex
+      Desktop, is refused: close it there first. It's in once its agent
+      loaded the session: a resume that fails is refused with the agent's
+      words, and its chat goes. Prints `brought in <name>, chat <id>`; a
+      session it brought in already prints `<name> is in already, chat <id>`.
+  ruddr agent send <name> <<'MD'
+      Sends the member the message you pipe in, and prints
+      `sent to <name>, chat <id>`. A member names its coordinator
+      `coordinator`. Any other chat goes by its number, as `chat:5`: it
+      reads the message as from your chat, never as the owner's.
+  ruddr agent deny <name> <approval> <<'MD'
+      Denies your member's Allow? with the reason you pipe in, which it
+      reads: `denied <name>'s <approval>`. One another answer came to first,
+      or that went, prints `<approval> went: <its end>`.
+  ruddr agent forward <name> <item> <<'MD'
+      Puts your member's Allow?, by its id, or its stop, by the id its line
+      gave, in the owner's Needs you, with the note you pipe in, where it
+      calls: `forwarded <name>'s <item>`. Allowing is the owner's alone.
+  ruddr agent ls
+      Lists your team, one line each: name, role, agent, state, message.
+  ruddr agent stop <name>
+      Stops a member of yours.
+  ruddr agent detach <name>
+      Makes a member of yours a chat of its own, out of your team, in its
+      own folder's project, with its session, history, model and effort:
+      `detached <name>, chat <id>`. It goes on as it runs, and its next
+      launch is a chat's own; a stopped one resumes as one.
+  ruddr worktree add <branch>
+      Makes the branch's worktree beside the repository, and prints its path.
+  ruddr decision open --topic <topic> --waits [--several] <<'MD'
+  ruddr decision open --topic <topic> --goes-on-with <option> [--several] <<'MD'
+      Opens a decision in your project's topic, lowercase letters, digits
+      and -, from the Markdown you pipe in: the question as its `#` line,
+      the context, then the options, `## A. <title>` and on, or with
+      --several, any of which can be chosen, `## 1. <title>` and on; `{rec}`
+      ends the heading of the one you recommend. A line of its own
+      `[[<path>:<first>-<last>]]` shows those lines of a file in your
+      folder, as it has them as you write it. With --waits it waits for
+      the answer, in Needs you; with --goes-on-with you go on with that
+      option meanwhile, and it waits under Not blocking. Prints its id and
+      state: `<topic>/p<n> · waiting · v1`.
+  ruddr decision open --topic <topic> --check [--waits] [--answer Approve] <<'MD'
+      Opens a check, something to do or look at, whose one answer is Done:
+      the Markdown is its `#` line and its context, with no options. With
+      --answer Approve, it asks leave to act instead: its one answer is
+      Approve, and you act once it comes. It waits under Not blocking, or
+      with --waits in Needs you. Prints `<topic>/c<n> · not blocking`.
+  ruddr decision show <id> [--version <n>]
+      Prints your project's decision <id>, as shell/p8, back: its state
+      and, while it's open, whom it waits on, `on the owner` or, once they
+      answered or wrote, `on you` until you reply (`on chat:<n>` for
+      another chat's); then the version's Markdown, the latest without
+      --version.
+  ruddr decision list --open
+      Lists your project's open decisions, one line each: id, state and
+      question.
+  ruddr decision find <text>
+      Prints the ids of your project's decisions that hold the text, the
+      newest first: in its question, context or options, or in its thread;
+      a code, as p8, gives every topic's.
+  ruddr decision patch <id> <block> <<'MD'
+      Replaces one block of the decision whole with the Markdown you pipe
+      in, in a new version: q, its `# ` line; ctx, its context; or an
+      option, its heading `## A. <title>` and its text. The next letter or
+      number appends an option. Prints `<id> · v<n> · block <block>`.
+  ruddr decision capture <id> <png…>
+      Copies captures into the decision, each named
+      <option>.<state>.<width>.<theme>.png, one of a name it has replacing
+      it. Prints how many it added, and across what, or replaced.
+  ruddr decision wait <id>
+      Puts a decision that goes on without your answer in Needs you: you
+      wait for it now.
+  ruddr decision settle <id> [<option>…]
+      Settles the decision on the answer: one option, any of several, or
+      none for a check's Done. It keeps the chosen options' captures and
+      deletes the rest; from then on it takes only notes, replies and links.
+  ruddr decision withdraw <id> <<'MD'
+      Takes back your chat's decision or check <id>, opened by mistake,
+      with the reason you pipe in: it leaves Needs you and Not blocking,
+      and reads Withdrawn, with the reason, never as the owner's answer.
+      Refused once the owner answered it. Prints `<id> · withdrawn`.
+  ruddr decision link <id> <sha…>
+      Links commits of your project's repository to a settled decision; it
+      is built once one of them is on main.
+  ruddr decision watch
+      Waits for your next notes and answers on your chat's decisions, then
+      prints each once, with what it's pinned to, as
+      `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A`. Those that
+      come while no watch waits are typed into your chat instead, once:
+      one message of these lines between `<ruddr-watch>` and
+      `</ruddr-watch>`. Answer either with `decision reply` or a patch.
+  ruddr decision reply <id> <note> <<'MD'
+      Answers your note or answer <note>, as n1, in the decision's thread
+      with the Markdown you pipe in. Prints the reply's id.
+  ruddr decision open --topic <topic> ... [--at <state>] [--on <selector>] [--from <note>] <<'MD'
+      Opens a question on your topic's page: pinned to the state its
+      address names, as '#d-card', and the element the selector finds;
+      --from starts its thread with that note of the page's, as n3.
+  ruddr page open <file> --topic <topic>
+      Puts the HTML file, in your repository, on your chat as the topic's
+      page, and prints `<topic> · page · v1`. Opening a topic's page again,
+      the same file, moves it to your chat, with its notes and questions.
+  ruddr page publish <topic> [--answers <note…>]
+      Ends a round: the page's next version, from the file as it is now,
+      resolving the notes it answers, as n3. Prints
+      `<topic> · v2 · resolved n3 · opened p9`.
+  ruddr page drop <topic>
+      Takes your chat's page on <topic>, opened by mistake, off your chat,
+      with a line there saying so, and withdraws its open questions; its
+      notes and versions stay. Refused while the owner's notes on it or on
+      its open questions wait for your answer, or once they answered one
+      of those questions. Prints `<topic> · dropped · withdrew p1 p2`.
+  ruddr note wait
+      Waits for your next notes and writes on your pages, and notes and
+      answers on your decisions, then prints each once, as
+      `<topic> page note n3 on <element> “<its text>” in <state> · “…”`.
+      It is `decision watch`: one watch gives both. Notes sent together
+      come at once, a line each, in the order they were written.
+  ruddr note reply <note> <<'MD'
+      Answers the note <note>, as decisions/n3, in its thread with the
+      Markdown you pipe in. Prints the reply's id.
+  ruddr note resolve <note>
+      Resolves the note <note>, as decisions/n3, with no change, as far as
+      you had its words.
+  ruddr state set now <<'MD'
+      Sets your chat's headline, the first line you pipe in.
+  ruddr state set <id> [--title <title>] [--who <name>…] <<'MD'
+      Adds a line to your chat's block <id>, lowercase letters, digits and
+      -: the first line you pipe in is its new line, the rest its detail. A
+      block's first write names its title; --who names the members on it,
+      replacing those before, none clearing them. Prints `<id> · v<n>`.
+  ruddr state drop <id> '<last line>'
+      Drops the block with its last line, under Done until the owner clears
+      it. Prints `<id> · dropped`.
+  ruddr state show
+      Prints your chat's state back, each block's latest line with its
+      detail.
+  ruddr state reply <id> <question> <<'MD'
+      Answers the owner's question <question>, as q1, on block <id> with
+      the Markdown you pipe in, under the block. Prints `<id> · q<n>`. Each
+      question is typed into your chat once, as `<id> question q1 · “…”`,
+      a line of a `<ruddr-watch>` message.
+Only an agent the app started can call: it carries RUDDR_TOKEN. The server
+is RUDDR_SERVER, else http://localhost:8740/.

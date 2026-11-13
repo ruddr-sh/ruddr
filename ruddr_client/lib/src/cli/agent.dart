@@ -1,0 +1,109 @@
+import 'package:ruddr_client/ruddr_client.dart';
+
+import 'arguments.dart';
+import 'command.dart';
+
+final class AgentCommand extends RuddrFamily {
+  AgentCommand(super.context) {
+    action(
+      'start',
+      ArgumentShape(
+        positional: const ['role'],
+        options: const {
+          'name': CliOption.value,
+          'worktree': CliOption.value,
+          'session': CliOption.value,
+          'codex': CliOption.flag,
+          'stop': CliOption.flag,
+        },
+        validate: (raw, args) {
+          // The old start grammar chooses bring-in when --session occurs
+          // anywhere after the role, including as an option's value.
+          if (raw.skip(1).contains('--session')) {
+            requireArguments(
+              args.value('name') != null &&
+                  args.value('session') != null &&
+                  args.value('worktree') == null,
+            );
+          } else {
+            requireArguments(!args.flag('codex') && !args.flag('stop'));
+          }
+        },
+      ),
+      (client, token, args) async {
+        if (args.value('session') case final session?) {
+          return client.team.bringIn(
+            token,
+            args[0],
+            args.value('name')!,
+            session,
+            args.flag('codex') ? AgentKind.codex : AgentKind.claude,
+            args.flag('stop'),
+          );
+        }
+        return client.team.start(
+          token,
+          args[0],
+          args.value('name'),
+          args.value('worktree'),
+          await context.piped(),
+        );
+      },
+      timeout: (args) => args.value('session') == null
+          ? null
+          : args.flag('stop')
+          ? const Duration(hours: 24)
+          : const Duration(minutes: 2),
+    );
+    action(
+      'send',
+      const ArgumentShape(positional: ['name']),
+      (client, token, args) async =>
+          client.team.send(token, args[0], await context.piped()),
+      sending: true,
+    );
+    action(
+      'deny',
+      const ArgumentShape(positional: ['name', 'approval']),
+      (client, token, args) async =>
+          client.team.deny(token, args[0], args[1], await context.piped()),
+    );
+    action(
+      'forward',
+      const ArgumentShape(positional: ['name', 'item']),
+      (client, token, args) async =>
+          client.team.forward(token, args[0], args[1], await context.piped()),
+    );
+    action('ls', const ArgumentShape(), (client, token, args) async {
+      final team = await client.team.list(token);
+      if (team.isEmpty) return 'no members';
+      return team
+          .map(
+            (member) => [
+              member.name,
+              member.role ?? '-',
+              member.agentKind.name,
+              member.state,
+              if (member.message case final message? when message.isNotEmpty)
+                message.replaceAll(RegExp(r'\s+'), ' ').trim(),
+            ].join(' '),
+          )
+          .join('\n');
+    });
+    action(
+      'stop',
+      const ArgumentShape(positional: ['name']),
+      (client, token, args) async => await client.team.stop(token, args[0])
+          ? 'stopped ${args[0]}'
+          : '${args[0]} had ended',
+    );
+    action(
+      'detach',
+      const ArgumentShape(positional: ['name']),
+      (client, token, args) => client.team.detach(token, args[0]),
+    );
+  }
+
+  @override
+  String get name => 'agent';
+}
